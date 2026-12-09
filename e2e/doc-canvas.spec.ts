@@ -1,0 +1,282 @@
+import { test, expect, type Page, type Locator } from '@playwright/test';
+
+// The doc canvas in a real browser: a selection that starts inside an editable
+// cannot leave it, so selecting across blocks, and editing over such a
+// selection, needs the canvas's one editable root, which happy-dom cannot show.
+
+type Op = { op: string; id?: string; set?: Record<string, unknown> };
+const ops = (page: Page) => page.evaluate(() => (window as unknown as { docOps: Op[][] }).docOps);
+const leaf = (page: Page, id: string) => page.locator(`[data-block-id="${id}"] [data-doc-leaf="text"]`);
+
+/** Drag from `at` characters into `from` to `to` characters into `into`, as a person would. */
+async function drag(page: Page, from: Locator, at: number, into: Locator, to: number) {
+  const point = async (el: Locator, offset: number) => el.evaluate((node, n) => {
+    const text = node.firstChild!;
+    const r = document.createRange();
+    r.setStart(text, n);
+    r.setEnd(text, n);
+    const box = r.getBoundingClientRect();
+    return { x: box.left + 1, y: box.top + box.height / 2 };
+  }, offset);
+  const a = await point(from, at);
+  const b = await point(into, to);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 12 });
+  await page.mouse.up();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+});
+
+test('a drag from the middle of one block into the middle of another selects across them', async ({ page }) => {
+  await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_3'), 4);
+  const selected = await page.evaluate(() => window.getSelection()!.toString());
+  expect(selected).toContain('beta gamma delta');
+  expect(selected).toContain('Second heading');
+  expect(selected).toContain('Item');
+  expect(selected).not.toContain('one two');
+});
+
+test('Shift+Down carries a selection on into the next blocks', async ({ page }) => {
+  await leaf(page, 'b_1').click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  const selected = await page.evaluate(() => window.getSelection()!.toString());
+  expect(selected).toContain('Alpha beta gamma delta');
+  expect(selected).toContain('Second heading');
+});
+
+test('typing over a selection across blocks replaces it, as one doc change', async ({ page }) => {
+  await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_3'), 4);
+  await page.keyboard.type('X');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha X one two three');
+  await expect(page.locator('[data-block-id="b_2"]')).toHaveCount(0);
+  await expect(page.locator('[data-block-id="b_3"]')).toHaveCount(0);
+  expect((await ops(page)).at(-1)).toEqual([
+    { op: 'update', id: 'b_1', set: { text: 'Alpha X one two three' } },
+    { op: 'delete', target: ['b_2', 'b_3'] },
+  ]);
+  // The caret is after what was typed, and typing goes on there.
+  await page.keyboard.type('Y');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha XY one two three');
+});
+
+test('Backspace over a selection that runs across the table takes the table with it', async ({ page }) => {
+  await drag(page, leaf(page, 'b_3'), 5, leaf(page, 'b_4'), 5);
+  await page.keyboard.press('Backspace');
+  await expect(leaf(page, 'b_3')).toHaveText('Item paragraph here');
+  await expect(page.locator('[data-block-id="t_1b"]')).toHaveCount(0);
+});
+
+test('Enter over a selection across blocks keeps the last block with what followed', async ({ page }) => {
+  await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_3'), 4);
+  await page.keyboard.press('Enter');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha ');
+  await expect(leaf(page, 'b_3')).toHaveText(' one two three');
+  await page.keyboard.type('Z');
+  await expect(leaf(page, 'b_3')).toHaveText('Z one two three');
+});
+
+test('typing in one block, and Backspace at its start, work as before', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await expect(leaf(page, 'b_4')).toHaveText('Last paragraph here!');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Backspace');
+  // The block above is a table: Backspace at the start joins nothing and leaves the markup alone.
+  await expect(leaf(page, 'b_4')).toHaveText('Last paragraph here!');
+  await expect(page.locator('[data-block-id="t_1b"]')).toHaveCount(1);
+  await leaf(page, 'b_3').click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('[data-block-id="b_3"] .doc-li')).toHaveCount(0);
+});
+
+test('Cmd+B still bolds words selected in one block, even when an outer handler took the key from the app', async ({ page }) => {
+  // DocPane prevents the default of Cmd+B in the capture phase, before the canvas sees it.
+  await page.evaluate(() => document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'b') e.preventDefault();
+  }, true));
+  await page.evaluate(() => {
+    const text = document.querySelector('[data-block-id="b_4"] [data-doc-leaf]')!.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 4);
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(page.locator('[data-block-id="b_4"] [data-doc-leaf] :is(b, strong)')).toHaveText('Last');
+});
+
+test("a table cell keeps its own editing inside the page's editable root", async ({ page }) => {
+  const cell = page.getByRole('textbox', { name: 'Name, row 1' });
+  await cell.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('s');
+  await expect(cell).toHaveText('Appless');
+  await page.keyboard.press('Backspace');
+  await expect(cell).toHaveText('Apples');
+});
+
+const lastOps = async (page: Page) => (await ops(page)).flat();
+
+test('a key typed right behind a click is committed to the field clicked', async ({ page }) => {
+  // No pause between the steps: the caret's selectionchange may come after the key.
+  await leaf(page, 'b_1').click();
+  await page.keyboard.type('1', { delay: 0 });
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End', { delay: 0 });
+  await page.keyboard.type('2', { delay: 0 });
+  await expect.poll(async () => lastOps(page)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ op: 'update', id: 'b_4', set: { text: 'Last paragraph here2' } }),
+  ]));
+  expect(await lastOps(page)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ op: 'update', id: 'b_1', set: expect.objectContaining({ text: expect.stringContaining('1') }) }),
+  ]));
+});
+
+test('a key typed right behind Enter lands in the new block and is committed', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter', { delay: 0 });
+  await page.keyboard.type('N', { delay: 0 });
+  await expect.poll(async () => (await lastOps(page)).filter((op) => op.op === 'update' && op.set?.text === 'N')).toHaveLength(1);
+});
+
+test("a selection from a callout's title into the next block keeps the title plain and empties the body", async ({ page }) => {
+  const title = page.locator('[data-block-id="co"] [data-doc-leaf="title"]');
+  await drag(page, title, 5, leaf(page, 'b_5'), 6);
+  await page.keyboard.type('X');
+  await expect(title).toHaveText('Note X');
+  await expect(leaf(page, 'co')).toHaveText('');
+  await expect(leaf(page, 'b_5')).toHaveText('callout item');
+});
+
+test('a click on a list mark puts the caret at the start of that item', async ({ page }) => {
+  await page.locator('[data-block-id="b_5"] .doc-li__mark').click();
+  await page.keyboard.type('Q');
+  await expect(leaf(page, 'b_5')).toHaveText('QAfter callout item');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+});
+
+test("a triple-click selects the block's text, and typing replaces it", async ({ page, browserName }) => {
+  // Playwright's Firefox sends every click of a triple-click with detail 1: not even plain text gets selected.
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  await leaf(page, 'b_4').click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('Last paragraph here');
+  await page.keyboard.type('X');
+  await expect(leaf(page, 'b_4')).toHaveText('X');
+});
+
+test('keys on a focused to-do box work the box, not the text the caret was in', async ({ page }) => {
+  await leaf(page, 'td').click();
+  const blocks = await page.locator('[data-block-id]').count();
+  await page.getByRole('checkbox').click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-block-id]')).toHaveCount(blocks);
+  await expect(leaf(page, 'td')).toHaveText('Todo item text');
+  const done = (await lastOps(page)).filter((op) => op.id === 'td' && op.set && 'done' in op.set).map((op) => op.set!.done);
+  expect(done).toEqual([true, false]);
+});
+
+test('a caret the browser leaves beside a to-do box types into the to-do', async ({ page }) => {
+  await page.evaluate(() => {
+    const row = document.querySelector('[data-block-id="td"] .doc-li')!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(row, 0);
+    r.collapse(true);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await page.keyboard.type('K');
+  await expect(leaf(page, 'td')).toHaveText('KTodo item text');
+});
+
+test('Tab goes on from the block the caret is in, not from the top of the page', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('Tab');
+  const at = await page.evaluate(() => (document.activeElement as HTMLElement).closest('[data-block-id]')?.getAttribute('data-block-id'));
+  expect(at).toBe('co');
+});
+
+test('a cut across a code block is refused: the clipboard could not keep the code', async ({ page }) => {
+  await page.evaluate(() => {
+    const from = document.querySelector('[data-block-id="td"] [data-doc-leaf]')!.firstChild!;
+    const to = document.querySelector('[data-block-id="b_6"] [data-doc-leaf]')!.firstChild!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(from, 4);
+    r.setEnd(to, 4);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  // The code block in the selection shows as selected.
+  await expect(page.locator('[data-block-id="cb"]')).toHaveClass(/doc-block--selected/);
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(page.locator('[data-block-id="cb"]')).toHaveCount(1);
+  await expect(leaf(page, 'td')).toHaveText('Todo item text');
+});
+
+test('a double-click past the end of a block keeps the selection in that block', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  const box = (await leaf(page, 'b_1').boundingBox())!;
+  const end = await leaf(page, 'b_1').evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const rect = r.getBoundingClientRect();
+    return { x: rect.right, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.dblclick(Math.min(end.x + 40, box.x + box.width - 2), end.y);
+  await page.keyboard.type('X');
+  await expect(page.locator('[data-block-id="b_2"]')).toHaveCount(1);
+  await expect(leaf(page, 'b_1')).toContainText('X');
+});
+
+test("a fourth click still selects the block's text", async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  await leaf(page, 'b_4').click({ clickCount: 4 });
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('Last paragraph here');
+});
+
+test('Shift+Tab from the first block goes back past the page, to the title', async ({ page }) => {
+  await leaf(page, 'b_1').click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab');
+  const at = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    return el.classList.contains('doc-blocks') ? 'root' : el.closest('[data-block-id]') ? 'block' : 'outside';
+  });
+  expect(at).toBe('outside');
+});
+
+test("ArrowLeft at a to-do's start goes to the end of the block above", async ({ page }) => {
+  await leaf(page, 'td').click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('Z');
+  await expect(leaf(page, 'b_5')).toHaveText('After callout itemZ');
+});
+
+test('a cut across a table is refused too', async ({ page }) => {
+  await drag(page, leaf(page, 'b_3'), 5, leaf(page, 'b_4'), 5);
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(page.locator('[data-block-id="t_1b"]')).toHaveCount(1);
+  await expect(leaf(page, 'b_3')).toHaveText('Item one two three');
+});
+
+test("a composition over a selection from a callout's title types after the title's head", async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'IME is driven through the Chrome DevTools Protocol');
+  const title = page.locator('[data-block-id="co"] [data-doc-leaf="title"]');
+  await drag(page, title, 5, leaf(page, 'b_5'), 6);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'k', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.insertText', { text: 'か' });
+  await expect(title).toHaveText('Note か');
+});

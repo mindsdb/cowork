@@ -13,6 +13,17 @@ import { COMMIT_MS } from './EditableText';
 import { setDocsEnabled } from '../../../lib/docsEnabled';
 import { onArtifactRenamed } from '../../lib/artifactsStore';
 
+/**
+ * A query on a doc just loaded, once the effects of the render that showed it
+ * have run: `findBy*` resolves right after the commit, and acting then races
+ * the passive effects (the selection listener, the title the lists hear).
+ */
+async function settled(query) {
+  const el = await query;
+  await act(async () => {});
+  return el;
+}
+
 const doc = (rev = 2, extra = []) => ({
   schema: 'cowork.doc/1',
   id: 'a1',
@@ -164,7 +175,7 @@ describe('DocPane and the title the lists show', () => {
     const stop = onArtifactRenamed(heard);
     try {
       render(<DocPane projectRef="p1" artifactId="a1" />);
-      await screen.findByRole('textbox', { name: 'Title' });
+      await settled(screen.findByRole('textbox', { name: 'Title' }));
       expect(heard).toHaveBeenLastCalledWith({ id: 'a1', title: 'Vendor shortlist' });
       act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 3, doc: { ...doc(3), title: 'Vendors 2027' } }));
       await waitFor(() => expect(heard).toHaveBeenLastCalledWith({ id: 'a1', title: 'Vendors 2027' }));
@@ -197,7 +208,7 @@ describe('DocPane and the passage the chat sends', () => {
     // Found in review: a passage picked once rode on every later message.
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onViewChange={onViewChange} />);
-    const lead = (await screen.findByText('pick')).parentElement;
+    const lead = (await settled(screen.findByText('pick'))).parentElement;
     pick(lead, 4);
     await waitFor(() => expect(lastView(onViewChange).selection).toEqual({ blockIds: ['b_lead'], quote: 'Acme' }));
 
@@ -215,7 +226,7 @@ describe('DocPane and the passage the chat sends', () => {
     const user = userEvent.setup();
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await waitFor(() => expect(lastView(onViewChange).selection).toBeDefined());
 
     await user.click(screen.getByRole('tab', { name: 'Risks' }));
@@ -669,7 +680,7 @@ describe('DocPane undo, notices and shortcuts', () => {
 
   it('claims Cmd+B in the doc\'s text, so the app\'s sidebar shortcut leaves it alone', async () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
-    const lead = (await screen.findByText('pick')).closest('[contenteditable="true"]');
+    const lead = (await settled(screen.findByText('pick'))).closest('[contenteditable="true"]');
     let seen;
     const spy = (e) => { seen = e.defaultPrevented; };
     window.addEventListener('keydown', spy);
@@ -744,7 +755,7 @@ describe('DocPane "Edit with agent"', () => {
     await openLeadMenu(user);
     expect(await screen.findByRole('menuitem', { name: 'Edit with agent…' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(await screen.findByRole('button', { name: /Edit with agent/ })).toBeInTheDocument();
   });
@@ -754,7 +765,7 @@ describe('DocPane "Edit with agent"', () => {
     api.fetchDoc.mockResolvedValue({ doc: doc(), capabilities: { canEdit: false, canAddressWithAgent: false } });
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onAskAgent={() => {}} onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(screen.queryByRole('button', { name: /Edit with agent/ })).toBeNull();
   });
@@ -769,7 +780,7 @@ describe('DocPane "Edit with agent"', () => {
     expect(await screen.findByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Edit with agent…' })).toBeNull();
     await user.keyboard('{Escape}');
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     expect(await screen.findByRole('toolbar', { name: 'Format' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Edit with agent/ })).toBeNull();
@@ -788,7 +799,7 @@ describe('DocPane "Edit with agent"', () => {
     setDocsEnabled(false);
     const onViewChange = vi.fn();
     render(<DocPane projectRef="p1" artifactId="a1" onAskAgent={() => {}} onViewChange={onViewChange} />);
-    pick((await screen.findByText('pick')).parentElement, 4);
+    pick((await settled(screen.findByText('pick'))).parentElement, 4);
     await pickSeen(onViewChange);
     // Formatting stays: only the agent's entry goes.
     expect(await screen.findByRole('toolbar', { name: 'Format' })).toBeInTheDocument();
