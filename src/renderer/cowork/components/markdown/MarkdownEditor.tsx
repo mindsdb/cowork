@@ -81,6 +81,7 @@ export interface MarkdownEditorProps {
      markdownEditorSpecialChars' SPECIAL_CHARACTER_NAMES), name a
      placeholder, and "Selection deleted" is read aloud. */
   phrases?: Record<string, string>;
+  /* Focus the editor once, when it mounts. */
   focusOnOpen?: boolean;
   readOnly?: boolean;
   /* Classes for the element that holds the editor. The editor fills its height. */

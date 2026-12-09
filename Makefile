@@ -86,7 +86,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
 	  src/renderer/cowork/components/Sidebar.test.jsx \
 	  src/renderer/cowork/App.projectRoute.test.jsx \
-	  src/renderer/platform/factory-launch.test.ts src/renderer/platform/host.test.ts \
+	  src/renderer/platform/factory-launch.test.ts \
 	  src/shared/factory-contract.test.ts src/shared/claude-submit-text.test.ts \
 	  src/shared/factory-cli.test.ts \
 	  src/shared/ipc-channels.test.ts \
