@@ -12,6 +12,9 @@ import { escapeMd, makeBlock, rangeToInline } from './docModel';
 
 export const LEAF = '[data-doc-leaf]';
 
+/** What `range` inside a leaf holds, in the field's own form: a callout's title is plain text, a text field inline Markdown. */
+export const leafValue = (field, range) => (field === 'text' ? rangeToInline(range) : range.toString());
+
 /** `node` if it is an element, else its parent element. */
 export const elementOf = (node) => (node && (node.nodeType === 1 ? node : node.parentElement)) || null;
 
@@ -97,9 +100,9 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   const z = fieldOf(last);
   const plain = (who) => who.field !== 'text';
   // Each side in its own field's form: inline Markdown for text, plain for a title.
-  const head = plain(a) ? headRange.toString() : rangeToInline(headRange);
+  const head = leafValue(a.field, headRange);
   const typed = plain(a) ? oneLine(text) : escapeMd(text);
-  const tail = endInLast ? (plain(z) ? tailRange.toString() : rangeToInline(tailRange)) : '';
+  const tail = endInLast ? leafValue(z.field, tailRange) : '';
   const tailAsText = endInLast && plain(z) ? escapeMd(tail) : tail;
 
   const ops = [];
