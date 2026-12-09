@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { factoryWorkspace } from '../../../platform/host';
-import { savedWorkspace } from '../../../../shared/factory-workspace';
+import { savedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { initialWorkspace, selectedTab, workspaceReducer, type WorkspaceLayout } from './workspaceModel';
 
 interface RestoreOptions {
   enabled: boolean;
   persistable?: WorkspaceLayout;
+  selectedMode?: WorkspaceMode;
   scopeKey?: string | null;
   layout: WorkspaceLayout;
   replaceLayout: (layout: WorkspaceLayout) => void;
@@ -16,6 +17,7 @@ interface Loaded {
   attempt: object;
   scope: string;
   restoredKeys: string[];
+  mode?: WorkspaceMode;
   initialContents: string;
 }
 
@@ -52,7 +54,7 @@ function includeEarlyOpens(saved: WorkspaceLayout, current: WorkspaceLayout) {
   return layout;
 }
 
-export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = layout, replaceLayout }: RestoreOptions) {
+export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = layout, selectedMode, replaceLayout }: RestoreOptions) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [readFailure, setReadFailure] = useState<object | null>(null);
   const [writeFailure, setWriteFailure] = useState<Loaded | null>(null);
@@ -68,9 +70,11 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
     if (attempt.enabled && factoryWorkspace) {
       void factoryWorkspace.read().then(({ scope, layout: saved }) => {
         if (cancelled) return;
+        const contents = saved ?? savedWorkspace(initialWorkspace());
+        const { mode, ...tabLayout } = contents;
         const keys = saved?.panes.flatMap(pane => pane.tabs.map(tab => tab.key)) ?? [];
-        if (saved) live.current.replaceLayout(includeEarlyOpens(saved, live.current.layout));
-        setLoaded({ attempt, scope, restoredKeys: keys, initialContents: JSON.stringify(saved ?? savedWorkspace(initialWorkspace())) });
+        if (saved) live.current.replaceLayout(includeEarlyOpens(tabLayout, live.current.layout));
+        setLoaded({ attempt, scope, mode, restoredKeys: keys, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     }
     return () => { cancelled = true; };
@@ -79,11 +83,11 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   const saved = useMemo(() => {
     if (!enabled || !loaded || loaded.attempt !== attempt || !factoryWorkspace) return undefined;
     try {
-      return savedWorkspace(persistable);
+      return savedWorkspace({ ...persistable, mode: selectedMode ?? loaded.mode });
     } catch {
       return null;
     }
-  }, [enabled, loaded, attempt, persistable]);
+  }, [enabled, loaded, attempt, persistable, selectedMode]);
   useEffect(() => {
     if (!saved || !loaded || !factoryWorkspace) return;
     const contents = JSON.stringify(saved);
@@ -109,6 +113,8 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   const loading = Boolean(enabled && factoryWorkspace && !ready && !failed);
   return {
     loading,
+    mode: ready ? loaded.mode : undefined,
+    ready: Boolean(ready),
     /* Null while the saved layout loads, so the restore toast waits for the
        Factory tabs it should count. */
     restoredKeys: ready ? loaded.restoredKeys : loading ? null : NO_TABS,
