@@ -292,7 +292,13 @@ async function readCodexKeys(configFile: string, files: ConfigFiles): Promise<Co
   return codexPermissionKeys(text);
 }
 
-async function readCodexPermissionReading(sources: PermissionReadingSources): Promise<CodexPermissionReading> {
+/* The user's Codex keys alone, as a Codex launch reads them for an ask-first
+   agent's flags. */
+export function readCodexReading(env: Readonly<Record<string, string>>, homeDir: string, files?: ConfigFiles): Promise<CodexPermissionReading> {
+  return readCodexPermissionReading({ env, homeDir, files });
+}
+
+async function readCodexPermissionReading(sources: Pick<PermissionReadingSources, 'env' | 'homeDir' | 'files'>): Promise<CodexPermissionReading> {
   const where = codexLocations(sources.env, sources.homeDir);
   const keys = await readCodexKeys(where.configFile, sources.files ?? diskConfigFiles);
   return {

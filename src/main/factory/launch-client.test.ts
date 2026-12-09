@@ -432,13 +432,13 @@ function restorable(overrides: Partial<RestorableTab> = {}): RestorableTab {
   return {
     session_id: SESSION, launch_seq: 41, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
     work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true, pid: 4242,
-    harness_session_id: HARNESS_ID, ...overrides,
+    harness: 'claude_code', harness_session_id: HARNESS_ID, ...overrides,
   };
 }
 
 function relaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
   return {
-    session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
+    session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
@@ -639,5 +639,58 @@ describe('parseRelaunchAnswer', () => {
     ['port name', { ports: { 'PORT-1': 41000 } }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+});
+
+describe('a Codex tab’s answers', () => {
+  const CODEX_ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+  const codexGo = (overrides: GoCheckFields = {}) => yes({ harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra', ...overrides });
+  const codexRelaunch = (overrides: Partial<RelaunchAnswer> = {}) => relaunched({
+    harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'ultra',
+    permission_pick: null, permission_mode: null, start_line: null, trust_step: false, ask_first: true, ...overrides,
+  });
+
+  it('takes a codex_tab go with a Codex effort and ask_first, and a coordinator with no work item', () => {
+    expect(parseGoCheckAnswer(codexGo({ ask_first: true }), SESSION, 'codex_tab')).toEqual(codexGo({ ask_first: true }));
+    const coordinator = codexGo({ flow_agent: 'coordinator', work_item_id: null, name: 'coord-auth' });
+    expect(parseGoCheckAnswer(coordinator, SESSION, 'codex_tab')).toEqual(coordinator);
+    expect(parseGoCheckAnswer(codexGo(), SESSION)).toBeNull();
+  });
+
+  it('takes a Codex relaunch with no conversation id, or a Codex one, and its trust step or start line', () => {
+    for (const answer of [
+      codexRelaunch(), codexRelaunch({ harness_session_id: CODEX_ID }), codexRelaunch({ trust_step: true }),
+      codexRelaunch({ start_line: 'Start work item 12.' }),
+    ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
+  });
+
+  it.each([
+    ['trust step with a start line', { trust_step: true, start_line: 'Start.' }],
+    ['ultracode', { ultracode: true }],
+    ['resume_model', { resume_model: 'gpt-6-astra' }],
+    ['permission_pick', { permission_pick: 'plan' }],
+    ['harness_session_id', { harness_session_id: '--last' }],
+    ['effort', { effort: 'minimal' }],
+    ['start_line', { start_line: 7 }],
+    ['harness', { harness: 'codex_engine' }],
+    ['missing harness', { harness: undefined }],
+  ])('refuses a Codex relaunch with a bad %s', (_field, override) => {
+    expect(parseRelaunchAnswer({ ...codexRelaunch(), ...override }, SESSION)).toBeNull();
+  });
+
+  it.each([
+    ['start_line', { start_line: 'Start.' }],
+    ['trust_step', { trust_step: true }],
+    ['ask_first', { ask_first: true }],
+    ['effort', { effort: 'ultra' }],
+    ['null harness_session_id', { harness_session_id: null }],
+  ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
+    expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it('reads a restorable Codex row, and refuses a row with no harness', () => {
+    const row = restorable({ harness: 'codex_tab', harness_session_id: null });
+    expect(parseRestorableTabs({ tabs: [row] })).toEqual([row]);
+    expect(parseRestorableTabs({ tabs: [{ ...restorable(), harness: undefined }] })).toBeNull();
   });
 });

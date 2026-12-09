@@ -1,6 +1,6 @@
 /*
- * What the window and desktop main share about a Claude Code agent that a go
- * launches in a Cowork tab: the launch's answer, the agent's Terminal output
+ * What the window and desktop main share about a Claude Code or Codex agent
+ * that a go launches in a Cowork tab: the launch's answer, the agent's Terminal output
  * and the preload's `factoryLaunch` member. src/main/factory/launcher.ts makes
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
@@ -12,7 +12,7 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -40,6 +40,9 @@ export interface LaunchOptions {
   /* The work item's branch, for an agent whose first start makes it. Desktop
      main makes it after the checks and before the go check. */
   readonly branch?: BranchTarget;
+  /* The hosted harness the go's pick names, so the checks look for its CLI.
+     Absent means Claude Code. The sidecar refuses a go whose pick differs. */
+  readonly harness?: HostedHarness;
 }
 
 export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string; readonly timedOut: boolean };
@@ -107,7 +110,12 @@ export interface EngineAgentInfo {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
-  readonly harness?: 'claude_code';
+  /* Absent from an older shell's receipts, which ran only Claude Code. */
+  readonly harness?: HostedHarness;
+  /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
+     and no start line. The Terminal shows the trust line with Start again,
+     running or exited, and never Resume. */
+  readonly trustStep?: boolean;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -115,7 +123,7 @@ export interface HostedAgentInfo {
   readonly flowAgent: string;
   /* null for the coordinator, which works on no work item. */
   readonly workItemId: string | null;
-  /* `claude --version` at the go, or null when it gave none. */
+  /* `claude --version` or `codex --version` at the go, or null when it gave none. */
   readonly claudeVersion: string | null;
   /* null: the harness default. */
   readonly model: string | null;
@@ -256,9 +264,9 @@ export interface FactoryLaunchBridge {
      from the user's files at each call, or null where hosted agents can't
      run. A shell from before the permission line answers null. */
   readPermission(request: PermissionReadRequest): Promise<PermissionReading | null>;
-  /* The checks for a Claude Code agent, run when the Start box or the
-     next-agent ask opens. */
-  preflight(): Promise<readonly LaunchCheck[]>;
+  /* The checks for a hosted agent on `harness` (Claude Code when absent),
+     run when the Start box or the next-agent ask opens. */
+  preflight(harness?: HostedHarness): Promise<readonly LaunchCheck[]>;
   /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
   launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   /* The ask's held setup, or the branch refusal its last start got, so a
@@ -304,6 +312,9 @@ export interface FactoryLaunchBridge {
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string): Promise<ResumeResult>;
+  /* Start again after a Codex tab's trust step: stops the trust process and
+     starts the agent with its start line, in the same Terminal. */
+  startAgain?(sessionId: string): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */

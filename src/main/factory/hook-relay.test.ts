@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import {
   canHostHookRelay, clientStart, HOOK_FRAME_MARKER, type HookRelay, keepWarmHookShim, reinstallHookShim, startHookRelay,
 } from './hook-relay';
+import { installHookShim } from './hook-shim';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
 vi.mock('node:inspector', () => ({ url: () => inspectorState.url }));
@@ -342,6 +343,31 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(cold).not.toContain(relay.socketPath);
     expect(cold).toContain('ELECTRON_RUN_AS_NODE=1');
   });
+
+  /* Codex runs `cowork-hook codex` for its lifecycle events; both forms
+     exit 0 with no output and send the sidecar nothing. */
+  it('exits 0 quietly for a Codex hook in the relay form and in the cold form', async () => {
+    const compiled = join(tools, 'compiled');
+    execFileSync(join(__dirname, '../../../node_modules/.bin/tsc'), [
+      '--outDir', compiled, '--rootDir', join(__dirname, '../..'), '--module', 'commonjs', '--target', 'es2022',
+      '--moduleResolution', 'node', '--esModuleInterop', '--skipLibCheck', '--noCheck', join(__dirname, 'cowork-hook.ts'),
+    ]);
+    const helper = join(compiled, 'main', 'factory', 'cowork-hook.js');
+    let requests = 0;
+    sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });
+    const shim = join(home, 'bin', 'cowork-hook');
+    const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
+    const forms = [
+      () => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }),
+      () => installHookShim(home, process.execPath, helper),
+    ];
+    for (const install of forms) {
+      install();
+      expect(execFileSync(shim, ['codex'], { input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })).toBe('');
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(requests).toBe(0);
+  }, 60_000);
 });
 
 it("clamps a client's start into the 2.5 s before the relay's now, so a clock step moves it at most that far", () => {

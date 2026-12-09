@@ -167,7 +167,7 @@ describe("a next agent's proposal", () => {
 
   /* The sidecar starts a coordinator's proposal only on Claude Code, so its
      card offers no Codex even where this build runs the engine. The Start
-     box's own proposal keeps both harnesses. */
+     box's own proposal keeps every harness. */
   it.each([
     ["a coordinator's", false, fromCoordinator('start_work')],
     ["the Start box's own", true, proposed('start_work')],
@@ -178,7 +178,8 @@ describe("a next agent's proposal", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
     expect(within(menu).getByRole('menuitemradio', { name: 'Claude' })).toBeVisible();
-    expect(within(menu).queryByRole('menuitemradio', { name: 'Codex' }) !== null).toBe(offered);
+    expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
+      .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
   });
 
   /* The sidecar starts a coordinator's proposal only on a Draft whose first

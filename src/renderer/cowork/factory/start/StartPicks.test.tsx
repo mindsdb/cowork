@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { codingApi } from '../../code/api';
-import { claudeCodeModels, DEFAULT_START_PICK, StartPicks } from './StartPicks';
+import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
 
@@ -188,5 +188,66 @@ describe('StartPicks', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
     rerender(<StartPicks {...composerProps} pick={{ ...DEFAULT_START_PICK, effort: 'high' }} />);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+  });
+});
+
+describe("the user's own Codex", () => {
+  const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+
+  it('offers "Codex · your sign-in" where terminal tabs run, and starts it on its own defaults', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<div className="composer-frame"><StartPicks {...composerProps} engineSupported onChange={onChange} /></div>);
+    await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
+      .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in']);
+    const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+    expect(own).toHaveTextContent('your ChatGPT plan or key');
+    expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+    await user.click(own);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(tab);
+  });
+
+  it.each([
+    ['without terminal tabs', { supported: false }],
+    ['where the sidecar runs the start on Claude Code alone', { codexTab: false }],
+  ])('leaves it out %s', async (_label, limits) => {
+    const user = userEvent.setup();
+    render(<div className="composer-frame"><StartPicks {...composerProps} engineSupported {...limits} /></div>);
+    await user.click(screen.getByRole('button', { name: /^Agents/ }));
+    const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    expect(within(menu).queryByRole('menuitemradio', { name: /your sign-in$/ })).toBeNull();
+    expect(within(menu).getByRole('menuitemradio', { name: /^Codex/ })).toBeVisible();
+  });
+
+  it("offers Codex's own default model and every Codex effort, with no Ultracode", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<StartPicks {...composerProps} models={hubModels} modelMeta={hubMeta} pick={tab} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(row => row.textContent)).toEqual(['Default model']);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+      .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...tab, effort: 'ultra' });
+  });
+
+  it("keeps a proposed model, and the Codex efforts the catalog lists for it", async () => {
+    const user = userEvent.setup();
+    const pick = { ...tab, model: 'gpt-sol-6-1' };
+    render(<StartPicks {...composerProps} models={hubModels} modelMeta={hubMeta} pick={pick} />);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('GPT');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+      .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it('drops Ultracode from a pick switched to Codex', () => {
+    expect(supportedStartPick({ ...tab, effort: 'xhigh', ultracode: true }, undefined, true)).toEqual({ ...tab, effort: 'xhigh' });
   });
 });

@@ -197,3 +197,46 @@ describe('shellStartupFile', () => {
     expect(shellStartupFile('/opt/homebrew/bin/nu')).toBeNull();
   });
 });
+
+describe('runLaunchPreflight for a Codex tab', () => {
+  function codex(version: ClaudeVersionRead | null) {
+    const base = harness();
+    const readCodexVersion = vi.fn(async (): Promise<ClaudeVersionRead> => version ?? { ok: true, version: '0.174.0' });
+    const deps: LaunchPreflightDeps = {
+      ...base.deps,
+      findClaude: () => null,
+      findCodex: (env) => version === null ? null : `${env.PATH.split(':')[0]}/codex`,
+      readCodexVersion,
+    };
+    return { deps, readCodexVersion, readVersion: base.readVersion };
+  }
+
+  it('reads codex on the tab PATH and starts with no check', async () => {
+    const { deps, readCodexVersion, readVersion } = codex({ ok: true, version: '0.174.0' });
+    const preflight = await runLaunchPreflight(deps, 'codex_tab');
+    expect(preflight.checks).toEqual([]);
+    expect(preflight.harnessVersion).toBe('0.174.0');
+    expect(preflight.launch?.claudePath).toBe('/Users/me/.local/bin/codex');
+    expect(readCodexVersion).toHaveBeenCalledWith('/Users/me/.local/bin/codex', expect.objectContaining({ PATH: '/Users/me/.local/bin:/usr/bin' }));
+    expect(readVersion).not.toHaveBeenCalled();
+  });
+
+  it('refuses when codex isn’t on the tab PATH, and needs no claude', async () => {
+    const preflight = await runLaunchPreflight(codex(null).deps, 'codex_tab');
+    expect(codes(preflight.checks)).toEqual(['codex_missing']);
+    expect(preflight.checks[0].level).toBe('refusal');
+  });
+
+  it('warns below the recorded minimum and when the version can’t be read', async () => {
+    const old = await runLaunchPreflight(codex({ ok: true, version: '0.130.0' }).deps, 'codex_tab');
+    expect(old.checks).toEqual([{ code: 'codex_below_minimum', level: 'warning', detail: { version: '0.130.0' } }]);
+    const unread = await runLaunchPreflight(codex({ ok: false, reason: 'timed_out', detail: 'SIGKILL' }).deps, 'codex_tab');
+    expect(unread.checks).toEqual([{ code: 'codex_below_minimum', level: 'warning', detail: { version: null } }]);
+  });
+
+  it('skips the Claude effort export check', async () => {
+    const { deps } = codex({ ok: true, version: '0.174.0' });
+    const exported = await runLaunchPreflight({ ...deps, readShell: async () => goodRead({ CLAUDE_CODE_EFFORT_LEVEL: 'high' }) }, 'codex_tab');
+    expect(codes(exported.checks)).toEqual([]);
+  });
+});

@@ -143,3 +143,27 @@
 
 .factory-agent-tab__sections { padding-inline: 20px; }
 .factory-agent-tab__empty { margin: 4px 20px; }
+
+/* A Codex tab's trust step: its line and Start again, above the Terminal. */
+.factory-agent__trust {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+.factory-agent__trust p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.factory-agent__trust-failed {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}

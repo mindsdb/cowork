@@ -1,17 +1,26 @@
 import {
-  CLAUDE_EFFORT_LEVELS, CODEX_START_EFFORTS, ENGINE_EFFORT_PATTERN, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES,
+  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, ENGINE_EFFORT_PATTERN, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN,
+  PREFILL_SOURCES, START_HARNESSES, isOneOf,
   type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
 } from '../../../../shared/factory-contract';
+import type { LaunchOptions } from '../../../../shared/factory-launch';
 import { authFetch, BASE } from '../../api';
+
+/* An effort the pick's harness takes: any of the engine's shape, one of
+   Codex's for the user's own Codex, else one of Claude Code's. */
+function harnessEffort(harness: StartHarness, effort: string): boolean {
+  if (harness === 'codex_engine') return ENGINE_EFFORT_PATTERN.test(effort);
+  return isOneOf(harness === 'codex_tab' ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS, effort);
+}
 
 export function validPick(pick: { harness?: string; model: string | null; effort: string | null; ultracode: boolean; ask_first?: unknown;
   engine_permission_mode?: EnginePermissionMode | null } | null | undefined): pick is FactoryStartPick {
-  if (!pick || (pick.harness !== undefined && pick.harness !== 'claude_code' && pick.harness !== 'codex_engine')) return false;
-  const engine = pick.harness === 'codex_engine';
+  if (!pick || (pick.harness !== undefined && !isOneOf(START_HARNESSES, pick.harness))) return false;
+  const harness = pick.harness ?? 'claude_code';
+  const engine = harness === 'codex_engine';
   return (pick.model === null || (typeof pick.model === 'string' && MODEL_ID_PATTERN.test(pick.model)))
-    && (pick.effort === null || (typeof pick.effort === 'string' && (engine
-      ? ENGINE_EFFORT_PATTERN.test(pick.effort) : CLAUDE_EFFORT_LEVELS.some(level => level === pick.effort))))
-    && typeof pick.ultracode === 'boolean' && (!engine || !pick.ultracode)
+    && (pick.effort === null || (typeof pick.effort === 'string' && harnessEffort(harness, pick.effort)))
+    && typeof pick.ultracode === 'boolean' && (harness === 'claude_code' || !pick.ultracode)
     && (pick.ask_first === undefined || typeof pick.ask_first === 'boolean')
     && (pick.engine_permission_mode == null || (engine && ENGINE_PERMISSION_MODES.includes(pick.engine_permission_mode)));
 }
@@ -22,7 +31,15 @@ export function validStartPrefill(opening: StartPrefill | null | undefined): ope
   const pick = opening?.prefill;
   return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
     && ((pick.harness === 'claude_code' && pick.launch_mode === 'own_login') || (pick.harness === 'codex_engine' && pick.launch_mode === null
-      && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort))));
+      && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
+      || (pick.harness === 'codex_tab' && pick.launch_mode === null));
+}
+
+/* What a launch names of its pick's harness: a Codex tab names it, so desktop
+   main checks for `codex` and runs it. Claude Code, the default, and the
+   engine, which names its work item instead, name none. */
+export function launchHarness(pick: FactoryStartPick): Pick<LaunchOptions, 'harness'> {
+  return pick.harness === 'codex_tab' ? { harness: 'codex_tab' } : {};
 }
 
 /* The picks the menus set, without the permission fields a next-agent ask

@@ -2,8 +2,9 @@
  * The coordinator's panel, beside the current page: its header, the start
  * card while the Cowork project has no coordinator, the messages area with a
  * line for each agent the user started from its proposals, its replies and
- * its own asks, and Cowork's own composer with Claude Code's picks (boards
- * R6-A, D-CoordCards and ST-Panels).
+ * its own asks, and Cowork's own composer with the coordinator's picks, on
+ * Claude Code or the user's own Codex. The canvas boards R6-A, D-CoordCards
+ * and ST-Panels draw it.
  *
  * Send stays off: nothing in this build types into an agent's Terminal
  * (src/main/factory/launcher.ts types nothing into the pty), so the panel
@@ -26,6 +27,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
+import { launchHarness } from '../start/firstStart';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
 import { startCoordinator } from './coordinatorApi';
 import { useCoordinator } from './useCoordinator';
@@ -116,9 +118,10 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
     if (focusLost()) openSession.current?.focus();
   }, [sessionId]);
 
-  async function launch(askId: string, action?: SetupAction, acknowledgedWarnings?: readonly LaunchCheck[]): Promise<LaunchResult> {
+  /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
+  async function launch(askId: string, startPick: FactoryStartPick, action?: SetupAction, acknowledgedWarnings?: readonly LaunchCheck[]): Promise<LaunchResult> {
     try {
-      const result = await factoryLaunch.launch(askId, action, { acknowledgedWarnings });
+      const result = await factoryLaunch.launch(askId, action, { acknowledgedWarnings, ...launchHarness(startPick) });
       /* A held go launches again as recorded, as ProposalStart's does. */
       setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
       setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
@@ -136,7 +139,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
     setStarting(true);
     setRefused(null);
     try {
-      if (held) return await launch(held, action, acknowledgedWarnings);
+      if (held) return await launch(held, startPick, action, acknowledgedWarnings);
       if (action) throw new Error(failureMessage);
       const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
       pending.current = request;
@@ -146,7 +149,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         view.reload();
         return null;
       }
-      return await launch(started.receipt.proposal_ask_id, undefined, acknowledgedWarnings);
+      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, acknowledgedWarnings);
     } finally {
       setStarting(false);
     }

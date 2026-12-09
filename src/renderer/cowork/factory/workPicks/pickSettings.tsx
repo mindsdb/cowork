@@ -2,12 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
-import { harnessOptions, startHarnessAvailability } from '../harness/harnessOptions';
+import type { StartHarness } from '../../../../shared/factory-contract';
+import { harnessOptions, startHarnessAvailability, type StartPath } from '../harness/harnessOptions';
 import type { KindPickFields } from './api';
 
 export function availablePicks() {
   const availability = startHarnessAvailability(factoryLaunch.supportsHostedClaude(), factoryLaunch.supportsEngine?.() === true);
   return { availability, options: harnessOptions(availability) };
+}
+
+/* The harness a Start path runs on. */
+export function pathHarness(path: StartPath): StartHarness {
+  if (path === 'codexMindsHub') return 'codex_engine';
+  return path === 'codexOwn' ? 'codex_tab' : 'claude_code';
 }
 
 export function storedPath(pick: KindPickFields) {

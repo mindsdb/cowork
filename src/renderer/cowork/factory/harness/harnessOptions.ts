@@ -8,11 +8,17 @@ export interface HarnessAvailability<Path extends HarnessPath = HarnessPath> {
   claudeGrant?: 'enabled' | 'wrong_org' | 'hidden';
 }
 
-export type StartPath = 'claudeOwn' | 'codexMindsHub';
+export type StartPath = 'claudeOwn' | 'codexMindsHub' | 'codexOwn';
 
-/** The launch paths that Start and its Settings editors can offer in this shell. */
-export function startHarnessAvailability(terminalTabs: boolean, engine: boolean): HarnessAvailability<StartPath> {
-  return { paths: engine ? ['claudeOwn', 'codexMindsHub'] : ['claudeOwn'], terminalTabs };
+/** The launch paths that Start and its Settings editors can offer in this
+ * shell. Both terminal paths need terminal tabs, which harnessOptions checks;
+ * `codexTab` is false where the sidecar runs the start on Claude Code alone,
+ * such as a coordinator's proposal. */
+export function startHarnessAvailability(terminalTabs: boolean, engine: boolean, codexTab = true): HarnessAvailability<StartPath> {
+  const paths: StartPath[] = ['claudeOwn'];
+  if (engine) paths.push('codexMindsHub');
+  if (codexTab) paths.push('codexOwn');
+  return { paths, terminalTabs };
 }
 
 const families = {

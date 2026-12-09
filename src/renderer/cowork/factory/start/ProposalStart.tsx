@@ -13,7 +13,7 @@ import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
-import { menuPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
 import { StartRequestError } from './startRequest';
 import { writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
@@ -89,7 +89,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const line = approved?.start_line ?? editedLine ?? proposal.start_line ?? '';
   const picked: FactoryStartPick = edited ?? {
     model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
-    ...(proposal.harness === 'codex_engine' && { harness: proposal.harness }),
+    ...((proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && { harness: proposal.harness }),
   };
   const engine = picked.harness === 'codex_engine';
   /* An engine pick carries the Code Project's mode the card showed, so the go
@@ -104,7 +104,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     setEdited(menuPick(next));
   };
   const permissionTarget: PermissionTarget | null = !startable || !ask ? null
-    : engine ? { harness: 'codex_engine', permission: ask.permission ?? null } : { harness: 'claude_code', launchMode: 'own_login' };
+    : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
+      : picked.harness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: 'own_login' };
   const agent = writer('writers.' + proposal.flow_agent);
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
@@ -189,7 +190,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, acknowledgedWarnings: warnings,
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, acknowledgedWarnings: warnings, ...launchHarness(finalPick),
           ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
@@ -259,7 +260,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         repository change updates on the hand-off alone. */}
     <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
       agent={agent} startable={startable}
-      engineAllowed={later || !offered?.proposed_by_session_id}
+      claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}
       startOff={branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}

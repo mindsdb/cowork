@@ -149,6 +149,7 @@
   },
   "harnesses": {
     "claude_code": "Claude Code",
-    "codex_engine": "Codex"
+    "codex_engine": "Codex",
+    "codex_tab": "Codex · tu cuenta"
   }
 }

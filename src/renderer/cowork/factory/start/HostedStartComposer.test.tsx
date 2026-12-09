@@ -166,6 +166,24 @@ it('reads machine preflight and memory once while several hosted cards are visib
   expect(host.readMemory).toHaveBeenCalledTimes(2);
 });
 
+it("reads a Codex tab's checks for codex, apart from Claude Code's, and keeps Start off without the CLI", async () => {
+  host.preflight.mockImplementation(async (harness?: string): Promise<readonly LaunchCheck[]> =>
+    harness === 'codex_tab' ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+  host.preflight.mockClear();
+  const codex = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+  render(<><HostedStartComposer {...props} pick={codex} handoff={{ flowAgent: 'build', canDefer: true }} agent="Build" onStart={vi.fn()} />
+    <HostedStartComposer {...props} onStart={vi.fn()} /></>);
+  expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+  expect(screen.getByText('Before Build starts')).toBeVisible();
+  const [tab, claude] = screen.getAllByRole('button', { name: 'Start' });
+  await waitFor(() => expect(claude).toBeEnabled());
+  expect(tab).toBeDisabled();
+  /* Claude Code's read names no harness, as before Codex tabs. */
+  expect(host.preflight.mock.calls).toEqual(expect.arrayContaining([['codex_tab'], []]));
+  expect(host.preflight).toHaveBeenCalledTimes(2);
+  host.preflight.mockImplementation(async () => []);
+});
+
 it.each([
   ['the Start box', undefined],
   ['the next-agent ask', { flowAgent: 'build', canDefer: true }],

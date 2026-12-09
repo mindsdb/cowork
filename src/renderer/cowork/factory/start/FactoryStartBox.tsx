@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
-  keptUpdatePage, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
+  isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch } from '../../../platform/host';
@@ -14,7 +14,7 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
-import { readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
+import { launchHarness, readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
@@ -162,8 +162,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         ...draft,
         updatePageId,
         manualOpening,
-        selectedHarness: draft.selectedHarness === 'claude_code' || draft.selectedHarness === 'codex_engine'
-          ? draft.selectedHarness : draft.pick.harness,
+        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
@@ -241,20 +240,25 @@ function StartDraftForm({
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
+  /* Claude Code and the user's own Codex both run in terminal tabs. */
   const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
-  const harness = claude && engine ? draft.selectedHarness : engine ? 'codex_engine' : 'claude_code';
+  /* The harness the opening is read for: the user's pick, else the
+     sidecar's choice where this shell runs every path, else the one kind of
+     path it runs. */
+  const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
+  const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
   const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
-  let shownPick: FactoryStartPick = harness === 'codex_engine' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
+  let shownPick: FactoryStartPick = harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (draft.request || manualOpening) shownPick = draft.pick;
   else if (draftOpening) {
     const { harness: resolvedHarness, model, effort, ultracode } = draftOpening.prefill;
-    shownPick = { ...(resolvedHarness === 'codex_engine' && { harness: resolvedHarness }), model, effort, ultracode };
+    shownPick = { ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }), model, effort, ultracode };
   }
   function save(changed: StartDraft) {
     const next = keepingPage(changed);
@@ -369,7 +373,7 @@ function StartDraftForm({
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }),
+        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick),
       });
       if (!signal.aborted) {
         if (result.ok) started(result.agent);

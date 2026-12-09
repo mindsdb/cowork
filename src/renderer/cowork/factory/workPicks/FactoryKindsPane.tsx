@@ -8,7 +8,7 @@ import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
-import { availablePicks, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
+import { availablePicks, pathHarness, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
 import './work-picks.css';
 
 interface KindsProps extends StartCatalog {
@@ -37,7 +37,7 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
   const familyLabel = row?.harness === 'claude_code' ? 'claude' : row?.harness === 'anton' ? 'anton' : 'codex';
   const engine = option?.path === 'codexMindsHub';
   const pick: FactoryStartPick | null = row && option ? {
-    harness: engine ? 'codex_engine' : 'claude_code', model: row.model, effort: row.effort, ultracode: row.ultracode,
+    harness: pathHarness(option.path), model: row.model, effort: row.effort, ultracode: row.ultracode,
   } : null;
   function save(next: KindPickFields) {
     void run(async () => {
@@ -65,9 +65,8 @@ function KindRow({ kind, row, projectId, onStored, ...catalog }: RowProps) {
         <HarnessMenu availability={availability} agent={t('startBox.title')} value={option?.path ?? null} disabled={busy}
           rowLabel={t(option?.label ?? 'harnessMenu.' + (path ?? familyLabel))} onChange={next => {
             if (next === path) return;
-            const claude = next === 'claudeOwn';
-            save({ ...DEFAULT_START_PICK, harness: claude ? 'claude_code' : 'codex_engine',
-              launch_mode: claude ? 'own_login' : null, mode: row.mode });
+            const harness = pathHarness(next);
+            save({ ...DEFAULT_START_PICK, harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, mode: row.mode });
           }} />
         {pick ? <StartPicks {...catalog} fixedHarness settings="kind" flexibleUltracode
           supported={!engine} engineSupported={engine} disabled={busy} pick={pick}

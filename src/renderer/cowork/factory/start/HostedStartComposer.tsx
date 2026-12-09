@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import type { FactoryStartPick, MemoryLevel } from '../../../../shared/factory-contract';
+import type { FactoryStartPick, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
 import type { HeldSetup, FactoryAgentInfo, LaunchResult, LaunchRefusal, SetupAction } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
@@ -73,7 +73,7 @@ export function useLaunchOutcome(onStarted: (agent: FactoryAgentInfo) => void) {
 
 /* What starts an agent from a click: the checks before it, the project's
    repositories, and the click's own run, held off while one runs. A Codex
-   engine start runs none of Claude Code's checks. */
+   engine start runs no checks, and a Codex tab's checks look for `codex`. */
 interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
   /* An existing opening's exact repository selection, [] included, which the
@@ -146,8 +146,9 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
   const engine = pick.harness === 'codex_engine';
+  const hosted: HostedHarness = pick.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const [revision, setRevision] = useState(0);
-  const hostedChecks = useHostedPreflight(supported && startable && !engine);
+  const hostedChecks = useHostedPreflight(supported && startable && !engine, hosted);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
@@ -204,7 +205,7 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
       if (signal.aborted) return;
       if (result && !result.ok) {
         setRefusal(result.refusal);
-        if (result.refusal.code === 'checks') setHostedChecks(result.refusal.checks);
+        if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks);
       }
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof StartRequestError ? cause.message : failureMessage);
@@ -233,22 +234,22 @@ function CloneRepositoryNotice({ agent, projectId }: { agent: string; projectId:
 
 /* Why the start can't run, or why its last click started nothing. A
    hand-off's card names its agent in `handoffAgent`: a Codex engine hand-off
-   shows none of Claude Code's notes. */
+   shows none of the terminal tab's notes. */
 export function HostedStartNotes({ start, agent, handoffAgent }: { start: HostedStart; agent: string; handoffAgent?: string }) {
   const { t } = useTranslation('factory');
   const { projectId, supported, engine, repoCheck, checks, refusal, canLaunch, error, submit, reread, incompatibleApproval, waitingForCatalog, validLine } = start;
-  const claudeNotes = handoffAgent === undefined || !engine;
+  const tabNotes = handoffAgent === undefined || !engine;
   return <>
     {/* A coordinator's card shows its start line read-only, so its note points
         to the hand-off's card, where the line can be edited. */}
     {!validLine && <p role="alert">{handoffAgent === undefined
       ? t('asks.proposalStartLineRefused', { agent }) : t('handoff.invalidStartLine')}</p>}
     {incompatibleApproval && checks && !waitingForCatalog && <p role="alert">{t('startBox.approvedPickUnavailable')}</p>}
-    {!supported && claudeNotes && <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />}
+    {!supported && tabNotes && <RefusalCard role="note" title={t('startBox.unsupported')} body={t('startBox.unsupportedBody')} />}
     {repoCheck === 'remote' && projectId && <CloneRepositoryNotice agent={agent} projectId={projectId} />}
     {repoCheck === 'failed' && <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
       action={{ label: t('startBox.retry'), onClick: reread }} />}
-    {checks && supported && claudeNotes && <LaunchChecks checks={checks} agent={agent} onRetry={reread} />}
+    {checks && supported && tabNotes && <LaunchChecks checks={checks} agent={agent} onRetry={reread} />}
     {/* Setup's Retry runs the repository setup again; any other refusal's
         Retry is the Start click again. */}
     {refusal && refusal.code !== 'checks' && <LaunchRefusalNote refusal={refusal} agent={agent}
@@ -268,9 +269,9 @@ interface HostedStartProps extends StartCatalog {
   /* Keeps Start off for a reason the caller shows, such as a taken branch name. */
   startOff?: boolean;
   startable?: boolean;
-  /* False when the sidecar runs this start on Claude Code alone, such as a
+  /* True when the sidecar runs this start on Claude Code alone, such as a
      coordinator's proposal. */
-  engineAllowed?: boolean;
+  claudeOnly?: boolean;
   freezeContext?: boolean;
   freezePick?: boolean;
   waitingForPrefill?: boolean;
@@ -296,7 +297,7 @@ interface HostedStartProps extends StartCatalog {
     acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult>;
 }
 
-export function HostedStartComposer({ projectId, repositories, agent, pick, onPick, ready, startOff, startable, engineAllowed = true, freezeContext,
+export function HostedStartComposer({ projectId, repositories, agent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
   onPendingConfirmed, heldRefusal, settingsFixed }: HostedStartProps) {
   const { t } = useTranslation('factory');
@@ -333,8 +334,8 @@ export function HostedStartComposer({ projectId, repositories, agent, pick, onPi
         {!handoff && <span className="factory-start__spacer" aria-hidden="true" />}
         <div className="factory-start__agent-picks factory-start__pick-group">
           {handoff && <span className="factory-start__runs-on">{t('handoff.runsOn', { agent })}</span>}
-          <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={engineAllowed && engineSupported}
-            disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
+          <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
+            codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
             models={models} modelMeta={modelMeta} />
         </div>
         {startButton}

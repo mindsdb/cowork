@@ -83,6 +83,21 @@ describe('LaunchChecks', () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a missing Codex CLI as a Refused card under Before <agent> starts, and an old Codex as a warning", async () => {
+    const onRetry = vi.fn();
+    const checks: LaunchCheck[] = [{ code: 'codex_missing', level: 'refusal' }, { code: 'codex_below_minimum', level: 'warning', detail: { version: '0.150.0' } }];
+    render(<LaunchChecks heading agent="Build" checks={checks} onRetry={onRetry} />);
+    expect(screen.getByText('Before Build starts')).toBeVisible();
+    const card = screen.getByRole('alert');
+    expect(card).toHaveAttribute('data-level', 'refusal');
+    expect(card).toHaveTextContent(/^RefusedThe Codex CLI isn't installed on this computerInstall the Codex CLI, then retry\./);
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Update Codex to record this tab in full']);
+    expect(launchGate(checks)).toBe('refused');
+    expect(launchGate(checks.slice(1))).toBe('warned');
+    await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("retries the wait on Cowork's service", async () => {
     const onRetry = vi.fn();
     render(<LaunchChecks agent="Build" checks={[{ code: 'sidecar_waiting', level: 'wait' }]} onRetry={onRetry} />);

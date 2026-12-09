@@ -1,5 +1,5 @@
 /*
- * The checks desktop main runs before a Claude Code agent launches, which the
+ * The checks desktop main runs before a Claude Code or Codex agent launches, which the
  * Start box shows for Start work and the next-agent ask shows under "Before
  * <agent> starts". runLaunchPreflight() in src/main/factory/launch-checks.ts
  * makes them, and the window keys each line's text on `code`.
@@ -17,14 +17,15 @@ export const LAUNCH_CHECK_CODES = [
   'claude_below_2_1_310',
   'effort_env_exported',
   'shim_missing',
+  'codex_missing',
+  'codex_below_minimum',
 ] as const;
 
 export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
 
 export type LaunchCheckLevel = 'refusal' | 'warning' | 'wait';
 
-/* The helpers in <cowork home>/bin that a Claude Code tab's settings.json and
-   mcp.json name. */
+/* The helpers in <cowork home>/bin that a tab's hooks and MCP servers name. */
 export type ShimHelper = 'cowork-hook' | 'cowork-mcp';
 
 /* Why the login shell read failed, as readLoginShellEnv() in
@@ -68,4 +69,10 @@ export type LaunchCheck =
   | { readonly code: 'effort_env_exported'; readonly level: 'warning' }
   /* Helpers still missing from <cowork home>/bin after desktop main
      reinstalled the one it owns. */
-  | { readonly code: 'shim_missing'; readonly level: 'warning'; readonly detail: { readonly helpers: readonly ShimHelper[] } };
+  | { readonly code: 'shim_missing'; readonly level: 'warning'; readonly detail: { readonly helpers: readonly ShimHelper[] } }
+  /* `codex` is on no PATH entry of the tab's environment, even after a
+     fresh read of the login shell. */
+  | { readonly code: 'codex_missing'; readonly level: 'refusal' }
+  /* `codex --version` printed a release below MIN_RECORDED_CODEX_VERSION, or
+     none (version null), so Cowork can't record the tab in full. */
+  | { readonly code: 'codex_below_minimum'; readonly level: 'warning'; readonly detail: { readonly version: string | null } };

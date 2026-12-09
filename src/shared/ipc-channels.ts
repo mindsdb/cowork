@@ -98,6 +98,8 @@ export const IPC = {
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  /* Start again after a Codex tab's trust step. */
+  FACTORY_START_AGAIN: 'factory:start-again',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

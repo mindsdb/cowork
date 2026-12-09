@@ -78,7 +78,7 @@ beforeEach(() => {
 });
 
 describe('with no coordinator', () => {
-  it('offers the start card, with no Work item field, and the Claude pick alone', async () => {
+  it('offers the start card, with no Work item field, and the Claude and own-Codex picks', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByText('No coordinator yet.')).toBeVisible();
@@ -101,8 +101,10 @@ describe('with no coordinator', () => {
 
     await userEvent.click(harness);
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    /* The coordinator runs in a terminal tab, on Claude Code or the user's own Codex. */
     expect(within(menu).getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
       expect.stringContaining('you pay, on your plan'),
+      expect.stringContaining('your ChatGPT plan or key'),
     ]);
   });
 
@@ -119,6 +121,36 @@ describe('with no coordinator', () => {
     });
     expect(await screen.findByRole('button', { name: 'Open its session' })).toHaveFocus();
     expect(cardTitle()).toBeNull();
+  });
+
+  it("starts on the user's own Codex: reads Codex's checks, posts the Codex pick, and launches a Codex tab", async () => {
+    vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+    vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    /* The menu's one Codex row says Codex alone; the trigger names its path. */
+    expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+    await waitFor(() => expect(host.preflight).toHaveBeenCalledWith('codex_tab'));
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined,
+      { acknowledgedWarnings: undefined, harness: 'codex_tab' }));
+    expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({ request_id: expect.any(String), project_id: 'p1',
+      pick: { harness: 'codex_tab', model: null, effort: null, ultracode: false }, memory_level: 'normal' });
+  });
+
+  it("keeps Start off while the user's own Codex isn't installed", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    host.preflight.mockImplementation(async (harness?: string) => harness === 'codex_tab' ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+    expect(startButton()).toBeDisabled();
+    expect(startCoordinator).not.toHaveBeenCalled();
   });
 
   it('starts anyway past a warning, and launches with the warning the user saw', async () => {

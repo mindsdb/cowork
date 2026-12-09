@@ -37,12 +37,17 @@ export function modelName(model: string): string {
   return modelLabel(model).replace(/^Claude /, '');
 }
 
-/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". */
+/* "Claude Code 2.1.322", or "Codex 0.173.0" for the user's own Codex. */
+function cliName(agent: HostedAgentInfo, t: Translate): string {
+  const version = agent.claudeVersion;
+  if (agent.harness === 'codex_tab') return version ? t('agent.codexVersion', { version }) : t('agent.codex');
+  return version ? t('agent.claudeCodeVersion', { version }) : t('agent.claudeCode');
+}
+
+/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode", or
+   "Codex 0.173.0 · default model · high". */
 export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
-  const parts = [
-    agent.claudeVersion ? t('agent.claudeCodeVersion', { version: agent.claudeVersion }) : t('agent.claudeCode'),
-    agent.model ? modelName(agent.model) : t('agent.defaultModel'),
-  ];
+  const parts = [cliName(agent, t), agent.model ? modelName(agent.model) : t('agent.defaultModel')];
   if (agent.effort) parts.push(agent.effort);
   if (agent.ultracode) parts.push(t('agent.ultracode'));
   /* With no mode from the go or the user's settings, Claude Code starts in

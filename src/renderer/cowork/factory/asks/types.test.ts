@@ -91,9 +91,17 @@ describe("a next-agent ask's proposal", () => {
     expect(agentProposal(ask)?.startable ?? null).toBe(startable);
   });
 
-  it('shows no card for a Codex tab proposal, which this build never starts', () => {
-    const ask = { kind: 'next_agent', proposal: parseAskProposal({ ...stored, harness: 'codex_tab', effort: 'ultra' }) } as FactoryAsk;
-    expect(agentProposal(ask)).toBeNull();
+  /* A Codex tab runs on the user's own sign-in with no launch mode, and a
+     coordinator proposes later agents on Claude Code alone. */
+  it.each([
+    ['a first agent', 'start_work', null, true],
+    ['a hand-off of Build', 'build', { kind: 'next' }, true],
+    ["Cowork's own Build with no hand-off", 'build', null, null],
+  ] as const)("shows a Codex tab proposal's card for %s with Start on: %s", (_label, flowAgent, handoff, startable) => {
+    const proposal = parseAskProposal({ ...stored, flow_agent: flowAgent, harness: 'codex_tab', launch_mode: null, effort: 'ultra' });
+    const ask = { kind: 'next_agent', proposal, handoff: handoff && { ...handoff, flow_agent: 'start_work', report_written: true } } as FactoryAsk;
+    expect(agentProposal(ask)?.startable ?? null).toBe(startable);
+    expect(agentProposal({ ...ask, proposal: { ...proposal!, launch_mode: 'own_login' } })).toBeNull();
   });
 
   /* The Codex engine starts a first agent alone, so a later agent's proposal

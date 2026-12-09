@@ -11,6 +11,7 @@ const launch = vi.hoisted(() => ({
   setVisible: vi.fn(async () => {}),
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(async () => ({ ok: true })),
   resumeAgent: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
+  startAgain: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
   /* A writer holds its branch's folder, so its page shows no reclaim line. */
   worktreeAuthority: vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>(async () => ({ kind: 'ok', value: {
     authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
@@ -29,6 +30,7 @@ vi.mock('../../../platform/host', async actual => ({
     setVisible: launch.setVisible,
     endAgent: launch.endAgent,
     resumeAgent: launch.resumeAgent,
+    startAgain: launch.startAgain,
     worktreeAuthority: launch.worktreeAuthority,
     onOpened: (listener: (agent: HostedAgentInfo) => void) => {
       launch.opened.add(listener);
@@ -110,6 +112,8 @@ beforeEach(() => {
   launch.endAgent.mockClear();
   launch.resumeAgent.mockReset();
   launch.resumeAgent.mockResolvedValue({ ok: true });
+  launch.startAgain.mockReset();
+  launch.startAgain.mockResolvedValue({ ok: true });
   launch.agents.mockReset();
   launch.agents.mockResolvedValue([AGENT]);
   terminal.mounts = 0;
@@ -131,6 +135,12 @@ describe('the agent lines', () => {
     expect(agentTopLine(plain, t)).toBe('agent.claudeCode · agent.defaultModel');
     expect(agentTopLine({ ...plain, permissionMode: 'yolo' }, t)).toBe('agent.claudeCode · agent.defaultModel');
     expect(agentTopLine({ ...plain, permissionMode: 'default' }, t)).toBe('agent.claudeCode · agent.defaultModel · agent.permissionModes.default');
+  });
+
+  it("name the user's own Codex by its version, with its model and effort", () => {
+    const codex = { ...AGENT, harness: 'codex_tab', claudeVersion: '0.173.0', model: null, effort: 'high', ultracode: false, permissionMode: null } as const;
+    expect(agentTopLine(codex, t)).toBe('agent.codexVersion{"version":"0.173.0"} · agent.defaultModel · high');
+    expect(agentTopLine({ ...codex, claudeVersion: null, effort: null }, t)).toBe('agent.codex · agent.defaultModel');
   });
 
   it("name the worktree's commit, or only a Project's folder", () => {
@@ -658,5 +668,82 @@ describe('a restored agent tab', () => {
     output(AGENT.sessionId);
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Working'));
     expect(terminal.mounts).toBe(2);
+  });
+});
+
+describe("the Terminal's lines", () => {
+  const CODEX: HostedAgentInfo = { ...AGENT, harness: 'codex_tab', claudeVersion: '0.173.0', model: null, effort: 'high', ultracode: false,
+    permissionMode: null, launchSeq: 3 };
+  const open = (next: HostedAgentInfo) => act(() => { for (const listener of launch.opened) listener(next); });
+  const exit = (sessionId: string, code: number | null, resumable: boolean) => act(() => {
+    for (const listener of launch.exited) listener(sessionId, code, resumable);
+  });
+  async function shown(next: HostedAgentInfo, inbox = loaded) {
+    launch.agents.mockResolvedValue([next]);
+    render(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={next} />);
+    await act(async () => {});
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  }
+
+  it("say whose own Claude Code runs above its Terminal, then Claude Code's own lines", async () => {
+    await shown(AGENT);
+    const own = screen.getByText('Build’s own Claude Code, running in Cowork. Chat shows the same session in Cowork’s words.');
+    expect(own.nextElementSibling).toHaveTextContent('Background sessions are off in Cowork tabs, and /fork starts a subagent.');
+    expect(screen.getByText('Messages from your other agents arrive unchecked here.')).toBeVisible();
+    expect(screen.getByText(/^Claude Code 2\.1\.322 · Opus 5\.5/)).toBeVisible();
+  });
+
+  it("say whose own Codex runs, on the user's sign-in, with no Claude Code line", async () => {
+    await shown(CODEX);
+    expect(screen.getByText('Build’s own Codex, on your sign-in, running in Cowork. Chat shows the same session in Cowork’s words.')).toBeVisible();
+    expect(screen.queryByText(/Background sessions are off/)).toBeNull();
+    expect(screen.queryByText(/Claude Code/)).toBeNull();
+    expect(screen.getByText('Codex 0.173.0 · default model · high')).toBeVisible();
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+  });
+
+  it('show the trust step with Start again, which starts the agent with its start line in the same tab', async () => {
+    let answer!: (result: ResumeResult) => void;
+    launch.startAgain.mockImplementationOnce(() => new Promise(done => { answer = done; }));
+    await shown({ ...CODEX, trustStep: true });
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('Trust Cowork’s hooks in /hooks, then start it again. Codex opened with no start line.');
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    await userEvent.click(within(note).getByRole('button', { name: 'Start again' }));
+    expect(launch.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
+    expect(within(note).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    await act(async () => answer({ ok: true }));
+    expect(within(note).getByRole('button', { name: 'Start again' })).toBeDisabled();
+    open({ ...CODEX, launchSeq: 4 });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByText('Codex 0.173.0 · default model · high')).toBeVisible();
+  });
+
+  it("keep Start again and End agent after the trust step's process exits, and never offer Resume", async () => {
+    await shown({ ...CODEX, trustStep: true });
+    exit(AGENT.sessionId, 0, false);
+    expect(screen.getByText('Exited with code 0')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+    exit(AGENT.sessionId, 137, true);
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
+  it('leave a short line when Start again is refused, and keep it on', async () => {
+    launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'not_found' });
+    await shown({ ...CODEX, trustStep: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent again.');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+  });
+
+  it('drop the trust step once the agent was ended', async () => {
+    const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done' }] }));
+    await shown({ ...CODEX, trustStep: true, running: false, exitCode: null }, ended);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 });

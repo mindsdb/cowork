@@ -349,7 +349,7 @@ describe('Factory Start', () => {
     vi.mocked(readStartPrefill).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     render(<FactoryStartBox {...props} embedded />);
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
     expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeEnabled();
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(readStartPrefill).not.toHaveBeenCalled();
@@ -413,18 +413,18 @@ describe('Factory Start', () => {
       harness === 'codex_engine' ? projectOpening : harnessDefault);
     render(<FactoryStartBox {...props} />);
     await fill('Answer the question', 'General');
-    async function selectHarness(name: 'Claude' | 'Codex') {
+    async function selectHarness(name: 'Claude' | 'Codex · MindsHub') {
       await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
-    await selectHarness('Codex');
+    await selectHarness('Codex · MindsHub');
     await screen.findByText(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     await selectHarness('Claude');
     await screen.findByText(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
-    await selectHarness('Codex');
+    await selectHarness('Codex · MindsHub');
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
@@ -681,8 +681,9 @@ describe('Factory Start', () => {
     await userEvent.click(agents);
     const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
     const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
-    const codex = within(menu).getByRole('menuitemradio', { name: 'Codex' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex]);
+    const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
+    const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
@@ -862,9 +863,11 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   }
   await user.click(screen.getByRole('button', { name: supported ? 'Agents Claude · your sign-in' : 'Agents Codex · MindsHub' }));
   const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex' });
+  /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
+  const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
-  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex] : [codex]);
+  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex,
+    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
   expect(codex).toHaveTextContent('your MindsHub credits');
@@ -878,6 +881,42 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: 'wi_12' }));
   expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false } }), expect.anything());
   if (!supported) expect(host.preflight).not.toHaveBeenCalled();
+});
+
+it("starts the user's own Codex in a Codex tab, on its own prefill and checks", async () => {
+  cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+  const kindRow: ResolvedStartPrefill = {
+    prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: 'ultra', ultracode: false, mode: 'manual' },
+    prefill_source: 'kind_of_work_table',
+  };
+  vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? kindRow : harnessDefault);
+  let missing = true;
+  host.preflight.mockImplementation(async (harness?: string) => harness === 'codex_tab' && missing ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+  const user = userEvent.setup();
+  render(<FactoryStartBox {...props} />);
+  await fill('Trace the export', 'Feature');
+  await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  const own = await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(own).toHaveTextContent('your ChatGPT plan or key');
+  expect(own).not.toHaveAttribute('title');
+  await user.click(own);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'feature', expect.any(AbortSignal), 'codex_tab'));
+  expect(await screen.findByRole('button', { name: 'Effort' })).toHaveTextContent('Ultra');
+  expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
+  expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+  expect(host.preflight).toHaveBeenCalledWith('codex_tab');
+  expect(start()).toBeDisabled();
+  missing = false;
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  await user.click(start());
+  await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+  expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ harness: 'codex_tab' }));
+  expect(host.launch.mock.calls[0][2]).not.toHaveProperty('engineWorkItemId');
+  expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+    opening: kindRow, pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false },
+  });
 });
 
 describe('Update it with an agent', () => {

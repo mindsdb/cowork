@@ -49,7 +49,10 @@ function DefaultLines({ paths, ...catalog }: StartCatalog & { paths: StartPath[]
 
 export function FactoryDefaultsPane(catalog: StartCatalog) {
   const { t } = useTranslation('factory');
-  const paths = availablePicks().options.map(option => option.path);
+  /* One line per family: the sidecar keeps one Codex default for both Codex
+     paths, and the line edits it as the engine's, whose efforts it checks. */
+  const paths = availablePicks().options.map(option => option.path)
+    .filter((path, index, all) => path !== 'codexOwn' || !all.slice(0, index).includes('codexMindsHub'));
   return <SettingsGroup title={t('workPicks.defaultsTitle')}>
     {paths.length ? <DefaultLines {...catalog} paths={paths} /> : <p>{t('workPicks.noneAvailable')}</p>}
   </SettingsGroup>;

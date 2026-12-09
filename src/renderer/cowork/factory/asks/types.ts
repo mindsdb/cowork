@@ -284,8 +284,8 @@ export function parseAskProposal(value: unknown): AskProposal | null {
   };
 }
 
-/** The card's proposal: a next-agent ask for Claude on the user's own
- * sign-in or for the Codex engine. A hand-off's proposal starts once it
+/** The card's proposal: a next-agent ask for Claude or Codex on the user's
+ * own sign-in, or for the Codex engine. A hand-off's proposal starts once it
  * carries a start line. Otherwise a first agent's proposal starts, and a
  * coordinator's proposal of a later agent on Claude Code shows with Start
  * off. The coordinator's start is answered in its panel, never from a card. */
@@ -293,8 +293,8 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
   const claude = proposal.harness === 'claude_code' && proposal.launch_mode === 'own_login';
-  const engine = proposal.harness === 'codex_engine' && proposal.launch_mode === null;
-  if (!claude && !engine) return null;
+  const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
+  if (!claude && !codex) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
   if ((FIRST_AGENTS as readonly FlowAgent[]).includes(proposal.flow_agent)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;

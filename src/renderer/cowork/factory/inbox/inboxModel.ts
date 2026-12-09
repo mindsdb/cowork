@@ -37,7 +37,7 @@ export type AgentGroup = typeof AGENT_GROUPS[number];
 
 /* The harnesses a launch makes an agent row for; the Agents list's harness
    filter offers these. */
-export const AGENT_HARNESSES = ['claude_code', 'codex_engine'] as const;
+export const AGENT_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
 export type AgentHarness = typeof AGENT_HARNESSES[number];
 
 export function isAgentHarness(value: unknown): value is AgentHarness {

@@ -7,8 +7,8 @@ import type { AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
 /*
- * The checks before a Claude Code agent starts, and why a launch started
- * nothing. The Start box shows them under itself for Start work, and the
+ * The checks before a Claude Code or Codex tab agent starts, and why a
+ * launch started nothing. The Start box shows them under itself for Start work, and the
  * next-agent ask under "Before <agent> starts". `agent` is the agent's
  * display name, such as "Build".
  */
@@ -86,20 +86,21 @@ export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
   /* The next-agent ask's "Before <agent> starts". */
   heading?: boolean;
   /* Reads the checks again, for the wait on Cowork's service and a missing
-     Claude Code. */
+     Claude Code or Codex. */
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
   /* Nothing to say: render nothing, so the composer's flex gap adds no space. */
   if (!heading && checks.length === 0) return null;
-  /* cli_missing is the one check that refuses; it shows as a card, and the
+  /* A missing CLI is the one check that refuses; it shows as a card, and the
      waits and warnings stay lines. */
-  const cliMissing = checks.some((check) => check.code === 'cli_missing');
-  const lines = checks.filter((check) => check.code !== 'cli_missing');
+  const missing = checks.find((check) => check.code === 'cli_missing' || check.code === 'codex_missing');
+  const lines = checks.filter((check) => check !== missing);
   return (
     <div>
       {heading && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
-      {cliMissing && <RefusalCard title={t('launch.checks.cli_missing')} body={t('launch.checks.cliMissingBody')}
+      {missing && <RefusalCard title={t(`launch.checks.${missing.code}`)}
+        body={t(missing.code === 'codex_missing' ? 'launch.checks.codexMissingBody' : 'launch.checks.cliMissingBody')}
         action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />}
       {lines.length > 0 && <ul className="factory-launch-checks">
         {lines.map((check) => (

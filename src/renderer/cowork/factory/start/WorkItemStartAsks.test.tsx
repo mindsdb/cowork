@@ -4,7 +4,8 @@ import { readFirstStart, readLaunchOpening } from './firstStart';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { agent, ask, minutesAgo } from '../inbox/inboxFixtures';
-import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
 import type { FactoryAsk } from '../asks/types';
 import { PanelLookProvider } from '../workspace/panelVisible';
@@ -15,8 +16,9 @@ const host = vi.hoisted(() => ({
   previewWorktree: vi.fn(async (): Promise<WorktreeCall<WorktreePreview>> => ({ kind: 'ok', value: {
     held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
   } })),
-  supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null, preflight: async () => [],
-  readPermission: vi.fn(async (): Promise<unknown> => null),
+  supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null,
+  preflight: vi.fn<(harness?: string) => Promise<readonly LaunchCheck[]>>(async () => []),
+  readPermission: vi.fn<(target: { harness: string; workingFolder: string | null; baseRef: string | null }) => Promise<unknown>>(async () => null),
   checkBranch: vi.fn(async () => ({ ok: false, error: 'unavailable' } as const)),
   heldSetup: vi.fn(), launch: vi.fn(), onOpened: vi.fn<(listener: (agent: HostedAgentInfo) => void) => () => void>(() => () => {}),
   agents: async () => [],
@@ -36,6 +38,7 @@ beforeEach(() => {
   host.onOpened.mockClear();
   host.readPermission.mockReset().mockResolvedValue(null);
   host.previewWorktree.mockReset();
+  host.preflight.mockReset().mockResolvedValue([]);
 });
 
 it("shows the current work item’s proposals from the active store, including its answered opening during setup and a later agent's", () => {
@@ -195,8 +198,9 @@ it('starts the proposed agent with the engine picked in its harness menu', async
   await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
   const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
   const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
-  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex' });
-  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex]);
+  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
+  const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
   expect(claude).toHaveTextContent('you pay, on your plan');
   await userEvent.click(codex);
   expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
@@ -487,7 +491,7 @@ it('shows the proposed agent and lets the user copy or edit the line before Star
   await user.click(screen.getByRole('button', { name: 'Copy' }));
   expect(await navigator.clipboard.readText()).toBe(line + ' Check the report.');
   await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
-  await user.click(screen.getByRole('menuitemradio', { name: 'Codex' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
   const fold = screen.getByRole('button', { expanded: true, name: /^Build\b/ });
   await user.click(fold);
   expect(screen.queryByRole('textbox', { name: 'Start line' })).toBeNull();
@@ -565,11 +569,17 @@ function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk>
 /* The row's whole text, inline code included. */
 const permissionRow = (text: string) => (_: string, node: Element | null) => node?.tagName === 'SPAN' && node.textContent === text;
 const dontAsk = (agent: string) => `Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from ${agent}.`;
+function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
+  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null, profile: null,
+    unknown: false, configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false,
+    ...fields };
+}
+
 const fullAccessLine = 'Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.';
 const engineSkipsAsks = 'This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.';
 const fullAccess = { permission: { engine_mode: 'full_access', skips_asks: true } } as const;
 
-async function pickHarness(user: ReturnType<typeof userEvent.setup>, from: string, to: 'Claude' | 'Codex') {
+async function pickHarness(user: ReturnType<typeof userEvent.setup>, from: string, to: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
   await user.click(screen.getByRole('button', { name: `Agents ${from}` }));
   await user.click(await screen.findByRole('menuitemradio', { name: to }));
 }
@@ -582,7 +592,7 @@ it('shows the permission line under Before Build starts, read at the ask’s fol
   expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   expect(host.readPermission).toHaveBeenCalledWith({ harness: 'claude_code', workingFolder: '/work/alpha', baseRef: 'main' });
   expect(screen.getByRole('button', { name: 'Copy setting' })).toBeVisible();
-  await pickHarness(user, 'Claude · your sign-in', 'Codex');
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
   expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   expect(screen.getByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
@@ -635,7 +645,7 @@ it('sends the engine mode the card showed after a switch from Claude Code to the
   render(<WorkItemStartAsks asks={[handoffGate('build', fullAccess)]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
   await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
   expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
-  await pickHarness(user, 'Claude · your sign-in', 'Codex');
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
   expect(screen.getByText(permissionRow(fullAccessLine))).toBeVisible();
   expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
   expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
@@ -730,7 +740,7 @@ it('shows the permission line and the folder check on one Build card, and sends 
   const askFirst = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
   await user.click(askFirst());
   expect(askFirst()).toHaveAttribute('aria-pressed', 'true');
-  await pickHarness(user, 'Claude · your sign-in', 'Codex');
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
   expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
   expect(screen.getByText('Start stops build-7 and opens this branch’s folder.')).toBeVisible();
   expect(askFirst()).toHaveAttribute('aria-pressed', 'false');
@@ -821,7 +831,7 @@ it('closes Copy setting and clears its failure on a switch of harness, so neithe
     await user.click(await screen.findByRole('button', { name: 'Copy setting' }));
     expect(await screen.findByText(failed)).toBeVisible();
     expect(copyBlocks().length).toBeGreaterThan(0);
-    await pickHarness(user, 'Claude · your sign-in', 'Codex');
+    await pickHarness(user, 'Claude · your sign-in', 'Codex · MindsHub');
     expect(screen.getByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
       + 'from the Code Project’s settings.'))).toBeVisible();
     expect(screen.queryByText(failed)).toBeNull();
@@ -1066,4 +1076,42 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   await user.click(notNow);
   expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
   expect(host.launch).not.toHaveBeenCalled();
+});
+
+it("reads Codex's settings and checks after a switch to the user's own Codex, and keeps Start off while its CLI is missing", async () => {
+  host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+  host.preflight.mockImplementation(async harness => harness === 'codex_tab' ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build')]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={vi.fn()} />);
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  await pickHarness(user, 'Claude · your sign-in', 'Codex · your sign-in');
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  /* Codex reads only its own config, so its read names no folder. */
+  await waitFor(() => expect(host.readPermission).toHaveBeenLastCalledWith({ harness: 'codex_tab', workingFolder: null, baseRef: null }));
+  expect(host.preflight).toHaveBeenCalledWith('codex_tab');
+  expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+});
+
+it("starts a hand-off's Build on the user's own Codex with ask-first, and its go launches a Codex tab", async () => {
+  host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+  const agent = { workItemId: 'wi_12', sessionId: 'build-12' };
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent });
+  const user = userEvent.setup();
+  const gate = handoffGate('build');
+  const codex = { ...gate, proposal: { ...gate.proposal!, harness: 'codex_tab', launch_mode: null, effort: 'ultra' } } as FactoryAsk;
+  render(<WorkItemStartAsks asks={[codex]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  const toggle = await screen.findByRole('button', { name: 'Ask in the Inbox for this agent' });
+  expect(host.readPermission).toHaveBeenCalledExactlyOnceWith({ harness: 'codex_tab', workingFolder: null, baseRef: null });
+  await user.click(toggle);
+  expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Codex settings stay as you set them.')).toBeVisible();
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  expect(answer.mock.calls[0][1]).toMatchObject({ decision: 'start', start_line: 'Start build on work item 12.',
+    pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false, ask_first: true } });
 });

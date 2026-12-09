@@ -95,11 +95,37 @@ it('ignores a late project read and shows a skipped harness with a working repla
   expect(kindRow('Refactor').getByText('Your defaults')).toBeVisible();
   const general = kindRow('General');
   await user.click(general.getByRole('button', { name: 'Anton' }));
-  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
   expect(api.saveKindPick).toHaveBeenCalledWith('general', 'beta', expect.objectContaining({
     harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false,
   }));
   await waitFor(() => expect(general.queryByText('Skipped on this build')).toBeNull());
+});
+
+it("switches a kind to the user's own Codex, which takes Codex's efforts and no Ultracode", async () => {
+  const user = userEvent.setup();
+  render(<FactoryKindsPane {...kindsProps} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const refactor = kindRow('Refactor');
+  await user.click(refactor.getByRole('button', { name: 'Claude' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
+    harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual',
+  });
+  expect(await refactor.findByRole('button', { name: 'Codex · your sign-in' })).toBeVisible();
+  await user.click(refactor.getByRole('button', { name: 'Effort' }));
+  expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+    .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+  await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+  expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', null, expect.objectContaining({ harness: 'codex_tab', effort: 'ultra' }));
+});
+
+it('shows one Codex default line for the own-Codex path on a build without the engine', async () => {
+  host.supportsEngine.mockReturnValue(false);
+  render(<FactoryDefaultsPane models={models} />);
+  await screen.findByRole('group', { name: 'Claude Code' });
+  expect(screen.getAllByRole('group', { name: 'Codex' })).toHaveLength(1);
 });
 
 it('keeps the saved value on an invalid model or refused write; settings never launch an agent', async () => {
@@ -128,6 +154,8 @@ it('labels the first available harness, saves one line per family, and deletes t
   const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
   expect(claude.getByText('When a kind of work sets no picks.')).toBeVisible();
   expect(claude.getByRole('switch', { name: 'Ultracode' })).toBeEnabled();
+  /* The sidecar keeps one Codex default for both Codex paths. */
+  expect(screen.getAllByRole('group', { name: 'Codex' })).toHaveLength(1);
   expect(within(screen.getByRole('group', { name: 'Codex' })).queryByRole('switch')).toBeNull();
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
   await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));

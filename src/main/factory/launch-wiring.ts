@@ -27,7 +27,9 @@ import {
 import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
-import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN } from '../../shared/factory-contract';
+import {
+  ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
+} from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import { hostedAgentsRun, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
@@ -38,12 +40,16 @@ import type { PtyHostForeground } from '../../shared/user-terminal';
 import { sanitizedParentEnv } from '../agent-env';
 import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
 import { managedSettingsDir } from '../coding-resume';
-import { accountDataRoot } from '../cowork-home';
+import { accountDataRoot, coworkHome } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
 import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
+import { readCodexLaunchConfig } from './codex-config';
+import { writeCodexRules } from './codex-rules';
+import { codexTrustMarker } from './codex-trust';
+import { installOtelHeadersHelper } from './hook-shim';
 import { runLaunchPreflight, type LaunchPreflight } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
@@ -54,7 +60,7 @@ import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type L
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
 import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
-import { parsePermissionReadRequest, readPermissionReading } from './permission-reading';
+import { parsePermissionReadRequest, readCodexReading, readPermissionReading } from './permission-reading';
 import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
@@ -431,17 +437,17 @@ export function forkFactoryPtyHost(): PtyHost {
   };
 }
 
-function preflight(repairMcpShim: () => Promise<boolean>): Promise<LaunchPreflight> {
-  const coworkHome = activeAccountDataRoot();
-  if (!coworkHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
+function preflight(repairMcpShim: () => Promise<boolean>, harness: HostedHarness = 'claude_code'): Promise<LaunchPreflight> {
+  const accountHome = activeAccountDataRoot();
+  if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
   return runLaunchPreflight({
-    coworkHome, repairMcpShim,
+    coworkHome: accountHome, repairMcpShim,
     sidecarHealthy: () => launchSidecarTarget() !== null,
     /* A packaged build doesn't install cowork-hook yet (server-process.ts
        installs it only from a checkout), so the preflight only reports it. */
     reinstallHookShim: app.isPackaged ? () => {} : undefined,
-  }).then((result) => {
-    claudeVersions.remember(result.harnessVersion);
+  }, harness).then((result) => {
+    if (harness === 'claude_code') claudeVersions.remember(result.harnessVersion);
     return result;
   });
 }
@@ -507,7 +513,8 @@ function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
   const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
   const target = parseBranchTarget(branch);
-  return (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
+    && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
       && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
@@ -652,9 +659,16 @@ export function createAppFactoryLauncher(
     recovery: launchRecoveryStore(app.getPath('userData')),
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
-    preflight: () => {
+    preflight: (harness) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok);
+      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, harness);
+    },
+    codex: {
+      config: (env) => readCodexLaunchConfig(env, homedir()),
+      reading: (env) => readCodexReading(env, homedir()),
+      trust: codexTrustMarker(coworkHome(), homedir()),
+      installHeadersHelper: installOtelHeadersHelper,
+      writeRules: writeCodexRules,
     },
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
@@ -800,11 +814,11 @@ export function registerFactoryLaunchHandlers(
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
   });
-  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event) => {
-    if (!trusted(event)) return [];
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown) => {
+    if (!trusted(event) || (harness !== undefined && !isOneOf(HOSTED_HARNESSES, harness))) return [];
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.preflight();
+    const result = await launcher.preflight(harness);
     return trusted(event) && documents.get(window) === origin ? result : [];
   });
   ipcMain.handle(IPC.FACTORY_HELD_SETUP, async (event, askId: unknown) => {
@@ -900,7 +914,16 @@ export function registerFactoryLaunchHandlers(
     if (agent.resumable !== true) return { ok: false, reason: 'not_resumable' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.relaunch(sessionId, { intent: 'resume', announce: true, seq: agent.launchSeq });
+    const result = await launcher.relaunch(sessionId, { intent: 'resume', harness: agent.harness, announce: true, seq: agent.launchSeq });
+    return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
+  ipcMain.handle(IPC.FACTORY_START_AGAIN, async (event, sessionId: unknown): Promise<ResumeResult> => {
+    const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
+    if (!trusted(event)) return notMain;
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.startAgain(sessionId);
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {

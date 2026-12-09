@@ -26,6 +26,7 @@ export const UNCOMMITTED_LIMIT = 20;
    ignoring case. */
 export const RESERVED_PORT_NAMES: readonly string[] = [
   'MINDSHUB_CODEX_API_KEY', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'PATH', 'HOME', 'TERM', 'SHELL', 'USER',
+  'COWORK_HOOK_TOKEN', 'COWORK_SESSION_TOKEN', 'COWORK_TELEMETRY_TOKEN',
 ];
 
 export type WriterRole = 'build' | 'debug' | 'review';

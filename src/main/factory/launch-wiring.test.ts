@@ -319,6 +319,23 @@ describe('the launch IPC', () => {
     expect(fake.end.mock.calls).toEqual([[AGENT, ['ask_1', 'ask_2']], [AGENT, []], [AGENT, null]]);
   });
 
+  it('passes a hosted harness to the preflight and the launch, and refuses any other', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'codex_tab');
+    expect(fake.preflight).toHaveBeenLastCalledWith('codex_tab');
+    for (const harness of ['codex_engine', 'codex', 7, null]) {
+      expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, harness)).toEqual([]);
+    }
+    expect(fake.preflight).toHaveBeenCalledOnce();
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab' });
+    expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
+    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: 'wi_12', expectedOpenedSeq: 3 }]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
   it('answers the permission read with the reading alone, never the user’s rules', async () => {
     const rules = { allow: [PERMISSION_SENTINEL], ask: [PERMISSION_SENTINEL], deny: [PERMISSION_SENTINEL] };
     const read = permissionReaderOver({
@@ -656,6 +673,25 @@ describe('the restore IPC', () => {
     expect(fake.relaunch).toHaveBeenCalledExactlyOnceWith(AGENT, { intent: 'resume', announce: true, seq: 41 });
   });
 
+  it('resumes a Codex agent as a Codex tab', async () => {
+    const fake = launcher([exited({ harness: 'codex_tab' })]);
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_RESUME_AGENT, fromTop, AGENT)).toEqual({ ok: true });
+    expect(fake.relaunch).toHaveBeenCalledExactlyOnceWith(AGENT, { intent: 'resume', harness: 'codex_tab', announce: true, seq: 41 });
+  });
+
+  it('passes Start again for a well-formed session from the top frame only', async () => {
+    const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT)).toEqual({ ok: true });
+    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT);
+    expect(await call(IPC.FACTORY_START_AGAIN, fromSubframe, AGENT)).toEqual({ ok: false, reason: 'not_main_frame' });
+    for (const sessionId of [undefined, 7, `${AGENT}/..`, AGENT.toUpperCase()]) {
+      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, sessionId)).toEqual({ ok: false, reason: 'not_found' });
+    }
+    expect(fake.startAgain).toHaveBeenCalledOnce();
+  });
+
   it("drops a Resume's answer once the document changed during the relaunch", async () => {
     const fake = launcher();
     let navigate!: () => void;
@@ -745,7 +781,7 @@ describe('the quit dialog list', () => {
   function tab(sessionId: string, title: string | null, label: string | null): RestorableTab {
     return {
       session_id: sessionId, launch_seq: 1, name: 'x', flow_agent: 'build', work_item_id: null, work_item_title: title,
-      project_label: label, state: 'working', tab_open: true, pid: 1, harness_session_id: null,
+      project_label: label, state: 'working', tab_open: true, pid: 1, harness: 'claude_code', harness_session_id: null,
     };
   }
 

@@ -88,6 +88,8 @@ import {
   RELAUNCH_INTENTS,
   RELAUNCH_REFUSALS,
   type ClaudeEffortLevel,
+  type CodexEffortLevel,
+  type HostedHarness,
   type PermissionModeFlag,
   type RelaunchAnswer,
   type RelaunchRequest,
@@ -499,13 +501,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(HOSTED_TABS_RESTORABLE_PATH).toBe('/api/v1/factory/hosted-tabs/restorable');
     expect(HOSTED_TAB_RELAUNCH_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}/relaunch');
     expect(NEWEST_LAUNCH_SEQ_HEADER).toBe('X-Cowork-Newest-Launch-Seq');
-    expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen']);
+    expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-      'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
     ]);
-    expectTypeOf<RelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
-    expectTypeOf<RelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
+    expectTypeOf<RelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | CodexEffortLevel | null>();
+    expectTypeOf<RelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | CodexEffortLevel | null>();
+    expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
+    expectTypeOf<RestorableTab['harness']>().toEqualTypeOf<HostedHarness>();
     expectTypeOf<RelaunchAnswer['resume_model']>().toEqualTypeOf<string | null>();
     expectTypeOf<RelaunchAnswer['conversation_empty']>().toEqualTypeOf<boolean>();
     expectTypeOf<RelaunchAnswer['permission_pick']>().toEqualTypeOf<PermissionModeFlag | null>();
@@ -522,7 +526,7 @@ describe('the factory launch contract with the sidecar', () => {
     const tab = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
       work_item_id: 'wi_12', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
-      pid: 4242, harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
+      pid: 4242, harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
     } satisfies RestorableTab;
     const coordinator = {
       ...tab, session_id: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', name: 'coord-alpha', flow_agent: 'coordinator',
@@ -533,11 +537,12 @@ describe('the factory launch contract with the sidecar', () => {
     const request = { intent: 'resume', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const answer = {
-      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
+      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
       harness_session_id: tab.harness_session_id, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
       permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
+      start_line: null, trust_step: false, ask_first: false,
     } satisfies RelaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -565,12 +570,16 @@ describe('the factory launch contract with the sidecar', () => {
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
     expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
     expect(states).toEqual([...SESSION_STATES]);
-    expect([...efforts].sort()).toEqual([...CLAUDE_EFFORT_LEVELS].sort());
-    expect([...resumeEfforts].sort()).toEqual([...CLAUDE_EFFORT_LEVELS].sort());
+    /* A relaunch answer takes Claude Code's efforts and a Codex tab's. */
+    const relaunchEfforts = [...new Set<string>([...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS])].sort();
+    expect([...efforts].sort()).toEqual(relaunchEfforts);
+    expect([...resumeEfforts].sort()).toEqual(relaunchEfforts);
     expect([...picks].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
     expect([...modes].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
     expect(parseRestorableTabs(listDump)).toEqual(list.tabs);
-    expect(parseRelaunchAnswer(answerDump, answer.session_id)).toEqual(answer);
+    /* The desktop reads a Codex tab's fields only on a Codex tab's answer. */
+    expect(parseRelaunchAnswer(answerDump, answer.session_id))
+      .toEqual({ ...answer, start_line: undefined, trust_step: undefined, ask_first: undefined });
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -819,7 +828,7 @@ describe('the factory launch contract with the sidecar', () => {
     const go = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
-      mode: 'manual', permission_mode: null, start_line: 'You are the coordinator for the Cowork project "alpha".',
+      mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };

@@ -160,7 +160,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
       }
       await endStaleProcess(row);
       if (cut()) return 'cut';
-      const result = await deps.relaunch(row.session_id, { intent: 'restore', announce: false, seq: row.launch_seq });
+      const result = await deps.relaunch(row.session_id, { intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq });
       back.set(row.session_id, result.ok);
     }
     const closed = deps.unexpectedClose();

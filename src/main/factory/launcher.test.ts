@@ -13,8 +13,9 @@ import {
   type GoCheckPick, type NoCodeFlowAgent, type RelaunchAnswer,
 } from '../../shared/factory-contract';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
-import type { ClaudePermissionMode } from '../../shared/factory-permission';
+import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { createAgentList, wireAgentList, type AgentListRun } from './agent-list';
+import { codexHookFingerprint, codexTrustArgs } from './codex-args';
 import type { FactoryBranch } from './branch';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -25,6 +26,7 @@ import {
 } from './launch-client';
 import {
   createFactoryLauncher,
+  type CodexLaunchDeps,
   type FactoryLauncherDeps,
   type LauncherEvent,
   type LaunchRecovery,
@@ -177,6 +179,7 @@ function relaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
     name: 'start-work-12',
     flow_agent: 'start_work',
     work_item_id: 'wi_12',
+    harness: 'claude_code',
     harness_session_id: HARNESS_ID,
     cwd: WORKTREE,
     worktree: 'wt_1',
@@ -3472,5 +3475,219 @@ describe('ownership of a writing agent’s folder', () => {
     expect(h.hosts[0].written).toEqual(['a', 'b', '\x03', '\x1b']);
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(h.hosts[0].written).toEqual(['a', 'b', '\x03', '\x1b']);
+  });
+});
+
+describe('a Codex tab', () => {
+  const CODEX = '/Users/me/.local/bin/codex';
+  const CODEX_READY: LaunchPreflight = {
+    checks: [], harnessVersion: '0.174.0',
+    launch: { claudePath: CODEX, tabEnv: { source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me' } } },
+  };
+  const READING: CodexPermissionReading = {
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
+    configFile: '/Users/me/.codex/config.toml', rulesFile: '/Users/me/.codex/rules/default.rules', codexHomeFromEnv: false,
+  };
+  const CODEX_ANSWER = { harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'high' } as const;
+  const TOKENS = { COWORK_SESSION_TOKEN: 'm'.repeat(43), COWORK_HOOK_TOKEN: 'h'.repeat(43), COWORK_TELEMETRY_TOKEN: 't'.repeat(43) };
+
+  function codexDeps(options: { trusted?: boolean; userExporter?: boolean; config?: null; rulesFail?: boolean } = {}): CodexLaunchDeps {
+    let trusted = options.trusted ?? true;
+    return {
+      config: vi.fn(async () => (options.config === null ? null
+        : { userExporter: options.userExporter ?? false, askServers: [{ name: 'linear', tools: ['get_issue'] }] })),
+      reading: vi.fn(async () => READING),
+      trust: {
+        trusted: vi.fn(async () => trusted),
+        remember: vi.fn(async () => { trusted = true; }),
+      },
+      installHeadersHelper: vi.fn(),
+      writeRules: vi.fn(async () => (options.rulesFail ? { ok: false as const, detail: 'Not a directory' } : { ok: true as const, written: true })),
+    };
+  }
+
+  function codexHarness(options: HarnessOptions & { codex?: CodexLaunchDeps } = {}) {
+    const codex = options.codex ?? codexDeps();
+    const h = harness({
+      ...options,
+      answer: { ...CODEX_ANSWER, ...options.answer },
+      overrides: { preflight: async () => CODEX_READY, codex, ...options.overrides },
+    });
+    return { h, codex, launcher: createFactoryLauncher(h.deps) };
+  }
+
+  function codexRelaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
+    return relaunched({
+      harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'high', resume_effort: 'high',
+      start_line: null, trust_step: false, ask_first: false, ...overrides,
+    });
+  }
+
+  it('opens the trust step on the first Codex go: hook definitions, no start line, no tokens', async () => {
+    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const preflight = vi.spyOn(h.deps, 'preflight');
+    const result = await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(result.ok).toBe(true);
+    expect(preflight).toHaveBeenCalledWith('codex_tab');
+    expect(h.client.goCheck).toHaveBeenCalledWith({
+      ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '0.174.0', harness: 'codex_tab', trust_step: true,
+    });
+    expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'writeFolder', 'fork', 'putHostedTab']);
+    const [start] = h.hosts[0].started;
+    expect(start.claudePath).toBe(CODEX);
+    expect(start.args).toEqual(codexTrustArgs(ACCOUNT_HOME));
+    expect(Object.keys(start.env).filter((key) => key.startsWith('COWORK_'))).toEqual([]);
+    expect(codex.trust.remember).toHaveBeenCalledWith(expect.objectContaining({ PATH: '/usr/bin' }), codexHookFingerprint(ACCOUNT_HOME));
+    expect(codex.writeRules).toHaveBeenCalledWith(WORKTREE, true);
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: true, claudeVersion: '0.174.0', ultracode: false });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, permission_pick: null }), 41);
+  });
+
+  it('launches with the full arguments, the start line after --, and the tokens in the environment only', async () => {
+    const { h, codex, launcher } = codexHarness();
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.client.goCheck).toHaveBeenCalledWith({
+      ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '0.174.0', harness: 'codex_tab',
+    });
+    const [start] = h.hosts[0].started;
+    expect(start.cwd).toBe(WORKTREE);
+    expect(start.args.slice(0, 4)).toEqual(['-m', 'gpt-6-astra', '-c', 'model_reasoning_effort="high"']);
+    expect(start.args.slice(-5)).toEqual(['--add-dir', OTHER_WORKTREE, '--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args).toContain('mcp_servers.linear.default_tools_approval_mode="prompt"');
+    expect(start.args).toContain(`mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${SESSION}"]`);
+    expect(start.env).toMatchObject(TOKENS);
+    for (const token of Object.values(TOKENS)) expect(start.args.join(' ')).not.toContain(token);
+    expect(codex.installHeadersHelper).toHaveBeenCalledWith(ACCOUNT_HOME);
+    expect(codex.trust.remember).not.toHaveBeenCalled();
+    const [, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
+    expect(contents.tokens).toEqual({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43) });
+    expect(h.deps.readPermissionKeys).not.toHaveBeenCalled();
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: false, permissionMode: null });
+  });
+
+  it('adds no telemetry for the user’s own exporter and records that choice', async () => {
+    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ userExporter: true }) });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ telemetry: 'user_exporter' }));
+    expect(h.hosts[0].started[0].args.some((arg) => arg.startsWith('otel.'))).toBe(false);
+    expect(codex.installHeadersHelper).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing, before the go, when config.toml can’t be read', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ config: null }) });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'config_unreadable' } });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('fails the launch when the worktree’s rules can’t be written', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ rulesFail: true }) });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'files_failed' } });
+    expect(h.hosts).toEqual([]);
+    expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'files_failed', undefined, undefined);
+  });
+
+  it('fails a go whose pick runs another harness', async () => {
+    const { h, launcher } = codexHarness({ answer: { harness: 'claude_code', launch_mode: 'own_login' } });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } });
+    expect(h.hosts).toEqual([]);
+  });
+
+  it('passes the agent’s recommended setting when the user asked it to ask first', async () => {
+    const { h, launcher } = codexHarness({ answer: { ask_first: true } });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(h.hosts[0].started[0].args.slice(4, 8)).toEqual(['--sandbox', 'read-only', '--ask-for-approval', 'on-request']);
+  });
+
+  it('keeps a Codex tab out of the agent list’s processes, and Stop names its harness', async () => {
+    const { launcher } = codexHarness();
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(launcher.claudeProcesses()).toEqual([]);
+    expect(launcher.stopTerminal(SESSION)?.harness).toBe('codex_tab');
+  });
+
+  it('keeps a trust step’s worktrees when the user quits Codex, and offers Start again rather than Resume', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    expect(h.events).toContainEqual({ type: 'exit', sessionId: SESSION, exitCode: 0, resumable: false });
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false, resumable: false });
+  });
+
+  it('releases a trust step’s kept worktrees at End, once', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    await launcher.end(SESSION, null);
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
+  });
+
+  it('releases a running trust step’s worktrees once at End', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    await launcher.end(SESSION, null);
+    await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalled());
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
+  });
+
+  it('Start again stops the trust process and starts Codex with the go’s start line', async () => {
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ trusted: false }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 12.' }) }),
+    });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    expect(h.hosts[0].stops).toBeGreaterThan(0);
+    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, expect.objectContaining({ quitting: true }), 41);
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    expect(h.client.relaunch).toHaveBeenCalledWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
+    const start = h.hosts[1].started[0];
+    expect(start.args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
+    expect(start.args[0]).not.toBe('resume');
+    expect(start.env).toMatchObject(TOKENS);
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 42, running: true });
+  });
+
+  it('refuses Start again for an agent that isn’t in its trust step', async () => {
+    const { h, launcher } = codexHarness();
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
+    expect(h.client.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('restores with codex resume and no id: no -m, no start line, the overrides kept', async () => {
+    const { h, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, resume_effort: null }) }) });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args, claudePath } = h.hosts[0].started[0];
+    expect(claudePath).toBe(CODEX);
+    expect(args[0]).toBe('resume');
+    expect(args.at(-1)).toBe('--no-daemon');
+    for (const absent of ['-m', '--']) expect(args).not.toContain(absent);
+    expect(args.some((arg) => arg.startsWith('model_reasoning_effort='))).toBe(false);
+    expect(args).toContain('mcp_servers.cowork.tool_timeout_sec=600');
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
+  });
+
+  it('restores a conversation by its id when the row holds one', async () => {
+    const id = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, launcher } = codexHarness({ relaunch: (sid) => ({ ok: true, answer: codexRelaunched({ session_id: sid, harness_session_id: id }) }) });
+    await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(-2)).toEqual(['--no-daemon', id]);
+    expect(args).toContain('model_reasoning_effort="high"');
+    expect(args).not.toContain('-m');
+  });
+
+  it('restores a trust step as the trust step', async () => {
+    const { h, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, trust_step: true }) }) });
+    await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs(ACCOUNT_HOME));
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true });
   });
 });

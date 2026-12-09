@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
@@ -21,6 +20,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { useRelaunch } from './useRelaunch';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
 type Section = 'chat' | 'terminal' | 'messages';
@@ -71,32 +71,6 @@ function showSession(id: string) {
       void factoryLaunch.setVisible?.(id, false);
     }
   };
-}
-
-/*
- * Resume relaunches an agent whose process exited without Cowork asking, in
- * the same Terminal. A click keeps it off until desktop main's new launch
- * reaches the tab with its own launch sequence, so a second click can't ask
- * again; a refusal leaves a short line beside it.
- */
-function useResume(sessionId: string, launchSeq: number | undefined) {
-  const [attempt, setAttempt] = useState<{ launchSeq: number | undefined; state: 'pending' | 'failed' } | null>(null);
-  const sending = useRef(false);
-  const state = attempt && attempt.launchSeq === launchSeq ? attempt.state : null;
-  async function resume() {
-    if (sending.current || state === 'pending') return;
-    sending.current = true;
-    setAttempt({ launchSeq, state: 'pending' });
-    let ok = false;
-    try {
-      ok = (await factoryLaunch.resumeAgent?.(sessionId))?.ok === true;
-    } catch (error) {
-      diagnostic('renderer.factory', 'WARNING', 'resume_agent_failed', error);
-    }
-    sending.current = false;
-    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed' });
-  }
-  return { pending: state === 'pending', failed: state === 'failed', resume };
 }
 
 export function FactoryAgentTab(props: Props) {
@@ -211,7 +185,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
-  const resume = useResume(sessionId, hosted?.launchSeq);
+  const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
 
   const retry = () => {
     load.retry();
@@ -232,17 +206,20 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
     ?? (flowAgent === item?.flow_step ? item?.agent_step : null);
   const currentStepIndex = currentStep ? agentSteps.indexOf(currentStep) : -1;
   const ends = hosted && !hosted.running;
+  /* A Codex tab's trust step opened Codex with no start line, so its
+     Terminal offers Start again, running or exited, and never Resume. */
+  const trustStep = hosted?.trustStep === true && row?.group !== 'ended';
   /* End agent shows while the agent runs, and also after its process exited
-     without Cowork asking, since the agent still holds its worktree. Resume
-     shows beside it unless a records delete took the closed launch a Resume
-     relaunches. That delete drops the row's `resume` action
-     (`delete_session_records` in cowork-server's
-     cowork/factory/records_delete.py), and the sidecar answers every Resume
-     with 409 `not_resumable`. A delete while the process still ran keeps its
-     launch and the row's `resume`, so a Resume after its exit relaunches
-     the kept conversation. */
-  const exitedAlone = Boolean(ends && hosted.resumable) && row?.group !== 'ended';
-  const resumable = exitedAlone && !(row?.records_deleted && row.action_code !== 'resume');
+     without Cowork asking, or after its trust step's process exited, since
+     the agent still holds its worktree. Resume shows beside it unless a
+     records delete took the closed launch a Resume relaunches. That delete
+     drops the row's `resume` action (`delete_session_records` in
+     cowork-server's cowork/factory/records_delete.py), and the sidecar
+     answers every Resume with 409 `not_resumable`. A delete while the
+     process still ran keeps its launch and the row's `resume`, so a Resume
+     after its exit relaunches the kept conversation. */
+  const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
+  const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
   const state = ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
@@ -259,7 +236,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{t('agent.resumeFailed')}</span>}
-        {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.resume()}>
+        {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
@@ -295,7 +272,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
             : <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
       </TabPanel>
       {hasTerminal && <TabPanel value="terminal" className="flex min-h-0 flex-1 flex-col">
-        {active && hosted && <HostedAgentTerminal agent={hosted} focused={focused} />}
+        {active && hosted && <HostedAgentTerminal agent={hosted} trustStep={trustStep} focused={focused} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {!hosted && registry === 'loaded' && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"

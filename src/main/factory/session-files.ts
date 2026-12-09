@@ -98,6 +98,12 @@ export function coworkMcpPath(accountHome: string): string {
   return join(accountHome, 'bin', 'cowork-mcp');
 }
 
+/* The helper a Codex tab's telemetry runs for its Authorization header
+   (hook-shim.ts installs it). */
+export function coworkOtelHeadersPath(accountHome: string): string {
+  return join(accountHome, 'bin', 'cowork-otel-headers');
+}
+
 /* One session's capability tokens, each for one purpose: the sidecar's
    cowork/capability_tokens.py CapabilityPurpose names them. */
 export interface CapabilityTokens {

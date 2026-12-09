@@ -51,12 +51,12 @@ export function workItemLabel(t: Translate, option: WorkItemOption, loaded: bool
   return loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
 }
 
-/* "Claude Code" or "Codex", as the Agents list's rows and filter name them; a
+/* "Claude Code", "Codex" for the engine, or "Codex · your sign-in" for the
+   user's own Codex, as the Agents list's rows and filter name them; a
    harness this build doesn't name keeps its id. `t` is the `factoryAgents`
    translator. */
 export function harnessLabel(t: Translate, harness: string): string {
   if (harness === 'anton') return 'Anton';
-  if (harness === 'codex_tab') return t('harnesses.codex_engine');
   return t('harnesses.' + harness, { defaultValue: harness });
 }
 

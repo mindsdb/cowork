@@ -29,6 +29,7 @@ function row(overrides: Partial<RestorableTab> = {}): RestorableTab {
     state: 'working',
     tab_open: true,
     pid: null,
+    harness: 'claude_code',
     harness_session_id: BUILD_CONVERSATION,
     ...overrides,
   };
@@ -88,8 +89,8 @@ describe('the restore pass', () => {
     await createFactoryRestore(h.deps).run();
     expect(order).toEqual([BUILD, COORDINATOR]);
     expect(vi.mocked(h.deps.relaunch).mock.calls).toEqual([
-      [BUILD, { intent: 'restore', announce: false, seq: 7 }],
-      [COORDINATOR, { intent: 'restore', announce: false, seq: 3 }],
+      [BUILD, { intent: 'restore', harness: 'claude_code', announce: false, seq: 7 }],
+      [COORDINATOR, { intent: 'restore', harness: 'claude_code', announce: false, seq: 3 }],
     ]);
   });
 

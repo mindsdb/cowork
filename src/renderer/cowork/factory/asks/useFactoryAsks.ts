@@ -6,7 +6,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { StartRequestError } from '../start/startRequest';
-import { readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
@@ -678,7 +678,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }),
+          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -696,7 +696,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...(worktree && { worktree }), ...(branch && { branch }) });
+          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick),
+          ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
       /* The agent's own view answered first. The finally below shows the

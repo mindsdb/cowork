@@ -333,6 +333,11 @@ export const MODEL_ID_PATTERN = /^[A-Za-z][A-Za-z0-9._:[\]-]{0,255}$/;
    check; it names the session's folder, tokens and HostedTab row. */
 export const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. A Codex
+   conversation id, which `codex resume <id>` takes: a lowercase UUID of any
+   version, so it never reads as a flag. */
+export const CODEX_CONVERSATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The longest ask id
    the go check takes; desktop main refuses a longer one before it asks. */
 export const ASK_ID_MAX_CHARS = 256;
@@ -366,11 +371,15 @@ export interface GoCheckRequest {
   readonly session_id: string;
   /* Read before the check, so session.launching records it. */
   readonly telemetry: TelemetryChoice;
-  /* `claude --version` as the checks read it, for the session record; null
-     when they couldn't read one, which doesn't stop the launch. */
+  /* `claude --version` or `codex --version` as the checks read it, for the
+     session record; null when they couldn't read one, which doesn't stop the
+     launch. */
   readonly harness_version: string | null;
   /* Known Claude effort exported in the environment desktop main will give the process. */
   readonly shell_effort_override?: ClaudeEffortLevel;
+  /* A Codex tab's trust step: this launch opens `codex` with only Cowork's
+     hook definitions and no start line, so the user can trust the hooks. */
+  readonly trust_step?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -402,13 +411,18 @@ export interface GoCheckPick {
   /* Unique among the project's open launches; passed as --name. */
   readonly name: string;
   readonly harness: StartHarness;
+  /* own_login on Claude Code, and null on Codex. */
   readonly launch_mode: 'own_login' | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
   readonly mode: 'manual' | 'auto';
-  /* null keeps the user's own Claude Code setting: no flag. */
+  /* null keeps the user's own Claude Code setting: no flag. Always null on Codex. */
   readonly permission_mode: PermissionModeFlag | null;
+  /* The user's "Ask in the Inbox for this agent". On a Codex tab, desktop
+     main then passes the agent's Codex recommendation flags. Absent from an
+     older sidecar's answer, which means false. */
+  readonly ask_first?: boolean;
   readonly start_line: string;
   /* memory.md's text, composed by the sidecar. */
   readonly memory_md: string;
@@ -424,7 +438,9 @@ export interface LaunchFailedRequest {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface HostedTabSpawned {
-  readonly harness_session_id: string;
+  /* Claude Code's session id. null on a Codex tab, whose first id reaches
+     Cowork through its hooks. */
+  readonly harness_session_id: string | null;
   readonly pid: number;
   readonly cwd: string;
   /* The sidecar's worktree id of the working folder; null for a Project's own folder. */
@@ -471,8 +487,9 @@ export const NEWEST_LAUNCH_SEQ_HEADER = 'X-Cowork-Newest-Launch-Seq';
 /* Mirrored as RelaunchIntent in cowork-server's cowork/factory/contract.py.
    restore: a start brings back an agent whose launch is still open. resume:
    the user's Resume after the process exited on its own. reopen: a new
-   launch of an agent whose launch ended. */
-export const RELAUNCH_INTENTS = ['restore', 'resume', 'reopen'] as const;
+   launch of an agent whose launch ended. start_again: the user's Start again
+   after a Codex tab's trust step, which starts it with its start line. */
+export const RELAUNCH_INTENTS = ['restore', 'resume', 'reopen', 'start_again'] as const;
 export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 
 /* Mirrored as RelaunchRefusal in cowork-server's cowork/factory/contract.py.
@@ -483,7 +500,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    put back. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-  'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -506,6 +523,7 @@ export interface RestorableTab {
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
   readonly harness_session_id: string | null;
+  readonly harness: HostedHarness;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -535,20 +553,24 @@ export interface RelaunchAnswer {
   readonly name: string;
   readonly flow_agent: FlowAgent;
   readonly work_item_id: string | null;
-  /* The conversation the row records: --resume takes it. */
-  readonly harness_session_id: string;
+  readonly harness: HostedHarness;
+  /* The conversation the row records: `claude --resume <id>` or `codex
+     resume <id>` takes it. null only on a Codex tab whose id never reached
+     Cowork, which runs `codex resume` with no id in cwd. */
+  readonly harness_session_id: string | null;
   readonly cwd: string;
   readonly worktree: string | null;
   readonly extra_dirs: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
-  readonly effort: ClaudeEffortLevel | null;
+  /* A Claude Code effort on Claude Code, and a Codex effort on Codex. */
+  readonly effort: ClaudeEffortLevel | CodexEffortLevel | null;
   readonly ultracode: boolean;
   /* The effort a resume passes; null once an event reported another level. */
-  readonly resume_effort: ClaudeEffortLevel | null;
+  readonly resume_effort: ClaudeEffortLevel | CodexEffortLevel | null;
   /* The model a resume passes: the user's /model pick while no turn has ended
      since, as --resume takes the model of the conversation's last reply;
-     null otherwise. */
+     null otherwise, and always on Codex. */
   readonly resume_model: string | null;
   /* The agent's own permission pick from its next-agent ask. */
   readonly permission_pick: PermissionModeFlag | null;
@@ -563,6 +585,14 @@ export interface RelaunchAnswer {
   /* The ports the session reserved with its branch folders, by variable
      name: the new process gets them in its environment, as the go's did. */
   readonly ports: Readonly<Record<string, number>>;
+  /* Codex only: the go's start line, set only for start_again. */
+  readonly start_line?: string | null;
+  /* Codex only: the relaunched launch is a trust step, so the new process
+     opens the trust step again. Absent means false. */
+  readonly trust_step?: boolean;
+  /* Codex only: the go's "Ask in the Inbox for this agent", so the new
+     process gets the same ask-first flags. Absent means false. */
+  readonly ask_first?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1338,8 +1368,13 @@ export type ProposalLaunchMode = (typeof PROPOSAL_LAUNCH_MODES)[number];
 /** Mirrored in cowork-server's cowork/factory/contract.py (StartHarness):
     the paths the desktop Start box can offer when the shell carries their
     launcher. */
-export const START_HARNESSES = ['claude_code', 'codex_engine'] as const;
+export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
 export type StartHarness = (typeof START_HARNESSES)[number];
+
+/** Mirrored in cowork-server's cowork/factory/contract.py
+    (HostedHarness): the harnesses desktop main runs in a hosted tab. */
+export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
+export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 export const CODEX_START_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;

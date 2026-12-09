@@ -238,7 +238,8 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
         : <>
           {list.coordinators.length > 0 && <section aria-label={t('coordinator.region')} className="grid min-w-0 grid-cols-1 gap-2">
             {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
-              now={now} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined} />)}
+              now={now} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
+              onOpenAgent={onOpenAgent} />)}
           </section>}
           <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"
             noMatchTitle={t('load.noMatch')} clearLabel={t('load.clearFilters')}

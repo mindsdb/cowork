@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { readFirstStart, readLaunchOpening } from './firstStart';
+import { launchHarness, readFirstStart, readLaunchOpening, validPick, validStartPrefill } from './firstStart';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '' }));
 
@@ -22,4 +22,29 @@ it('recognizes an approved hosted hand-off with a reserved session before spawn'
   await expect(readFirstStart('wi_12', signal)).rejects.toThrow();
   vi.mocked(authFetch).mockResolvedValueOnce(Response.json({ ...first, session_id: null }));
   expect(await readFirstStart('wi_12', signal)).toMatchObject({ state: 'approved', session_id: null });
+});
+
+it("takes the user's own Codex with Codex's efforts and no Ultracode, and names it to the launch", () => {
+  const tab = { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false } as const;
+  expect(validPick(tab)).toBe(true);
+  expect(validPick({ ...tab, effort: 'none' })).toBe(false);
+  expect(validPick({ ...tab, ultracode: true })).toBe(false);
+  expect(validPick({ ...tab, harness: 'claude_code' })).toBe(false);
+  expect(validPick({ ...tab, harness: 'anton' })).toBe(false);
+
+  const opening = { prefill_source: 'kind_of_work_table', prefill: { ...tab, launch_mode: null, mode: 'manual' } } as const;
+  expect(validStartPrefill(opening)).toBe(true);
+  expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, launch_mode: 'own_login' } })).toBe(false);
+
+  expect(launchHarness(tab)).toEqual({ harness: 'codex_tab' });
+  expect(launchHarness({ ...tab, harness: 'codex_engine' })).toEqual({});
+  expect(launchHarness({ model: null, effort: null, ultracode: false })).toEqual({});
+});
+
+it("reads a Codex tab hand-off's go with the session its setup reserved", async () => {
+  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
+    pick: { harness: 'codex_tab', model: null, effort: 'high', ultracode: false }, work_kind: 'general', flow_agent: 'build',
+    start_line: 'Build it.', session_id: 'reserved-session' };
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
+  expect(await readLaunchOpening('wi_12', new AbortController().signal, 'ask')).toEqual(record);
 });
