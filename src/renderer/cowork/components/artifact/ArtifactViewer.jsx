@@ -1700,6 +1700,7 @@ export function ArtifactViewer({
     iframeRef,
     chatLive,
     chatMessages,
+    canStartCopy: Boolean(onAddressWithAgent),
     startCopy: (prompt, extra) => sendInArtifactChat(prompt, [], extra),
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
   });

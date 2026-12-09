@@ -16,7 +16,7 @@ import { DECK_EXPORT_LABEL_KEYS, isAgentDeckExport } from '../../../lib/deckExpo
  * @typedef {{
  *   tone: 'info' | 'error',
  *   text: string,
- *   actions?: Array<{ label: string, onClick: () => void, primary?: boolean }>,
+ *   actions?: Array<{ label: string, onClick: () => void, primary?: boolean, disabled?: boolean }>,
  * }} DeckExportNotice
  */
 
@@ -76,6 +76,8 @@ export function DeckExportMenu({ formats, making, chatBusy, notice, onExport }) 
                 key={action.label}
                 size="sm"
                 variant={action.primary ? 'primary' : undefined}
+                disabled={action.disabled}
+                title={action.disabled ? t('deckExport.waitForTask') : undefined}
                 onClick={action.onClick}
               >
                 {action.label}
