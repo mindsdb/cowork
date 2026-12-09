@@ -5,7 +5,12 @@ $out = 'C:\qa\out-std'
 New-Item -ItemType Directory -Force $out | Out-Null
 try {
   whoami /all > "$out\whoami.txt"
-  $h = $env:USERPROFILE
+  # Start-Process -Credential hands down the admin's variables; use this account's own profile.
+  $h = [Environment]::GetFolderPath('UserProfile')
+  $env:USERPROFILE = $h; $env:HOME = $h
+  $env:APPDATA = [Environment]::GetFolderPath('ApplicationData'); $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+  $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+  New-Item -ItemType Directory -Force $env:TEMP | Out-Null
   "USERPROFILE=$h APPDATA=$env:APPDATA" | Out-File "$out\profile.txt"
   $env:UV_PYTHON_INSTALL_DIR = "$h\uv-python"; $env:UV_PYTHON_PREFERENCE = 'only-managed'; $env:UV_CACHE_DIR = "$h\uv-cache"
   $venv = "$h\.cowork-stable\uv\tools\cowork-server"

@@ -49,7 +49,8 @@ try:
 
     async def pad():
         from anton.core.backends.local import LocalScratchpadRuntime
-        p = LocalScratchpadRuntime("diag", workspace_path=proj, seatbelt_sandbox=sb)
+        p = LocalScratchpadRuntime("diag", coding_provider="", coding_model="", coding_api_key="", coding_base_url="",
+                                   workspace_path=proj, seatbelt_sandbox=sb)
         try:
             await p.start()
             log("pad venv python:", p._venv_python)
@@ -67,6 +68,11 @@ try:
         if getattr(p, "_venv_python", None):
             r = subprocess.run(sb.wrap([p._venv_python, "-c", "print('venv-ok')"]), env=env, capture_output=True, text=True, timeout=120, cwd=str(proj))
             log(f"[pad venv python -c] rc={r.returncode} (hex {r.returncode & 0xFFFFFFFF:#010x}) stdout={r.stdout.strip()!r} stderr={r.stderr.strip()[-1500:]!r}")
+            from anton.core.backends import local as _local
+            boot = [p._venv_python, "-P", str(_local._BOOT_SCRIPT_PATH)]
+            penv = p._seatbelt_sandbox.child_env(dict(os.environ))
+            r = subprocess.run(sb.wrap(boot), env=penv, input="", capture_output=True, text=True, timeout=120, cwd=str(proj))
+            log(f"[boot script, empty stdin] rc={r.returncode} (hex {r.returncode & 0xFFFFFFFF:#010x}) stdout={r.stdout.strip()[-1500:]!r} stderr={r.stderr.strip()[-3000:]!r}")
             cfg = Path(p._venv_python).parent.parent / "pyvenv.cfg"
             log("pyvenv.cfg:", cfg.read_text() if cfg.exists() else "missing")
         try:
