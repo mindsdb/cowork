@@ -18,12 +18,30 @@ export const PLAN_TIERS = Object.freeze(['free', 'plus', 'pro']);
 export const PAID_PLAN_TIERS = Object.freeze(['plus', 'pro']);
 export const ALLOWANCE_WINDOWS = Object.freeze(['5h', '7d']);
 
+/** Which of the plan's limits a surface shows, so its explanation names only
+ *  those: '5h', '7d', 'both', or null when it shows neither. */
+export function shownWindows(windows) {
+  const keys = new Set((windows || []).map((w) => w.window));
+  const five = keys.has('5h');
+  const week = keys.has('7d');
+  if (five && week) return 'both';
+  if (five) return '5h';
+  if (week) return '7d';
+  return null;
+}
+
 /* At this share of a window used, the bar and a running task say so. The
    console warns at the same mark. */
 export const WINDOW_WARN_PERCENT = 80;
 /* Steps a dismissal is keyed to, so closing the warning at 80% lets it ask
    again at 90% and at 95%, as the free allowance's bar does. */
 const WINDOW_WARN_STEPS = [WINDOW_WARN_PERCENT, 90, 95];
+
+/** The used-up window the others wait on, or null when none or all are used up. */
+export function spentWindowOf(windows = []) {
+  const spent = windows.filter((w) => w.percentUsed >= 100);
+  return spent.length && spent.length < windows.length ? spent[0] : null;
+}
 
 /** Where `tier` sits in PLAN_TIERS: free 0, plus 1, pro 2, anything else -1. */
 export const tierRank = (tier) => PLAN_TIERS.indexOf(tier);

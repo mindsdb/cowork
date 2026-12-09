@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "Trying to reconnect",
+    "reconnectIn": "Couldn’t reach the task. Trying again in {seconds, plural, one {# second} other {# seconds}}.",
+    "reconnectNow": "Try now",
     "nextSteps": {
       "groupLabel": "Next steps",
       "ownData": "Do this with my own data",

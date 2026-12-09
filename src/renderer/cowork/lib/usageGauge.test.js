@@ -204,6 +204,27 @@ describe('deriveUsageGauge: the balance paying', () => {
   });
 });
 
+describe('deriveUsageGauge: a limit with room waits on a used-up one', () => {
+  const waiting = (g) => Object.fromEntries(g.limits.map((l) => [l.window, l.waitingOn ?? null]));
+
+  it('pauses the 5-hour limit while the weekly one is used up', () => {
+    const g = gauge(read({ plan: plan('plus', 4, 100), balance: balance(247.94) }));
+    expect(waiting(g)).toEqual({ '5h': '7d', '7d': null });
+    // The panel finds the used-up row by identity, for its tone and time.
+    expect(g.limits).toContain(g.tightest);
+  });
+
+  it('pauses the weekly limit while the 5-hour one is used up, whether or not anything can pay', () => {
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 40), balance: balance(18.6) })))).toEqual({ '5h': null, '7d': '5h' });
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 40), balance: balance(0) })))).toEqual({ '5h': null, '7d': '5h' });
+  });
+
+  it('pauses nothing while every limit has room, or when every limit is used up', () => {
+    expect(waiting(gauge(read({ plan: plan('plus', 90, 95), balance: balance(0) })))).toEqual({ '5h': null, '7d': null });
+    expect(waiting(gauge(read({ plan: plan('plus', 100, 100), balance: balance(0) })))).toEqual({ '5h': null, '7d': null });
+  });
+});
+
 describe('gaugeModelId: the model the screen on show will send with', () => {
   const base = { codeDefaultModel: 'gpt-terra', route: 'home', taskModel: { id: 'opus' }, composerModel: { id: 'mindshub_air' } };
 

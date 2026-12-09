@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Button, Meter, Tooltip } from '../ui';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
-import { deriveUsageGauge } from '../../lib/usageGauge';
+import { deriveUsageGauge, GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
+import { shownWindows } from '../../lib/subscriptionPlan';
 import { formatPercentShort, formatUsd } from '../../lib/usageWarnings';
 import { trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
@@ -19,7 +20,7 @@ const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
 
 const RING_STROKE = { ok: 'var(--accent)', warn: 'var(--warning)', danger: 'var(--danger)', quiet: 'var(--ink-3)' };
-const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'accent' };
+const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'accent', paused: 'muted' };
 
 /** The gauge for the current read and pick, or null for none. A read that
  *  failed where MindsHub usage should exist (a signed-in MindsHub build; the
@@ -132,21 +133,26 @@ function GaugeIcon({ gauge }) {
 }
 
 /* One limit in the panel: name, share left, a thin meter, and when more is
-   available once it is low. */
+   available once it is low. A limit waiting on a used-up one is dimmed and paused. */
 function LimitRow({ limit, gauge, copy }) {
-  const tone = gauge.balancePays && limit.fractionLeft <= 0 ? 'quiet'
-    : gauge.tightest === limit ? gauge.limitTone : 'ok';
-  const low = limit.fractionLeft <= 0.2;
+  const waiting = !!limit.waitingOn;
+  const tone = waiting ? 'paused'
+    : gauge.balancePays && limit.fractionLeft <= 0 ? 'quiet'
+      : gauge.tightest === limit ? gauge.limitTone : 'ok';
+  const low = limit.fractionLeft <= GAUGE_LOW_FRACTION;
   const time = low && gauge.tightest === limit ? gauge.time : null;
+  const name = copy.windowName(limit.window);
+  // Dimmed by colour, not opacity, so the reason it is paused stays readable.
   return (
     <div className="flex flex-col gap-1">
       <div className="flex justify-between text-[13px]">
-        <span className="text-ink">{copy.windowName(limit.window)}</span>
-        <span className={`tabular-nums font-medium ${tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warning-text' : 'text-ink-2'}`}>
-          {copy.left(limit.fractionLeft)}
+        <span className={waiting ? 'text-ink-3' : 'text-ink'}>{name}</span>
+        <span className={`tabular-nums font-medium ${tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warning-text' : waiting ? 'text-ink-3' : 'text-ink-2'}`}>
+          {waiting ? copy.t('usageGauge.limitPaused') : copy.left(limit.fractionLeft)}
         </span>
       </div>
-      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={copy.windowName(limit.window)} className="h-1" />
+      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={name} valueText={waiting ? copy.t('usageGauge.waitingOn', { window: limit.waitingOn }) : undefined} className="h-1" />
+      {waiting && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.waitingOn', { window: limit.waitingOn })}</span>}
       {time && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.moreAvailableAt', { time })}</span>}
     </div>
   );
@@ -196,6 +202,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           {gauge.limits.map((limit) => (
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
+          {shownWindows(gauge.limits) && (
+            <div className="text-[11.5px] leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
+          )}
         </div>
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (

@@ -95,7 +95,7 @@ describe('MobileShell — account footer', () => {
       </HubUsageContext.Provider>,
     );
     await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
-    await act(async () => { screen.getByRole('button', { name: /Usage: 5-hour limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: Session limit · 70% left/ }).click(); });
     await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
     expect(onNavigate).toHaveBeenCalledWith('settings:usage');
   });

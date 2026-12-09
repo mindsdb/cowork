@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
+  reconnectDelayMs, retryAt, waitToRetry, retryDroppedTurnsNow,
 } from './droppedTurn';
 
 describe('droppedTurn', () => {
@@ -61,5 +62,50 @@ describe('droppedTurn', () => {
     expect(historyEndsTurn(history.slice(0, 3), 'u2')).toBe(false);
     expect(historyEndsTurn([...history.slice(0, 3), { role: 'error' }], 'u2')).toBe(true);
     expect(historyEndsTurn(history, null)).toBe(false);
+  });
+});
+
+describe('trying again after a drop', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  });
+  const hide = (hidden) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+
+  it('waits a few seconds at first, then at most half a minute, without end', () => {
+    expect([0, 1, 2, 3, 4, 5, 50].map(reconnectDelayMs)).toEqual([2000, 4000, 8000, 15000, 30000, 30000, 30000]);
+  });
+
+  it('stamps when the next try starts on the drop\'s error only', () => {
+    const rows = [{ role: 'error', _dropped: true, _reconnecting: true }, { role: 'error' }];
+    expect(retryAt(rows, 123)).toEqual([{ role: 'error', _dropped: true, _reconnecting: true, _retryAt: 123 }, { role: 'error' }]);
+  });
+
+  it('tries on time, at once on Try now, and not while the app is in the background', async () => {
+    vi.useFakeTimers();
+    let done = false;
+    waitToRetry(5000).then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+
+    done = false;
+    waitToRetry(30000).then(() => { done = true; });
+    retryDroppedTurnsNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
+
+    done = false;
+    waitToRetry(2000).then(() => { done = true; });
+    hide(true);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(done).toBe(false);
+    hide(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(true);
   });
 });
