@@ -41,6 +41,7 @@ import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
+import { plainEnterSends } from '../lib/enterKey';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -1182,6 +1183,8 @@ export default function Composer({
             <textarea
             ref={taRef}
             className="composer-textarea"
+            // The touch keyboard's key reads "return", not "send" (ENG-5266).
+            enterKeyHint={plainEnterSends() ? 'send' : 'enter'}
             placeholder={placeholder}
             disabled={disabled}
             value={value}
@@ -1218,8 +1221,9 @@ export default function Composer({
                   handleSend();
                   return;
                 }
-                // Shift+Enter: default browser newline.
-                if (e.shiftKey) return;
+                // Shift+Enter: default browser newline. So is a plain Enter
+                // on a touch keyboard, where the send button sends (ENG-5266).
+                if (e.shiftKey || !plainEnterSends()) return;
 
                 // Inside a fenced block — Enter inserts a newline, never sends.
                 const ctx = fenceCtxAtParsed(fences, pos);

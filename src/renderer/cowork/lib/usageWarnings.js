@@ -120,6 +120,30 @@ export function balanceCarriesNextTask(balance, autoTopUp) {
   return Number(balance.usd) >= BALANCE_WARN_USD;
 }
 
+/* A member without billing access gets no balance, but `/me` still says
+   whether the wallet can pay (`walletCanConsume`), and that answer stands in
+   for the balance. A read with a balance goes by the balance alone. */
+function walletHiddenIn(usage) {
+  return !usage?.balance && typeof usage?.walletCanConsume === 'boolean';
+}
+
+/** Whether a usage read says its wallet carries the next task. */
+function walletCarriesNextTask(usage) {
+  if (walletHiddenIn(usage)) return usage.walletCanConsume;
+  return balanceCarriesNextTask(usage?.balance, usage?.autoTopUp);
+}
+
+/* Wallet controls in the console are owner-only, so someone who may not read
+   the wallet is never offered one. */
+const FUNDING_ACTION_KEYS = new Set(['addFunds', 'setUpAutoTopUp', 'manageAutoTopUp', 'updatePaymentMethod']);
+
+function withoutFundingActions(warning) {
+  if (!warning?.actions?.some((a) => FUNDING_ACTION_KEYS.has(a.key))) return warning;
+  const actions = warning.actions.filter((a) => !FUNDING_ACTION_KEYS.has(a.key));
+  if (!actions.some((a) => a.key === 'viewUsage')) actions.push(USAGE_ACTIONS.viewUsage);
+  return { ...warning, actions };
+}
+
 /** How far down the allowance has stepped, from the fraction still left: 40%
  *  is 0 (not low at all), 18% is 1, 9% is 2, 4% is 3. Step 0 is reachable from
  *  inside the band: `low` takes the edge (`<=`) while a step is strictly below
@@ -434,7 +458,12 @@ export function deriveComposerWarning(usage, options = {}) {
  * @param opts.coveredByTier the cheapest plan covering that model, or null
  *                           when unknown
  */
-export function deriveUsageWarning(usage, {
+export function deriveUsageWarning(usage, options = {}) {
+  const warning = usageWarningFor(usage, options);
+  return walletHiddenIn(usage) && usage.isBillingOwner === false ? withoutFundingActions(warning) : warning;
+}
+
+function usageWarningFor(usage, {
   providerType = 'minds-cloud', model: modelIn = null, coveredByTier = null,
 } = {}) {
   if (!usage || !usage.reachable) return null;
@@ -453,13 +482,13 @@ export function deriveUsageWarning(usage, {
      either, so both resources matter for it. */
   const isPaidModel = isExplicitPaidModel(model, coveredByTier, plan);
   const f = freeState(free);
-  const balanceEmpty = isBalanceEmpty(balance);
+  const balanceEmpty = walletHiddenIn(usage) ? !usage.walletCanConsume : isBalanceEmpty(balance);
   // A wallet the next task falls through to once the allowance is gone.
   const balanceUsable = isBalanceUsable(balance);
   // The bar speaks only when the next task is likely to stop (ENG-4719): the
   // wallet can't carry it (under BALANCE_WARN_USD, no working auto top
   // up) AND no allowance can either. An explicit paid pick has only the wallet.
-  const balanceCarries = balanceCarriesNextTask(balance, auto);
+  const balanceCarries = walletCarriesNextTask(usage);
   const balanceShort = !!balance && !balanceEmpty && !balanceCarries;
   const freeInUse = !isPaidModel;
   // An empty balance only stops the next task when nothing else can pay for
@@ -562,9 +591,10 @@ export function deriveUsageWarning(usage, {
   // A healthy wallet just carries Air until the refill: no bar (ENG-4188).
   if (freeInUse && f.out && balanceCarries) return null;
 
-  // Only a read with no balance gets here, so the note names no wallet figure:
-  // an empty wallet stopped above, a short one said so, and one that carries
-  // the next task says nothing.
+  // Only a read that says nothing about the wallet gets here (no balance and no
+  // `walletCanConsume`), so the note names no wallet figure: an empty wallet
+  // stopped above, a short one said so, and one that carries the next task
+  // says nothing.
   if (freeInUse && f.out) {
     return {
       kind: 'free_used',
@@ -735,12 +765,12 @@ export function usageTransitions(prev, next, {
   // `parse_usage` in `cowork/services/mindshub_usage.py`) sends no balance when
   // the wallet read fails or the caller may not see the wallet, as for a member
   // without billing access, and still carries `walletCanConsume` from `/me`
-  // then. Only a read with neither leaves the wallet unknown, and the notice
-  // stands. A wallet that cannot pay gets the stop card instead, once the next
-  // call is refused.
+  // then: a wallet that can pay carries the task, like a healthy balance, and
+  // says nothing. Only a read with neither leaves the wallet unknown, and the
+  // notice stands. A wallet that cannot pay gets the stop card instead, once
+  // the next call is refused.
   const walletMayPay = !isWalletEmpty(next) && (!next.balance || isBalanceUsable(next.balance));
-  if (!before.out && after.out && spendsFree && !balanceCarriesNextTask(next.balance, next.autoTopUp)
-      && walletMayPay) {
+  if (!before.out && after.out && spendsFree && !walletCarriesNextTask(next) && walletMayPay) {
     out.push({ kind: 'free_used', resetsAt: next.freeTokens?.resetsAt || null });
   }
   // A long task can drain the allowance without the composer bar ever being
@@ -755,7 +785,7 @@ export function usageTransitions(prev, next, {
   const crossedIn = before.fractionLeft !== null && !allowanceNearlyGone(before);
   const steppedDown = freeDismissStep(after.fractionLeft) > freeDismissStep(before.fractionLeft);
   if (nearlyGoneNow && (crossedIn || steppedDown)
-      && spendsFree && !balanceCarriesNextTask(next.balance, next.autoTopUp)) {
+      && spendsFree && !walletCarriesNextTask(next)) {
     out.push({
       kind: 'free_low',
       fractionLeft: after.fractionLeft,
@@ -769,7 +799,7 @@ export function usageTransitions(prev, next, {
   // carries the next task (ENG-4719).
   const balanceOff = planAfter?.useBalanceBeyondPlan === false;
   if (isPaidPlan(planBefore) && isPaidPlan(planAfter) && tierCovers(planAfter.tier, coveredByTier)
-      && (balanceOff || !balanceCarriesNextTask(next.balance, next.autoTopUp))) {
+      && (balanceOff || !walletCarriesNextTask(next))) {
     const prior = new Map(planBefore.windows.map((w) => [w.window, w]));
     for (const w of planAfter.windows) {
       const was = prior.get(w.window);
