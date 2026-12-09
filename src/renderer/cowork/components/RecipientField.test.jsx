@@ -1090,6 +1090,18 @@ describe('<RecipientField> menu boundary', () => {
     expect(menu.style.top).toBe('144px');
   });
 
+  // The choose panel on first open: 178px to the footer, under the old 200px flip.
+  it('stays under the input while about two rows fit above the footer', async () => {
+    layout({ inputTop: 258, footerTop: 492 });
+    const user = userEvent.setup();
+    render(<WithFooter />);
+    await user.click(input());
+    const menu = screen.getByTestId('recipient-menu');
+    expect(menu.style.top).toBe('302px');
+    // 492 − 298 − 4 − 12.
+    expect(menu.style.maxHeight).toBe('178px');
+  });
+
   it('opens above the input when the footer leaves too little room under it', async () => {
     layout({ inputTop: 400, footerTop: 480 });
     const user = userEvent.setup();

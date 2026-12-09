@@ -65,6 +65,10 @@ const SEPARATORS = /[\s,;]+/;
 // above instead.
 const MENU_MAX_HEIGHT = 320;
 const MENU_MIN_BELOW = 200;
+// With a boundary (a panel's footer) the list stays under the field and
+// shrinks to fit above it: flipping up at 200px moved it from above to below
+// as the panel grew. It goes above only when about two rows don't fit.
+const MENU_MIN_BELOW_BOUNDED = 96;
 const MENU_GAP = 4;
 
 const EMPTY_VALUE = Object.freeze({ teamIds: [], userIds: [], emails: [] });
@@ -124,7 +128,7 @@ function useMenuPosition(anchorRef, open, boundaryRef = null) {
       const floor = typeof boundaryTop === 'number' && boundaryTop > rect.bottom ? Math.min(viewport, boundaryTop) : viewport;
       const below = floor - rect.bottom - MENU_GAP - 12;
       const above = rect.top - MENU_GAP - 12;
-      const flip = below < MENU_MIN_BELOW && above > below;
+      const flip = below < (boundaryRef?.current ? MENU_MIN_BELOW_BOUNDED : MENU_MIN_BELOW) && above > below;
       setPosition({
         left: rect.left,
         width: rect.width,
