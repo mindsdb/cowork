@@ -120,6 +120,15 @@ describe('Home on a phone, arriving with a start', () => {
     expect(screen.queryByText(/No deck to hand\?/)).toBeNull();
   });
 
+  it('drops "Describe it instead" once a file is attached to the box', () => {
+    const props = baseProps();
+    const view = render(<PhoneHome props={props} arrival={IMPROVE_ARRIVAL} />);
+    expect(screen.getByRole('button', { name: FALLBACK })).toBeInTheDocument();
+    view.rerender(<PhoneHome props={{ ...props, attachments: [{ id: 'a1', name: 'q3.pptx', kind: 'file' }] }} arrival={IMPROVE_ARRIVAL} />);
+    expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+    expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+  });
+
   it('"Describe it instead" switches to Make a new deck with the box focused', async () => {
     const props = baseProps();
     render(<PhoneHome props={props} arrival={IMPROVE_ARRIVAL} />);

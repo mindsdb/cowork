@@ -400,6 +400,8 @@ export default function HomeView({
   // Whether the gallery exists here at all (not on a phone, the mobile app or
   // a self-hosted web build), apart from whether its list has loaded yet.
   galleryOffered = false,
+  // The gallery's list failed to load, so the gallery can't hand anything over.
+  galleryFailed = false,
   // The box's use case and the gallery's stay one. Taking it out of the box,
   // or a send, starts the gallery over on its list of use cases
   // (onUseCaseCleared); clearing the gallery's (useCaseClearRequest, a count
@@ -710,9 +712,10 @@ export default function HomeView({
   // A website link's start is named in the heading from the intro's first
   // letter: the link is read here, not taken, since it is taken only once the
   // box is usable, after the intro has typed. Only while the box can still get
-  // that start; see where the arrival is applied for when it stops.
+  // that start; see where the arrival is applied for when it stops. Setup
+  // blocking Home doesn't stop it: the link is taken once setup is done.
   const [arrivalHeading, setArrivalHeading] = useState(() => {
-    if (codingModeEnabled || ownWorkRequest || blocked || !(galleryOffered || isMobile)) return null;
+    if (codingModeEnabled || ownWorkRequest || galleryFailed || !(galleryOffered || isMobile)) return null;
     const handoff = peekConsoleHandoff();
     if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
     const text = findStart(handoff.mode.id, handoff.start)?.heading;
@@ -901,13 +904,14 @@ export default function HomeView({
     if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
   };
   // The link's heading gives way once the box has the start, or once the box
-  // will not get it: setup blocks Home, the arrival is not applied, the
-  // person moved on, or nothing here hands the start over.
+  // will not get it: the arrival is not applied, the person moved on, the
+  // gallery's list failed, or nothing here hands the start over. (A link that
+  // is gone when it is taken drops it where it is taken.)
   if (arrivalHeading) {
     const notComing = siteArrival
       ? taskMode?.id !== siteArrival.modeId || !siteArrival.start || (siteArrival.opens === SITE_OPENS_HOME && !isMobile)
       : Boolean(taskMode) && taskMode.id !== arrivalHeading.modeId;
-    if (boxStart || blocked || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
+    if (boxStart || galleryFailed || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
   }
   useEffect(() => {
     if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;
@@ -934,6 +938,8 @@ export default function HomeView({
     if (!composerUsable || handoffTakenRef.current) return;
     handoffTakenRef.current = true;
     const handoff = takeConsoleHandoff();
+    // The link expired or was used elsewhere since it was read: its start won't come.
+    if (handoff?.entrySource !== SITE_ENTRY_SOURCE) setArrivalHeading(null);
     if (!handoff) return;
     if (handoff.entrySource === SITE_ENTRY_SOURCE) {
       applySiteArrival(handoff);
@@ -1308,7 +1314,7 @@ export default function HomeView({
                 {startFallback.after}
               </p>
             )}
-            {phoneStarts && boxStart.phoneFallback && (
+            {phoneStarts && boxStart.phoneFallback && !attachments?.length && (
               <Button
                 variant="subtle"
                 className="mt-3"

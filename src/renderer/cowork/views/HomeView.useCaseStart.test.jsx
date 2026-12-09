@@ -941,13 +941,87 @@ describe('Home and the gallery with starts', () => {
       expect(shown[shown.length - 1]).toBe(MAKE_HEADING);
     }, 15000);
 
-    it('gives the heading back to the greeting when setup blocks Home before the start is handed over', async () => {
+    // Every heading shown while `run` goes, ending with the one on screen.
+    const headingsDuring = async (run) => {
+      const heading = watchHeading();
+      try {
+        await run();
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      return heading.seen.filter(Boolean);
+    };
+    const neverGreets = (shown) => {
+      expect(shown.some((text) => text.startsWith("Let's k"))).toBe(false);
+      expect(shown[shown.length - 1]).toBe(MAKE_HEADING);
+    };
+
+    it('keeps the start\'s heading while setup blocks Home from the start, and the start lands once it clears', async () => {
       const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
       arriveFromSite();
-      const view = render(<HomeWithGallery props={props} />);
-      await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
-      view.rerender(<HomeWithGallery props={{ ...props, configReady: false }} />);
-      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING), { timeout: 8000 });
+      const shown = await headingsDuring(async () => {
+        const view = render(<HomeWithGallery props={{ ...props, configReady: false }} />);
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 300); }); });
+        view.rerender(<HomeWithGallery props={props} />);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    }, 15000);
+
+    it('keeps the start\'s heading when setup blocks Home mid-intro, and the start lands once it clears', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const shown = await headingsDuring(async () => {
+        const view = render(<HomeWithGallery props={props} />);
+        await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
+        view.rerender(<HomeWithGallery props={{ ...props, configReady: false }} />);
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 300); }); });
+        view.rerender(<HomeWithGallery props={props} />);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    }, 15000);
+
+    it('gives way to the greeting when the gallery\'s list fails to load', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      await screen.findByRole('button', { name: 'Remove Slides mode' });
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING));
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+
+    it('keeps the start\'s heading while the gallery\'s list is slow, and the start lands when it loads', async () => {
+      let loaded;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { loaded = () => resolve({ ok: true, json: async () => LIST }); })));
+      arriveFromSite();
+      const shown = await headingsDuring(async () => {
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' });
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 200); }); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { loaded(); });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    });
+
+    it('gives way to the greeting when the link has expired by the time it is taken', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const realNow = Date.now.bind(Date);
+      render(<HomeWithGallery props={props} />);
+      try {
+        // Read while the intro types; taken after it, ten minutes too late.
+        await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 11 * 60 * 1000);
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING), { timeout: 8000 });
+      } finally {
+        vi.mocked(Date.now).mockRestore?.();
+      }
       expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     }, 15000);
 

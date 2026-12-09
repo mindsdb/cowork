@@ -35,6 +35,7 @@ export function homeGalleryInputs({ route, workspaceMode, isMobile }) {
 export function homeGalleryProps(gallery) {
   return {
     onShowUseCase: gallery.available ? gallery.showFor : null,
+    galleryFailed: Boolean(gallery.failure) && !gallery.manifest,
     onUseCaseCleared: gallery.resetPlace,
     onUseCaseSelected: gallery.available ? gallery.followMode : null,
     useCaseStartMode: gallery.place.mode,
