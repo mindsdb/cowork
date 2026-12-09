@@ -45,6 +45,7 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
+import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
 import {
   beginCustomMcpSignIn,
@@ -81,6 +82,10 @@ export const isWeb: boolean = !isElectron;
 // iOS/Android shell's webview. Always also `isWeb`. Use it to hide what makes
 // no sense on a phone (installers, "get the desktop app" offers).
 export { isMobileShell, mobileShell };
+
+// Keep the screen from locking until the returned function is called: the
+// mobile app's plugin, else the browser's Screen Wake Lock, else nothing.
+export { keepScreenAwake };
 
 // Static deployment capability. The user's opt-in is intentionally owned by
 // the renderer and stored per device; this flag only answers whether this
@@ -2441,6 +2446,7 @@ export const host = {
   isElectron,
   isMobileShell,
   mobileShell,
+  keepScreenAwake,
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,

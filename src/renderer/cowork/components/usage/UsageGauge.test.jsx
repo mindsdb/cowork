@@ -74,13 +74,39 @@ describe('UsageGaugeRail', () => {
     const onManage = renderRail(plusRead(30, 85, 3.2));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Your Plus plan')).toBeInTheDocument();
-    expect(screen.getByText('5-hour limit')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText(/counts your last 5 hours of use, the weekly limit your last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('$3.20')).toBeInTheDocument();
     expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith(expect.objectContaining({ tier: 'plus', from: 'rail', balancePays: false }));
     await userEvent.click(screen.getByRole('button', { name: 'Manage usage' }));
     expect(onManage).toHaveBeenCalledTimes(1);
     expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'plus');
+  });
+
+  it('explains no session or weekly limit when the read carries only the Free allowance', async () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 1000, remaining: 600 },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Your Free allowance')).toBeInTheDocument();
+    expect(screen.getByText('Free allowance')).toBeInTheDocument();
+    expect(screen.queryByText(/counts your last 5 hours/)).toBeNull();
+  });
+
+  it('explains only the session limit when the read carries only that window', async () => {
+    const read = plusRead(30, 0);
+    read.plan.windows = read.plan.windows.filter((w) => w.window === '5h');
+    renderRail(read);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Session limit')).toBeInTheDocument();
+    expect(screen.queryByText('Weekly limit')).toBeNull();
+    expect(screen.getByText("The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+    expect(screen.queryByText(/weekly limit your last 7 days/)).toBeNull();
   });
 
   it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
@@ -226,6 +252,47 @@ describe('UsageGaugeBar', () => {
   it('keeps the track plain while the balance carries on past a used-up limit', () => {
     renderBar(plusRead(100, 40, 30));
     expect(screen.getByRole('progressbar')).not.toHaveClass('bg-danger');
+  });
+});
+
+describe('UsagePanel: a limit waiting on a used-up one', () => {
+  const openPanel = async (usage) => {
+    renderRail(usage);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByText('Weekly limit');
+  };
+
+  it('dims the 5-hour limit and says it waits on the weekly one, instead of showing what is left', async () => {
+    await openPanel(plusRead(4, 100, 247.94));
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByText('Paused')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Session limit')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Weekly limit')).toHaveClass('text-ink');
+    expect(screen.getByText('Waiting on the weekly limit')).toBeInTheDocument();
+    const bar = screen.getByRole('progressbar', { name: 'Session limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Waiting on the weekly limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('pauses the weekly limit while the 5-hour one is used up and nothing can pay', async () => {
+    await openPanel(plusRead(100, 40, 0));
+    expect(screen.queryByText('60% left')).toBeNull();
+    expect(screen.getByText('Waiting on the session limit')).toBeInTheDocument();
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Waiting on the session limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('still says which limit it waits on for a model outside the plan', async () => {
+    renderRail(plusRead(4, 100, 20), { model: 'opus', coveredByTier: 'pro' });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Waiting on the weekly limit')).toBeInTheDocument();
+  });
+
+  it('shows both limits as before while each has room', async () => {
+    await openPanel(plusRead(30, 85, 3.2));
+    expect(screen.getByText('70% left')).toBeInTheDocument();
+    expect(screen.queryByText('Paused')).toBeNull();
   });
 });
 

@@ -75,7 +75,8 @@
         "lowThenWallet": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis wieder mehr verfügbar ist.",
         "lowThenWalletWithTime": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis um {time} wieder mehr verfügbar ist.",
         "lowThenPause": "Danach pausieren Aufgaben, bis wieder mehr verfügbar ist.",
-        "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}."
+        "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}.",
+        "rolling": "{window, select, 7d {Jede Nutzung zählt nach 7 Tagen nicht mehr mit, es gibt also keinen festen Tag für das Zurücksetzen.} other {Jede Nutzung zählt nach 5 Stunden nicht mehr mit.}}"
       },
       "resetsAt": "Mehr verfügbar um {time}."
     },

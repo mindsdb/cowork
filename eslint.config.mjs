@@ -4,11 +4,15 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 const SOURCE = '**/*.{js,jsx,mjs,ts,tsx}';
+/* The tooling folders. package.json's lint:tooling script passes the same
+   folders to ESLint, so change both together. */
+const TOOLING_DIRS = '{scripts,e2e,tests,release-smoke}';
+const TOOLING = `${TOOLING_DIRS}/**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}`;
 
 export default tseslint.config(
   { ignores: ['dist/**', 'src/renderer/public/**'] },
   {
-    files: [`src/${SOURCE}`],
+    files: [`src/${SOURCE}`, TOOLING],
     extends: [js.configs.recommended, reactHooks.configs.flat.recommended],
     languageOptions: {
       ecmaVersion: 'latest',
@@ -30,7 +34,7 @@ export default tseslint.config(
     },
   },
   {
-    files: [`src/**/*.{ts,tsx}`],
+    files: ['src/**/*.{ts,tsx}', `${TOOLING_DIRS}/**/*.{ts,tsx,cts,mts}`],
     extends: [tseslint.configs.recommended],
     rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
   },
@@ -57,5 +61,16 @@ export default tseslint.config(
     files: [`src/**/*.test.${SOURCE.slice(5)}`],
     // Mocks and fixtures are typed loosely on purpose.
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  { files: [TOOLING], languageOptions: { globals: globals.node } },
+  // Playwright specs use Node in the test and browser globals in page.evaluate.
+  // DOM test helpers and browser fixture entrypoints use the same globals.
+  {
+    files: ['{e2e,tests,release-smoke}/**/*.{js,jsx,ts,tsx}', 'scripts/{macos,windows}-setup-smoke.mjs'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['scripts/**/*.js', `${TOOLING_DIRS}/**/*.{cjs,cts}`],
+    languageOptions: { sourceType: 'commonjs' },
   },
 );

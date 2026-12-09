@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "Tentando reconectar",
+    "reconnectIn": "Não foi possível acessar a tarefa. Tentando de novo em {seconds, plural, one {# segundo} other {# segundos}}.",
+    "reconnectNow": "Tentar agora",
     "nextSteps": {
       "groupLabel": "Próximos passos",
       "ownData": "Fazer isso com meus próprios dados",

@@ -75,7 +75,8 @@
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenPause": "之后，任务将暂停到有更多可用时。",
-        "lowThenPauseWithTime": "之后，任务将暂停至 {time}。"
+        "lowThenPauseWithTime": "之后，任务将暂停至 {time}。",
+        "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
       "resetsAt": "{time} 有更多可用。"
     },

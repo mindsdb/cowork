@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
+    "reconnectNow": "立即重试",
     "nextSteps": {
       "groupLabel": "后续步骤",
       "ownData": "用我自己的数据做同样的事",

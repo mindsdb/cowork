@@ -968,7 +968,7 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
     expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at/);
+    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -977,8 +977,17 @@ describe('deriveComposerWarning on a plan', () => {
     const w = deriveComposerWarning(planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET));
     expect(w.kind).toBe('window_exhausted');
     expect(w.tone).toBe('danger');
-    expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Add funds to keep going.`);
+    expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Add funds to keep going. Each use stops counting 5 hours after it happens.`);
     expect(w.actions.map((a) => a.key)).toEqual(['addFunds', 'upgrade']);
+  });
+
+  it('says the weekly limit rolls instead of resetting on a day, low or used up', () => {
+    const low = deriveComposerWarning(planRead('plus', [{ window: '7d', percentUsed: 91, resetsAt: IN_2H }], EMPTY_WALLET));
+    expect(low.kind).toBe('window_low');
+    expect(low.body).toMatch(/^After that, tasks pause until .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
+    const out = deriveComposerWarning(planRead('plus', [{ window: '7d', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET));
+    expect(out.kind).toBe('window_exhausted');
+    expect(out.body).toMatch(/Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
   });
 
   it('leaves a pick outside the plan to the wallet branches', () => {

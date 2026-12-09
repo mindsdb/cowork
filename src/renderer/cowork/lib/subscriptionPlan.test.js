@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  spentWindowOf,
   planOf, isPaidPlan, nextUpgradeTier, tierCovers, cleanRequiredTier, cleanAllowanceWindow,
-  planFailureFields, windowWarnStep, windowState,
+  planFailureFields, windowWarnStep, windowState, shownWindows,
 } from './subscriptionPlan';
 
 const read = (plan, over = {}) => ({ reachable: true, plan, ...over });
@@ -81,6 +82,17 @@ describe('tiers', () => {
   });
 });
 
+describe('shownWindows', () => {
+  it('names the limits a surface shows, so its explanation covers only those', () => {
+    expect(shownWindows([{ window: '5h' }, { window: '7d' }])).toBe('both');
+    expect(shownWindows([{ window: '5h' }])).toBe('5h');
+    expect(shownWindows([{ window: '7d' }])).toBe('7d');
+    expect(shownWindows([{ window: 'allowance' }])).toBeNull();
+    expect(shownWindows([])).toBeNull();
+    expect(shownWindows(undefined)).toBeNull();
+  });
+});
+
 describe('windows', () => {
   it('steps the warning at 80, 90 and 95 percent', () => {
     expect([0, 79, 80, 89, 90, 95, 100].map(windowWarnStep)).toEqual([0, 0, 1, 1, 2, 3, 3]);
@@ -108,5 +120,19 @@ describe('windows', () => {
       ],
     }));
     expect(windowState(plan).exhausted.window).toBe('7d');
+  });
+});
+
+describe('spentWindowOf: the used-up window the others wait on', () => {
+  const w = (window, percentUsed, resetsAt = null) => ({ window, percentUsed, resetsAt });
+
+  it('names the used-up window while another has room', () => {
+    expect(spentWindowOf([w('5h', 4), w('7d', 100)])?.window).toBe('7d');
+  });
+
+  it('is null when none or every window is used up', () => {
+    expect(spentWindowOf([w('5h', 90), w('7d', 99)])).toBeNull();
+    expect(spentWindowOf([w('5h', 100), w('7d', 100)])).toBeNull();
+    expect(spentWindowOf([])).toBeNull();
   });
 });

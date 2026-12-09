@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "Tentativo di riconnessione",
+    "reconnectIn": "Impossibile raggiungere l’attività. Nuovo tentativo tra {seconds, plural, one {# secondo} other {# secondi}}.",
+    "reconnectNow": "Riprova ora",
     "nextSteps": {
       "groupLabel": "Prossimi passi",
       "ownData": "Farlo con i miei dati",
