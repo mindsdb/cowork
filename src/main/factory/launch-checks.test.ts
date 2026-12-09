@@ -3,6 +3,7 @@ import { LAUNCH_CHECK_CODES, type LaunchCheck } from '../../shared/factory-launc
 import type { ClaudeVersionRead } from './claude-cli';
 import { runLaunchPreflight, shellStartupFile, type LaunchPreflightDeps } from './launch-checks';
 import type { LoginShellRead } from './login-shell-env';
+import type { SideloadAnswer } from '../../shared/factory-contract';
 
 const HOME = '/Users/me/.cowork-factory/accounts/acct';
 const USER_KEY = 'sk-ant-api03-users-own-export';
@@ -26,6 +27,7 @@ function harness(options: {
   healthy?: boolean;
   installed?: string[];
   reinstall?: () => void;
+  sideload?: SideloadAnswer | null;
 } = {}): Harness {
   const reads = [...(options.reads ?? [goodRead()])];
   const readShell = vi.fn(async () => reads.length > 1 ? reads.shift()! : reads[0]);
@@ -48,6 +50,7 @@ function harness(options: {
       helperInstalled: (file) => installed.has(file.slice(`${HOME}/bin/`.length)),
       repairMcpShim: async () => installed.has('cowork-mcp'),
       reinstallHookShim: reinstall,
+      sideload: async () => options.sideload ?? null,
     },
   };
 }
@@ -185,6 +188,31 @@ describe('runLaunchPreflight', () => {
     expect(Object.fromEntries(levels)).toEqual({
       cli_missing: 'refusal', sidecar_waiting: 'wait', shell_read_failed: 'warning', shim_missing: 'warning',
     });
+  });
+});
+
+describe("the sideload lock's check", () => {
+  const CONTEXT = { projectId: 'proj_alpha' };
+
+  it("warns when the lock is on and the project's agent runs in its own folder", async () => {
+    const { deps } = harness({ sideload: { sideload_locked: true, project_folder: true } });
+    expect((await runLaunchPreflight(deps, CONTEXT)).checks).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+  });
+
+  it.each([
+    ['the lock is off', { sideload_locked: false, project_folder: true }],
+    ['the project has a repository', { sideload_locked: true, project_folder: false }],
+    ['the sidecar gives no answer', null],
+  ] as const)('stays quiet when %s', async (_case, sideload) => {
+    const { deps } = harness({ sideload });
+    expect((await runLaunchPreflight(deps, CONTEXT)).checks).toEqual([]);
+  });
+
+  it('asks nothing without a project to check', async () => {
+    const sideload = vi.fn(async () => ({ sideload_locked: true, project_folder: true }));
+    const { deps } = harness();
+    expect((await runLaunchPreflight({ ...deps, sideload })).checks).toEqual([]);
+    expect(sideload).not.toHaveBeenCalled();
   });
 });
 

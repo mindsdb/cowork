@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
   keptUpdatePage, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
@@ -14,6 +13,7 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
+import type { ShownChecks } from './useHostedPreflight';
 import { readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
@@ -316,7 +316,7 @@ function StartDraftForm({
     onStarted?.(intent.receipt.id, agent);
   }
 
-  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[]) {
+  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined, shownChecks: ShownChecks) {
     interaction.current++;
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
@@ -368,7 +368,7 @@ function StartDraftForm({
       }
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
-        expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
+        expectedOpenedSeq: actual.opened_seq, ...shownChecks,
         ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }),
       });
       if (!signal.aborted) {

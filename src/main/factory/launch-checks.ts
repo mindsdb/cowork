@@ -25,8 +25,8 @@
 import { lstatSync } from 'fs';
 import { basename, join } from 'path';
 import { diagnostic } from '../../shared/diagnostics';
-import type { LaunchCheck, ShellReadFailedDetail, ShimHelper } from '../../shared/factory-launch-checks';
-import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
+import type { LaunchCheck, LaunchCheckContext, ShellReadFailedDetail, ShimHelper } from '../../shared/factory-launch-checks';
+import { CLAUDE_CODE_INBOX_ANSWERS_VERSION, type SideloadAnswer } from '../../shared/factory-contract';
 import { envKey } from '../coding-resume';
 import {
   CLAUDE_CODE_FULL_RECORDS_VERSION,
@@ -63,6 +63,9 @@ export interface LaunchPreflightDeps {
   readonly helperInstalled?: (file: string) => boolean;
   readonly repairMcpShim?: () => Promise<boolean>;
   readonly reinstallHookShim?: (coworkHome: string) => void;
+  /* The sidecar's answer on the sideload lock and the project's folder, or
+     null when it gave none (launch-client.ts). */
+  readonly sideload?: (projectId: string) => Promise<SideloadAnswer | null>;
 }
 
 /* The startup file a failed read's warning names. */
@@ -138,7 +141,22 @@ async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> 
   return missing;
 }
 
-export async function runLaunchPreflight(deps: LaunchPreflightDeps): Promise<LaunchPreflight> {
+/* Under disableSideloadFlags, an agent whose project has no repository runs
+   in the Project's own folder, where Cowork's skills and MCP entry have no
+   worktree to go to. A sidecar that doesn't answer adds no check: the go's
+   own answer carries the lock, and the launch refuses an agent that would go
+   without the tools unseen. */
+async function sideloadChecks(deps: LaunchPreflightDeps, context: LaunchCheckContext | undefined): Promise<LaunchCheck[]> {
+  if (!context || !deps.sideload) return [];
+  try {
+    const answer = await deps.sideload(context.projectId);
+    return answer?.sideload_locked && answer.project_folder ? [{ code: 'sideload_no_worktree', level: 'warning' }] : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function runLaunchPreflight(deps: LaunchPreflightDeps, context?: LaunchCheckContext): Promise<LaunchPreflight> {
   const readShell = deps.readShell ?? readLoginShellEnv;
   const findClaude = deps.findClaude ?? findClaudeOnPath;
   const readVersion = deps.readVersion ?? readClaudeVersion;
@@ -161,6 +179,7 @@ export async function runLaunchPreflight(deps: LaunchPreflightDeps): Promise<Lau
   if (exportsEffort(tabEnv.env)) checks.push({ code: 'effort_env_exported', level: 'warning' });
   const helpers = await missingHelpers(deps);
   if (helpers.length) checks.push({ code: 'shim_missing', level: 'warning', detail: { helpers } });
+  checks.push(...await sideloadChecks(deps, context));
 
   return {
     checks,

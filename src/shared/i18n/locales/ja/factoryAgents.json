@@ -98,6 +98,11 @@
       "no_hooks": "Coworkのフックが届いていません"
     }
   },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Coworkのsideloadフラグなしで開始したため、Coworkにはそのターミナルしか見えません"
+    }
+  },
   "cost": {
     "line": "{cost}・{time}",
     "conversations": "{count, plural, other {#件の会話}}",

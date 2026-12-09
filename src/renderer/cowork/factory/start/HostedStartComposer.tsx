@@ -5,7 +5,7 @@ import type { FactoryStartPick, MemoryLevel } from '../../../../shared/factory-c
 import type { HeldSetup, FactoryAgentInfo, LaunchResult, LaunchRefusal, SetupAction } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
-import { refreshHostedChecks, setHostedChecks, useHostedPreflight } from './useHostedPreflight';
+import { refreshHostedChecks, setHostedChecks, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
 import { isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
@@ -103,10 +103,11 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
      again, so the refusal no longer shows. */
   settingsFixed?: boolean;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
-  /* Takes the pick the click sends. null when the caller has nothing to show
-     for the click, such as a start that found the agent already running. */
-  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult | null>;
+  /* Takes the pick the click sends, and the checks it showed, which the
+     caller puts in its launch options. null when the caller has nothing to
+     show for the click, such as a start that found the agent already running. */
+  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks) => Promise<LaunchResult | null>;
 }
 
 export interface HostedStart {
@@ -147,7 +148,11 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
   const engine = pick.harness === 'codex_engine';
   const [revision, setRevision] = useState(0);
-  const hostedChecks = useHostedPreflight(supported && startable && !engine);
+  /* Some checks depend on the project the agent starts in, such as whether
+     it gets a worktree to load Cowork's skills and tools from. A Codex engine
+     start runs none of Claude Code's checks. */
+  const checkContext = projectId && !engine ? { projectId } : undefined;
+  const hostedChecks = useHostedPreflight(supported && startable && !engine, checkContext);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
@@ -199,12 +204,13 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
     setError('');
     setRefusal(null);
     try {
-      const warnings = checks?.filter(check => check.level === 'warning');
-      const result = await onStart(shownPick, sample?.level ?? null, signal, action, warnings?.length ? warnings : undefined);
+      const warnings = checks?.filter(check => check.level === 'warning') ?? [];
+      const shownChecks: ShownChecks = { ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }) };
+      const result = await onStart(shownPick, sample?.level ?? null, signal, action, shownChecks);
       if (signal.aborted) return;
       if (result && !result.ok) {
         setRefusal(result.refusal);
-        if (result.refusal.code === 'checks') setHostedChecks(result.refusal.checks);
+        if (result.refusal.code === 'checks') setHostedChecks(result.refusal.checks, checkContext);
       }
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof StartRequestError ? cause.message : failureMessage);
@@ -213,7 +219,7 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
       if (!signal.aborted) setBusy(false);
     }
   }
-  const reread = () => { setRefusal(null); refreshHostedChecks(); setRevision(value => value + 1); };
+  const reread = () => { setRefusal(null); refreshHostedChecks(checkContext); setRevision(value => value + 1); };
   return {
     projectId, supported, engineSupported, engine, busy, gate, canLaunch, canStart, checks, refusal, error, repoCheck, validLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
@@ -292,8 +298,8 @@ interface HostedStartProps extends StartCatalog {
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
   heldRefusal?: HeldSetup | null;
   settingsFixed?: boolean;
-  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult>;
+  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks) => Promise<LaunchResult>;
 }
 
 export function HostedStartComposer({ projectId, repositories, agent, pick, onPick, ready, startOff, startable, engineAllowed = true, freezeContext,

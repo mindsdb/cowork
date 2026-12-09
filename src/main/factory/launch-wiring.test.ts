@@ -299,12 +299,23 @@ describe('the launch IPC', () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop)).toEqual([{ code: 'effort_env_exported', level: 'warning' }]);
+    expect(fake.preflight).toHaveBeenLastCalledWith(undefined);
+    await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, { projectId: 'proj_alpha' });
+    expect(fake.preflight).toHaveBeenLastCalledWith({ projectId: 'proj_alpha' });
+    /* A malformed context runs no checks. */
+    expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, { projectId: 7 })).toEqual([]);
+    expect(fake.preflight).toHaveBeenCalledTimes(2);
     expect(await call(IPC.FACTORY_MEMORY_READ, fromTop)).toEqual({ level: 'warning', swap: '32.00M' });
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1');
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, undefined);
-    const options = { expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'effort_env_exported', level: 'warning' }] };
+    const options = {
+      expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }], checkContext: { projectId: 'proj_alpha' },
+    };
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, options);
+    fake.launch.mockClear();
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, checkContext: { projectId: '' } });
+    expect(fake.launch).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1')).toMatchObject({ code: 'setup_failed' });
     expect(call(IPC.FACTORY_AGENTS, fromTop)).toEqual([{ sessionId: 's1' }]);
     call(IPC.FACTORY_TERMINAL_PAGE, fromTop, 's1', 4);

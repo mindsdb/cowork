@@ -90,7 +90,7 @@ describe('the snapshot parts the Agents list reads', () => {
       pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 2, background_tasks: 1, recurring_crons: 1,
       pending_wakeups: 1, permission_mode: 'acceptEdits', state: 'waiting_outside', state_since: minutesAgo(3),
       last_signal_at: minutesAgo(3), launched_at: minutesAgo(160),
-      watch_level: 'agent_list', watch_cause: 'managed_hooks_only', line_code: 'waiting_outside',
+      watch_level: 'agent_list', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags', line_code: 'waiting_outside',
       line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI on PR #815', until: minutesAgo(-10) },
       action_code: 'open_terminal', group: 'idle', watch_codes: ['asks_in_terminal', 'chat_unavailable'],
       watch_action_code: 'open_terminal', records_deleted: true,
@@ -106,7 +106,7 @@ describe('the snapshot parts the Agents list reads', () => {
     const parsed = parseInboxSnapshot(body);
     expect(parsed.sessions[0]).toMatchObject({
       recurring_crons: 1, permission_mode: 'acceptEdits', conversation_count: 2, harness: 'claude_code', state: 'waiting_outside',
-      line_code: 'waiting_outside', watch_cause: 'managed_hooks_only', launched_at: minutesAgo(160),
+      line_code: 'waiting_outside', watch_cause: 'managed_hooks_only', tools_cause: 'sideload_flags', launched_at: minutesAgo(160),
       watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',
       records_deleted: true,
     });
@@ -120,8 +120,10 @@ describe('the snapshot parts the Agents list reads', () => {
     delete older.permission_mode;
     delete older.launched_at;
     delete older.records_deleted;
+    delete older.tools_cause;
     const parsed = parseInboxSnapshot({ epoch: 1, as_of_seq: 4, sessions: [older] });
     expect(parsed.sessions[0].recurring_crons).toBe(0);
+    expect(parsed.sessions[0].tools_cause).toBeNull();
     expect(parsed.sessions[0].records_deleted).toBe(false);
     expect(parsed.sessions[0].permission_mode).toBeNull();
     expect(parsed.sessions[0].launched_at).toBeNull();
@@ -129,20 +131,26 @@ describe('the snapshot parts the Agents list reads', () => {
     expect(parsed.today).toBeNull();
   });
 
-  it('reads a harness, state, watch cause or line code a newer sidecar adds as null, and leaves out a newer watch code', () => {
+  it('reads a harness, state, watch cause, tools cause or line code a newer sidecar adds as null, and leaves out a newer watch code', () => {
     const newer = {
-      ...body.sessions[0], harness: 'gemini_cli', state: 'paused', watch_cause: 'hooks_paused', line_code: 'paused',
-      watch_codes: ['asks_in_terminal', 'chat_unavailable', 'diff_unavailable'],
+      ...body.sessions[0], harness: 'gemini_cli', state: 'paused', watch_cause: 'hooks_paused', tools_cause: 'plugins_blocked',
+      line_code: 'paused', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'diff_unavailable'],
     };
     expect(parseInboxSnapshot({ ...body, sessions: [newer] }).sessions[0]).toMatchObject({
-      harness: null, state: null, watch_cause: null, line_code: null, watch_codes: ['asks_in_terminal', 'chat_unavailable'],
+      harness: null, state: null, watch_cause: null, tools_cause: null, line_code: null, watch_codes: ['asks_in_terminal', 'chat_unavailable'],
     });
+  });
+
+  it('reads a null tools cause as null', () => {
+    expect(parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], tools_cause: null }] }).sessions[0].tools_cause).toBeNull();
   });
 
   it('fails on a field there with the wrong type', () => {
     expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], recurring_crons: 'two' }] }))
       .toThrow(MalformedBody);
     expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], launched_at: 1_700_000_000 }] }))
+      .toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...body, sessions: [{ ...body.sessions[0], tools_cause: true }] }))
       .toThrow(MalformedBody);
     expect(() => parseInboxSnapshot({ ...body, session_costs: [{ ...body.session_costs[0], usd_priced: '3.10' }] }))
       .toThrow(MalformedBody);

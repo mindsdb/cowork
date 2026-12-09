@@ -99,6 +99,7 @@ describe('factoryLaunchBridge', () => {
     const bridge = factoryLaunchBridge(ipc as never);
 
     await bridge.preflight();
+    await bridge.preflight({ projectId: 'proj_alpha' });
     await bridge.readMemory();
     await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
     await bridge.launch('ask_1');
@@ -120,7 +121,8 @@ describe('factoryLaunchBridge', () => {
     bridge.resize('s1', 120, 40);
 
     expect(ipc.invoke.mock.calls).toEqual([
-      [IPC.FACTORY_LAUNCH_PREFLIGHT],
+      [IPC.FACTORY_LAUNCH_PREFLIGHT, undefined],
+      [IPC.FACTORY_LAUNCH_PREFLIGHT, { projectId: 'proj_alpha' }],
       [IPC.FACTORY_MEMORY_READ],
       [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
       [IPC.FACTORY_LAUNCH, 'ask_1'],

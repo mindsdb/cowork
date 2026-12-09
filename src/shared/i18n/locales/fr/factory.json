@@ -539,7 +539,8 @@
       "claude_below_2_1_310": "Mettez à jour Claude Code pour enregistrer entièrement les sous-agents et les écritures en cache",
       "claude_below_2_1_337": "Claude Code doit être mis à jour pour que vous puissiez répondre aux demandes de {agent} depuis la Boîte de réception.",
       "effort_env_exported": "Votre shell définit CLAUDE_CODE_EFFORT_LEVEL, qui remplace l’effort choisi pour {agent}.",
-      "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork."
+      "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork.",
+      "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code n’a pas démarré",
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
-      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché"
+      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
+      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement"
     }
   },
   "workspace": {

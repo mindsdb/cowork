@@ -31,7 +31,7 @@ import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSI
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import { hostedAgentsRun, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import { LAUNCH_CHECK_CODES } from '../../shared/factory-launch-checks';
+import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
 import type { PtyHostForeground } from '../../shared/user-terminal';
@@ -44,7 +44,7 @@ import { isAlive, processIdentity, signalGroup } from '../server-os';
 import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
-import { runLaunchPreflight, type LaunchPreflight } from './launch-checks';
+import { runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
@@ -61,13 +61,14 @@ import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, type FactoryRestore } from './restore';
-import { mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
 import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
+import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
 const GIT_TIMEOUT_MS = 5_000;
 
@@ -431,16 +432,18 @@ export function forkFactoryPtyHost(): PtyHost {
   };
 }
 
-function preflight(repairMcpShim: () => Promise<boolean>): Promise<LaunchPreflight> {
+function preflight(
+  repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], context?: LaunchCheckContext,
+): Promise<LaunchPreflight> {
   const coworkHome = activeAccountDataRoot();
   if (!coworkHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
   return runLaunchPreflight({
-    coworkHome, repairMcpShim,
+    coworkHome, repairMcpShim, sideload,
     sidecarHealthy: () => launchSidecarTarget() !== null,
     /* A packaged build doesn't install cowork-hook yet (server-process.ts
        installs it only from a checkout), so the preflight only reports it. */
     reinstallHookShim: app.isPackaged ? () => {} : undefined,
-  }).then((result) => {
+  }, context).then((result) => {
     claudeVersions.remember(result.harnessVersion);
     return result;
   });
@@ -466,6 +469,9 @@ export function emitTo(mainWindow: () => BrowserWindow | null): (event: Launcher
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/* The longest project id the window's checks may name. */
+const PROJECT_ID_MAX_CHARS = 255;
 
 /* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
 function isAskId(value: unknown): value is string {
@@ -503,11 +509,18 @@ function isCoordinatorProposalLink(value: unknown): boolean {
     && Number.isSafeInteger(value.opened_seq) && value.opened_seq > 0;
 }
 
+/* The project the window's checks run for, or null when it is malformed. */
+export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
+  if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
+  return { projectId: value.projectId };
+}
+
 function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
   const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
   const target = parseBranchTarget(branch);
   return (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
       && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
@@ -652,9 +665,13 @@ export function createAppFactoryLauncher(
     recovery: launchRecoveryStore(app.getPath('userData')),
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
-    preflight: () => {
+    preflight: (context) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok);
+      return preflight(
+        async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok,
+        async (projectId) => (scope !== null && currentScope() === scope ? client.sideload(projectId) : null),
+        context,
+      );
     },
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
@@ -665,6 +682,13 @@ export function createAppFactoryLauncher(
       return releaseFactoryWorktrees(sessionId, () => scope !== null && scope === currentScope() && launchSidecarTarget() !== null, launchSeq);
     },
     mainCheckoutRoot,
+    sideload: createSideloadDelivery({
+      coworkMcp: () => {
+        const home = runningAccountHome();
+        return home ? coworkMcpPath(home) : null;
+      },
+      runClaude, trackedSkillFolders, mainCheckoutRoot,
+    }),
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot: root, env }) => readClaudePermissionKeys({
       ...claudeConfigLocations(env, homedir()),
       workingFolder,
@@ -800,11 +824,13 @@ export function registerFactoryLaunchHandlers(
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
   });
-  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event) => {
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, context?: unknown) => {
     if (!trusted(event)) return [];
+    const parsed = context === undefined || context === null ? undefined : parseLaunchCheckContext(context);
+    if (parsed === null) return [];
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.preflight();
+    const result = await launcher.preflight(parsed);
     return trusted(event) && documents.get(window) === origin ? result : [];
   });
   ipcMain.handle(IPC.FACTORY_HELD_SETUP, async (event, askId: unknown) => {

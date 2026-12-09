@@ -39,6 +39,7 @@ import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import type { WorktreesResult } from './worktrees';
+import type { SideloadDelivery } from './worktree-sideload';
 import {
   WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeHolder, type WorktreePreview, type WorktreeTarget,
 } from '../../shared/factory-worktree';
@@ -143,6 +144,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     start_line: 'Start work item 12.',
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    sideload_locked: false,
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -191,6 +193,7 @@ function relaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
     conversation_empty: false,
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    sideload_locked: false,
     tab_open: true,
     ports: {},
     ...overrides,
@@ -249,6 +252,7 @@ function harness(options: HarnessOptions = {}): Harness {
     revokeTokens: ok('revokeTokens'),
     launchFailed: ok('launchFailed'),
     repairMcpShim: ok('repairMcpShim'),
+    sideload: vi.fn(async () => null),
     setVisible: ok('setVisible'),
     putHostedTab: ok('putHostedTab'),
     hostedTabExit: ok('hostedTabExit'),
@@ -292,6 +296,11 @@ function harness(options: HarnessOptions = {}): Harness {
     writeFolder: vi.fn(async () => { order.push('writeFolder'); return { ok: true as const }; }),
     rewriteFolder: vi.fn<FactoryLauncherDeps['rewriteFolder']>(async () => { order.push('rewriteFolder'); return { ok: true }; }),
     removeFolder: vi.fn(async () => { order.push('removeFolder'); }),
+    sideload: {
+      deliver: vi.fn<SideloadDelivery['deliver']>(async () => { order.push('sideloadDeliver'); return 'local_entry'; }),
+      clear: vi.fn<SideloadDelivery['clear']>(async () => {}),
+      end: vi.fn<SideloadDelivery['end']>(async () => {}),
+    },
     restoreWorktrees: vi.fn<FactoryLauncherDeps['restoreWorktrees']>(async () => { order.push('restoreWorktrees'); return PREPARED; }),
     folderExists: vi.fn<FactoryLauncherDeps['folderExists']>(async () => true),
     transcriptPermissionMode: vi.fn<FactoryLauncherDeps['transcriptPermissionMode']>(async () => ({ kind: 'none' })),
@@ -326,6 +335,11 @@ function harness(options: HarnessOptions = {}): Harness {
 }
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+
+function flagValue(args: readonly string[], flag: string): string | undefined {
+  const at = args.indexOf(flag);
+  return at < 0 ? undefined : args[at + 1];
+}
 
 describe('a launch on a yes', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -408,6 +422,7 @@ describe('a launch on a yes', () => {
       extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high',
       permission_pick: null,
+      cowork_tools: 'flags',
     }, 41);
     const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', claudeVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
@@ -508,6 +523,121 @@ describe('a launch on a yes', () => {
     expect(own).toMatchObject({ ok: true, agent: { permissionMode: 'acceptEdits' } });
     const picked = await createFactoryLauncher(harness({ keys, answer: { permission_mode: 'plan' } }).deps).launch('ask_1');
     expect(picked).toMatchObject({ ok: true, agent: { permissionMode: 'plan' } });
+  });
+});
+
+describe('a launch under disableSideloadFlags', () => {
+  const LOCKED = { sideload_locked: true } as const;
+  const NO_WORKTREE = [{ code: 'sideload_no_worktree', level: 'warning' }] as const;
+  const PROJECT_FOLDER = '/Users/me/projects/alpha';
+  const IN_PROJECT_FOLDER: WorktreesResult = {
+    ok: true, shellFallback: null,
+    answer: { setup: null, worktrees: [{ worktreeId: null, resourceId: null, path: PROJECT_FOLDER, commit: null, sourceDirty: false, reused: false }] },
+  };
+  const FOLDER = `${ACCOUNT_HOME}/factory/sessions/${SESSION}`;
+
+  it('copies the skills and the entry into the worktree, leaves out both flags and names the session folder in the tab', async () => {
+    const h = harness({ answer: LOCKED });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.deliver).toHaveBeenCalledExactlyOnceWith({
+      sessionId: SESSION, worktree: WORKTREE, skills: yes(SESSION).plugin_skills, claudePath: READY.launch!.claudePath,
+      env: expect.objectContaining({ PATH: '/usr/bin' }),
+    });
+    expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'sideloadDeliver', 'writeFolder', 'fork', 'putHostedTab']);
+    const [start] = h.hosts[0].started;
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(flagValue(start.args, '--settings')).toBe(`${FOLDER}/settings.json`);
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry' }), 41);
+  });
+
+  it("launches without the flags or Cowork's tools when the worktree delivery falls through", async () => {
+    const h = harness({ answer: LOCKED });
+    vi.mocked(h.deps.sideload.deliver).mockResolvedValueOnce('none');
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const [start] = h.hosts[0].started;
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).not.toHaveProperty('COWORK_SESSION_FOLDER');
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none' }), 41);
+  });
+
+  it("refuses an agent in its Project's folder whose start never showed the warning", async () => {
+    const h = harness({ answer: LOCKED, prepared: IN_PROJECT_FOLDER });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1')).toEqual({
+      ok: false, refusal: { code: 'launch_failed', reason: 'sideload_unconfirmed' },
+    });
+    expect(h.hosts).toHaveLength(0);
+    expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'sideload_unconfirmed', undefined, undefined);
+    expect(h.deps.releaseWorktrees).toHaveBeenCalled();
+  });
+
+  it("starts an agent in its Project's folder without Cowork's tools after Start anyway, and runs the checks for its project", async () => {
+    const preflight = vi.fn(async () => ({ ...READY, checks: [...NO_WORKTREE] }));
+    const h = harness({ answer: LOCKED, prepared: IN_PROJECT_FOLDER, overrides: { preflight } });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+      acknowledgedWarnings: [...NO_WORKTREE], checkContext: { projectId: 'proj_alpha' },
+    });
+    expect(result.ok).toBe(true);
+    expect(preflight).toHaveBeenCalledWith({ projectId: 'proj_alpha' });
+    expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
+    expect(h.deps.sideload.clear).not.toHaveBeenCalled();
+    const [start] = h.hosts[0].started;
+    expect(start.cwd).toBe(PROJECT_FOLDER);
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).not.toHaveProperty('COWORK_SESSION_FOLDER');
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none', worktree: null }), 41);
+  });
+
+  it('holds the start for review when the warning shows and the user has not acknowledged it', async () => {
+    const h = harness({ answer: LOCKED, preflight: { ...READY, checks: [...NO_WORKTREE] } });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { checkContext: { projectId: 'proj_alpha' } })).toEqual({
+      ok: false, refusal: { code: 'checks', checks: [...NO_WORKTREE] },
+    });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('clears what an earlier locked launch left in the worktree when the lock is gone', async () => {
+    const h = harness();
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.clear).toHaveBeenCalledExactlyOnceWith({
+      sessionId: SESSION, worktree: WORKTREE, claudePath: READY.launch!.claudePath, env: expect.objectContaining({ PATH: '/usr/bin' }),
+    });
+    expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
+    expect(h.hosts[0].started[0].args).toContain('--plugin-dir');
+  });
+
+  it('removes the skills and its share of the entry before the worktrees go at a clean exit, and keeps both after a crash', async () => {
+    const clean = harness({ answer: LOCKED });
+    const order: string[] = [];
+    vi.mocked(clean.deps.sideload.end).mockImplementation(async () => { order.push('end'); });
+    vi.mocked(clean.deps.releaseWorktrees).mockImplementation(async () => { order.push('release'); return { skipped: null, removed: ['wt_1'], error: null }; });
+    await createFactoryLauncher(clean.deps).launch('ask_1');
+    clean.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(order).toEqual(['end', 'release']));
+    expect(clean.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+
+    const crashed = harness({ answer: LOCKED });
+    await createFactoryLauncher(crashed.deps).launch('ask_1');
+    crashed.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(crashed.client.hostedTabExit).toHaveBeenCalled());
+    expect(crashed.deps.sideload.end).not.toHaveBeenCalled();
+  });
+
+  it('delivers again on a restore under the lock and records how', async () => {
+    const h = harness({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, sideload_locked: true }) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    h.hosts[0].post({ type: 'exit', exitCode: 0, signal: 9 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(h.deps.sideload.deliver).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, worktree: WORKTREE }));
+    const { args, env } = h.hosts[1].started[0];
+    expect(args).not.toContain('--plugin-dir');
+    expect(env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry' }), 42);
   });
 });
 
@@ -1618,10 +1748,7 @@ describe('a relaunch', () => {
     return { h, launcher };
   }
 
-  function flagValue(args: readonly string[], flag: string): string | undefined {
-    const at = args.indexOf(flag);
-    return at < 0 ? undefined : args[at + 1];
-  }
+
 
   it('resumes the conversation with no model, no session id and no start line, and reopens the same Terminal', async () => {
     const { h, launcher } = await exitedAlone();
@@ -1646,7 +1773,7 @@ describe('a relaunch', () => {
     for (const absent of ['--model', '--session-id', '--', 'Start work item 12.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
-      resume_effort: 'high', permission_pick: null,
+      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     }, 42);
     /* No turn starts on its own: nothing is typed into the resumed Terminal. */
     expect(h.hosts[1].written).toEqual([]);
@@ -2455,7 +2582,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     let records: LaunchRecovery[] = [{ scope: 'account:org', sessionId: SESSION, operation: {
       kind: 'row', visible: false, exit: { quitting: true, exit_code: null, pid: 4242 },
       spawn: { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', pid: 4242, cwd: WORKTREE, worktree: 'wt_1',
-        extra_dirs: [], resume_effort: null, permission_pick: null },
+        extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' },
     } }];
     const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
     const h = harness({ overrides: { recovery } });
@@ -2866,7 +2993,7 @@ describe('hosted launch reconciliation', () => {
 
   it('reconciles each saved launch independently, retaining only the transient failure', async () => {
     const spawn = { harness_session_id: SESSION, pid: 42, cwd: '/work', worktree: null,
-      extra_dirs: [], resume_effort: null, permission_pick: null };
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' as const };
     const exit = { pid: 42, quitting: true, exit_code: null };
     const row = { kind: 'row' as const, visible: false, spawn, exit };
     const legacy: LaunchRecovery = { scope: 'account:org', sessionId: SESSION, operation: row };

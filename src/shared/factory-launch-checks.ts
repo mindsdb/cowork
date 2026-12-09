@@ -17,6 +17,7 @@ export const LAUNCH_CHECK_CODES = [
   'claude_below_2_1_310',
   'effort_env_exported',
   'shim_missing',
+  'sideload_no_worktree',
 ] as const;
 
 export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
@@ -68,4 +69,14 @@ export type LaunchCheck =
   | { readonly code: 'effort_env_exported'; readonly level: 'warning' }
   /* Helpers still missing from <cowork home>/bin after desktop main
      reinstalled the one it owns. */
-  | { readonly code: 'shim_missing'; readonly level: 'warning'; readonly detail: { readonly helpers: readonly ShimHelper[] } };
+  | { readonly code: 'shim_missing'; readonly level: 'warning'; readonly detail: { readonly helpers: readonly ShimHelper[] } }
+  /* Managed settings set disableSideloadFlags, and the agent runs in its
+     Project's own folder, which has no worktree for Cowork's skills and MCP
+     entry, so it starts without them. */
+  | { readonly code: 'sideload_no_worktree'; readonly level: 'warning' };
+
+/* What the launch checks know of the start the window shows: the project an
+   agent starts in, which decides whether it gets a worktree. */
+export interface LaunchCheckContext {
+  readonly projectId: string;
+}

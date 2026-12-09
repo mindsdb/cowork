@@ -145,7 +145,9 @@ import {
   type TrayPrompt, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type SessionEndRequest,
   type AgentViewRequest,
+  COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
 } from './factory-contract';
+import { COWORK_SESSION_FOLDER_ENV } from '../main/factory/worktree-sideload';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
@@ -155,7 +157,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
   type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -537,7 +539,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness_session_id: tab.harness_session_id, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
       permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true, ports: { PORT: 41000 },
     } satisfies RelaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -820,7 +822,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }],
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -940,6 +942,27 @@ describe('the factory launch contract with the sidecar', () => {
       expect(exit.properties[key].anyOf.map((field: { type: string }) => field.type).sort()).toEqual(['integer', 'null']);
     }
   }, 30000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause and session folder variable', () => {
+    const answer = { sideload_locked: true, project_folder: false } satisfies SideloadAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, mcp_bridge, session_state',
+      'answer = contract.SideloadAnswer.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([contract.SIDELOAD_PATH, list(contract.SideloadAnswer.model_fields), answer.model_dump(mode="json"),',
+      '                  get_args(contract.CoworkTools), get_args(contract.HostedTabSpawned.model_fields["cowork_tools"].annotation),',
+      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV]))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify(answer), timeout: 25_000 });
+    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv] = JSON.parse(output);
+    expect(path).toBe(SIDELOAD_PATH);
+    expect(fields.sort()).toEqual(Object.keys(answer).sort());
+    expect(parsed).toEqual(answer);
+    expect(tools).toEqual([...COWORK_TOOLS]);
+    expect(spawnedTools).toEqual([...COWORK_TOOLS]);
+    expect(causes).toEqual([...TOOLS_CAUSES]);
+    expect([folderEnv, bridgeEnv]).toEqual([COWORK_SESSION_FOLDER_ENV, COWORK_SESSION_FOLDER_ENV]);
+  }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s event sources', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [

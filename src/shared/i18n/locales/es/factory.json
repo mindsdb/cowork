@@ -539,7 +539,8 @@
       "claude_below_2_1_310": "Actualiza Claude Code para registrar por completo los subagentes y las escrituras de caché",
       "claude_below_2_1_337": "Claude Code necesita una actualización para que puedas responder las preguntas de {agent} desde la Bandeja de entrada.",
       "effort_env_exported": "Tu shell define CLAUDE_CODE_EFFORT_LEVEL, que reemplaza el esfuerzo elegido para {agent}.",
-      "shim_missing": "Falta {helpers} en la carpeta bin de Cowork, así que {agent} se ejecuta sin algunos hooks y herramientas de Cowork."
+      "shim_missing": "Falta {helpers} en la carpeta bin de Cowork, así que {agent} se ejecuta sin algunos hooks y herramientas de Cowork.",
+      "sideload_no_worktree": "Las habilidades y las herramientas de Cowork no se pueden cargar: tu organización desactiva las opciones de sideload de Claude Code y este proyecto no tiene ningún repositorio desde el que cargarlas. {agent} empieza sin ellas."
     },
     "refusals": {
       "row_pending": "El agente se inició. Cowork está guardando su pestaña.",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code no se inició",
       "branch_missing": "Cowork no creó la rama del elemento de trabajo antes de este inicio",
       "port_name_reserved": "un nombre de puerto del proyecto reemplazaría una variable que el agente necesita",
-      "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara"
+      "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara",
+      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia"
     }
   },
   "workspace": {

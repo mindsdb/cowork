@@ -206,6 +206,26 @@ describe('Factory Start', () => {
     });
   });
 
+  it("runs the checks with the picked project, and launches with that project and the warning the user started past", async () => {
+    const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+    const sideload = { code: 'sideload_no_worktree', level: 'warning' } as const;
+    host.preflight.mockImplementation(async (context?: { projectId: string }) => context?.projectId === beta.id ? [sideload] : []);
+    render(<FactoryStartBox {...props} projects={[alpha, beta]} />);
+    await fill('Answer from the notes');
+    expect(host.preflight).toHaveBeenLastCalledWith({ projectId: alpha.id });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+    const anyway = await screen.findByRole('button', { name: 'Start anyway' });
+    expect(host.preflight).toHaveBeenLastCalledWith({ projectId: beta.id });
+    expect(screen.getByText(/^Skills and Cowork’s tools can’t load: .* Start work starts without them\.$/)).toBeVisible();
+    await waitFor(() => expect(anyway).toBeEnabled());
+    fireEvent.click(anyway);
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ project_id: beta.id });
+    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({
+      acknowledgedWarnings: [sideload], checkContext: { projectId: beta.id },
+    }));
+  });
+
   it('holds Start on a failed lookup, then applies the result of Retry without starting an agent', async () => {
     vi.mocked(readStartPrefill).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(docsRow);
     render(<FactoryStartBox {...props} />);

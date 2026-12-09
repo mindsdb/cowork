@@ -50,6 +50,13 @@ export const WATCH_CAUSES = [
 ] as const;
 export type WatchCause = typeof WATCH_CAUSES[number];
 
+/* Why an agent started without Cowork's skills and tools, as
+   SessionRow.tools_cause names it: `sideload_flags` when managed settings
+   turned off Claude Code's sideload flags and the agent ran with no worktree
+   to load them from. Its hooks still reach Cowork, so its watch is as usual. */
+export const TOOLS_CAUSES = ['sideload_flags'] as const;
+export type ToolsCause = typeof TOOLS_CAUSES[number];
+
 /* What Cowork can't see of an agent below full watch. */
 export const WATCH_CODES = ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'] as const;
 export type WatchCode = typeof WATCH_CODES[number];
@@ -84,8 +91,8 @@ export interface LineArgs {
 
 /* An agent as the snapshot's `sessions` part carries it (SessionRow). The
    Inbox and the Agents list read the same row. A sidecar older than a field
-   leaves it at its default, and a harness, state, watch cause or line code
-   that a newer sidecar adds reads as null. */
+   leaves it at its default, and a harness, state, watch cause, tools cause or
+   line code that a newer sidecar adds reads as null. */
 export interface InboxAgent {
   session_id: string;
   project_id: string;
@@ -106,6 +113,8 @@ export interface InboxAgent {
   launched_at: string | null;
   watch_level: string;
   watch_cause: WatchCause | null;
+  /* Set when the agent started without Cowork's skills and tools. */
+  tools_cause: ToolsCause | null;
   line_code: LineCode | null;
   line_args: LineArgs;
   action_code: string | null;
@@ -324,6 +333,7 @@ function agent(value: unknown): InboxAgent {
     launched_at: optionalStamp(row.launched_at),
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
+    tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
     line_args: lineArgs(row.line_args),
     action_code: optionalText(row.action_code),

@@ -226,6 +226,10 @@ export const LAUNCH_FAILED_REASONS = [
   'config_unreadable',
   'files_failed',
   'spawn_failed',
+  /* Under disableSideloadFlags, the agent would run in its Project's folder
+     with none of Cowork's tools, and the go carried no acknowledgment of the
+     launch check that says so. */
+  'sideload_unconfirmed',
 ] as const;
 export type LaunchFailedReason = (typeof LAUNCH_FAILED_REASONS)[number];
 
@@ -413,6 +417,10 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar. */
   readonly memory_md: string;
   readonly plugin_skills: readonly PluginSkill[];
+  /* Whether the user's last managed_settings_resolved shows
+     disableSideloadFlags, so the launch leaves out --plugin-dir and
+     --mcp-config. */
+  readonly sideload_locked: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -433,7 +441,16 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  readonly cowork_tools: CoworkTools;
 }
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
+   the agent Cowork's skills and MCP server: `flags` with --plugin-dir and
+   --mcp-config, `local_entry` with skill folders in its worktree and the
+   shared local-scope `cowork` entry under disableSideloadFlags, `none` when
+   the lock left an agent with no worktree without them. */
+export const COWORK_TOOLS = ['flags', 'local_entry', 'none'] as const;
+export type CoworkTools = (typeof COWORK_TOOLS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
@@ -441,6 +458,19 @@ export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const HOSTED_TAB_VISIBILITY_PATH = '/api/v1/factory/hosted-tabs/{session_id}/visibility';
 export const REPAIR_MCP_SHIM_PATH = '/api/v1/factory/launches/repair-mcp-shim';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET, from desktop main's launch checks: whether the user's last
+   managed_settings_resolved shows disableSideloadFlags, and, with a
+   `project_id` query, whether that project has no repository, so an agent
+   started for it runs in the Project's own folder. */
+export const SIDELOAD_PATH = '/api/v1/factory/sideload';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export interface SideloadAnswer {
+  readonly sideload_locked: boolean;
+  readonly project_folder: boolean;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    quitting: true while Cowork quits, so the row stays open for a restore. */
@@ -559,6 +589,8 @@ export interface RelaunchAnswer {
   readonly conversation_empty: boolean;
   readonly memory_md: string;
   readonly plugin_skills: readonly PluginSkill[];
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly sideload_locked: boolean;
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
      name: the new process gets them in its environment, as the go's did. */

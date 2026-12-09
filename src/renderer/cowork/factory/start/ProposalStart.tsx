@@ -6,7 +6,6 @@ import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel 
 import {
   isHeldRefusal, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { settingsStopStart } from '../../../../shared/factory-permission';
 import { hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
@@ -19,6 +18,7 @@ import { writesCode, type WorktreeTarget } from '../../../../shared/factory-work
 import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
 import { BranchLine } from './BranchLine';
 import { HostedStartComposer } from './HostedStartComposer';
+import type { ShownChecks } from './useHostedPreflight';
 import { PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 
@@ -32,7 +32,8 @@ export interface ProposalRecovery {
  * and the folder its agent starts in on Claude Code. */
 type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
 
-export type AnswerAsk = (askId: string, body: AskAnswer, warnings?: readonly LaunchCheck[], branch?: BranchTarget, worktree?: WorktreeTarget) => Promise<void | LaunchResult>;
+/* `shownChecks`: the checks a Start click showed, which its launch options carry. */
+export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
   recovery, refusalNote, models, modelMeta }: StartCatalog & {
@@ -159,8 +160,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }, () => undefined);
     return () => { live = false; };
   }, [startable, askId, answered, handoffGo, proposal.flow_agent]);
-  async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    warnings?: readonly LaunchCheck[]) {
+  async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks) {
     const id = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
     const seq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
     if (!startable || !id || !seq) throw new StartRequestError(t('startBox.answerFailed'));
@@ -189,7 +190,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, acknowledgedWarnings: warnings,
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks,
           ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
@@ -199,7 +200,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           ...(routed && { coordinator_proposal: { ask_id: ask.ask_id, opened_seq: ask.opened_seq! } }) };
         setSentRoute(target);
         try {
-          result = await onAnswer(id, body, warnings, branch.target, ...(worktree ? [worktree] as const : []));
+          result = await onAnswer(id, body, shownChecks, branch.target, ...(worktree ? [worktree] as const : []));
         } catch (cause) {
           /* The sidecar starts a coordinator's proposal only on Claude Code,
              the one harness this card offers it, and only on a Draft whose

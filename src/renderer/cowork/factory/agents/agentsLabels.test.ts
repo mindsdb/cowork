@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
-import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
-import { agentTitle, costCell, lineTone, recordsLine, stateLine, timeInState, watchLine, workItemLabel } from './agentsLabels';
+import { TOOLS_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import { agentTitle, costCell, lineTone, recordsLine, stateLine, timeInState, toolsLine, watchLine, workItemLabel } from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
 const inbox = sharedTranslator('factoryInbox');
@@ -96,6 +96,23 @@ describe('watchLine', () => {
 
   it('says nothing at full watch', () => {
     expect(watchLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+});
+
+describe('toolsLine', () => {
+  it("says an agent started without Cowork's sideload flags, and leaves its watch line as it reads", () => {
+    const sideloadOff = agent('w1', 'wi_1', { tools_cause: 'sideload_flags' });
+    expect(toolsLine(t, sideloadOff)).toBe('Started without Cowork’s sideload flags, so Cowork sees its terminal only');
+    expect(watchLine(t, sideloadOff)).toBeNull();
+    expect(stateLine(t, inbox, sideloadOff, NOW)).toBeNull();
+  });
+
+  it('says nothing for an agent that started with them', () => {
+    expect(toolsLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+
+  it.each([...TOOLS_CAUSES])('has a line for %s in the catalog', cause => {
+    expect(toolsLine(t, agent('w1', 'wi_1', { tools_cause: cause }))).not.toMatch(/^tools\.causes\./);
   });
 });
 

@@ -61,6 +61,8 @@ function renderAsk(fixture = ask(), onAnswer = vi.fn(async (): Promise<void | La
 }
 
 const start = () => screen.getByRole('button', { name: 'Start' });
+/* What a Start click with no warnings carries: the project its checks ran with. */
+const shown = { checkContext: { projectId: 'project-1' } };
 const nameField = () => screen.getByRole('textbox', { name: 'Branch name' });
 
 const NO_HOLDER: WorktreePreview = {
@@ -291,7 +293,7 @@ describe('Start on a Build ask', () => {
     await waitFor(() => expect(start()).toBeEnabled());
     fireEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
-    expect(onAnswer).toHaveBeenCalledWith('ask_7', expect.objectContaining({ decision: 'start', opened_seq: 3 }), undefined,
+    expect(onAnswer).toHaveBeenCalledWith('ask_7', expect.objectContaining({ decision: 'start', opened_seq: 3 }), shown,
       { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' });
   });
 
@@ -360,7 +362,7 @@ describe('Start on a Build ask', () => {
     await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
     expect(onAnswer).toHaveBeenLastCalledWith('ask_7', expect.objectContaining({
       start_line: 'Build with the new requirements', opened_seq: 3,
-    }), undefined, { workItemId: 'wi_12', flowAgent: 'build', name: 'me/retry' });
+    }), shown, { workItemId: 'wi_12', flowAgent: 'build', name: 'me/retry' });
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -377,7 +379,7 @@ describe('Start on a Build ask', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, {
-      expectedOpenedSeq: 3, acknowledgedWarnings: undefined, branch: { workItemId: 'wi_12', flowAgent: 'build', name: NAME },
+      expectedOpenedSeq: 3, ...shown, branch: { workItemId: 'wi_12', flowAgent: 'build', name: NAME },
     });
     expect(onAnswer).toHaveBeenCalledOnce();
     expect(screen.queryByText(/proposal changed/i)).toBeNull();
@@ -481,7 +483,7 @@ describe('the folder check on a writer’s next-agent ask', () => {
     expect(await screen.findByText('Start stops build-12 and opens this branch’s folder.')).toBeVisible();
     expect(start()).toBeEnabled();
     fireEvent.click(start());
-    await waitFor(() => expect(answer).toHaveBeenCalledWith('ask_7', expect.any(Object), undefined, undefined,
+    await waitFor(() => expect(answer).toHaveBeenCalledWith('ask_7', expect.any(Object), shown, undefined,
       { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: 'build-session' }));
   });
 

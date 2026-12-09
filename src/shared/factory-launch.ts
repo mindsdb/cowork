@@ -14,7 +14,7 @@ import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
 } from './factory-contract';
-import type { LaunchCheck } from './factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
 
 /* Why a launch started nothing. */
@@ -37,6 +37,8 @@ export interface LaunchOptions {
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
   readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  /* The context the window ran the checks with, so the go runs them the same way. */
+  readonly checkContext?: LaunchCheckContext;
   /* The work item's branch, for an agent whose first start makes it. Desktop
      main makes it after the checks and before the go check. */
   readonly branch?: BranchTarget;
@@ -257,8 +259,9 @@ export interface FactoryLaunchBridge {
      run. A shell from before the permission line answers null. */
   readPermission(request: PermissionReadRequest): Promise<PermissionReading | null>;
   /* The checks for a Claude Code agent, run when the Start box or the
-     next-agent ask opens. */
-  preflight(): Promise<readonly LaunchCheck[]>;
+     next-agent ask opens. `context` names the project the agent starts in;
+     without it, the checks leave out the ones that depend on the project. */
+  preflight(context?: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
   launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   /* The ask's held setup, or the branch refusal its last start got, so a
