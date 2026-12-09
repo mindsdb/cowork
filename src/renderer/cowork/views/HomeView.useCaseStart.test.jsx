@@ -951,6 +951,42 @@ describe('Home and the gallery with starts', () => {
       expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     }, 15000);
 
+    it('gives way to the greeting once the start in the box is used up', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      await expectSlidesWithMake();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+      const prompts = screen.getByRole('region', { name: 'Or start from a prompt' });
+      await userEvent.setup().click(prompts.querySelector('[data-entry-id]'));
+      expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+    });
+
+    it('gives way to the greeting when Slides leaves the box before the start is handed over', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      const chip = await screen.findByRole('button', { name: 'Remove Slides mode' });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+      await userEvent.setup().click(chip);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+    });
+
+    it('types the greeting where nothing can hand the start over (no gallery, not a phone)', async () => {
+      arriveFromSite();
+      const heading = watchHeading();
+      try {
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: false, skipIntro: false }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' }, { timeout: 8000 });
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      const shown = heading.seen.filter(Boolean);
+      expect(shown.every((text) => GREETING.startsWith(text))).toBe(true);
+      expect(shown[shown.length - 1]).toBe(GREETING);
+    }, 15000);
+
     it('arriving while Home is closed still opens on Slides with Make once Home opens', async () => {
       const props = { ...baseProps(), galleryOffered: true };
       let handle;
