@@ -161,7 +161,7 @@ For every proposed group, include:
 - `verification`: note that CodeQL will re-scan on push; optionally include test commands.
 - `existing_pr`: PR URL or number if already covered.
 - `risk_notes`: behavioral changes, edge cases, or uncertainty.
-- `automation_status`: one of `ready`, `in-progress`, `pr-opened`, `covered-by-existing-pr`, `already-fixed-locally`, `needs-user-input`, `needs-verification`, `blocked`, or `done`.
+- `automation_status`: one of `ready`, `in-progress`, `ready-for-pr`, `pr-opened`, `covered-by-existing-pr`, `already-fixed-locally`, `needs-user-input`, `needs-verification`, `blocked`, or `done`.
 - `progress_notes`: concise notes about decisions, blockers, or verification gaps.
 
 ### 7. Create or update the progress tracker

@@ -1,15 +1,15 @@
 ---
 name: remediate-code-scanning
-description: implement an idempotent code scanning remediation plan, apply source code fixes for CodeQL/SAST alerts, verify the fix, commit, push, and create or update a pull request. use after planning code scanning remediation or when asked to fix CodeQL alerts, path injection, XSS, stack trace exposure, workflow permissions, or other SAST findings.
+description: implement an idempotent code scanning remediation plan, apply source code fixes for CodeQL/SAST alerts, verify the fix, commit it on a local branch, and draft the pull request for a person to open. use after planning code scanning remediation or when asked to fix CodeQL alerts, path injection, XSS, stack trace exposure, workflow permissions, or other SAST findings.
 ---
 
 # Remediate Code Scanning
 
 ## Overview
 
-Implement one coherent **code scanning** remediation unit safely and idempotently. This skill takes a plan from `plan-code-scanning-remediation` or enough alert details from the user, reads the flagged source code, applies the smallest safe source code fix, verifies the result, commits, pushes a deterministic branch, and creates or updates a pull request.
+Implement one coherent **code scanning** remediation unit safely and idempotently. This skill takes a plan from `plan-code-scanning-remediation` or enough alert details from the user, reads the flagged source code, applies the smallest safe source code fix, verifies the result, commits on a deterministic local branch, and drafts the pull request title and body. Do not push the branch or open the PR yourself; a person reviews the commit and does both.
 
-The intended automation model is: take one `ready` group off the queue, run this skill, update progress, and stop after one PR is created or updated.
+The intended automation model is: take one `ready` group off the queue, run this skill, update progress, and stop after one branch is committed and its PR drafted.
 
 For **dependency vulnerabilities**, use `remediate-vulnerability` instead.
 
@@ -260,20 +260,11 @@ Use a conventional security commit message:
 git commit -m "fix(security): resolve CodeQL <rule_id> alerts" -m "Fix <rule_description> in <file paths>. Alerts: <alert numbers>."
 ```
 
-### 11. Push and create or update the PR
+### 11. Draft the PR
 
-```bash
-git push -u origin <branch_name>
-gh pr list --state open --head <branch_name> --json number,title,url,body
-```
+Do not push the branch or open the PR yourself; a person reviews the commit and does both. If an open PR for this branch or marker already exists, say what its title or body should change to instead of editing it.
 
-If no PR exists, create it:
-
-```bash
-gh pr create --draft --title "<pr_title>" --body "<pr_body>" --base <base_branch> --head <branch_name>
-```
-
-Use this PR body structure:
+Draft the body with this structure:
 
 ```markdown
 <!-- code-scanning-remediation: group_id=<group_id>; alerts=<comma-separated alert numbers>; rules=<comma-separated rule IDs> -->
@@ -302,7 +293,7 @@ Use this PR body structure:
 
 If `docs/tmp/code-scanning-remediation.md` exists, update the group's section:
 
-- Set `Status: pr-opened` when a PR was created or updated.
+- Set `Status: ready-for-pr` when the fix is committed locally and its PR is drafted.
 - Set `Status: done` when verified fixed.
 - Set `Status: blocked` when remediation cannot proceed.
 - Set `PR: <url>` when a PR exists.
@@ -316,7 +307,7 @@ Report:
 - Tracker path and status, if used.
 - Branch name.
 - Commit hash and message, if created.
-- PR URL.
+- The drafted PR title and body, and the command to push the branch.
 - Files changed.
 - Verification results.
 - Any residual risk or follow-up required.
