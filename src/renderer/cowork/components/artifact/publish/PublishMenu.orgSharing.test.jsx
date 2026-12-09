@@ -681,6 +681,22 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
         expect(screen.queryByTestId('share-result')).toBeNull();
       });
 
+      it('forgets a share still saving when the panel closes', async () => {
+        const user = userEvent.setup();
+        let finish;
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode, publish: vi.fn(() => new Promise((r) => { finish = r; })) });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        await user.keyboard('{Escape}');
+        const published = { ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'], lastNotified: true };
+        rerender(<PublishMenu controller={published} />);
+        await act(async () => { finish(true); });
+        await user.click(screen.getByRole('button', { name: /^Share/ }));
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
       it('starts the email box ticked on every open', async () => {
         const user = userEvent.setup();
         const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
