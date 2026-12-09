@@ -371,7 +371,8 @@ const NOTICE_RANK = { danger: 3, warning: 2, info: 1 };
  * run at all: the wallet is empty and nothing else pays for the model, or, on
  * Plus or Pro with an empty wallet, the plan window that covers the model is
  * used up. A window used up while the wallet can pay is `window_on_wallet`,
- * which does not stop the side.
+ * which does not stop the side. With balance use off, a pick outside the plan
+ * stops it too, whatever the wallet holds (ENG-4707).
  */
 export function noticeStopsSide(notice) {
   return notice?.kind === 'balance_empty' || notice?.kind === 'window_exhausted' || notice?.kind === 'not_in_tier_balance_off';

@@ -90,8 +90,8 @@
       "resetsAt": "Mehr verfügbar um {time}.",
       "notInPlan": {
         "title": "Dieses Modell ist nicht in Ihrem Plan enthalten",
-        "balanceOff": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen, oder führen Sie ein Upgrade durch.",
-        "balanceOffFunds": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen, oder führen Sie ein Upgrade durch."
+        "balanceOff": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+        "balanceOffFunds": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
       }
     },
     "scheduleWhen": {

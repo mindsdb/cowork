@@ -90,8 +90,8 @@
       "resetsAt": "Más disponible a las {time}.",
       "notInPlan": {
         "title": "Este modelo no está incluido en tu plan",
-        "balanceOff": "Activa el uso del saldo en Facturación para usarlo a tarifas de API, o mejora tu plan.",
-        "balanceOffFunds": "Activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API, o mejora tu plan."
+        "balanceOff": "Activa el uso del saldo en Facturación para usarlo a tarifas de API.",
+        "balanceOffFunds": "Activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
       }
     },
     "scheduleWhen": {

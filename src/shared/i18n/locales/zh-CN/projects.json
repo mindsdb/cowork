@@ -90,8 +90,8 @@
       "resetsAt": "{time} 有更多可用。",
       "notInPlan": {
         "title": "此模型不在你的套餐内",
-        "balanceOff": "在账单中开启余额使用即可按 API 费率使用，或升级套餐。",
-        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用，或升级套餐。"
+        "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
+        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。"
       }
     },
     "scheduleWhen": {

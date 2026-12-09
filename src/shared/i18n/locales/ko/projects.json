@@ -90,8 +90,8 @@
       "resetsAt": "{time}에 더 사용할 수 있습니다.",
       "notInPlan": {
         "title": "이 모델은 플랜에 포함되어 있지 않습니다",
-        "balanceOff": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜거나 업그레이드하세요.",
-        "balanceOffFunds": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜고 잔액을 충전하거나 업그레이드하세요."
+        "balanceOff": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜세요.",
+        "balanceOffFunds": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요."
       }
     },
     "scheduleWhen": {

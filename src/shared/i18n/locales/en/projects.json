@@ -90,8 +90,8 @@
       "resetsAt": "More available at {time}.",
       "notInPlan": {
         "title": "This model isn't in your plan",
-        "balanceOff": "Turn on balance use in Billing to use it at API rates, or upgrade.",
-        "balanceOffFunds": "Turn on balance use and add funds in Billing to use it at API rates, or upgrade."
+        "balanceOff": "Turn on balance use in Billing to use it at API rates.",
+        "balanceOffFunds": "Turn on balance use and add funds in Billing to use it at API rates."
       }
     },
     "scheduleWhen": {

@@ -90,8 +90,8 @@
       "resetsAt": "Plus disponible à {time}.",
       "notInPlan": {
         "title": "Ce modèle n’est pas inclus dans votre forfait",
-        "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API, ou passez à un forfait supérieur.",
-        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API, ou passez à un forfait supérieur."
+        "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",
+        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API."
       }
     },
     "scheduleWhen": {
