@@ -1185,10 +1185,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ANTON_HTML_LINT_BROWSER: process.execPath,
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
-      // environment. On for every macOS build; Windows starts with non-prod
-      // builds. Launching the app with COWORK_DESKTOP_SANDBOX=off is the
-      // support switch.
-      ...((process.platform === 'darwin' || (process.platform === 'win32' && kind !== 'prod')) && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+      // environment, in every build. Launching the app with
+      // COWORK_DESKTOP_SANDBOX=off is the support switch.
+      ...((process.platform === 'darwin' || process.platform === 'win32') && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
         ? { COWORK_DESKTOP_SANDBOX: 'on' }
         : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),

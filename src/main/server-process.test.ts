@@ -1922,21 +1922,21 @@ describe('the desktop sandbox switch', () => {
     expect((await spawnedEnvFor(kind, 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('on');
   });
 
-  it.each(['stable', 'preview', 'dev'])('is on for a %s build on Windows', async (kind) => {
+  it.each(['prod', 'stable', 'preview', 'dev'])('is on for a %s build on Windows', async (kind) => {
     expect((await spawnedEnvFor(kind, 'win32')).COWORK_DESKTOP_SANDBOX).toBe('on');
-  });
-
-  it('is left unset for a prod build on Windows', async () => {
-    expect(await spawnedEnvFor('prod', 'win32')).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
   });
 
   it.each(['linux'])('is left unset on %s', async (platform) => {
     expect(await spawnedEnvFor('stable', platform)).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
   });
 
-  it.each(['prod', 'stable'])('stays off for a %s build launched with COWORK_DESKTOP_SANDBOX=off', async (kind) => {
+  it.each([
+    ['prod', 'darwin'],
+    ['stable', 'darwin'],
+    ['prod', 'win32'],
+  ])('stays off for a %s build on %s launched with COWORK_DESKTOP_SANDBOX=off', async (kind, platform) => {
     process.env.COWORK_DESKTOP_SANDBOX = 'off';
-    expect((await spawnedEnvFor(kind, 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('off');
+    expect((await spawnedEnvFor(kind, platform)).COWORK_DESKTOP_SANDBOX).toBe('off');
   });
 });
 
