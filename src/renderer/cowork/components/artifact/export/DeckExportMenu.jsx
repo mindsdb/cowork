@@ -16,7 +16,7 @@ import { DECK_EXPORT_LABEL_KEYS, isAgentDeckExport } from '../../../lib/deckExpo
  * @typedef {{
  *   tone: 'info' | 'error',
  *   text: string,
- *   action?: { label: string, onClick: () => void },
+ *   actions?: Array<{ label: string, onClick: () => void, primary?: boolean }>,
  * }} DeckExportNotice
  */
 
@@ -69,9 +69,18 @@ export function DeckExportMenu({ formats, making, chatBusy, notice, onExport }) 
           : undefined}
       >
         {notice?.text}
-        {notice?.action && (
-          <div className="mt-2">
-            <Button size="sm" onClick={notice.action.onClick}>{notice.action.label}</Button>
+        {notice?.actions?.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {notice.actions.map((action) => (
+              <Button
+                key={action.label}
+                size="sm"
+                variant={action.primary ? 'primary' : undefined}
+                onClick={action.onClick}
+              >
+                {action.label}
+              </Button>
+            ))}
           </div>
         )}
       </div>
