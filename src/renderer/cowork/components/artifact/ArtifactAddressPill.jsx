@@ -62,6 +62,8 @@ export function ArtifactAddressPill({
   const { t } = useTranslation('artifacts');
   const [copied, setCopied] = useState(false);
   const [warning, setWarning] = useState(false);
+  // The copy hint, always controlled: held shut while the warning is open.
+  const [hint, setHint] = useState(false);
   const copy = async () => {
     if (await copyText(url)) {
       setCopied(true);
@@ -98,9 +100,9 @@ export function ArtifactAddressPill({
         >
           <Popover.Trigger
             render={(props) => (
-              // Held shut while the warning is open; dropping its content would
-              // remount the button and lose focus when the warning closes.
-              <Tooltip content={copied ? t('address.copied') : t('address.copy')} open={warning ? false : undefined}>
+              // Held shut rather than emptied: no content would remount the
+              // button and lose focus when the warning closes.
+              <Tooltip content={copied ? t('address.copied') : t('address.copy')} open={hint && !warning} onOpenChange={setHint}>
                 <button
                   type="button"
                   {...props}

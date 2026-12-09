@@ -509,7 +509,9 @@ export function PublishMenu({
   }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status, !!orgAudience]);
 
   // The share's result line belongs to the summary that share opened on.
-  // Every later save starts from another view, so leaving it takes the line away.
+  // Every later change of who can open it starts from another view, so
+  // leaving the summary takes the line away. (A republish of the content
+  // saves from the summary and keeps it: who can open it did not change.)
   if (sharedAdded && view !== 'summary') setSharedAdded(null);
 
 

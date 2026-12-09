@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const copyText = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../lib/clipboard', () => ({ copyText }));
@@ -80,6 +81,22 @@ describe('ArtifactAddressPill', () => {
 
       await waitFor(() => expect(screen.queryByText('Only you can open this link')).toBeNull());
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy address' })));
+    });
+
+    it('still names the copy button on hover, but not while the warning is open', async () => {
+      const user = userEvent.setup();
+      pill({ onWarningAnswered: vi.fn() });
+      const copy = screen.getByRole('button', { name: 'Copy address' });
+      await user.hover(copy);
+      expect(await screen.findByText('Copy address', { selector: ':not(button)' })).toBeInTheDocument();
+
+      await user.click(copy);
+      await screen.findByText('Only you can open this link');
+      // Pointing at the button again while the warning is open shows no hint over it.
+      await user.unhover(copy);
+      await user.hover(screen.getByRole('button', { name: 'Copy address' }));
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+      expect(screen.queryByText('Copy address', { selector: ':not(button)' })).toBeNull();
     });
 
     it('copies nothing on "Choose who"', async () => {
