@@ -202,7 +202,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
      it on. Otherwise a member who can't add funds asks an admin to. */
   const askLine = gauge.balanceUseOff
     ? (!personal && !billingOwner
-      ? (gauge.balance?.empty ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')
+      ? (gauge.balance?.empty && asksAdmin ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')
       : null)
     : (asksAdmin ? 'usageGauge.askOwner' : null);
   const turnOnBalanceUse = () => {

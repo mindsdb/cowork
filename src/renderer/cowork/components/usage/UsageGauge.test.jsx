@@ -348,10 +348,19 @@ describe('UsageGauge with balance use off (ENG-4707)', () => {
     [0, 'Ask an owner of your organization to turn on balance use and add funds.'],
   ])('asks an owner of a shared organization for the setting (balance %s)', async (usd, line) => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
-    renderRail({ ...offRead(100, usd), isBillingOwner: false });
+    renderRail({ ...offRead(100, usd), isBillingOwner: false, walletCanConsume: usd > 0 });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText(line)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
+  });
+
+  it('asks a role that may add funds itself only for the setting, even with an empty balance', async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...offRead(100, 0), isBillingOwner: false, walletCanConsume: false,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false } });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByText(/and add funds/)).toBeNull();
   });
 
   it('offers no Use balance while the balance can pay', async () => {

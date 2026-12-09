@@ -199,6 +199,13 @@ describe('ComposerLip', () => {
         expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
       });
 
+    it('asks a role that may add funds itself only for the setting, and keeps Add credits', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, offFailure('window_allowance_exhausted', { window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksOwner: true });
+      if (!notice) throw new Error('no notice');
+      expect(notice.body).toBe('Paused until it resets. Ask an owner of your organization to turn on balance use.');
+      expect(notice.addCredits).toBe(true);
+    });
+
     it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
       const { onAddCredits, onTurnOnBalanceUse } = renderOff('window_allowance_exhausted', { window: '5h' }, true);
       expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();

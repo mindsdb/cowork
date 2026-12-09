@@ -672,6 +672,12 @@ describe('composerBlock when the balance ran out', () => {
     });
   });
 
+  it('asks a role that may add funds itself only for the setting, and keeps its Add funds', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'], walletEmpty: true, asksOwner: true })).toEqual({
+      message: "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use.", canSwitch: false, action: 'askOwner', addFunds: true,
+    });
+  });
+
   it('asks an owner to add funds with a button, and a member to get an admin to, with none', () => {
     expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'] })).toEqual({
       message: 'Both models stopped because the balance ran out. Add funds to keep comparing.', canSwitch: false, action: 'addFunds',

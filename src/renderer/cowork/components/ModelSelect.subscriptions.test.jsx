@@ -190,6 +190,12 @@ describe('ModelSelect with balance use off, for someone who cannot change the pl
     expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use and add funds.');
   });
 
+  it('asks a role that may add funds itself only for the setting', async () => {
+    const balance = { usd: 0, canConsume: false, alert: 'depleted' };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: false, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use.');
+  });
+
   it('keeps the owner\'s Use balance on the same row', async () => {
     const opus = await open({ reachable: true, isBillingOwner: true, plan: offPlan }, /Claude Opus 5\.5/);
     expect(within(opus).getByRole('button', { name: 'Use balance' })).toBeInTheDocument();

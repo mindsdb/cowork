@@ -389,6 +389,22 @@ describe('a member who cannot add funds', () => {
     expect(screen.queryByRole('button', { name: /balance use/ })).toBeNull();
   });
 
+  it('asks a role that may add funds itself only for the setting, and keeps its Add funds links', () => {
+    const topUpOnly = { ...member, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={topUpOnly} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+    unmount();
+    render(
+      <HubUsageContext.Provider value={{ usage: topUpOnly, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText(/^Claude Opus 5 isn't in your plan\. Ask an owner of your organization to turn on balance use\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
   it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {
     render(<UnavailableModelHint label="Claude Opus 5" asksAdmin />);
     expect(screen.getByText('Claude Opus 5 needs credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();

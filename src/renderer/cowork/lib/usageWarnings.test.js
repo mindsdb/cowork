@@ -27,6 +27,7 @@ import {
   walletCanPay,
   balanceKnownEmpty,
 } from './usageWarnings';
+import { host } from '../../platform/host';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL } from '../../lib/mindsUrls';
 import { compareCreditNotice } from './compareSides';
 
@@ -1082,6 +1083,27 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.body).toMatch(/You can also set up auto top up\.$/);
     const none = deriveComposerWarning({ ...read, billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: false } });
     expect(none.body).not.toMatch(/auto top up/);
+  });
+
+  it('says nothing about auto top up in the mobile app, where its button is not shown', () => {
+    const read = { reachable: true, isBillingOwner: false, walletCanConsume: false, balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' }, billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true } };
+    const was = host.isMobileShell;
+    host.isMobileShell = true;
+    try {
+      // Compare reads deriveUsageWarning directly, on every shell.
+      expect(deriveUsageWarning(read)?.body ?? '').not.toMatch(/auto top up/);
+    } finally {
+      host.isMobileShell = was;
+    }
+  });
+
+  it('with balance use off and an empty wallet, asks a role that may add funds only for the setting on a pick outside the plan', () => {
+    const read = planRead('plus', [{ window: '5h', percentUsed: 10, resetsAt: IN_2H }], EMPTY_WALLET);
+    const topUpOnly = { ...read, isBillingOwner: false, walletCanConsume: false, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    const w = deriveComposerWarning(topUpOnly, { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(w.body).toBe('Ask an owner of your organization to turn on balance use.');
+    expect(w.actions.map((a) => a.key)).toContain('addFunds');
   });
 
   it('with balance use off, keeps the setting for a read that cannot say who the viewer is', () => {
