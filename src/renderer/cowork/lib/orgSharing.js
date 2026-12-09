@@ -75,13 +75,19 @@ export function sharingOrgName(activeOrg, accountUser = null, brandingOrgName = 
  * (isIdOrganizationName); its display name then comes from the branding read
  * (useOrgBrandingName), the same name the sidebar title uses. Null when
  * neither names it. The caller's own personal organization reads `Personal`
- * already (accountUser).
+ * in the claim, so a name its owner chose comes from the branding read too;
+ * organizationLabel keeps that name and still turns a generated one into
+ * `Personal`.
  */
 export function claimOrgName(accountUser, brandingOrgName = null) {
   const org = accountUser?.org || null;
   if (!org) return null;
+  const branded = (typeof brandingOrgName === 'string' && brandingOrgName.trim()) || null;
+  if (accountUser.orgIsPersonal) {
+    return branded ? organizationLabel({ isPersonal: true, name: accountUser.orgId ?? '', displayName: branded }) : org;
+  }
   if (!isIdOrganizationName(org)) return org;
-  return (typeof brandingOrgName === 'string' && brandingOrgName.trim()) || null;
+  return branded;
 }
 
 /** Whether cowork-server couldn't ask MindsHub for the caller's permissions,

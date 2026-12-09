@@ -44,6 +44,7 @@ import {
   mindsHubFailureText,
   mindsHubRetryHelps,
   sharingOrgName,
+  claimOrgName,
   MINDSHUB_THROTTLED,
   isOrgAudienceOn,
 } from './orgSharing';
@@ -98,6 +99,23 @@ describe('skillAudienceChoice', () => {
 
   it("never tags someone else's skill Only you: it reached the caller", () => {
     expect(skillAudienceChoice(skill('s', { owner: { isOwner: false }, access: access({}) }), { teams })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+});
+
+/* The account menu and Settings name the active organization from the token
+   claim until the listing lands, and keep that name when it never does. */
+describe('the organization the token claim names', () => {
+  const own = { org: 'Personal', orgId: 'o2', orgIsPersonal: true };
+
+  it("keeps the name the owner gave their personal organization", () => {
+    expect(claimOrgName(own, 'TosterORG')).toBe('TosterORG');
+  });
+
+  it('reads Personal for a personal organization with a generated name, or none yet', () => {
+    expect(claimOrgName(own)).toBe('Personal');
+    expect(claimOrgName(own, '  ')).toBe('Personal');
+    expect(claimOrgName(own, 'Personal Organization')).toBe('Personal');
+    expect(claimOrgName(own, "dana@example.com's organization")).toBe('Personal');
   });
 });
 
