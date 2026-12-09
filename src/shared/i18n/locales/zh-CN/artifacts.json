@@ -941,5 +941,24 @@
       "was": "原为：{text}",
       "emptyText": "（空）"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google 幻灯片",
+    "aboutAMinute": "大约一分钟",
+    "waitForTask": "当前任务完成后可用",
+    "makingPptx": "正在制作 PowerPoint…",
+    "makingGoogleSlides": "正在制作 Google 幻灯片…",
+    "started": "正在此演示文稿的聊天中制作这些幻灯片的可编辑副本。大约一分钟。你可以关闭此处；副本会出现在聊天和 实时产物 中。",
+    "readyPptx": "PowerPoint 已就绪。打开时，你的电脑上没有的字体会被替换。",
+    "readyGoogleSlides": "已完成。聊天中有 Google 幻灯片副本的链接，PowerPoint 在这里。",
+    "download": "下载",
+    "notSaved": "无法保存 PowerPoint。它在聊天和 实时产物 中。",
+    "failed": "无法制作副本。你的演示文稿没有改变。聊天中说明了出错原因。",
+    "tryAgain": "重试",
+    "inChat": "请在此演示文稿的聊天中查看副本。",
+    "printUnavailable": "演示文稿还不能打印。请稍后再试。",
+    "couldNotStart": "无法开始制作副本。请重试。"
   }
 }

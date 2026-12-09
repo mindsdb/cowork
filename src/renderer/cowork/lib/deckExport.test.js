@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import {
+  artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
+} from './deckExport';
+
+const user = (content) => ({ role: 'user', content });
+const reply = (...steps) => ({ role: 'assistant', content: 'ok', steps });
+const made = (ext, extra = {}) => ({ badge: 'Artifact', data: { ext, slug: `deck-${ext}`, ...extra } });
+
+describe('artifactDeckExports', () => {
+  it('prefers the workspace list, which rechecks who may run a turn', () => {
+    expect(artifactDeckExports(
+      { capabilities: { deckExports: ['pdf'] } },
+      { capabilities: { deckExports: ['pdf', 'pptx', 'google-slides'] } },
+    )).toEqual(['pdf']);
+  });
+
+  it('falls back to the card and drops formats this build has no label for', () => {
+    expect(artifactDeckExports(null, { capabilities: { deckExports: ['pdf', 'keynote', 'pptx'] } }))
+      .toEqual(['pdf', 'pptx']);
+  });
+
+  it('offers nothing on an older server that sends no list', () => {
+    expect(artifactDeckExports({ capabilities: { exportFormats: ['docx'] } }, { capabilities: {} })).toEqual([]);
+  });
+});
+
+describe('deckCopyPrompt', () => {
+  it('asks for a faithful copy, naming the deck by slug', () => {
+    const prompt = deckCopyPrompt({ slug: 'retro-1a2b3c4d', title: 'Retro' }, 'pptx');
+    expect(prompt).toContain('PowerPoint (.pptx) copy of the web presentation `retro-1a2b3c4d`');
+    expect(prompt).toContain('Do not redesign it');
+  });
+
+  it('asks for Google Slides through a .pptx in Drive', () => {
+    const prompt = deckCopyPrompt({ slug: 'retro' }, 'google-slides');
+    expect(prompt).toContain('Google Slides copy of the web presentation `retro`');
+    expect(prompt).toContain('put it in my Drive as Google Slides');
+  });
+
+  it('marks only the copies as agent work', () => {
+    expect(['pdf', 'pptx', 'google-slides'].map(isAgentDeckExport)).toEqual([false, true, true]);
+  });
+});
+
+describe('deckCopyOutcome', () => {
+  const prompt = deckCopyPrompt({ slug: 'retro' }, 'pptx');
+
+  it('is pending until the prompt is in the chat', () => {
+    expect(deckCopyOutcome([user('hello'), reply()], prompt, 0)).toEqual({ status: 'pending' });
+    expect(deckCopyOutcome(null, prompt, 0)).toEqual({ status: 'pending' });
+  });
+
+  it('is ready with the last .pptx the turn produced', () => {
+    const out = deckCopyOutcome([user(prompt), reply(made('html'), made('.PPTX', { title: 'Retro' }))], prompt, 0);
+    expect(out.status).toBe('ready');
+    expect(out.card).toMatchObject({ slug: 'deck-.PPTX', title: 'Retro' });
+  });
+
+  it('reads only the turn after the newest copy of the prompt', () => {
+    const messages = [user(prompt), reply(made('pptx')), user(prompt), { role: 'error', content: 'boom' }];
+    expect(deckCopyOutcome(messages, prompt, 1)).toEqual({ status: 'failed' });
+    // An earlier copy that the count already saw is not this run.
+    expect(deckCopyOutcome(messages.slice(0, 2), prompt, 1)).toEqual({ status: 'pending' });
+  });
+
+  it('stops at the next user message', () => {
+    const messages = [user(prompt), reply(), user('thanks'), reply(made('pptx'))];
+    expect(deckCopyOutcome(messages, prompt, 0)).toEqual({ status: 'done' });
+  });
+
+  it('is done when the turn ended without a file (Google Slides, or an answer)', () => {
+    expect(deckCopyOutcome([user(prompt), reply()], prompt, 0)).toEqual({ status: 'done' });
+  });
+});

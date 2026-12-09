@@ -941,5 +941,24 @@
       "was": "変更前: {text}",
       "emptyText": "（空）"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google スライド",
+    "aboutAMinute": "約 1 分",
+    "waitForTask": "現在のタスクが終わると使えます",
+    "makingPptx": "PowerPoint を作成中…",
+    "makingGoogleSlides": "Google スライドを作成中…",
+    "started": "このプレゼンテーションのチャットで、スライドの編集可能なコピーを作成しています。約 1 分かかります。閉じても大丈夫です。チャットと ライブアーティファクト に届きます。",
+    "readyPptx": "PowerPoint の準備ができました。お使いのパソコンにないフォントは、開くときに置き換えられます。",
+    "readyGoogleSlides": "完了しました。Google スライドのコピーへのリンクはチャットにあり、PowerPoint はここにあります。",
+    "download": "ダウンロード",
+    "notSaved": "PowerPoint を保存できませんでした。チャットと ライブアーティファクト にあります。",
+    "failed": "コピーを作成できませんでした。プレゼンテーションは変更されていません。原因はチャットに表示されています。",
+    "tryAgain": "再試行",
+    "inChat": "コピーはこのプレゼンテーションのチャットで確認できます。",
+    "printUnavailable": "プレゼンテーションはまだ印刷できません。少し待ってからもう一度お試しください。",
+    "couldNotStart": "コピーを開始できませんでした。もう一度お試しください。"
   }
 }

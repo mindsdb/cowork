@@ -941,5 +941,24 @@
       "was": "이전: {text}",
       "emptyText": "(비어 있음)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google 프레젠테이션",
+    "aboutAMinute": "약 1분",
+    "waitForTask": "현재 작업이 끝나면 사용할 수 있습니다",
+    "makingPptx": "PowerPoint 만드는 중…",
+    "makingGoogleSlides": "Google 프레젠테이션 만드는 중…",
+    "started": "이 프레젠테이션의 채팅에서 슬라이드의 편집 가능한 사본을 만들고 있습니다. 약 1분 걸립니다. 닫아도 됩니다. 채팅과 라이브 아티팩트에 도착합니다.",
+    "readyPptx": "PowerPoint가 준비되었습니다. 컴퓨터에 없는 글꼴은 열 때 대체됩니다.",
+    "readyGoogleSlides": "완료되었습니다. Google 프레젠테이션 사본 링크는 채팅에 있고, PowerPoint는 여기 있습니다.",
+    "download": "다운로드",
+    "notSaved": "PowerPoint를 저장하지 못했습니다. 채팅과 라이브 아티팩트에 있습니다.",
+    "failed": "사본을 만들지 못했습니다. 프레젠테이션은 변경되지 않았습니다. 원인은 채팅에서 확인하세요.",
+    "tryAgain": "다시 시도",
+    "inChat": "사본은 이 프레젠테이션의 채팅에서 확인하세요.",
+    "printUnavailable": "프레젠테이션을 아직 인쇄할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "couldNotStart": "사본 만들기를 시작하지 못했습니다. 다시 시도하세요."
   }
 }

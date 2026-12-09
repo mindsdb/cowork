@@ -941,5 +941,24 @@
       "was": "Was: {text}",
       "emptyText": "(empty)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Slides",
+    "aboutAMinute": "About a minute",
+    "waitForTask": "Available when the current task finishes",
+    "makingPptx": "Making PowerPoint…",
+    "makingGoogleSlides": "Making Google Slides…",
+    "started": "Making an editable copy of these slides in this deck's chat. About a minute. You can close this; it arrives in the chat and in Live Artifacts.",
+    "readyPptx": "PowerPoint ready. Fonts your computer lacks are swapped when it opens.",
+    "readyGoogleSlides": "Done. The chat has the link to the Google Slides copy, and the PowerPoint is here.",
+    "download": "Download",
+    "notSaved": "The PowerPoint couldn't be saved. It's in the chat and in Live Artifacts.",
+    "failed": "Couldn't make the copy. Your deck is unchanged. The chat says what went wrong.",
+    "tryAgain": "Try again",
+    "inChat": "See this deck's chat for the copy.",
+    "printUnavailable": "The deck isn't ready to print yet. Try again in a moment.",
+    "couldNotStart": "Couldn't start the copy. Try again."
   }
 }

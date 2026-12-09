@@ -19,6 +19,7 @@ import { ArtifactExportMenu } from './export/ArtifactExportMenu';
 import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
+import { DeckExportMenu } from './export/DeckExportMenu';
 import { useTranslation } from '../../../lib/i18n';
 
 export function ArtifactViewerHeader({
@@ -77,6 +78,7 @@ export function ArtifactViewerHeader({
     onOpenOS,
     onDownload,
     onTrash,
+    deckExport,
   } = actions;
   /* A file to save needs a serve or draft URL. A full-stack app's primary file
      is its static shell, not the app, so it offers none. */
@@ -253,7 +255,19 @@ export function ArtifactViewerHeader({
             so a reviewer and an ownerless artifact get no Export. An older
             server sends no list and gets none either. The route is addressed
             by the draft URL, so no draft URL means no Export. */}
-        {exportFormats.length > 0 && artifact?.draftUrl && (
+        {/* A slide deck lists its own formats instead (cowork-server's
+            `deckExports`): none of them goes through the export route, so
+            they need no draft URL, and org mode offers them too. */}
+        {deckExport?.formats.length > 0 ? (
+          <DeckExportMenu
+            key={artifact?.id || artifact?.draftUrl}
+            formats={deckExport.formats}
+            making={deckExport.making}
+            chatBusy={deckExport.chatBusy}
+            notice={deckExport.notice}
+            onExport={deckExport.onExport}
+          />
+        ) : exportFormats.length > 0 && artifact?.draftUrl && (
           <ArtifactExportMenu
             key={artifact.draftUrl}
             draftUrl={artifact.draftUrl}

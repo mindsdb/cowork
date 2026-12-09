@@ -941,5 +941,24 @@
       "was": "Vorher: {text}",
       "emptyText": "(leer)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Google Präsentationen",
+    "aboutAMinute": "Etwa eine Minute",
+    "waitForTask": "Verfügbar, sobald die aktuelle Aufgabe fertig ist",
+    "makingPptx": "PowerPoint wird erstellt…",
+    "makingGoogleSlides": "Google Präsentationen wird erstellt…",
+    "started": "Im Chat dieser Präsentation wird eine bearbeitbare Kopie dieser Folien erstellt. Etwa eine Minute. Du kannst das schließen; sie erscheint im Chat und unter Live-Artefakte.",
+    "readyPptx": "PowerPoint ist fertig. Schriften, die dein Computer nicht hat, werden beim Öffnen ersetzt.",
+    "readyGoogleSlides": "Fertig. Der Chat enthält den Link zur Kopie in Google Präsentationen, und die PowerPoint-Datei ist hier.",
+    "download": "Herunterladen",
+    "notSaved": "Die PowerPoint-Datei konnte nicht gespeichert werden. Sie ist im Chat und unter Live-Artefakte.",
+    "failed": "Die Kopie konnte nicht erstellt werden. Deine Präsentation ist unverändert. Im Chat steht, was schiefging.",
+    "tryAgain": "Erneut versuchen",
+    "inChat": "Die Kopie findest du im Chat dieser Präsentation.",
+    "printUnavailable": "Die Präsentation ist noch nicht druckbereit. Versuche es gleich noch einmal.",
+    "couldNotStart": "Die Kopie konnte nicht gestartet werden. Versuche es erneut."
   }
 }

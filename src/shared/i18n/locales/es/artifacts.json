@@ -941,5 +941,24 @@
       "was": "Antes: {text}",
       "emptyText": "(vacío)"
     }
+  },
+  "deckExport": {
+    "pdf": "PDF",
+    "pptx": "PowerPoint",
+    "googleSlides": "Presentaciones de Google",
+    "aboutAMinute": "Alrededor de un minuto",
+    "waitForTask": "Disponible cuando termine la tarea actual",
+    "makingPptx": "Creando PowerPoint…",
+    "makingGoogleSlides": "Creando Presentaciones de Google…",
+    "started": "Creando una copia editable de estas diapositivas en el chat de esta presentación. Alrededor de un minuto. Puedes cerrar esto; llegará al chat y a Artefactos en vivo.",
+    "readyPptx": "PowerPoint listo. Las fuentes que tu equipo no tenga se sustituirán al abrirlo.",
+    "readyGoogleSlides": "Listo. El chat tiene el enlace a la copia en Presentaciones de Google, y el PowerPoint está aquí.",
+    "download": "Descargar",
+    "notSaved": "No se pudo guardar el PowerPoint. Está en el chat y en Artefactos en vivo.",
+    "failed": "No se pudo crear la copia. Tu presentación no ha cambiado. El chat explica qué falló.",
+    "tryAgain": "Reintentar",
+    "inChat": "Consulta el chat de esta presentación para ver la copia.",
+    "printUnavailable": "La presentación aún no está lista para imprimir. Inténtalo de nuevo en un momento.",
+    "couldNotStart": "No se pudo iniciar la copia. Inténtalo de nuevo."
   }
 }
