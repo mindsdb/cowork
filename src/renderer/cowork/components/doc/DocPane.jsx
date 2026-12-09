@@ -632,22 +632,23 @@ export default function DocPane({
           {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
         </div>
       )}
-      {notice && (
-        <div className={`doc-banner ${notice.tone === 'info' ? 'doc-banner--info' : ''}`} role="status">
-          {notice.text}
-          {notice.undo && (
-            <>
-              <span className="doc-banner__spacer" />
-              <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
-            </>
-          )}
-        </div>
-      )}
 
       {/* The page and, as a preview, the comments panel and the panel rail beside it. */}
       <div className="artifact-viewer-workarea">
         <div className="artifact-viewer-body">
           <div className="doc-workarea__main">
+            {/* Over the top of the page, so the page does not jump while it shows. */}
+            {notice && (
+              <div className={`doc-banner doc-banner--float ${notice.tone === 'info' ? 'doc-banner--info' : ''}`} role="status">
+                {notice.text}
+                {notice.undo && (
+                  <>
+                    <span className="doc-banner__spacer" />
+                    <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
+                  </>
+                )}
+              </div>
+            )}
             {status === 'loading' && !doc && (
               <div className="doc-scroll"><div className="doc-skeleton" aria-label={t('pane.loading')}><div /><div /><div style={{ width: '82%' }} /><div style={{ width: '64%' }} /></div></div>
             )}
