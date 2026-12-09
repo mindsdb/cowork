@@ -587,6 +587,8 @@
     },
     "balance": "Balance",
     "askOwner": "Ask an owner of your organization to add funds.",
+    "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
+    "askOwnerBalanceUseFunds": "Ask an owner of your organization to turn on balance use and add funds.",
     "manage": "Manage",
     "upgrade": "{tier, select, plus {Get Plus} other {Upgrade}}",
     "error": {

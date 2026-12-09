@@ -61,8 +61,13 @@ describe('ModelSelect on a plan', () => {
   it('with balance use off, offers the setting instead of credits beside Upgrade (ENG-4707)', async () => {
     const row = await open({ ...plan('plus'), useBalanceBeyondPlan: false });
     expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
-    expect(within(row).getByRole('button', { name: 'Upgrade' })).toBeInTheDocument();
-    await userEvent.click(within(row).getByRole('button', { name: 'Use balance' }));
+    const upgrade = within(row).getByRole('button', { name: 'Upgrade' });
+    const useBalance = within(row).getByRole('button', { name: 'Use balance' });
+    // The setting leads as the strong pill; Upgrade follows, quiet.
+    expect(useBalance.compareDocumentPosition(upgrade) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(useBalance.className).toMatch(/font-semibold/);
+    expect(upgrade.className).not.toMatch(/font-semibold/);
+    await userEvent.click(useBalance);
     expect(new URL(hostSpies.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
     expect(analyticsSpies.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
   });

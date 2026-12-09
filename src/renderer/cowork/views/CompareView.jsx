@@ -168,6 +168,7 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
   const closable = !notice.blocks;
   if (closable && dismissed.includes(key)) return null;
   const actions = usageActions.visible(billingActions(notice.actions));
+  const leadKey = actions.some((a) => a.key === 'turnOnBalanceUse') ? 'turnOnBalanceUse' : 'addFunds';
   return (
     <Alert variant={NOTICE_VARIANT[notice.tone] || 'info'} title={notice.title} className="relative w-full pr-10">
       {closable && (
@@ -185,11 +186,11 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
         <span>{notice.body}</span>
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-2">
-            {/* Bordered, so the buttons' edges line up with the copy above. */}
+            {/* Bordered, so the buttons' edges line up with the copy above. Balance use leads when offered (ENG-4707). */}
             {actions.map((action) => (
-              <Button key={action.key} size="sm" variant={action.key === 'addFunds' ? 'primary' : 'default'} onClick={() => (usageActions.isUpgrade(action)
+              <Button key={action.key} size="sm" variant={action.key === leadKey ? 'primary' : 'default'} onClick={() => (usageActions.isUpgrade(action)
                 ? usageActions.openUpgrade(action, 'compare')
-                : openBilling(action, isBillingOwner, trigger, consoleLink))}>
+                : openBilling(action, isBillingOwner, action.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger, consoleLink))}>
                 {action.label}
               </Button>
             ))}

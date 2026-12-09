@@ -9,6 +9,7 @@ const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1', name:
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 
 import UsageSection from './UsageSection';
+import { trackBillingOpened } from '../../lib/analytics';
 import { HubUsageContext } from '../../lib/hubUsageContext';
 import { MINDS_ADD_FUNDS_URL, MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 
@@ -249,6 +250,7 @@ describe('UsageSection plan card', () => {
     const { unmount } = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));
     await userEvent.click(screen.getByRole('button', { name: /Turn on balance use/ }));
     expect(hostMock.host.openExternal.mock.calls.at(-1)[0]).toBe(forOrg(MINDS_BALANCE_USE_URL));
+    expect(trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
     unmount();
     for (const on of [true, null]) {
       const r = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));

@@ -178,6 +178,21 @@ const PIN_BOTTOM = '__pinned-bottom__';
  * the stopPropagation, and none can without a `locked` row that is not also
  * disabled, which the builders never produce.
  */
+// The row pills: quiet (outlined) and strong (tinted, bold). `border-solid` is
+// load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
+const QUIET_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-transparent',
+  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
+  'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
+  'hover:bg-surface-2',
+];
+const STRONG_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
+  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent font-semibold',
+  'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
+  'hover:opacity-85',
+];
+
 function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walletEmpty = false) {
   if (!offersBilling()) return null;
   // Balance use off (ENG-4707): credits alone won't run it, so the pill opens that setting.
@@ -187,16 +202,9 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
     <Tooltip content={t(tooltip)}>
       <button
         type="button"
-        /* Same metrics as the "Needs credits" tag it sits beside, in accent so
-           the pair reads as state then action rather than as two tags.
-           `border-solid` is load-bearing: preflight is off, so a bare `border`
-           sets width and leaves style at the UA default. */
-        className={cn(
-          'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-          'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
-          'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
-          'hover:bg-surface-2',
-        )}
+        /* Same metrics as the "Needs credits" tag beside it; strong when it is
+           the lead action, with balance use off (ENG-4707). */
+        className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}
         onClick={(e) => {
           e.stopPropagation();
           trackBillingOpened(balanceOff ? 'balance_use_off' : 'locked_model_row');
@@ -213,17 +221,12 @@ function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walle
 /* The "Upgrade" button on a row the plan does not cover (ENG-4186), beside
    "Add credits": either one makes the model usable. Same metrics and the same
    click guards as creditsAction. */
-function upgradeRowAction(t, tier, onUpgrade) {
+function upgradeRowAction(t, tier, onUpgrade, quiet = false) {
   return (
     <Tooltip content={t('picker.upgradeTooltip', { tier })}>
       <button
         type="button"
-        className={cn(
-          'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
-          'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent font-semibold',
-          'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
-          'hover:opacity-85',
-        )}
+        className={cn(quiet ? QUIET_PILL : STRONG_PILL)}
         onClick={(e) => {
           e.stopPropagation();
           onUpgrade(tier);
@@ -511,7 +514,7 @@ export function ModelSelect({
                 <span className="inline-flex shrink-0 items-center gap-[4px]">
                   {/* Balance use off: "Use balance" leads, as everywhere else (ENG-4707). */}
                   {offBalance && credits}
-                  {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'))}
+                  {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'), offBalance)}
                   {!offBalance && credits}
                 </span>
               ),

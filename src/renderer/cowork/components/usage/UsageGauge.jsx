@@ -192,8 +192,8 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
     trackUsagePanelAction('upgrade', gauge.tier);
     upgrade.open(offerTier, 'usage_panel');
   };
-  // The setting that would let the balance take over (ENG-4707).
-  const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney;
+  // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
+  const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
   const turnOnBalanceUse = () => {
     trackBillingOpened('balance_use_off');
     host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner: billingOwner })));
@@ -218,7 +218,8 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
-          {t('usageGauge.askOwner')}
+          {/* With balance use off, money alone won't help: the owner has to turn it on (ENG-4707). */}
+          {t(!gauge.balanceUseOff ? 'usageGauge.askOwner' : gauge.balance?.empty ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')}
         </div>
       )}
       {gauge.balance && copy.showsMoney && (
@@ -229,7 +230,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           </span>
         </div>
       )}
-      <div className="px-4 py-3 flex gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
+      <div className="px-4 py-3 flex flex-wrap gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
         {offerBalanceUse && (
           <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.useBalance')}</Button>
         )}

@@ -587,6 +587,8 @@
     },
     "balance": "Solde",
     "askOwner": "Demandez à un propriétaire de votre organisation d'ajouter des fonds.",
+    "askOwnerBalanceUse": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+    "askOwnerBalanceUseFunds": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
     "manage": "Gérer",
     "upgrade": "{tier, select, plus {Passer à Plus} other {Mettre à niveau}}",
     "error": {

@@ -587,6 +587,8 @@
     },
     "balance": "Saldo",
     "askOwner": "Pide a un propietario de tu organización que añada fondos.",
+    "askOwnerBalanceUse": "Pide a un propietario de tu organización que active el uso del saldo.",
+    "askOwnerBalanceUseFunds": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "manage": "Gestionar",
     "upgrade": "{tier, select, plus {Obtener Plus} other {Mejorar}}",
     "error": {

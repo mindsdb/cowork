@@ -337,6 +337,17 @@ describe('UsageGauge with balance use off (ENG-4707)', () => {
     expect(screen.getByRole('button', { name: /Usage: Balance use is off\. This model isn't in your plan/ })).toBeInTheDocument();
   });
 
+  it.each([
+    [9.8, 'Ask an owner of your organization to turn on balance use.'],
+    [0, 'Ask an owner of your organization to turn on balance use and add funds.'],
+  ])('asks an owner of a shared organization for the setting (balance %s)', async (usd, line) => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...offRead(100, usd), isBillingOwner: false });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText(line)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
+  });
+
   it('offers no Use balance while the balance can pay', async () => {
     renderRail(plusRead(100, 40, 9.8));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));

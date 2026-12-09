@@ -587,6 +587,8 @@
     },
     "balance": "Guthaben",
     "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
+    "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
     "manage": "Verwalten",
     "upgrade": "{tier, select, plus {Plus holen} other {Upgraden}}",
     "error": {

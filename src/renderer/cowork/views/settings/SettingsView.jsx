@@ -12,7 +12,7 @@ import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePol
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, formatResetTime, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
 import { offersBilling } from '../../lib/billingLinks';
-import { planOf, windowState } from '../../lib/subscriptionPlan';
+import { isPaidPlan, planOf, windowState } from '../../lib/subscriptionPlan';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
 import { Badge, Button, Input, Checkbox, Select, Tooltip } from '../../components/ui';
@@ -75,6 +75,8 @@ const LINK_BTN =
 // Renders a translated message whose `{link}` argument is a React element
 // (a button or anchor), so the sentence stays one message in the catalog.
 const LINK_TOKEN = '';
+// A second link in the same sentence ("{link} and {funds}").
+const FUNDS_TOKEN = '\uE001';
 function withLink(message, link) {
   const [before, after = ''] = message.split(LINK_TOKEN);
   return <>{before}{link}{after}</>;
@@ -271,13 +273,16 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
     );
   }
   // Balance use off (ENG-4707): credits alone won't run it, so link to the setting.
-  if (plan?.useBalanceBeyondPlan === false && (windowLocked || tierLocked)) {
+  if (isPaidPlan(plan) && plan.useBalanceBeyondPlan === false && (windowLocked || tierLocked)) {
     const time = windowLocked ? formatResetTime(windowState(plan).exhausted?.resetsAt) : null;
+    // An empty balance needs funds as well as the setting, in the same sentence.
+    const funds = balanceKnownEmpty(usage) ? 'Funds' : '';
     const key = tierLocked ? 'agent.modelNotInPlanBalanceOff'
       : time ? 'agent.modelPausedBalanceOff' : 'agent.modelPausedBalanceOffNoTime';
+    const [head, tail = ''] = t(`${key}${funds}`, { model: label, time, link: LINK_TOKEN, funds: FUNDS_TOKEN }).split(FUNDS_TOKEN);
     return (
       <div className="text-[11.5px] text-ink-3">
-        {withLink(t(key, { model: label, time, link: LINK_TOKEN }), (
+        {withLink(head, (
           <button
             type="button"
             onClick={() => {
@@ -287,19 +292,17 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
             className={LINK_BTN}
           >{t('agent.turnOnBalanceUse')}</button>
         ))}
-        {balanceKnownEmpty(usage) && (
-          <>
-            {' '}
-            <button
-              type="button"
-              onClick={() => {
-                trackBillingOpened('locked_model_hint');
-                return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
-              }}
-              className={LINK_BTN}
-            >{t('agent.addFunds')}</button>
-          </>
+        {funds && (
+          <button
+            type="button"
+            onClick={() => {
+              trackBillingOpened('locked_model_hint');
+              return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+            }}
+            className={LINK_BTN}
+          >{t('agent.addFundsInline')}</button>
         )}
+        {tail}
       </div>
     );
   }

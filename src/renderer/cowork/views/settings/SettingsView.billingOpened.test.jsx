@@ -247,12 +247,12 @@ describe('UnavailableModelHint with balance use off (ENG-4707)', () => {
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BALANCE_USE_URL));
   });
 
-  it('says a model outside the plan is not in it, and adds Add funds when the wallet is empty', () => {
+  it('says a model outside the plan is not in it, and asks for funds in the same sentence when the wallet is empty', () => {
     render(withPlan(<UnavailableModelHint label="Claude Opus" tierLocked isBillingOwner />, { usd: 0 }));
 
-    expect(screen.getByText(/Claude Opus isn't in your plan/)).toBeInTheDocument();
+    expect(document.body.textContent).toMatch(/Claude Opus isn't in your plan, and your balance is empty\. Turn on balance use and add funds to use it from your balance\./);
     expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'add funds' })).toBeInTheDocument();
   });
 
   it('keeps the top-up hint when balance use is on', () => {

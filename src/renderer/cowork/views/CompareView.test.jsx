@@ -74,6 +74,7 @@ const analytics = vi.hoisted(() => ({
   trackComparisonFollowUpSent: vi.fn(),
   trackComparisonVerdictRecorded: vi.fn(),
   trackComparisonContinued: vi.fn(),
+  trackBillingOpened: vi.fn(),
 }));
 vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), ...analytics }));
 
@@ -413,6 +414,21 @@ describe('CompareView', () => {
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.queryByText('Balance empty')).toBeNull();
     expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false]);
+  });
+
+  it('with balance use off, the spent-window notice leads with Turn on balance use (ENG-4707)', async () => {
+    mockHistory([]);
+    const value = onPlus(EMPTY, 100);
+    value.usage.plan.useBalanceBeyondPlan = false;
+    render(withUsage(value, <NewComparison modelMeta={PLUS_COVERS_BOTH} />));
+    const [modelA, modelB] = screen.getAllByLabelText('model');
+    fireEvent.change(modelA, { target: { value: 'kimi' } });
+    fireEvent.change(modelB, { target: { value: 'qwen' } });
+    const [turnOn] = screen.getAllByRole('button', { name: 'Turn on balance use' });
+    expect(turnOn.className).toMatch(/primary/);
+    expect(screen.getAllByRole('button', { name: 'Add funds' })[0].className).not.toMatch(/primary/);
+    fireEvent.click(turnOn);
+    expect(analytics.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
   });
 
   it('on a plan, will not start covered picks once the window is used up and the wallet is empty', async () => {

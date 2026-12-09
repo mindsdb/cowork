@@ -587,6 +587,8 @@
     },
     "balance": "余额",
     "askOwner": "请让你所在组织的所有者充值。",
+    "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
+    "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
     "manage": "管理",
     "upgrade": "{tier, select, plus {获取 Plus} other {升级}}",
     "error": {

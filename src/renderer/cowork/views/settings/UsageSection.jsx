@@ -32,7 +32,7 @@ import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
 const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] px-[18px] py-4';
 
 function openConsole(action, isBillingOwner, consoleLink) {
-  trackBillingOpened('usage_settings');
+  trackBillingOpened(action.key === 'turnOnBalanceUse' ? 'balance_use_off' : 'usage_settings');
   host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
 }
 
