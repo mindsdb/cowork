@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+// Each test renders the whole App, which takes 2 to 4 s on a CI runner, so the
+// default 5 s budget leaves too little room on a busy one.
+vi.setConfig({ testTimeout: 15_000 });
+
 // Spies asserted on must be reachable inside the hoisted vi.mock factories.
 const spies = vi.hoisted(() => ({
   submitAnswer: vi.fn(async () => ({ accepted: true })),
