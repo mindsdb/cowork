@@ -28,7 +28,7 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { InboxSnapshot } from '../inbox/inboxModel';
-import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES } from '../queue/queueModel';
+import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
@@ -57,7 +57,7 @@ export interface CoordinatorPanelProps extends StartCatalog {
 type FootLine =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly agent: string }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
-  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' }
+  | { readonly kind: 'failed'; readonly failure: SendFailure }
   | { readonly kind: 'returned'; readonly cause: SendReturnCause; readonly agent: string };
 
 /* Whether text that came back to a coordinator's box belongs in this

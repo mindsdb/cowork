@@ -838,7 +838,8 @@
       "removed_by_user": "대기열에서 제거했습니다. 텍스트가 입력란으로 돌아왔습니다.",
       "restarted": "보내기 전에 Cowork가 다시 시작되었습니다.",
       "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다.",
-      "agent_ended": "보내기 전에 {agent}이(가) 종료되었습니다."
+      "agent_ended": "보내기 전에 {agent}이(가) 종료되었습니다.",
+      "not_delivered": "보내지 않음: Cowork가 입력하는 중에 {agent}이(가) 중지되어 이 글자 중 일부가 입력에 남았을 수 있습니다. 거기서 Ctrl+U를 빌 때까지 누른 다음 이 내용을 다시 보내세요."
     },
     "refusals": {
       "command": "Cowork는 명령을 입력하지 않습니다. {agent}의 터미널에서 입력하세요.",
@@ -849,7 +850,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork는 자체 창에서만 이 요청을 받습니다.",
-      "unavailable": "{agent}의 대기열에 연결하지 못했습니다. 잠시 후 다시 시도하세요."
+      "unavailable": "{agent}의 대기열에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+      "not_delivered": "보내지 않음: Cowork가 입력하는 중에 {agent}이(가) 중지되어 이 글자 중 일부가 입력에 남았을 수 있습니다. 거기서 Ctrl+U를 빌 때까지 누른 다음 이 내용을 다시 보내세요."
     },
     "copied": "Markdown으로 복사했습니다.",
     "copyFailed": "복사하지 못했습니다. 다시 시도하세요.",

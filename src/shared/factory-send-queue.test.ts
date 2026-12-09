@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
-import { readSendQueueAction, readSendTypeRequest } from './factory-send-queue';
+import {
+  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome,
+} from './factory-send-queue';
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const RECORD = `rec_${'0123456789abcdef'.repeat(2)}`;
@@ -145,5 +147,14 @@ describe('readSendQueueAction', () => {
     ['an action that is not a string', { action: 1, id: RECORD }],
   ])('refuses %s', (_name, value) => {
     expect(readSendQueueAction(value)).toBeNull();
+  });
+});
+
+/* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+describe('the outcomes the window words', () => {
+  it('names each cause of returned text, and each failure of a text send or an action', () => {
+    expectTypeOf<SendReturnCause>().toEqualTypeOf<'removed_by_user' | 'restarted' | 'switched_accounts' | 'agent_ended' | 'not_delivered'>();
+    expectTypeOf<Extract<SendTypeOutcome, { kind: 'failed' }>['failure']>().toEqualTypeOf<'not_main_frame' | 'unavailable' | 'not_delivered'>();
+    expectTypeOf<Extract<SendQueueActionOutcome, { kind: 'failed' }>['failure']>().toEqualTypeOf<'not_main_frame' | 'unavailable'>();
   });
 });

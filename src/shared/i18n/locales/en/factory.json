@@ -798,7 +798,8 @@
       "removed_by_user": "Removed from the queue. Your text is back in the box.",
       "restarted": "Cowork restarted before this was sent.",
       "switched_accounts": "Cowork switched accounts before this was sent.",
-      "agent_ended": "{agent} ended before this was sent."
+      "agent_ended": "{agent} ended before this was sent.",
+      "not_delivered": "Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again."
     },
     "refusals": {
       "command": "Cowork doesn’t type a command. Type it in {agent}’s Terminal.",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork takes this only from its own window.",
-      "unavailable": "Cowork couldn’t reach {agent}’s queue. Try again in a moment."
+      "unavailable": "Cowork couldn’t reach {agent}’s queue. Try again in a moment.",
+      "not_delivered": "Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again."
     },
     "copied": "Copied as Markdown.",
     "copyFailed": "Couldn’t copy. Try again.",

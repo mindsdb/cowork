@@ -1122,10 +1122,13 @@ describe('the tray contract with the sidecar', () => {
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held']);
     /* The queued report keeps its members: `not_delivered` and
-       `open_sends_limit` still return the send. */
+       `open_sends_limit` still return the send. `stopped` comes last, for a
+       send behind a queue that waits for Resume, so every hold reason is
+       one. */
     expect(TRAY_QUEUED_REASONS).toEqual([
-      'unsent_text', 'input_not_clear', 'not_delivered', 'needs_you', 'no_input_state', 'writer_paused', 'open_sends_limit',
+      'unsent_text', 'input_not_clear', 'not_delivered', 'needs_you', 'no_input_state', 'writer_paused', 'open_sends_limit', 'stopped',
     ]);
+    expect(TRAY_HOLD_REASONS.filter((reason) => !(TRAY_QUEUED_REASONS as readonly string[]).includes(reason))).toEqual([]);
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
@@ -1371,7 +1374,7 @@ describe('the send record contract with the sidecar', () => {
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(SEND_BOXES).toEqual(['chat_view', 'dock']);
     expect(SEND_RECORD_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
-    expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS]);
+    expect(SEND_RECORD_REASONS).toEqual([...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered']);
     expect(SEND_RECORD_REFUSALS).toEqual(['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported']);
   });
 

@@ -6,7 +6,7 @@
  */
 import { TRAY_HOLD_REASONS, type TrayReason } from '../../../../shared/factory-contract';
 import type { ScreenBlocker } from '../../../../shared/factory-tray';
-import type { SendHoldReason, SendRefusal, SendReturnCause } from '../../../../shared/factory-send-queue';
+import type { SendHoldReason, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 
 /* Send now's state on an item: offered, offered but off, or not offered. */
 export type SendNowState = 'on' | 'off' | null;
@@ -72,10 +72,15 @@ export const REFUSAL_LINES: Readonly<Record<SendRefusal, string>> = {
   not_queued: 'sendQueue.refusals.not_queued',
 };
 
+/* Why a text send or an action failed: the type IPC's failures, which hold
+   the actions' own. */
+export type SendFailure = Extract<SendTypeOutcome, { kind: 'failed' }>['failure'];
+
 /* The key of each failure's line, with the agent's name. */
-export const FAILURE_LINES: Readonly<Record<'not_main_frame' | 'unavailable', string>> = {
+export const FAILURE_LINES: Readonly<Record<SendFailure, string>> = {
   not_main_frame: 'sendQueue.failures.not_main_frame',
   unavailable: 'sendQueue.failures.unavailable',
+  not_delivered: 'sendQueue.failures.not_delivered',
 };
 
 /* The key of the line a box shows beside text that came back to it, with
@@ -85,4 +90,5 @@ export const RETURN_LINES: Readonly<Record<SendReturnCause, string>> = {
   restarted: 'sendQueue.returned.restarted',
   switched_accounts: 'sendQueue.returned.switched_accounts',
   agent_ended: 'sendQueue.returned.agent_ended',
+  not_delivered: 'sendQueue.returned.not_delivered',
 };

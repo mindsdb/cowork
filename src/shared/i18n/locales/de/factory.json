@@ -798,7 +798,8 @@
       "removed_by_user": "Aus der Warteschlange entfernt. Ihr Text steht wieder im Eingabefeld.",
       "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
       "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde.",
-      "agent_ended": "{agent} wurde beendet, bevor dies gesendet wurde."
+      "agent_ended": "{agent} wurde beendet, bevor dies gesendet wurde.",
+      "not_delivered": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und einige dieser Worte sind vielleicht in seiner Eingabe. Drücken Sie dort Ctrl+U, bis sie leer ist, und senden Sie dies dann erneut."
     },
     "refusals": {
       "command": "Cowork gibt keine Befehle ein. Geben Sie ihn im Terminal von {agent} ein.",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork nimmt dies nur aus seinem eigenen Fenster an.",
-      "unavailable": "Cowork hat die Warteschlange von {agent} nicht erreicht. Versuchen Sie es gleich noch einmal."
+      "unavailable": "Cowork hat die Warteschlange von {agent} nicht erreicht. Versuchen Sie es gleich noch einmal.",
+      "not_delivered": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und einige dieser Worte sind vielleicht in seiner Eingabe. Drücken Sie dort Ctrl+U, bis sie leer ist, und senden Sie dies dann erneut."
     },
     "copied": "Als Markdown kopiert.",
     "copyFailed": "Kopieren fehlgeschlagen. Versuchen Sie es erneut.",

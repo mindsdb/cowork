@@ -934,12 +934,14 @@ export type TrayReason = (typeof TRAY_REASONS)[number];
    `input_not_clear` instead. `open_sends_limit`: the tab already has as
    many sends in TRAY_OPEN_STATES as desktop main watches for one tab. A
    returned send a resubmit may still read never counts: at most
-   TRAY_REOPENABLE_KEPT of them stay open per writer. A report whose reason
-   is also in TRAY_HOLD_REASONS queues the send, and one of `not_delivered`
-   or `open_sends_limit` returns it. */
+   TRAY_REOPENABLE_KEPT of them stay open per writer. `stopped`: an older
+   item of the writer's send queue waits for Resume after an exit that can
+   resume, and a new send waits behind it (send-queue.ts). A report whose
+   reason is also in TRAY_HOLD_REASONS queues the send, and one of
+   `not_delivered` or `open_sends_limit` returns it. */
 export const TRAY_QUEUED_REASONS = [
   'unsent_text', 'input_not_clear', 'not_delivered', 'needs_you', 'no_input_state', 'writer_paused',
-  'open_sends_limit',
+  'open_sends_limit', 'stopped',
 ] as const satisfies readonly TrayReason[];
 /* The reasons a `queued` send carries, which its line in the send queue
    names: the writer waits on the user (`needs_you`), takes no text yet
@@ -1360,11 +1362,12 @@ export const SEND_RECORD_STATES = ['queued', 'written', 'tab_gone', 'removed'] a
 export type SendRecordState = (typeof SEND_RECORD_STATES)[number];
 /* A record's reason: why a `queued` record waits, the same hold reasons as
    TRAY_HOLD_REASONS, or why a `removed` record left the queue, the same as
-   TRAY_REMOVED_REASONS. */
+   TRAY_REMOVED_REASONS, or `not_delivered`: its typing stopped after
+   Cowork's first key reached the terminal, so it never types again. */
 export const SEND_RECORD_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
-  'removed_by_user', 'restarted', 'switched_accounts',
-] as const satisfies readonly (TrayHoldReason | TrayRemovedReason)[];
+  'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered',
+] as const satisfies readonly TrayReason[];
 export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
 /* The `detail` codes of the send record routes' refusals, which the sidecar
    also puts in ERROR_CODE_HEADER: `not_found` (404) for an unknown session
@@ -1392,7 +1395,8 @@ export interface SendRecordWrite {
   /* 1 to SEND_RECORD_TEXT_MAX_CHARS code points; required with `queued`,
      refused otherwise. */
   readonly text: string | null;
-  /* Only with `removed`, and then required, from TRAY_REMOVED_REASONS. */
+  /* Only with `removed`, and then required, from TRAY_REMOVED_REASONS or
+     `not_delivered`. */
   readonly reason: SendRecordReason | null;
   /* The writer's screen read, as TrayRelease.screen; only with `queued`. */
   readonly screen: TrayScreenRead | null;

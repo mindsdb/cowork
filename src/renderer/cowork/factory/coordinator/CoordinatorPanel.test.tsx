@@ -499,6 +499,40 @@ describe('with a running coordinator', () => {
     expect(footLine()).toHaveTextContent('Cowork couldn’t reach Coordinator’s queue. Try again in a moment.');
   });
 
+  /* Some of the words may sit in the coordinator's input, so the line says
+     how to clear it before sending again. */
+  it('keeps the text in the box, with its line, when the typing stopped after Cowork’s first key', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'failed', failure: 'not_delivered' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledOnce();
+    expect(box()).toHaveValue('What is blocked?');
+    expect(footLine()).toHaveTextContent(
+      'Not sent: Coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
+    );
+    expect(queue.bridge.act).not.toHaveBeenCalled();
+  });
+
+  it('puts a queued text the typing stopped after Cowork’s first key back in the box once, with its line', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    const back = returned({ agentName: 'alpha coordinator', cause: 'not_delivered' });
+    await queue.push({ queues: [], returned: [back] });
+    await queue.push({ queues: [], returned: [back] });
+    expect(box()).toHaveValue('also log the wait');
+    expect(footLine()).toHaveTextContent(
+      'Not sent: alpha coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
+    );
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
   it('puts text that came back after the draft, once, with its line, and takes it', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue();

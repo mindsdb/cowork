@@ -874,14 +874,13 @@ describe("the writer's send queue", () => {
     expect(joined).toEqual([]);
   });
 
-  /* A new send never types ahead of an older one. Desktop main reports no
-     `stopped`, so a send behind one that waits for Resume holds as
-     no_input_state. */
-  it.each<[SendHoldReason, TrayHoldReason]>([
-    ['unsent_text', 'unsent_text'], ['needs_you', 'needs_you'], ['no_input_state', 'no_input_state'], ['stopped', 'no_input_state'],
-  ])('holds a send the sidecar answered to_type behind an older item that waits for %s, as %s, and types nothing', async (ahead, reason) => {
+  /* A new send never types ahead of an older one, and waits for what the
+     oldest waits for: Resume, for `stopped`. */
+  it.each<[SendHoldReason]>([
+    ['unsent_text'], ['input_not_clear'], ['needs_you'], ['no_input_state'], ['writer_paused'], ['stopped'],
+  ])('holds a send the sidecar answered to_type behind an older item that waits for %s, with that reason, and types nothing', async (reason) => {
     const terminal = new FakeTerminal();
-    const { send, deliveries, joined } = sidecar({ terminal, waiting: ahead });
+    const { send, deliveries, joined } = sidecar({ terminal, waiting: reason });
     expect(await send(REQUEST)).toEqual(held(reason));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason, at: null, entered_at: null, evidence: null }]);

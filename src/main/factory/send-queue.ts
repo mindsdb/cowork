@@ -75,7 +75,11 @@ import { parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping
  * record moves to `tab_gone`; either leaves the queue, and a text send's
  * words go back to their box (the returned list). A typing that stops after
  * Cowork's first key reached the terminal never queues the item again: a
- * tray send returns, and a text send's words go back to their box.
+ * tray send returns, and a text send's record becomes `removed` with
+ * `not_delivered` and its words go back to their box with that cause, since
+ * some of them may sit in the agent's input. The type IPC's own typing
+ * closes the record the same way and answers `failed` with `not_delivered`,
+ * and the box keeps the text.
  *
  * The actions, one at a time per tab with the release checks (section 1.2 of
  * the build spec):
@@ -726,8 +730,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       case 'stopped':
         leave(entry);
         diagnostic(LOGGER, 'INFO', 'factory_send_queue_text_stopped_after_keys', { leftover: result.leftover });
-        giveBack(entry, 'removed_by_user');
-        await closeRecord(entry, 'removed', 'removed_by_user');
+        giveBack(entry, 'not_delivered');
+        await closeRecord(entry, 'removed', 'not_delivered');
         return LEFT;
     }
   }
@@ -800,10 +804,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         return { kind: 'refused', refusal: 'no_agent' };
       case 'stopped':
         /* The box still holds the text, since this answer neither typed nor
-           queued it. */
+           queued it, so the returned list doesn't. */
         diagnostic(LOGGER, 'INFO', 'factory_send_queue_text_stopped_after_keys', { leftover: result.leftover });
-        await closeRecord(entry, 'removed', 'removed_by_user');
-        return TYPE_UNAVAILABLE;
+        await closeRecord(entry, 'removed', 'not_delivered');
+        return { kind: 'failed', failure: 'not_delivered' };
     }
   }
 

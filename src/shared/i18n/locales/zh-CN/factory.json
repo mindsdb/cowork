@@ -798,7 +798,8 @@
       "removed_by_user": "已从队列中移除。你的文本已回到输入框。",
       "restarted": "发送前 Cowork 已重启。",
       "switched_accounts": "发送前 Cowork 已切换账户。",
-      "agent_ended": "发送前 {agent} 已结束。"
+      "agent_ended": "发送前 {agent} 已结束。",
+      "not_delivered": "未发送：Cowork 输入时 {agent} 被停止了，这些文字中的一部分可能还留在它的输入中。请在那里按 Ctrl+U 直到输入为空，然后再次发送。"
     },
     "refusals": {
       "command": "Cowork 不会输入命令。请在 {agent} 的终端中输入。",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork 只接受来自它自己窗口的这项操作。",
-      "unavailable": "Cowork 无法连接 {agent} 的队列。请稍后再试。"
+      "unavailable": "Cowork 无法连接 {agent} 的队列。请稍后再试。",
+      "not_delivered": "未发送：Cowork 输入时 {agent} 被停止了，这些文字中的一部分可能还留在它的输入中。请在那里按 Ctrl+U 直到输入为空，然后再次发送。"
     },
     "copied": "已复制为 Markdown。",
     "copyFailed": "无法复制。请重试。",

@@ -798,7 +798,8 @@
       "removed_by_user": "Quitado de la cola. Tu texto ha vuelto al cuadro.",
       "restarted": "Cowork se reinició antes de enviar esto.",
       "switched_accounts": "Cowork cambió de cuenta antes de enviar esto.",
-      "agent_ended": "{agent} terminó antes de enviar esto."
+      "agent_ended": "{agent} terminó antes de enviar esto.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
     },
     "refusals": {
       "command": "Cowork no escribe comandos. Escríbelo en el Terminal de {agent}.",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork solo acepta esto desde su propia ventana.",
-      "unavailable": "Cowork no pudo llegar a la cola de {agent}. Vuelve a intentarlo en un momento."
+      "unavailable": "Cowork no pudo llegar a la cola de {agent}. Vuelve a intentarlo en un momento.",
+      "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
     },
     "copied": "Copiado como Markdown.",
     "copyFailed": "No se pudo copiar. Vuelve a intentarlo.",

@@ -798,7 +798,8 @@
       "removed_by_user": "Removido da fila. Seu texto voltou para a caixa.",
       "restarted": "O Cowork reiniciou antes de isto ser enviado.",
       "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado.",
-      "agent_ended": "{agent} foi encerrado antes de isto ser enviado."
+      "agent_ended": "{agent} foi encerrado antes de isto ser enviado.",
+      "not_delivered": "Não enviado: {agent} foi parado enquanto o Cowork digitava, e algumas destas palavras podem estar na entrada dele. Lá, pressione Ctrl+U até esvaziá-la e depois envie isto de novo."
     },
     "refusals": {
       "command": "O Cowork não digita comandos. Digite-o no Terminal de {agent}.",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "O Cowork só aceita isto da própria janela.",
-      "unavailable": "O Cowork não conseguiu alcançar a fila de {agent}. Tente de novo em instantes."
+      "unavailable": "O Cowork não conseguiu alcançar a fila de {agent}. Tente de novo em instantes.",
+      "not_delivered": "Não enviado: {agent} foi parado enquanto o Cowork digitava, e algumas destas palavras podem estar na entrada dele. Lá, pressione Ctrl+U até esvaziá-la e depois envie isto de novo."
     },
     "copied": "Copiado como Markdown.",
     "copyFailed": "Não foi possível copiar. Tente de novo.",

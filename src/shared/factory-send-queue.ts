@@ -25,9 +25,11 @@ import type { ScreenBlocker } from './factory-tray';
    answered at its latest release check. */
 export type SendHoldReason = TrayHoldReason;
 /* Why a text send's words went back to their box unsent: the user's Remove,
-   a quit or restart of Cowork, a sign-out or account switch, or the agent
-   ended before the text typed. */
-export type SendReturnCause = 'removed_by_user' | 'restarted' | 'switched_accounts' | 'agent_ended';
+   a quit or restart of Cowork, a sign-out or account switch, the agent
+   ended before the text typed, or the typing stopped after Cowork's first
+   key reached the terminal, so some of the words may sit in the agent's
+   input (`not_delivered`). */
+export type SendReturnCause = 'removed_by_user' | 'restarted' | 'switched_accounts' | 'agent_ended' | 'not_delivered';
 
 /* A queued tray send: a page's notes waiting for the page's writer. */
 export interface QueuedTraySend {
@@ -107,13 +109,15 @@ export type SendRefusal =
 /* What a text send came to. `typed` with `next_step` means the writer was
    working, so it reads the text at its next step. `queued` means the text
    waits in the tab's queue. `failed` with `not_main_frame` means the call
-   came from a subframe or another window, and with `unavailable` that no
-   sidecar this app started answered. */
+   came from a subframe or another window, with `unavailable` that no
+   sidecar this app started answered, and with `not_delivered` that the
+   typing stopped after Cowork's first key reached the terminal: the box
+   keeps the text, and some of it may sit in the agent's input. */
 export type SendTypeOutcome =
   | { readonly kind: 'typed'; readonly id: string; readonly agentName: string; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'queued'; readonly id: string; readonly agentName: string; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
-  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' };
+  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' | 'not_delivered' };
 
 /* The user's action on a queued item, or the box taking returned text.
    `send_anyway` is offered only for `unsent_text`, `edit_text` only for a

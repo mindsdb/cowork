@@ -838,7 +838,8 @@
       "removed_by_user": "キューから削除しました。テキストは入力欄に戻りました。",
       "restarted": "送信前に Cowork が再起動しました。",
       "switched_accounts": "送信前に Cowork がアカウントを切り替えました。",
-      "agent_ended": "送信前に {agent} が終了しました。"
+      "agent_ended": "送信前に {agent} が終了しました。",
+      "not_delivered": "未送信: Cowork の入力中に {agent} が停止され、この文字の一部が入力に残っているかもしれません。そこで Ctrl+U を空になるまで押してから、もう一度送信してください。"
     },
     "refusals": {
       "command": "Cowork はコマンドを入力しません。{agent} のターミナルで入力してください。",
@@ -849,7 +850,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork はこれを自身のウィンドウからのみ受け付けます。",
-      "unavailable": "{agent} のキューに接続できませんでした。少し待ってからもう一度お試しください。"
+      "unavailable": "{agent} のキューに接続できませんでした。少し待ってからもう一度お試しください。",
+      "not_delivered": "未送信: Cowork の入力中に {agent} が停止され、この文字の一部が入力に残っているかもしれません。そこで Ctrl+U を空になるまで押してから、もう一度送信してください。"
     },
     "copied": "Markdownとしてコピーしました。",
     "copyFailed": "コピーできませんでした。もう一度お試しください。",

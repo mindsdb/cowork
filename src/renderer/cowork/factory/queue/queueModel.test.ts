@@ -47,6 +47,12 @@ describe('the queue’s words', () => {
     for (const key of Object.values(lines)) expect(typeof lookUp(key), key).toBe('string');
   });
 
+  it('says the same line for words that came back and a send that failed after Cowork’s first key', () => {
+    const line = 'Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.';
+    expect(lookUp(RETURN_LINES.not_delivered)).toBe(line);
+    expect(lookUp(FAILURE_LINES.not_delivered)).toBe(line);
+  });
+
   it('says the dialog line for a dialog_open refusal', () => {
     expect(lookUp(REFUSAL_LINES.dialog_open)).toBe('Send now stays off while a permission or trust dialog is open.');
   });

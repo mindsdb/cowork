@@ -8,7 +8,6 @@ import {
   TRAY_HOLD_REASONS,
   TRAY_LINE_MAX,
   TRAY_PART_KINDS,
-  TRAY_QUEUED_REASONS,
   TRAY_REASONS,
   TRAY_RECENT_PROMPTS,
   TRAY_REFUSALS,
@@ -1580,15 +1579,14 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   }
 
   /* Types a new send the sidecar answered `to_type`, or holds it behind the
-     older items of the writer's queue, and keeps it in the queue when it
-     comes to `queued`. Desktop main reports no `stopped`, so a send behind
-     an item that waits for Resume holds with `no_input_state`. */
+     older items of the writer's queue with the reason the oldest waits for,
+     and keeps it in the queue when it comes to `queued`. */
   async function sendToType(
     answer: TraySendAnswer, target: SidecarTarget, request: TraySendIpcRequest, postedAt: number,
   ): Promise<TraySendOutcome> {
     const ahead = deps.queue.waiting(answer.session_id);
     const outcome = ahead
-      ? await deliver(answer, queued(oneOf(TRAY_QUEUED_REASONS, ahead) ? ahead : 'no_input_state'))
+      ? await deliver(answer, queued(ahead))
       : await typeInTurn(trayJob(answer, target, request.pageId, request.sendAnyway, false, true), postedAt);
     if (outcome.kind === 'queued') deps.queue.join(joinOf(answer, request, outcome));
     return outcome;

@@ -798,7 +798,8 @@
       "removed_by_user": "Retiré de la file. Votre texte est de retour dans la zone de saisie.",
       "restarted": "Cowork a redémarré avant l’envoi.",
       "switched_accounts": "Cowork a changé de compte avant l’envoi.",
-      "agent_ended": "{agent} s’est arrêté avant l’envoi."
+      "agent_ended": "{agent} s’est arrêté avant l’envoi.",
+      "not_delivered": "Non envoyé : {agent} a été arrêté pendant que Cowork tapait, et certains de ces mots sont peut-être dans sa saisie. Là, appuyez sur Ctrl+U jusqu’à ce qu’elle soit vide, puis renvoyez ceci."
     },
     "refusals": {
       "command": "Cowork ne saisit pas de commande. Saisissez-la dans le Terminal de {agent}.",
@@ -809,7 +810,8 @@
     },
     "failures": {
       "not_main_frame": "Cowork n’accepte ceci que depuis sa propre fenêtre.",
-      "unavailable": "Cowork n’a pas pu joindre la file de {agent}. Réessayez dans un instant."
+      "unavailable": "Cowork n’a pas pu joindre la file de {agent}. Réessayez dans un instant.",
+      "not_delivered": "Non envoyé : {agent} a été arrêté pendant que Cowork tapait, et certains de ces mots sont peut-être dans sa saisie. Là, appuyez sur Ctrl+U jusqu’à ce qu’elle soit vide, puis renvoyez ceci."
     },
     "copied": "Copié en Markdown.",
     "copyFailed": "Impossible de copier. Réessayez.",

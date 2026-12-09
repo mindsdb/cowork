@@ -320,13 +320,18 @@ describe('the type IPC', () => {
   });
 
   /* The box still holds the words, since the answer neither typed nor
-     queued them. */
-  it("answers unavailable, and closes the record removed, for a typing stopped after Cowork's first key", async () => {
+     queued them, so the returned list doesn't give them back a second
+     time. */
+  it.each([true, false])("answers not_delivered, and closes the record removed with not_delivered, for a typing stopped after Cowork's first key, leftover %s", async (leftover) => {
     const h = harness();
-    h.typing.textWith = () => ({ kind: 'stopped', leftover: true });
-    expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'hello' })).toEqual({ kind: 'failed', failure: 'unavailable' });
-    expect(h.sidecar.of('writeRecord').at(-1)).toMatchObject({ state: 'removed', reason: 'removed_by_user', text: null });
+    h.typing.textWith = () => ({ kind: 'stopped', leftover });
+    expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'hello' })).toEqual({ kind: 'failed', failure: 'not_delivered' });
+    expect(h.sidecar.of('writeRecord')).toEqual([
+      expect.objectContaining({ state: 'queued', text: 'hello' }),
+      { state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null },
+    ]);
     expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.pushes.every((pushed) => pushed.returned.length === 0)).toBe(true);
   });
 
   it('puts a new text behind the older items of its tab, though the sidecar answers to_type', async () => {
@@ -466,9 +471,19 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     h.typing.textWith = () => ({ kind: 'stopped', leftover: true });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h)).toEqual([]);
-    if (kind === 'text') {
-      expect(h.sidecar.of('writeRecord').at(-1)).toMatchObject({ state: 'removed', reason: 'removed_by_user' });
-      expect(h.queue.snapshot().returned).toEqual([expect.objectContaining({ cause: 'removed_by_user', text: 'run the tests again' })]);
+    if (kind === 'tray') {
+      expect(h.sidecar.of('writeRecord')).toEqual([]);
+      expect(h.queue.snapshot().returned).toEqual([]);
+    } else {
+      expect(h.sidecar.of('writeRecord').at(-1)).toEqual({
+        state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null,
+      });
+      /* The words come back once, with the cause their line names. */
+      expect(h.queue.snapshot().returned).toEqual([{
+        id: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'not_delivered', returnedAt: WALL,
+      }]);
+      await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
+      expect(h.queue.snapshot().returned).toHaveLength(1);
     }
   });
 
