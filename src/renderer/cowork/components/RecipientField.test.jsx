@@ -106,6 +106,28 @@ describe('<RecipientField>', () => {
     expect(screen.queryByText('Everyone you can add is already added.')).toBeNull();
   });
 
+  it('drops the nobody-else note once someone is added, so it never covers them', async () => {
+    api.directory.mockImplementation(async () => directoryAnswer({ people: [] }));
+    const user = userEvent.setup();
+    render(<Harness allowExternal teamsState={{ ...TEAMS, teams: [] }} />);
+    await user.click(input());
+    await waitFor(() => expect(screen.getByRole('listbox')).toHaveTextContent('No one else is in Acme yet.'));
+
+    await user.type(input(), 'zed@partner.io');
+    const row = await screen.findByRole('option', { name: 'zed@partner.io, Gets access only, not added to Acme' });
+    expect(row).toHaveTextContent('Gets access only, not added to Acme');
+    expect(row).not.toHaveTextContent('Invite');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(screen.queryByTestId('recipient-menu')).toBeNull());
+    expect(screen.queryByText(/No one else is in Acme/)).toBeNull();
+    await user.click(input());
+    expect(screen.queryByTestId('recipient-menu')).toBeNull();
+    // Typing still offers the next address.
+    await user.type(input(), 'lee@partner.io');
+    expect(await screen.findByRole('option', { name: /^lee@partner.io, / })).toBeInTheDocument();
+  });
+
   it("opens the console's Members page for this session's organization from Invite people (ENG-4333)", async () => {
     account.user = { name: 'Mia Lane', email: 'Mia@Acme.com', sub: 'u-mia', orgId: 'org-acme' };
     api.directory.mockImplementation(async () => directoryAnswer({ people: [] }));
@@ -433,7 +455,7 @@ describe('<RecipientField>', () => {
       await user.click(await screen.findByRole('button', { name: 'Remove zed@partner.io' }));
 
       await user.type(input(), 'zed@partner.io');
-      expect(await screen.findByRole('option', { name: 'Invite zed@partner.io (outside Acme)' })).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: 'zed@partner.io, Gets access only, not added to Acme' })).toBeInTheDocument();
     });
 
     it('says nothing about the org for an address it has not asked about, where only the org may be named', async () => {
@@ -486,7 +508,7 @@ describe('<RecipientField>', () => {
       await user.type(input(), 'bo@acme.com');
 
       expect(await screen.findByRole('option', { name: /Bo Chen/ })).toBeInTheDocument();
-      expect(screen.queryByRole('option', { name: /Invite/ })).toBeNull();
+      expect(screen.queryByRole('option', { name: /not added to/ })).toBeNull();
       await user.keyboard('{Enter}');
       expect(spy).toHaveBeenLastCalledWith({ teamIds: [], userIds: ['u-bo'], emails: [] });
       expect(api.byEmails).toHaveBeenCalledTimes(1);
@@ -759,7 +781,7 @@ describe('<RecipientField>', () => {
 
       await user.type(input(), 'mia@acme.com');
       expect(screen.getByRole('status')).toHaveTextContent("That's you");
-      expect(screen.queryByRole('option', { name: /Invite/ })).toBeNull();
+      expect(screen.queryByRole('option', { name: /not added to/ })).toBeNull();
       await user.keyboard('{Enter}');
 
       expect(await screen.findByRole('alert')).toHaveTextContent("Not added: mia@acme.com (that's you)");
@@ -822,7 +844,7 @@ describe('<RecipientField>', () => {
     render(<Harness allowExternal spy={spy} />);
     await user.type(input(), 'zed@partner.io');
 
-    const invite = await screen.findByRole('option', { name: 'Invite zed@partner.io (outside Acme)' });
+    const invite = await screen.findByRole('option', { name: 'zed@partner.io, Gets access only, not added to Acme' });
     expect(invite).toBeInTheDocument();
     await user.keyboard('{Enter}');
     expect(spy).toHaveBeenLastCalledWith({ teamIds: [], userIds: [], emails: ['zed@partner.io'] });
@@ -837,7 +859,7 @@ describe('<RecipientField>', () => {
     render(<Harness allowExternal spy={spy} />);
     await user.type(input(), 'bo@acme.com');
     await screen.findByRole('option', { name: /Bo Chen/ });
-    expect(screen.queryByRole('option', { name: /Invite/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /not added to/ })).toBeNull();
     await user.keyboard('{Enter}');
     expect(spy).toHaveBeenLastCalledWith({ teamIds: [], userIds: ['u-bo'], emails: [] });
   });
@@ -849,7 +871,7 @@ describe('<RecipientField>', () => {
     await user.type(input(), 'zed@partner.io');
 
     expect(await screen.findByText('Only people in Acme')).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: /Invite/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /not added to/ })).toBeNull();
     await user.keyboard('{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Not added: zed@partner.io (not in Acme)');
     expect(spy).not.toHaveBeenCalled();

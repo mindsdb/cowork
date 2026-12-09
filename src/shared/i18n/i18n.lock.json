@@ -123623,40 +123623,6 @@
       "text": "776cf5e7f466"
     }
   },
-  "library:recipients.invite": {
-    "de": {
-      "from": "8a5d5233bec4",
-      "text": "2ac57029f05d"
-    },
-    "es": {
-      "from": "8a5d5233bec4",
-      "text": "52d3a84cb049"
-    },
-    "fr": {
-      "from": "8a5d5233bec4",
-      "text": "6e6c3032bdd0"
-    },
-    "it": {
-      "from": "8a5d5233bec4",
-      "text": "3a35c504c9fe"
-    },
-    "ja": {
-      "from": "8a5d5233bec4",
-      "text": "bb85e600c873"
-    },
-    "ko": {
-      "from": "8a5d5233bec4",
-      "text": "4a0ae974daba"
-    },
-    "pt-BR": {
-      "from": "8a5d5233bec4",
-      "text": "b6993f51fec2"
-    },
-    "zh-CN": {
-      "from": "8a5d5233bec4",
-      "text": "3b7b3b48e86a"
-    }
-  },
   "library:recipients.invitePeople": {
     "de": {
       "from": "d4a4736420f2",
@@ -124065,38 +124031,38 @@
       "text": "003cecf7b3e7"
     }
   },
-  "library:recipients.outside": {
+  "library:recipients.outsideAccess": {
     "de": {
-      "from": "bed4a26c4668",
-      "text": "14226a79a7d9"
+      "from": "4c438c8645e5",
+      "text": "58068a0b3938"
     },
     "es": {
-      "from": "bed4a26c4668",
-      "text": "c9c8b0b75eec"
+      "from": "4c438c8645e5",
+      "text": "36d5d4326f54"
     },
     "fr": {
-      "from": "bed4a26c4668",
-      "text": "e1ea37261ec7"
+      "from": "4c438c8645e5",
+      "text": "84cf01db655d"
     },
     "it": {
-      "from": "bed4a26c4668",
-      "text": "1f311110b338"
+      "from": "4c438c8645e5",
+      "text": "951bf262ca04"
     },
     "ja": {
-      "from": "bed4a26c4668",
-      "text": "2bb9a379a14f"
+      "from": "4c438c8645e5",
+      "text": "bd17b3aa9c4b"
     },
     "ko": {
-      "from": "bed4a26c4668",
-      "text": "cd38697067d2"
+      "from": "4c438c8645e5",
+      "text": "ab5fa5909226"
     },
     "pt-BR": {
-      "from": "bed4a26c4668",
-      "text": "dfdde2325d71"
+      "from": "4c438c8645e5",
+      "text": "e80df369dfb5"
     },
     "zh-CN": {
-      "from": "bed4a26c4668",
-      "text": "c5a7608d2c81"
+      "from": "4c438c8645e5",
+      "text": "0e94b3ef4247"
     }
   },
   "library:recipients.outsideOrg": {

@@ -274,7 +274,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     await user.type(field, 'ana');
     await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
     await user.type(field, 'Zed@Partner.io');
-    await user.click(await screen.findByRole('option', { name: /Invite zed@partner.io/ }));
+    await user.click(await screen.findByRole('option', { name: /^zed@partner.io, Gets access only/ }));
     expect(screen.getByTestId('recipient-summary')).toHaveTextContent('1 team · 1 person · 1 outside Acme');
 
     // The people it adds are emailed by default, named beside Share; no
