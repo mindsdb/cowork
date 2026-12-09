@@ -338,6 +338,8 @@
     "changingOrg": "Organisation wird gewechselt",
     "organization": "Organisation",
     "account": "Konto",
+    "plan": "{tier, select, free {Kostenloser Plan} plus {Plus-Plan} pro {Pro-Plan} other {Ihr Plan}}",
+    "upgradeTo": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
     "settings": "Einstellungen",
     "billing": "Abrechnung und Nutzung",
     "members": "Mitglieder",
@@ -472,7 +474,7 @@
     },
     "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
     "signupWelcome": {
-      "fromDesktop": "Ihr Konto ist bereit. Sie können direkt hier loslegen oder zur {product}-App zurückkehren und sich anmelden.",
+      "fromDesktop": "Ihr Konto ist bereit. Legen Sie hier im Browser los, oder öffnen Sie die {product}-Desktop-App und melden Sie sich dort an.",
       "dismiss": "Schließen"
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
@@ -590,7 +592,7 @@
       "orgBalance": "Das Guthaben Ihrer Organisation"
     },
     "balance": "Guthaben",
-    "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
+    "askOwner": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
     "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
     "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
     "manage": "Verwalten",

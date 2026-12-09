@@ -210,6 +210,8 @@
       "spentDate": "credit spent {date}",
       "spentThisPeriod": "credit spent this period",
       "notOwner": "Only your organization's billing owner can add funds or change auto top up.",
+      "askAdmin": "Ask an admin of your organization to add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "emptyMobile": "Your balance is empty. Paid models are unavailable."
     },
     "signIn": {
@@ -242,6 +244,7 @@
       "afterCap": "When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.",
       "afterCapIfOn": "When you reach a limit, tasks pause until more is available, unless you've turned on balance use in Billing, which keeps them going at API rates.",
       "afterCapBalanceOff": "When you reach a limit, tasks pause until more is available. Turn on balance use in Billing to keep them going at API rates.",
+      "afterCapBalanceOffMember": "When you reach a limit, tasks pause until more is available. Ask an owner of your organization to turn on balance use.",
       "refresh": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",
       "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
       "manage": "Manage"

@@ -1049,6 +1049,8 @@ body[data-theme="light"] .overlay-inline-code {
   transition: background var(--dur-hover), border-color var(--dur-hover), color var(--dur-hover);
 }
 button.meta-pill { cursor: pointer; }
+/* Model Router's pill names the model it will run: let it shrink so the name truncates inside its slot. */
+button.meta-pill.meta-pill-routed { min-width: 0; }
 /* Ghost hover: fill + ink only, no border (matches .btn.subtle). */
 button.meta-pill:hover { background: var(--ghost-hover); color: var(--text-strong); }
 button.meta-pill:active { background: var(--ghost-press); }
