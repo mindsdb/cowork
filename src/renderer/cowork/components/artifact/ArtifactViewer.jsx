@@ -1276,7 +1276,7 @@ export function ArtifactViewer({
   // chat here. `handOff` marks the next turn as the bar's change, which a
   // published artifact reviews before it goes live; a deck copy makes a new
   // file and changes nothing here, so it isn't one.
-  const sendInArtifactChat = async (prompt, images = [], { recount, handOff = false } = {}) => {
+  const sendInArtifactChat = async (prompt, images = [], { recount, onTarget, handOff = false } = {}) => {
     if (!onAddressWithAgent) return false;
     const target = (await resolveArtifactConversation()) || repairConversationId;
     // The chat followed until now may not be this one: count the prompt's
@@ -1284,6 +1284,7 @@ export function ArtifactViewer({
     if (!inChatTranscript && target) {
       recount?.(countUserPrompts(transcriptsRef.current?.(target)?.messages, prompt));
     }
+    if (target) onTarget?.(target);
     const restoreAgentChat = followAgentChat(target);
     if (handOff) handedOffRef.current = true;
     let started = false;
@@ -1547,6 +1548,7 @@ export function ArtifactViewer({
     iframeRef,
     chatLive,
     chatMessages,
+    chatConversationId: chatMessages ? chatTranscript?.conversationId || conversationId || null : null,
     canStartCopy: Boolean(onAddressWithAgent),
     startCopy: (prompt, extra) => sendInArtifactChat(prompt, [], extra),
     countInChat: (prompt) => countUserPrompts(chatMessages, prompt),
