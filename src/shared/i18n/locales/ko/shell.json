@@ -470,7 +470,7 @@
     },
     "handoffHint": "이 프롬프트를 수정한 다음 준비되면 보내세요.",
     "signupWelcome": {
-      "fromDesktop": "계정이 준비되었습니다. 여기서 바로 시작하거나 {product} 앱으로 돌아가 로그인하세요.",
+      "fromDesktop": "계정이 준비되었습니다. 여기 브라우저에서 바로 시작하거나 {product} 데스크톱 앱을 열고 로그인하세요.",
       "dismiss": "닫기"
     },
     "ownWorkHeading": "{product}가 무엇을 작업할까요?",

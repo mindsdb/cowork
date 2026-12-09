@@ -470,7 +470,7 @@
     },
     "handoffHint": "Edit this prompt, then send when you're ready.",
     "signupWelcome": {
-      "fromDesktop": "Your account is ready. You can start right here, or go back to the {product} app and sign in.",
+      "fromDesktop": "Your account is ready. Start here in the browser, or open the {product} Desktop app and sign in there.",
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
