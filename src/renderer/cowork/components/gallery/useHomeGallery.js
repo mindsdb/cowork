@@ -33,7 +33,7 @@ export function useHomeGallery({
   // Whether Home is the page shown (in either workspace), and which Home it
   // is (homeGalleryWiring's homeInstance): the column starts over when the
   // person leaves Home, or when Home is rebuilt while shown, as either leaves
-  // the box empty. Left out, the column never does.
+  // the box without a use case (the text stays). Left out, it never does.
   homeShown, homeInstance,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.

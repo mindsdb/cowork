@@ -7,8 +7,8 @@
  *
  * `homeInstance` changes when Home is rebuilt while it stays shown: below the
  * phone width the page is wrapped in the mobile shell, so crossing that width
- * (a window resized, a tablet turned) mounts a new Home with an empty box,
- * and the gallery starts over with it.
+ * (a window resized, a tablet turned) mounts a new Home whose box has no use
+ * case (the text stays), and the gallery starts over with it.
  */
 export function homeGalleryInputs({ route, workspaceMode, isMobile }) {
   return {
