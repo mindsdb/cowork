@@ -1033,8 +1033,6 @@ body[data-theme="light"] .overlay-inline-code {
   transition: background var(--dur-hover), border-color var(--dur-hover), color var(--dur-hover);
 }
 button.meta-pill { cursor: pointer; }
-/* Model Router's pill names the model it will run on a second line. */
-button.meta-pill.meta-pill-stacked { height: auto; min-height: 28px; min-width: 0; padding-block: 3px; }
 /* Ghost hover: fill + ink only, no border (matches .btn.subtle). */
 button.meta-pill:hover { background: var(--ghost-hover); color: var(--text-strong); }
 button.meta-pill:active { background: var(--ghost-press); }

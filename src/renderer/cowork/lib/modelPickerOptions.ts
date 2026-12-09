@@ -172,12 +172,28 @@ function firstRunnableModel(
  * map doesn't list can't run, as the server treats it. Null when no planning
  * model is known or the catalog hasn't loaded.
  */
+/** Model Router's line, and whether it warns: the Settings model can't run
+    as it is (another model answers, or none can). */
+export interface ModelRouterStatus {
+  text: string;
+  warning: boolean;
+}
+
 export function modelRouterDetail(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
 ): string | null {
+  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault)?.text ?? null;
+}
+
+export function modelRouterStatus(
+  models: ModelPickerSource[] = [],
+  modelMeta: ModelPickerMeta = {},
+  pickedEffort: string | null = null,
+  requestDefault: string | null = null,
+): ModelRouterStatus | null {
   const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
   // Before the catalog loads, a raw id would flash in place of the name.
@@ -210,12 +226,15 @@ export function modelRouterDetail(
         : (unbillable || lock.unserved) ? 'unavailable'
         : lock.budgetReached ? 'budget'
         : 'credits';
-      return i18n.t('messages.modelCatalog.modelRouter.fallback', {
-        ns: 'projects', running: running.name, model: name, reason,
-      });
+      return {
+        text: i18n.t('messages.modelCatalog.modelRouter.fallback', {
+          ns: 'projects', running: running.name, model: name, reason,
+        }),
+        warning: true,
+      };
     }
     const tag = unbillable ? i18n.t('picker.unavailable', { ns: 'models' }) : lock.tag;
-    return `${name} · ${tag}`;
+    return { text: `${name} · ${tag}`, warning: true };
   }
   const levels = effortLevelsFor(id, modelMeta.modelEfforts);
   // A task's own effort pick still goes out under Model Router, and the server
@@ -229,5 +248,5 @@ export function modelRouterDetail(
     : null;
   const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
   const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
-  return effort ? `${name} · ${effortLabel(effort)}` : name;
+  return { text: effort ? `${name} · ${effortLabel(effort)}` : name, warning: false };
 }

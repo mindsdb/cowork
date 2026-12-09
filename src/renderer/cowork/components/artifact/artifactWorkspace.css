@@ -430,8 +430,8 @@
 .artifact-quick-edit-mirror .markdown-content > :last-child { margin-bottom: 0; }
 .artifact-quick-edit-picker { display: flex; align-items: center; gap: 2px; flex-shrink: 0; align-self: center; }
 .artifact-quick-edit-picker .meta-pill { height: 24px; padding: 0 8px; font-size: 12px; }
-/* Model Router's two-line pill would otherwise push the edit box aside; cap it and let its line truncate. */
-.artifact-quick-edit-picker:has(.meta-pill-stacked) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
+/* Model Router's pill names the model it will run; cap it so a long name truncates instead of pushing the edit box aside. */
+.artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
 .artifact-quick-edit-muted { color: var(--ink-4); }
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */

@@ -99,7 +99,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { ChevronRight, Check } from 'lucide-react';
+import { ChevronRight, Check, Split } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { cn } from '../lib/cn';
 import { groupModelOptions, modelMaker } from '../lib/modelCatalog';
@@ -435,6 +435,25 @@ function EffortFooter({
   );
 }
 
+/** The fields a Model Router option carries for what it will run (ENG-5182):
+    `detail` names the model and effort, on the closed pill in place of the
+    name and beside the name on its menu row; `detailWarning` when the
+    Settings model can't run as it is. */
+export function routerDetailFields(status) {
+  return status ? { detail: status.text, detailWarning: status.warning } : {};
+}
+
+/* MindsHub's mark with a small split beside it: the pill names a model Model
+   Router picked, not one the person picked. */
+function RouterMark({ maker }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-[2px] text-ink-2" aria-hidden="true">
+      <ProviderIcon maker={maker} />
+      <Icon of={Split} size={12} strokeWidth={2} className="text-ink-3" />
+    </span>
+  );
+}
+
 export function ModelSelect({
   options = [],
   placeholder: placeholderProp,
@@ -511,8 +530,8 @@ export function ModelSelect({
     ];
   }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink]);
 
-  // A row with a `detail` (Model Router: the model it will run) stacks it
-  // under the label on the closed pill, which then grows to two lines.
+  // A row with a `detail` (Model Router: the model it will run) shows it on
+  // the closed pill in place of its name.
   const selectedOption = options.find((o) => o && o.value === rest.value) || null;
   const selectedDetail = selectedOption?.detail || null;
 
@@ -678,12 +697,13 @@ export function ModelSelect({
       // Match on the display label OR the raw id — "opus" finds Claude Opus
       // whether typed as alias or name. Pinned entries bypass the filter.
       filter={(item, query, contains) => !!item?.pin || contains(item?.label ?? '', query) || contains(item?.value ?? '', query)}
+      // Model Router: one line naming what it will run, under a router mark.
+      // Its name is on the menu row, and on hover.
       renderValue={(selected) => (selected?.detail ? (
         <>
-          <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />
-          <span className="flex flex-col items-start min-w-0 leading-[1.25]">
-            <span className="max-w-full truncate">{selected.label}</span>
-            <span className="max-w-full truncate text-[11.5px] text-ink-3">{selected.detail}</span>
+          <RouterMark maker={makerKeyFor(selected)} />
+          <span className={cn('min-w-0 truncate', selected.detailWarning && 'text-warning-text')}>
+            {selected.detail}
           </span>
         </>
       ) : (
@@ -729,11 +749,12 @@ export function ModelSelect({
         </div>
       ) : undefined)}
       {...rest}
-      className={cn(rest.className, selectedDetail && 'meta-pill-stacked')}
+      className={cn(rest.className, selectedDetail && 'meta-pill-routed')}
       {...(selectedDetail ? {
         'aria-description': `${selectedOption.label}: ${selectedDetail}`,
-        // The line truncates on a narrow composer; hover reads it whole.
-        title: selectedDetail,
+        // The line truncates on a narrow composer; hover reads it whole,
+        // with the name the pill no longer shows.
+        title: `${selectedOption.label}: ${selectedDetail}`,
       } : {})}
       open={comboboxOpen}
       onOpenChange={comboboxOnOpenChange}

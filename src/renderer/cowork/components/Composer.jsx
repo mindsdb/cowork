@@ -15,9 +15,9 @@ import { HighlightOverlay } from './composerHighlight';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, modelRouterDetail, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
-import ModelSelect from './ModelSelect.jsx';
+import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
 import Select from './ui/Select.jsx';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions, resolveEffort,
@@ -572,7 +572,8 @@ export default function Composer({
         label: modelRouterLabel(),
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
-        detail: modelRouterDetail(models, modelMeta, effort) || undefined,
+        // What it will run: the pill's one line, and the row's note.
+        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening

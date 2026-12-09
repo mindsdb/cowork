@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/deployment', () => ({ PLATFORM_UI: true }));
@@ -38,12 +39,30 @@ function renderComposer(props = {}) {
 const pill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
 describe('the Model Router pill names the model it will run', () => {
-  it('shows the planning model and its effort under Model Router', () => {
+  // One line, not two: the pill names the model and effort under a router
+  // mark, and keeps "Model Router" for hover, screen readers and the menu.
+  it('shows the planning model and its effort in place of the name, on one line', () => {
     renderComposer();
-    expect(pill()).toHaveTextContent('Model Router');
-    expect(pill()).toHaveTextContent('GPT-6 Astra · Medium');
+    expect(pill()).toHaveTextContent(/^GPT-6 Astra · Medium$/);
+    expect(pill()).toHaveClass('meta-pill-routed');
+    expect(pill().querySelector('.lucide-split')).not.toBeNull();
     expect(pill()).toHaveAttribute('aria-description', 'Model Router: GPT-6 Astra · Medium');
-    expect(pill()).toHaveAttribute('title', 'GPT-6 Astra · Medium');
+    expect(pill()).toHaveAttribute('title', 'Model Router: GPT-6 Astra · Medium');
+  });
+
+  it('names Model Router on its menu row, with the model it will run beside it', async () => {
+    renderComposer();
+    await userEvent.setup().click(pill());
+    const row = await screen.findByRole('option', { name: /Model Router/ });
+    expect(within(row).getByText('GPT-6 Astra · Medium')).toHaveClass('text-ink-4');
+  });
+
+  it('warns in the pill and on the row when the Settings model cannot run', async () => {
+    renderComposer({ modelMeta: { ...baseMeta, modelEnabled: { ...baseMeta.modelEnabled, [astra.id]: false } } });
+    expect(within(pill()).getByText('MindsHub Air · GPT-6 Astra needs credits')).toHaveClass('text-warning-text');
+    await userEvent.setup().click(pill());
+    const row = await screen.findByRole('option', { name: /Model Router/ });
+    expect(within(row).getByText('MindsHub Air · GPT-6 Astra needs credits')).toHaveClass('text-warning-text');
   });
 
   it('shows Air when Settings runs Air, so a switch to it is visible', () => {
@@ -82,14 +101,15 @@ describe('the Model Router pill names the model it will run', () => {
     renderComposer({ model: astra });
     expect(pill()).toHaveTextContent('GPT-6 Astra');
     expect(pill()).not.toHaveTextContent('Model Router');
-    expect(pill()).not.toHaveClass('meta-pill-stacked');
+    expect(pill()).not.toHaveClass('meta-pill-routed');
+    expect(pill().querySelector('.lucide-split')).toBeNull();
     expect(pill()).not.toHaveAttribute('aria-description', expect.stringContaining('·'));
   });
 
   it('shows Model Router alone when no planning model is known', () => {
     renderComposer({ modelMeta: { ...baseMeta, planningModel: '' } });
     expect(pill()).toHaveTextContent(/^Model Router$/);
-    expect(pill()).not.toHaveClass('meta-pill-stacked');
+    expect(pill()).not.toHaveClass('meta-pill-routed');
   });
 
   it('names an effort the task still carries, since the send keeps it', () => {
