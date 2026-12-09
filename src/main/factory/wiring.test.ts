@@ -61,6 +61,17 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CLI_VERSIONS);
   });
 
+  /* Without it, host.ts's flushLibraryDrafts does nothing, and a Library draft
+     waits on Chromium's own delayed write, which a force-quit can beat. */
+  it('exposes flushLibraryDrafts on the window bridge, wired to its IPC channel', async () => {
+    await import('../preload');
+    const flush = exposed.current?.flushLibraryDrafts as (() => Promise<void>) | undefined;
+
+    expect(flush).toEqual(expect.any(Function));
+    await flush?.();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH);
+  });
+
   it('exposes factoryRecords, wired to its IPC channels', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryRecords as FactoryRecordsBridge | undefined;
@@ -146,6 +157,10 @@ describe('the factory hooks in app.ts', () => {
 
   it('registers the factory health IPC with the main window', () => {
     expect(setupIpc).toContain('registerFactoryHealthIpc(() => mainWindow);');
+  });
+
+  it('registers the Library draft flush with the main window', () => {
+    expect(setupIpc).toContain('registerFactoryDraftIpc(() => mainWindow);');
   });
 
   it('registers the factory records IPC with the main window', () => {

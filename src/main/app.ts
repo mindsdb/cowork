@@ -21,7 +21,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
-import { registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
+import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
 import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
@@ -1959,6 +1959,7 @@ function setupIPC() {
   registerKeepAwakeHandlers();
   registerFactoryStartIpc(() => mainWindow);
   registerFactoryHealthIpc(() => mainWindow);
+  registerFactoryDraftIpc(() => mainWindow);
   registerFactoryRecordsIpc(() => mainWindow);
   factoryNotifier = registerFactoryNotifications(() => mainWindow, focusMainWindow);
   registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), active => captureWorkspaceClose?.(active));

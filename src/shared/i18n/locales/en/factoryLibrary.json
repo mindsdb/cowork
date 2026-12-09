@@ -123,7 +123,8 @@
     "cancel": "Cancel",
     "confirm": "Restore",
     "restoring": "Restoring…",
-    "restoreFailed": "Couldn't restore version {version}. Try again."
+    "restoreFailed": "Couldn't restore version {version}. Try again.",
+    "restoreRefused": "Couldn't restore version {version}: {reason}."
   },
   "diff": {
     "title": "Version {before} and version {after}",
@@ -131,6 +132,83 @@
     "loading": "Loading the diff…",
     "loadError": "Couldn't load the diff.",
     "unchangedLines": "{count, plural, one {# unchanged line} other {# unchanged lines}}"
+  },
+  "edit": {
+    "view": "View",
+    "read": "Read",
+    "edit": "Edit",
+    "loadingEditor": "Loading the editor…",
+    "editorLabel": "Markdown",
+    "hint": "Editing “{title}”. Press Esc, then Tab, to leave the editor.",
+    "saved": "Saved, version {version}",
+    "notSaved": "Not saved: {reason}",
+    "restored": "Unsaved draft restored from {time}.",
+    "discard": "Discard",
+    "draftFull": "Your draft isn’t kept on this computer, because this window’s storage is full. Save to keep your changes.",
+    "draftUnavailable": "Your draft isn’t kept on this computer, because this window can’t use its storage. Save to keep your changes.",
+    "closingNotSaved": "Couldn’t save your changes to “{title}”. Cowork keeps the draft, and opening the page again restores it.",
+    "baseByline": "You · your edit starts here",
+    "baseSide": "Version {version} · you",
+    "phrases": {
+      "controlCharacter": "Control character",
+      "selectionDeleted": "Selection deleted",
+      "names": {
+        "null": "null",
+        "bell": "bell",
+        "backspace": "backspace",
+        "newline": "newline",
+        "verticalTab": "vertical tab",
+        "carriageReturn": "carriage return",
+        "escape": "escape",
+        "zeroWidthSpace": "zero width space",
+        "leftToRightMark": "left-to-right mark",
+        "rightToLeftMark": "right-to-left mark",
+        "lineSeparator": "line separator",
+        "paragraphSeparator": "paragraph separator",
+        "leftToRightOverride": "left-to-right override",
+        "rightToLeftOverride": "right-to-left override",
+        "leftToRightIsolate": "left-to-right isolate",
+        "rightToLeftIsolate": "right-to-left isolate",
+        "popDirectionalIsolate": "pop directional isolate",
+        "zeroWidthNoBreakSpace": "zero width no-break space",
+        "objectReplacement": "object replacement"
+      }
+    },
+    "reasons": {
+      "unreachable": "Cowork can’t reach the Library",
+      "timeout": "the Library didn’t answer in time",
+      "too_large": "the page is over {limit} MB",
+      "window_proof_required": "this window can’t prove it may write",
+      "page_file_read_only": "the page’s file is read-only",
+      "disk_full": "the disk is full",
+      "store_busy": "the Library is busy; try again in a moment",
+      "page_file_not_text": "the page’s file isn’t valid UTF-8 text",
+      "page_file_unreadable": "Cowork can’t read the page’s file",
+      "page_file_too_large": "the page’s file is too large",
+      "page_file_link": "the page’s file is a link",
+      "not_found": "the page no longer exists",
+      "invalid": "the Library refused the text",
+      "outdated": "the Library is older than this window and can’t save edits",
+      "unknown": "something went wrong"
+    },
+    "newer": {
+      "session": "{writer} saved version {version} while you were editing.",
+      "external": "An edit outside Cowork saved version {version} while you were editing.",
+      "externalSuspected": "An edit outside Cowork, possibly by {writer}, saved version {version} while you were editing.",
+      "user": "You saved version {version} while you were editing.",
+      "showDiff": "Show diff",
+      "merge": "Merge",
+      "mergeFailed": "Couldn't load the versions to merge. Try again.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "Merge stopped: you and {writer} changed the same lines. Each clash is marked.",
+      "external": "Merge stopped: you and an edit outside Cowork changed the same lines. Each clash is marked.",
+      "user": "Merge stopped: you and another save of yours changed the same lines. Each clash is marked.",
+      "back": "Back to the draft",
+      "yourDraft": "Your draft",
+      "mark": "Clash:"
+    }
   },
   "add": {
     "button": "Add to the Library",

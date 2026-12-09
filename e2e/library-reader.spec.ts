@@ -585,8 +585,9 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
 
 /* The page's kind sits in a chip above the title, and the byline under it
    names the work item as a link (ENG-5152), inside the reader's column, so
-   the header is taller than before them. The selection toolbar, the Tray
-   button, the marks' numbers and an open note box must still sit where they
+   the header is taller than before them. The Tray button leads the page's
+   actions in the row the chip starts, above the title. The selection
+   toolbar, the Tray button, the marks' numbers and an open note box must still sit where they
    belong, and a header that grows later must carry the numbers, the toolbar
    and the note box with the page, the note box with its typed words. */
 test('the kind chip, the byline link and a header that grows leave the toolbar, the Tray button, the numbers and the note box in place', async ({ page }) => {
@@ -600,9 +601,9 @@ test('the kind chip, the byline link and a header that grows leave the toolbar, 
   await expect(itemLink).toBeVisible();
   const [chipBox, titleBox, buttonBox, linkBox] = [(await chip.boundingBox())!, (await title.boundingBox())!,
     (await trayButton.boundingBox())!, (await itemLink.boundingBox())!];
-  expect(buttonBox.y, 'the Tray button sits below the chip').toBeGreaterThanOrEqual(chipBox.y + chipBox.height);
-  expect(buttonBox.y, 'the Tray button sits on the title row').toBeLessThan(titleBox.y + titleBox.height);
-  expect(buttonBox.y + buttonBox.height).toBeGreaterThan(titleBox.y);
+  expect(buttonBox.y, 'the Tray button sits on the chip\'s row').toBeLessThan(chipBox.y + chipBox.height);
+  expect(buttonBox.y + buttonBox.height, 'the Tray button sits on the chip\'s row').toBeGreaterThan(chipBox.y);
+  expect(buttonBox.y + buttonBox.height, 'the Tray button sits above the title').toBeLessThanOrEqual(titleBox.y);
   /* The byline's link sits under the title, clear of the Tray button. */
   expect(linkBox.y, 'the byline link sits under the title').toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
   expect(linkBox.x + linkBox.width <= buttonBox.x || linkBox.y >= buttonBox.y + buttonBox.height,

@@ -137,6 +137,9 @@ export interface PageVersion {
   /* The agent that saved a `session` version. The sidecar leaves the key out
      when it has no name for the version's actor. */
   actor_name?: string;
+  /* The flow agent of that agent's launch, such as `start_work`, which names
+     the version by the agent's label. Left out where `actor_name` is. */
+  actor_flow_agent?: FlowAgent;
   summary: string | null;
   restored_from: number | null;
   created_at: string;
@@ -153,9 +156,12 @@ export interface PageVersionList {
 }
 
 /* The restore route's request body, the sidecar's `PageRestore`: the head the
-   window showed. */
+   window showed, and the restore's own id. A restore sent again with its id
+   answers the version the first one made, so a restore with no answer can be
+   sent again without saving twice. */
 export interface PageRestore {
   base_version: number;
+  restore_id: string;
 }
 
 /* What a restore saved: the new head and, when the head moved after the
@@ -209,9 +215,15 @@ export interface FactoryCursor {
   as_of_seq: number;
 }
 
-/* A refused Library request and the sidecar's reason, when it supplied one. */
+/* A Library request the sidecar refused. `code` is the `detail.error` of a
+   page write route's 409 body, or a page action's 409 or 422 string
+   `detail`, the reason the route gives, and null otherwise. `reason` is the
+   word a 403, 409, 413, 422, 503 or 507 body gives for the refusal: a string
+   `detail`, such as the window proof's `window_proof_required`, or
+   `detail.error`, such as a save's `too_large`. It is null for any other
+   status, and for a body that names neither. */
 export class LibraryHttpError extends Error {
-  constructor(readonly status: number, readonly code: string | null = null) {
+  constructor(readonly status: number, readonly code: string | null = null, readonly reason: string | null = null) {
     super(`Library request returned HTTP ${status}`);
   }
 }
@@ -222,13 +234,25 @@ export async function refusalDetail(response: Response): Promise<unknown> {
   return typeof body === 'object' && body !== null ? (body as { detail?: unknown }).detail ?? null : null;
 }
 
-/* A page write may return a reason in detail.error or as a string detail. */
+/* The statuses whose body names the refusal's reason. */
+const REASON_STATUSES: ReadonlySet<number> = new Set([403, 409, 413, 422, 503, 507]);
+
+/* The refusal a failed Library request answered. Delete, Restore file, the
+   version restore and the save answer 409 with `{"detail": {"error": "<code>"}}`,
+   and the error carries that code. A page action's 409 or 422 may name its
+   code as a string `detail`, such as `reminder_in_past`. The intake routes'
+   409s carry a plain string `detail`, which `createRefusal` in sourcePages.ts
+   reads. */
 async function refusal(response: Response, pageAction = false): Promise<LibraryHttpError> {
-  if (response.status !== 409 && !(pageAction && response.status === 422)) return new LibraryHttpError(response.status);
+  if (!REASON_STATUSES.has(response.status)) return new LibraryHttpError(response.status);
   const detail = await refusalDetail(response);
-  if (pageAction && typeof detail === 'string') return new LibraryHttpError(response.status, detail);
-  const code = typeof detail === 'object' && detail !== null ? (detail as { error?: unknown }).error : null;
-  return new LibraryHttpError(response.status, typeof code === 'string' ? code : null);
+  const error = typeof detail === 'object' && detail !== null && 'error' in detail ? detail.error : null;
+  const reason = typeof detail === 'string' ? detail : typeof error === 'string' ? error : null;
+  const coded = response.status === 409 || (pageAction && response.status === 422);
+  const code = !coded ? null
+    : pageAction && typeof detail === 'string' ? detail
+    : typeof error === 'string' ? error : null;
+  return new LibraryHttpError(response.status, code, reason);
 }
 
 async function read(path: string, signal: AbortSignal): Promise<Response> {
@@ -237,7 +261,7 @@ async function read(path: string, signal: AbortSignal): Promise<Response> {
 
 export async function readCursor(signal: AbortSignal): Promise<FactoryCursor> {
   const response = await read('/factory/state', signal);
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   const { epoch, as_of_seq }: FactoryCursor = await response.json();
   if (!Number.isSafeInteger(epoch) || !Number.isSafeInteger(as_of_seq)) {
     throw new Error('Invalid Factory cursor');
@@ -259,7 +283,7 @@ export interface PageList {
 
 async function readPageList(projectId: string, params: URLSearchParams, signal: AbortSignal): Promise<PageList> {
   const response = await read('/factory/library/pages?' + params, signal);
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   const { pages, watcher_stopped } = await response.json() as PageList;
   return { pages: pages.filter(page => page.project_id === projectId && pageGroup(page.kind)), watcher_stopped };
 }
@@ -294,7 +318,7 @@ export async function listPagesWithTrash(projectId: string, signal: AbortSignal)
 export async function readPage(pageId: string, signal: AbortSignal, projectId?: string): Promise<PageDetail | null> {
   const response = await read('/factory/library/pages/' + encodeURIComponent(pageId), signal);
   if (response.status === 404) return null;
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   const page: PageDetail = await response.json();
   if (page.page_id !== pageId) throw new Error('Library returned a different page');
   return projectId === undefined || page.project_id === projectId ? page : null;
@@ -318,7 +342,7 @@ export async function libraryPreferences(
     ...(changes && { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   });
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   return response.json();
 }
 
@@ -331,7 +355,7 @@ export async function markLibraryPage(pageId: string, version: number | null, si
     ...(version !== null && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }) }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   });
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
 }
 
 function pagePath(pageId: string): string {
@@ -342,14 +366,14 @@ function pagePath(pageId: string): string {
    outside Cowork as its own version before it answers. */
 export async function listVersions(pageId: string, signal: AbortSignal): Promise<PageVersion[]> {
   const response = await read(pagePath(pageId) + '/versions', signal);
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   const { versions }: PageVersionList = await response.json();
   return versions.filter(version => version.page_id === pageId);
 }
 
 export async function readVersion(pageId: string, version: number, signal: AbortSignal): Promise<PageVersionDetail> {
   const response = await read(pagePath(pageId) + '/versions/' + version, signal);
-  if (!response.ok) throw new LibraryHttpError(response.status);
+  if (!response.ok) throw await refusal(response);
   const detail: PageVersionDetail = await response.json();
   if (detail.page_id !== pageId || detail.version !== version) throw new Error('Mismatched Library page version');
   return detail;
@@ -357,15 +381,43 @@ export async function readVersion(pageId: string, version: number, signal: Abort
 
 /* Saves `version`'s body as a new version. `baseVersion` is the head the
    window showed; the sidecar never refuses a restore because the head moved.
-   Leaving the page lets a sent restore finish, so only the timeout ends it. */
-export async function restoreVersion(pageId: string, version: number, baseVersion: number): Promise<PageWriteResult> {
-  const restore: PageRestore = { base_version: baseVersion };
+   `restoreId` names this restore: the caller sends a restore that got no
+   answer again with the same id. Leaving the page lets a sent restore
+   finish, so only the timeout ends it. */
+export async function restoreVersion(
+  pageId: string, version: number, baseVersion: number, restoreId: string,
+): Promise<PageWriteResult> {
+  const restore: PageRestore = { base_version: baseVersion, restore_id: restoreId };
   const response = await authFetch(BASE + pagePath(pageId) + '/versions/' + version + '/restore', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(restore),
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw await refusal(response);
   return response.json();
+}
+
+/* The save route's request body, the sidecar's `PageSave`: the version the
+   draft started from, the draft's exact text with its byte order mark and
+   line endings, the save's own id, and an optional one-line summary. A post
+   sent again with its id answers the version the first one made, so a post
+   with no answer can be sent again without saving twice. */
+export interface PageSave {
+  base_version: number;
+  body_markdown: string;
+  save_id: string;
+  summary?: string | null;
+}
+
+/* Saves the user's draft as a new version. A save whose base isn't the head
+   still becomes the head, and `concurrent_with` names the head it raced.
+   Leaving the page lets a sent save finish, so only the timeout ends it. The
+   error's `reason` names a refusal, such as `too_large` for a 413. */
+export async function savePageVersion(pageId: string, save: PageSave): Promise<PageWriteResult> {
+  const response = await send('POST', pagePath(pageId) + '/versions', save);
+  if (!response.ok) throw await refusal(response);
+  const result: PageWriteResult = await response.json();
+  if (result.page_id !== pageId || !Number.isSafeInteger(result.version)) throw new Error('Mismatched Library page save');
+  return result;
 }
 
 /* The file state each of the sidecar's file refusals names. A version
@@ -381,8 +433,9 @@ export function refusedFileState(error: unknown): PageFileState | null {
   return FILE_REFUSALS.get(error.code) ?? null;
 }
 
-/* Leaving the Library lets sent writes finish. An account-scoped Undo can
-   also cancel its restore when the account or store changes. */
+/* Leaving the Library lets sent writes, a save among them, finish, so only
+   the timeout ends them. An account-scoped Undo can also cancel its restore
+   when the account or store changes. */
 async function send(method: 'DELETE' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Response> {
   return authFetch(BASE + path, {
     method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),

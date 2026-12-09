@@ -5,8 +5,10 @@
    with `window.placement` once the new version shows. `?scenario=failed` makes
    the next page read fail, so the load error shows above the reader, then
    scrolls the reader to its end and sets body[data-ready]. `?height=560` sets
-   the shell's height in pixels, for a compact screenshot. `?lang=de` shows
-   the page in one of the app's locales. `&watch=trust_declined`, or another
+   the shell's height in pixels, for a compact screenshot, and `?frame=1100x700`
+   sets its width and height, for a side-by-side capture. `?lang=de` shows
+   the page in one of the app's locales, and `?locale=fr` does too, after the
+   locale loads. `&watch=trust_declined`, or another
    watch cause, lists the page's writer in the Inbox snapshot below full
    watch for that cause, as the Agents row shows it, and `&state=working` or
    `&state=needs_you` names its row's state, idle without it. `&ask=permission`,
@@ -15,8 +17,10 @@
    item in the page record and opens it from the byline, so the byline's
    work item title shows as its link. versions-pages.ts
    describes `?versions`, tray-pages.ts `?tray`, images-pages.ts
-   `?scenario=images`, and needs-word-pages.tsx `?scenario=needs-word` and
-   `?scenario=question-card`. */
+   `?scenario=images`, needs-word-pages.tsx `?scenario=needs-word` and
+   `?scenario=question-card`, and editor-pages.ts `?editor` and `?proof`. An
+   `?editor` page drops focus from a button a mouse clicks, as the app's shell
+   does. */
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { LibraryPage } from '../../src/renderer/cowork/factory/library/LibraryPage';
@@ -27,6 +31,8 @@ import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
 import { mermaidFixture } from './mermaid-pages';
 import { imageFile, imagesFixture } from './images-pages';
 import { clockFixture } from './versions-pages';
+import { editorFixture } from './editor-pages';
+import { blurButtonsAfterMouseClick } from '../../src/renderer/cowork/lib/clickFocus';
 import { trayFixture } from './tray-pages';
 import { needsWordFixture, QuestionCards } from './needs-word-pages';
 import { InboxSnapshotProvider } from '../../src/renderer/cowork/factory/inbox/inboxSnapshot';
@@ -50,6 +56,11 @@ const BODIES: Record<number, string> = {
 const params = new URLSearchParams(location.search);
 const fixturePage = mermaidFixture(params) ?? imagesFixture(params) ?? needsWordFixture(params);
 const clock = clockFixture(params);
+const editor = editorFixture(params);
+if (editor) {
+  Object.assign(window, editor.hooks);
+  blurButtonsAfterMouseClick();
+}
 const tray = trayFixture(params);
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.setAttribute('data-theme', theme);
@@ -103,9 +114,9 @@ const imageRequests: string[] = [];
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
-  const answered = clock?.answer(url, init) ?? tray?.answer(url, init);
+  const answered = clock?.answer(url, init) ?? tray?.answer(url, init) ?? await editor?.answer(url, init);
   if (answered) return answered;
-  const filesAt = '/factory/library/pages/' + SUMMARY.page_id + '/files/';
+  const filesAt = '/factory/library/pages/' + (editor?.summary.page_id ?? SUMMARY.page_id) + '/files/';
   if (url.pathname.includes(filesAt)) {
     const path = url.pathname.slice(url.pathname.indexOf(filesAt) + filesAt.length).split('/').map(decodeURIComponent).join('/');
     imageRequests.push(path);
@@ -151,8 +162,12 @@ const offset = (element: Element, container: HTMLElement) =>
 
 function Harness() {
   const [state, setState] = useState<{ summary: PageSummary; written: WrittenVersion | null }>(
-    { summary: clock?.summary ?? SUMMARY, written: clock?.written ?? null });
+    { summary: clock?.summary ?? editor?.summary ?? SUMMARY, written: clock?.written ?? null });
   const [connected, setConnected] = useState(true);
+  /* A version an agent or an outside edit saved names itself as the list's
+     stream would; the window's own save only moves the list's head. */
+  useEffect(() => editor?.subscribe((summary, written) =>
+    setState(current => ({ summary, written: written ?? current.written }))), []);
   useEffect(() => {
     harness.disconnect = () => setConnected(false);
     harness.saveVersion = () => {
@@ -169,7 +184,8 @@ function Harness() {
     };
   }, []);
   return <LibraryPage summary={state.summary} written={state.written} listed connected={connected} onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}}
-    onMarkUnread={() => {}} markDisabled markError={null} />;
+    /* Mark unread shows enabled on a page the fixture marks read, as on the reader boards. */
+    onMarkUnread={() => {}} markDisabled={false} markError={null} />;
 }
 
 async function saved() {
@@ -199,16 +215,23 @@ async function failed() {
 
 /* The shell's <main>: a full-height flex column the view scrolls inside,
    which clips what overflows it, as .workspace-mode-panel does. */
-const height = Number(params.get('height')) > 0 ? `${Number(params.get('height'))}px` : '100vh';
-performance.mark('library-page-open');
-createRoot(document.getElementById('root')!).render(
-  <main data-testid="main" style={{ height, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
-    {params.get('scenario') === 'question-card' ? <QuestionCards /> : params.has('watcher') && clock ? <ToastProvider>
-      <FactoryLibrary projects={[{ id: clock.summary.project_id, name: 'cowork' }]} serverOnline />
-    </ToastProvider> : <InboxSnapshotProvider value={inbox}>
-      <WorkItemOpenerProvider value={withItem ? () => {} : null}><Harness /></WorkItemOpenerProvider>
-    </InboxSnapshotProvider>}
-  </main>,
-);
-if (params.get('scenario') === 'saved') void saved();
-if (params.get('scenario') === 'failed') void failed();
+const frame = /^(\d+)x(\d+)$/.exec(params.get('frame') ?? '');
+const height = frame ? `${frame[2]}px` : Number(params.get('height')) > 0 ? `${Number(params.get('height'))}px` : '100vh';
+const width = frame ? `${frame[1]}px` : undefined;
+function render() {
+  performance.mark('library-page-open');
+  createRoot(document.getElementById('root')!).render(
+    <main data-testid="main" style={{ width, height, display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}>
+      {params.get('scenario') === 'question-card' ? <QuestionCards /> : params.has('watcher') && clock ? <ToastProvider>
+        <FactoryLibrary projects={[{ id: clock.summary.project_id, name: 'cowork' }]} serverOnline />
+      </ToastProvider> : <InboxSnapshotProvider value={inbox}>
+        <WorkItemOpenerProvider value={withItem ? () => {} : null}><Harness /></WorkItemOpenerProvider>
+      </InboxSnapshotProvider>}
+    </main>,
+  );
+  if (params.get('scenario') === 'saved') void saved();
+  if (params.get('scenario') === 'failed') void failed();
+}
+const locale = SUPPORTED_LOCALES.find(supported => supported === params.get('locale'));
+if (locale) void changeLocale(locale).then(render);
+else render();

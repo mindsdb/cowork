@@ -216,6 +216,8 @@ export default defineConfig({
             'src/renderer/cowork/components/artifact/ArtifactViewerHeader.stats.test.jsx',
             'src/renderer/cowork/components/artifact/ArtifactViewer.sidePanel.test.jsx',
             'src/renderer/cowork/factory/library/usePageImages.test.tsx',
+            'src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx',
+            'src/renderer/cowork/factory/library/PageEditor.test.tsx',
           ],
           setupFiles: ['tests/setup-env.ts', 'tests/setup-renderer.ts'],
         },

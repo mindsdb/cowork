@@ -48,6 +48,9 @@ export const IPC = {
   /* The Factory health pane's read of what `claude --version` and
      `codex --version` print now (src/main/factory/ipc.ts). */
   FACTORY_LIBRARY_FILE_ACTION: 'factory:library-file-action',
+  /* Writes the window's local storage, where the Library keeps its drafts,
+     to disk now (src/main/factory/ipc.ts). */
+  FACTORY_LIBRARY_DRAFTS_FLUSH: 'factory:library-drafts-flush',
   FACTORY_NOTIFICATION_PREFERENCES_GET: 'factory:notification-preferences-get',
   FACTORY_NOTIFICATION_PREFERENCE_SET: 'factory:notification-preference-set',
   FACTORY_NOTIFIER_STATUS: 'factory:notifier-status',

@@ -10,6 +10,7 @@
  * Web gets the same protection: org mode scopes the server, but two accounts
  * used in one browser profile still share this origin's localStorage.
  */
+import { forgetPageDrafts } from '../factory/library/pageDraft';
 
 // Which account the state in this origin belongs to.
 const LAST_ACCOUNT_STORAGE_NAME = 'anton.lastAccount';
@@ -33,6 +34,7 @@ const ACCOUNT_SCOPED_PREFIXES = [
   'anton.orgBrandingCache', // orgBrandingCache.js — first-paint org branding
   'anton:pinned-projects', // ProjectsView.jsx — which projects were pinned
   'cowork:home-task-seen', // finishedTasks.js + useSeenMarks.ts — which finished tasks Home has shown as seen
+  'cowork:library-page-draft:', // factory/library/pageDraft.ts: unsaved Library page edits, per page and base version
   'mindshub-code:last-project', // useCodeProjects.ts — last code project opened
   'mindshub-code:last-folder', // useNewTaskDraft.ts — last folder-only task's folder
   'mindshub-code-terminal:', // TaskTerminal.tsx — per coding session, one each
@@ -138,6 +140,7 @@ export function purgeStaleAccountState(
         if (key && isAccountScoped(key)) doomed.push(key);
       }
       for (const key of doomed) store.removeItem(key);
+      forgetPageDrafts(); // pageDraft.ts: a pending Library draft write would put a removed draft back
       removed = doomed.length;
     }
     store.setItem(LAST_ACCOUNT_STORAGE_NAME, accountId);
@@ -197,6 +200,7 @@ export function purgeOrganizationScopedState(
         if (key && isAccountScoped(key)) doomed.push(key);
       }
       for (const key of doomed) store.removeItem(key);
+      forgetPageDrafts(); // pageDraft.ts: a pending Library draft write would put a removed draft back
       removed = doomed.length;
     }
     store.setItem(LAST_ORGANIZATION_KEY, organizationId);
