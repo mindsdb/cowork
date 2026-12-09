@@ -28,7 +28,7 @@ import { deckCopyPrompt } from '../../../lib/deckExport';
 const DECK = { id: 'a'.repeat(32), slug: 'retro-aaaaaaaa', title: 'Retro' };
 const ALL = ['pdf', 'pptx', 'google-slides'];
 
-function Harness({ formats = ALL, chatLive = false, chatMessages = [], startCopy, frameWindow }) {
+function Harness({ formats = ALL, chatLive = false, chatMessages = [], canStartCopy = true, startCopy, frameWindow }) {
   const iframeRef = { current: frameWindow === null ? null : { contentWindow: frameWindow } };
   const deck = useDeckExport({
     artifact: DECK,
@@ -36,6 +36,7 @@ function Harness({ formats = ALL, chatLive = false, chatMessages = [], startCopy
     iframeRef,
     chatLive,
     chatMessages,
+    canStartCopy,
     startCopy,
     countInChat: () => 0,
   });
@@ -163,4 +164,22 @@ describe('DeckExportMenu', () => {
     await waitFor(() => expect(startCopy).toHaveBeenCalledWith(deckCopyPrompt(DECK, 'google-slides'), expect.anything()));
     expect(screen.getByRole('button', { name: /Making Google Slides/ })).toBeDisabled();
   });
+
+  it('lists only PDF in a viewer with no agent to make a copy', async () => {
+    render(<Harness canStartCopy={false} startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['PDF']);
+  });
+
+  it('holds Get PowerPoint instead while the deck\'s chat is busy', async () => {
+    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [] });
+    const startCopy = vi.fn(async () => true);
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+    await screen.findByRole('button', { name: 'Get PowerPoint instead' });
+    rerender(<Harness chatLive startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: 'Get PowerPoint instead' })).toBeDisabled();
+  });
 });
+

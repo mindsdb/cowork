@@ -42,13 +42,18 @@ const UNSEEN_COPY_MS = 10 * 60_000;
  *   iframeRef: { current: HTMLIFrameElement | null },
  *   chatLive: boolean,
  *   chatMessages: object[] | null,
+ *   canStartCopy: boolean,
  *   startCopy: (prompt: string, extra: { recount: (count: number) => void }) => Promise<boolean>,
  *   countInChat: (prompt: string) => number,
  * }} opts
  */
-export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMessages, startCopy, countInChat }) {
+export function useDeckExport({
+  artifact, workspace, iframeRef, chatLive, chatMessages, canStartCopy, startCopy, countInChat,
+}) {
   const deckId = String(artifact?.id || '');
-  const formats = artifactDeckExports(workspace, artifact);
+  // A viewer with no agent to ask (a shared artifact's preview) can only print.
+  const formats = artifactDeckExports(workspace, artifact)
+    .filter((format) => canStartCopy || !isAgentDeckExport(format));
   const [copyState, setCopy] = useState(/** @type {DeckCopy | null} */ (null));
   const [noticeState, setNotice] = useState(/** @type {DeckNotice | null} */ (null));
   const [lastLive, setLastLive] = useState(chatLive);
@@ -197,10 +202,10 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
       actions: notice.connectDrive
         ? [
           { label: tr('connectDriveButton'), primary: true, onClick: () => { void connectDrive(); } },
-          { label: tr('pptxInstead'), onClick: () => { void exportAs('pptx'); } },
+          { label: tr('pptxInstead'), disabled: chatLive, onClick: () => { void exportAs('pptx'); } },
         ]
         : notice.retry
-          ? [{ label: tr('tryAgain'), onClick: () => { void exportAs(notice.retry); } }]
+          ? [{ label: tr('tryAgain'), disabled: chatLive, onClick: () => { void exportAs(notice.retry); } }]
           : actionsOf(notice),
     } : null,
     onExport: (format) => { void exportAs(format); },
