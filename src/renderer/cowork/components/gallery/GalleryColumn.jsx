@@ -151,7 +151,7 @@ function Example({ entry, openExternal }) {
   );
 }
 
-function Detail({ entry, position, total, query, onBack, onStep, onCategory, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
+function Detail({ entry, position, total, query, onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
@@ -185,7 +185,7 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
         <nav aria-label={t('gallery.breadcrumb')} className="-ml-1.5 flex items-center min-w-0">
           <Crumb label={t('gallery.title')} onClick={onBack} />
           <CrumbSep />
-          <Crumb label={entry.category} onClick={() => onCategory(entry.category)} />
+          <Crumb label={crumb.label} onClick={crumb.onClick} />
         </nav>
         <Example entry={entry} openExternal={openExternal} />
         <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
@@ -320,9 +320,7 @@ export default function GalleryColumn({
   };
 
   const view = useMemo(
-    // A use case has no search box, so a search typed before it was opened
-    // does not narrow it.
-    () => (manifest ? filterGallery(manifest, { query: mode ? '' : query, category, mode }) : null),
+    () => (manifest ? filterGallery(manifest, { query, category, mode }) : null),
     [manifest, query, category, mode],
   );
   // The use case the column was opened on, when it was (useHomeGallery.showFor).
@@ -350,8 +348,11 @@ export default function GalleryColumn({
   const prompts = useCase ? list.filter((entry) => entry.isSample) : [];
   const finishedId = useId();
   const promptsId = useId();
+  // What an opened example steps through: on a use case its finished examples
+  // only, since a sample prompt has no example to open and fills the box.
+  const steps = useCase ? finished : list;
   const opened = openId ? manifest?.entries.find((entry) => entry.id === openId) ?? null : null;
-  const index = opened ? list.findIndex((entry) => entry.id === opened.id) : -1;
+  const index = opened ? steps.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
     // A sample prompt has no finished example to show: it fills the box.
@@ -373,12 +374,12 @@ export default function GalleryColumn({
   // Safari doesn't focus a clicked button, so focus on the page counts too.
   const step = (delta) => {
     const landing = index + delta;
-    const next = list[landing];
+    const next = steps[landing];
     if (!next) return;
     const active = document.activeElement;
     const losesFocus = !active || active === document.body || Number(active.dataset?.step) === delta;
     open(next, 'step');
-    if (losesFocus && (landing === 0 || landing === list.length - 1)) setFocusDetail((n) => n + 1);
+    if (losesFocus && (landing === 0 || landing === steps.length - 1)) setFocusDetail((n) => n + 1);
   };
 
   const onKeyDown = (event) => {
@@ -406,11 +407,15 @@ export default function GalleryColumn({
         <Detail
           entry={opened}
           position={index + 1}
-          total={list.length}
+          total={steps.length}
           query={view?.searching ? query.trim() : ''}
           onBack={() => leave()}
           onStep={step}
-          onCategory={(next) => leave({ category: next, query: '' })}
+          crumb={modeLabel
+            // On a use case the crumb is the use case, so it goes back to every
+            // section of it rather than to a category tab it has none of.
+            ? { label: modeLabel, onClick: () => leave() }
+            : { label: opened.category, onClick: () => leave({ category: opened.category, query: '' }) }}
           onStart={onStart}
           homeState={{ filesAttached, setupNeeded }}
           onOwnWork={onOwnWork}
@@ -426,7 +431,7 @@ export default function GalleryColumn({
         {modeLabel ? (
           <div className="px-4 pt-3 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <Button ref={backRef} variant="subtle" size="sm" className="-ml-1.5" onClick={backToUseCases}>
+              <Button ref={backRef} variant="subtle" size="sm" className="-ml-1.5" aria-label={t('gallery.backToUseCases')} onClick={backToUseCases}>
                 {Ico.chevLeft(14)} {t('gallery.useCases')}
               </Button>
               <Button icon size="sm" variant="subtle" className="-mr-1.5" aria-label={t('gallery.hide')} onClick={() => onHide('button')}>{Ico.close(14)}</Button>

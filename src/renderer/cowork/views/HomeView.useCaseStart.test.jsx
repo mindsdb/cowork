@@ -339,7 +339,7 @@ describe('Home and the gallery with starts', () => {
     const props = baseProps();
     render(<HomeWithGallery props={props} linkStart="document" />);
     await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     expect(attachArea()).toBeNull();
@@ -456,7 +456,7 @@ describe('Home and the gallery with starts', () => {
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Use cases' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Back to use cases' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
   });
 
@@ -762,7 +762,7 @@ describe('Home and the gallery with starts', () => {
       // A use case has no search of its own.
       expect(screen.queryByRole('searchbox', { name: 'Search examples' })).toBeNull();
 
-      await user.click(screen.getByRole('button', { name: 'Use cases' }));
+      await user.click(screen.getByRole('button', { name: 'Back to use cases' }));
       expect(await screen.findByRole('region', { name: 'Use cases' })).toBeVisible();
       expect(screen.queryByTestId('use-case-header')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
@@ -799,7 +799,7 @@ describe('Home and the gallery with starts', () => {
     let handle;
     render(<HomeWithGallery props={props} linkStart="document" onHandle={(h) => { handle = h; }} />);
     await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
     act(() => handle.gallery.setPlace((place) => ({ ...place, mode: 'slides' })));
     const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
@@ -881,7 +881,7 @@ describe('The gallery opened on its own lists the use cases', () => {
     const { list } = await openOnItsOwn();
     const user = userEvent.setup();
     await user.click(within(list).getAllByRole('button')[0]);
-    await user.click(await screen.findByRole('button', { name: 'Use cases' }));
+    await user.click(await screen.findByRole('button', { name: 'Back to use cases' }));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
   });

@@ -547,6 +547,7 @@
     "seeFinished": "看一个完成的示例",
     "fromPrompt": "或从提示词开始",
     "useCases": "用例",
+    "backToUseCases": "返回用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
     "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
   },

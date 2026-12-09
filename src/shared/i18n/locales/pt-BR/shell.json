@@ -547,6 +547,7 @@
     "seeFinished": "Veja um pronto",
     "fromPrompt": "Ou comece com um prompt",
     "useCases": "Casos de uso",
+    "backToUseCases": "Voltar aos casos de uso",
     "useCaseStarts": "{count, plural, one {# jeito de começar} other {# jeitos de começar}}",
     "useCaseExamples": "{count, plural, one {# exemplo pronto} other {# exemplos prontos}}"
   },

@@ -547,6 +547,7 @@
     "seeFinished": "Mira uno terminado",
     "fromPrompt": "O empieza desde un prompt",
     "useCases": "Casos de uso",
+    "backToUseCases": "Volver a los casos de uso",
     "useCaseStarts": "{count, plural, one {# forma de empezar} other {# formas de empezar}}",
     "useCaseExamples": "{count, plural, one {# ejemplo terminado} other {# ejemplos terminados}}"
   },

@@ -547,6 +547,7 @@
     "seeFinished": "Guardane uno finito",
     "fromPrompt": "Oppure parti da un prompt",
     "useCases": "Casi d'uso",
+    "backToUseCases": "Torna ai casi d'uso",
     "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
     "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
   },

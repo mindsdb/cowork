@@ -547,6 +547,7 @@
     "seeFinished": "完成例を見る",
     "fromPrompt": "またはプロンプトから始める",
     "useCases": "ユースケース",
+    "backToUseCases": "ユースケースに戻る",
     "useCaseStarts": "{count, plural, other {#通りの始め方}}",
     "useCaseExamples": "{count, plural, other {完成例 #件}}"
   },

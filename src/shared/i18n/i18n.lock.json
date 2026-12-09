@@ -195873,6 +195873,40 @@
       "text": "25133da77aba"
     }
   },
+  "shell:gallery.backToUseCases": {
+    "de": {
+      "from": "a14a7391a774",
+      "text": "97f2a8264118"
+    },
+    "es": {
+      "from": "a14a7391a774",
+      "text": "146feae174ac"
+    },
+    "fr": {
+      "from": "a14a7391a774",
+      "text": "7b6e0eff7921"
+    },
+    "it": {
+      "from": "a14a7391a774",
+      "text": "dc139aa64267"
+    },
+    "ja": {
+      "from": "a14a7391a774",
+      "text": "8d1ba7fe364c"
+    },
+    "ko": {
+      "from": "a14a7391a774",
+      "text": "a8be13724642"
+    },
+    "pt-BR": {
+      "from": "a14a7391a774",
+      "text": "8c30919a3e86"
+    },
+    "zh-CN": {
+      "from": "a14a7391a774",
+      "text": "b879407b3ce2"
+    }
+  },
   "shell:gallery.breadcrumb": {
     "de": {
       "from": "2bd873d6c734",

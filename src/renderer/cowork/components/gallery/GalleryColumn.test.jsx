@@ -446,8 +446,8 @@ describe('GalleryColumn example', () => {
 /* Picking a use case opens the column on it: a header with the way back to
    the use cases, then its finished examples, then its sample prompts. */
 describe('GalleryColumn on a use case', () => {
-  function OnUseCase({ mode = 'spreadsheet', query = '', ...props }) {
-    const [place, setPlace] = useState({ query, category: ALL_CATEGORIES, mode, openId: null, openedFrom: null });
+  function OnUseCase({ mode = 'spreadsheet', ...props }) {
+    const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode, openId: null, openedFrom: null });
     return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} {...props} />;
   }
   const section = (name) => screen.queryByRole('region', { name });
@@ -460,7 +460,7 @@ describe('GalleryColumn on a use case', () => {
     expect(within(header).getByText('A finished presentation you can present, share by link or print to PDF.')).toBeInTheDocument();
     // The column is named by the use case.
     expect(screen.getByRole('complementary', { name: 'Slides' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to use cases' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Hide the gallery' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Use Case Gallery' })).toBeNull();
     expect(screen.queryByText(/^Running out of ideas\?/)).toBeNull();
@@ -530,8 +530,46 @@ describe('GalleryColumn on a use case', () => {
     expect(trackGalleryExampleOpened).toHaveBeenCalledWith('turn-a-bank-statement-into-a-spreadsheet', 'list');
   });
 
-  it('is not narrowed by a search typed before it was opened', () => {
-    render(<OnUseCase query="zzz" onStart={vi.fn()} />);
+  it('steps through its finished examples only, never into the prompts', async () => {
+    const onStart = vi.fn();
+    render(<OnUseCase onStart={onStart} />);
+    const user = userEvent.setup();
+    await user.click(within(section('See one finished')).getByRole('button', { name: /bank statement/ }));
+    expect(screen.getByText('1 of 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    await user.keyboard('{ArrowRight}');
+    expect(onStart).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 3, name: 'Turn a bank statement into a spreadsheet' })).toBeInTheDocument();
+  });
+
+  it('steps between two finished examples of the use case', async () => {
+    const ids = TASK_MODES.find((m) => m.id === 'spreadsheet').samples.slice(0, 2).map((sample) => sampleId(sample.label));
+    const two = readGalleryManifest({
+      version: 1,
+      sections: [{ category: 'Your documents', line: '', ids }],
+      startHere: [],
+      entries: ids.map((id) => entry({ id, mode: 'spreadsheet', title: `Finished ${id}`, category: 'Your documents' })),
+    }, `${CONSOLE}/gallery-examples/manifest.json`);
+    const onStart = vi.fn();
+    render(<OnUseCase manifest={two} onStart={onStart} />);
+    const user = userEvent.setup();
+    await user.click(within(section('See one finished')).getByRole('button', { name: new RegExp(`Finished ${ids[0]}`) }));
+    expect(screen.getByText('1 of 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next example' }));
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: `Finished ${ids[1]}` })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(onStart).not.toHaveBeenCalled();
+  });
+
+  it('names the use case in an example\'s breadcrumb, which goes back to all of it', async () => {
+    render(<OnUseCase onStart={vi.fn()} />);
+    const user = userEvent.setup();
+    await user.click(within(section('See one finished')).getByRole('button', { name: /bank statement/ }));
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumbs).queryByRole('button', { name: 'Your documents' })).toBeNull();
+    await user.click(within(crumbs).getByRole('button', { name: 'Spreadsheet' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Spreadsheet' })).toBeInTheDocument();
     expect(section('See one finished')).not.toBeNull();
     expect(section('Or start from a prompt')).not.toBeNull();
   });
@@ -539,7 +577,7 @@ describe('GalleryColumn on a use case', () => {
   it('"Use cases" goes back to every use case and tells Home', async () => {
     const onClearMode = vi.fn();
     render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
     expect(onClearMode).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('use-case-header')).toBeNull();
     expect(screen.getByRole('heading', { level: 2, name: 'Use Case Gallery' })).toBeInTheDocument();
@@ -551,7 +589,7 @@ describe('GalleryColumn on a use case', () => {
 
   it('puts focus on "Use cases" when it opens on a use case', () => {
     render(<OnUseCase onStart={vi.fn()} focusSearch />);
-    expect(screen.getByRole('button', { name: 'Use cases' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Back to use cases' })).toHaveFocus();
   });
 });
 
