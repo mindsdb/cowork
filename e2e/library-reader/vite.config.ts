@@ -30,4 +30,11 @@ const trayBridge: Plugin = {
   },
 };
 
-export default mergeConfig(readerFixture, { plugins: [react(), trayBridge] });
+/* The suite runs against a built preview: the dev server's per-module page
+   loads cost seconds each on a CI runner. The Mermaid config builds this same
+   fixture into e2e/library-reader/dist, so this build has its own folder. */
+export default mergeConfig(readerFixture, {
+  plugins: [react(), trayBridge],
+  build: { outDir: path.resolve(__dirname, '../../dist/e2e-library-reader'), emptyOutDir: true },
+  preview: { host: '127.0.0.1', port: 5367, strictPort: true },
+});
