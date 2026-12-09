@@ -3,7 +3,7 @@
 // when the box beside Share is ticked, says "emailed" only when the server
 // says so, and keeps the choices when a share fails.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('../../../../lib/deployment', () => ({ PLATFORM_UI: true }));
