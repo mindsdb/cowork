@@ -57,7 +57,8 @@ test('compares an older version with the head as one change per edited paragraph
   await folded.last().focus();
   await page.keyboard.press('Enter');
   await expect(folded).toHaveCount(0);
-  await expect(page.locator('section[tabindex="0"]').filter({ has: before })).toBeFocused();
+  /* The diff's region takes focus by script; its Tab stop is the right side's text. */
+  await expect(page.locator('section[tabindex="-1"]').filter({ has: before })).toBeFocused();
   await expect(page.getByRole('textbox', { name: 'Version 3 · Your editor' })).toContainText('Checked on the build host.');
   await expect(page.getByRole('textbox', { name: 'Version 4 · Build' })).toContainText('Checked on the build host.');
   await expect(reader).toBeHidden();
