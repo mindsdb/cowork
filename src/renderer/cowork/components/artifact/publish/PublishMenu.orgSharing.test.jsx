@@ -656,6 +656,19 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
         expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
       });
 
+      it('shows the link after sharing a never-published artifact as Only me', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', orgMode });
+        const { rerender } = render(<PublishMenu controller={pub} />);
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Only me/));
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', ownerOnly: true }} />);
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByText('Who should see it?')).toBeNull();
+      });
+
       it('says who got the email once the artifact is published', async () => {
         const user = userEvent.setup();
         const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
