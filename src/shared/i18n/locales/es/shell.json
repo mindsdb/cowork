@@ -470,7 +470,7 @@
     },
     "handoffHint": "Edita este prompt y envíalo cuando estés listo.",
     "signupWelcome": {
-      "fromDesktop": "Tu cuenta está lista. Puedes empezar aquí mismo o volver a la app de {product} e iniciar sesión.",
+      "fromDesktop": "Tu cuenta está lista. Empieza aquí en el navegador, o abre la app de escritorio de {product} e inicia sesión allí.",
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",

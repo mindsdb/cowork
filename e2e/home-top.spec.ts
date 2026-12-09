@@ -11,7 +11,7 @@ const WIDTHS = [480, 640, 820, 950, 1100, 1260, 1440];
 const notice = (page: Page) => page.getByRole('status').filter({ has: page.getByRole('button') });
 
 for (const plan of ['free', 'plus', 'pro']) {
-  for (const lang of ['en', 'de']) {
+  for (const lang of ['en', 'de', 'fr']) {
     test(`the welcome notice's close button is clickable on a ${plan} plan in ${lang}`, async ({ page }) => {
       await page.goto(`/?plan=${plan}&lang=${lang}`);
       const close = notice(page).getByRole('button');
