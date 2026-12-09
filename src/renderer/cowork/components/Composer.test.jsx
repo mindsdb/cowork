@@ -1118,3 +1118,52 @@ describe('Composer — a caller\'s send rule', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
   });
 });
+
+// ─── Enter on a touch keyboard (ENG-5266) ────────────────────────────
+//
+// On a phone the keyboard's return key is the only way to a new line, and
+// the send button sends; with a mouse, Enter still sends.
+describe('Enter on a touch keyboard', () => {
+  const coarsePointer = (coarse) => vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    matches: coarse && query === '(pointer: coarse)',
+    media: query,
+    addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+  }));
+  afterEach(() => vi.restoreAllMocks());
+
+  it('makes a new line, and the send button sends both lines', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'touch-enter-newline' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'first line{Enter}second line');
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(box).toHaveValue('first line\nsecond line');
+    expect(box).toHaveAttribute('enterkeyhint', 'enter');
+
+    await user.click(screen.getByRole('button', { name: /^send/i }));
+    expect(props.onSend).toHaveBeenCalledWith('first line\nsecond line');
+  });
+
+  it('still sends with Cmd/Ctrl+Enter, for a tablet with a hardware keyboard', async () => {
+    coarsePointer(true);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'touch-enter-ctrl' });
+
+    await user.type(screen.getByRole('textbox'), 'ship it');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(props.onSend).toHaveBeenCalledWith('ship it');
+  });
+
+  it('sends on a plain Enter with a mouse or trackpad, as before', async () => {
+    coarsePointer(false);
+    const user = userEvent.setup();
+    const props = renderComposer({ draftKey: 'mouse-enter-sends' });
+    const box = screen.getByRole('textbox');
+
+    await user.type(box, 'hello{Enter}');
+    expect(props.onSend).toHaveBeenCalledWith('hello');
+    expect(box).toHaveAttribute('enterkeyhint', 'send');
+  });
+});

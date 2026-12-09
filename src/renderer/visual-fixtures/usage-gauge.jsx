@@ -32,6 +32,7 @@ const CASES = [
   { label: 'Plus, 5-hour limit at 8%, balance cannot carry on', usage: read({ plan: plan('plus', 92, 40), balance: balance(0) }) },
   { label: 'Plus, 5-hour limit used up, nothing can pay', usage: read({ plan: plan('plus', 100, 40), balance: balance(0) }) },
   { label: 'Plus, 5-hour limit used up, balance paying', usage: read({ plan: plan('plus', 100, 40), balance: balance(18.6) }) },
+  { label: 'Plus, weekly limit used up with the 5-hour limit nearly full, balance paying', usage: read({ plan: plan('plus', 4, 100), balance: balance(247.94) }) },
   { label: 'Plus, model outside the plan, balance paying', usage: read({ plan: plan('plus', 10, 10), balance: balance(18.6) }), model: 'opus', coveredByTier: 'pro' },
   { label: 'Free, two limits', usage: read({ plan: plan('free', 36, 15), freeTokens: { limit: 100, remaining: 64, resetsAt: SOON }, balance: null }) },
   { label: 'Free, one figure (auth before two limits)', usage: read({ plan: { tier: 'free', status: 'active', windows: [] }, freeTokens: { limit: 100, remaining: 12, resetsAt: SOON }, balance: balance(0) }) },

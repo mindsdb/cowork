@@ -679,6 +679,8 @@ a[href],
 }
 /* "Trying to reconnect…" beside a lost connection's error. */
 .chat-reconnecting { margin-left: 10px; color: var(--text-muted); white-space: nowrap; }
+.chat-reconnecting.is-countdown { display: block; margin: 4px 0 0; white-space: normal; }
+.chat-reconnecting__now { margin-left: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .chat-reconnecting__dots span { animation: typing 1.2s infinite both; }
 .chat-reconnecting__dots span:nth-child(2) { animation-delay: 0.2s; }
 .chat-reconnecting__dots span:nth-child(3) { animation-delay: 0.4s; }
@@ -1001,6 +1003,15 @@ body[data-theme="light"] .overlay-inline-code {
   display: flex; align-items: center; gap: 6px;
   padding: 8px 10px 10px;
 }
+/* A narrow composer (a phone, in a task) gives the room to the round
+   buttons: +, Dictate, Send and Stop keep their size, and the model and
+   effort pills shrink, their labels ending in an ellipsis, so nothing is
+   squeezed or pushed past the box's edge. */
+.composer-toolbar > .send-btn,
+.composer-toolbar .composer-icon,
+.composer-toolbar .dictate-btn { flex-shrink: 0; }
+.composer-toolbar .meta-pill { min-width: 0; overflow: hidden; }
+.composer-toolbar .meta-pill > * { min-width: 0; }
 .composer-icon {
   width: 32px; height: 32px; border-radius: var(--r-8);
   display: inline-flex; align-items: center; justify-content: center;
@@ -4501,10 +4512,10 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
 .channels-input-sm { padding: 5px 8px; font-size: 12px; width: 100%; }
 .channels-route-actions { display: flex; gap: 6px; white-space: nowrap; }
 
-@keyframes step-error-dot-fade {
+@keyframes step-error-dot-settle {
   0%   { opacity: 1; }
   70%  { opacity: 1; }
-  100% { opacity: 0; }
+  100% { opacity: 0.45; }
 }
 
 /* ─── Artifacts grid — responsive columns (pure CSS, container-query) ───────

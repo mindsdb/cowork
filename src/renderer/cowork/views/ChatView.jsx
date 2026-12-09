@@ -11,6 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
@@ -1496,8 +1497,32 @@ async function waitForServerReady(timeoutMs = 8000) {
 // the row (e.g. reconnect's "done" state).
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
-function Reconnecting() {
+/** Whole seconds until `at` (ms since the epoch), never below 0. */
+export function secondsUntil(at, now) {
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/* A dropped connection's error: the countdown to the next try to reach the
+   turn (App's recoverDroppedTurn), with Try now, or "Trying to reconnect"
+   while a try is under way. */
+function Reconnecting({ at = null }) {
   const { t } = useTranslation('chat');
+  // Keyed on `at` by its callers, so each try's countdown starts fresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [at]);
+  const seconds = at ? secondsUntil(at, now) : 0;
+  if (seconds > 0) {
+    return (
+      <span className="chat-reconnecting is-countdown" role="status">
+        {t('chatView.reconnectIn', { seconds })}
+        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+      </span>
+    );
+  }
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
@@ -4263,7 +4288,7 @@ export default function ChatView({
                       title={t('chatView.errors.stalledTitle')}
                       body={<>
                         {t('chatView.errors.stalledBody', { product: productName('Cowork') })}
-                        {m._reconnecting && <Reconnecting />}
+                        {m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}
                       </>}
                       buttons={resend && !turnMayBeRunning && sendAgain
                         ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
@@ -4390,7 +4415,7 @@ export default function ChatView({
                 return (
                   <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
                     <Alert variant="danger">
-                      <div>{m.content}{m._reconnecting && <Reconnecting />}</div>
+                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"

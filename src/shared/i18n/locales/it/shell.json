@@ -546,14 +546,17 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "Limite di 5 ore",
+      "5h": "Limite di sessione",
       "7d": "Limite settimanale",
       "allowance": "Quota gratuita"
     },
     "left": "{percent} rimanente",
     "usedUp": "Esaurito",
+    "limitPaused": "In pausa",
+    "waitingOn": "{window, select, 7d {In attesa del limite settimanale} other {In attesa del limite di sessione}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Altro disponibile alle {time}",
+    "limitsExplained": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
     "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
     "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
     "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",

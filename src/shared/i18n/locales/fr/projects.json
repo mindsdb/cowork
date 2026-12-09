@@ -75,7 +75,8 @@
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "lowThenWalletWithTime": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
         "lowThenPause": "Ensuite, les tâches sont en pause jusqu'à ce que plus soit disponible.",
-        "lowThenPauseWithTime": "Ensuite, les tâches sont en pause jusqu’à {time}."
+        "lowThenPauseWithTime": "Ensuite, les tâches sont en pause jusqu’à {time}.",
+        "rolling": "{window, select, 7d {Chaque utilisation cesse de compter 7 jours après, il n'y a donc pas de jour fixe de réinitialisation.} other {Chaque utilisation cesse de compter 5 heures après.}}"
       },
       "resetsAt": "Plus disponible à {time}."
     },

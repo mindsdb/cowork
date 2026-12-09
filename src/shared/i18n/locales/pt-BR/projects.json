@@ -75,7 +75,8 @@
         "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
         "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
         "lowThenPause": "Depois disso, as tarefas ficam pausadas até haver mais disponível.",
-        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}."
+        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}.",
+        "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
       "resetsAt": "Mais disponível às {time}."
     },

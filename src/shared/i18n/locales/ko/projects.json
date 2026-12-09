@@ -75,7 +75,8 @@
         "lowThenWallet": "그 후에는 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",
         "lowThenWalletWithTime": "그 후에는 {time}에 더 사용할 수 있을 때까지 작업이 API 요금으로 잔액에서 계속됩니다.",
         "lowThenPause": "그 후에는 더 사용할 수 있을 때까지 작업이 일시 중지됩니다.",
-        "lowThenPauseWithTime": "그 후에는 {time}까지 작업이 일시 중지됩니다."
+        "lowThenPauseWithTime": "그 후에는 {time}까지 작업이 일시 중지됩니다.",
+        "rolling": "{window, select, 7d {사용량은 7일이 지나면 더 이상 계산되지 않으므로 정해진 요일에 초기화되지 않습니다.} other {사용량은 5시간이 지나면 더 이상 계산되지 않습니다.}}"
       },
       "resetsAt": "{time}에 더 사용할 수 있습니다."
     },
