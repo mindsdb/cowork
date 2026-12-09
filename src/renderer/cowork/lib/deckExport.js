@@ -1,0 +1,95 @@
+/*
+ * A slide deck's own Export: PDF, PowerPoint and Google Slides.
+ *
+ * None of them goes through the export route. PDF opens the browser's print
+ * dialog on the deck in the preview frame (the preview shim's `print`), which
+ * the deck styles one slide per page. PowerPoint and Google Slides ask the
+ * agent, in the deck's own chat, for an editable copy. The formats come from
+ * the server's `deckExports`, so an older server, which sends none, shows the
+ * usual Export.
+ */
+import { textOf } from './quickEditPrompt';
+
+/** @typedef {'pdf' | 'pptx' | 'google-slides'} DeckExportFormat */
+
+/** Label keys in the `artifacts` namespace, in menu order. @type {ReadonlyMap<DeckExportFormat, string>} */
+export const DECK_EXPORT_LABEL_KEYS = new Map([
+  ['pdf', 'deckExport.pdf'],
+  ['pptx', 'deckExport.pptx'],
+  ['google-slides', 'deckExport.googleSlides'],
+]);
+
+/**
+ * The deck formats Export lists, in the server's order. The workspace's list
+ * wins, as for `exportFormats`: it rechecks who may run a turn. A value this
+ * build has no label for is left out.
+ *
+ * @param {{ capabilities?: { deckExports?: unknown } | null } | null | undefined} workspace
+ * @param {{ capabilities?: { deckExports?: unknown } | null } | null | undefined} artifact
+ * @returns {DeckExportFormat[]}
+ */
+export function artifactDeckExports(workspace, artifact) {
+  const formats = workspace?.capabilities?.deckExports ?? artifact?.capabilities?.deckExports;
+  return Array.isArray(formats) ? formats.filter((format) => DECK_EXPORT_LABEL_KEYS.has(format)) : [];
+}
+
+/** Whether the format is made by an agent turn rather than in the browser. */
+export const isAgentDeckExport = (format) => format === 'pptx' || format === 'google-slides';
+
+/**
+ * What PowerPoint or Google Slides asks the agent, in the deck's chat. Agent
+ * facing, so not translated (like launchLiveAppPrompt). The presentations
+ * skill reads "a copy of a web presentation" as a copy, not a new deck.
+ *
+ * @param {{ slug?: string, title?: string } | null | undefined} artifact
+ * @param {DeckExportFormat} format
+ */
+export function deckCopyPrompt(artifact, format) {
+  const deck = `\`${artifact?.slug || artifact?.title || ''}\``;
+  const copy = 'the same slides in the same order, the same text, colours, fonts, layout and images, '
+    + 'and its speaker notes. Do not redesign it, and do not add or cut anything.';
+  if (format === 'google-slides') {
+    return `Make a Google Slides copy of the web presentation ${deck} in my Google Drive: ${copy} `
+      + 'Make it as an editable PowerPoint (.pptx) first, then put it in my Drive as Google Slides and give me the link.';
+  }
+  return `Make an editable PowerPoint (.pptx) copy of the web presentation ${deck}: ${copy}`;
+}
+
+/**
+ * How a copy the viewer asked for ended, read from the chat once its turn is
+ * over: the messages after the prompt's newest copy (`before` copies of it
+ * were already in the chat). `ready` carries the new PowerPoint's card, the
+ * last .pptx the turn produced; `failed` is a turn that ended on an error;
+ * `done` is a turn that ended with no .pptx to offer (Google Slides, whose
+ * link is in the chat, or an answer instead of a file). `pending` means the
+ * prompt isn't in the chat yet.
+ *
+ * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, data?: { ext?: string } }> }> | null | undefined} messages
+ * @param {string} prompt
+ * @param {number} before
+ * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', card?: object }}
+ */
+export function deckCopyOutcome(messages, prompt, before) {
+  const list = Array.isArray(messages) ? messages : [];
+  let seen = 0;
+  let start = -1;
+  list.forEach((message, index) => {
+    if (message?.role === 'user' && textOf(message) === prompt) {
+      seen += 1;
+      if (seen > before) start = index;
+    }
+  });
+  if (start < 0) return { status: 'pending' };
+  let card = null;
+  let failed = false;
+  for (const message of list.slice(start + 1)) {
+    if (message?.role === 'user') break;
+    if (message?.role === 'error') failed = true;
+    for (const step of message?.steps || []) {
+      const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
+      if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
+    }
+  }
+  if (card) return { status: 'ready', card };
+  return { status: failed ? 'failed' : 'done' };
+}
