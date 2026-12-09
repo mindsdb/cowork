@@ -959,6 +959,11 @@
     "tryAgain": "再試行",
     "inChat": "コピーはこのプレゼンテーションのチャットで確認できます。",
     "printUnavailable": "プレゼンテーションはまだ印刷できません。少し待ってからもう一度お試しください。",
-    "couldNotStart": "コピーを開始できませんでした。もう一度お試しください。"
+    "couldNotStart": "コピーを開始できませんでした。もう一度お試しください。",
+    "connectDrive": "Google ドライブを接続すると、このプレゼンテーションを Google スライドとしてドライブに保存できます。Cowork が見られるのは、Cowork が作成したファイルとあなたが選んだファイルだけです。",
+    "connectDriveButton": "Google ドライブを接続",
+    "pptxInstead": "代わりに PowerPoint",
+    "driveConnected": "Google ドライブに接続しました。もう一度 Google スライドを選ぶとコピーを作成します。",
+    "driveNotConnected": "Google ドライブに接続できませんでした。もう一度試すか、代わりに PowerPoint を使ってください。"
   }
 }

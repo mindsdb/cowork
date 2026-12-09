@@ -959,6 +959,11 @@
     "tryAgain": "重试",
     "inChat": "请在此演示文稿的聊天中查看副本。",
     "printUnavailable": "演示文稿还不能打印。请稍后再试。",
-    "couldNotStart": "无法开始制作副本。请重试。"
+    "couldNotStart": "无法开始制作副本。请重试。",
+    "connectDrive": "连接 Google 云端硬盘，即可将此演示文稿以 Google 幻灯片的形式放入你的云端硬盘。Cowork 只能看到它创建的文件或你选择的文件。",
+    "connectDriveButton": "连接 Google 云端硬盘",
+    "pptxInstead": "改为获取 PowerPoint",
+    "driveConnected": "Google 云端硬盘已连接。再次选择 Google 幻灯片即可制作副本。",
+    "driveNotConnected": "未能连接 Google 云端硬盘。请重试，或改为获取 PowerPoint。"
   }
 }

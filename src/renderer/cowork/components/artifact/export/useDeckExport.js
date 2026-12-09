@@ -12,7 +12,11 @@
  */
 import { useEffect, useState } from 'react';
 import i18n from '../../../../lib/i18n';
+import { fetchDatasources } from '../../../api';
+import { host } from '../../../../platform/host';
 import { saveArtifactFile } from '../../../lib/artifactDownload';
+import { trackDataSourceConnected } from '../../../lib/analytics';
+import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
 import {
   artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
@@ -28,7 +32,7 @@ const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
  * @typedef {{ deckId: string, format: string, prompt: string, before: number, sawLive: boolean, ended?: boolean }} DeckCopy
- * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, retry?: string }} DeckNotice
+ * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, retry?: string, connectDrive?: boolean }} DeckNotice
  */
 
 /**
@@ -62,6 +66,23 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
       postPreviewPrint(win);
       reportDownloaded(artifact, { entry: 'viewer', kind: 'deck_export', format });
       return;
+    }
+    // Google Slides lands in the person's Drive: without a connection, offer
+    // to connect it or to take the PowerPoint. After connecting they pick
+    // Google Slides again. A list that can't be read doesn't stop the copy:
+    // the skill delivers the .pptx when Drive isn't there.
+    if (format === 'google-slides') {
+      let connected;
+      try {
+        const { connections } = await fetchDatasources();
+        connected = (connections || []).some((c) => c.engine === 'google_drive');
+      } catch {
+        connected = true;
+      }
+      if (!connected) {
+        setNotice({ deckId, tone: 'info', text: tr('connectDrive'), connectDrive: true });
+        return;
+      }
     }
     const prompt = deckCopyPrompt(artifact, format);
     setCopy({ deckId, format, prompt, before: countInChat(prompt), sawLive: false });
@@ -99,11 +120,28 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
     return { deckId: done.deckId, tone: 'info', text: tr('inChat') };
   };
 
-  /** A ready copy's Download, from the notice's data. */
-  const actionOf = (shown) => {
+  /** Connects Google Drive from the notice's button, within its click. */
+  const connectDrive = async () => {
+    setNotice(null);
+    try {
+      if (host.isWeb) {
+        await connectViaWebRedirect('google_drive', 'Google Drive');
+      } else {
+        const result = await host.oauthConnect({ engine: 'google_drive', name: '' });
+        if (!result?.ok) throw new Error(result?.reason || 'not connected');
+        trackDataSourceConnected('google_drive');
+      }
+      setNotice({ deckId, tone: 'info', text: tr('driveConnected') });
+    } catch {
+      setNotice({ deckId, tone: 'error', text: tr('driveNotConnected') });
+    }
+  };
+
+  /** A ready copy's Download, from the notice's data; none for other notices. */
+  const actionsOf = (shown) => {
     if (shown?.download) {
       const card = shown.download;
-      return {
+      return [{
         label: tr('download'),
         onClick: () => {
           setNotice(null);
@@ -111,9 +149,9 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
             if (!saved) setNotice({ deckId: shown.deckId, tone: 'error', text: tr('notSaved') });
           });
         },
-      };
+      }];
     }
-    return undefined;
+    return [];
   };
 
   // The chat's turn starting and ending, read as it renders: a copy runs
@@ -133,7 +171,7 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
   }
 
   useEffect(() => {
-    if (!noticeState || noticeState.download || noticeState.retry) return undefined;
+    if (!noticeState || noticeState.download || noticeState.retry || noticeState.connectDrive) return undefined;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [noticeState]);
@@ -156,9 +194,14 @@ export function useDeckExport({ artifact, workspace, iframeRef, chatLive, chatMe
     notice: notice ? {
       tone: notice.tone,
       text: notice.text,
-      action: notice.retry
-        ? { label: tr('tryAgain'), onClick: () => { void exportAs(notice.retry); } }
-        : actionOf(notice),
+      actions: notice.connectDrive
+        ? [
+          { label: tr('connectDriveButton'), primary: true, onClick: () => { void connectDrive(); } },
+          { label: tr('pptxInstead'), onClick: () => { void exportAs('pptx'); } },
+        ]
+        : notice.retry
+          ? [{ label: tr('tryAgain'), onClick: () => { void exportAs(notice.retry); } }]
+          : actionsOf(notice),
     } : null,
     onExport: (format) => { void exportAs(format); },
   };

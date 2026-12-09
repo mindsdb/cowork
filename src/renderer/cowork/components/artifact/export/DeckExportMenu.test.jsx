@@ -11,7 +11,13 @@ import userEvent from '@testing-library/user-event';
 const mocks = vi.hoisted(() => ({
   reportDownloaded: vi.fn(),
   saveArtifactFile: vi.fn(async () => true),
+  fetchDatasources: vi.fn(async () => ({ connections: [{ engine: 'google_drive' }] })),
+  host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })) },
+  trackDataSourceConnected: vi.fn(),
 }));
+vi.mock('../../../api', () => ({ fetchDatasources: mocks.fetchDatasources }));
+vi.mock('../../../../platform/host', () => ({ host: mocks.host }));
+vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: mocks.trackDataSourceConnected }));
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
 vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveArtifactFile }));
 
@@ -125,5 +131,36 @@ describe('DeckExportMenu', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Couldn't start the copy/));
     expect(screen.getByRole('button', { name: /^Export/ })).not.toBeDisabled();
     expect(mocks.reportDownloaded).not.toHaveBeenCalled();
+  });
+
+  it('offers to connect Google Drive, or PowerPoint instead, when Drive is not connected', async () => {
+    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [{ engine: 'slack' }] });
+    const startCopy = vi.fn(async () => true);
+    render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Connect Google Drive to put this deck/));
+    expect(startCopy).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Get PowerPoint instead' }));
+    expect(startCopy).toHaveBeenCalledWith(deckCopyPrompt(DECK, 'pptx'), expect.anything());
+  });
+
+  it('connects Google Drive and asks to pick Google Slides again', async () => {
+    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [] });
+    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect Google Drive' }));
+
+    expect(mocks.host.oauthConnect).toHaveBeenCalledWith({ engine: 'google_drive', name: '' });
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('google_drive');
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Choose Google Slides again/));
+  });
+
+  it('starts the Google Slides copy when Drive is connected', async () => {
+    const startCopy = vi.fn(async () => true);
+    render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+    await waitFor(() => expect(startCopy).toHaveBeenCalledWith(deckCopyPrompt(DECK, 'google-slides'), expect.anything()));
+    expect(screen.getByRole('button', { name: /Making Google Slides/ })).toBeDisabled();
   });
 });

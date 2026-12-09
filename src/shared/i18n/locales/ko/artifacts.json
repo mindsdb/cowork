@@ -959,6 +959,11 @@
     "tryAgain": "다시 시도",
     "inChat": "사본은 이 프레젠테이션의 채팅에서 확인하세요.",
     "printUnavailable": "프레젠테이션을 아직 인쇄할 수 없습니다. 잠시 후 다시 시도하세요.",
-    "couldNotStart": "사본 만들기를 시작하지 못했습니다. 다시 시도하세요."
+    "couldNotStart": "사본 만들기를 시작하지 못했습니다. 다시 시도하세요.",
+    "connectDrive": "Google Drive를 연결하면 이 프레젠테이션을 Google 프레젠테이션으로 Drive에 저장할 수 있습니다. Cowork는 직접 만든 파일과 사용자가 선택한 파일만 볼 수 있습니다.",
+    "connectDriveButton": "Google Drive 연결",
+    "pptxInstead": "대신 PowerPoint 받기",
+    "driveConnected": "Google Drive가 연결되었습니다. Google 프레젠테이션을 다시 선택하면 사본을 만듭니다.",
+    "driveNotConnected": "Google Drive가 연결되지 않았습니다. 다시 시도하거나 대신 PowerPoint를 받으세요."
   }
 }

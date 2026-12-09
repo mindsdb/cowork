@@ -959,6 +959,11 @@
     "tryAgain": "Erneut versuchen",
     "inChat": "Die Kopie findest du im Chat dieser Präsentation.",
     "printUnavailable": "Die Präsentation ist noch nicht druckbereit. Versuche es gleich noch einmal.",
-    "couldNotStart": "Die Kopie konnte nicht gestartet werden. Versuche es erneut."
+    "couldNotStart": "Die Kopie konnte nicht gestartet werden. Versuche es erneut.",
+    "connectDrive": "Verbinde Google Drive, um diese Präsentation als Google Präsentationen in deinem Drive abzulegen. Cowork sieht nur Dateien, die es erstellt oder die du auswählst.",
+    "connectDriveButton": "Google Drive verbinden",
+    "pptxInstead": "Stattdessen PowerPoint",
+    "driveConnected": "Google Drive ist verbunden. Wähle erneut Google Präsentationen, um die Kopie zu erstellen.",
+    "driveNotConnected": "Google Drive wurde nicht verbunden. Versuche es erneut oder nimm stattdessen PowerPoint."
   }
 }

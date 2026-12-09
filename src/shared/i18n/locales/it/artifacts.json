@@ -959,6 +959,11 @@
     "tryAgain": "Riprova",
     "inChat": "Trovi la copia nella chat di questa presentazione.",
     "printUnavailable": "La presentazione non è ancora pronta per la stampa. Riprova tra un momento.",
-    "couldNotStart": "Impossibile avviare la copia. Riprova."
+    "couldNotStart": "Impossibile avviare la copia. Riprova.",
+    "connectDrive": "Collega Google Drive per salvare questa presentazione nel tuo Drive come Presentazioni Google. Cowork vede solo i file che crea o che scegli tu.",
+    "connectDriveButton": "Collega Google Drive",
+    "pptxInstead": "Scarica il PowerPoint",
+    "driveConnected": "Google Drive è collegato. Scegli di nuovo Presentazioni Google per creare la copia.",
+    "driveNotConnected": "Google Drive non è stato collegato. Riprova o scarica il PowerPoint."
   }
 }

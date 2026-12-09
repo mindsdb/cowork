@@ -959,6 +959,11 @@
     "tryAgain": "Tentar de novo",
     "inChat": "Veja a cópia no chat desta apresentação.",
     "printUnavailable": "A apresentação ainda não está pronta para imprimir. Tente de novo em instantes.",
-    "couldNotStart": "Não foi possível iniciar a cópia. Tente de novo."
+    "couldNotStart": "Não foi possível iniciar a cópia. Tente de novo.",
+    "connectDrive": "Conecte o Google Drive para colocar esta apresentação no seu Drive como Apresentações Google. O Cowork só vê os arquivos que cria ou que você escolhe.",
+    "connectDriveButton": "Conectar Google Drive",
+    "pptxInstead": "Baixar PowerPoint",
+    "driveConnected": "O Google Drive está conectado. Escolha Apresentações Google de novo para criar a cópia.",
+    "driveNotConnected": "O Google Drive não foi conectado. Tente de novo ou baixe o PowerPoint."
   }
 }

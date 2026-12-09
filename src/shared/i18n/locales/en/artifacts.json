@@ -959,6 +959,11 @@
     "tryAgain": "Try again",
     "inChat": "See this deck's chat for the copy.",
     "printUnavailable": "The deck isn't ready to print yet. Try again in a moment.",
-    "couldNotStart": "Couldn't start the copy. Try again."
+    "couldNotStart": "Couldn't start the copy. Try again.",
+    "connectDrive": "Connect Google Drive to put this deck in your Drive as Google Slides. Cowork only sees the files it creates or you pick.",
+    "connectDriveButton": "Connect Google Drive",
+    "pptxInstead": "Get PowerPoint instead",
+    "driveConnected": "Google Drive is connected. Choose Google Slides again to make the copy.",
+    "driveNotConnected": "Google Drive wasn't connected. Try again, or get the PowerPoint instead."
   }
 }
