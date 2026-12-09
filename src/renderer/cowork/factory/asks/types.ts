@@ -148,8 +148,10 @@ export interface FactoryAsk {
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
-  /** Shared by every view until this ask closes or its store is replaced. */
-  announcementState?: { opened: boolean; minute: boolean };
+  /** Shared by every view until this ask closes or its store is replaced.
+      `minuteDeadline` is the deadline whose last minute was announced, so a
+      deadline that More time moved gets its own. */
+  announcementState?: { opened: boolean; minute: boolean; minuteDeadline?: string };
 }
 
 /* A proposal's harness and an effort that harness takes: one of Claude Code's

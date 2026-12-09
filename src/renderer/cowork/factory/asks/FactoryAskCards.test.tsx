@@ -1091,6 +1091,27 @@ describe('Anton asks', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/^About a minute remains for /);
   });
 
+  it('gives the minute warning in one copy only when two copies of the card tick apart', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    /* The store's announcement state, shared by both copies. The deadline is 62 seconds out. */
+    const announcementState = { opened: false, minute: false };
+    const asked = { ...antonQuestion, expires_at: '2026-12-01T09:31:02Z', announcementState };
+    const first = render(cards([asked]));
+    act(() => vi.advanceTimersByTime(500));
+    /* The second copy's clock reads the time half a second after the first's. */
+    const second = render(cards([asked]));
+    /* The first copy reads 60 seconds left and gives the warning; the second still reads 61. */
+    act(() => vi.advanceTimersByTime(1700));
+    /* A snapshot hands both copies a new ask object with the same deadline. */
+    const again = { ...asked };
+    first.rerender(cards([again]));
+    second.rerender(cards([again]));
+    act(() => vi.advanceTimersByTime(500));
+    const warnings = screen.getAllByRole('status').filter(region => /^About a minute remains for /.test(region.textContent ?? ''));
+    expect(warnings).toHaveLength(1);
+  });
+
   it("shows More time's own failure, and no failure when Anton has stopped waiting", async () => {
     const asked = { ...antonQuestion, expires_at: inMinutes(4) };
     onAnswer.mockRejectedValueOnce(new AskAnswerRefused(500, null));

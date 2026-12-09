@@ -58,18 +58,19 @@ const standaloneAnnouncements = new WeakMap<FactoryAsk, AnnouncementState>();
 
 /* The announcement this ask is due in every view, marking it made: the last
    minute's once the ask has one, else its opening, or null once both are
-   made. While more than a minute remains (minuteAhead), as after More time
-   moved the deadline, the moved deadline's last minute is due again. */
-function claimAnnouncement(ask: FactoryAsk, minute: boolean, minuteAhead: boolean): 'minute' | 'opened' | null {
+   made. A deadline that More time moved has a last minute of its own, due
+   again; the same deadline's is made once, however many copies tick. */
+function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened' | null {
   let entry = ask.announcementState ?? standaloneAnnouncements.get(ask);
   if (!entry) {
     entry = { opened: false, minute: false };
     standaloneAnnouncements.set(ask, entry);
   }
-  if (minuteAhead) entry.minute = false;
+  if (entry.minute && entry.minuteDeadline !== ask.expires_at) entry.minute = false;
   if (minute && !entry.minute && ask.handoff?.kind !== 'final') {
     entry.opened = true;
     entry.minute = true;
+    entry.minuteDeadline = ask.expires_at ?? undefined;
     return 'minute';
   }
   if (entry.opened) return null;
@@ -541,7 +542,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
         announcement.current = '';
       }
       if (!cardElement.current?.closest('[inert], [hidden], [aria-hidden="true"]')) {
-        const due = claimAnnouncement(ask, minute, minuteAhead);
+        const due = claimAnnouncement(ask, minute);
         if (due === 'minute') {
           announcement.current = t('asks.minute', { ask: label });
           announcedMinute.current = true;

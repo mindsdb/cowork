@@ -154,7 +154,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
 	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
-	  tests/test_turn_observers.py tests/test_turn_picks_hook.py \
+	  tests/test_turn_observers.py tests/test_turn_picks_context.py tests/factory/test_anton_picks_http.py \
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT
