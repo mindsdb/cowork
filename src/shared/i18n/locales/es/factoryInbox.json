@@ -306,5 +306,35 @@
     "publishPending": "Tu decisión está pendiente de guardarse en la memoria. Vuelve a intentarlo para terminar.",
     "replacementChanged": "La regla que querías reemplazar cambió. Revisa la tarjeta antes de guardar.",
     "readOnlyScope": "Los nuevos agentes solo pueden leer lecciones guardadas en este proyecto. Deselecciona la lección global para continuar."
+  },
+  "memoryChange": {
+    "pending": "Se está guardando otro cambio en la memoria. Vuelve a intentarlo cuando termine.",
+    "retryRevert": "Reintentar la reversión",
+    "title": {
+      "rules": "Tus reglas cambiaron fuera de Cowork",
+      "lessons": "Tus lecciones cambiaron fuera de Cowork",
+      "profile": "Tu perfil cambió fuera de Cowork"
+    },
+    "slot": {
+      "rules": "reglas",
+      "lessons": "lecciones",
+      "profile": "perfil"
+    },
+    "writer": "Un programa de este Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo de {slot} de este proyecto {time}. Conserva el cambio o vuelve a la última versión.",
+      "global": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo global de {slot} {time}. Conserva el cambio o vuelve a la última versión.",
+      "managed": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo administrado de {slot} {time}. Conserva el cambio para registrarlo en Cowork."
+    },
+    "see": "Ver el cambio",
+    "hide": "Ocultar el cambio",
+    "revert": "Revertir",
+    "keep": "Conservar",
+    "noDifferences": "Esta versión coincide con la versión de comparación.",
+    "initialSnapshot": "Comparación con la copia inicial.",
+    "removed": "Se eliminó el archivo.",
+    "revertReached": "La reversión ya cambió el archivo. Reintenta la reversión para terminarla.",
+    "changed": "El archivo volvió a cambiar. Revisa el último cambio antes de responder.",
+    "failed": "No se pudo guardar la respuesta. Inténtalo de nuevo."
   }
 }

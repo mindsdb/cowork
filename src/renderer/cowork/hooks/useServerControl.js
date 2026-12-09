@@ -12,7 +12,7 @@ import { SERVER_START_CAP_MS } from '../../../shared/server-status';
 // hook — hence a ref rather than a direct arg). A successful manual start
 // re-fetches through it, matching the pre-extraction behavior.
 export function useServerControl({ refreshDataRef }) {
-  const [serverOnline, setServerOnline] = useState(host.isWeb);
+  const [serverRunning, setServerOnline] = useState(host.isWeb ? true : null);
   const [serverBusy, setServerBusy] = useState(false);
   const [serverBusyKind, setServerBusyKind] = useState('starting'); // 'starting' | 'stopping'
 
@@ -110,7 +110,8 @@ export function useServerControl({ refreshDataRef }) {
   }, []);
 
   return {
-    serverOnline,
+    serverOnline: serverRunning === true,
+    serverStatusKnown: serverRunning !== null,
     setServerOnline,
     serverBusy,
     setServerBusy,

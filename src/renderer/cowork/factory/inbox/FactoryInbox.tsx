@@ -12,9 +12,10 @@ import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { PageHeader } from '../../components/collection';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isOpenMemoryChange, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
@@ -25,7 +26,7 @@ import { WorkItemPage } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, matchesRulesFilter } from './inboxModel';
 
 export { InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
@@ -55,7 +56,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     // too, under its project.
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
-    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && (!inbox.rulesOnly || entry.ruleCount > 0));
+    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && (!inbox.rulesOnly || matchesRulesFilter(entry)));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
     for (const ask of asks) {
@@ -136,6 +137,10 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
             onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
             agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
             agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
+        {entry?.hasOutsideEdit && asks.filter(isOpenMemoryChange)
+          .filter(ask => ask.project_id === entry.item.project_id && ask.storeEpoch === load.snapshot?.epoch)
+          .map(ask => <MemoryChangeCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])}
+            ask={ask} onAnswer={answer} refresh={load.retry} />)}
       </div>
     </WorkItemPage>
   </>;

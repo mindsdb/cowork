@@ -306,5 +306,35 @@
     "publishPending": "결정 내용이 메모리에 기록되기를 기다리고 있습니다. 다시 시도하여 저장을 완료하세요.",
     "replacementChanged": "교체하려던 규칙이 변경되었습니다. 저장하기 전에 카드를 다시 확인하세요.",
     "readOnlyScope": "새 에이전트는 이 프로젝트에 저장된 교훈만 읽을 수 있습니다. 계속하려면 전역 교훈의 선택을 해제하세요."
+  },
+  "memoryChange": {
+    "pending": "다른 메모리 변경 사항을 저장하는 중입니다. 저장이 끝나면 다시 시도하세요.",
+    "retryRevert": "되돌리기 다시 시도",
+    "title": {
+      "rules": "Cowork 외부에서 규칙이 변경되었습니다",
+      "lessons": "Cowork 외부에서 학습 내용이 변경되었습니다",
+      "profile": "Cowork 외부에서 프로필이 변경되었습니다"
+    },
+    "slot": {
+      "rules": "규칙",
+      "lessons": "학습 내용",
+      "profile": "프로필"
+    },
+    "writer": "이 Mac의 프로그램",
+    "message": {
+      "project": "{time}, {writer}에서 이 프로젝트의 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",
+      "global": "{time}, {writer}에서 전역 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",
+      "managed": "{time}, {writer}에서 관리 대상 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하면 Cowork에 기록됩니다."
+    },
+    "see": "변경 사항 보기",
+    "hide": "변경 사항 숨기기",
+    "revert": "되돌리기",
+    "keep": "유지",
+    "noDifferences": "이 버전은 비교 대상 버전과 일치합니다.",
+    "initialSnapshot": "처음 기록한 내용과 비교합니다.",
+    "removed": "파일이 삭제되었습니다.",
+    "revertReached": "되돌리기가 이미 파일을 변경했습니다. 되돌리기를 다시 시도해 완료하세요.",
+    "changed": "파일이 다시 변경되었습니다. 답변하기 전에 최신 변경 사항을 확인하세요.",
+    "failed": "답변을 저장하지 못했습니다. 다시 시도하세요."
   }
 }
