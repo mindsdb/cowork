@@ -475,7 +475,8 @@ export function RecipientField({
           <RecipientTile item={{ kind: 'outside' }} />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
-            <span className="truncate text-[11.5px] leading-[16px] text-ink-3" title={note}>{note}</span>
+            {/* Wraps rather than truncates: the point of the row is in this line. */}
+            <span className="break-words text-[11.5px] leading-[16px] text-ink-3">{note}</span>
           </span>
         </li>
       );
