@@ -287,6 +287,7 @@
       "answered": "Risposta ricevuta",
       "allowed": "Consentita da te una volta",
       "answered_in_tab": "L’agente segnala di aver proseguito",
+      "answeredInChat": "Risposta data nella chat dell’agente",
       "withdrawn": "Ritirata",
       "answerUnconfirmed": "Impossibile confermare quale risposta sia stata applicata",
       "restarted": "Cowork si è riavviato",
@@ -351,6 +352,16 @@
       "answeredSentence": "Tu: {answer} Riportato nel risultato.",
       "closed": "Questa domanda è già chiusa.",
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
+    },
+    "anton": {
+      "asks": "Anton chiede: {question}",
+      "asked": "Anton ha chiesto: {question}",
+      "waitsQuestion": "Anton attende ancora {minutes, plural, one {# min} other {# min}}, poi termina il suo turno senza risposta · Più tempo aggiunge 5 minuti",
+      "waitsApproval": "Anton attende ancora {minutes, plural, one {# min} other {# min}}, poi prosegue senza la modifica · Più tempo aggiunge 5 minuti",
+      "moreTime": "Più tempo",
+      "moreTimeFailed": "Cowork non ha potuto aggiungere altro tempo.",
+      "expiredQuestion": "Scaduta alle {time} · Anton è stato informato che non è arrivata alcuna risposta",
+      "expiredApproval": "Scaduta alle {time} · Anton ha proseguito senza la modifica"
     }
   },
   "reader": {

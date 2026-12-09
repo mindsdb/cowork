@@ -17,8 +17,8 @@ const cost: SessionCost = {
 
 function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
   return <ListGroup aria-label="Agents">
-    <AgentRow agent={row} workItemTitle="Fix the flaky login test" cost={undefined} showCost={false} now={NOW} onEnd={vi.fn()}
-      onDeleteRecords={vi.fn()} {...props} />
+    <AgentRow agent={row} workItemTitle="Fix the flaky login test" cost={undefined} showCost={false} now={NOW} models={undefined}
+      onEnd={vi.fn()} onDeleteRecords={vi.fn()} {...props} />
   </ListGroup>;
 }
 
@@ -29,6 +29,11 @@ const build = agent('n1', 'wi_1', {
 const review = agent('w1', 'wi_1', {
   name: 'review-1', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
   pick: { model: 'gpt-6.1-sol', effort: 'high' },
+});
+/* An Anton agent whose chat picked an effort, which its row leaves out. */
+const answer = agent('a1', 'wi_1', {
+  name: 'answer-1', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle', line_code: 'idle',
+  state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: 'medium' },
 });
 
 /* Base UI's Menu.Popup sets aria-labelledby to its trigger, which outranks
@@ -233,6 +238,30 @@ describe('an Agents row', () => {
     expect(screen.getByText('chat view unavailable')).toHaveClass('text-ink-2');
   });
 
+  it("names an Anton agent by its kind over its work item, with Anton and its model and no effort", () => {
+    render(rowOf(answer));
+    const row = document.querySelector<HTMLElement>('[data-session-id="a1"]')!;
+    expect(within(row).getByText('Answer')).toBeVisible();
+    expect(within(row).getByText('Anton · Sonnet 5.5')).toBeVisible();
+    expect(row).not.toHaveTextContent('Medium');
+    expect(row).toHaveTextContent('idle 3 h');
+  });
+
+  it("names an Anton agent's MindsHub model by the name Cowork's composer gives it", () => {
+    render(rowOf({ ...answer, pick: { model: 'gpt-sol-6-1', effort: 'high' } }, { models: [{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }] }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="a1"]')!;
+    expect(within(row).getByText('Anton · GPT-6.1 Sol')).toBeVisible();
+    expect(row).not.toHaveTextContent(/GPT Sol 6 1|High/);
+  });
+
+  it('says when a deleted chat ended its agent', () => {
+    render(rowOf({ ...answer, group: 'ended', state: 'done', line_code: 'chat_deleted', state_since: minutesAgo(20) }));
+    const line = screen.getByText('Its chat was deleted');
+    expect(line).toBeVisible();
+    expect(line).toHaveClass('text-ink-2');
+    expect(document.querySelector('[data-session-id="a1"]')).toHaveTextContent(clock(minutesAgo(20)));
+  });
+
   it('sends the user to a trust prompt in its terminal once, with Open Terminal', () => {
     render(rowOf({
       ...build, state: 'waiting_on_trust', line_code: 'waiting_on_trust', watch_level: 'agent_list',
@@ -268,6 +297,29 @@ describe("an Agents row's Stop now and Force stop", () => {
     await userEvent.click(screen.getByRole('button', { name: 'More for Review' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Stop now' }));
     expect(stop).toHaveBeenLastCalledWith('w1', false, false);
+  });
+
+  it('offers an Anton agent Open, Stop now, End agent and a disabled Delete records… while it works, waits on the user or idles, and Stop now stops it', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    for (const [group, state] of [['working', 'working'], ['needs_you', 'needs_you'], ['idle', 'idle']] as const) {
+      const view = render(rowOf({ ...answer, group, state, line_code: state }));
+      expect(await menuItems('Answer'), state).toEqual(['Open', 'Stop now', 'End agent', 'Delete records… (once it stops)']);
+      expect(screen.getByRole('menuitem', { name: 'Delete records… (once it stops)' }), state).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Stop now' }));
+      expect(stop).toHaveBeenLastCalledWith('a1', false, false);
+      view.unmount();
+    }
+    expect(stop).toHaveBeenCalledTimes(3);
+
+    const onEnd = vi.fn();
+    const ended = render(rowOf({ ...answer, group: 'ended', state: 'done', line_code: 'chat_deleted' }, { onEnd }));
+    expect(await menuItems('Answer')).toEqual(['Open', 'Delete records…']);
+    ended.unmount();
+
+    render(rowOf(answer, { onEnd }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Answer' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'End agent' }));
+    expect(onEnd).toHaveBeenCalledExactlyOnceWith(answer);
   });
 
   it('offers no Stop now while a stop is under way, or once the agent stopped or ended', async () => {
@@ -316,16 +368,25 @@ describe("the coordinator's row", () => {
     name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160), ...fields,
   });
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
-    <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} onOpen={vi.fn()} />
+    <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
 
   it('offers no Open while no coordinator panel can open it', () => {
     render(<ListGroup aria-label="The coordinator">
       <CoordinatorRow agent={coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you' })}
-        projectName={() => 'general'} now={NOW} />
+        projectName={() => 'general'} now={NOW} models={undefined} />
     </ListGroup>);
     expect(screen.getByText('Coordinator')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Open/ })).toBeNull();
+  });
+
+  it("names an Anton coordinator's MindsHub model by the name Cowork's composer gives it", () => {
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={coordinator({ harness: 'anton', group: 'idle', state: 'idle', line_code: 'idle',
+        pick: { model: 'sonnet-5-5', effort: 'medium' } })} projectName={() => 'general'} now={NOW}
+        models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }]} />
+    </ListGroup>);
+    expect(screen.getByText('The general project · Anton · Sonnet 5.5 · open 2 h 40 min')).toBeVisible();
   });
 
   it('counts its time open only while it runs, and shows its state line once it stops', () => {

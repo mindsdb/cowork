@@ -76,11 +76,13 @@
     "limitReached": "使用上限に達しました。リセット時に自動で再開する場合があります。",
     "limitReachedAt": "使用上限に達しました。{time}以降にもう一度お試しください。",
     "interrupted": "Coworkの終了時に、ステップの途中で中断されました",
+    "turnCut": "ターンが完了する前に中断されました。続けるにはメッセージを送信してください。",
     "failed": "失敗",
     "failedExit": "失敗: コード{code}で終了しました",
     "trustNotAccepted": "失敗: 信頼が承認されませんでした",
     "managedSettingsRejected": "所属組織の管理設定が拒否されるとClaude Codeは終了します",
     "taskDeleted": "タスクが削除されました",
+    "chatDeleted": "チャットが削除されました",
     "archived": "タスクがアーカイブされました",
     "recordsDeleted": "記録削除済み・調査結果とPRは残ります"
   },

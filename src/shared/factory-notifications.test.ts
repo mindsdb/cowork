@@ -19,11 +19,19 @@ describe('the desktop Factory wire contract', () => {
   };
   it('reads additive producer fields and requires the data the notifier consumes', () => {
     expect(isFactoryNotificationSnapshot({ ...snapshot, future: 3 })).toBe(true);
-    for (const changes of [{ epoch: -1 }, { open_asks: [{}] }, { work_items: [{ id: 'w' }] }, { sessions: null }]) {
+    const antonAsk = { ...snapshot.open_asks[0], source: 'anton_stream', harness: 'anton' };
+    expect(isFactoryNotificationSnapshot({ ...snapshot, open_asks: [antonAsk] })).toBe(true);
+    for (const changes of [{ epoch: -1 }, { open_asks: [{}] }, { work_items: [{ id: 'w' }] }, { sessions: null },
+      { open_asks: [{ ...antonAsk, source: 1 }] }, { open_asks: [{ ...antonAsk, harness: ['anton'] }] }]) {
       expect(isFactoryNotificationSnapshot({ ...snapshot, ...changes })).toBe(false);
     }
     const event = { seq: 2, kind: 'future.event', project_id: 'p', session_id: null, data: {} };
     expect(isFactoryNotificationEvent(event)).toBe(true);
+    /* Optional fields a newer sidecar adds to a known kind's data, such as
+       an Anton approval's approved and a cut turn's cut. */
+    expect(isFactoryNotificationEvent({ ...event, kind: 'ask.answered', data: { ask_id: 'q', answered_in: 'tab', approved: true } }))
+      .toBe(true);
+    expect(isFactoryNotificationEvent({ ...event, kind: 'turn.ended', data: { reason: 'interrupted', cut: true } })).toBe(true);
     expect(isFactoryNotificationEvent({ ...event, session_id: [] })).toBe(false);
     expect(isFactoryNotificationEvent({ ...event, seq: 0 })).toBe(false);
     expect(isFactoryNotificationEvent({ ...event, data: null })).toBe(false);

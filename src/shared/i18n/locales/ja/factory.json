@@ -327,6 +327,7 @@
       "answered": "回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
+      "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
       "answerUnconfirmed": "どちらの応答が適用されたか確認できませんでした",
       "restarted": "Coworkが再起動しました",
@@ -391,6 +392,16 @@
       "answeredSentence": "あなた: {answer} 調査結果に書き戻しました。",
       "closed": "この質問はすでに閉じています。",
       "fileRefused": "Coworkはこの調査結果のファイルに書き込めません。調査結果を開いて確認してください。"
+    },
+    "anton": {
+      "asks": "Antonからの質問：{question}",
+      "asked": "Antonが質問しました：{question}",
+      "waitsQuestion": "Antonはあと{minutes, plural, other {#分}}待ち、その後は回答なしでターンを終了します · 「時間を延長」で5分追加されます",
+      "waitsApproval": "Antonはあと{minutes, plural, other {#分}}待ち、その後は変更なしで続行します · 「時間を延長」で5分追加されます",
+      "moreTime": "時間を延長",
+      "moreTimeFailed": "Coworkは時間を延長できませんでした。",
+      "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
+      "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
     }
   },
   "reader": {

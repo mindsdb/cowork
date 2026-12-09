@@ -10,6 +10,7 @@ import { Collapsible } from '../../components/ui/Collapsible';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { agentTitle, pickLine } from '../agents/agentsLabels';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { InboxAgent } from './inboxModel';
 
 /* Done is green and Failed red; every other state takes its group's tone,
@@ -27,7 +28,13 @@ function openAgent(agent: InboxAgent) {
   } : agent.session_id);
 }
 
-export function WorkItemAgents({ agents }: { agents: InboxAgent[] }) {
+export interface WorkItemAgentsProps {
+  agents: InboxAgent[];
+  /* Cowork's composer catalog, which names an Anton agent's model (pickLine). */
+  models: readonly ModelPickerSource[] | undefined;
+}
+
+export function WorkItemAgents({ agents, models }: WorkItemAgentsProps) {
   const { t } = useTranslation('factoryInbox');
   const { t: agentsT } = useTranslation('factoryAgents');
   if (agents.length === 0) return null;
@@ -35,7 +42,7 @@ export function WorkItemAgents({ agents }: { agents: InboxAgent[] }) {
     <ul className="m-0 grid list-none gap-1.5 p-0">
       {agents.map(agent => {
         const title = agentTitle(t, agent);
-        const picks = pickLine(agentsT, agent);
+        const picks = pickLine(agentsT, agent, models);
         const state = agent.state ? t('agentStates.' + agent.state) : agentsT('groups.' + agent.group);
         /* The button's name is the row's words with separators, so a screen
            reader hears "Build · Claude Code · Opus 5.5 · High · Working". */

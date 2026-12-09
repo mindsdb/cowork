@@ -17,6 +17,13 @@ const base: FactoryAsk = {
 const grant = (fields: Partial<NonNullable<FactoryAsk['grant']>>) => ({ ...base.grant!, remember: null, ...fields });
 const options = (...labels: string[]) => labels.map(label => ({ label, description: null }));
 const longCommand = 'pnpm test --filter ' + 'sync-job-'.repeat(220) + 'end';
+const antonQuestion: FactoryAsk = {
+  ...base, kind: 'question', grant: null, source: 'anton_stream', harness: 'anton', session_id: 'conv-1', agent_name: 'Anton',
+  conversation_id: 'conv-1', question_id: 'ask:1', summary: 'Which database?', expiry_effect: 'model_told',
+  expires_at: new Date(Date.now() + 4 * 60_000).toISOString(),
+  questions: [{ text: 'Which database?', multi_select: false, is_other: true, options: [
+    { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+};
 
 const fixtures: Record<string, FactoryAsk> = {
   command: base,
@@ -52,10 +59,21 @@ const fixtures: Record<string, FactoryAsk> = {
       start_line: '', proposed_by_session_id: null, proposed_by_name: null } },
   final: { ...base, kind: 'next_agent', grant: null, summary: 'Answer written.',
     handoff: { kind: 'final', flow_agent: 'answer', report_written: true } },
+  /* As cowork-server's anton_stream adapter opens them: a question whose
+     options carry Anton's values, and a write approval, whose expiry lets
+     Anton go on without the write. */
+  antonQuestion,
+  antonApproval: { ...antonQuestion, summary: 'Write config.yaml?', expiry_effect: 'deny',
+    questions: [{ text: 'Write config.yaml?', multi_select: false, is_other: false, options: [
+      { label: 'Approve', description: null, value: 'approve' }, { label: 'Deny', description: null, value: 'deny' }] }] },
+  antonSent: { ...antonQuestion, sent_at: base.opened_at },
+  antonDisconnected: { ...antonQuestion, disconnected: true },
+  antonExpired: { ...antonQuestion, state: 'expired', closed_at: '2026-12-01T10:29:30Z' },
 };
 
 const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
-  'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent'];
+  'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
+  'Postgres', 'MySQL', 'Approve', 'More time'];
 
 /* Each offered answer, with "off" when it shows but can't be clicked. */
 function answers(ask: FactoryAsk): string[] {
@@ -93,6 +111,11 @@ describe('the answers each ask card offers', () => {
     signOff: ['Sign off', 'Send back'],
     ended: ['Rerun', 'Start'],
     final: [],
+    antonQuestion: ['Send answer (off)', 'Postgres', 'MySQL', 'More time'],
+    antonApproval: ['Deny', 'Send answer (off)', 'Approve', 'More time'],
+    antonSent: ['Send answer (off)', 'More time (off)'],
+    antonDisconnected: ['Send answer (off)', 'Postgres (off)', 'MySQL (off)', 'More time (off)'],
+    antonExpired: ['Open the agent'],
   }))('%s', (name, expected) => {
     expect(answers(fixtures[name])).toEqual(expected);
   });

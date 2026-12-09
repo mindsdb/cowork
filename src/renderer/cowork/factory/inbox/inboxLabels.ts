@@ -5,6 +5,8 @@
  * through the locale catalogs.
  */
 import { formatList } from '../../../lib/i18n';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { catalogModelName, modelName } from '../agent/agentPage';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import type { ProgressSegment } from './progress';
 
@@ -129,13 +131,45 @@ export function priorityLabel(t: Translate, priority: number): string | null {
   return priority === 0 ? null : t('priority.' + priority);
 }
 
+/* The product name Anton, which stays as it is in every language. */
+export const ANTON_NAME = 'Anton';
+
+/* "Anton · Sonnet 5.5": an Anton agent's harness and its chat's model, as the
+   Agents board names an Anton row. The model reads as Cowork's composer names
+   it (catalogModelName, from `models`, the composer's catalog). The line names
+   no effort, though the chat may have picked one. A chat reset to Model
+   Router holds no model, and the line names none. */
+function antonPicks(model: string | null | undefined, models: readonly ModelPickerSource[] | undefined): string {
+  return [ANTON_NAME, model ? catalogModelName(model, models) : null].filter(Boolean).join(' · ');
+}
+
+/* An agent's harness and model ids, and the names its caller gives the
+   harness and the effort. */
+export interface AgentPicks {
+  harness: string | null | undefined;
+  model: string | null | undefined;
+  harnessName: string | null;
+  effortName: string | null;
+}
+
+/* The harness, model and effort parts of an agent's line, in that order:
+   "Claude Code", "Opus 5.5", "High". An Anton agent's one part is
+   antonPicks, "Anton · Sonnet 5.5", which names no effort. */
+export function pickParts({ harness, model, harnessName, effortName }: AgentPicks,
+  models: readonly ModelPickerSource[] | undefined): (string | null)[] {
+  if (harness === 'anton') return [antonPicks(model, models)];
+  return [harnessName, model ? modelName(model) : null, effortName];
+}
+
 /* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
    effort use the names Factory health and the model picker show; the model
-   is its own product name. */
-export function agentLine(t: Translate, agent: InboxAgent): string {
+   reads as the Agents row names it. An Anton agent's line reads "answer-2 ·
+   Anton · Sonnet 5.5 · Idle" (pickParts). */
+export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;
   const effort = agent.pick?.effort ? t('effort.levels.' + agent.pick.effort, { ns: 'models', defaultValue: agent.pick.effort }) : null;
-  const parts = [agent.name, harness, agent.pick?.model, effort,
+  const picks = pickParts({ harness: agent.harness, model: agent.pick?.model, harnessName: harness, effortName: effort }, models);
+  const parts = [agent.name, ...picks,
     agent.pick?.ultracode ? t('fields.ultracode') : null,
     agent.state ? t('agentStates.' + agent.state) : null];
   return parts.filter(Boolean).join(' · ');

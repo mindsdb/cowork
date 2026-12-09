@@ -14,6 +14,10 @@ export interface NotificationAsk {
   page_id?: string | null;
   secret?: boolean;
   launch_failure_reason?: string | null;
+  /* An Anton agent's ask carries source `anton_stream` and harness `anton`
+     (isAntonAsk in the renderer's asks/types.ts). */
+  source?: string | null;
+  harness?: string | null;
 }
 
 export interface NotificationSession {
@@ -56,9 +60,11 @@ export interface FactoryNotificationEvent {
 
 interface AskOpening { storeEpoch?: number; openedSeq?: number; openedAt?: string }
 
+/* `anton` marks an Anton agent's ask, which a click opens in the agent's
+   Chat rather than on its work item's page or in the coordinator's view. */
 export type FactoryNotificationTarget =
-  | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string })
-  | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string })
+  | (AskOpening & { kind: 'agent'; workItemId: string; sessionId: string; askId: string; anton?: true })
+  | (AskOpening & { kind: 'coordinator'; projectId: string; askId?: string; sessionId?: string; anton?: true })
   | (AskOpening & { kind: 'work-item'; workItemId: string; askId?: string; changeLine?: string })
   | { kind: 'inbox'; needsYou: boolean };
 
@@ -82,7 +88,8 @@ function isAsk(value: unknown): value is NotificationAsk {
     && (value.state === undefined || typeof value.state === 'string')
     && (value.secret === undefined || typeof value.secret === 'boolean')
     && optionalText(value.launch_failure_reason) && optionalText(value.agent_name) && optionalText(value.work_item_id)
-    && optionalText(value.session_id) && optionalText(value.page_id);
+    && optionalText(value.session_id) && optionalText(value.page_id)
+    && optionalText(value.source) && optionalText(value.harness);
 }
 
 function isSession(value: unknown): value is NotificationSession {

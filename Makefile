@@ -73,6 +73,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/main/server-process.test.ts src/renderer/cowork/hooks/useMindsOrgs.test.jsx \
 	  src/main/uv-paths.test.ts \
 	  src/renderer/cowork/factory/ \
+	  src/renderer/cowork/api.answerSource.test.jsx src/renderer/cowork/components/ui/ActionBar.test.tsx \
 	  src/renderer/cowork/terminal/ \
 	  src/renderer/cowork/components/SearchModal.test.jsx src/renderer/cowork/App.shortcuts.test.jsx \
 	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx \
@@ -149,6 +150,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_tray_message.py tests/factory/test_tray_read.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
+	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
+	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
+	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \
+	  tests/test_answer_source_hook.py tests/test_conversation_deleted_hook.py \
+	  tests/test_turn_observers.py tests/test_turn_picks_hook.py \
 	  tests/test_factory_version.py
 
 dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT

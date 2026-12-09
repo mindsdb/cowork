@@ -67,6 +67,11 @@ import {
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   ANSWER_REFUSALS,
+  ANSWER_SOURCE_HEADER,
+  ANSWER_SOURCE_INBOX,
+  ASK_MORE_TIME_PATH,
+  ASK_USER_EXTENDED_EVENT,
+  MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
@@ -147,6 +152,7 @@ import {
   type AgentViewRequest,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
+import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
@@ -402,6 +408,25 @@ describe('the factory launch contract with the sidecar', () => {
   it("pins End agent's close routes", () => {
     expect(SESSION_CLOSE_CHECK_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-check');
     expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
+  });
+
+  it('pins every harness Stop now and Stop all reach, Anton included', () => {
+    expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+  });
+
+  it('pins the header that marks an answer to Anton as given in the Inbox', () => {
+    expect(ANSWER_SOURCE_HEADER).toBe('X-Cowork-Answer-Source');
+    expect(ANSWER_SOURCE_INBOX).toBe('inbox');
+  });
+
+  /* The waits lines state More time's minutes in words, so a new
+     MORE_TIME_SECONDS needs new copy in every locale. */
+  it("pins More time's route, its seconds, the copy that states them, and the frame it puts on the chat's stream", () => {
+    expect(ASK_MORE_TIME_PATH).toBe('/api/v1/factory/asks/{ask_id}/more-time');
+    expect(MORE_TIME_SECONDS).toBe(300);
+    expect(english.asks.anton.waitsQuestion).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(english.asks.anton.waitsApproval).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(ASK_USER_EXTENDED_EVENT).toBe('response.ask_user_extended');
   });
 
   it("pins the records routes, their refusals, the cleanup failure, the pending delete marker, Code's refusal of a deleted engine agent and the header that names a refusal's code", () => {
@@ -951,6 +976,32 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
   }, 30_000);
 
+  /* A header or source renamed on one side records every Inbox answer to
+     Anton as given in the agent's tab, without an error. A renamed extend
+     frame lets the chat's idle window cut a question More time extended, and
+     a renamed path takes More time's window proof away. CancelRequest ignores
+     a field it doesn't declare, so a renamed run guard would let Stop cancel
+     whatever turn the chat runs now. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton answer, More time and cancel names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.streaming.turn_observers import ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT',
+      'from cowork.factory.anton_asks import MORE_TIME_SECONDS',
+      'from cowork.factory.contract import ASK_MORE_TIME_PATH',
+      'from cowork.api.v1.endpoints.responses import CancelRequest',
+      'print(json.dumps([ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS,',
+      '  ASK_MORE_TIME_PATH, list(CancelRequest.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [header, source, extended, seconds, moreTime, cancelFields] =
+      JSON.parse(output) as [string, string, string, number, string, string[]];
+    expect([header, source, extended, seconds, moreTime]).toEqual([
+      ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS, ASK_MORE_TIME_PATH,
+    ]);
+    /* Every field desktop main posts, which the type checker holds to AntonCancelRequest's keys. */
+    const posted = Object.keys({ conversation_id: true, expected_run_id: true } satisfies Record<keyof AntonCancelRequest, true>);
+    expect(cancelFields).toEqual(expect.arrayContaining(posted));
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s answer refusals', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -972,7 +1023,7 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
-    const option = { label: 'peg', description: null } satisfies AskOption;
+    const option = { label: 'peg', description: null, value: null } satisfies AskOption;
     const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true } satisfies AskQuestion;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',

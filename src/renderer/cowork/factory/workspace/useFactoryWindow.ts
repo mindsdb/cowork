@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { selectedTab, workspaceReducer } from './workspaceModel';
+import { paneFor, routeKey, selectedTab, workspaceReducer, type WorkspaceRoute } from './workspaceModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
 import { inboxViewFor } from './FactoryTabContent';
@@ -21,7 +21,18 @@ export function useFactoryWindow({ scope, enabled, mounted, active, bringToFront
   const tabs = useWorkspaceTabs(scope);
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
-    if (next.kind === 'item') tabs.open({ kind: 'workItem', id: next.id, notification: next.notification }, { atRoot: true });
+    if (next.kind === 'agent') {
+      /* An Anton agent's ask opens in the agent's Chat: in place in its work
+         item's tab, from that tab's root, unless the agent has its own tab
+         open. The root route carries the notification, so a click from an
+         older store closes the tab (expireNotifications). */
+      const agent: WorkspaceRoute = { kind: 'agent', id: next.sessionId };
+      if (next.workItemId && paneFor(tabs.layout, routeKey(agent)) < 0) {
+        const item: WorkspaceRoute = { kind: 'workItem', id: next.workItemId, notification: next.notification };
+        tabs.open(item, { atRoot: true });
+        tabs.open(agent, { sourceKey: routeKey(item), inPlace: true });
+      } else tabs.open({ ...agent, notification: next.notification }, { atRoot: true });
+    } else if (next.kind === 'item') tabs.open({ kind: 'workItem', id: next.id, notification: next.notification }, { atRoot: true });
     else tabs.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined }, { atRoot: true });
   } });
   const epoch = inbox.load.snapshot?.epoch;

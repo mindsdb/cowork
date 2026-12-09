@@ -3,6 +3,7 @@ import { planFailureFields } from './lib/subscriptionPlan';
 import { PLATFORM_UI } from '../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../lib/modelPicker';
 import { STOCK_PRODUCT_NAME } from '../../shared/product-name';
+import { ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT } from '../../shared/factory-contract';
 // API client — talks to the FastAPI backend at /v1/*.
 // The origin comes from the host abstraction: packaged Electron addresses
 // the loopback server on the per-OS-user port main resolved (ENG-439); Vite
@@ -808,8 +809,11 @@ const ASK_USER_DEFAULT_TIMEOUT_S = 300;
 // server's own deadline passes, and that deadline equals the normal idle
 // window — so the two timers raced and the client cancelled a healthy turn
 // as "stalled". Past the question's deadline the usual window applies again.
+// More time moves an open question's deadline, and its live-only
+// ASK_USER_EXTENDED_EVENT frame states the seconds left in its own
+// `timeout_s`, so it restarts the window as a new question does.
 function idleWindowAfter(msg, idleTimeoutMs) {
-  if (msg?.type !== 'response.ask_user') return idleTimeoutMs;
+  if (msg?.type !== 'response.ask_user' && msg?.type !== ASK_USER_EXTENDED_EVENT) return idleTimeoutMs;
   const timeoutS = Number(msg.timeout_s) > 0 ? Number(msg.timeout_s) : ASK_USER_DEFAULT_TIMEOUT_S;
   return timeoutS * 1000 + idleTimeoutMs;
 }
@@ -1352,12 +1356,19 @@ export async function cancelResponse(conversationId, { reason } = {}) {
  * swallow failures: 404 means the question is gone (the card should become
  * inert and the composer should stop redirecting), 409 means somebody else
  * already answered.
+ *
+ * `source: ANSWER_SOURCE_INBOX` names Factory's Inbox, or a work item's page,
+ * as where the answer came from, in ANSWER_SOURCE_HEADER; the sidecar records
+ * any answer without it as given in the chat's own tab. `signal` stops the
+ * request.
  */
-export async function submitAnswer(conversationId, questionId, answer) {
+export async function submitAnswer(conversationId, questionId, answer, { source, signal } = {}) {
   if (!conversationId || !questionId) return { status: 'not_found' };
   try {
     return await req('/responses/answer', {
       method: 'POST',
+      signal,
+      headers: source === ANSWER_SOURCE_INBOX ? { [ANSWER_SOURCE_HEADER]: ANSWER_SOURCE_INBOX } : undefined,
       body: JSON.stringify({
         conversation_id: conversationId,
         question_id: questionId,

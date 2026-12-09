@@ -438,6 +438,27 @@ export interface HostedTabSpawned {
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
+   POST /api/v1/responses/answer, so the sidecar records an answer to Anton's
+   question as given in the Inbox. The agent's tab and the coordinator's panel
+   send no header, which the sidecar records as an answer in the agent's tab. */
+export const ANSWER_SOURCE_HEADER = 'X-Cowork-Answer-Source';
+export const ANSWER_SOURCE_INBOX = 'inbox';
+
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   live-only frame that More time puts on a chat's stream; its `timeout_s`
+   states the seconds the question has left. */
+export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
+
+/* Mirrored in cowork-server's cowork/factory/anton_asks.py. More time
+   moves an Anton ask's deadline by MORE_TIME_SECONDS, which the waits lines
+   state as "More time adds 5 minutes" (factory.json's asks.anton). */
+export const MORE_TIME_SECONDS = 300;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const HOSTED_TAB_VISIBILITY_PATH = '/api/v1/factory/hosted-tabs/{session_id}/visibility';
 export const REPAIR_MCP_SHIM_PATH = '/api/v1/factory/launches/repair-mcp-shim';
@@ -1202,8 +1223,10 @@ export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
 
-/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands. */
-export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine'] as const;
+/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands.
+   An Anton command names its conversation in harness_session_id and the turn's
+   run in engine_turn_id. */
+export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type StopHarness = typeof STOP_HARNESSES[number];
 export const STOP_OBSERVATION_OUTCOMES = [
   'authorized', 'force_authorized', 'dispatched', 'forced', 'no_row', 'dialog', 'force_offered',
