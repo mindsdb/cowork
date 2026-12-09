@@ -6,7 +6,7 @@ import { type IncomingMessage, request } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type Readable } from 'node:stream';
 import { SESSION_TOKENS_FILE } from '../../shared/factory-contract';
-import { promptHead } from './restore-watch';
+import { promptHead } from './screen-skeleton';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
@@ -95,7 +95,7 @@ export interface ClaudeHookSeen {
      wall clock: the same time its posted body's `started_at` names. */
   readonly startedAt: number;
   /* A UserPromptSubmit's prompt's first line as the restore watch matches
-     it (restore-watch.ts's promptHead), and null for any other hook. It
+     it (screen-skeleton.ts's promptHead), and null for any other hook. It
      stays in desktop main's memory. */
   readonly promptHead: string | null;
 }

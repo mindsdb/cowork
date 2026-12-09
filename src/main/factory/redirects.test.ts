@@ -20,6 +20,7 @@ import {
   type RedirectResult,
   type TakeBackKey,
 } from './redirects';
+import { RESTORE_WATCHES_MAX } from './restore-watch';
 
 interface RecordedCall {
   readonly url: string;
@@ -1041,7 +1042,7 @@ describe('what the prompt holds for a tray send', () => {
     expect(counter.promptInput('s1', confirmed)).toEqual({ kind: 'clear' });
   });
 
-  it("reads a thawed writer's pause as clear once the send's screen shows the box clear under an idle turn, and nothing else", async () => {
+  it("reads a thawed writer's pause as clear once the send's screen shows the box clear while the writer is idle, and nothing else", async () => {
     const { counter, typeChunks } = harness();
     const thawed = { ...PROMPT_CONTEXT, screenIdleClear: true };
     counter.pause('s1');
@@ -1375,9 +1376,11 @@ describe("the user's take-back keys", () => {
     expect(other).not.toHaveBeenCalled();
   });
 
-  it('keeps the 20 newest watches of a session', async () => {
+  /* A tab's sender keeps at most RESTORE_WATCHES_MAX take-back watches, one
+     per send it follows, so each of them hears the tab's keys. */
+  it(`keeps the ${RESTORE_WATCHES_MAX} newest watches of a session, as many as a tab's sends can follow`, async () => {
     const { counter, typeChunks } = harness();
-    const watches = Array.from({ length: 21 }, () => vi.fn());
+    const watches = Array.from({ length: RESTORE_WATCHES_MAX + 1 }, () => vi.fn());
     for (const onKey of watches) counter.watchTakeBack('s1', onKey);
     await counter.input('s1', '\r', { typedByCowork: true });
     await typeChunks('s1', UP);

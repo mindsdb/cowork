@@ -2,9 +2,9 @@ import { Terminal } from '@xterm/headless';
 import { describe, expect, it } from 'vitest';
 import { SCREEN_TERMINAL_OPTIONS, screenMessage, type BoxFrame, type ScreenMessage, type StoppedEntry } from './claude-screen';
 import {
-  createRestoreWatch, liveBoxReader, OUT_SETTLE_MS, PROMPT_HEAD_MAX_CHARS, promptHead, readRestoreArm, RESTORE_SETTLE_MS, RESTORE_WATCHES_MAX,
-  type RestoreWatch,
+  createRestoreWatch, liveBoxReader, OUT_SETTLE_MS, readRestoreArm, RESTORE_SETTLE_MS, RESTORE_WATCHES_MAX, type RestoreWatch,
 } from './restore-watch';
+import { PROMPT_HEAD_MAX_CHARS, promptHead } from './screen-skeleton';
 
 /* A tray-shaped message of one note, whose note line and link line the
    page's other sends share. */
@@ -283,6 +283,55 @@ describe('the restore watch', () => {
     ]);
   });
 
+  it("never reports a prompt of the user's that holds a note line, a passage line or the link line, after the box read out", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    expect(watch.frame(box('My note: reply with the single word ok. Then do the same for the intro.'), 400)).toEqual([]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text. Is that still right?"), 450)).toEqual([]);
+    expect(watch.frame(box('Open [page.md:7](library:pg_1#L7) and quote it'), 500)).toEqual([]);
+    /* A box taller than the screen shows its last line with no other mark,
+       or a note line with no last line. */
+    expect(watch.frame(box('[page.md:7](library:pg_1#L7)', { tall: true }), 550)).toEqual([]);
+    expect(watch.frame(box('My note: reply with the single word ok.', { tall: true }), 600)).toEqual([]);
+    /* The message itself still reports. */
+    expect(watch.frame(A_BOX, 700)).toEqual([{ id: 'a', kind: 'restored', at: 700 }]);
+  });
+
+  it("never reads a prompt of the user's that holds a note line, after the message's prompt hook, as the box Claude Code put back", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    expect(watch.promptHook(115, A_HEAD)).toEqual([]);
+    const typed = box('My note: reply with the single word ok. And the intro too?', { draw: 1 });
+    expect(watch.frame(typed, 140)).toEqual([]);
+    expect(watch.settleAt()).toBeNull();
+    expect(watch.frame(typed, 140 + RESTORE_SETTLE_MS)).toEqual([]);
+  });
+
+  it('reads a restored message the user deletes from its end, its last line gone first, as neither held nor out', () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    expect(watch.frame(box(A_TEXT, { tall: true }), 400)).toEqual([{ id: 'a', kind: 'restored', at: 400 }]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text. [Pasted text #1 +1 lines] My note: reply with the single word ok.", { tall: true }), 500)).toEqual([]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text.", { tall: true }), 600)).toEqual([]);
+    expect(watch.frame(box("snd_a: notes from the Library tray on page.md. Passage 1 at page.md:7. The page's text."), 700)).toEqual([]);
+    expect(watch.frame(box('snd_a: notes from the Library tray on page.md.'), 800)).toEqual([]);
+    expect(watch.frame(EMPTY, 900)).toEqual([]);
+  });
+
+  it('lets a send whose note line alone is left once a newer send took the shared last line report nothing', () => {
+    const own = (sendId: string, note: string) => screenMessage([
+      { kind: 'typed', text: `${sendId}: notes from the Library tray on page.md.\n` },
+      { kind: 'pasted', text: 'The page reads one line.\nAnd a second.' },
+      { kind: 'typed', text: `\nMy note: ${note}\n[page.md:7](library:pg_1#L7)` },
+    ])!;
+    const watch = createRestoreWatch();
+    watch.arm({ id: 'a', message: own('snd_a', 'check the older paragraph first.') });
+    watch.arm({ id: 'b', message: own('snd_b', 'reply with the single word ok.') });
+    watch.enter(100);
+    watch.frame(EMPTY, 150);
+    const tail = 'My note: check the older paragraph first. My note: reply with the single word ok. [page.md:7](library:pg_1#L7)';
+    expect(watch.frame(box(tail, { tall: true }), 400)).toEqual([{ id: 'b', kind: 'restored', at: 400 }]);
+  });
+
   it('never reports a box that shows only a paste placeholder of the same line count', () => {
     const watch = entered(createRestoreWatch(), 'a', A);
     watch.frame(EMPTY, 150);
@@ -461,6 +510,16 @@ describe("the live mirror's box reader", () => {
     await new Promise<void>((resolve) => term.write('\x1b[3;3Hsnd_b', resolve));
     expect(read()).not.toBe(first);
     expect(read()?.skeleton).toBe('sndb');
+  });
+
+  it('reads the box again when its cells change only between dim and plain', async () => {
+    const term = await terminal(40, 6, `${RULE}\r\n❯ \x1b[2mPlease add a test for this\x1b[22m\r\n${RULE}\r\n  footer`);
+    const read = liveBoxReader(term);
+    expect(read()?.skeleton).toBe('');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3HPlease add a test for this`, resolve));
+    expect(read()?.skeleton).toBe('Pleaseaddatestforthis');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3H\x1b[2mPlease add a test for this\x1b[22m`, resolve));
+    expect(read()?.skeleton).toBe('');
   });
 
   it('reads null with no input box on the screen', async () => {

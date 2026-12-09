@@ -130595,36 +130595,36 @@
   },
   "factory:tray.buttonSent": {
     "de": {
-      "from": "fdb4b80a3851",
-      "text": "a6676f9fb892"
+      "from": "a38448e165b6",
+      "text": "b00ade541906"
     },
     "es": {
-      "from": "fdb4b80a3851",
-      "text": "2faf2d71da30"
+      "from": "a38448e165b6",
+      "text": "6cfcb883b9e2"
     },
     "fr": {
-      "from": "fdb4b80a3851",
-      "text": "0aa055ebf6eb"
+      "from": "a38448e165b6",
+      "text": "3282e9ecd15b"
     },
     "it": {
-      "from": "fdb4b80a3851",
-      "text": "21c590b7c071"
+      "from": "a38448e165b6",
+      "text": "232526f3ca2e"
     },
     "ja": {
-      "from": "fdb4b80a3851",
-      "text": "e9979b49f18e"
+      "from": "a38448e165b6",
+      "text": "41859f8af3b4"
     },
     "ko": {
-      "from": "fdb4b80a3851",
-      "text": "4d0d0b3fe044"
+      "from": "a38448e165b6",
+      "text": "8a8fa1dceb1e"
     },
     "pt-BR": {
-      "from": "fdb4b80a3851",
-      "text": "2faf2d71da30"
+      "from": "a38448e165b6",
+      "text": "6cfcb883b9e2"
     },
     "zh-CN": {
-      "from": "fdb4b80a3851",
-      "text": "2bcf1dce5942"
+      "from": "a38448e165b6",
+      "text": "710258f9d7ee"
     }
   },
   "factory:tray.countLine": {
@@ -133141,40 +133141,6 @@
     "zh-CN": {
       "from": "69fa903ed879",
       "text": "514c0ebe2366"
-    }
-  },
-  "factory:tray.sent.stoppedByHook": {
-    "de": {
-      "from": "753babb64105",
-      "text": "3d9fb36c84b8"
-    },
-    "es": {
-      "from": "753babb64105",
-      "text": "eed72819898e"
-    },
-    "fr": {
-      "from": "753babb64105",
-      "text": "d70ab7e03806"
-    },
-    "it": {
-      "from": "753babb64105",
-      "text": "c9a50a012946"
-    },
-    "ja": {
-      "from": "753babb64105",
-      "text": "2c5c34be9d15"
-    },
-    "ko": {
-      "from": "753babb64105",
-      "text": "c7f6054c33a3"
-    },
-    "pt-BR": {
-      "from": "753babb64105",
-      "text": "8766c2c19cc7"
-    },
-    "zh-CN": {
-      "from": "753babb64105",
-      "text": "b29554a66a55"
     }
   },
   "factory:tray.sent.takeBack": {

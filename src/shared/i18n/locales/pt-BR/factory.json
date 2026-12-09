@@ -636,7 +636,7 @@
   "tray": {
     "button": "Bandeja",
     "buttonNotes": "Bandeja, {count, plural, one {# nota} other {# notas}}",
-    "buttonSent": "Bandeja, {count} enviados",
+    "buttonSent": "Bandeja, {count, plural, one {# enviado} other {# enviados}}",
     "title": "Bandeja",
     "notesTab": "Notas",
     "sentTab": "Enviados",
@@ -753,7 +753,6 @@
         "resolved": "Resolvido"
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
-      "stoppedByHook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
       "resolve": "Resolver",
       "takeBack": "Devolver à bandeja",
       "resolved": "Resolvidos"

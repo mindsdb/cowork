@@ -1753,8 +1753,6 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
   const holdReason = (replay: ReplayCase): TrayReason | undefined =>
     (ruleHoldReasons as Record<string, RuleReason>)[replay.id]?.reason ?? replay.reason;
   describe(name, () => {
-    const falseHolds: string[] = [];
-
     it('names only its own cases in its rule tables', () => {
       for (const id of Object.keys(ruleFalseHolds)) expect(cases.find((replay) => replay.id === id)?.expect, id).toBe('free');
       for (const id of Object.keys(ruleHoldReasons)) expect(cases.find((replay) => replay.id === id)?.expect, id).toBe('hold');
@@ -1777,7 +1775,6 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
         const { outcome, terminal, sidecar, request } = await play(replay);
         const mode = replay.editor_mode ?? 'normal';
         const { before: screen } = await screensFor(replay);
-        if (outcome.kind === 'returned') falseHolds.push(replay.id);
         const rule = ruleHold(replay);
         if (rule) {
           expect(outcome).toMatchObject({ kind: 'returned', reason: rule.reason });
@@ -1794,12 +1791,19 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
       },
     );
 
-    it('prints the false holds per 100 sends', () => {
-      const free = cases.filter((replay) => replay.expect === 'free').length;
+    /* Plays each free case itself, so it holds on its own under -t or a
+       shard. The rate over all sends counts the table's must-hold cases,
+       a mix the test chose and no user meets, so the rate over its free
+       sends, what a send that should type pays, prints beside it. */
+    it('prints the false holds per 100 sends and per 100 free sends', async () => {
+      const free = cases.filter((replay) => replay.expect === 'free');
+      const falseHolds: string[] = [];
+      for (const replay of free) if ((await play(replay)).outcome.kind === 'returned') falseHolds.push(replay.id);
       const per100 = (falseHolds.length * 100) / cases.length;
-      console.log(`${name}: ${cases.length} sends, ${falseHolds.length} false holds of ${free} free sends `
-        + `(${per100.toFixed(1)} per 100 sends): ${falseHolds.join(', ') || 'none'}`);
-      expect(falseHolds).toEqual(cases.filter((replay) => ruleHold(replay)).map((replay) => replay.id));
-    });
+      const perFree100 = (falseHolds.length * 100) / free.length;
+      console.log(`${name}: ${cases.length} sends, ${falseHolds.length} false holds of ${free.length} free sends `
+        + `(${per100.toFixed(1)} per 100 sends, ${perFree100.toFixed(1)} per 100 free sends): ${falseHolds.join(', ') || 'none'}`);
+      expect(falseHolds).toEqual(free.filter((replay) => ruleHold(replay)).map((replay) => replay.id));
+    }, 60_000);
   });
 }

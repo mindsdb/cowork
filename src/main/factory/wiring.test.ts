@@ -156,6 +156,18 @@ describe('the factory hooks in app.ts', () => {
     expect(setupIpc).toContain('registerFactoryLaunchIpc(() => mainWindow);');
   });
 
+  /* The window holds the user's Enter in a tab while it attests the
+     submitted line, and a tray send waits for that Enter to reach the pty
+     before it types (redirects.ts's submitHeld). The token listener hears of
+     the attest, and its dep is optional, so the typecheck passes without
+     this line. */
+  it("hands the token listener the counter's submitAttesting, so a tray send waits for the user's held Enter", () => {
+    const start = source.indexOf('serverTokenListener({');
+    const end = start < 0 ? -1 : source.indexOf('\n    }),\n', start);
+    const listener = end > start ? source.slice(start, end) : '';
+    expect(listener).toContain('\n      submitAttesting: (sessionId) => terminalInputCounter().submitAttesting(sessionId),\n');
+  });
+
   /* A row's Delete records… that the sidecar answers 204, or 500 with its
      cleanup failure, drops the agent's kept Terminal output from the main
      window's completed requests. */
@@ -473,5 +485,36 @@ describe('the hosted agent page in the renderer', () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
+  });
+});
+
+describe("the tray send's lines in the package manifest", () => {
+  interface PackageManifest {
+    readonly dependencies?: Readonly<Record<string, string>>;
+    readonly optionalDependencies?: Readonly<Record<string, string>>;
+    readonly devDependencies?: Readonly<Record<string, string>>;
+  }
+  const manifest = JSON.parse(readFileSync(resolve(__dirname, '../../../package.json'), 'utf-8')) as PackageManifest;
+  const major = (range: string | undefined): string | null => /^[\^~]?(\d+)\./.exec(range ?? '')?.[1] ?? null;
+
+  /* The pty host's screen mirror (pty-host-screen.ts) loads @xterm/headless
+     in the packaged app, so it must ship as a dependency. A mirror that
+     can't load holds every tray send. It parses as the window's terminal
+     does only at the same major version. */
+  it("keeps @xterm/headless in dependencies, at the major version of the window's @xterm/xterm", () => {
+    const headless = manifest.dependencies?.['@xterm/headless'];
+    const windowTerminal = manifest.dependencies?.['@xterm/xterm']
+      ?? manifest.optionalDependencies?.['@xterm/xterm'] ?? manifest.devDependencies?.['@xterm/xterm'];
+    expect(major(headless)).not.toBeNull();
+    expect(major(headless)).toBe(major(windowTerminal));
+  });
+});
+
+describe("the Makefile's test target", () => {
+  const makefile = readFileSync(resolve(__dirname, '../../../Makefile'), 'utf-8');
+
+  it("runs every tray suite of the sidecar checkout by its glob, so a new suite runs without a Makefile change", () => {
+    expect(makefile).toContain(' tests/factory/test_tray_*.py');
+    expect(makefile).not.toMatch(/tests\/factory\/test_tray_\w+\.py/);
   });
 });

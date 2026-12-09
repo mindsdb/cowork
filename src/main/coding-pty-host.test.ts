@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import { screenMessage } from './factory/claude-screen';
-import { OUT_SETTLE_MS, RESTORE_SETTLE_MS, promptHead } from './factory/restore-watch';
+import { OUT_SETTLE_MS, RESTORE_SETTLE_MS } from './factory/restore-watch';
+import { promptHead } from './factory/screen-skeleton';
 
 const spawnMock = vi.hoisted(() => vi.fn());
 vi.mock('node-pty', () => ({ spawn: spawnMock }));

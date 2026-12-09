@@ -636,7 +636,7 @@
   "tray": {
     "button": "Panier",
     "buttonNotes": "Panier, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Panier, {count} envoyés",
+    "buttonSent": "Panier, {count, plural, one {# envoyé} other {# envoyés}}",
     "title": "Panier",
     "notesTab": "Notes",
     "sentTab": "Envoyés",
@@ -753,7 +753,6 @@
         "resolved": "Résolu"
       },
       "notDelivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Vos notes sont de retour dans le panier.",
-      "stoppedByHook": "Un de vos hooks a arrêté {agent} avant sa réponse. Il a toujours le message de Cowork et peut agir sur ces notes, revenues dans le panier. Si vous les renvoyez, il risque de les recevoir deux fois.",
       "resolve": "Résoudre",
       "takeBack": "Retour au panier",
       "resolved": "Résolus"

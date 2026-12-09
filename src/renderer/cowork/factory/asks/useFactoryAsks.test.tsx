@@ -407,6 +407,26 @@ it("tells a view of no model request's telemetry", async () => {
   expect(moved).toHaveBeenCalledOnce();
 });
 
+/* A tray send changes no store a view reads: the Library page that shows
+   the send reads its tray again from its own stream. */
+it("tells a view of no tray send's change, and the Inbox reads nothing for it", async () => {
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const moved = vi.fn();
+  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved, followInbox: true }));
+  await openStream();
+  const stream = Stream.instances[0];
+  const reads = vi.mocked(authFetch).mock.calls.length;
+  vi.useFakeTimers();
+  await act(async () => {
+    stream.frame('tray_send.changed', { page_id: 'p1', send_id: 's1' }, 13);
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(moved).not.toHaveBeenCalled();
+  expect(vi.mocked(authFetch).mock.calls.length).toBe(reads);
+  act(() => stream.frame('mail.sent', {}, 14));
+  expect(moved).toHaveBeenCalledOnce();
+});
+
 it("reads a refused answer's status and detail", async () => {
   const body = { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null } as const;
   vi.mocked(authFetch).mockResolvedValueOnce(json({ detail: 'unsupported_start_proposal' }, 422));

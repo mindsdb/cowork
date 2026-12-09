@@ -636,7 +636,7 @@
   "tray": {
     "button": "Vassoio",
     "buttonNotes": "Vassoio, {count, plural, one {# nota} other {# note}}",
-    "buttonSent": "Vassoio, {count} inviati",
+    "buttonSent": "Vassoio, {count, plural, one {# inviato} other {# inviati}}",
     "title": "Vassoio",
     "notesTab": "Note",
     "sentTab": "Inviati",
@@ -753,7 +753,6 @@
         "resolved": "Risolto"
       },
       "notDelivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Le tue note sono di nuovo nel vassoio.",
-      "stoppedByHook": "Un tuo hook ha fermato {agent} prima che rispondesse. Ha ancora il messaggio di Cowork e potrebbe agire su queste note, tornate nel vassoio. Se le reinvii, potrebbe riceverle due volte.",
       "resolve": "Risolvi",
       "takeBack": "Riporta nel vassoio",
       "resolved": "Risolti"

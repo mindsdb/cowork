@@ -180,10 +180,43 @@ describe('a message Claude Code would read as a command', () => {
     expect(target.writes).toEqual([]);
   });
 
+  /* Claude Code drops each of these at submit (claude-submit-text.ts's
+     submittedText), so a `/` or `!` after one still starts the line it
+     reads. */
+  it.each<[string, string]>([
+    ['a zero-width space (U+200B)', '​'],
+    ['a soft hyphen (U+00AD)', '­'],
+    ['a word joiner (U+2060)', '⁠'],
+    ['a combining grapheme joiner (U+034F)', '͏'],
+    ['a Hangul filler (U+3164)', 'ㅤ'],
+    ['a blank Braille pattern (U+2800)', '⠀'],
+    ['a Mongolian vowel separator (U+180E)', '᠎'],
+    ['a zero-width non-joiner (U+200C)', '‌'],
+    ['a zero-width joiner (U+200D)', '‍'],
+  ])('refuses a / or ! after %s, which Claude Code drops at submit, and writes nothing', async (_name, lead) => {
+    for (const parts of [[typed(`${lead}/model opus`)], [typed(lead), pasted('!rm -rf x')], [typed(` ${lead} /clear`)]]) {
+      const { target, run } = typing(parts);
+      expect(await run()).toEqual({ kind: 'refused', reason: 'command' });
+      expect(target.writes).toEqual([]);
+    }
+  });
+
   it('refuses an empty message', async () => {
     const { target, run } = typing([typed(' \n '), pasted('\x1b')]);
     expect(await run()).toEqual({ kind: 'refused', reason: 'empty' });
     expect(target.writes).toEqual([]);
+  });
+
+  it('refuses a message of only characters Claude Code drops at submit as empty', async () => {
+    const { target, run } = typing([typed('​⁠ '), pasted('­')]);
+    expect(await run()).toEqual({ kind: 'refused', reason: 'empty' });
+    expect(target.writes).toEqual([]);
+  });
+
+  it('types a message that starts with such a character before words', async () => {
+    const { target, clock, run } = typing([typed('​Notes on the intro')]);
+    expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(['​Notes on the intro', '\r']);
   });
 
   it('types a / or ! that is not the first character', async () => {
@@ -279,7 +312,7 @@ describe("the caller's mark and Enter's time", () => {
     const mark = probe.inputMark();
     const { target, run } = typing([typed('one')], 'claude_code', clock, mark);
     target.userKey();
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: false });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: false, written: [] });
     expect(target.data).toEqual([]);
   });
 
@@ -296,14 +329,14 @@ describe('the user typing while the send types', () => {
   it('stops before the next write when the user pressed a key', async () => {
     const { target, run } = typing([typed('one '), pasted('two'), typed(' three')]);
     target.afterWrite = (count) => { if (count === 1) target.userKey(); };
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true, written: [typed('one ')] });
     expect(target.data).toEqual(['one ']);
   });
 
   it('never presses Enter when the user pressed a key after the last write', async () => {
     const { target, run } = typing([typed('one')]);
     target.afterWrite = () => target.userKey();
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true, written: [typed('one')] });
     expect(target.data).toEqual(['one']);
   });
 
@@ -333,26 +366,35 @@ describe('the screen while the send types', () => {
   it('stops before the next write when the screen stops allowing it', async () => {
     const { target, screen, run } = typing([typed('one '), pasted('two'), typed(' three')]);
     screen.answers.push(true, false);
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true, written: [typed('one '), pasted('two')] });
     expect(target.data).toEqual(['one ', `${PASTE_START}two${PASTE_END}`]);
+  });
+
+  /* The caller reads the box against these parts to take Cowork's words
+     back out, so they hold the text as written: the space an `@` token got
+     and a paste's line breaks as LF. */
+  it('names the parts it wrote when it stops, as the terminal got them', async () => {
+    const { screen, run } = typing([typed('see @notes'), pasted('one\r\ntwo'), typed(' three')]);
+    screen.answers.push(true, false);
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true, written: [typed('see @notes '), pasted('one\ntwo')] });
   });
 
   it('never presses Enter when the screen does not allow it', async () => {
     const { target, screen, run } = typing([typed('one')]);
     screen.answers.push(false);
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true, written: [typed('one')] });
     expect(target.data).toEqual(['one']);
   });
 
   it("asks about the user's keys again after the screen's answer, before a write and before Enter", async () => {
     const write = typing([typed('one '), typed('two')]);
     write.screen.duringRead = () => write.target.userKey();
-    expect(await write.run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true });
+    expect(await write.run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true, written: [typed('one ')] });
     expect(write.target.data).toEqual(['one ']);
 
     const enter = typing([typed('one')]);
     enter.screen.duringRead = () => enter.target.userKey();
-    expect(await enter.run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true });
+    expect(await enter.run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true, written: [typed('one')] });
     expect(enter.target.data).toEqual(['one']);
   });
 });
@@ -361,21 +403,21 @@ describe('a write the terminal did not take', () => {
   it('stops at a refused first write, with nothing in the prompt', async () => {
     const { target, run } = typing([typed('one'), pasted('two')]);
     target.receipts.push(false);
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: false });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: false, written: [] });
     expect(target.data).toEqual(['one']);
   });
 
   it('stops at a lost receipt and never writes the chunk again', async () => {
     const { target, run } = typing([typed('one'), pasted('two')]);
     target.receipts.push(RECEIPT, 'unknown');
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true, written: [typed('one'), pasted('two')] });
     expect(target.data).toEqual(['one', `${PASTE_START}two${PASTE_END}`]);
   });
 
   it('reports a refused Enter as stopped', async () => {
     const { target, run } = typing([typed('one')]);
     target.receipts.push(RECEIPT, false);
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true, written: [typed('one')] });
     expect(target.data).toEqual(['one', '\r']);
   });
 

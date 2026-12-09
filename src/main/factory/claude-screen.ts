@@ -2,6 +2,7 @@ import type { Terminal } from '@xterm/headless';
 import type { ScreenBlocker } from '../../shared/factory-tray';
 import type { TrayScreenTurn } from '../../shared/factory-contract';
 import type { EditorMode } from './redirects';
+import { skeletonOf } from './screen-skeleton';
 
 export type { ScreenBlocker };
 
@@ -42,7 +43,9 @@ export type { ScreenBlocker };
  * - The input's text is the box's cells after the glyph that aren't dim.
  *   Claude Code draws its placeholder dim ("Try ...", "Press up to edit
  *   queued messages"), so an empty input reads empty. A paste shows as a
- *   plain "[Pasted text #N ...]", so it reads as text.
+ *   plain "[Pasted text #N ...]", so it reads as text. A bracketed token
+ *   that starts with "[Pasted" in any other form, as a later Claude Code
+ *   may draw a paste, is a box this module can't read.
  * - The rows below are every row under the box's second rule down to the
  *   last row that holds text: the footer's hints, and any menu or panel. The
  *   rows above are every row over the box's first rule.
@@ -50,13 +53,16 @@ export type { ScreenBlocker };
  * What the screen says (readScreenVerdict), as `clear` (an empty input),
  * `text` (an input that holds text, with whether its glyph row showed) or
  * `blocked` with the first cause:
- * - `unrecognized`: no input box.
+ * - `unrecognized`: no input box, or an input that shows a paste placeholder
+ *   in a form Claude Code 2.1.337 doesn't draw (PASTED_TOKEN), whose words
+ *   the checks after each write couldn't tell from the user's.
  * - `menu`: the agents view that ← opens on an empty input (AGENTS_VIEW),
  *   which moves the session to the background and draws a box of its own
  *   whose Enter starts a new session. A hosted tab sets
  *   CLAUDE_CODE_DISABLE_AGENT_VIEW=1, where ← does nothing, so this is a
  *   backstop.
- * - `mode`: a glyph other than the prompt's (shell mode's `!`).
+ * - `mode`: a glyph other than the prompt's (shell mode's `!`). A permission
+ *   mode's footer (accept edits, plan, auto) blocks nothing.
  * - `insert_unseen`: a vim launch, or one whose editor mode the config
  *   didn't say (editor-mode.ts), whose footer doesn't show `-- INSERT --`.
  *   Claude Code 2.1.337 shows no marker in vim's normal mode, and a status
@@ -521,6 +527,7 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   if (area.below.some((row) => ESC_HINT.test(row))) return { kind: 'blocked', blocker: 'esc_hint' };
   if (area.below.some((row) => INTERRUPTING_ENTER.test(row))) return { kind: 'blocked', blocker: 'interrupting_enter' };
   if (editorMode !== 'normal' && !area.below.some((row) => row.includes(VIM_INSERT))) return { kind: 'blocked', blocker: 'insert_unseen' };
+  if (showsUnknownPlaceholder(area.text)) return { kind: 'blocked', blocker: 'unrecognized' };
   if (area.text === '') return area.glyph === null ? { kind: 'blocked', blocker: 'unrecognized' } : { kind: 'clear' };
   return { kind: 'text', glyphShown: area.glyph !== null };
 }
@@ -592,9 +599,12 @@ export interface ScreenMessage {
   readonly last: string;
   /* The message's own text an input box that holds it shows: its first
      line, its last line, and each typed line of MARK_MIN_CHARS or more, such
-     as a note's file line or its words, each as many times as the message
-     holds it. A pasted part's placeholder is never one, since the user's
-     own paste of the same line count shows the same. */
+     as a passage line, a note's file line or its words, each as many times
+     as the message holds it. A pasted part's placeholder is never one, since
+     the user's own paste of the same line count shows the same. Only the
+     first line, or the last line with one more mark, says a box holds the
+     message (showsMessage); the others tell apart the messages of several
+     sends one box could hold. */
   readonly marks: readonly string[];
 }
 
@@ -626,12 +636,17 @@ const MARK_MIN_CHARS = 16;
 /* Claude Code's placeholder for a pasted part in the input box, with the line
    breaks the part holds. */
 const PASTED_PLACEHOLDER = /\[Pasted text #\d+(?: \+(\d+) lines)?\]/gu;
+/* A bracketed token on one row of the box that starts as the paste
+   placeholder does, and the placeholder's whole token. */
+const PASTED_TOKEN = /\[Pasted\b[^\]\n]*\]/gu;
+const PASTED_PLACEHOLDER_TOKEN = new RegExp(`^${PASTED_PLACEHOLDER.source}$`, 'u');
 /* The top rule's label while Up or Ctrl+P shows a prompt from history. */
 const HISTORY_LABEL = /^History\b/u;
 
-/* A text's letters and digits, in Unicode's composed form. */
-export function skeletonOf(text: string): string {
-  return text.normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
+/* Whether the input shows a paste placeholder of a form Claude Code 2.1.337
+   doesn't draw. */
+function showsUnknownPlaceholder(text: string): boolean {
+  return [...text.matchAll(PASTED_TOKEN)].some((token) => !PASTED_PLACEHOLDER_TOKEN.test(token[0]));
 }
 
 /* Cowork's message as the screen shows it, from the parts as Cowork types
@@ -655,12 +670,12 @@ export function screenMessage(parts: readonly ScreenMessagePart[]): ScreenMessag
 }
 
 /* What the input box shows of Cowork's message (readBoxMessage): `held`
-   when its text shows one of the message's marks, `held_tall` when a box
-   whose top rule, and any "History" label on it, is out of sight holds it,
-   `not_held`
-   otherwise, and `unknown` when the screen shows no input box. A prompt that
-   Up or Ctrl+P shows from history (the top rule's "History" label) and
-   Ctrl+R's search hold nothing, since neither took the message back. */
+   when its text shows the message (showsMessage), `held_tall` when a box
+   whose top rule, and any "History" label on it, is out of sight shows it,
+   `not_held` otherwise, and `unknown` when the screen shows no input box. A
+   prompt that Up or Ctrl+P shows from history (the top rule's "History"
+   label) and Ctrl+R's search hold nothing, since neither took the message
+   back. */
 export type BoxMessage = 'held' | 'held_tall' | 'not_held' | 'unknown';
 
 /* What the input box shows, read once per screen for finding any number of
@@ -775,10 +790,30 @@ export function boxRowsOf(texts: readonly string[], box: InputBoxRows): string {
   return texts.slice(Math.max(0, box.first - 1), box.bottom + 1).join('\n');
 }
 
+/* How many times `mark` shows in `skeleton`, not overlapping. */
+export function showings(skeleton: string, mark: string): number {
+  let count = 0;
+  for (let at = skeleton.indexOf(mark); at !== -1; at = skeleton.indexOf(mark, at + mark.length)) count += 1;
+  return count;
+}
+
+/* Whether a box shows Cowork's message, from how many times its text shows
+   each of the message's marks (`shown`): its first line, which holds the
+   send id, or, for a box whose top is out of sight (BoxFrame.tall), its
+   last line together with one more of its marks. A passage line, a note's
+   words or its file line, or the last line alone never do, since the
+   user's own prompt can hold any of them. */
+export function showsMessage(message: ScreenMessage, tall: boolean, shown: (mark: string) => number): boolean {
+  if (shown(message.first) > 0) return true;
+  if (!tall || shown(message.last) === 0) return false;
+  const lastAt = message.marks.indexOf(message.last);
+  return message.marks.some((mark, index) => index !== lastAt && shown(mark) > (mark === message.last ? 1 : 0));
+}
+
 /* What the box's frame shows of Cowork's message, as readBoxMessage says. */
 export function boxHolds(frame: BoxFrame | null, message: ScreenMessage): BoxMessage {
   if (!frame) return 'unknown';
-  if (frame.recalled || !message.marks.some((mark) => frame.skeleton.includes(mark))) return 'not_held';
+  if (frame.recalled || !showsMessage(message, frame.tall, (mark) => showings(frame.skeleton, mark))) return 'not_held';
   return frame.tall ? 'held_tall' : 'held';
 }
 
@@ -939,28 +974,26 @@ export function dialogHoldsSend(screen: ScreenSnapshot | null, message: ScreenMe
 }
 
 /* What the input box holds against the parts Cowork wrote of a message
-   (readBoxWords), for taking them back out after Cowork's Stop cut its
-   typing short: `empty`; `cowork` when the box shows its prompt glyph and
-   holds only the start of what Cowork wrote, as Ctrl+U leaves it from the
-   end, each pasted part shown as its placeholder or all of them as their
-   text; or `other` for anything else, a box taller than the screen
-   included. */
+   before its typing stopped (readBoxWords), for taking them back out of a
+   box that held nothing before the typing: `empty`; `cowork` when the box
+   shows its prompt glyph and holds only a start of what Cowork wrote, as
+   Ctrl+U leaves it from the end, read character by character as
+   readBoxWritten reads it, each pasted part as its placeholder or its text;
+   or `other` for anything else, a box taller than the screen included. A
+   prompt of the user's in front of Cowork's words, such as one Claude Code
+   puts back after a stop, reads `other` even when it holds no letter or
+   digit or only a paste's placeholder. */
 export type BoxWords = 'empty' | 'cowork' | 'other';
 
 export function readBoxWords(screen: ScreenSnapshot | null, written: readonly ScreenMessagePart[]): BoxWords {
   const area = screen ? readInputArea(screen) : null;
   if (!area || area.glyph !== PROMPT_GLYPH) return 'other';
   if (area.text === '') return 'empty';
-  const placeholders = [...area.text.matchAll(PASTED_PLACEHOLDER)].length;
-  if (placeholders > written.filter((part) => part.kind === 'pasted').length) return 'other';
-  const shownText = skeletonOf(area.text.replace(PASTED_PLACEHOLDER, ''));
-  const typedOnly = skeletonOf(written.filter((part) => part.kind === 'typed').map((part) => part.text).join(''));
-  const everything = skeletonOf(written.map((part) => part.text).join(''));
-  return typedOnly.startsWith(shownText) || everything.startsWith(shownText) ? 'cowork' : 'other';
+  return codeMatchesFrom(boxCodeOf(area.text), shownParts(written), 0, 0) === null ? 'other' : 'cowork';
 }
 
 /* A text as the input box shows it, for matching the box against what Cowork
-   wrote (boxHoldsWritten): every character but white space, in Unicode's
+   wrote (readBoxWritten): every character but white space, in Unicode's
    composed form. The box shows typed and pasted text as written, only
    wrapped and indented, so unlike a prompt entry's skeleton (skeletonOf) it
    keeps marks and symbols, and a prompt of the user's with no letter or
@@ -971,7 +1004,7 @@ function boxCharsOf(text: string): string {
 }
 
 /* What the box shows as one string, for matching it against what Cowork
-   wrote (boxHoldsWritten): each run of text as its characters
+   wrote (readBoxWritten): each run of text as its characters
    (boxCharsOf), and each paste placeholder as a code no such run holds,
    with the paste's line breaks, which Claude Code 2.1.337 shows as "+N
    lines". */
@@ -1003,11 +1036,14 @@ function shownParts(written: readonly ScreenMessagePart[]): ShownPart[] {
   }));
 }
 
-/* Whether `code` reads as the parts from `offset` into part `first` on,
-   cut anywhere: each pasted part as its placeholder or its text. */
-function codeMatchesFrom(code: string, parts: readonly ShownPart[], first: number, offset: number): boolean {
+/* How `code` reads as the parts from `offset` into part `first` on, each
+   pasted part as its placeholder or its text: `whole` when it reads as all
+   of them to their end, `part` when it reads as a strict start of them, cut
+   anywhere, and null when it reads as anything else. */
+function codeMatchesFrom(code: string, parts: readonly ShownPart[], first: number, offset: number): Exclude<BoxWritten, 'other'> | null {
   let at = 0;
-  for (let index = first; index < parts.length && at < code.length; index += 1) {
+  let index = first;
+  for (; index < parts.length && at < code.length; index += 1) {
     const part = parts[index];
     const skip = index === first ? offset : 0;
     if (part.placeholder !== null && skip === 0 && code.startsWith(part.placeholder, at)) {
@@ -1016,43 +1052,60 @@ function codeMatchesFrom(code: string, parts: readonly ShownPart[], first: numbe
     }
     const inline = part.inline.slice(skip);
     const length = Math.min(inline.length, code.length - at);
-    if (code.slice(at, at + length) !== inline.slice(0, length)) return false;
+    if (code.slice(at, at + length) !== inline.slice(0, length)) return null;
+    /* The code ends inside this part. */
+    if (length < inline.length) return 'part';
     at += length;
   }
-  return at === code.length;
+  if (at < code.length) return null;
+  /* A part that shows nothing, such as the space before Enter, needs no
+     drawing. */
+  return parts.slice(index).every((part) => part.inline === '') ? 'whole' : 'part';
 }
 
-/* The box's text at the start of a send's typing, for boxHoldsWritten: the
+/* The box's text at the start of a send's typing, for readBoxWritten: the
    draft a Send anyway types after, or '' for an empty box. */
 export function boxStartOf(screen: ScreenSnapshot | null): string {
   const area = screen ? readInputArea(screen) : null;
   return area && area.glyph !== null ? boxCodeOf(area.text) : '';
 }
 
-/* Whether the input box holds the box's text at the start (boxStartOf) and
-   then the start of the parts Cowork wrote so far, before Cowork's next
-   write or Enter: each pasted part as its placeholder or its text, and the
-   last one written perhaps not drawn yet, in whole or in part. A box taller
-   than the screen shows only its last rows, so what shows must read as a
-   run of those parts, from anywhere in them. Anything else, as the user's
-   own prompt that Claude Code puts back in the box when a UserPromptSubmit
-   hook of the user's blocks it, at the cursor after Cowork's words, says the
-   box holds words Cowork didn't write. */
-export function boxHoldsWritten(screen: ScreenSnapshot | null, start: string, written: readonly ScreenMessagePart[]): boolean {
+/* What the input box shows of the parts Cowork wrote so far, after the box's
+   text at the start (boxStartOf), before Cowork's next write or Enter
+   (readBoxWritten): `whole` when it shows every part, each pasted part as its
+   placeholder or its text; `part` when it shows a strict start of them, as
+   when Claude Code hasn't drawn the last write yet, in whole or in part; and
+   `other` for anything else, a screen with no input box included. A box
+   taller than the screen shows only its last rows, so what shows must read
+   as a run of the parts from anywhere in them, and it is `whole` only when
+   that run ends at their end. Words the parts don't hold, as the user's own
+   prompt that Claude Code puts back in the box at the cursor after Cowork's
+   words when a UserPromptSubmit hook of the user's blocks it, read
+   `other`. */
+export type BoxWritten = 'whole' | 'part' | 'other';
+
+export function readBoxWritten(screen: ScreenSnapshot | null, start: string, written: readonly ScreenMessagePart[]): BoxWritten {
   const area = screen ? readInputArea(screen) : null;
-  if (!area) return false;
+  if (!area) return 'other';
   const code = boxCodeOf(area.text);
   const parts = shownParts(written);
-  if (area.glyph !== null) return code.startsWith(start) && codeMatchesFrom(code.slice(start.length), parts, 0, 0);
-  if (code === '') return true;
+  if (area.glyph !== null) {
+    if (!code.startsWith(start)) return 'other';
+    return codeMatchesFrom(code.slice(start.length), parts, 0, 0) ?? 'other';
+  }
+  if (code === '') return 'part';
   const all: ShownPart[] = start === '' ? parts : [{ inline: start, placeholder: null }, ...parts];
-  return all.some((part, index) => {
-    if (part.placeholder !== null && code.startsWith(part.placeholder) && codeMatchesFrom(code, all, index, 0)) return true;
+  let shown: BoxWritten = 'other';
+  for (const [index, part] of all.entries()) {
+    const reads: Array<BoxWritten | null> = [];
+    if (part.placeholder !== null && code.startsWith(part.placeholder)) reads.push(codeMatchesFrom(code, all, index, 0));
     for (let offset = part.inline.indexOf(code[0]); offset !== -1; offset = part.inline.indexOf(code[0], offset + 1)) {
-      if (codeMatchesFrom(code, all, index, offset)) return true;
+      reads.push(codeMatchesFrom(code, all, index, offset));
     }
-    return false;
-  });
+    if (reads.includes('whole')) return 'whole';
+    if (reads.includes('part')) shown = 'part';
+  }
+  return shown;
 }
 
 /* Whether the status row over the input box says Claude Code runs a

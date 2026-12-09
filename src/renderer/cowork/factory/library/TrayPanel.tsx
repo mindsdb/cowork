@@ -2,14 +2,16 @@
  * The tray beside a Library page: the Notes tab with its Send footer, the
  * Sent tab, and the Tray button in the page's header that counts them.
  */
-import { ChevronDown, Inbox } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { Inbox } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
+import Select, { type SelectOption } from '../../components/ui/Select';
 import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
+import { shortcut } from '../../lib/shortcutLabel';
 import { dayLabel, duration } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
@@ -109,10 +111,12 @@ export function TrayPanel({ tray, path, onClose }: TrayPanelProps) {
     const outcome = await tray.send(sendAnyway);
     if (outcome?.kind === 'typed') focus.when({ ready: () => true, target: () => sentTabOf(focus) });
   }
+  /* ] takes Option, since German, Italian, Spanish and French Mac layouts
+     type it with Option, and Chromium reports it as ']' with altKey set. */
   function onKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (!acceptsFactoryShortcut(event.nativeEvent)) return;
     const command = event.metaKey || event.ctrlKey;
-    if (event.key === ']' && !command && !event.altKey) {
+    if (event.key === ']' && !command) {
       event.preventDefault();
       onClose();
     } else if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
@@ -220,8 +224,10 @@ function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
       <p className="m-0 font-mono text-[11.5px] text-ink-3">{file}:{line}</p>
       {note.note && <p className="m-0 whitespace-pre-wrap break-words font-body text-[12.5px] text-warning-text">{note.note}</p>}
       {held && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.held.' + held)}</p>}
+      {/* A note a send carries can't leave the tray while that send goes out. */}
       <div className="library-tray-actions">
-        <button type="button" data-remove="" disabled={!tray.connected || tray.busy.has(note.note_id)}
+        <button type="button" data-remove=""
+          disabled={!tray.connected || tray.busy.has(note.note_id) || tray.sendingNotes.has(note.note_id)}
           aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</button>
       </div>
     </div>
@@ -340,30 +346,28 @@ function writerLine(t: (key: string, vars?: Record<string, unknown>) => string,
   return writer.item ? t('tray.writer.' + writer.state, { item: writer.item }) : t(`tray.writer.${writer.state}NoItem`);
 }
 
+/* The Send menu's one option, which is always the picked one. */
+const WRITER_OPTION = 'writer';
+/* The Send menu's width, in which the writer's line wraps. */
+const MENU_WIDTH = 320;
+
+/* The Send menu, on the canonical Select, which closes on Escape and on a
+   press outside it and gives focus back to the picker. The picker names the
+   writer, and its option adds the writer's line. A writer whose harness
+   takes no tray send yet shows its name on a disabled picker. */
 function SendTo({ writer }: { writer: TrayRecipient }) {
   const { t } = useTranslation('factory');
-  const [open, setOpen] = useState(false);
-  const listId = useId();
   if (writer.kind === 'none') return <span className="font-body text-[12.5px] text-ink-3">{t('tray.writer.none')}</span>;
-  const close = () => setOpen(false);
-  return <div className="relative">
-    <button type="button" className="library-tray-picker" aria-haspopup="listbox" aria-expanded={open}
-      aria-controls={open ? listId : undefined} disabled={writer.kind === 'unsupported'} onClick={() => setOpen(!open)}>
-      {writer.name}<ChevronDown size={14} aria-hidden="true" />
-    </button>
-    {open && writer.kind === 'writer' && <div id={listId} role="listbox" aria-label={t('tray.sendTo')} className="library-tray-menu"
-      tabIndex={-1} onKeyDown={event => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        close();
-      }}>
-      <div role="option" aria-selected="true" tabIndex={0} className="library-tray-option" onClick={close}
-        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); close(); } }}>
-        <span className="font-medium text-ink">{writer.name}</span>
-        <span className="text-[12px] text-ink-3">{writerLine(t, writer)}</span>
-      </div>
-    </div>}
-  </div>;
+  const option: SelectOption = {
+    value: WRITER_OPTION,
+    triggerLabel: writer.name,
+    label: <span className="library-tray-option">
+      <span className="font-medium text-ink">{writer.name}</span>
+      {writer.kind === 'writer' && <span className="text-[12px] text-ink-3">{writerLine(t, writer)}</span>}
+    </span>,
+  };
+  return <Select variant="unstyled" className="library-tray-picker" ariaLabel={t('tray.sendTo')} value={WRITER_OPTION}
+    options={[option]} disabled={writer.kind === 'unsupported'} menuMinWidth={MENU_WIDTH} />;
 }
 
 interface SendFooterProps {
@@ -398,33 +402,46 @@ function SendFooter({ tray, writer, onSend }: SendFooterProps) {
         ? <Button size="sm" variant="primary" disabled={tray.sending || !tray.canSend || tray.sendable.length === 0}
           onClick={() => onSend()}>
           {t(tray.sending ? 'tray.sending' : 'tray.send')}
-          {!tray.sending && <span aria-hidden="true" className="ml-1.5 text-[11px] opacity-75">⌘↵</span>}
+          {!tray.sending && <span aria-hidden="true" className="ml-1.5 text-[11px] opacity-75">{shortcut('↵')}</span>}
         </Button>
         : <span className="font-body text-[12.5px] text-ink-2">{t('tray.sendWaits')}</span>}
     </div>
   </div>;
 }
 
-/* The returns whose message Cowork typed and entered, with the words their
-   row in the Sent tab shows: the message came back into the input or its
-   turn stopped first (taken_back), a UserPromptSubmit hook of the user's
-   stopped it (stopped_by_hook), or the writer's launch ended or Cowork lost
-   track of the send (not_delivered), as when the sidecar's sweep returns a
-   send that stayed typed. The Sent tab may have listed such a send as typed
-   or queued, and the sends list holds no returned send but one the user
-   took back, so the Sent tab draws its row from the return the notes list
-   names. The not_delivered row says only what happened and that the notes
-   are back, since the Notes tab's words carry the step. The stopped_by_hook
-   row says all the Notes tab says: Claude Code keeps the stopped message in
-   the writer's conversation, so the writer may act on the notes, and a
-   second send may give them to it twice. A send the user took back keeps
-   its own row from the sends list (listsAsTakenBack). Any other reason held
-   the send before Cowork pressed Enter, so it gets no row. */
+/* The returns that keep a row in the Sent tab, with the words the row
+   shows: the ones whose message Cowork typed and entered, and Back to tray.
+   The message came back into the input or its turn stopped first
+   (taken_back), a UserPromptSubmit hook of the user's stopped it
+   (stopped_by_hook), the writer's launch ended or Cowork lost track of the
+   send (not_delivered), as when the sidecar's sweep returns a send that
+   stayed typed, or the user took the send back (taken_back_by_user). The
+   sends list holds such a send while its notes are back in the tray and no
+   newer send carries them (cowork-server's list_sends), so each return
+   keeps its own row, whichever came back last. The not_delivered row says
+   only what happened and that the notes are back, since the Notes tab's
+   words carry the step. The other rows say all the Notes tab says: Claude
+   Code keeps a message a hook stopped in the writer's conversation, so the
+   writer may act on the notes, and a second send may give them to it
+   twice. Any other reason held the send before Cowork pressed Enter, so its
+   return gets no row. */
 const SENT_RETURNS: Readonly<Partial<Record<TrayReason, string>>> = {
   taken_back: 'tray.reasons.taken_back',
-  stopped_by_hook: 'tray.sent.stoppedByHook',
+  stopped_by_hook: 'tray.reasons.stopped_by_hook',
   not_delivered: 'tray.sent.notDelivered',
+  taken_back_by_user: 'tray.reasons.taken_back_by_user',
 };
+
+/* The key of the words the Sent tab lists the send with as returned, or
+   null when the send lists as it stands. A returned send the sends list
+   holds takes SENT_RETURNS' words for its reason, or else the Notes tab's.
+   A send a stale sends list still holds open takes the words of the return
+   the notes list names for it, when that return keeps a row. */
+function returnWords(tray: LibraryTray, send: TraySendRow): string | null {
+  const reason = tray.returnOf(send);
+  if (reason === null) return null;
+  return SENT_RETURNS[reason] ?? (send.state === 'returned' ? `tray.reasons.${reason}` : null);
+}
 
 /* A send the user can resolve or take back to the tray: an open one that
    desktop main is done with. The sidecar refuses Back to tray while the
@@ -439,13 +456,17 @@ function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
   if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
   if (!rows) return <Placeholder label={t('tray.sent.loading')} />;
   const newestFirst = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  /* A send the user took back keeps its place among the open ones, so its
-     row stays where the user pressed Back to tray. */
-  const listed = newestFirst.filter(send => tray.listsAsOpen(send) || tray.listsAsTakenBack(send));
-  const actionable = (send: TraySendRow) => resolvable(send) && !tray.listsAsTakenBack(send);
+  /* A returned send keeps its place among the open ones, so a row the user
+     took back stays where the user pressed Back to tray. */
+  const listed = newestFirst.filter(send => tray.listsAsOpen(send) || returnWords(tray, send) !== null);
+  const actionable = (send: TraySendRow) => resolvable(send) && returnWords(tray, send) === null;
   const resolved = newestFirst.filter(send => send.state === 'resolved');
+  /* The return the notes list names keeps its own row only while the sends
+     list doesn't hold its send, as when a sends read failed before the
+     sidecar made it. */
   const returned = tray.listedReturn;
-  const returnedWords = returned ? SENT_RETURNS[returned.reason] : undefined;
+  const returnedWords = returned && !rows.some(send => send.send_id === returned.send_id)
+    ? SENT_RETURNS[returned.reason] : undefined;
   /* Resolve folds its row under Resolved, so focus goes to the next open
      send's Resolve, or to the Sent tab when none follows. */
   async function resolve(sendId: string, next: string | null) {
@@ -516,9 +537,9 @@ interface SentRowProps {
 /* A send's row: who it went to, how many notes, when, and what the writer
    did with it. An open send desktop main is done with offers Resolve, then
    Back to tray, which wrap onto a second line when the row is too narrow.
-   A send the user took back says so, as its return in the Notes tab does,
-   offers neither, and draws the board's amber attention border (.sdi.att),
-   as a returned row does. */
+   A send that came back says why with its return's words (returnWords), as
+   the Notes tab does, offers neither, and draws the board's amber attention
+   border (.sdi.att). */
 function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
@@ -526,32 +547,32 @@ function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
   const snapshot = useInboxSnapshot();
   const agent = send.agent_name;
   const session = writerSession(snapshot, send.session_id);
-  const takenBack = tray.listsAsTakenBack(send);
-  const state = takenBack ? t('tray.reasons.taken_back_by_user', { agent })
+  const returned = returnWords(tray, send);
+  const state = returned ? t(returned, { agent })
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
       : t('tray.sent.states.' + send.state, { agent });
-  const tone = takenBack ? 'text-warning-text' : STATE_TONE[send.state] ?? 'text-ink-2';
+  const tone = returned ? 'text-warning-text' : STATE_TONE[send.state] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
-  return <li className="library-tray-sent" data-send-id={send.send_id} data-taken-back={takenBack ? '' : undefined}
-    data-attention={takenBack ? '' : undefined}>
+  return <li className="library-tray-sent" data-send-id={send.send_id}
+    data-returned={returned ? tray.returnOf(send) ?? undefined : undefined} data-attention={returned ? '' : undefined}>
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
       <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`}>{state}</p>
-    {!takenBack && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
+    {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
 }
 
-/* The row of a send that came back with one of SENT_RETURNS: who it went
-   to, when it came back, and `words`, the key of its words there, with the
-   board's amber attention border. It offers no Resolve, since its notes are
-   in the tray again. */
+/* The row of a return the notes list names with one of SENT_RETURNS, for a
+   send the sends list doesn't hold: who it went to, when it came back, and
+   `words`, the key of its words there, with the board's amber attention
+   border. It offers no Resolve, since its notes are in the tray again. */
 function ReturnedRow({ returned, words }: { returned: TrayReturned; words: string }) {
   const { t } = useTranslation('factory');
   const now = useNow();

@@ -52,7 +52,7 @@ import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
-import type { TerminalWriteReceipt, TypingTarget } from './terminal-typing';
+import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 
 /*
@@ -307,6 +307,10 @@ export interface FactoryLauncherDeps {
 
 /* A running agent's terminal, for Cowork's own typing. */
 export interface TypingTerminal extends TypingTarget {
+  /* The harness the tab runs, as StopTerminal names it. tray-send.ts keys
+     its screen and agent-list checks on it, and types nothing when the
+     sidecar's answer names another. */
+  readonly harness: TypingHarness;
   /* What the user's prompt holds (redirects.ts). The terminal adds its
      launch's permission mode to the send's context. */
   promptInput(context: SendContext): PromptInput;
@@ -2024,6 +2028,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* The restore watch the next write this terminal writes arms. */
       let nextArm: RestoreArm | undefined;
       return {
+        /* Every tab spawnTab starts runs Claude Code. */
+        harness: 'claude_code',
         running,
         async inputHold() {
           const held = (): InputHold | null => (frozen() ? 'writer_paused' : tab.pendingInput !== undefined ? 'keys_waiting' : null);

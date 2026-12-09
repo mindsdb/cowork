@@ -1,10 +1,34 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook } from './cowork-hook';
+
+/* The checkout's own modules a module loads at run time, followed through
+   each: every relative import but an `import type` or one that names only
+   types, which TypeScript drops from the compiled entry. */
+function runtimeModules(file: string, seen = new Set<string>()): Set<string> {
+  const source = readFileSync(file, 'utf8');
+  for (const [, clause, path] of source.matchAll(/^import\s+([^;]*?)\s+from\s+'(\.[^']+)';/gmu)) {
+    const names = /^\{([\s\S]*)\}$/u.exec(clause)?.[1].split(',').map((name) => name.trim()).filter((name) => name !== '');
+    if (clause.startsWith('type ') || names?.every((name) => name.startsWith('type '))) continue;
+    const target = `${resolve(dirname(file), path)}.ts`;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    runtimeModules(target, seen);
+  }
+  return seen;
+}
+
+describe('the Claude hook entry', () => {
+  it("loads no screen parser: a cold hook loads only the shared contract and the prompt head's module, which imports nothing", () => {
+    const loaded = [...runtimeModules(join(__dirname, 'cowork-hook.ts'))].map((file) => relative(join(__dirname, '..', '..'), file)).sort();
+    expect(loaded).toEqual(['main/factory/screen-skeleton.ts', 'shared/factory-contract.ts']);
+    expect([...runtimeModules(join(__dirname, 'screen-skeleton.ts'))]).toEqual([]);
+  });
+});
 
 describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
   let home: string;

@@ -11,15 +11,13 @@
 // inside that child process — never imported by the main process directly.
 // One host runs one pty: an agent's claude, or a terminal tab's login shell
 // (factory/user-terminal.ts), which 'start' spawns the same way. Only an
-// agent's start asks for the screen mirror below.
+// agent's start asks for the screen mirror (factory/pty-host-screen.ts).
 import { execFile } from 'child_process';
 import { basename } from 'path';
-import type { Terminal } from '@xterm/headless';
 
 import type { PtyHostForeground } from '../shared/user-terminal';
-import { SCREEN_TERMINAL_OPTIONS, snapshotOf, type BoxFrame, type ScreenSnapshot } from './factory/claude-screen';
+import { createPtyHostScreen } from './factory/pty-host-screen';
 import { receiptWhenDrained } from './factory/pty-write-drain';
-import { createRestoreWatch, liveBoxReader, liveRecallReader, readRestoreArm, type RestoreReport } from './factory/restore-watch';
 
 type ParentPort = {
   on(event: 'message', listener: (e: { data: any }) => void): void;
@@ -49,25 +47,6 @@ const FOREGROUND_CHECK_TIMEOUT_MS = 1_000;
 const COMMAND_MAX_CHARS = 40;
 
 let proc: PtyProcess | null = null;
-// The headless terminal that mirrors the pty's screen for the tray send's
-// screen check (factory/claude-screen.ts), kept when the start asks for it
-// with `screen`. It gets every output chunk right after main is sent it, and
-// the pty's size. Null without that ask, when @xterm/headless couldn't load,
-// or once a write to it failed and it may have missed a chunk, so a screen
-// read answers null and the screen check holds the send. `mirrorDropped`
-// says the last of these, which the read names.
-let screen: Terminal | null = null;
-let mirrorDropped = false;
-// The restore watch (factory/restore-watch.ts) on the mirror's input box for
-// each tray message Cowork typed with its Enter here, the reader of the
-// mirror's box it uses, and the reader that says whether a history key on
-// the box as it stands recalls from history. With no watch armed, a chunk
-// or a key costs it nothing. `settle` is the timer that reads the box again
-// when a restore waits for a later frame and no chunk may come.
-const restores = createRestoreWatch();
-let readBox: (() => BoxFrame | null) | null = null;
-let readRecall: (() => boolean) | null = null;
-let settle: ReturnType<typeof setTimeout> | null = null;
 // Set by a 'kill'. A kill that lands while 'start' still loads node-pty
 // means no claude is spawned at all.
 let killed = false;
@@ -89,90 +68,8 @@ function reportError(err: unknown, where: string) {
 process.on('uncaughtException', (err) => reportError(err, 'uncaughtException'));
 process.on('unhandledRejection', (err) => reportError(err, 'unhandledRejection'));
 
-/* The screen's mirror, or null when @xterm/headless can't load. A missing
-   mirror only holds tray sends, so it never fails the start. */
-async function screenMirror(cols: number, rows: number): Promise<Terminal | null> {
-  try {
-    const headless = await import('@xterm/headless');
-    return new headless.Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols, rows });
-  } catch {
-    return null;
-  }
-}
-
-/* Writes to the mirror, which throws once its unparsed input passes its
-   limit. A mirror that missed a chunk shows a screen Claude Code never drew,
-   so it goes, and every later read answers null. Main's copy of the output
-   never depends on the mirror. */
-function writeMirror(data: string, parsed?: () => void): boolean {
-  const mirror = screen;
-  if (!mirror) return false;
-  try {
-    mirror.write(data, parsed);
-    return true;
-  } catch (err) {
-    screen = null;
-    mirrorDropped = true;
-    mirror.dispose();
-    reportError(err, 'screen');
-    return false;
-  }
-}
-
-/* Resizes the mirror, and drops it when it can't resize. */
-function resizeMirror(cols: number, rows: number): void {
-  const mirror = screen;
-  if (!mirror) return;
-  try {
-    mirror.resize(cols, rows);
-  } catch (err) {
-    screen = null;
-    mirrorDropped = true;
-    mirror.dispose();
-    reportError(err, 'screen');
-  }
-}
-
-/* Posts each report the watch made: the watch's id, what it saw (a restore,
-   or Claude Code's "Operation stopped by hook" row) and when the mirror got
-   the chunk that drew it, in epoch milliseconds. */
-function postRestores(reports: readonly RestoreReport[]): void {
-  for (const report of reports) parentPort.postMessage({ type: 'restored', id: report.id, kind: report.kind, at: report.at });
-}
-
-/* Hands the restore watch a write to the pty, with the mirror as it stands,
-   so a history key on an empty box reads as a recall. */
-function watchKey(data: string): void {
-  const recall = readRecall;
-  if (screen && recall) restores.key(data, recall);
-}
-
-/* Reads the mirror's input box for the restore watch once it parsed a chunk
-   that came at `at`. A mirror that went watches nothing. */
-function watchChunk(mirror: Terminal, at: number): void {
-  if (screen !== mirror || !readBox) return;
-  postRestores(restores.frame(readBox, at));
-  settleLater();
-}
-
-/* Reads the box once more when a restore that waits for a later read is
-   due (restore-watch.ts's settleAt), since a box Claude Code put back draws
-   no more chunks until the user types. A read that leaves one waiting
-   later, as for a newer candidate, sets the next. A box a dialog hides
-   leaves the same read due, since the watch reads no frame without a box,
-   so it waits for the next chunk rather than reading again at once. */
-function settleLater(): void {
-  const due = restores.settleAt();
-  if (settle || due === null) return;
-  settle = setTimeout(() => {
-    settle = null;
-    if (!screen || !readBox) return;
-    postRestores(restores.frame(readBox, Date.now()));
-    const next = restores.settleAt();
-    if (next !== null && next > due) settleLater();
-  }, Math.max(0, due - Date.now()));
-  settle.unref?.();
-}
+// The tray send's screen mirror and restore watch, one call per message type.
+const screen = createPtyHostScreen({ post: (message) => parentPort.postMessage(message), reportError });
 
 /* ps's output, trimmed, or null when ps fails or runs past `timeoutMs`. */
 function readPs(args: string[], timeoutMs: number): Promise<string | null> {
@@ -225,11 +122,7 @@ parentPort.on('message', async (e) => {
       try {
         const pty = await import('node-pty');
         if (killed) return;
-        if (msg.screen === true) screen = await screenMirror(msg.cols, msg.rows);
-        if (screen) {
-          readBox = liveBoxReader(screen);
-          readRecall = liveRecallReader(screen);
-        }
+        await screen.start(msg.screen, msg.cols, msg.rows);
         if (killed) return;
         proc = pty.spawn(msg.claudePath, msg.args, {
           name: 'xterm-256color',
@@ -240,9 +133,7 @@ parentPort.on('message', async (e) => {
         });
         proc.onData((data) => {
           parentPort.postMessage({ type: 'data', data });
-          const mirror = screen;
-          const at = Date.now();
-          writeMirror(data, mirror && restores.size() > 0 ? () => watchChunk(mirror, at) : undefined);
+          screen.output(data);
         });
         /* node-pty reports exitCode 0 and the signal's number when a signal
            ended claude, and signal 0 otherwise. The message carries `signal`
@@ -263,7 +154,7 @@ parentPort.on('message', async (e) => {
     case 'write': {
       if (typeof msg.receiptId !== 'string') {
         proc?.write(msg.data);
-        if (typeof msg.data === 'string') watchKey(msg.data);
+        screen.userWrite(msg.data);
         break;
       }
       let writtenAt: string | false | null = false;
@@ -276,35 +167,23 @@ parentPort.on('message', async (e) => {
           writtenAt = null;
         }
       }
-      // Cowork's first write of a tray message carries its restore watch,
-      // armed once the pty took it, or may have, and Cowork's Enter submits
-      // the message of each watch still typing.
-      if (writtenAt !== false && screen) {
-        const arm = readRestoreArm(msg.restore);
-        if (arm) restores.arm(arm);
-        watchKey(msg.data);
-        if (msg.data.includes('\r')) restores.enter(Date.now());
-      }
+      if (writtenAt !== false) screen.coworkWrite(msg.data, msg.restore);
       receiptWhenDrained(proc, writtenAt, msg.expiresAt, (at) => parentPort.postMessage({ type: 'write-receipt', receiptId: msg.receiptId, writtenAt: at }));
       break;
     }
     // Desktop main's word on the restore watch: a send left the open states
     // (unwatch), or a UserPromptSubmit hook of the writer's started (hook).
     case 'restore-unwatch':
-      if (typeof msg.id === 'string') restores.disarm(msg.id);
+      screen.unwatch(msg.id);
       break;
     case 'restore-hook':
-      if (typeof msg.startedAt === 'number' && Number.isFinite(msg.startedAt) && typeof msg.head === 'string') {
-        postRestores(restores.promptHook(msg.startedAt, msg.head));
-        settleLater();
-      }
+      screen.promptHook(msg.startedAt, msg.head);
       break;
     // A resize that lands while the pty closes throws (EBADF) before the exit
     // arrives. It goes out as a 'resize' error, which leaves the run to that
     // exit, rather than as an unhandled rejection.
     // The mirror takes the pty's size, so it resizes only once the running
-    // pty took it, and a mirror that can't resize goes as one that can't
-    // take a write does, since its rows no longer match the pty's.
+    // pty took it.
     case 'resize':
       if (proc && !exited) {
         try {
@@ -313,23 +192,13 @@ parentPort.on('message', async (e) => {
           reportError(err, 'resize');
           break;
         }
-        resizeMirror(msg.cols, msg.rows);
+        screen.resize(msg.cols, msg.rows);
       }
       break;
-    // Answers with the mirror's visible rows once it has parsed every chunk
-    // written to it so far, since a write's callback runs after the chunks
-    // before it. Without a mirror it answers null, and so it does when the
-    // mirror went while the read waited, with `unread` naming why: the
-    // mirror dropped after a write it couldn't take, or there never was one.
-    case 'screen': {
-      const reply = (snapshot: ScreenSnapshot | null) => parentPort.postMessage({
-        type: 'screen', requestId: msg.requestId, screen: snapshot,
-        unread: snapshot ? null : mirrorDropped ? 'mirror_dropped' : 'no_mirror',
-      });
-      const mirror = screen;
-      if (!mirror || !writeMirror('', () => reply(screen === mirror ? snapshotOf(mirror) : null))) reply(null);
+    // Answers with the mirror's visible rows, or null with why.
+    case 'screen':
+      screen.read(msg.requestId);
       break;
-    }
     // A terminal tab's close check: whether a job holds the pty now. A pty
     // that never started or already ended runs nothing.
     case 'process': {

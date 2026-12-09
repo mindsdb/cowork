@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { createServer } from 'node:http';
 import { createConnection, createServer as createSocketServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
-  canHostHookRelay, clientStart, HOOK_FRAME_MARKER, type HookRelay, keepWarmHookShim, reinstallHookShim, startHookRelay,
+  canHostHookRelay, clientStart, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim, reinstallHookShim,
+  startHookRelay,
 } from './hook-relay';
+import { installHookShim } from './hook-shim';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
 vi.mock('node:inspector', () => ({ url: () => inspectorState.url }));
@@ -72,7 +74,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         join(__dirname, '../../../scripts/factory-hook-relay-client.m'), '-o', peerChecker]);
     } else {
       // The macOS native client uses getpeereid. Exercise framing on hosts that can't build it.
-      writeFileSync(peerChecker, '#!/bin/sh\nexit 42\n', { mode: 0o700 });
+      writeFileSync(peerChecker, `#!/bin/sh\nexit ${42 + HOOK_FRAME_MARKER[3]}\n`, { mode: 0o700 });
     }
   }, 30_000);
 
@@ -189,6 +191,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
   it.each([
     ['mismatched UID', 'exit 1'],
     ['older executable', 'exit 0'],
+    ['a client from before the frame version, which answers 42 whatever frame it writes', 'exit 42'],
     ['unavailable checker', ''],
     ['unresponsive checker', 'exec /bin/sleep 10'],
   ])('never forwards a frame with %s', async (_reason, command) => {
@@ -241,6 +244,13 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     });
 
     const args = (socketPath: string) => [socketPath, cold, '/helper/cowork-hook.js', 'claude', folder];
+
+    it('answers --check-peer with 42 plus the frame version it writes, for a peer of this account', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      /* Node hands a child its piped stdin as one end of a socket pair, so
+         the peer is this process. */
+      expect(await runClient(peerChecker, ['--check-peer'], '')).toEqual({ stdout: '', code: 42 + HOOK_FRAME_MARKER[3] });
+    });
 
     it('forwards a permission hook to the warm relay and prints its answer, with no cold run', async ctx => {
       if (compilerMissing) ctx.skip(compilerMissing);
@@ -312,6 +322,70 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       } finally {
         server.close();
       }
+    });
+  });
+
+  describe("the account's hook command at a sidecar's start", () => {
+    /* Each cold-path warning installWarmHookShim logged, by event. */
+    const coldWarnings = (warn: MockInstance<typeof console.warn>) => warn.mock.calls
+      .map(([line]) => JSON.parse(String(line)) as { event: string; log_level: string; logger: string })
+      .filter((line) => line.event.startsWith('factory_hook_relay_cold_'));
+    const shim = () => readFileSync(join(home, 'bin', 'cowork-hook'), 'utf8');
+    let warn: MockInstance<typeof console.warn>;
+    /* Vitest's worker runs with `--require`, which reads as instrumentation,
+       so each test runs as desktop main does, with none. */
+    const workerExecArgv = process.execArgv;
+
+    beforeEach(async () => {
+      /* The sidecar's start installs the cold command first, then asks for
+         the warm one (server-process.ts). */
+      await relay.stop();
+      installHookShim(home);
+      for (const name of ['NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE', 'NODE_V8_COVERAGE',
+        'ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH']) {
+        vi.stubEnv(name, '');
+      }
+      process.execArgv = [];
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+      process.execArgv = workerExecArgv;
+    });
+
+    it('installs the relay form with a client that answers the frame version', async () => {
+      const warm = await installWarmHookShim(home, undefined, peerChecker);
+      expect(warm).toBeDefined();
+      relay = warm!;
+      expect(shim()).toContain(relay.socketPath);
+      expect(coldWarnings(warn)).toEqual([]);
+    });
+
+    it('keeps the cold command, starts no relay and names the cause, for a client from before the frame version', async () => {
+      const older = join(home, 'older-client');
+      writeFileSync(older, '#!/bin/sh\nexit 42\n', { mode: 0o700 });
+      expect(await installWarmHookShim(home, undefined, older)).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(shim()).toContain('ELECTRON_RUN_AS_NODE=1');
+      expect(existsSync(relay.socketPath)).toBe(false);
+      expect(coldWarnings(warn)).toEqual([
+        { event: 'factory_hook_relay_cold_stale_client', log_level: 'WARNING', logger: 'main.factory.hook-relay' },
+      ].map((line) => expect.objectContaining(line)));
+    });
+
+    it('names a missing client as the cause', async () => {
+      expect(await installWarmHookShim(home, undefined, join(home, 'no-client'))).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(coldWarnings(warn).map((line) => line.event)).toEqual(['factory_hook_relay_cold_no_client']);
+    });
+
+    it('names Node instrumentation as the cause', async () => {
+      vi.stubEnv('NODE_OPTIONS', '--require=instrumentation');
+      expect(await installWarmHookShim(home, undefined, peerChecker)).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(coldWarnings(warn).map((line) => line.event)).toEqual(['factory_hook_relay_cold_instrumentation']);
     });
   });
 

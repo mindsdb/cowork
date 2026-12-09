@@ -35,7 +35,7 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
-  boxHoldsWritten, boxStartOf, dialogHoldsSend, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
+  boxStartOf, dialogHoldsSend, promptHooksShow, readBoxMessage, readBoxWords, readBoxWritten, readInputArea, readScreenTurn,
   readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
@@ -83,14 +83,15 @@ import {
  *    reports for the turns alone (step 6) takes a place too, and the oldest
  *    of those ends to make room. While the window holds an Enter of the
  *    user's in the tab to attest the line (redirects.ts's submitHeld), the
- *    send waits for it, every HELD_SUBMIT_POLL_MS, and then for the
+ *    send waits for it, every HELD_SUBMIT_POLL_MS, for up to
+ *    HELD_SUBMIT_WAIT_MS. The screen read in step 4 then waits for the
  *    "running UserPromptSubmit hooks" row over the box to clear, every
- *    SCREEN_ENTER_POLL_MS, both within one HELD_SUBMIT_WAIT_MS: Claude Code
- *    puts a prompt a hook of the user's blocks back in the box when the
- *    row clears, at the cursor, which would land in Cowork's words. A row
- *    that stays past the wait holds the send with `input_not_clear` and
- *    the blocker `prompt_hooks` (step 4). The checks below read the prompt
- *    and the screen after both. A writer whose input
+ *    SCREEN_ENTER_POLL_MS, for up to PROMPT_HOOKS_WAIT_MS from the read that
+ *    first shows it: Claude Code puts a prompt a hook of the user's blocks
+ *    back in the box when the row clears, at the cursor, which would land in
+ *    Cowork's words. A row that stays past the wait holds the send with
+ *    `input_not_clear` and the blocker `prompt_hooks` (step 4). The checks
+ *    below read the prompt and the screen after both. A writer whose input
  *    factory-m0 holds (TypingTerminal.inputHold) takes nothing: one it
  *    paused (its tab frozen, or a code writer whose worktree authority is
  *    not authorized or did not answer) holds the send with `writer_paused`,
@@ -102,8 +103,11 @@ import {
  *    confirm the Enters the user pressed in the tab, and say which Claude
  *    Code queued under a running turn and when that queue drained), and the
  *    editor mode in Claude Code's settings (editor-mode.ts), and whether the
- *    screen read in step 4 shows the box clear under an idle turn, which
- *    ends a pause of factory-m0's (SendContext.screenIdleClear). A prompt
+ *    screen read in step 4 shows the box clear while the writer is idle,
+ *    which ends a pause of factory-m0's (SendContext.screenIdleClear): the
+ *    screen reads the turn idle, or it can't tell, as after an interrupted
+ *    turn under a footer with no "? for shortcuts", and the sidecar answered
+ *    the writer idle. A prompt
  *    that isn't clear holds the send with `input_not_clear`, whatever the user
  *    picked, and logs its cause with no text. A draft holds it with
  *    `unsent_text`, unless the user picked Send anyway.
@@ -130,41 +134,62 @@ import {
  *    Claude Code's and the agent list doesn't hold it.
  * 5. Types the parts under terminal-typing.ts's rules and reports `written`
  *    with `entered_at`, the time just before Cowork's Enter. Before each
- *    write after the first, the screen must not read `blocked`; a box taller
- *    than the screen reads as text there. Before Enter it must read `text`:
- *    it is read again every SCREEN_ENTER_POLL_MS while it still reads
- *    `clear`, as Claude Code draws the typed words a moment after the pty
- *    takes them, and Enter waits at most SCREEN_ENTER_WAIT_MS. Before each
- *    of them the box must also hold what it held at the start (a Send
- *    anyway's draft) and then the start of the parts written so far
- *    (claude-screen.ts's boxHoldsWritten): a prompt a blocking hook of the
- *    user's put back after Cowork's words stops the typing with no Enter,
- *    and the send holds with `input_not_clear`, its detail `screen` and
+ *    of them the box must hold what it held at the start (a Send anyway's
+ *    draft) and then the parts written so far (claude-screen.ts's
+ *    readBoxWritten). Before each write after the first, the screen must
+ *    not read `blocked`, and the box may show only a start of those parts,
+ *    since Claude Code may not have drawn the last write yet; a box taller
+ *    than the screen reads as text there. Before Enter the screen must read
+ *    `text` and the box must show every part, or for a box taller than the
+ *    screen a run of them that ends at their end: it is read again every
+ *    SCREEN_ENTER_POLL_MS while it still reads `clear` or shows only a start
+ *    of them, as Claude Code draws the typed words and a long paste a moment
+ *    after the pty takes them, and Enter waits at most
+ *    SCREEN_ENTER_WAIT_MS. A box that never shows all of them, or that holds
+ *    words Cowork didn't write, as a prompt a blocking hook of the user's
+ *    put back after Cowork's words, stops the typing with no Enter, and the
+ *    send holds with `input_not_clear`, its detail `screen` and
  *    `leftover`. When the
  *    typing stopped before Enter, it reports `input_not_clear` if some of the
  *    message may sit in the prompt or the screen stopped it, `unsent_text`
  *    if the user's key came first, and `not_delivered` if nothing was
  *    written, and the window's answer says `leftover` when some of it may
- *    sit in the prompt. When Cowork's own Stop for the writer cut the typing
- *    short (stopKeysSince), it reads the box every SCREEN_ENTER_POLL_MS after
- *    the stop, since Claude Code can put the stopped turn's prompt back in
- *    front of Cowork's words more than a second later (round 10's lone Esc
- *    put-backs came up to 1.2 s after the key, and once 1.6 s). Once the
- *    box changed, as the put-back drew, or at once when the stopped turn
- *    showed something, after which nothing comes back, the read stops when
- *    the box has read the same for STOP_SETTLED_MS. A box that never
- *    changes reads for STOP_PUT_BACK_MS, and a box that changed in the last
- *    STOP_SETTLED_MS of that is still drawing, and nothing is pressed. Otherwise, while the box holds only the start of
- *    what Cowork wrote (claude-screen.ts's readBoxWords) it presses Ctrl+U,
- *    which deletes back
- *    to the start of the line and then the line break before it, taking a
+ *    sit in the prompt.
+ *    Cowork takes its own words back out of the box with Ctrl+U in two
+ *    cases, and only in a normal launch, where Ctrl+U is known to delete,
+ *    for a box that held nothing before the typing: a Send anyway types on
+ *    the draft's line, which Ctrl+U would take whole, so it leaves the words
+ *    and the answer says `leftover`. While the box holds only a start of
+ *    what Cowork wrote (claude-screen.ts's readBoxWords), read character by
+ *    character so that a prompt of the user's with no letter or digit or
+ *    only a paste reads as theirs, it presses Ctrl+U, which deletes back to
+ *    the start of the line and then the line break before it, taking a
  *    paste's placeholder whole, as Claude Code 2.1.337 did live, reading the
- *    box again after each press. A box it emptied reports `not_delivered`
- *    with the detail `stopped`; any other box, a key of the user's, or a
- *    vim launch, where Ctrl+U isn't known to delete, leaves the words and
- *    reports `input_not_clear` with `stopped` and `leftover`. Ctrl+C, which
- *    also empties the box, would stop a working writer's turn, and Esc Esc
- *    can open the rewind list, so neither is pressed.
+ *    box again after each press. Any other box, a key of the user's, or a
+ *    write the pty refused stops the presses, and the words stay.
+ *    - When Cowork's own Stop for the writer cut the typing short
+ *      (stopKeysSince), it reads the box every SCREEN_ENTER_POLL_MS after
+ *      the stop, since Claude Code can put the stopped turn's prompt back in
+ *      front of Cowork's words more than a second later (round 10's lone Esc
+ *      put-backs came up to 1.2 s after the key, and once 1.6 s). Once the
+ *      box changed, as the put-back drew, or at once when the stopped turn
+ *      showed something, after which nothing comes back, the read stops
+ *      when the box has read the same for STOP_SETTLED_MS. A box that never
+ *      changes reads for STOP_PUT_BACK_MS, and a box that changed in the
+ *      last STOP_SETTLED_MS of that is still drawing, and nothing is
+ *      pressed. Otherwise it presses as above. A box it emptied reports
+ *      `not_delivered` with the detail `stopped`; a box it didn't reports
+ *      `input_not_clear` with `stopped` and `leftover`.
+ *    - When Responsive mode's "enter to interrupt and send" hint (the
+ *      `interrupting_enter` blocker), which Claude Code draws once Cowork's
+ *      words are in a working writer's box, stopped the typing after a
+ *      write, the user's next Enter there would stop the writer's turn and
+ *      submit Cowork's words, so it presses as above at once, with no key of
+ *      the user's since the typing began. A box it emptied reports
+ *      `input_not_clear` with the detail `screen` and its blocker and no
+ *      `leftover`.
+ *    Ctrl+C, which also empties the box, would stop a working writer's
+ *    turn, and Esc Esc can open the rewind list, so neither is pressed.
  * 5a. After Enter, while the screen shows Cowork's message waiting in a
  *    dialog Claude Code draws with no hook (claude-screen.ts's
  *    dialogHoldsSend), and the sidecar still answers the send `typed`, it
@@ -215,14 +240,20 @@ import {
  *    apart, at the close and at each poll, whose box doesn't hold it, that
  *    show no queued entry of it and no "running UserPromptSubmit hooks"
  *    row. Then it ends, as it does when its terminal stops running. A
- *    report taken before the end still posts. Each report posts
- *    again, REPORT_RETRY_FIRST_MS after its first try and twice as long each
- *    time after, up to REPORT_RETRY_MAX_MS, while no answer comes, no
- *    sidecar runs or the sidecar answers 5xx or another 4xx than those that
- *    end it, across a sidecar's restart in this app run: until the sidecar
- *    records it (any 2xx), or answers 404, 409 or 422, which say the send is
- *    unknown or closed or the report can't be taken. Its `at` stays the time
- *    of its key or of the mirror's first drawing. The sidecar returns the
+ *    page the sidecar answers the list for with its not_found refusal, as a
+ *    purged page, lists no send. A report taken before the end still posts.
+ *    While the watch follows the send as one the sidecar may hold open, each
+ *    report posts again, REPORT_RETRY_FIRST_MS after its first try and twice
+ *    as long each time after, up to REPORT_RETRY_MAX_MS, while no answer
+ *    comes, no sidecar runs or the sidecar answers 5xx or another 4xx than
+ *    those that end it, across a sidecar's restart in this app run: until
+ *    the sidecar records it (any 2xx), or answers 404, 409 or 422, which say
+ *    the send is unknown or closed or the report can't be taken. Once the
+ *    sidecar closed the send for good, as an answer or the open-sends poll
+ *    says, or the watch ended, a report makes no try after the one it is on,
+ *    so a report the sidecar keeps failing stops posting. Its
+ *    `at` stays the time of its key or of the mirror's first drawing. The
+ *    sidecar returns the
  *    notes under its own rules (TRAY_REASONS in factory-contract.ts), or at
  *    once with evidence, with `restored` from any open state, and with
  *    `stopped` from any open state as `stopped_by_hook`, which closes the
@@ -279,12 +310,21 @@ const PAGE_CHECK_FAILED: TraySendOutcome = { kind: 'failed', failure: 'page_chec
 const SCREEN_ENTER_POLL_MS = 100;
 const SCREEN_ENTER_WAIT_MS = 1_000;
 /* How often a send looks again for an Enter the window holds while it
-   attests the line, and how long it waits in all for it and then for the
-   UserPromptSubmit hooks row to clear: past the window's 1.5 s attest and
-   the counter's SUBMIT_HELD_MS. */
+   attests the line, and how long it waits in all for it: past the window's
+   1.5 s attest and the counter's SUBMIT_HELD_MS. */
 const HELD_SUBMIT_POLL_MS = 50;
 const HELD_SUBMIT_WAIT_MS = 2_000;
+/* How long a send waits for the UserPromptSubmit hooks row to clear, from
+   the screen read that first shows it, so the agent list's read before it,
+   which can wait for that list's next poll, takes none of the wait. */
+const PROMPT_HOOKS_WAIT_MS = 2_000;
 const TAB_GONE: TrayDelivery = { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null };
+/* How long after its post a send may still start its checks and typing.
+   cowork-server's tray.py returns the notes of a send still `sending`
+   TRAY_SENDING_TIMEOUT (120 s) after it made it, and the checks before the
+   first write can take about 16 s (the held Enter, the agent list's fresh
+   read, the hooks row), so this leaves them 30 s. */
+const SENDING_WAIT_MAX_MS = 90_000;
 /* How often a send's take-back watch asks the sidecar for the page's sends
    that may still change, to end the watch of a send the sidecar closed for
    good with no report of desktop main's: the user resolved it or took it
@@ -483,6 +523,14 @@ export function screenAllowsStart(verdict: ScreenVerdict, sendAnyway: boolean): 
   return verdict.kind === 'clear' || (sendAnyway && verdict.kind === 'text' && verdict.glyphShown);
 }
 
+/* Whether Cowork may press Ctrl+U to take its words back out of the box: in
+   a normal launch, since in vim Ctrl+U isn't known to delete, and only for
+   a box that held nothing before the typing (`start`, boxStartOf), since a
+   Send anyway types on the draft's line, which Ctrl+U would take whole. */
+function mayClearBox(editorMode: EditorMode, start: string): boolean {
+  return editorMode === 'normal' && start === '';
+}
+
 /* The window's answer for a send the screen check held, with its detail and
    the blocker when one blocked it. */
 function withScreenDetail(outcome: TraySendOutcome, verdict: ScreenVerdict | null): TraySendOutcome {
@@ -566,7 +614,16 @@ function watchedAs(state: TraySendState): WatchedAs {
 }
 
 /* The states of the sends an open-sends list names, by id, or null when it
-   can't be read. */
+   can't be read. A page the sidecar no longer knows, as a purged page, has
+   none: it answers the list with its not_found refusal. */
+async function openSendsOf(response: Response): Promise<Map<string, TraySendState> | null> {
+  const body = await readJson(response);
+  if (response.ok) return openSendStates(body);
+  return response.status === 404 && refusalOf(body) === 'not_found' ? new Map() : null;
+}
+
+/* The states of the sends an open-sends list's body names, by id, or null
+   when it can't be read. */
 function openSendStates(body: unknown): Map<string, TraySendState> | null {
   const sends = isRecord(body) ? body.sends : null;
   if (!Array.isArray(sends)) return null;
@@ -583,10 +640,25 @@ function takenBack(at: Date, evidence: TrayTakeBackEvidence | null): TrayDeliver
   return { result: 'taken_back', reason: null, at: at.toISOString(), entered_at: null, evidence };
 }
 
+/* A send's place in its terminal's queue of sends (typeInTurn). */
+interface TypingSlot {
+  /* The monotonic clock's reading as the send was posted, at or before the
+     sidecar's sending clock started for it. */
+  readonly postedAt: number;
+  /* An Enter went in from a send this one waited behind, after the sidecar
+     answered this one, so its writer_state may say idle of a writer that
+     works on that Enter's prompt. */
+  afterEnter: boolean;
+  /* This send's own Enter went in, or may have. */
+  entered: boolean;
+}
+
 export function createTraySender(deps: TraySenderDeps): TraySender {
   const timeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
-  /* The send that types into each terminal now, so a second waits. */
-  const typing = new Map<string, Promise<unknown>>();
+  /* The send that types into each terminal now, so a second waits, and
+     whether an Enter went in from it or a send it waited behind once it is
+     done. */
+  const typing = new Map<string, Promise<boolean>>();
 
   function post(path: string, body: unknown) {
     return callSidecar(deps, { method: 'POST', path, body, headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs });
@@ -604,12 +676,13 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     return sent;
   }
 
-  /* Posts a report after `written` (step 6), again under the module
-     header's rules until the sidecar records it or answers what ends it, or
-     `dropped` says the watch went. Logs a diagnostic, with no text, at the
-     first try no sidecar recorded, and at an answer that ends it. */
-  async function postReport(sendId: string, delivery: TrayDelivery, dropped: () => boolean): Promise<ReportEnd> {
-    for (let wait = REPORT_RETRY_FIRST_MS; !dropped(); wait = Math.min(wait * 2, REPORT_RETRY_MAX_MS)) {
+  /* Posts a report after `written` (step 6) once, and again under the
+     module header's rules until the sidecar records it or answers what ends
+     it, while `retries` says the watch still follows the send as one the
+     sidecar may hold open. Logs a diagnostic, with no text, at the first try
+     no sidecar recorded, and at an answer that ends it. */
+  async function postReport(sendId: string, delivery: TrayDelivery, retries: () => boolean): Promise<ReportEnd> {
+    for (let wait = REPORT_RETRY_FIRST_MS; ; wait = Math.min(wait * 2, REPORT_RETRY_MAX_MS)) {
       const sent = await post(trayDeliveryPath(sendId), delivery);
       if (sent.kind === 'response' && sent.response.ok) {
         return { kind: 'recorded', answer: parseDeliveryAnswer(await readJson(sent.response)) };
@@ -620,9 +693,10 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
         return { kind: 'ended' };
       }
       if (wait === REPORT_RETRY_FIRST_MS) diagnostic(LOGGER, 'WARNING', `factory_tray_${delivery.result}_not_recorded`, { status });
+      if (!retries()) return { kind: 'ended' };
       await deps.clock.sleep(wait);
+      if (!retries()) return { kind: 'ended' };
     }
-    return { kind: 'ended' };
   }
 
   /* The followed take-back watches, by send, each with its page, for the
@@ -668,7 +742,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
         const listed = await callSidecar(deps, {
           method: 'GET', path: `${FACTORY_TRAY_SENDS_PATH}?page_id=${encodeURIComponent(pageId)}&open=true`, timeoutMs,
         });
-        const open = listed.kind === 'response' && listed.response.ok ? openSendStates(await readJson(listed.response)) : null;
+        const open = listed.kind === 'response' ? await openSendsOf(listed.response) : null;
         for (const [sendId, watch] of [...followed]) {
           if (watch.pageId !== pageId) continue;
           if (!watch.terminal.running()) {
@@ -763,13 +837,20 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
       if (report.kind === 'restored' || report.kind === 'stopped') return takenBack(report.at, report.kind);
       return { result: report.kind, reason: null, at: report.at.toISOString(), entered_at: null, evidence: null };
     }
+    /* A report posts again only while the watch follows the send as one
+       the sidecar may hold open: not once it dropped or ended, nor once the
+       sidecar closed the send for good (closed), as an answer or the open
+       sends poll says. */
+    const retries = () => watching && tabWatch.as !== 'turn_only';
     /* Posts the reports in the order they came, one at a time. */
     async function drain(): Promise<void> {
       draining = true;
       while (queue.length > 0 && !dropped) {
         const report = queue.shift()!;
         try {
-          const ended = await postReport(sendId, await deliveryOf(report), () => dropped);
+          const delivery = await deliveryOf(report);
+          if (dropped) break;
+          const ended = await postReport(sendId, delivery, retries);
           const answered = ended.kind === 'recorded' ? ended.answer : null;
           if (answered?.closed) closed();
           else if (answered && tabWatch.as !== 'turn_only') tabWatch.as = watchedAs(answered.state);
@@ -871,7 +952,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     const writer = readWriter(await readJson(listed.response));
     if (!writer || writer.harness !== 'claude_code') return null;
     const terminal = deps.terminal(writer.sessionId);
-    if (!terminal) return null;
+    if (!terminal || terminal.harness !== 'claude_code') return null;
     /* A held Enter starts a turn the screen doesn't show yet. */
     await untilHeldSubmitLands(terminal);
     const turn = readScreenTurn(screenOf(await readScreen(terminal)), await terminal.editorMode());
@@ -880,14 +961,16 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
 
   /* The tab's screen once Claude Code's UserPromptSubmit hooks row (the
      `prompt_hooks` blocker) cleared: read again every SCREEN_ENTER_POLL_MS
-     until `until`, and once more SCREEN_ENTER_POLL_MS after the row cleared,
-     since Claude Code puts a prompt its hook blocked back in the box as the
-     row clears. The last read while the row still shows. */
-  async function readScreenPastPromptHooks(terminal: TypingTerminal, editorMode: EditorMode, until: number): Promise<ScreenRead> {
+     for PROMPT_HOOKS_WAIT_MS from the first read, and once more
+     SCREEN_ENTER_POLL_MS after the row cleared, since Claude Code puts a
+     prompt its hook blocked back in the box as the row clears. The last read
+     while the row still shows. */
+  async function readScreenPastPromptHooks(terminal: TypingTerminal, editorMode: EditorMode): Promise<ScreenRead> {
     const hooksRun = (read: ScreenRead) => {
       const verdict = verdictOf(read, editorMode);
       return verdict.kind === 'blocked' && verdict.blocker === 'prompt_hooks';
     };
+    const until = deps.clock.now() + PROMPT_HOOKS_WAIT_MS;
     let read = await readScreen(terminal);
     if (!hooksRun(read)) return read;
     diagnostic(LOGGER, 'INFO', 'factory_tray_waits_for_prompt_hooks');
@@ -902,44 +985,63 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     return read;
   }
 
-  /* typeMessage's question before a later write or Enter: a write needs a
-     screen that nothing blocks, and Enter one that shows the typed words.
-     Both need a box that holds `start`, the box's text when the typing
-     began, then the start of the parts written so far (boxHoldsWritten).
-     `stopped` keeps the verdict that stopped the typing. */
+  /* typeMessage's question before a later write or Enter, with the box
+     after `start`, the box's text when the typing began, read against the
+     parts written so far (readBoxWritten). A write needs a screen that
+     nothing blocks and a box that shows a start of the parts, since Claude
+     Code may not have drawn the last write yet. Enter needs a screen that
+     shows the typed words and a box that shows every part: it reads again
+     every SCREEN_ENTER_POLL_MS, up to SCREEN_ENTER_WAIT_MS, while the box
+     reads empty or shows only a start of them. `stopped` keeps the verdict
+     that stopped the typing. */
   function screenStep(terminal: TypingTerminal, editorMode: EditorMode, start: string, stopped: { verdict: ScreenVerdict | null }) {
     return async (step: TypingStep, written: readonly WrittenPart[]): Promise<boolean> => {
       const until = deps.clock.now() + SCREEN_ENTER_WAIT_MS;
       let read = await readScreen(terminal);
       let verdict = verdictOf(read, editorMode);
-      while (step === 'enter' && verdict.kind === 'clear' && deps.clock.now() < until) {
+      let box = readBoxWritten(screenOf(read), start, written);
+      while (step === 'enter' && (verdict.kind === 'clear' || (verdict.kind === 'text' && box === 'part')) && deps.clock.now() < until) {
         await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
         read = await readScreen(terminal);
         verdict = verdictOf(read, editorMode);
+        box = readBoxWritten(screenOf(read), start, written);
       }
       const shows = step === 'enter' ? verdict.kind === 'text' : verdict.kind !== 'blocked';
-      const holds = shows && boxHoldsWritten(screenOf(read), start, written);
+      const holds = shows && (step === 'enter' ? box === 'whole' : box !== 'other');
       if (!holds) {
         stopped.verdict = verdict;
-        diagnostic(LOGGER, 'INFO', `factory_tray_screen_stopped_${step}_${shows ? 'other_words' : screenCause(verdict)}`);
+        const cause = !shows ? screenCause(verdict) : box === 'part' ? 'part_words' : 'other_words';
+        diagnostic(LOGGER, 'INFO', `factory_tray_screen_stopped_${step}_${cause}`);
       }
       return holds;
     };
   }
 
-  async function typeInto(answer: TraySendAnswer, target: SidecarTarget, pageId: string, sendAnyway: boolean): Promise<TraySendOutcome> {
+  async function typeInto(
+    answer: TraySendAnswer, target: SidecarTarget, pageId: string, sendAnyway: boolean, slot: TypingSlot,
+  ): Promise<TraySendOutcome> {
     /* The sidecar restarted while this send waited: type nothing. */
     const restarted = () => deps.sidecar()?.generation !== target.generation;
     if (restarted()) return deliver(answer, queued('not_delivered'));
+    /* The sidecar returns the notes of a send its clock ran out on, so one
+       that waited this long types nothing. */
+    if (deps.clock.now() - slot.postedAt > SENDING_WAIT_MAX_MS) {
+      diagnostic(LOGGER, 'WARNING', 'factory_tray_send_waited_past_sending_clock');
+      return deliver(answer, queued('not_delivered'));
+    }
     const terminal = deps.terminal(answer.session_id);
     if (!terminal) return deliver(answer, TAB_GONE);
+    /* The checks below key on the harness the tab runs, so an answer that
+       names another can't turn them off. */
+    if (answer.harness !== terminal.harness) {
+      diagnostic(LOGGER, 'WARNING', 'factory_tray_harness_mismatch');
+      return deliver(answer, queued('not_delivered'));
+    }
     if (!roomForWatch(answer.session_id)) {
       diagnostic(LOGGER, 'INFO', 'factory_tray_open_sends_limit');
       return deliver(answer, queued('open_sends_limit'));
     }
-    /* One wait for the window's held Enter and the hooks row after it. */
-    const waitUntil = deps.clock.now() + HELD_SUBMIT_WAIT_MS;
-    await untilHeldSubmitLands(terminal, waitUntil);
+    await untilHeldSubmitLands(terminal);
     const inputHold = await terminal.inputHold();
     if (inputHold) {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_held_${inputHold}`);
@@ -947,26 +1049,33 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     }
     const editorMode = await terminal.editorMode();
     if (restarted()) return deliver(answer, queued('not_delivered'));
-    const checksScreen = answer.harness === 'claude_code';
+    const checksScreen = terminal.harness === 'claude_code';
     const agentRead = checksScreen ? await deps.readAgent(answer.session_id) : null;
     if (restarted()) return deliver(answer, queued('not_delivered'));
     /* The mark comes before the screen read, so a key during the read stops
        the typing before its first write. */
     const mark = terminal.inputMark();
-    const read = checksScreen ? await readScreenPastPromptHooks(terminal, editorMode, waitUntil) : null;
+    const read = checksScreen ? await readScreenPastPromptHooks(terminal, editorMode) : null;
     if (restarted()) return deliver(answer, queued('not_delivered'));
     /* No await from here to typeMessage's first check of the mark. */
     const turn = readScreenTurn(read && screenOf(read), editorMode);
-    const held = agentListHold(agentRead, answer.writer_state, turn);
+    /* The sidecar answered before an Enter of a send this one waited
+       behind, which started a turn: the writer works. */
+    const writerState = slot.afterEnter ? 'working' : answer.writer_state;
+    const held = agentListHold(agentRead, writerState, turn);
     if (held) {
       diagnostic(LOGGER, 'INFO', `factory_tray_agent_list_${held}`);
       return deliver(answer, queued(held));
     }
     const screen = read ? verdictOf(read, editorMode) : null;
+    /* The writer is idle: the screen reads the turn idle, or can't tell and
+       the sidecar answered idle, as after an interrupted turn under a
+       footer with no idle sign. */
+    const idle = turn === 'idle' || (turn === null && writerState === 'idle');
     const input = terminal.promptInput({
       askedSincePrompt: answer.asked_since_prompt,
       editorMode,
-      screenIdleClear: screen?.kind === 'clear' && turn === 'idle',
+      screenIdleClear: screen?.kind === 'clear' && idle,
       recentPrompts: answer.recent_prompts.map((prompt) => ({
         at: new Date(prompt.at), digest: prompt.digest, queued: prompt.queued,
         drainedAt: prompt.drained_at === null ? null : new Date(prompt.drained_at),
@@ -981,18 +1090,27 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_screen_${screenCause(screen)}`);
       return withScreenDetail(await deliver(answer, queued('input_not_clear')), screen);
     }
-    const onScreen = partsOnScreen(answer.parts);
-    const message = checksScreen ? screenMessage(onScreen) : null;
+    const message = checksScreen ? screenMessage(partsOnScreen(answer.parts)) : null;
     const takeBack = watchTakeBack(terminal, answer.session_id, answer.send_id, message);
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
+    /* The box's text before the typing: a Send anyway's draft, or ''. */
+    const start = boxStartOf(read && screenOf(read));
     const result = await typeMessage({
-      parts: answer.parts, harness: answer.harness, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
-      screenAllows: checksScreen ? screenStep(terminal, editorMode, boxStartOf(read && screenOf(read)), stopped) : () => Promise.resolve(true),
+      parts: answer.parts, harness: terminal.harness, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
+      screenAllows: checksScreen ? screenStep(terminal, editorMode, start, stopped) : () => Promise.resolve(true),
     });
+    slot.entered = result.kind === 'submitted';
     if (result.kind === 'stopped' && terminal.stoppedSince(mark)) {
       takeBack.drop();
-      return stoppedByCowork(answer, terminal, editorMode, result.wrote, checksScreen ? onScreen : null);
+      return stoppedByCowork(answer, terminal, editorMode, result, checksScreen ? start : null);
     }
+    /* Responsive mode's "enter to interrupt and send" hint, which draws once
+       Cowork's words are in the box of a working writer, stopped the typing:
+       the user's next Enter there would stop the writer's turn and submit
+       them, so they come back out. */
+    const cleared = result.kind === 'stopped' && result.cause === 'screen' && result.wrote
+      && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'interrupting_enter'
+      && await clearAtInterruptingEnter(terminal, editorMode, mark, start, result.written);
     /* A writer whose input factory-m0 held while Cowork typed took none of
        the message, so the hold is why it holds. */
     const typingHold = result.kind === 'stopped' && result.cause === 'write_failed' && !result.wrote && terminal.running()
@@ -1000,7 +1118,8 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     const delivered = await deliver(answer, typingHold === 'writer_paused' ? queued('writer_paused')
       : typingHold === 'keys_waiting' ? queued('input_not_clear') : deliveryFor(result, terminal.running()));
     const detailed = result.kind === 'stopped' && result.cause === 'screen' ? withScreenDetail(delivered, stopped.verdict) : delivered;
-    const outcome = result.kind === 'stopped' && result.wrote && detailed.kind === 'returned' ? { ...detailed, leftover: true as const } : detailed;
+    const outcome = result.kind === 'stopped' && result.wrote && !cleared && detailed.kind === 'returned'
+      ? { ...detailed, leftover: true as const } : detailed;
     if (result.kind === 'submitted' && outcome.kind === 'typed') {
       takeBack.follow(pageId);
       if (message && outcome.state === 'typed') repeatWhileDialogHolds(answer.send_id, written(result.enteredAt), terminal, message);
@@ -1012,12 +1131,14 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
 
   /* Reports a send whose typing Cowork's own Stop for the writer cut short,
      after taking Cowork's words back out of the box where it can (module
-     header, step 5). */
+     header, step 5). `start` is the box's text before the typing
+     (boxStartOf), or null for a tab whose screen Cowork doesn't read. */
   async function stoppedByCowork(
-    answer: TraySendAnswer, terminal: TypingTerminal, editorMode: EditorMode, wrote: boolean, written: readonly ScreenMessagePart[] | null,
+    answer: TraySendAnswer, terminal: TypingTerminal, editorMode: EditorMode, result: Extract<TypingResult, { kind: 'stopped' }>,
+    start: string | null,
   ): Promise<TraySendOutcome> {
     diagnostic(LOGGER, 'INFO', 'factory_tray_typing_stopped_by_cowork');
-    const cleared = !wrote || (written !== null && await clearCoworkWords(terminal, editorMode, written));
+    const cleared = !result.wrote || (start !== null && await clearCoworkWords(terminal, editorMode, start, result.written));
     if (!terminal.running()) return deliver(answer, TAB_GONE);
     const delivered = await deliver(answer, queued(cleared ? 'not_delivered' : 'input_not_clear'));
     if (delivered.kind !== 'returned') return delivered;
@@ -1053,15 +1174,39 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     return deps.clock.now() - changedAt >= STOP_SETTLED_MS ? screen : null;
   }
 
-  /* Presses Ctrl+U while the box holds only the start of Cowork's words,
-     reading it again after each press, and answers whether it ended empty.
-     A vim launch, a key of the user's, a write the pty refused, a box still
-     drawing the stop's put-back, or anything else in the box stops it. */
-  async function clearCoworkWords(terminal: TypingTerminal, editorMode: EditorMode, written: readonly ScreenMessagePart[]): Promise<boolean> {
-    if (editorMode !== 'normal') return false;
+  /* Takes Cowork's words back out of the box after Cowork's Stop, once the
+     stopped turn's prompt could have come back (putBackScreen), and answers
+     whether the box ended empty. A box still drawing the stop's put-back
+     takes no press, and neither does one mayClearBox rules out. */
+  async function clearCoworkWords(
+    terminal: TypingTerminal, editorMode: EditorMode, start: string, written: readonly WrittenPart[],
+  ): Promise<boolean> {
+    if (!mayClearBox(editorMode, start)) return false;
+    /* Cowork's own stop key counts as a key since the typing's mark. */
     const mark = terminal.inputMark();
-    let screen = await putBackScreen(terminal);
-    if (!screen) return false;
+    const screen = await putBackScreen(terminal);
+    return screen !== null && pressOutCoworkWords(terminal, mark, screen, written);
+  }
+
+  /* Takes Cowork's words back out of the box after Responsive mode's
+     interrupting Enter stopped the typing (typeInto), and answers whether
+     the box ended empty. `mark` is the typing's, so a key of the user's
+     since the typing began takes no press. */
+  async function clearAtInterruptingEnter(
+    terminal: TypingTerminal, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
+  ): Promise<boolean> {
+    if (!mayClearBox(editorMode, start)) return false;
+    return pressOutCoworkWords(terminal, mark, screenOf(await readScreen(terminal)), written);
+  }
+
+  /* Presses Ctrl+U while the box holds only a start of what Cowork wrote
+     (readBoxWords), reading it again after each press, and answers whether
+     it ended empty. A key of the user's since `mark`, a write the pty
+     refused, or anything else in the box stops it. */
+  async function pressOutCoworkWords(
+    terminal: TypingTerminal, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
+  ): Promise<boolean> {
+    let screen = first;
     /* Each line takes a press for its words and one for its line break. */
     const pressesMax = 2 * written.map((part) => part.text).join('').split('\n').length;
     for (let presses = 0; presses <= pressesMax; presses += 1) {
@@ -1105,13 +1250,20 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     })().catch(() => diagnostic(LOGGER, 'WARNING', 'factory_tray_written_repeat_failed'));
   }
 
-  async function typeInTurn(answer: TraySendAnswer, target: SidecarTarget, pageId: string, sendAnyway: boolean): Promise<TraySendOutcome> {
+  /* Types the send once the sends before it to the same terminal are done
+     (typing), and tells the next whether an Enter went in from this send or
+     one it waited behind. */
+  async function typeInTurn(
+    answer: TraySendAnswer, target: SidecarTarget, pageId: string, sendAnyway: boolean, postedAt: number,
+  ): Promise<TraySendOutcome> {
     const before = typing.get(answer.session_id);
+    const slot: TypingSlot = { postedAt, afterEnter: false, entered: false };
     const mine = (async () => {
-      await before;
-      return typeInto(answer, target, pageId, sendAnyway);
+      slot.afterEnter = (await before) ?? false;
+      return typeInto(answer, target, pageId, sendAnyway, slot);
     })();
-    const settled = mine.catch(() => undefined);
+    const enteredBy = () => slot.afterEnter || slot.entered;
+    const settled = mine.then(enteredBy, enteredBy);
     typing.set(answer.session_id, settled);
     try {
       return await mine;
@@ -1124,6 +1276,8 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     const body: TraySendRequest = {
       page_id: request.pageId, to: 'writer', notes: request.notes, screen: await screenTurnOf(request.pageId),
     };
+    /* At or before the sidecar's sending clock starts for the send. */
+    const postedAt = deps.clock.now();
     const sent = await post(FACTORY_TRAY_SEND_PATH, body);
     if (sent.kind !== 'response') return UNAVAILABLE;
     const { response, target } = sent;
@@ -1131,7 +1285,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     const answer = response.status === 200 ? parseTraySendAnswer(json) : null;
     /* The sidecar made a send to type, so a delivery accounts for it, even
        to a sidecar that restarted since. */
-    if (answer?.delivered === 'to_type') return typeInTurn(answer, target, request.pageId, request.sendAnyway);
+    if (answer?.delivered === 'to_type') return typeInTurn(answer, target, request.pageId, request.sendAnyway, postedAt);
     if (deps.sidecar()?.generation !== target.generation) return UNAVAILABLE;
     if (answer) {
       return answer.reason

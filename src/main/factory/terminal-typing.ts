@@ -1,3 +1,4 @@
+import { submittedText } from '../../shared/claude-submit-text';
 import type { TrayPart } from '../../shared/factory-contract';
 
 /*
@@ -21,7 +22,10 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   (U+E0000 to U+E007F).
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
- *   shell line or a command.
+ *   shell line or a command. The check reads the message as Claude Code
+ *   submits it (claude-submit-text.ts's submittedText), so a character it
+ *   drops at submit, such as U+200B, hides neither. A message that holds
+ *   nothing once those are gone is refused as empty.
  * - In a Claude Code tab, a typed part whose words end on an `@` token gets a
  *   space after it, in the same write. Claude Code 2.1.337 opens its file
  *   list for the token at the cursor. The list takes Enter, which would pick
@@ -46,6 +50,8 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   in. A screen that doesn't stops the typing the same way.
  * - A write the terminal refused, or whose receipt never came, stops the
  *   typing. Nothing is ever written twice.
+ * - A typing that stops names the parts that went in, or may have, so the
+ *   caller can read the box against them.
  */
 
 export type TypingHarness = 'claude_code' | 'codex_tab';
@@ -81,8 +87,15 @@ export type TypingResult =
   | { readonly kind: 'refused'; readonly reason: 'empty' | 'command' }
   /* Typing stopped before Enter: the user's key came, a write failed, or the
      screen stopped allowing the next step. `wrote` says whether some of the
-     message may be in the terminal's prompt. */
-  | { readonly kind: 'stopped'; readonly cause: 'user_input' | 'write_failed' | 'screen'; readonly wrote: boolean };
+     message may be in the terminal's prompt, and `written` holds the parts
+     that went in or may have: a write whose receipt never came counts, and
+     one the terminal refused doesn't. */
+  | {
+    readonly kind: 'stopped';
+    readonly cause: 'user_input' | 'write_failed' | 'screen';
+    readonly wrote: boolean;
+    readonly written: readonly WrittenPart[];
+  };
 
 /* The step the screen is asked about: a write after the first, or Enter. */
 export type TypingStep = 'write' | 'enter';
@@ -175,9 +188,11 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
   return chunks;
 }
 
-/* Why a message can't be typed, or null when it can. */
+/* Why a message can't be typed, or null when it can. The message is read as
+   Claude Code submits it (submittedText), since it drops characters such as
+   U+200B at submit, which would otherwise hide a `/` or `!` behind them. */
 function refusal(chunks: readonly Chunk[]): 'empty' | 'command' | null {
-  const start = chunks.map((chunk) => chunk.text).join('').replace(LEADING_BLANKS, '');
+  const start = submittedText(chunks.map((chunk) => chunk.text).join('')).replace(LEADING_BLANKS, '');
   if (!start) return 'empty';
   return start[0] === '!' || start[0] === '/' ? 'command' : null;
 }
@@ -208,23 +223,27 @@ export async function typeMessage({
   if (spaceBeforeEnter(harness, chunks)) writes.push({ kind: 'typed', text: ' ', data: ' ' });
   const written = (count: number): WrittenPart[] => writes.slice(0, count).map(({ kind, text }) => ({ kind, text }));
 
-  let wrote = false;
+  /* How many writes went in, or may have. */
+  let went = 0;
+  const stopped = (cause: 'user_input' | 'write_failed' | 'screen'): TypingResult => (
+    { kind: 'stopped', cause, wrote: went > 0, written: written(went) }
+  );
   for (const [index, { data }] of writes.entries()) {
-    if (target.typedSince(mark)) return { kind: 'stopped', cause: 'user_input', wrote };
+    if (target.typedSince(mark)) return stopped('user_input');
     if (index > 0) {
-      if (!(await screenAllows('write', written(index)))) return { kind: 'stopped', cause: 'screen', wrote };
-      if (target.typedSince(mark)) return { kind: 'stopped', cause: 'user_input', wrote };
+      if (!(await screenAllows('write', written(index)))) return stopped('screen');
+      if (target.typedSince(mark)) return stopped('user_input');
     }
     const receipt = await target.write(data);
-    if (receipt !== false) wrote = true;
-    if (receipt === false || receipt === 'unknown') return { kind: 'stopped', cause: 'write_failed', wrote };
+    if (receipt !== false) went += 1;
+    if (receipt === false || receipt === 'unknown') return stopped('write_failed');
   }
   await waitPast(clock, clock.now());
-  if (target.typedSince(mark)) return { kind: 'stopped', cause: 'user_input', wrote };
-  if (!(await screenAllows('enter', written(writes.length)))) return { kind: 'stopped', cause: 'screen', wrote };
-  if (target.typedSince(mark)) return { kind: 'stopped', cause: 'user_input', wrote };
+  if (target.typedSince(mark)) return stopped('user_input');
+  if (!(await screenAllows('enter', written(writes.length)))) return stopped('screen');
+  if (target.typedSince(mark)) return stopped('user_input');
   const enteredAt = wallClock().toISOString();
   const enter = await target.write(ENTER);
-  if (enter === false) return { kind: 'stopped', cause: 'write_failed', wrote };
+  if (enter === false) return stopped('write_failed');
   return { kind: 'submitted', confirmed: enter !== 'unknown', enteredAt };
 }

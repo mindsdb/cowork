@@ -1286,6 +1286,14 @@ describe("a running agent's typing terminal", () => {
     return { h, launcher, host: h.hosts[0] };
   }
 
+  /* Every tab the launcher hosts runs Claude Code, so a tray send's screen
+     checks key on the tab's own harness, never on the sidecar's answer. */
+  it('names Claude Code as the harness of the tab it hosts', async () => {
+    const { launcher } = await running();
+    expect(launcher.typingTerminal(SESSION)?.harness).toBe('claude_code');
+    expect(launcher.stopTerminal(SESSION)?.harness).toBe('claude_code');
+  });
+
   it("writes each chunk with the host's receipt and hands it to the counter as Cowork's own", async () => {
     const { h, launcher, host } = await running();
     const terminal = launcher.typingTerminal(SESSION);

@@ -371,10 +371,12 @@ export function LibraryPage({
     readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
     onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
     onRestored={retry} onFileRefused={retry} />}
+  {/* The Tray button sits in the header, which scrolls with the reader, so
+      focus goes back to it without scrolling the reader to the top. */}
   {tray.open && <TrayPanel tray={tray} path={summary.path}
     onClose={() => {
       tray.close();
-      trayButton.current?.focus();
+      trayButton.current?.focus({ preventScroll: true });
     }} />}
   </div>;
 }

@@ -249,7 +249,8 @@ interface FactoryAsksOptions {
 
 /** Mount once per active Factory store and pass its projection to each view.
  * `onStoreMoved` hears each change the factory's stream reports, an ask's or
- * any other but a model request's telemetry (IGNORED_FRAME_KINDS), and a
+ * any other but a model request's telemetry or a tray send's change
+ * (IGNORED_FRAME_KINDS), and a
  * store that another one replaced, so a view that reads more than asks reads
  * again with no stream of its own. */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {

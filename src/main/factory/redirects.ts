@@ -130,7 +130,7 @@
  *   clear (`paused`) the same way, since it drops the keys the writer held
  *   for its folder's authority, which the user saw typed. After the thaw,
  *   the pause holds nothing once the tab's screen, read for the send, shows
- *   the box clear with no dialog and the writer idle
+ *   the box clear with no dialog while the writer is idle
  *   (SendContext.screenIdleClear).
  *
  * readPrompt reads the log at send time with the send's context. It follows
@@ -346,6 +346,7 @@ import { authHeader } from '../server-auth';
 import { getServerOrigin } from '../server-process';
 import { readTakeBackScreen, type ScreenSnapshot, type TakeBackScreen } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
+import { RESTORE_WATCHES_MAX } from './restore-watch';
 
 export interface TerminalInputOptions {
   /* Cowork wrote this data itself: a tray send's words or its Enter, or a stop
@@ -405,8 +406,12 @@ export interface SendContext {
      matches submitted that run. */
   readonly recentPrompts: readonly RecentPrompt[];
   /* The tab's screen, read for this send, shows an empty input that nothing
-     blocks under an idle turn (claude-screen.ts's `clear` verdict, with
-     readScreenTurn `idle`). A pause of factory-m0's then holds nothing. */
+     blocks (claude-screen.ts's `clear` verdict) while the writer is idle:
+     readScreenTurn reads `idle`, or reads nothing and the sidecar answered
+     the writer idle (TraySendAnswer.writer_state), as after an interrupted
+     turn under a footer with no idle sign. The clear box shows the keys a
+     pause dropped are gone, so a pause of factory-m0's then holds
+     nothing. */
   readonly screenIdleClear: boolean;
 }
 
@@ -456,7 +461,7 @@ export type NotClearCause =
   /* factory-m0 froze the writer while another agent's Start took its
      branch's folder (launcher.ts's withHolderStopped), and dropped the keys
      it held for the folder's authority, and the screen doesn't yet show the
-     box clear under an idle turn (SendContext.screenIdleClear). */
+     box clear while the writer is idle (SendContext.screenIdleClear). */
   | 'paused';
 
 export type PromptInput =
@@ -494,8 +499,8 @@ export interface RedirectCounter {
   forget(sessionId: string): void;
   /* factory-m0 froze the writer and dropped the keys it held for its
      folder's authority: its prompt reads not clear (`paused`) until a
-     confirmed submit, or until a send's screen shows the box clear under an
-     idle turn (SendContext.screenIdleClear). The rest of the session's
+     confirmed submit, or until a send's screen shows the box clear while
+     the writer is idle (SendContext.screenIdleClear). The rest of the session's
      state, its take-back watches among it, stays. */
   pause(sessionId: string): void;
   /* What the session's prompt holds, read before Cowork types into it. */
@@ -810,8 +815,11 @@ const SINGLE_ESC_MS = 1_000;
    that stopped the turn, so the key an Interrupt reports came less than this
    long before the hook reached the tap. */
 const INTERRUPT_CLAIM_MS = 1_000;
-/* The most take-back watches a session keeps; a newer one drops the oldest. */
-const TAKE_BACK_WATCHES_MAX = 20;
+/* The most take-back watches a session keeps; a newer one drops the oldest.
+   tray-send.ts keeps one per send a tab's take-back watches follow, and at
+   most RESTORE_WATCHES_MAX of those (its OPEN_SENDS_MAX open sends and the
+   TRAY_REOPENABLE_KEPT returned ones), so each of them hears the tab's keys. */
+const TAKE_BACK_WATCHES_MAX = RESTORE_WATCHES_MAX;
 /* How long after an Enter that submitted a prompt at idle the counter waits
    for the prompt's hook. Claude Code 2.1.337 runs it about 30 to 60 ms after
    Enter, and the relay hands it to the tap after the shim starts. An Esc or

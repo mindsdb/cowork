@@ -1044,7 +1044,7 @@ describe('dev-mode uv resolution', () => {
     }
   });
 
-  it('keeps the installed cold hook command when the optional relay cannot bind', async () => {
+  it('keeps the installed cold hook command when the optional relay cannot bind, and logs why', async () => {
     enterDevMode();
     setPlatform('darwin');
     envState.kind = 'dev';
@@ -1054,12 +1054,24 @@ describe('dev-mode uv resolution', () => {
       setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
       expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
       expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      /* A relay that can't start leaves the hooks without the tap, which the
+         warning names. */
+      const logged = warn.mock.calls.flatMap(([line]) => {
+        try {
+          return [JSON.parse(String(line)) as { event: string; log_level: string }];
+        } catch {
+          return [];
+        }
+      });
+      expect(logged).toContainEqual(expect.objectContaining({ event: 'factory_hook_relay_unavailable', log_level: 'WARNING' }));
       child.emit('exit', 0, null);
     } finally {
+      warn.mockRestore();
       envState.kind = 'prod';
     }
   });
