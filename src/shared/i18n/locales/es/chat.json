@@ -593,7 +593,7 @@
           "placeholder": "¿Qué debería cambiar? Por ejemplo: un diseño más limpio, reducirla a 10 diapositivas, añadir notas del orador",
           "attachTitle": "Adjunta tu presentación",
           "attachHint": "PowerPoint o PDF",
-          "fallback": "¿No tienes la presentación a mano? Elige «{start}»."
+          "fallback": "¿No tienes la presentación a mano? Elige {start}."
         },
         "document": {
           "label": "Convertir un documento en diapositivas",

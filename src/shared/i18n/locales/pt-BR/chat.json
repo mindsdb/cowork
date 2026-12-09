@@ -593,7 +593,7 @@
           "placeholder": "O que deve mudar? Por exemplo: um design mais limpo, reduzir para 10 slides, adicionar notas do apresentador",
           "attachTitle": "Anexe sua apresentação",
           "attachHint": "PowerPoint ou PDF",
-          "fallback": "Não tem a apresentação em mãos? Escolha “{start}”."
+          "fallback": "Não tem a apresentação em mãos? Escolha {start}."
         },
         "document": {
           "label": "Transformar um documento em slides",

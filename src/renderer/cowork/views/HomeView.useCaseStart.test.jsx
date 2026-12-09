@@ -828,7 +828,7 @@ describe('Home and the gallery with starts', () => {
     it('offers Make a new deck under the box on Improve my deck only', async () => {
       render(<HomeWithGallery props={baseProps()} linkStart="improve" />);
       const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-      expect(screen.getByText(LINE)).toHaveTextContent('No deck to hand? Pick “Make a new deck” instead.');
+      expect(screen.getByText(LINE)).toHaveTextContent('No deck to hand? Pick Make a new deck instead.');
       const user = userEvent.setup();
       await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
       expect(screen.queryByText(LINE)).toBeNull();
@@ -856,7 +856,7 @@ describe('Home and the gallery with starts', () => {
       try {
         render(<HomeWithGallery props={baseProps()} linkStart="improve" />);
         await screen.findByRole('radiogroup', { name: '¿Cómo quieres empezar?' });
-        expect(screen.getByText(/^¿No tienes la presentación a mano\?/)).toHaveTextContent('¿No tienes la presentación a mano? Elige «Crear una presentación nueva».');
+        expect(screen.getByText(/^¿No tienes la presentación a mano\?/)).toHaveTextContent('¿No tienes la presentación a mano? Elige Crear una presentación nueva.');
       } finally {
         await act(async () => { await changeLocale('en'); });
       }

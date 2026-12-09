@@ -76,7 +76,7 @@ export const TASK_MODES = [
           accept: '.ppt,.pptx,.pdf',
         },
         // For someone who has no deck at hand after all.
-        fallback: { start: 'make', line: 'No deck to hand? Pick “{start}” instead.' },
+        fallback: { start: 'make', line: 'No deck to hand? Pick {start} instead.' },
       },
       {
         id: 'document',

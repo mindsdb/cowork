@@ -593,7 +593,7 @@
           "placeholder": "무엇을 바꿀까요? 예: 더 깔끔한 디자인, 10장으로 줄이기, 발표자 노트 추가",
           "attachTitle": "프레젠테이션 첨부",
           "attachHint": "PowerPoint 또는 PDF",
-          "fallback": "지금 프레젠테이션이 없나요? 대신 “{start}”를 선택하세요."
+          "fallback": "지금 프레젠테이션이 없나요? 대신 {start}를 선택하세요."
         },
         "document": {
           "label": "문서를 슬라이드로 만들기",

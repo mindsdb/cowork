@@ -27,6 +27,11 @@ import { productName } from '../../lib/deploymentBrand';
 import { getDraft, setDraft } from '../lib/draftStore';
 import i18n, { useTranslation } from '../../lib/i18n';
 
+// A link-style button inside a sentence, as Settings draws one: no padding,
+// so it keeps the sentence's baseline and spacing.
+const INLINE_LINK_BTN =
+  'bg-transparent border-none p-0 cursor-pointer text-accent underline text-[length:inherit] [font-family:inherit]';
+
 // ── Boot choreography ───────────────────────────────────────────────────
 //
 // One single orb element travels through every phase. Putting two
@@ -1240,16 +1245,16 @@ export default function HomeView({
             {startFallback && (
               <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-[13px] text-ink-2">
                 {startFallback.before}
-                <Button
-                  variant="subtle"
-                  size="sm"
+                <button
+                  type="button"
+                  className={INLINE_LINK_BTN}
                   onClick={() => {
                     onPickUseCaseStart(startFallback.target.id);
                     setComposerFocusRequest((n) => n + 1);
                   }}
                 >
                   {startFallback.target.label}
-                </Button>
+                </button>
                 {startFallback.after}
               </p>
             )}
