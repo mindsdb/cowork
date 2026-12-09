@@ -105,7 +105,7 @@ import { ChevronRight, Check } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { cn } from '../lib/cn';
 import { groupModelOptions, modelMaker } from '../lib/modelCatalog';
-import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, balanceKnownEmpty, formatResetTime, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
@@ -117,7 +117,7 @@ import ProviderIcon from './ProviderIcon.jsx';
 import { Tooltip } from './ui';
 import { useTranslation } from '../../lib/i18n';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { cleanRequiredTier, isPaidPlan } from '../lib/subscriptionPlan';
+import { cleanRequiredTier, isPaidPlan, windowState } from '../lib/subscriptionPlan';
 
 // How long the flyout stays open after the pointer leaves both the footer
 // row and the panel itself, with nothing else happening — long enough that
@@ -180,30 +180,41 @@ const PIN_BOTTOM = '__pinned-bottom__';
  * the stopPropagation, and none can without a `locked` row that is not also
  * disabled, which the builders never produce.
  */
-function creditsAction(t, isBillingOwner, consoleLink) {
+// The row pills: quiet (outlined) and strong (tinted, bold). `border-solid` is
+// load-bearing: preflight is off, so a bare `border` leaves style at the UA default.
+const QUIET_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-transparent',
+  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
+  'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
+  'hover:bg-surface-2',
+];
+const STRONG_PILL = [
+  'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
+  'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent font-semibold',
+  'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
+  'hover:opacity-85',
+];
+
+function creditsAction(t, isBillingOwner, consoleLink, balanceOff = false, walletEmpty = false) {
   if (!offersBilling()) return null;
+  // Balance use off (ENG-4707): credits alone won't run it, so the pill opens that setting.
+  const action = balanceOff ? USAGE_ACTIONS.turnOnBalanceUse : USAGE_ACTIONS.addFunds;
+  const tooltip = !balanceOff ? 'picker.addCreditsTooltip' : walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip';
   return (
-    <Tooltip content={t('picker.addCreditsTooltip')}>
+    <Tooltip content={t(tooltip)}>
       <button
         type="button"
-        /* Same metrics as the "Needs credits" tag it sits beside, in accent so
-           the pair reads as state then action rather than as two tags.
-           `border-solid` is load-bearing: preflight is off, so a bare `border`
-           sets width and leaves style at the UA default. */
-        className={cn(
-          'shrink-0 rounded-full border border-solid border-accent bg-transparent',
-          'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent',
-          'cursor-pointer [transition:background-color_var(--dur-hover)_ease]',
-          'hover:bg-surface-2',
-        )}
+        /* Same metrics as the "Needs credits" tag beside it; strong when it is
+           the lead action, with balance use off (ENG-4707). */
+        className={cn(balanceOff ? STRONG_PILL : QUIET_PILL)}
         onClick={(e) => {
           e.stopPropagation();
-          trackBillingOpened('locked_model_row');
-          return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+          trackBillingOpened(balanceOff ? 'balance_use_off' : 'locked_model_row');
+          return host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
         }}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        {t('picker.addCredits')}
+        {t(balanceOff ? 'picker.useBalance' : 'picker.addCredits')}
       </button>
     </Tooltip>
   );
@@ -212,17 +223,12 @@ function creditsAction(t, isBillingOwner, consoleLink) {
 /* The "Upgrade" button on a row the plan does not cover (ENG-4186), beside
    "Add credits": either one makes the model usable. Same metrics and the same
    click guards as creditsAction. */
-function upgradeRowAction(t, tier, onUpgrade) {
+function upgradeRowAction(t, tier, onUpgrade, quiet = false) {
   return (
     <Tooltip content={t('picker.upgradeTooltip', { tier })}>
       <button
         type="button"
-        className={cn(
-          'shrink-0 rounded-full border border-solid border-accent bg-accent-bg',
-          'px-[7px] py-[1px] text-[10.5px] leading-[15px] text-accent font-semibold',
-          'cursor-pointer [transition:opacity_var(--dur-hover)_ease]',
-          'hover:opacity-85',
-        )}
+        className={cn(quiet ? QUIET_PILL : STRONG_PILL)}
         onClick={(e) => {
           e.stopPropagation();
           onUpgrade(tier);
@@ -454,12 +460,18 @@ export function ModelSelect({
   const { t } = useTranslation('models');
   const placeholder = placeholderProp ?? t('picker.placeholder');
   const emptyText = emptyTextProp ?? t('picker.empty');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const hubRead = useHubUsageContext()?.usage;
+  const isBillingOwner = !!hubRead?.isBillingOwner;
+  // An empty wallet needs funds as well as the setting; the tooltips say so (ENG-4707).
+  const walletEmpty = balanceKnownEmpty(hubRead);
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
   const freeTier = upgrade.plan?.tier === 'free';
   const { canOffer, open: openUpgrade } = upgrade;
+  const balanceOff = isPaidPlan(upgrade.plan) && upgrade.plan.useBalanceBeyondPlan === false;
+  // When the spent window frees up, for a row it pauses; null when unknown.
+  const pausedUntil = balanceOff ? formatResetTime(windowState(upgrade.plan).exhausted?.resetsAt) : null;
   const groups = useMemo(() => {
     // A locked row gets the route to credits attached here, so neither builder
     // has to know how to render one. An explicit `action` from a call site wins
@@ -470,6 +482,15 @@ export function ModelSelect({
           return { ...o, title: undefined, tag: t('picker.unavailable'), action: undefined };
         }
         if (!PLATFORM_UI && o.locked) return { ...o, tag: t('picker.unavailable') };
+        // A spent window with balance use off (ENG-4707): paused, and credits alone won't run it.
+        if (balanceOff && o.windowLocked && !o.action) {
+          return {
+            ...o,
+            tag: pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'),
+            title: t(walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip'),
+            action: creditsAction(t, isBillingOwner, consoleLink, true, walletEmpty),
+          };
+        }
         if (o.locked && !o.action) {
           // Outside the plan: "Upgrade" to the tier that covers it, beside
           // "Add credits" (ENG-4186). Falls back to the next tier up when the
@@ -481,20 +502,27 @@ export function ModelSelect({
           // and offers that plan beside the credits.
           const freeCover = !o.tierLocked && freeTier ? cleanRequiredTier(o.coveredByTier) : null;
           const tier = o.tierLocked ? (o.requiredTier || upgrade.tier) : freeCover;
-          const credits = creditsAction(t, isBillingOwner, consoleLink);
+          const offBalance = balanceOff && !!o.tierLocked;
+          const credits = creditsAction(t, isBillingOwner, consoleLink, offBalance, walletEmpty);
+          const offTitle = offBalance
+            ? { title: t(walletEmpty ? 'messages.modelCatalog.notInTier.titleBalanceOffFunds' : 'messages.modelCatalog.notInTier.titleBalanceOff', { ns: 'projects' }) }
+            : {};
           if (tier && canOffer(tier)) {
             return {
               ...o,
+              ...offTitle,
               ...(freeCover ? { tag: t('picker.includedIn', { tier: freeCover }) } : {}),
               action: (
                 <span className="inline-flex shrink-0 items-center gap-[4px]">
-                  {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'))}
-                  {credits}
+                  {/* Balance use off: "Use balance" leads, as everywhere else (ENG-4707). */}
+                  {offBalance && credits}
+                  {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'), offBalance)}
+                  {!offBalance && credits}
                 </span>
               ),
             };
           }
-          return { ...o, action: credits };
+          return { ...o, ...offTitle, action: credits };
         }
         // On Plus or Pro, an open row names the plan that covers it.
         if (paidTier && !o.disabled && !o.tag && !o.pin && cleanRequiredTier(o.coveredByTier)) {
@@ -511,7 +539,7 @@ export function ModelSelect({
       ...grouped,
       ...(bottom.length ? [{ key: PIN_BOTTOM, name: null, items: bottom }] : []),
     ];
-  }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink]);
+  }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
 
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick

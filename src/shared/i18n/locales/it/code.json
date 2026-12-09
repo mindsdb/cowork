@@ -1423,7 +1423,8 @@
     "viewBudgets": "Visualizza budget",
     "allowWrites": "Consenti modifiche",
     "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
-    "viewUsage": "Vedi utilizzo"
+    "viewUsage": "Vedi utilizzo",
+    "turnOnBalanceUse": "Attiva uso del saldo"
   },
   "composerNotices": {
     "thisModel": "Questo modello",
@@ -1450,6 +1451,18 @@
     "allowanceExhausted": {
       "title": "Hai esaurito la quota inclusa",
       "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività."
+    },
+    "windowBalanceOff": {
+      "title": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
+      "body": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} non è incluso nel tuo piano",
+      "body": "Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
+      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
     },
     "freeAirPaused": {
       "title": "I modelli gratuiti sono in pausa",

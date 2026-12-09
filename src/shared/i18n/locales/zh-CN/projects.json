@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "设置自动充值",
         "manageAutoTopUp": "管理自动充值",
         "updatePaymentMethod": "更新付款方式",
-        "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}"
+        "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
+        "turnOnBalanceUse": "开启余额使用"
       },
       "noFreeGrant": "此账户不含免费令牌。所有模型都会使用你的余额。",
       "allowanceStop": {
@@ -66,18 +67,32 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
         "onWallet": "在有更多可用之前，将按 API 价格从余额继续。",
+        "onWalletIfOn": "如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
         "onWalletWithTime": "在 {time} 有更多可用之前，将按 API 价格从余额继续。",
+        "onWalletWithTimeIfOn": "如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到 {time} 有更多可用时。",
         "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
         "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
+        "pausedBalanceOff": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffFunds": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用并充值即可按 API 价格继续。",
+        "pausedBalanceOffFundsWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用并充值即可按 API 价格继续。",
         "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenWalletIfOn": "之后，如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
         "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenWalletWithTimeIfOn": "之后，如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到 {time} 有更多可用时。",
         "lowThenPause": "之后，任务将暂停到有更多可用时。",
-        "lowThenPauseWithTime": "之后，任务将暂停至 {time}。"
+        "lowThenPauseWithTime": "之后，任务将暂停至 {time}。",
+        "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
-      "resetsAt": "{time} 有更多可用。"
+      "resetsAt": "{time} 有更多可用。",
+      "notInPlan": {
+        "title": "此模型不在你的套餐内",
+        "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
+        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。"
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city} 时间",
@@ -125,6 +140,8 @@
         "allowanceExhausted": "没有可用的免费令牌，余额也已用完。",
         "freeAirPaused": "免费模型目前已暂停。",
         "budgetExceeded": "预算已用完。",
+        "planLimit": "已达套餐上限。在账单中开启余额使用即可继续。",
+        "planLimitFunds": "已达套餐上限，且余额已用完。在账单中开启余额使用并充值即可继续。",
         "walletEmptyMobile": "没有可用积分。"
       },
       "missingApiKey": "请在右侧添加 API 密钥。",
@@ -223,7 +240,9 @@
         "both": "两个模型都在完成前用完了积分，因此无法评判这一轮。",
         "one": "{name} 在完成前用完了积分，因此无法评判这一轮。",
         "bothBudget": "{scope, select, org {两个模型都在完成前达到了组织的预算上限} workspace {两个模型都在完成前达到了此工作区的预算上限} api_key {两个模型都在完成前达到了此 API 密钥的预算上限} team {两个模型都在完成前达到了团队的预算上限} member {两个模型都在完成前达到了你的预算上限} other {两个模型都在完成前达到了预算上限}}，因此无法评判这一轮。",
-        "oneBudget": "{scope, select, org {{name} 在完成前达到了组织的预算上限} workspace {{name} 在完成前达到了此工作区的预算上限} api_key {{name} 在完成前达到了此 API 密钥的预算上限} team {{name} 在完成前达到了团队的预算上限} member {{name} 在完成前达到了你的预算上限} other {{name} 在完成前达到了预算上限}}，因此无法评判这一轮。"
+        "oneBudget": "{scope, select, org {{name} 在完成前达到了组织的预算上限} workspace {{name} 在完成前达到了此工作区的预算上限} api_key {{name} 在完成前达到了此 API 密钥的预算上限} team {{name} 在完成前达到了团队的预算上限} member {{name} 在完成前达到了你的预算上限} other {{name} 在完成前达到了预算上限}}，因此无法评判这一轮。",
+        "bothPlanLimit": "两个模型都在完成前达到了你的套餐上限，因此无法评判这一轮。",
+        "onePlanLimit": "{name} 在完成前达到了你的套餐上限，因此无法评判这一轮。"
       },
       "verdict": {
         "tie": "不相上下",
@@ -239,7 +258,8 @@
         "rateLimited": "已限速",
         "failed": "失败",
         "stopped": "已停止",
-        "budgetReached": "已达预算上限"
+        "budgetReached": "已达预算上限",
+        "planLimit": "已达套餐上限"
       },
       "block": {
         "loadFailed": "有一侧未能加载。请先在上方重试，再继续发送。",
@@ -249,6 +269,10 @@
         "firstFailed": "任务尚未送达任何一个模型。请在上方重新发送。",
         "outOfCreditsBoth": "余额已用完，两个模型均已停止。请充值以继续对比。",
         "outOfCreditsOne": "余额已用完，{name} 已停止。请充值以继续对比。",
+        "balanceOffBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffOne": "{name} 已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffFundsBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
+        "balanceOffFundsOne": "{name} 已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
         "bothWorking": "两个模型都完成后，即可继续发送。",
         "oneWorking": "{name} 完成后，即可继续发送。",
         "bothContinued": "两侧都已作为任务继续，此对比无法再发送消息。",
@@ -509,7 +533,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {需要 Plus} pro {需要 Pro} other {需要升级}}",
-        "title": "你套餐的额度不包含此模型。升级，或充值积分后按 API 价格使用。"
+        "title": "你套餐的额度不包含此模型。升级，或充值积分后按 API 价格使用。",
+        "titleBalanceOff": "你的套餐额度不包含此模型。升级，或在账单中开启余额使用后按 API 价格使用。",
+        "titleBalanceOffFunds": "你的套餐额度不包含此模型。升级，或在账单中开启余额使用并充值后按 API 价格使用。"
       }
     },
     "settingsTransform": {
@@ -602,6 +628,7 @@
     "lastFailed": "上次失败",
     "lastRunFailed": "上次运行失败",
     "stoppedAtLimit": "达到上限后停止",
+    "waitingForUser": "需要你回复",
     "writesRefused": "需要批准",
     "done": "已完成",
     "active": "已启用"
@@ -637,6 +664,8 @@
     "partialNote": "部分操作可能已经完成。再次运行前，请先查看本次运行。",
     "limitTitle": "上次运行达到上限后停止",
     "limitNote": "部分工作可能已经完成。再次运行前，请先查看本次运行。",
+    "waitingTitle": "上次运行需要你回复",
+    "waitingNote": "打开对话以回复。",
     "approvalTitle": "上次运行的更改未获批准",
     "failedTitle": "上次运行失败",
     "resume": "恢复",
@@ -654,6 +683,8 @@
     "succeededBody": "“{title}”已完成一次运行。点击打开。",
     "succeededToast": "定时任务“{title}”已完成一次运行。",
     "openAction": "打开任务",
+    "waitingTitle": "需要你回复",
+    "waitingLine": "“{title}”需要你回复。",
     "stoppedTitle": "计划任务已停止",
     "stoppedBody": "“{title}”在完成前达到上限并已停止。点击查看。",
     "stoppedToast": "计划任务“{title}”在完成前达到上限并已停止。",
@@ -761,6 +792,7 @@
       "failed": "失败",
       "cancelled": "已停止",
       "stoppedAtLimit": "达到上限后停止",
+      "waitingForUser": "需要你回复",
       "writesRefused": "未批准"
     },
     "sentence": "{when}（{zone}）",

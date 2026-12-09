@@ -27,6 +27,8 @@ export interface UnavailableModelFields {
   tierLocked?: true;
   /** The paid tier that covers a tier-locked model, when the catalog says. */
   requiredTier?: 'plus' | 'pro';
+  /** Locked because a plan window is spent (window_allowance_exhausted). */
+  windowLocked?: true;
   tag?: string;
   title?: string;
 }

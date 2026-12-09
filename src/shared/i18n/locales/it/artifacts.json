@@ -654,6 +654,7 @@
     "checking": "Verifica…",
     "checkAgain": "Verifica di nuovo",
     "addFunds": "Aggiungi fondi",
+    "turnOnBalanceUse": "Attiva uso del saldo",
     "followUpBoth": "Fai una domanda di follow-up a entrambi i modelli…",
     "followUpOne": "Fai una domanda di follow-up a {name}…",
     "bothGet": "Entrambi i modelli ricevono questo messaggio.",

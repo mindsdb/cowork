@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from './ui/Toast';
 
@@ -176,6 +176,39 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).getByRole('button', { name: 'Scheduled Tasks' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(within(rail).getByRole('button', { name: 'Projects' }));
     expect(onNavigate).toHaveBeenCalledWith('projects');
+  });
+
+  it('peeks at the latest conversations on hover over the rail\'s all-tasks button', () => {
+    vi.useFakeTimers();
+    try {
+      hostMock.isWeb = false;
+      const onNavigate = vi.fn();
+      const onSelectTask = vi.fn();
+      const tasks = Array.from({ length: 12 }, (_, i) => ({
+        id: `t${i}`, title: `Task ${i}`, updatedAt: new Date(Date.UTC(2026, 0, 1, i)).toISOString(),
+      }));
+      render(<Sidebar {...baseProps} tasks={tasks} collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onSelectTask={onSelectTask} />);
+      const button = screen.getByRole('button', { name: 'View all tasks and conversations' });
+
+      fireEvent.mouseEnter(button);
+      act(() => { vi.advanceTimersByTime(200); });
+      const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
+      expect(rows).toEqual(['Task 11', 'Task 10', 'Task 9', 'Task 8', 'Task 7', 'Task 6', 'Task 5', 'Task 4']);
+
+      expect(screen.getByRole('button', { name: 'Task 10' })).toHaveAttribute('title', 'Task 10');
+      fireEvent.click(screen.getByRole('button', { name: 'Task 10' }));
+      expect(onSelectTask).toHaveBeenCalledWith('t10');
+
+      fireEvent.mouseEnter(button);
+      act(() => { vi.advanceTimersByTime(200); });
+      fireEvent.click(screen.getByRole('button', { name: 'View all →' }));
+      expect(onNavigate).toHaveBeenCalledWith('tasks');
+
+      fireEvent.click(button);
+      expect(onNavigate).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('tints the rail\'s New task like the full sidebar\'s, and only that button', () => {

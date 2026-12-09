@@ -259,7 +259,10 @@
     "addFunds": "Aggiungi fondi →",
     "slowDown": "{sentence} Non è un problema di crediti.",
     "budgetReached": "Un budget è esaurito. {detail}",
-    "viewBudgetsArrow": "Visualizza i budget →"
+    "viewBudgetsArrow": "Visualizza i budget →",
+    "planLimit": "Limite del piano raggiunto.",
+    "planLimitFunds": "Limite del piano raggiunto e il tuo saldo è a zero.",
+    "turnOnBalanceUse": "Attiva uso del saldo →"
   },
   "providers": {
     "title": "Provider LLM",
@@ -336,6 +339,14 @@
     "modelNeedsCredits": "{model} richiede crediti. {link} per usarlo.",
     "modelNeedsCreditsNoLink": "{model} richiede crediti.",
     "topUpBalance": "Ricarica il saldo",
+    "modelPausedBalanceOff": "{model} è in pausa fino alle {time}. {link} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTime": "{model} è in pausa finché la quota del piano non si rinnova. {link} per continuare a usarlo.",
+    "modelNotInPlanBalanceOff": "{model} non è incluso nel tuo piano. {link} per usarlo con il saldo.",
+    "modelPausedBalanceOffFunds": "{model} è in pausa fino alle {time} e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} è in pausa finché la quota del piano non si rinnova e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
+    "modelNotInPlanBalanceOffFunds": "{model} non è incluso nel tuo piano e il saldo è vuoto. {link} e {funds} per usarlo con il saldo.",
+    "turnOnBalanceUse": "Attiva uso del saldo",
+    "addFundsInline": "aggiungi fondi",
     "modelBudgetReached": "Impossibile eseguire {model}: un budget che lo copre è esaurito.",
     "viewBudgets": "Visualizza i budget",
     "imageModelNeedsMindsHub": "La generazione di immagini funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per le immagini.",

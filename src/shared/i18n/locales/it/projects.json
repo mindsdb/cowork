@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Configura ricarica automatica",
         "manageAutoTopUp": "Gestisci ricarica automatica",
         "updatePaymentMethod": "Aggiorna metodo di pagamento",
-        "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}"
+        "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
+        "turnOnBalanceUse": "Attiva uso del saldo"
       },
       "noFreeGrant": "Questo account non include token gratuiti. Tutti i modelli usano il tuo saldo.",
       "allowanceStop": {
@@ -66,18 +67,32 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
         "onWallet": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
+        "onWalletIfOn": "Le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "onWalletWithTime": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
+        "onWalletWithTimeIfOn": "Le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile alle {time}.",
         "paused": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Aggiungi fondi per continuare.",
         "pausedWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Aggiungi fondi per continuare.",
         "pausedMobile": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile.",
         "pausedWithTimeMobile": "Le attività del tuo piano sono in pausa fino alle {time}.",
+        "pausedBalanceOff": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Attiva l'uso del saldo in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffFunds": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffFundsWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
         "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
+        "lowThenWalletIfOn": "Dopo, le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
+        "lowThenWalletWithTimeIfOn": "Dopo, le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile alle {time}.",
         "lowThenPause": "Dopo, le attività vanno in pausa finché non ci sarà altro disponibile.",
-        "lowThenPauseWithTime": "Dopo, le attività vanno in pausa fino alle {time}."
+        "lowThenPauseWithTime": "Dopo, le attività vanno in pausa fino alle {time}.",
+        "rolling": "{window, select, 7d {Ogni utilizzo smette di contare dopo 7 giorni, quindi non c'è un giorno fisso di azzeramento.} other {Ogni utilizzo smette di contare dopo 5 ore.}}"
       },
-      "resetsAt": "Altro disponibile alle {time}."
+      "resetsAt": "Altro disponibile alle {time}.",
+      "notInPlan": {
+        "title": "Questo modello non è incluso nel tuo piano",
+        "balanceOff": "Attiva l’uso del saldo in Fatturazione per usarlo alle tariffe API.",
+        "balanceOffFunds": "Attiva l’uso del saldo e aggiungi fondi in Fatturazione per usarlo alle tariffe API."
+      }
     },
     "scheduleWhen": {
       "timeZone": "ora di {city}",
@@ -125,6 +140,8 @@
         "allowanceExhausted": "Nessun token gratuito disponibile e il saldo è a zero.",
         "freeAirPaused": "I modelli gratuiti sono sospesi al momento.",
         "budgetExceeded": "Un budget è esaurito.",
+        "planLimit": "Limite del piano raggiunto. Attiva l'uso del saldo in Fatturazione per continuare.",
+        "planLimitFunds": "Limite del piano raggiunto e il saldo è a zero. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare.",
         "walletEmptyMobile": "Nessun credito disponibile."
       },
       "missingApiKey": "Aggiungi una chiave API a destra.",
@@ -223,7 +240,9 @@
         "both": "Entrambi i modelli hanno esaurito i crediti prima di finire, quindi questo turno non può essere valutato.",
         "one": "{name} ha esaurito i crediti prima di finire, quindi questo turno non può essere valutato.",
         "bothBudget": "{scope, select, org {Entrambi i modelli hanno raggiunto il budget della tua organizzazione} workspace {Entrambi i modelli hanno raggiunto il budget di quest’area di lavoro} api_key {Entrambi i modelli hanno raggiunto il budget di questa chiave API} team {Entrambi i modelli hanno raggiunto il budget del tuo team} member {Entrambi i modelli hanno raggiunto il tuo budget} other {Entrambi i modelli hanno raggiunto un budget}} prima di finire, quindi questo turno non può essere valutato.",
-        "oneBudget": "{scope, select, org {{name} ha raggiunto il budget della tua organizzazione} workspace {{name} ha raggiunto il budget di quest’area di lavoro} api_key {{name} ha raggiunto il budget di questa chiave API} team {{name} ha raggiunto il budget del tuo team} member {{name} ha raggiunto il tuo budget} other {{name} ha raggiunto un budget}} prima di finire, quindi questo turno non può essere valutato."
+        "oneBudget": "{scope, select, org {{name} ha raggiunto il budget della tua organizzazione} workspace {{name} ha raggiunto il budget di quest’area di lavoro} api_key {{name} ha raggiunto il budget di questa chiave API} team {{name} ha raggiunto il budget del tuo team} member {{name} ha raggiunto il tuo budget} other {{name} ha raggiunto un budget}} prima di finire, quindi questo turno non può essere valutato.",
+        "bothPlanLimit": "Entrambi i modelli hanno raggiunto il limite del tuo piano prima di finire, quindi questo turno non può essere valutato.",
+        "onePlanLimit": "{name} ha raggiunto il limite del tuo piano prima di finire, quindi questo turno non può essere valutato."
       },
       "verdict": {
         "tie": "Più o meno uguali",
@@ -239,7 +258,8 @@
         "rateLimited": "Limite di richieste",
         "failed": "Non riuscito",
         "stopped": "Interrotto",
-        "budgetReached": "Budget raggiunto"
+        "budgetReached": "Budget raggiunto",
+        "planLimit": "Limite del piano raggiunto"
       },
       "block": {
         "loadFailed": "Non è stato possibile caricare uno dei lati. Riprova qui sopra prima di continuare.",
@@ -249,6 +269,10 @@
         "firstFailed": "L’attività non ha ancora raggiunto nessuno dei due modelli. Prova a inviarla di nuovo qui sopra.",
         "outOfCreditsBoth": "Entrambi i modelli si sono fermati perché il saldo è esaurito. Aggiungi fondi per continuare il confronto.",
         "outOfCreditsOne": "{name} si è fermato perché il saldo è esaurito. Aggiungi fondi per continuare il confronto.",
+        "balanceOffBoth": "Entrambi i modelli si sono fermati al limite del tuo piano. Attiva l'uso del saldo in Fatturazione per continuare il confronto.",
+        "balanceOffOne": "{name} si è fermato al limite del tuo piano. Attiva l'uso del saldo in Fatturazione per continuare il confronto.",
+        "balanceOffFundsBoth": "Entrambi i modelli si sono fermati al limite del tuo piano. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare il confronto.",
+        "balanceOffFundsOne": "{name} si è fermato al limite del tuo piano. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare il confronto.",
         "bothWorking": "Potrai continuare quando entrambi i modelli avranno finito.",
         "oneWorking": "Potrai continuare quando {name} avrà finito.",
         "bothContinued": "Entrambi i lati sono proseguiti come attività, quindi questo confronto non accetta altri messaggi.",
@@ -509,7 +533,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Serve Plus} pro {Serve Pro} other {Serve un upgrade}}",
-        "title": "La quota del tuo piano non copre questo modello. Cambia piano o aggiungi crediti per usarlo a tariffe API."
+        "title": "La quota del tuo piano non copre questo modello. Cambia piano o aggiungi crediti per usarlo a tariffe API.",
+        "titleBalanceOff": "La quota del tuo piano non copre questo modello. Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
+        "titleBalanceOffFunds": "La quota del tuo piano non copre questo modello. Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
       }
     },
     "settingsTransform": {
@@ -602,6 +628,7 @@
     "lastFailed": "Ultima non riuscita",
     "lastRunFailed": "Ultima esecuzione non riuscita",
     "stoppedAtLimit": "Interrotta a un limite",
+    "waitingForUser": "Richiede una risposta",
     "writesRefused": "Richiede approvazione",
     "done": "Completata",
     "active": "Attiva"
@@ -637,6 +664,8 @@
     "partialNote": "Alcune delle sue azioni potrebbero essere state completate. Controlla l’esecuzione prima di ripeterla.",
     "limitTitle": "L’ultima esecuzione si è interrotta a un limite",
     "limitNote": "Parte del lavoro potrebbe essere stata completata. Controlla l’esecuzione prima di ripeterla.",
+    "waitingTitle": "L’ultima esecuzione richiede una risposta",
+    "waitingNote": "Apri la conversazione per rispondere.",
     "approvalTitle": "Le modifiche dell’ultima esecuzione non sono state approvate",
     "failedTitle": "L’ultima esecuzione non è riuscita",
     "resume": "Riprendi",
@@ -654,6 +683,8 @@
     "succeededBody": "“{title}” ha completato un’esecuzione. Fai clic per aprirla.",
     "succeededToast": "L’attività pianificata “{title}” ha completato un’esecuzione.",
     "openAction": "Apri attività",
+    "waitingTitle": "Richiede una risposta",
+    "waitingLine": "“{title}” richiede una risposta.",
     "stoppedTitle": "Attività pianificata interrotta",
     "stoppedBody": "“{title}” si è fermata al limite prima di finire. Fai clic per controllare.",
     "stoppedToast": "L’attività pianificata “{title}” si è fermata al limite prima di finire.",
@@ -761,6 +792,7 @@
       "failed": "Non riuscita",
       "cancelled": "Interrotta",
       "stoppedAtLimit": "Interrotta a un limite",
+      "waitingForUser": "Richiede una risposta",
       "writesRefused": "Non approvata"
     },
     "sentence": "{when}, {zone}",

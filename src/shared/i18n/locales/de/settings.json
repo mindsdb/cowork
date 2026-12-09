@@ -259,7 +259,10 @@
     "addFunds": "Guthaben aufladen →",
     "slowDown": "{sentence} Das liegt nicht am Guthaben.",
     "budgetReached": "Ein Budget ist aufgebraucht. {detail}",
-    "viewBudgetsArrow": "Budgets anzeigen →"
+    "viewBudgetsArrow": "Budgets anzeigen →",
+    "planLimit": "Plan-Limit erreicht.",
+    "planLimitFunds": "Plan-Limit erreicht und Ihr Guthaben ist leer.",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren →"
   },
   "providers": {
     "title": "LLM-Anbieter",
@@ -336,6 +339,14 @@
     "modelNeedsCredits": "{model} benötigt Guthaben. {link}, um es zu nutzen.",
     "modelNeedsCreditsNoLink": "{model} benötigt Guthaben.",
     "topUpBalance": "Laden Sie Ihr Guthaben auf",
+    "modelPausedBalanceOff": "{model} ist bis {time} pausiert. {link}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffNoTime": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert. {link}, um es weiter zu nutzen.",
+    "modelNotInPlanBalanceOff": "{model} ist nicht in Ihrem Plan enthalten. {link}, um es über Ihr Guthaben zu nutzen.",
+    "modelPausedBalanceOffFunds": "{model} ist bis {time} pausiert, und Ihr Guthaben ist leer. {link} und {funds}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert, und Ihr Guthaben ist leer. {link} und {funds}, um es weiter zu nutzen.",
+    "modelNotInPlanBalanceOffFunds": "{model} ist nicht in Ihrem Plan enthalten, und Ihr Guthaben ist leer. {link} und {funds}, um es über Ihr Guthaben zu nutzen.",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
+    "addFundsInline": "Guthaben aufladen",
     "modelBudgetReached": "{model} kann nicht ausgeführt werden, weil ein Budget dafür aufgebraucht ist.",
     "viewBudgets": "Budgets anzeigen",
     "imageModelNeedsMindsHub": "Die Bildgenerierung läuft über MindsHub. Füge MindsHub unter LLM-Anbieter hinzu, um ein Bildmodell auszuwählen.",

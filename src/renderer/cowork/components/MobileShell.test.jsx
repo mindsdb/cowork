@@ -1,8 +1,21 @@
-import { describe, it, expect, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import MobileShell from './MobileShell';
 import { HubUsageContext } from '../lib/hubUsageContext';
+import { rememberLastOrg } from '../lib/orgLanding';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+
+vi.mock('../lib/orgLanding', () => ({ rememberLastOrg: vi.fn() }));
+
+afterEach(() => {
+  useMindsOrgs.mockReset();
+  rememberLastOrg.mockClear();
+});
+
+vi.mock('../hooks/useMindsOrgs', () => ({
+  useMindsOrgs: vi.fn(() => ({ orgs: [] })),
+}));
 
 // The mobile chrome has no room for the desktop floating-toggle-row
 // (bottom-right, over the FAB) — the theme toggle moves into the top bar,
@@ -81,7 +94,7 @@ describe('MobileShell — account footer', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows what is left of the plan above the account, and Manage usage opens Settings → Usage', async () => {
+  it('shows what is left of the plan above the account, and Manage opens Settings → Usage', async () => {
     const onNavigate = vi.fn();
     const usage = {
       reachable: true,
@@ -95,9 +108,35 @@ describe('MobileShell — account footer', () => {
       </HubUsageContext.Provider>,
     );
     await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
-    await act(async () => { screen.getByRole('button', { name: /Usage: 5-hour limit · 70% left/ }).click(); });
-    await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: Session limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage' }).click(); });
     expect(onNavigate).toHaveBeenCalledWith('settings:usage');
+  });
+
+  it('lets a member select another organization and reports a refused switch', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: false, error: 'Switch refused' });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    const picker = screen.getByRole('combobox', { name: /organization/i });
+    expect(picker).toHaveValue('one');
+    fireEvent.change(picker, { target: { value: 'two' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Switch refused');
+    expect(switchOrg).toHaveBeenCalledWith('two');
+    expect(picker).toHaveValue('one');
+  });
+
+  it('remembers the selected organization after the switch succeeds', async () => {
+    const orgs = [{ id: 'one', name: 'First team' }, { id: 'two', name: 'Second team' }];
+    const switchOrg = vi.fn().mockResolvedValue({ ok: true });
+    useMindsOrgs.mockReturnValue({ orgs, activeOrg: orgs[0], switchOrg });
+    render(<MobileShell {...baseProps} accountUser={{ sub: 'member' }}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: /organization/i }), { target: { value: 'two' } });
+    });
+    expect(rememberLastOrg).toHaveBeenCalledWith('member', 'two');
   });
 
   it('has no footer when nobody is signed in', () => {

@@ -129,6 +129,12 @@
       "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
       "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
       "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "windowUsedUpBalanceOffTitle": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
+      "windowPausedUntilBalanceOff": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedBalanceOff": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedUntilBalanceOffFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedBalanceOffFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "turnOnBalanceUse": "开启余额使用",
       "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
       "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
       "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
       "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
-      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额"
+      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额",
+      "windowOnWalletIfOn": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 如已在账单中开启余额使用，将按 API 价格从余额支付"
     },
     "reconnect": {
       "couldNotReconnect": "无法重新连接。请尝试退出登录后重新登录。",
@@ -174,7 +181,9 @@
       "topUpBalance": "为余额充值",
       "needsCreditsBodyMobile": "你的积分不足以使用此模型。",
       "notInTierTitle": "{model} 不在你的套餐内",
-      "notInTierBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或充值后按 API 价格使用。"
+      "notInTierBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或充值后按 API 价格使用。",
+      "notInTierBalanceOffBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用后按 API 价格使用。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用并充值后按 API 价格使用。"
     },
     "overloaded": {
       "theModelProvider": "模型提供商",
@@ -255,6 +264,8 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
+    "reconnectNow": "立即重试",
     "nextSteps": {
       "groupLabel": "后续步骤",
       "ownData": "用我自己的数据做同样的事",
