@@ -893,7 +893,7 @@ describe('Home and the gallery with starts', () => {
     const expectSlidesWithMake = async () => {
       const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
       expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
-      expect(screen.getByText('Use case: Slides')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
       expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
     };
