@@ -34,7 +34,7 @@ import { publishWithApproval as publishWithApprovalInMain } from './publish-appr
 import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
 import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
 import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, reconnectCustom, setCustomTools } from './custom-mcp-manage';
-import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
+import { checkCustomMcpRefreshesAfterResume, stopAllCustomRefreshLoops } from './custom-mcp-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
 import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, getPickerAccess } from './token-refresh';
@@ -1901,6 +1901,7 @@ app.whenReady().then(async () => {
   // signed out"). powerMonitor is only usable after app ready.
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
+    checkCustomMcpRefreshesAfterResume();
   });
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
