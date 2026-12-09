@@ -626,11 +626,13 @@ export function PublishMenu({
       setView('summary');
     }
   };
-  // A first share is the same one press: the box next to Share decides the
-  // email, with no question afterwards.
+  // A first share is the same one press, with no question afterwards. Only
+  // MindsHub mode can have MindsHub email the people it adds, so Desktop
+  // offers no email.
+  const offersEmail = orgMode && chosenAddsPeople;
   const doPublish = async () => {
     if (pub.busy || !sharingReady || !draftValid(draft)) return;
-    const notify = chosenAddsPeople && emailAdded ? chosenAdded : null;
+    const notify = offersEmail && emailAdded ? chosenAdded : null;
     const added = draft.mode === AUDIENCE_CHOICE.PRIVATE ? null : (notify || { userIds: [], emails: [] });
     firstShareRef.current = { added };
     const ok = await commitAccess(draft, notify);
@@ -787,7 +789,7 @@ export function PublishMenu({
                   <NoticeRow message={pub.notice} />
                   <ErrorRow message={pub.error} />
                   <div ref={footerRef} className="flex items-center justify-between gap-3 py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
-                    {chosenAddsPeople ? (
+                    {offersEmail ? (
                       <EmailAddedCheckbox
                         added={chosenAdded}
                         sharing={sharing}
