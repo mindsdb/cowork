@@ -360,6 +360,11 @@ try {
   const healthResponse = await fetch(`http://127.0.0.1:${port}/api/v1/health/`, { signal: AbortSignal.timeout(5000) });
   const health = await healthResponse.json();
   save('health.json', health);
+  // QA (do not merge): the launch environment the packaged app gave its server.
+  try {
+    const dumped = await execute('python', [join(process.cwd(), 'qa', 'win-sandbox', 'dump_server_env.py'), join(process.env.RUNNER_TEMP, 'qa-electron-server-env.json')], { timeout: 120_000 });
+    save('qa-electron-server-switches.json', dumped.stdout);
+  } catch (error) { save('qa-electron-server-switches-error.txt', String(error.message)); }
   if (!healthResponse.ok || !health.capabilities?.includes('coding')) throw new Error('Installed server health is incompatible.');
   assertAppIdentity(await bounded(page.evaluate(() => window.antontron.getUIVersion()), 10_000, 'Final app identity timed out.'), result.version, channel);
   result.passed = true;

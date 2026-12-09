@@ -1,0 +1,152 @@
+# QA only (do not merge): exercises the Windows AppContainer desktop sandbox
+# through the staging build's installed cowork-server on a real Windows runner.
+name: QA Windows desktop sandbox (do not merge)
+
+on:
+  push:
+    branches: [qa/eng-4912-win-sandbox-0412fff]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: windows-latest
+    timeout-minutes: 100
+    env:
+      QA_PG: '{"host": "127.0.0.1", "port": 5432, "user": "postgres", "password": "root", "dbname": "postgres"}'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci --ignore-scripts
+      - name: psutil for reading the app's server environment
+        run: python -m pip install psutil
+      - name: Install the 0412fff Stable installer and run its setup (the published-setup smoke)
+        env:
+          COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
+          WINDOWS_SETUP_CHANNEL: stable
+          WINDOWS_SETUP_EXPECTED_URL: https://downloads.mindshub.ai/mindshub-cowork/windows/snapshots/mindshub-cowork-2.26.12.7.4-stable-0412fff.exe
+        run: npm run test:windows-setup
+      - name: Restore the runner's root store
+        if: always()
+        shell: pwsh
+        run: |
+          $backup = Join-Path $env:RUNNER_TEMP 'cowork-removed-roots'
+          if (Test-Path -LiteralPath $backup) {
+            $certificates = @(Get-ChildItem -LiteralPath $backup -Recurse -Filter *.cer)
+            foreach ($certificate in $certificates) {
+              certutil -f -addstore $certificate.Directory.Name $certificate.FullName | Out-Null
+              if ($LASTEXITCODE) { throw "certutil could not restore $($certificate.FullName)" }
+            }
+            "Restored $($certificates.Count) roots"
+            Remove-Item -Recurse -Force -LiteralPath $backup
+          }
+          $saved = Join-Path $env:RUNNER_TEMP 'cowork-root-auto-update.json'
+          if (Test-Path -LiteralPath $saved) {
+            $off = Get-Content -Raw -LiteralPath $saved | ConvertFrom-Json
+            if ($off.policy) { Set-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Policies\Microsoft\SystemCertificates\AuthRoot' -Name DisableRootAutoUpdate -Value $off.policy -Type DWord }
+            if ($off.setting) { Set-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\SystemCertificates\AuthRoot' -Name DisableRootAutoUpdate -Value $off.setting -Type DWord }
+            Remove-Item -Force -LiteralPath $saved
+          }
+      - name: Locate the installed server and record its versions
+        id: install
+        shell: pwsh
+        run: |
+          Get-Content test-results/windows-setup-stable/qa-electron-server-switches.json -ErrorAction SilentlyContinue
+          Get-Content test-results/windows-setup-stable/qa-electron-server-switches-error.txt -ErrorAction SilentlyContinue
+          $profileDir = (Get-ChildItem $env:RUNNER_TEMP -Directory -Filter 'cowork-profile-*' | Where-Object { Test-Path (Join-Path $_.FullName '.cowork-stable\uv\tools\cowork-server') } | Select-Object -First 1).FullName
+          if (-not $profileDir) { throw 'No installed profile found' }
+          $tool = Join-Path $profileDir '.cowork-stable\uv\tools\cowork-server'
+          $py = Join-Path $tool 'Scripts\python.exe'
+          $exe = Join-Path $profileDir '.cowork-stable\uv\bin\cowork-server.exe'
+          if (-not (Test-Path $exe)) { $exe = Join-Path $tool 'Scripts\cowork-server.exe' }
+          "profile=$profileDir" >> $env:GITHUB_OUTPUT
+          "py=$py" >> $env:GITHUB_OUTPUT
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          & $py -c "import importlib.metadata as m, sys; print('cowork-server', m.version('cowork-server'), 'anton-agent', m.version('anton-agent'), 'python', sys.version)"
+          Get-ChildItem (Join-Path $profileDir '.cowork-stable') -Force | Select-Object Mode, Name | Format-Table | Out-String
+          whoami /groups | Select-String -Pattern 'Administrators|Mandatory'
+      - name: Start PostgreSQL on localhost
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name 'postgresql*' | Select-Object -First 1
+          Set-Service -InputObject $svc -StartupType Manual
+          Start-Service -InputObject $svc
+          & "$env:PGBIN\pg_isready.exe" -h 127.0.0.1 -p 5432
+      - name: Checks through the installed server, sandbox on
+        shell: pwsh
+        env:
+          PY: ${{ steps.install.outputs.py }}
+          EXE: ${{ steps.install.outputs.exe }}
+          PROFILE_DIR: ${{ steps.install.outputs.profile }}
+        run: |
+          $envJson = Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json'
+          $extra = @(); if (Test-Path $envJson) { $extra = @('--env-json', $envJson) } else { 'No captured Electron server env; using the runner env' }
+          & $env:PY qa/win-sandbox/driver.py --server-exe $env:EXE --home $env:PROFILE_DIR --cowork-home (Join-Path $env:PROFILE_DIR '.cowork-stable') --out test-results/qa-admin --sandbox on @extra
+      - name: Checks through the installed server, sandbox off (control)
+        if: always()
+        shell: pwsh
+        env:
+          PY: ${{ steps.install.outputs.py }}
+          EXE: ${{ steps.install.outputs.exe }}
+          PROFILE_DIR: ${{ steps.install.outputs.profile }}
+        run: |
+          $envJson = Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json'
+          $extra = @(); if (Test-Path $envJson) { $extra = @('--env-json', $envJson) }
+          & $env:PY qa/win-sandbox/driver.py --server-exe $env:EXE --home $env:PROFILE_DIR --cowork-home (Join-Path $env:PROFILE_DIR '.cowork-stable') --out test-results/qa-admin --sandbox off @extra
+      - name: Checks as a fresh standard (non-admin) user
+        if: always()
+        timeout-minutes: 40
+        shell: pwsh
+        env:
+          PY: ${{ steps.install.outputs.py }}
+          PROFILE_DIR: ${{ steps.install.outputs.profile }}
+        run: |
+          New-Item -ItemType Directory -Force C:\qa\bin | Out-Null
+          Copy-Item qa/win-sandbox/*.py, qa/win-sandbox/std-user.ps1 C:\qa\
+          Copy-Item (Join-Path $env:PROFILE_DIR '.local\bin\uv.exe') C:\qa\bin\
+          & $env:PY -c "import cowork, pathlib, shutil; shutil.copy(pathlib.Path(cowork.__file__).parent / 'release-requirements.txt', r'C:\qa\release-requirements.txt')"
+          $env:QA_PG | Out-File -Encoding ascii C:\qa\pg.json
+          $pw = 'Qa' + [guid]::NewGuid().ToString('N').Substring(0, 14) + '!x9'
+          net user qastd $pw /add | Out-Null
+          net localgroup Administrators | Select-String qastd
+          icacls C:\qa /grant 'qastd:(OI)(CI)F' /T /Q | Out-Null
+          $cred = New-Object System.Management.Automation.PSCredential('qastd', (ConvertTo-SecureString $pw -AsPlainText -Force))
+          $started = $false
+          try {
+            Start-Process -Credential $cred -LoadUserProfile -WorkingDirectory C:\qa -FilePath 'C:\Program Files\PowerShell\7\pwsh.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\qa\std-user.ps1' -Wait
+            $started = $true
+            'Ran through Start-Process -Credential'
+          } catch {
+            "Start-Process -Credential failed: $_"
+          }
+          if (-not $started -or -not (Test-Path C:\qa\out-std\done.txt)) {
+            'Falling back to a scheduled task'
+            $action = New-ScheduledTaskAction -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\qa\std-user.ps1' -WorkingDirectory C:\qa
+            Register-ScheduledTask -TaskName qa-std -Action $action -User qastd -Password $pw -RunLevel Limited -Force | Out-Null
+            Start-ScheduledTask -TaskName qa-std
+            $deadline = (Get-Date).AddMinutes(35)
+            while (-not (Test-Path C:\qa\out-std\done.txt) -and (Get-Date) -lt $deadline) { Start-Sleep 10 }
+            Get-ScheduledTaskInfo -TaskName qa-std | Format-List | Out-String
+          }
+          New-Item -ItemType Directory -Force test-results/qa-std | Out-Null
+          Copy-Item C:\qa\out-std\* test-results/qa-std/ -Recurse -ErrorAction SilentlyContinue
+          Get-Content test-results/qa-std/versions.txt -ErrorAction SilentlyContinue
+          Get-Content test-results/qa-std/whoami.txt -ErrorAction SilentlyContinue | Select-String -Pattern 'User Name|qastd|Administrators|Mandatory Label'
+          Get-Content test-results/qa-std/driver-on.log -Tail 60 -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-win-sandbox
+          path: |
+            test-results/
+          if-no-files-found: warn
+          retention-days: 14
