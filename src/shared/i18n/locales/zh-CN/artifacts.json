@@ -48,27 +48,28 @@
   },
   "status": {
     "badge": {
+      "onlyYou": "仅自己",
       "public": "公开",
-      "password": "密码",
-      "restricted": "受限"
+      "publicPassword": "公开 · 密码",
+      "restricted": "受限",
+      "website": "网站"
     },
     "hint": {
       "notSharedYet": "尚未分享。打开后选择“分享”即可获取网页链接。",
-      "notShareable": "未分享。只有网页和 Markdown 文档可以通过链接分享。",
+      "notShareable": "未分享。网页、文档、电子表格、演示文稿、PDF、CSV 和文本文件可以通过链接分享；这种文件不能。",
       "orgRestricted": "受限。打开“分享”可查看谁能打开此链接。",
       "ownerOnly": "已分享，但只有你能打开此链接。",
+      "password": "任何拥有链接和密码的人都可以打开。",
       "chosenPeople": "已分享。只有你选择的人能打开此链接。",
-      "unknown": "已分享。无法确认谁能打开此链接，因此按受限处理。"
+      "unknown": "已分享。无法确认谁能打开此链接，因此按受限处理。",
+      "sharedWith": "已与 {names} 共享",
+      "sharedWithMore": "已与 {names} 及另外 {count} 个对象共享"
     },
-    "sharingFailed": "分享失败",
-    "couldNotShare": "无法分享。",
     "tryAgain": "重试",
-    "sharing": "正在分享…",
     "updating": "正在更新…",
     "stoppingSharing": "正在停止分享…",
     "deleting": "正在删除…",
     "notShared": "未分享",
-    "draft": "草稿",
     "unsharedChanges": "有未分享的更改"
   },
   "liveAppShare": {
@@ -96,10 +97,9 @@
     "toolbar": {
       "ariaLabel": "评论工具栏",
       "comment": "评论 — 点击某个元素（⌥ 选择其容器）",
-      "inbox": "评论收件箱",
-      "hideComment": "隐藏评论",
-      "showComment": "显示评论",
-      "close": "关闭评论"
+      "navigate": "浏览",
+      "navigateHint": "保留评论标记，像平常一样使用页面",
+      "commentLabel": "评论"
     },
     "composer": {
       "placeholder": "添加评论…",
@@ -132,6 +132,8 @@
       "hoursAgo": "{count, plural, other {# 小时前}}",
       "daysAgo": "{count, plural, other {# 天前}}",
       "replies": "{count, plural, other {# 条回复}}",
+      "replyPlaceholder": "回复…",
+      "replyAriaLabel": "回复此评论",
       "edited": "（已编辑）",
       "unattachedTip": "此评论所指的产物部分已不存在。",
       "generalTip": "针对整个产物的总体反馈。",
@@ -147,7 +149,12 @@
       "reopen": "重新打开",
       "markResolved": "标记为已解决",
       "resolve": "解决",
-      "more": "更多"
+      "more": "更多",
+      "agentQueued": "排队中",
+      "edit": "编辑",
+      "editAriaLabel": "编辑评论",
+      "pinned": "已固定",
+      "pinnedTip": "固定在产物的特定位置。点击评论即可跳转到该处。"
     },
     "errors": {
       "load": "无法加载评论",
@@ -157,6 +164,10 @@
       "edit": "无法编辑",
       "delete": "无法删除",
       "markRead": "无法将反馈标记为已读"
+    },
+    "guide": {
+      "title": "评论",
+      "body": "可以在页面任意位置留下备注，你共享给的人也能发表评论。选出想修改的评论，让智能体来解决它们。"
     }
   },
   "export": {
@@ -192,7 +203,12 @@
     "option": "修订版本 {number} · {summary}{current, select, yes {（当前）} other {}}",
     "discard": "放弃",
     "saveTooltip": "保存修订版本（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未发布",
+    "publishChanges": "发布更改",
+    "publishing": "正在发布…",
+    "publishChangesLabel": "发布 {count, plural, other {# 项更改}}",
+    "publishChangesTooltip": "{count, plural, other {# 项更改}}尚未显示在已发布的页面上。该页面仍显示修订版 {number}。发布后会在同一链接更新。"
   },
   "sourceEditor": {
     "source": "产物源代码",
@@ -229,16 +245,31 @@
     "close": "关闭对比",
     "reject": "拒绝并还原",
     "accept": "接受并解决",
-    "restore": "还原为新的修订版本"
+    "restore": "还原为新的修订版本",
+    "changePosition": "{count, plural, other {第 {current} 处，共 # 处更改}}",
+    "previousChange": "上一处更改",
+    "nextChange": "下一处更改",
+    "changeNavigation": "逐处查看更改",
+    "publishedArtifact": "已发布的产物",
+    "reviewBeforePublishing": "发布前检查此更改",
+    "reviewUnshared": "尚未共享的更改",
+    "keepDraft": "保留为草稿",
+    "publishChange": "发布此更改",
+    "publishChanges": "发布更改",
+    "sharedVersion": "共享版本",
+    "draftVersion": "草稿",
+    "publishing": "正在发布…"
   },
   "htmlEditor": {
     "blockGone": "所选文本块已不存在。",
     "updateFailed": "无法更新此文本。",
-    "advancedMode": "高级模式 — 更改仍会保存为修订版本",
+    "advancedMode": "源代码 — 更改仍会保存为修订版本",
     "selected": "已选择 {label} — 输入即可修改",
     "preparing": "正在准备可编辑文本…",
     "noEditable": "未找到可直接编辑的文本",
-    "clickToEdit": "点击产物中的任意文本即可编辑",
+    "clickToEdit": "点击任意文本即可编辑，包括按钮和链接。",
+    "syncingView": "正在打开你在预览中查看的位置…",
+    "keepingPlace": "正在回到你刚才查看的位置…",
     "htmlSource": "HTML 源代码",
     "editing": "正在编辑产物",
     "back": "返回产物",
@@ -251,7 +282,16 @@
       "buttonLabel": "按钮文字",
       "caption": "说明文字",
       "text": "文本"
-    }
+    },
+    "mode": {
+      "ariaLabel": "实时编辑模式",
+      "navigate": "浏览",
+      "edit": "编辑文本",
+      "navigateHint": "像平常一样使用页面：切换幻灯片、标签页和链接",
+      "editHint": "点击任意文本进行修改",
+      "navigateGuidance": "正在浏览。像平常一样使用页面，需要修改时切换到“编辑文本”。"
+    },
+    "sourceCode": "源代码"
   },
   "workspace": {
     "noWorkspace": "此产物创建于编辑功能推出之前",
@@ -272,6 +312,12 @@
   },
   "publish": {
     "ownedByOther": "此产物由其他所有者发布。",
+    "datasources": {
+      "notice": "发布将上传以下连接的凭据：{list}",
+      "review": "此应用会发送你尚未批准的连接的凭据。请在“分享”中查看后重新发布。",
+      "updateApp": "请更新应用，以便连同其连接一起发布此应用。你也可以在聊天中让智能体发布它。",
+      "unapproved": "已发布，但未包含以下凭据：{list}"
+    },
     "linkLeftLive": {
       "unrecorded": "此链接是在 {product} 开始记录每个页面的分享者之前分享的，因此 {product} 无法更新或下线它。选择“更新”会以新链接分享；选择“停止分享”或删除产物后，任何持有此链接的人仍可打开它。请联系管理员将其移除。",
       "otherArtifact": "未下线任何页面：此产物的记录指向了另一个产物的页面（{link}）。",
@@ -296,9 +342,15 @@
       "restrictedTitle": "受限",
       "restrictedDesc": "尚不清楚谁能打开此链接",
       "specificTitle": "特定人员",
-      "specificDesc": "仅限你列出的人"
+      "specificDesc": "仅限你列出的人",
+      "orgAlsoHasAccess": "组织成员也可以打开。",
+      "orgAlsoHasAccessHint": "如需停止，请选择“仅自己”“密码保护”或“公开”。",
+      "websiteTitle": "公开网站",
+      "websiteDesc": "拥有独立网址，互联网上的任何人都能打开"
     },
     "whoCanAccess": "谁可以访问你的应用",
+    "whoCanAccessDoc": "谁可以访问你的文档",
+    "updatesAsYouEdit": "随编辑实时更新",
     "addPassword": "添加密码",
     "hide": "隐藏",
     "show": "显示",
@@ -319,7 +371,6 @@
     "makeLive": "设为上线版本",
     "shared": "已分享",
     "share": "分享",
-    "shareToWeb": "分享到网页",
     "sharingBusy": "正在分享",
     "websiteUrl": "网站 URL",
     "change": "更改",
@@ -335,7 +386,19 @@
     "load": {
       "sharingSettings": "分享设置",
       "currentAccess": "当前访问权限"
-    }
+    },
+    "editList": "编辑列表",
+    "sharedWith": {
+      "title": "分享对象",
+      "hint": "查看分享对象",
+      "triggerLabel": "已分享：查看分享对象",
+      "whoCanOpen": "谁可以打开",
+      "ownerOnlyTitle": "仅所有者",
+      "ownerOnlyDesc": "其他人无法打开分享链接",
+      "listWithheld": "仅限分享给的团队和人员"
+    },
+    "websiteAddress": "网站地址",
+    "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。"
   },
   "previewErrors": {
     "reported": "{count, plural, other {预览报告了 # 个错误}}",
@@ -385,7 +448,9 @@
     "artifactActions": "产物操作",
     "moreActions": "更多操作",
     "reloadPreview": "重新加载预览",
-    "close": "关闭"
+    "close": "关闭",
+    "unsharedChangesHint": "分享链接显示的是较早的版本。请在“分享”中使用“更新”来发布这些更改。",
+    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改"
   },
   "body": {
     "previewWatermark": "预览",
@@ -424,6 +489,7 @@
     "backendFailed": "后端启动失败",
     "proxyUnavailable": "预览代理不可用",
     "noMountUrl": "预览挂载未返回 URL",
+    "appNotPublishedYet": "此应用发布后会显示在这里，发布会在创建后立即进行。请稍后再试。",
     "loadFailed": "无法加载产物",
     "portNotReady": "后端端口尚不可用 — 预览仍在加载中。",
     "remoteNoUrl": "此产物由远程服务器提供，暂时还没有可打开的 URL。",
@@ -441,6 +507,13 @@
     "openFailed": "打开失败",
     "conflict": "此草稿已在其他地方被更改。你的文本仍保留在这里；保存前请重新加载最新的修订版本。",
     "linkExpired": "此预览的链接已过期，之后打开的页面和文件可能无法加载。请重新加载以获取新链接。",
+    "publishedSessionEnded": "此预览的会话已结束。请重新加载以继续使用该应用。",
+    "publishedNoAccess": "你无权访问此应用的发布页面。",
+    "publishedPassword": "此应用的发布页面受密码保护。",
+    "publishedUpdateNeeded": "此应用的预览需要更新的发布链接。该链接会在应用下次更改时创建。",
+    "publishedRetry": "无法加载应用预览。请稍后重试。",
+    "publishedUnavailable": "此处无法使用应用预览。",
+    "openPublishedPage": "打开发布页面",
     "suggestionSuperseded": "你上次编辑之前的一条智能体建议仍待处理。",
     "suggestionWaiting": "一条智能体建议正在等待你的决定。",
     "openSuggestionFailed": "无法打开该建议。",
@@ -453,7 +526,13 @@
     "discardFailed": "无法放弃该建议。",
     "deleteTitle": "删除产物？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
-    "changedElsewhere": "此产物已更改。重新加载"
+    "changedElsewhere": "此产物已更改。重新加载",
+    "changePublished": "已发布",
+    "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
+    "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
+    "openLiveApp": "打开实时应用",
+    "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
+    "publishedNote": "已发布。已发布的页面已是最新。"
   },
   "artifactsView": {
     "sort": {
@@ -463,8 +542,6 @@
       "title": "标题（A–Z）",
       "type": "类型"
     },
-    "shareProtected": "分享受密码保护",
-    "shareRestricted": "分享受限",
     "downloadFailed": "无法下载此产物。",
     "menu": "产物菜单",
     "openProject": "打开 {project}",
@@ -472,9 +549,7 @@
     "openViewer": "打开查看器",
     "showInExplorer": "在资源管理器中显示",
     "deleteItem": "删除产物",
-    "onlyHtmlMd": "只有 HTML 和 Markdown 产物可以分享。",
-    "sharedToast": "{mode, select, password {已分享（密码保护）— {url}} restricted {已分享（受限）— {url}} other {已分享 — {url}}}",
-    "mindsApiKey": "请先在“设置”中填写你的 Minds API 密钥，然后再分享产物。",
+    "onlyHtmlMd": "只有网页、文档、电子表格、演示文稿、PDF、CSV 和文本文件可以分享。",
     "stoppedOnMindsHub": "已停止在 MindsHub 上分享。",
     "stopped": "已停止分享。",
     "updated": "已更新分享的版本。",
@@ -487,7 +562,29 @@
     "search": "搜索产物",
     "emptyTitle": "暂无产物",
     "emptyBody": "{agent} 创建的文档、仪表板或代码输出会显示在这里。",
-    "working": "正在处理…"
+    "working": "正在处理…",
+    "filter": {
+      "type": "类型",
+      "allTypes": "所有类型",
+      "owner": "所有者",
+      "allOwners": "所有所有者",
+      "me": "我",
+      "unknownOwner": "未知所有者",
+      "anotherMember": "其他成员",
+      "noMatch": "没有符合这些筛选条件的工件。",
+      "clear": "清除筛选",
+      "status": "状态",
+      "allStatuses": "所有状态",
+      "access": "访问权限",
+      "allAccess": "所有访问级别"
+    },
+    "openComments": "{count, plural, other {# 条未解决评论}}",
+    "openCommentsHint": "打开预览并查看评论",
+    "selectItem": "选择 {title}",
+    "bulkDeleteTitle": "{count, plural, other {删除 # 个产出物？}}",
+    "bulkDeleteMessage": "先停用共享链接，再删除文件。此操作无法撤销。",
+    "bulkDeleted": "{count, plural, other {已删除 # 个产出物。}}",
+    "bulkDeleteFailed": "{total} 个中有 {failed} 个无法删除：{message}"
   },
   "compare": {
     "refused": "这一侧仍在处理上一轮，因此没有收到你的消息。消息已放回下方的输入框中。",
@@ -529,7 +626,7 @@
     "search": "搜索提示词和模型",
     "modelFilter": "模型",
     "openComparison": "打开对比：{title}",
-    "costTitle": "按上次读取的标价估算",
+    "costTitle": "按上次读取的标价估算。你的套餐已涵盖的调用不计入其中。",
     "costAria": "预估费用 {cost}",
     "costUnread": "尚未读取费用",
     "noMatch": "没有匹配的对比。",
@@ -538,18 +635,9 @@
     "modelSide": "模型 {side}",
     "chooseModel": "选择模型",
     "startFailed": "无法开始对比。",
-    "vs": "VS",
     "newTitle": "对比两个模型",
     "newSubtitle": "将同一任务交给两个模型，并排对比它们的回答和速度。",
-    "taskPlaceholder": "要让两个模型做什么？",
-    "taskAria": "两个模型的任务",
-    "addFiles": "添加文件",
-    "files": "{count, plural, other {# 个文件}}",
-    "noProject": "无项目",
-    "start": "开始对比",
     "swap": "交换两侧",
-    "isolationNote": "每个模型都在各自的文件副本上工作。在你选择其中一侧继续之前，不会发布任何内容，也不会通过消息应用发送任何内容。",
-    "examplesLabel": "对比示例",
     "loadSideFailed": "无法加载这一侧。",
     "loadOneFailed": "无法加载此对比。",
     "attachFailed": "无法附加文件。",
@@ -559,7 +647,7 @@
     "actions": "对比操作",
     "deleteComparison": "删除对比",
     "byline": "{a} vs {b} · 开始于 {started}",
-    "combinedCostTitle": "两侧合计，按标价估算。包括智能体自行发起的调用，例如检查自己的回答。",
+    "combinedCostTitle": "两侧合计，按标价估算。你的套餐已涵盖的调用不计入其中。包括智能体自行发起的调用，例如检查自己的回答。",
     "firstSendFailed": "任务未发送给任何一个模型。{error}",
     "diverged": "两侧从第 {turn} 轮开始出现分歧：此后它们收到的问题不再相同。",
     "followUp": "追问消息",
@@ -589,8 +677,9 @@
     "sendTo": "发送给",
     "usageByTurn": "各轮用量",
     "usageSummary": "{count, plural, other {# 轮}} · {tokens} 个 token",
+    "includedInPlan": "已包含在你的套餐内",
     "sideUsage": "{side} 侧各轮用量",
-    "listPriceNote": "按标价估算。包括智能体自行发起的调用，例如检查自己的回答。",
+    "listPriceNote": "按标价估算。你的套餐已涵盖的调用不计入其中。包括智能体自行发起的调用，例如检查自己的回答。",
     "carryIncomplete": "{name} 生成的部分文件仍留在此对比中，未转入任务。",
     "copyRestFailed": "无法复制剩余文件。",
     "copyRest": "复制剩余文件",
@@ -599,49 +688,7 @@
     "continueBody": "这一侧将成为你所选项目中的普通任务，并保留其历史记录和产物。它生成或更改的文件会放入该项目中的一个新文件夹，以此对比和 {name} 命名，因此不会覆盖项目中已有的任何内容。对比本身会保留所对比的内容。",
     "projectToContinue": "继续所在的项目",
     "openTask": "打开任务",
-    "continueFailed": "无法使用此模型继续。",
-    "examples": {
-      "website": {
-        "pillLabel": "构建网站",
-        "hint": "对比设计品味和完成度",
-        "prompt": "为一个虚构的咖啡订阅服务 Night Owl Roasters 制作一个落地页，以单个 HTML 文件呈现：包含带有明确行动号召的首屏、三个带价格的套餐、客户评价和常见问题。让它看起来像今年刚发布的真实产品。"
-      },
-      "games": {
-        "pillLabel": "制作游戏",
-        "hint": "对比创意编程能力，以及能否真正运行",
-        "prompt": "用单个 HTML 文件制作一个小型浏览器游戏：玩家躲避下落的障碍物，速度随时间加快，并有计分和重新开始按钮。保持代码精简，并确保可以正常游玩。"
-      },
-      "visualization": {
-        "pillLabel": "可视化",
-        "hint": "对比图表选择和从数据中得出的洞察",
-        "prompt": "为一家网店虚构一年真实可信的月度销售数据，涵盖三个地区和四条产品线，然后制作一个单页仪表板，用最能讲清数据故事的图表呈现。最后总结三个最重要的洞察。"
-      },
-      "spreadsheet": {
-        "pillLabel": "电子表格",
-        "hint": "对比数值计算的准确性",
-        "prompt": "制作一个电子表格，预测一款 SaaS 产品三年的收入：起步时有 200 位客户，每月 49 美元，将增长率、流失率和第二年的提价作为明确的假设条件。再添加一个工作表，核对各项合计是否一致。"
-      },
-      "research": {
-        "pillLabel": "广度研究",
-        "hint": "对比准确性和信息来源",
-        "prompt": "调研电动汽车固态电池的现状：谁最接近量产、还有哪些问题未解决，以及现实的时间表。请注明信息来源，并清楚说明哪些内容尚不确定。"
-      },
-      "slides": {
-        "pillLabel": "制作幻灯片",
-        "hint": "对比结构和叙事能力",
-        "prompt": "为一款虚构的应用制作一份六页的融资演示文稿，该应用帮助小餐馆减少食物浪费：涵盖问题、解决方案、运作方式、市场、商业模式和融资需求。"
-      },
-      "reasoning": {
-        "pillLabel": "推理",
-        "hint": "对比深入思考问题的能力",
-        "prompt": "五个人需要在 9:00 到 12:00 之间、在两个房间里各做一场 30 分钟的演讲。Ana 和 Ben 的时间不能重叠，Carla 必须在 Ben 之前演讲，Dev 只能在 10:30 之后，Eli 需要和 Ana 使用同一个房间。请找出一个日程安排，解释推理过程，并逐条核对每项规则。"
-      },
-      "writing": {
-        "pillLabel": "写作",
-        "hint": "对比语气和遵循指令的能力",
-        "prompt": "为一款笔记应用新推出的深色模式撰写发布公告，共三个版本：一条不超过 280 个字符的推文、一封不超过 120 词的友好邮件，以及一条不超过 50 词的更新日志。每个版本都要符合各自渠道的风格。"
-      }
-    }
+    "continueFailed": "无法使用此模型继续。"
   },
   "quickEdit": {
     "ariaLabel": "快速编辑",
@@ -650,14 +697,16 @@
     "send": "发送",
     "route": {
       "edit": "正在直接编辑…",
-      "agent": "正在交给智能体…"
+      "agent": "正在交给智能体…",
+      "reply": "正在回答…"
     },
     "stage": {
       "routing": "正在确定处理方式…",
       "reading": "正在读取产物…",
       "writing": "正在写入修改…",
       "checking": "正在检查预览…",
-      "fixing": "正在修复检查发现的问题…"
+      "fixing": "正在修复检查发现的问题…",
+      "publishing": "正在发布更改…"
     },
     "handingOff": "正在发送到聊天…",
     "applied": "已完成。",
@@ -685,37 +734,50 @@
     "workingInChat": "正在聊天中处理…",
     "sentToChat": "已发送到聊天。",
     "chatStopped": "聊天轮次在回答前停止了。",
+    "resolveThread": {
+      "question": "将评论标记为已解决？",
+      "resolve": "解决",
+      "notNow": "暂不",
+      "resolved": "评论已解决。",
+      "failed": "无法解决评论。请重试。"
+    },
     "unsavedConfirm": {
       "title": "你有未保存的更改。发送前要保存吗？",
       "save": "保存并发送",
       "discard": "放弃并发送",
       "cancel": "取消",
       "saveFailed": "无法保存你的更改，因此未发送任何内容。"
+    },
+    "queued": "排队中",
+    "queueLabel": "等待执行",
+    "removeQueued": "从队列中移除",
+    "hide": "隐藏消息",
+    "comment": {
+      "onArtifact": "处理关于此产物的这条评论：",
+      "onText": "处理关于文本“{quote}”的这条评论：",
+      "onElement": "处理关于元素 `{selector}` 的这条评论："
     }
   },
   "stats": {
-    "toggle": {
-      "show": "统计",
-      "hide": "隐藏统计"
-    },
     "title": "统计",
     "close": "关闭统计面板",
     "loading": "正在加载统计",
     "retry": "重试",
-    "trackViews": "统计浏览量",
-    "trackingOff": "浏览统计已关闭。开启后开始统计浏览量。",
     "metrics": {
-      "viewsInPeriod": "浏览量（30 天）",
-      "uniqueViewers": "独立访客（30 天）",
-      "totalViews": "总浏览量",
-      "lastViewed": "最近浏览"
+      "views": "浏览量",
+      "viewers": "独立访客",
+      "avgTime": "平均时长",
+      "completion": "完读率",
+      "lastViewedHint": "最近浏览 {time}"
     },
     "daysInUtc": "日期按 UTC",
     "chartLabel": "每日浏览量",
     "viewers": {
       "email": "邮箱",
       "lastSeen": "最近访问",
-      "restrictedOnly": "仅在共享受限时记录访客名称。"
+      "restrictedOnly": "仅在共享受限时记录访客名称。",
+      "anonymous": "匿名访客",
+      "none": "尚未记录访客。"
     },
     "noViews": "暂无浏览",
     "errors": {
@@ -724,7 +786,66 @@
       "reconnect": "重新连接 MindsHub 以查看统计。",
       "temporarilyUnavailable": "统计暂时不可用。",
       "loadFailed": "无法加载统计。"
-    }
+    },
+    "chartTitle": "浏览量（近 30 天）",
+    "noViewsHint": "有人打开链接后，浏览记录会显示在这里。",
+    "off": {
+      "title": "访客分析已关闭",
+      "body": "开启后可以看到谁打开了此页面、停留了多久以及阅读了哪些部分。",
+      "turnOn": "开启"
+    },
+    "pages": {
+      "title": "每页时长",
+      "audienceChart": "每页平均时长，所有访客",
+      "position": "第 {number} / {total} 页",
+      "untitled": "第 {number} 页",
+      "timeSpent": "停留时长",
+      "avgTime": "平均时长",
+      "reached": "到达率",
+      "barSpent": "第 {number} / {total} 页，{name}：{time}",
+      "barAvg": "第 {number} / {total} 页，{name}：平均 {time}",
+      "barAvgReach": "第 {number} / {total} 页，{name}：平均 {time}，{reach} 的访问到达"
+    },
+    "activity": {
+      "title": "所有访问",
+      "viewerCount": "{count, plural, other {# 位访客}}",
+      "summary": "{count, plural, other {# 次访问}} · {lastSeen}",
+      "totalTime": "总时长 {time}",
+      "viewed": "已查看：{percent}",
+      "whereabouts": "设备、操作系统和位置",
+      "loading": "正在加载访问",
+      "noVisits": "没有记录到访问。",
+      "visit": "访问",
+      "allVisits": "{count, plural, other {全部 # 次访问}} · {time}",
+      "visitOption": "{date} · {time} · {device}",
+      "viewerChart": "每页时长，{name}",
+      "visitChart": "每页时长，{name}，{date} 的访问"
+    },
+    "devices": {
+      "desktop": "桌面设备",
+      "mobile": "手机",
+      "tablet": "平板",
+      "unknown": "未知设备"
+    },
+    "delete": {
+      "action": "删除分析数据",
+      "title": "删除访客分析？",
+      "message": "将删除此页面记录的所有浏览、访问和访客。此操作无法撤销。",
+      "confirm": "删除",
+      "hint": "删除为此工件记录的所有浏览和访问。此操作无法撤销。"
+    },
+    "duration": {
+      "seconds": "{s} 秒",
+      "minutes": "{m} 分",
+      "minutesSeconds": "{m} 分 {s} 秒",
+      "hours": "{h} 小时",
+      "hoursMinutes": "{h} 小时 {m} 分"
+    },
+    "guide": {
+      "title": "统计",
+      "body": "最近 30 天里，你的共享链接每天被打开的次数。你自己的访问不计入。"
+    },
+    "advanced": "高级"
   },
   "refPill": {
     "open": "打开{title}"
@@ -737,18 +858,71 @@
     "showFewer": "收起"
   },
   "layers": {
-    "ariaLabel": "查看器图层",
     "source": "实时编辑",
     "comments": "评论",
     "sourceOffPrompt": {
       "title": "关闭实时编辑？",
       "message": "实时编辑中未保存的更改将被放弃。",
       "confirmLabel": "放弃更改"
-    }
+    },
+    "stats": "统计"
   },
   "address": {
     "draft": "草稿",
     "copy": "复制地址",
     "copied": "已复制"
+  },
+  "layout": {
+    "maximize": "全屏",
+    "restore": "退出全屏"
+  },
+  "imageAttachments": {
+    "onlyImages": "只能附加 PNG、JPEG、GIF 和 WebP 图片。",
+    "tooLarge": "{name} 超过 5 MB。",
+    "tooMany": "每条消息最多 {count} 张图片。",
+    "drop": "拖放图片以附加",
+    "uploadFailed": "图片上传失败，请重试。",
+    "unavailable": "图片不可用",
+    "enlarge": "放大图片",
+    "shrink": "缩小图片",
+    "image": "图片"
+  },
+  "analytics": {
+    "title": "访客分析",
+    "collect": "收集访客分析",
+    "collectHint": "了解谁打开了此页面、停留了多久以及阅读了哪些部分。",
+    "loading": "正在加载分析设置",
+    "loadFailed": "无法加载分析设置。",
+    "addCredits": "添加额度",
+    "errors": {
+      "creditsRequired": "添加额度后才能收集访客分析。",
+      "trackingOff": "请先开启访客分析。",
+      "saveFailed": "无法保存设置。"
+    }
+  },
+  "rail": {
+    "ariaLabel": "查看器面板",
+    "sourceHint": "修改页面上的文字和布局",
+    "commentsHint": "留下并查看反馈",
+    "statsHint": "谁看过以及看了多久",
+    "commentsOpen": "评论，{count} 条待处理",
+    "openChat": "打开聊天",
+    "openChatHint": "关闭预览并前往创建它的聊天",
+    "openChatUnavailable": {
+      "noOrigin": "不是在聊天中创建的，或创建于聊天记录功能推出之前",
+      "deleted": "创建它的聊天已被删除",
+      "colleague": "在同事的聊天中创建，只有该同事可以打开",
+      "unreachable": "暂时无法访问创建它的聊天"
+    }
+  },
+  "liveEditPanel": {
+    "close": "关闭实时编辑面板",
+    "changes": {
+      "title": "未保存的更改",
+      "undo": "撤销此更改",
+      "undoNamed": "撤销对{label}的更改：{text}",
+      "was": "原为：{text}",
+      "emptyText": "（空）"
+    }
   }
 }

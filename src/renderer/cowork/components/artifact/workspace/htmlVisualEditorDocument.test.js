@@ -46,9 +46,11 @@ describe('HTML visual editor document', () => {
       baseUrl: 'https://draft.example/deck.html',
     });
 
-    expect(result.changes).toEqual([{ before: 'Quarterly review', after: 'Launch review' }]);
-    expect(result.before).toContain('<h1 data-cowork-comparison-change="">Quarterly review</h1>');
-    expect(result.after).toContain('<h1 data-cowork-comparison-change="">Launch review</h1>');
+    expect(result.changes).toEqual([
+      { before: 'Quarterly review', after: 'Launch review', inBefore: true, inAfter: true },
+    ]);
+    expect(result.before).toContain('<h1 data-cowork-comparison-change="0">Quarterly review</h1>');
+    expect(result.after).toContain('<h1 data-cowork-comparison-change="0">Launch review</h1>');
     expect(result.before).toContain('<base href="https://draft.example/deck.html">');
     expect(result.before).not.toContain('data-cowork-editable-id');
   });
@@ -60,8 +62,39 @@ describe('HTML visual editor document', () => {
     );
 
     expect(result.changes).toEqual([
-      { before: 'Clear and warm.', after: 'Current conditions.' },
+      { before: 'Clear and warm.', after: 'Current conditions.', inBefore: true, inAfter: true },
     ]);
+  });
+
+  it('numbers changes in reading order, on whichever side has the element', () => {
+    const result = createHtmlVisualComparisonDocuments(
+      '<main><h1 id="t">Title</h1><p id="a">Gone</p><p id="k">Keep</p></main>',
+      '<main><p id="n">Added</p><h1 id="t">New title</h1><p id="k">Keep</p></main>',
+    );
+
+    expect(result.changes).toEqual([
+      { before: '', after: 'Added', inBefore: false, inAfter: true },
+      { before: 'Title', after: 'New title', inBefore: true, inAfter: true },
+      { before: 'Gone', after: '', inBefore: true, inAfter: false },
+    ]);
+    expect(result.after).toContain('<p id="n" data-cowork-comparison-change="0">Added</p>');
+    expect(result.before).toContain('<h1 id="t" data-cowork-comparison-change="1">Title</h1>');
+    expect(result.after).toContain('<h1 id="t" data-cowork-comparison-change="1">New title</h1>');
+    expect(result.before).toContain('<p id="a" data-cowork-comparison-change="2">Gone</p>');
+    expect(result.before).toContain('<p id="k">Keep</p>');
+  });
+
+  it('injects the comparison runtime ahead of the artifact\'s own scripts', () => {
+    const page = '<html><head><script>window.page = 1</script></head><body><h1>Before</h1></body></html>';
+    const result = createHtmlVisualComparisonDocuments(page, page.replace('Before', 'After'), {
+      token: 'compare-token',
+    });
+
+    for (const document of [result.before, result.after]) {
+      expect(document).toContain('"compare-token"');
+      expect(document.indexOf('compare-token')).toBeLessThan(document.indexOf('window.page'));
+    }
+    expect(createHtmlVisualComparisonDocuments(page, page).before).not.toContain('<script>(() =>');
   });
 
   it('keeps embedded comparison documents free of invalid base elements', () => {
@@ -118,6 +151,72 @@ describe('HTML visual editor document', () => {
       '<p data-cowork-editable-id="cowork-edit-0" tabindex="0">Inside</p>',
     );
     expect(result.content).not.toContain('contenteditable="false" data-cowork-editable-id');
+  });
+
+  // ENG-5281: on a slide, comments reached any text but inline edit only some.
+  // A bullet with an icon, and text right inside a <header>, <article> or
+  // <footer>, were left out.
+  it('makes a slide\'s icon bullets and section-level text editable', () => {
+    const html = `<html><body><section class="slide">
+      <ul>
+        <li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg> Revenue up 24%</li>
+        <li><img src="up.png" alt=""> New logos: 48</li>
+        <li><svg viewBox="0 0 16 16"><title>Done</title><path d="M2 8l4 4 8-8"/></svg></li>
+      </ul>
+      <header class="slide-header">Roadmap <small>2027</small></header>
+      <article class="card">Ship the mobile app<br>and voice mode</article>
+      <footer class="deck-footer"><span class="page">4 / 4</span> MindsHub</footer>
+    </section></body></html>`;
+
+    const { content } = createHtmlVisualEditorDocument(html, { token: 'test-token' });
+    const editable = [...new DOMParser().parseFromString(content, 'text/html')
+      .querySelectorAll('[data-cowork-editable-id]')]
+      .map((element) => element.textContent.replace(/\s+/g, ' ').trim());
+
+    expect(editable).toEqual([
+      'Revenue up 24%',
+      'New logos: 48',
+      'Roadmap 2027',
+      'Ship the mobile appand voice mode',
+      '4 / 4 MindsHub',
+    ]);
+  });
+
+  it('leaves a <nav>\'s links editable one by one', () => {
+    const html = '<html><body><nav><a href="#s1">Intro</a> · <a href="#s2">Plan</a></nav></body></html>';
+    const { content } = createHtmlVisualEditorDocument(html, { token: 'test-token' });
+    const editable = [...new DOMParser().parseFromString(content, 'text/html')
+      .querySelectorAll('[data-cowork-editable-id]')].map((element) => element.tagName.toLowerCase());
+
+    expect(editable).toEqual(['a', 'a']);
+  });
+
+  it('keeps an icon through an edit of the text beside it', () => {
+    const html = '<ul><li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 24%</li></ul>';
+    const next = applyHtmlVisualEdit(
+      html,
+      'cowork-edit-0',
+      '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 31%',
+    );
+
+    expect(next).toBe('<ul><li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 31%</li></ul>');
+  });
+
+  it('keeps an icon\'s drawing and drops anything executable in it', () => {
+    const edited = sanitizeHtmlVisualEdit(
+      '<img src="logo.png" alt="Logo" onerror="steal()">'
+      + '<img src="javascript:steal()">'
+      + '<svg viewBox="0 0 16 16" onload="steal()"><script>steal()</script>'
+      + '<foreignObject><p>html</p></foreignObject><animate attributeName="href" to="javascript:steal()"></animate>'
+      + '<linearGradient id="g"><stop offset="0"></stop></linearGradient>'
+      + '<a href="javascript:steal()"><text>x</text></a><path d="M0 0"></path></svg> Label',
+    );
+
+    expect(edited).toBe(
+      '<img src="logo.png" alt="Logo"><img>'
+      + '<svg viewBox="0 0 16 16"><linearGradient id="g"><stop offset="0"></stop></linearGradient>'
+      + '<path d="M0 0"></path></svg> Label',
+    );
   });
 
   it('fails safely when an obsolete element id is submitted', () => {

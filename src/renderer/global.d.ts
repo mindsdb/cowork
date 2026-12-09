@@ -35,6 +35,9 @@ interface AntonTronAPI {
   drainUpdateJournal: () => Promise<import('../shared/update-journal-types').UpdatePhaseEntry[]>;
   setScheduleKeepAwake?: (active: boolean) => Promise<void>;
   ackUpdateJournal: (ids: string[]) => Promise<void>;
+  getUpdateState: () => Promise<import('../shared/update-coordinator').UpdateCoordinatorState>;
+  onUpdateState: (cb: (state: import('../shared/update-coordinator').UpdateCoordinatorState) => void) => () => void;
+  applyUpdates: (options?: { force?: boolean; action?: import('../shared/update-coordinator').UpdateAction }) => Promise<import('../shared/restart-confirmation').RestartRequestResult>;
   getShellUpdate: () => Promise<{ available: boolean; currentVersion?: string; latestVersion?: string; downloadUrl?: string | null }>;
   getShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
   checkShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
@@ -81,6 +84,13 @@ interface AntonTronAPI {
   oauthCancel: () => Promise<boolean>;
   keychainRevoke: (opts: { engine: string; name: string; accountEmail: string }) => Promise<{ ok: boolean; reason?: string }>;
   setConnectionAccessMode?: (opts: { engine: string; name: string; accessMode: string }) => Promise<{ ok: boolean; access_mode?: string; status?: number; reason?: string }>;
+  customMcpAvailable?: () => Promise<boolean>;
+  customMcpConnect?: (opts: import('./platform/host').CustomMcpConnectOpts) => Promise<import('./platform/host').CustomMcpConnectResult>;
+  customMcpSummary?: (opts: { id: string }) => Promise<import('./platform/host').CustomMcpSummaryResult>;
+  customMcpTools?: (opts: { id: string }) => Promise<import('./platform/host').CustomMcpToolsResult>;
+  customMcpSetTools?: (opts: { id: string; tools: string[] }) => Promise<import('./platform/host').CustomMcpSetToolsResult>;
+  customMcpReconnect?: (opts: { id: string; confirmedLoginHosts?: string[] }) => Promise<import('./platform/host').CustomMcpReconnectResult>;
+  customMcpDisconnect?: (opts: { id: string }) => Promise<import('./platform/host').CustomMcpDisconnectResult>;
   notionSearchPages?: (opts: { name: string; query: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   notionFetchPage?: (opts: { name: string; page: string }) => Promise<import('./platform/host').NotionPagesBridgeResult>;
   onOAuthRefreshError: (cb: (payload: { engine: string; name: string; accountEmail: string; permanent: boolean }) => void) => () => void;
@@ -131,8 +141,6 @@ interface AntonTronAPI {
   onMindsHubCredentialChanged?: (cb: () => void) => () => void;
   getAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
-  getKeychainPref: () => Promise<{ enabled: boolean }>;
-  setKeychainPref: (enabled: boolean) => Promise<{ ok: boolean }>;
   getUsageEventsPref?: () => Promise<{ enabled: boolean }>;
   setUsageEventsPref?: (enabled: boolean) => Promise<{ ok: boolean }>;
   getPathForFile: (file: File) => string;

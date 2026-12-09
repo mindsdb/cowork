@@ -15,9 +15,11 @@ declare const Ico: {
   chevDown: IconRenderer;
   chevLeft: IconRenderer;
   chevRight: IconRenderer;
+  chevUp: IconRenderer;
   clock: IconRenderer;
   close: IconRenderer;
   code: IconRenderer;
+  columns: IconRenderer;
   computer: IconRenderer;
   copy: IconRenderer;
   cube: IconRenderer;

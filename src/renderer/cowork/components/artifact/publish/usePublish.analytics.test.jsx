@@ -88,6 +88,29 @@ describe('on Web, an artifact published automatically as "only me"', () => {
     expect(analytics.trackArtifactPublished).not.toHaveBeenCalled();
   });
 
+  it('names where sharing was opened from on the save it records', async () => {
+    wsMock.setArtifactAccess.mockResolvedValue({
+      url: 'https://share/abc', result: { report_id: 'rep-1' }, accessMode: 'restricted',
+      accessEmails: [], orgAllowed: true, ownerOnly: false,
+    });
+    const hook = renderHook(() => usePublish(AUTOPUBLISHED, { enabled: true, entry: 'chat_card' }));
+    await waitFor(() => expect(hook.result.current.accessLoaded).toBe(true));
+
+    await act(async () => { await hook.result.current.publish({ mode: 'restricted', org_allowed: true }); });
+
+    expect(changed()).toEqual([expect.objectContaining({ entry: 'chat_card', after: expect.objectContaining({ shared: true }) })]);
+  });
+
+  it('names where sharing was opened from on a refused save', async () => {
+    wsMock.setArtifactAccess.mockRejectedValue(new Error('boom'));
+    const hook = renderHook(() => usePublish(AUTOPUBLISHED, { enabled: true, entry: 'chat_card' }));
+    await waitFor(() => expect(hook.result.current.accessLoaded).toBe(true));
+
+    await act(async () => { await hook.result.current.publish({ mode: 'public' }); });
+
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ entry: 'chat_card' }));
+  });
+
   it('records nothing when the same access is saved again', async () => {
     wsMock.setArtifactAccess.mockResolvedValue({
       url: 'https://share/abc', accessMode: 'restricted',
@@ -223,6 +246,19 @@ describe('on Desktop', () => {
     })]);
   });
 
+  it('names where sharing was opened from on a pull-back', async () => {
+    apiMock.unpublishArtifact.mockResolvedValue({});
+    const published = { ...LOCAL, publishedUrl: 'https://share/x', accessMode: 'public' };
+    const { result } = renderHook(() => usePublish(published, { enabled: true, entry: 'chat_card' }));
+
+    await act(async () => { await result.current.unpublish(); });
+
+    expect(changed()).toEqual([expect.objectContaining({
+      entry: 'chat_card',
+      after: expect.objectContaining({ shared: false, audience: 'unpublished' }),
+    })]);
+  });
+
   it('records a Stop sharing that left the page live as a failed attempt, not a pull-back', async () => {
     apiMock.unpublishArtifact.mockResolvedValue({ status: 'ok', takenDown: false, liveLink: 'https://view.example/r/a', reason: 'no_owner_record' });
     const published = { ...LOCAL, publishedUrl: 'https://share/x', accessMode: 'public' };
@@ -243,6 +279,32 @@ describe('on Desktop', () => {
     await act(async () => { await result.current.publish({ mode: 'public' }); });
 
     expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'owned_by_other' }));
+  });
+
+  it('records Everyone at the organization as an organization-wide share', async () => {
+    setOrgMode(false);
+    apiMock.publishArtifact.mockResolvedValue({
+      url: 'https://share/abc', accessMode: 'restricted', accessEmails: [], orgAllowed: true, ownerOnly: false, result: { report_id: 'rep-1' },
+    });
+    const published = { ...LOCAL, publishedUrl: 'https://share/abc', accessMode: 'restricted', ownerOnly: true };
+    const { result } = renderHook(() => usePublish(published, { enabled: true }));
+
+    await act(async () => { await result.current.publish({ mode: 'restricted', emails: [], org_allowed: true, owner_only: false }); });
+
+    expect(changed()).toEqual([expect.objectContaining({
+      after: expect.objectContaining({ audience: 'organization', orgWide: true }),
+    })]);
+  });
+
+  it('records a refused Everyone share as refused, and nothing as shared', async () => {
+    setOrgMode(false);
+    apiMock.publishArtifact.mockRejectedValue(Object.assign(new Error('not allowed'), { status: 403, code: SHARE_ORG_REQUIRED_CODE }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+
+    await act(async () => { await result.current.publish({ mode: 'restricted', emails: [], org_allowed: true, owner_only: false }); });
+
+    expect(analytics.trackArtifactAccessChanged).not.toHaveBeenCalled();
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'share_org_not_allowed' }));
   });
 
   it('records nothing when a save fails, except the failure', async () => {

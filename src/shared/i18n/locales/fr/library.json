@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "Créé par {name}",
-    "lastModifiedBy": "Dernière modification par {name}"
+    "lastModifiedBy": "Dernière modification par {name}",
+    "createdByYou": "Créé par vous",
+    "lastModifiedByYou": "Dernière modification par vous"
   },
   "share": {
     "shared": "Partagée",
@@ -348,8 +350,16 @@
       "busy": "Réinitialisation…"
     },
     "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Sélectionnez une entrée de mémoire pour l’examiner.",
-    "active": "· active"
+    "selectHint": "Choisissez un élément à gauche pour le lire.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Rien de mémorisé pour l’instant",
+      "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
+      "profile": "Profil : qui vous êtes et comment vous aimez travailler.",
+      "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
+      "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
+      "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
+    }
   },
   "publish": {
     "title": "Partager",
@@ -378,7 +388,8 @@
     "custom": "Personnalisé",
     "legacy": "Enregistrée par une ancienne version. Déconnectez-la, puis reconnectez-la.",
     "activateLabel": "{action, select, view {Afficher} reconnect {Reconnecter} other {Gérer}} {title} : {subtitle}{hint}",
-    "removing": "Suppression…"
+    "removing": "Suppression…",
+    "settingsLabel": "Paramètres de {title} : {subtitle}"
   },
   "datasource": {
     "failed": "Cela n’a pas fonctionné.",
@@ -456,6 +467,8 @@
     },
     "buildCustom": "Créer un connecteur personnalisé",
     "buildCustomDescription": "Connectez un système qui ne figure pas dans la liste. Anton le configure avec vous.",
+    "addMcpUrl": "Ajouter un serveur MCP par URL",
+    "addMcpUrlDescription": "Connectez un serveur MCP distant et choisissez les outils qu'Anton peut utiliser.",
     "loadFailed": "Impossible de charger les connecteurs",
     "title": "Répertoire des connecteurs",
     "searchPlaceholder": "Rechercher des connecteurs : gmail, postgres, slack…",
@@ -669,5 +682,96 @@
     "checkFields": "Vérifier les champs",
     "saving": "Enregistrement",
     "saveConnection": "Enregistrer la connexion"
+  },
+  "customMcp": {
+    "title": "Ajouter un serveur MCP",
+    "subtitle": "Quand le serveur demande une connexion, vous vous connectez sur sa propre page de connexion.",
+    "name": "Nom",
+    "nameHelp": "Le nom de cette connexion dans Anton.",
+    "url": "URL du serveur",
+    "urlHelp": "L'adresse https du serveur.",
+    "advanced": "Avancé",
+    "clientId": "ID client",
+    "clientIdHelp": "Seulement pour un serveur qui n'enregistre pas les applications lui-même.",
+    "clientSecret": "Secret client",
+    "redirectUri": "URI de redirection à enregistrer auprès du serveur :",
+    "connect": "Connecter",
+    "connecting": "Connexion…",
+    "continue": "Continuer",
+    "back": "Retour",
+    "confirmHosts": "Votre connexion et son code iront à :",
+    "confirmHostsHelp": "Continuez seulement si vous faites confiance à ces adresses.",
+    "connected": "{count, plural, =0 {Connecté. Le serveur ne marque aucun outil en lecture seule, donc tous les outils sont désactivés.} one {Connecté. # outil en lecture seule est activé.} other {Connecté. # outils en lecture seule sont activés.}}",
+    "toolsUnavailable": "Connecté, mais les outils du serveur n'ont pas pu être listés. Tous les outils restent désactivés jusqu'à ce que vous les activiez.",
+    "done": "Terminé",
+    "error": {
+      "invalidUrl": "Cette URL ne peut pas être utilisée. Saisissez l'adresse https du serveur.",
+      "notPublic": "Cette adresse n'est pas sur l'internet public, donc Anton ne s'y connectera pas.",
+      "unresolved": "Le nom du serveur ne se résout pas. Vérifiez l'URL.",
+      "proxyNetwork": "Ce réseau n'autorise les connexions que via un proxy, que les serveurs MCP ajoutés par URL ne peuvent pas utiliser.",
+      "needsClientId": "Ce serveur a besoin d'un ID client. Ajoutez-le dans Avancé.",
+      "timeout": "Le serveur a mis trop de temps à répondre. Réessayez.",
+      "loginFailed": "La connexion n'a pas abouti : {reason}",
+      "stoppedWaiting": "L'attente de la connexion a été arrêtée. Si vous l'avez déjà terminée, le serveur apparaît dans vos connexions.",
+      "unavailable": "Les serveurs MCP par URL ne sont pas disponibles pour le moment. Redémarrez l'application et réessayez.",
+      "keychain": "Le trousseau du système n'est pas disponible, donc la connexion ne peut pas être enregistrée en sécurité.",
+      "serverChanged": "L'application a changé de compte ou redémarré pendant la connexion. Réessayez.",
+      "generic": "Impossible de connecter le serveur : {reason}",
+      "invalidRequest": "Cette demande n'est pas valide : {reason}",
+      "tokenRejected": "Le serveur n'accepte plus cette connexion. Reconnectez-vous pour vous identifier à nouveau.",
+      "unreachable": "Le serveur est injoignable. Réessayez plus tard.",
+      "notHandedOver": "L'application n'a pas encore transmis ses réglages à ce serveur. Redémarrez l'application et réessayez.",
+      "missing": "Cette connexion n'existe plus.",
+      "unreadable": "L'enregistrement de cette connexion est illisible pour le moment. Réessayez plus tard.",
+      "port": "Le cloud d'Anton se connecte uniquement sur le port https standard. Retirez le port de l'URL.",
+      "listingTooLarge": "La liste d'outils de ce serveur est trop volumineuse pour être lue.",
+      "unreadableResponse": "Le serveur a envoyé une réponse qu'Anton n'a pas pu lire. Réessayez.",
+      "insecureLoginUrl": "La page de connexion du serveur n'est pas une adresse https, elle n'a donc pas été ouverte.",
+      "popupBlocked": "Votre navigateur a bloqué la fenêtre de connexion, ou elle a été fermée. Autorisez les fenêtres pop-up pour ce site et réessayez.",
+      "staleRevision": "La liste des outils a changé. Elle a été rechargée ; réessayez l'interrupteur.",
+      "refused": "Cette connexion a été finalisée dans le compte de quelqu'un d'autre, elle n'a donc pas été utilisée. Ajoutez à nouveau le serveur.",
+      "loginNotYours": "Ce lien de connexion a été lancé par quelqu'un d'autre, il n'a donc pas été utilisé. Ne finalisez que les connexions que vous avez lancées vous-même.",
+      "wrongOrganization": "Cette connexion a été lancée dans une autre organisation. Revenez à l'organisation dans laquelle vous avez ajouté le serveur, puis ajoutez-le à nouveau.",
+      "expired": "Cette connexion a expiré ou a déjà été utilisée. Ajoutez à nouveau le serveur.",
+      "moved": "Le serveur a répondu depuis une autre adresse. Vérifiez l'URL, y compris si elle doit se terminer par une barre oblique.",
+      "tooManyTools": "Vous pouvez activer au plus {limit} outils sur l'ensemble de vos serveurs MCP. Désactivez-en d'abord quelques-uns."
+    },
+    "detail": {
+      "server": "Serveur",
+      "tools": "Outils",
+      "toolsIntro": "Anton utilise uniquement les outils activés ici. Les outils que le serveur ajoute plus tard restent désactivés jusqu'à ce que vous les activiez.",
+      "noTools": "Ce serveur ne liste aucun outil.",
+      "toolSwitch": "Autoriser Anton à utiliser {name}",
+      "reconnect": "Reconnecter",
+      "reconnected": "Reconnecté. Vos choix d'outils sont conservés.",
+      "disconnect": "Déconnecter",
+      "disconnectTitle": "Déconnecter {name} ?",
+      "disconnectMessage": "Anton n'utilise plus ce serveur, sa connexion est révoquée quand le serveur le permet, et ses réglages sont supprimés de cet ordinateur.",
+      "disconnectMessageWeb": "Anton n'utilise plus ce serveur, sa connexion est révoquée quand le serveur le permet, et ses réglages sont supprimés.",
+      "stale": "La liste d'outils n'a pas pu être actualisée. Voici les derniers outils listés, et leurs interrupteurs fonctionnent toujours.",
+      "reasonReadOnlyRemoved": "Désactivé : le serveur ne marque plus cet outil comme en lecture seule.",
+      "reasonSizeCeiling": "Désactivé : les outils que vous avez activés ont atteint leur limite de taille.",
+      "reasonDefinitionChanged": "Désactivé : le serveur a modifié la description ou les entrées de cet outil. Vérifiez-le et réactivez-le.",
+      "reasonCountCeiling": "Désactivé : vous pouvez activer au plus {limit} outils sur l'ensemble de vos serveurs MCP.",
+      "reasonUnusable": "Anton ne peut pas utiliser cet outil."
+    },
+    "finish": {
+      "title": "Connexion au serveur MCP",
+      "working": "Finalisation de la connexion…",
+      "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "close": "Fermer la fenêtre"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Connexion du connecteur",
+      "working": "Finalisation de la connexion…",
+      "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "notYours": "Ce lien de connexion a été lancé par quelqu'un d'autre, rien n'a donc été connecté. N'utilisez que les liens de connexion que vous avez lancés vous-même dans Cowork.",
+      "expired": "Ce lien de connexion a expiré ou a déjà été utilisé. Reconnectez-vous depuis Cowork.",
+      "wrongOrganization": "Cette connexion a été lancée dans une autre organisation. Passez-y dans Cowork et reconnectez-vous.",
+      "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
+      "close": "Fermer la fenêtre"
+    }
   }
 }

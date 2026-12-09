@@ -44,6 +44,8 @@ function renderSettings(data = settings, onSave = vi.fn(async () => ({})), secti
 
 it('offers Agent, Appearance and Channels and rejects an old Usage deep link', () => {
   expect(navItemsForHost(true, true, true).map(({ id }) => id)).toEqual(['agent', 'appearance', 'channels']);
+  // No MindsHub platform, no MindsHub account to delete, even inside the mobile app.
+  expect(navItemsForHost(true, true, true, { mobileShell: true }).map(({ id }) => id)).not.toContain('account');
   renderSettings(settings, undefined, 'usage');
   expect(screen.getByRole('heading', { name: 'Memory', exact: true })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Usage' })).not.toBeInTheDocument();
@@ -79,6 +81,18 @@ it('saves a retained setting without changing hidden providers or models', async
   fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
   expect(save).toHaveBeenCalledWith({ actFirst: false });
+});
+
+it('offers the inline charts and widgets toggle, on by default, and saves it off (ENG-4904)', async () => {
+  const save = vi.fn(async () => ({}));
+  const { inlineVisuals: _unset, ...withoutIt } = settings;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Inline charts and widgets' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ inlineVisuals: false });
 });
 
 it.each(['no_credits', 'allowance_used', 'paused', 'slow_down', 'billing_unavailable'])('keeps provider refusals neutral: %s', (kind) => {

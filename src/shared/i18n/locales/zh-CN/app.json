@@ -70,6 +70,7 @@
     "needFolder": "启动 Claude Code 前，请先选择一个带文件夹的项目。",
     "needModel": "启动 Claude Code 前，请先选择一个模型。",
     "noKey": "未配置 MindsHub API 密钥。使用代码模式前，请先通过 MindsHub 登录，或在“设置”中添加密钥。",
+    "noTurnKey": "此组织的 MindsHub 密钥尚不可用。请重新连接后重试。",
     "createFailed": "无法创建 Claude Code 任务。"
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "删除项目“{name}”？",
     "messageExternal": "项目及其对话将被移除。你的文件夹 {path} 会保留在原处，其中你自己的文件不受影响，但 Cowork 的 skills/ 和 .anton/ 文件夹会留在其中。此操作无法撤销。",
     "message": "此项目下的所有对话、草稿区输出、记忆和产物都将从磁盘中移除。此操作无法撤销。",
+    "messageShared": "此项目下你的对话、草稿区输出、记忆和制品将从磁盘中删除。此操作无法撤销。",
     "confirm": "删除项目",
     "failed": "无法删除此项目，未移除任何内容。请重试。"
   },
@@ -169,9 +171,11 @@
     "newVersion": "有新版本可用{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "上次重启失败。更新仍已下载，请重试重启。",
     "abortedHintReason": "上次重启失败：{reason}。更新仍已下载，请重试重启。",
+    "abortedHintAuthDeclined": "macOS 请求管理员授权以替换应用，但请求被拒绝。更新仍已下载，请重试并批准授权以重启。",
     "debInstallStep": "在下载目录中运行 {command}",
     "otaHint": "重新加载应用以完成更新{hasVersion, select, yes {（更新到 {version}）} other {}}。下次打开应用时也会自动应用。",
-    "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}"
+    "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}",
+    "serverRecoveryFailed": "更新后服务器无法启动。请重启应用以恢复。"
   },
   "shellSupport": {
     "tooOld": {
@@ -266,14 +270,18 @@
     "stayQueued": "{agent} 现在无法接收。它仍在队列中。"
   },
   "voiceCall": {
-    "backToCall": "返回与 {agent} 的通话",
-    "onCall": "正在与 {agent} 通话",
+    "backToCall": "返回语音模式",
+    "onCall": "语音模式已开启",
     "callBackPending": "完成后 {agent} 会回电给你",
-    "call": "呼叫 {agent}",
+    "call": "语音模式",
     "anotherCall": "另一个通话正在进行"
   },
   "notion": {
     "connectTitle": "连接 Notion？",
     "connectMessage": "你需要连接 Notion 工作区才能从 Notion 添加页面。"
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {删除 # 个任务？}}",
+    "message": "这些任务的对话记录和每个任务的草稿单元格都将被删除。此操作无法撤销。"
   }
 }

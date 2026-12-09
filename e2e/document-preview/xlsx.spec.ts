@@ -13,8 +13,6 @@
  * resource, and stays within the row and column caps. A fixture's text checks
  * read the open grid's cells as well as the run's text (see expectOutcome).
  */
-import { join } from 'node:path';
-
 import { expect, test, type Frame, type Page } from '@playwright/test';
 
 import type { RenderSummary } from '../../src/renderer/cowork/preview/contract';

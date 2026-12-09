@@ -47,10 +47,15 @@ import {
   requireWebOrganizationCacheIdentity,
 } from './cowork/lib/organizationCacheIdentity';
 import { prepareForOrganizationReload } from './cowork/lib/organizationTransition';
+import { noteAccountVisit } from './cowork/lib/accountVisit';
 import { captureConsoleHandoff } from './cowork/lib/consoleHandoff';
 import { captureSettingsDeepLink } from './cowork/lib/settingsDeepLink';
 import { captureSignupWelcome } from './cowork/lib/signupWelcome';
-import { keycloak, mobileShellAdapter } from './lib/keycloak';
+import { captureCustomMcpCompletion, isCustomMcpFinishPage } from './cowork/lib/customMcpFinish';
+import CustomMcpFinishPage from './cowork/components/connector/CustomMcpFinishPage';
+import { captureOAuthCompletion, isOAuthFinishPage } from './cowork/lib/oauthFinish';
+import OAuthFinishPage from './cowork/components/connector/OAuthFinishPage';
+import { keycloak, mobileSession, mobileShellAdapter } from './lib/keycloak';
 import { keycloakInitOptions } from './lib/mobileAuth';
 import { applyMobileShellDocument, mobileShell } from './lib/mobileShell';
 import { startMobilePush } from './lib/mobilePush';
@@ -91,6 +96,12 @@ captureConsoleHandoff();
 captureSettingsDeepLink();
 // And a brand-new account's landing (?welcome=1&from=desktop, ENG-4288).
 captureSignupWelcome();
+// And a sign-in's one-time id, carried in the fragment.
+captureCustomMcpCompletion();
+captureOAuthCompletion();
+// A sign-in pop-up shows only its completion page, never the app.
+const page = isCustomMcpFinishPage() ? <CustomMcpFinishPage />
+  : isOAuthFinishPage() ? <OAuthFinishPage /> : <App />;
 
 // Base URL without query params. Keycloak validates redirect URIs strictly.
 const cleanRedirectUri = `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
@@ -108,6 +119,9 @@ const codeFixture = import.meta.env.DEV && new URLSearchParams(window.location.s
 if (!legacyTenant && !codeFixture) requireWebOrganizationCacheIdentity();
 
 function bindOrganizationCacheTokens(tokens: { token?: string }) {
+  // Before the pin below lets the app write this account's caches, which are
+  // part of what says the account has been here before.
+  noteAccountVisit(tokens.token);
   if (pinWebOrganizationCacheIdentity(tokens.token) === 'changed') {
     prepareForOrganizationReload();
   }
@@ -121,15 +135,16 @@ void whenI18nReady().then(() => {
     <StrictMode>
       {legacyTenant || codeFixture ? (
         // Access is gated upstream; render directly without a Keycloak login.
-        <App />
+        page
       ) : mobileShell ? (
         <MobileShellRoot
           shell={mobileShell}
           authClient={keycloak}
           initOptions={initOptions}
           onTokens={bindOrganizationCacheTokens}
+          session={mobileSession}
         >
-          <App />
+          {page}
         </MobileShellRoot>
       ) : (
         // LoadingComponent holds the mount until keycloak.init() resolves. Without
@@ -143,7 +158,7 @@ void whenI18nReady().then(() => {
           LoadingComponent={<WelcomeLoading />}
           onTokens={bindOrganizationCacheTokens}
         >
-          <App />
+          {page}
         </ReactKeycloakProvider>
       )}
     </StrictMode>

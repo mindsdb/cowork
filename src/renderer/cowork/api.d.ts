@@ -16,6 +16,13 @@ export function withUiLocale<T extends RequestInit>(options?: T): T;
 export interface RecommendedModels {
   /** Per-provider model-id lists for the picker (server-owned). */
   recommendedModels?: Record<string, string[]>;
+  /**
+   * Where the 'minds-cloud' list came from. `live`: a MindsHub listing listed
+   * chat models. `stored`: the listing failed and cowork-server served the ids
+   * its last good listing stored, with no labels, effort levels or grouping.
+   * Absent in every other case and from older servers, which reads as live.
+   */
+  mindsCatalog?: 'live' | 'stored';
   recommendedPair?: Record<string, [string, string] | string[]>;
   /** Per-model effort capability: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default: string }>;
@@ -31,6 +38,12 @@ export interface RecommendedModels {
    * known reason, an unknown one, or no entry renders "Needs credits".
    */
   modelDisabledReasons?: Record<string, string>;
+  /**
+   * The cheapest plan (`free` | `plus` | `pro`) whose allowance covers each
+   * MindsHub model, from the listing's `covered_by_tier` (ENG-4186). Absent
+   * from older servers and while the plans gate is off.
+   */
+  modelCoveredByTier?: Record<string, string>;
   /** MindsHub's display label per model id. Absent ⇒ derive from the id. */
   modelLabels?: Record<string, string>;
   /** Refresh scopes the server honors ('all', 'minds'); absent on servers that predate them. */
@@ -254,7 +267,13 @@ export function fetchMindsHubPeopleByEmails(emails: string[]): Promise<MindsHubP
 export function publishArtifact(
   path: string,
   access?: import('./lib/sharingContract').ArtifactAccessPayload | null,
+  options?: { approvedDatasources?: { engine: string; name: string }[] },
 ): Promise<Record<string, unknown>>;
+export function updateArtifact(
+  path: string,
+  options?: { approvedDatasources?: { engine: string; name: string }[] },
+): Promise<Record<string, unknown>>;
+export function fetchPendingDatasources(path: string): Promise<{ engine: string; name: string; label: string }[]>;
 
 /** Mobile app push (ENG-4023): register this device's APNs/FCM token. Rejects with `status` on a refusal. */
 export function registerPushDevice(body: {
@@ -265,3 +284,7 @@ export function registerPushDevice(body: {
 }): Promise<{ ok: true } | Record<string, unknown>>;
 /** Mobile app push: remove this device's token from the signed-in user. */
 export function unregisterPushDevice(token: string, options?: { timeoutMs?: number }): Promise<{ ok: true } | Record<string, unknown>>;
+
+export function reportContent(conversationId: string, messageId: string): Promise<{ id: string; status: "received" }>;
+
+export function reportArtifactContent(projectId: string, artifactId: string): Promise<{ id: string; status: "received" }>;

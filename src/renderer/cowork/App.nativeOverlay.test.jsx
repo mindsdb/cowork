@@ -44,13 +44,12 @@ vi.mock('../platform/host', async (importOriginal) => {
       getApiOrigin: () => 'http://localhost:1',
       openPath: vi.fn(),
       openExternal: vi.fn(),
-      onUpdateStatus: (cb) => {
+      watchUpdateState: (cb) => {
         updates.push = cb;
         return () => { updates.push = null; };
       },
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
     },
@@ -67,6 +66,7 @@ vi.mock('./code/codeModeAccess', async (importOriginal) => ({
 vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
+import { EMPTY_UPDATE_INPUT, coordinateUpdates } from '../../shared/update-coordinator';
 import App from './App';
 import { fetchSettings } from './api';
 import { useNativeOverlayOpen } from './lib/nativeOverlay';
@@ -103,12 +103,13 @@ describe('App overlays over the desktop browser pane', () => {
   it('counts the update curtain while an update downloads and the UI reloads', async () => {
     await renderApp(1400);
     expect(screen.getByTestId('overlay')).toHaveTextContent('clear');
-    act(() => updates.push({ phase: 'downloading', version: '2026.11.07' }));
+    const apply = (otaApply) => act(() => updates.push(coordinateUpdates({ ...EMPTY_UPDATE_INPUT, otaApply })));
+    apply({ phase: 'downloading', version: '2026.11.07' });
     expect(screen.getByText('Updating to 2026.11.07...')).toBeInTheDocument();
     expect(screen.getByTestId('overlay')).toHaveTextContent('open');
-    act(() => updates.push({ phase: 'reloading', version: '2026.11.07' }));
+    apply({ phase: 'reloading', version: '2026.11.07' });
     expect(screen.getByTestId('overlay')).toHaveTextContent('open');
-    act(() => updates.push({ phase: 'error', version: '2026.11.07' }));
+    apply({ phase: 'error', version: '2026.11.07' });
     expect(screen.getByTestId('overlay')).toHaveTextContent('clear');
   });
 });

@@ -1,20 +1,9 @@
-// Which update banner, if any, the user sees. Collapses the three update
-// mechanisms (see docs/update-behavior.md) into one banner, so the sidebar and
-// Settings render from the same decision:
-//   - OTA (UI + server)   → applied by a renderer *reload*   (updateStatus)
-//   - shell auto-update   → applied by an app *relaunch*     (shellAutoUpdate)
-//   - shell manual notice → hand-downloaded installer, prod fallback (shellUpdate)
-//
-// Priority is SHELL-FIRST: a shell relaunch also auto-applies any pending
-// UI/server OTA at boot, so whenever a shell update is pending it owns the slot
-// and the weaker OTA "Restart" (reload-only) is suppressed. "Pending" excludes a
-// shell failure with no known target (see shellAutoOwnsBanner) — it must not hide
-// a valid OTA, so it drops to the BOTTOM of the ladder rather than the top:
-//   shell-owned  ►  shell-manual  ►  OTA  ►  targetless shell failure  ►  none
-// Ranking it last (not dropping it) keeps its Retry/Download affordance alive
-// even after a failed retry check clears the target. shellAuto and shellManual
-// are mutually exclusive at the source, but the ordering is safe if they overlap.
+// Turns the coordinator state into banner copy, shared by the sidebar and
+// Settings so they cannot disagree. Copy is layer-agnostic except the manual
+// installer fallback, which keeps "Download".
 
+import type { UpdateAction, UpdateCoordinatorState } from './update-coordinator';
+import { serverLabel } from './update-coordinator';
 import { sourceTranslator, type Translate } from './i18n/translate';
 import appSource from './i18n/locales/en/app.json';
 
@@ -23,79 +12,11 @@ import appSource from './i18n/locales/en/app.json';
 const english: Translate = sourceTranslator(appSource);
 const withVersion = (version: string | undefined) => ({ version: version ?? '', hasVersion: version ? 'yes' : 'no' });
 
-/** Shell auto-updater phases that can own a banner. Passive phases
- *  (disabled/idle/checking/complete) surface nothing, leaving the slot for an
- *  OTA or manual banner. `failed` is conditional — see shellAutoOwnsBanner. */
-export const SHELL_AUTO_BANNER_PHASES = [
-  'available',
-  'downloading',
-  'ready-to-install',
-  'installing',
-  'failed',
-] as const;
-
-/** Does this shell-auto snapshot warrant owning the top (shell-first) banner slot?
- *
- *  A `failed` phase owns the top slot only when `targetVersion` proves an update
- *  was actually found (set by UPDATE_FOUND / DOWNLOAD_COMPLETE and retained
- *  through a download/install failure). A failure with no target — a rejected
- *  checkForUpdates(), or a *retry* whose CHECK_REQUESTED cleared the target and
- *  then failed — must not outrank a valid OTA "Restart", so it does not own the
- *  top slot. It is still rendered at the BOTTOM of deriveUpdateBanner's ladder,
- *  so its Retry/Download affordance survives a failed retry check. */
-/** Shell failure codes that describe a check which produced no answer — the
- *  updater stalled, and no update was found or lost. They exist so the next
- *  scheduled check can run; there is nothing for the user to retry, so they
- *  raise no banner. */
-export const CHECK_ONLY_FAILURE_CODES = ['check-stalled'] as const;
-
-function isSilentCheckFailure(shellAuto: NonNullable<UpdateBannerInput['shellAuto']>): boolean {
-  return shellAuto.phase === 'failed'
-    && !shellAuto.targetVersion
-    && (CHECK_ONLY_FAILURE_CODES as readonly string[]).includes(shellAuto.errorCode ?? '');
-}
-
-export function shellAutoOwnsBanner(
-  shellAuto: NonNullable<UpdateBannerInput['shellAuto']>,
-): boolean {
-  const phase = shellAuto.phase;
-  if (!phase || !(SHELL_AUTO_BANNER_PHASES as readonly string[]).includes(phase)) return false;
-  if (phase === 'failed') return !!shellAuto.targetVersion;
-  return true;
-}
-
-export interface UpdateBannerInput {
-  /** OTA (UI + server) status pushed from main. `available` = ready to apply on
-   *  a renderer reload; `error` = a prior apply failed and offers a retry. Any
-   *  other phase surfaces no banner (the app shows a full-screen overlay). */
-  ota?: { phase?: string | null; version?: string } | null;
-  /** electron-updater snapshot, or null when not packaged / not subscribed. */
-  shellAuto?: {
-    phase?: string | null;
-    recoverable?: boolean;
-    version?: string;
-    /** The update this snapshot is heading to. Present once an update is found;
-     *  absent on a check-only failure — the discriminator in shellAutoOwnsBanner. */
-    targetVersion?: string;
-    /** Classified failure code; a check-only code suppresses the banner. On a
-     *  `ready-to-install` snapshot it is the reason the last install attempt
-     *  was aborted (ENG-3291), and the banner says so. */
-    errorCode?: string;
-    errorMessage?: string;
-    progress?: { percent?: number | null } | null;
-    /** `auto` installs a downloaded update on quit; `manual` never does. */
-    mode?: string;
-  } | null;
-  /** Prod-only manual installer notice, already filtered for per-version
-   *  dismissal by the caller (a dismissed notice must arrive here as null). */
-  shellManual?: { version?: string; debInstaller?: boolean } | null;
-}
+export { SHELL_AUTO_BANNER_PHASES, CHECK_ONLY_FAILURE_CODES } from './update-banner-rules';
 
 export type UpdateBannerKind = 'shell-auto' | 'shell-manual' | 'ota-ready' | 'ota-error';
 export type UpdateBannerTone = 'ready' | 'progress' | 'error';
-/** Which caller-supplied handler the banner's click invokes. `null` while work
- *  is in flight (download/install), where the banner is display-only. */
-export type UpdateBannerAction = 'shell-auto' | 'download-installer' | 'apply-ota' | null;
+export type UpdateBannerAction = UpdateAction;
 
 export interface UpdateBanner {
   kind: UpdateBannerKind;
@@ -118,47 +39,16 @@ export interface UpdateBanner {
   debInstaller?: boolean;
 }
 
-function shellAutoBanner(shellAuto: NonNullable<UpdateBannerInput['shellAuto']>, t: Translate): UpdateBanner {
-  const phase = shellAuto.phase;
-  const version = shellAuto.version;
-  switch (phase) {
-    case 'downloading': {
-      const pct = shellAuto.progress?.percent;
-      const title = pct != null ? t('updateBanner.downloadingPercent', { percent: Math.round(pct) }) : t('updateBanner.downloading');
-      return { kind: 'shell-auto', tone: 'progress', title, actionLabel: null, action: null, disabled: true, dismissible: false, version };
-    }
-    case 'installing':
-      return { kind: 'shell-auto', tone: 'progress', title: t('updateBanner.installing'), actionLabel: null, action: null, disabled: true, dismissible: false, version };
-    case 'ready-to-install':
-      // An install that never left the process (the sidecar stop or the
-      // installer failed) re-arms with its reason on the snapshot. Say so,
-      // or the pill flips from "Installing…" back to "Update ready" with no
-      // explanation (ENG-3291).
-      if (shellAuto.errorCode) {
-        return {
-          kind: 'shell-auto', tone: 'error', title: t('updateBanner.restartFailed'), actionLabel: t('updateBanner.tryAgain'), action: 'shell-auto', disabled: false, dismissible: false, version,
-          hint: abortedInstallHint(shellAuto.errorMessage, t),
-        };
-      }
-      // Only auto mode enables `autoInstallOnAppQuit`; in manual mode the pill
-      // is the only way to install.
-      return {
-        kind: 'shell-auto', tone: 'ready', title: t('updateBanner.ready'), actionLabel: t('updateBanner.restartNow'), action: 'shell-auto', disabled: false, dismissible: false, version,
-        hint: shellAuto.mode === 'auto' ? t('updateBanner.readyAutoHint', withVersion(version)) : undefined,
-      };
-    case 'failed':
-      // Recoverable → retry via the auto-updater; terminal → manual installer
-      // link. The single `shell-auto` handler routes both.
-      return { kind: 'shell-auto', tone: 'error', title: t('updateBanner.appUpdateFailed'), actionLabel: shellAuto.recoverable ? t('updateBanner.retry') : t('updateBanner.download'), action: 'shell-auto', disabled: false, dismissible: false, version };
-    case 'available':
-    default:
-      return { kind: 'shell-auto', tone: 'ready', title: t('updateBanner.appVersionAvailable'), actionLabel: t('updateBanner.download'), action: 'shell-auto', disabled: false, dismissible: false, version };
-  }
+export interface UpdateBannerOptions {
+  /** Settings passes nothing: it always reflects the true state. */
+  dismissedManualVersion?: string | null;
+  debInstaller?: boolean;
 }
 
 /** Why the last restart did not finish, for the banner hint and the Settings
  *  card. Shared so the two surfaces cannot drift. */
-export function abortedInstallHint(message?: string, t: Translate = english): string {
+export function abortedInstallHint(code?: string, message?: string, t: Translate = english): string {
+  if (code === 'install-authorization-declined') return t('updateBanner.abortedHintAuthDeclined');
   const reason = message?.trim();
   return reason ? t('updateBanner.abortedHintReason', { reason }) : t('updateBanner.abortedHint');
 }
@@ -177,68 +67,113 @@ export function debInstallStep(version?: string, t: Translate = english): string
  *  and install requests only resolve once the window is already reloading or
  *  the app is quitting. It reads main's pushed state rather than the click, so
  *  a restart the person cancels in the running-tasks dialog closes nothing. */
-export function restartUnderway(input: Pick<UpdateBannerInput, 'ota' | 'shellAuto'>): boolean {
-  const ota = input.ota?.phase;
-  return ota === 'downloading' || ota === 'reloading' || input.shellAuto?.phase === 'installing';
+export function restartUnderway(state: Pick<UpdateCoordinatorState, 'applying'> | null | undefined): boolean {
+  return !!state?.applying;
 }
 
-/** The one banner to show, or null when nothing is pending. Shell-first: a
- *  pending shell update (auto or manual) always owns the slot over OTA. */
-export function deriveUpdateBanner(input: UpdateBannerInput, t: Translate = english): UpdateBanner | null {
-  const shellAuto = input.shellAuto;
-  if (shellAuto && shellAutoOwnsBanner(shellAuto)) {
-    return shellAutoBanner(shellAuto, t);
+const base = { disabled: false, dismissible: false } as const;
+
+export function deriveUpdateBanner(
+  state: UpdateCoordinatorState | null | undefined,
+  options: UpdateBannerOptions = {},
+  t: Translate = english,
+): UpdateBanner | null {
+  if (!state) return null;
+  const { shell, ui, server, action } = state;
+
+  // The boot overlay owns an OTA apply, so only shell progress shows here.
+  if (shell.status === 'downloading' && !shell.manual) {
+    const pct = shell.progress?.percent;
+    const title = pct != null ? t('updateBanner.downloadingPercent', { percent: Math.round(pct) }) : t('updateBanner.downloading');
+    return { kind: 'shell-auto', tone: 'progress', title, actionLabel: null, action: null, disabled: true, dismissible: false, version: shell.version };
+  }
+  if (shell.status === 'applying') {
+    return { kind: 'shell-auto', tone: 'progress', title: t('updateBanner.installing'), actionLabel: null, action: null, disabled: true, dismissible: false, version: shell.version };
   }
 
-  const shellManual = input.shellManual;
-  if (shellManual) {
-    return {
-      kind: 'shell-manual',
-      tone: 'ready',
-      title: t('updateBanner.newVersion', withVersion(shellManual.version)),
-      actionLabel: t('updateBanner.download'),
-      action: 'download-installer',
-      disabled: false,
-      dismissible: true,
-      version: shellManual.version,
-      debInstaller: !!shellManual.debInstaller,
-    };
+  switch (action) {
+    case 'relaunch':
+      // An aborted install re-arms with its reason; say so.
+      if (shell.errorCode) {
+        const title = shell.errorCode === 'install-authorization-declined'
+          ? t('updateBanner.appUpdateFailed')
+          : t('updateBanner.restartFailed');
+        return {
+          kind: 'shell-auto', tone: 'error', title, actionLabel: t('updateBanner.tryAgain'), action, ...base, version: shell.version,
+          hint: abortedInstallHint(shell.errorCode, shell.errorMessage, t),
+        };
+      }
+      // Only auto mode enables `autoInstallOnAppQuit`; in manual mode the pill
+      // is the only way to install.
+      return {
+        kind: 'shell-auto', tone: 'ready', title: t('updateBanner.ready'), actionLabel: t('updateBanner.restartNow'), action, ...base, version: shell.version,
+        hint: shell.mode === 'auto' ? t('updateBanner.readyAutoHint', withVersion(shell.version)) : undefined,
+      };
+    case 'download':
+      return { kind: 'shell-auto', tone: 'ready', title: t('updateBanner.newVersion', withVersion(undefined)), actionLabel: t('updateBanner.download'), action, ...base, version: shell.version };
+    case 'retry':
+      return { kind: 'shell-auto', tone: 'error', title: t('updateBanner.otaFailed', withVersion(undefined)), actionLabel: t('updateBanner.retry'), action, ...base, version: shell.version };
+    case 'open-download-page':
+      if (shell.manual) {
+        // Dismissal hides only the notice, not what is pending behind it.
+        if (options.dismissedManualVersion && options.dismissedManualVersion === shell.version) {
+          return otaBanner(ui, server, t) ?? shellFailureBehindNotice(state, t);
+        }
+        return {
+          kind: 'shell-manual',
+          tone: 'ready',
+          title: t('updateBanner.newVersion', withVersion(shell.version)),
+          actionLabel: t('updateBanner.download'),
+          action,
+          disabled: false,
+          dismissible: true,
+          version: shell.version,
+          debInstaller: !!options.debInstaller,
+        };
+      }
+      // A terminal auto-update failure: the installer is the way forward.
+      return { kind: 'shell-auto', tone: 'error', title: t('updateBanner.otaFailed', withVersion(undefined)), actionLabel: t('updateBanner.download'), action, ...base, version: shell.version };
+    case 'reload':
+      return otaBanner(ui, server, t);
+    default:
+      return server.critical && !state.applying ? otaBanner(ui, server, t) : null;
   }
+}
 
-  const otaPhase = input.ota?.phase;
-  const otaVersion = input.ota?.version;
-  if (otaPhase === 'available') {
-    return {
-      kind: 'ota-ready',
-      tone: 'ready',
-      title: t('updateBanner.readyVersion', withVersion(otaVersion)),
-      actionLabel: t('updateBanner.restart'),
-      action: 'apply-ota',
-      disabled: false,
-      dismissible: false,
-      version: otaVersion,
-      hint: t('updateBanner.otaHint', withVersion(otaVersion)),
-    };
-  }
-  if (otaPhase === 'error') {
-    return {
-      kind: 'ota-error',
-      tone: 'error',
-      title: t('updateBanner.otaFailed', withVersion(otaVersion)),
-      actionLabel: t('updateBanner.tryAgain'),
-      action: 'apply-ota',
-      disabled: false,
-      dismissible: false,
-      version: otaVersion,
-    };
-  }
+/** A failed auto-update behind a dismissed notice still shows. */
+function shellFailureBehindNotice(state: UpdateCoordinatorState, t: Translate): UpdateBanner | null {
+  const { shell } = state;
+  if (shell.phase !== 'failed' || state.silentShellFailure) return null;
+  const version = shell.snapshot?.targetVersion;
+  return shell.recoverable
+    ? { kind: 'shell-auto', tone: 'error', title: t('updateBanner.otaFailed', withVersion(undefined)), actionLabel: t('updateBanner.retry'), action: 'retry', ...base, version }
+    : { kind: 'shell-auto', tone: 'error', title: t('updateBanner.otaFailed', withVersion(undefined)), actionLabel: t('updateBanner.download'), action: 'open-download-page', ...base, version };
+}
 
-  // Bottom of the ladder: a shell failure with no known target (a failed retry
-  // check that cleared the target, or a check-only outage). It never outranks
-  // OTA/manual above, but is shown here so Retry/Download survives.
-  if (shellAuto?.phase === 'failed' && !isSilentCheckFailure(shellAuto)) {
-    return shellAutoBanner(shellAuto, t);
+function otaBanner(ui: UpdateCoordinatorState['ui'], server: UpdateCoordinatorState['server'], t: Translate): UpdateBanner | null {
+  if (server.critical) {
+    // main's message can carry uv's stderr; it stays in the logs.
+    return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(server.version)), hint: t('updateBanner.serverRecoveryFailed'), actionLabel: null, action: null, disabled: true, dismissible: false };
   }
+  const version = server.retryable ? serverLabel(server) : ui.version ?? serverLabel(server);
+  if (server.retryable || (ui.status === 'failed' && ui.error !== 'rolled-back')) {
+    return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(version)), actionLabel: t('updateBanner.tryAgain'), action: 'reload', ...base, version };
+  }
+  // A rolled-back bundle has nothing to retry, but a pending server update does.
+  if (ui.error === 'rolled-back') return server.status === 'ready' ? otaReadyBanner(serverLabel(server), t) : null;
+  if (ui.status !== 'ready' && server.status !== 'ready') return null;
+  return otaReadyBanner(version, t);
+}
 
-  return null;
+function otaReadyBanner(version: string | undefined, t: Translate): UpdateBanner {
+  return {
+    kind: 'ota-ready',
+    tone: 'ready',
+    title: t('updateBanner.ready'),
+    actionLabel: t('updateBanner.restartNow'),
+    action: 'reload',
+    ...base,
+    version,
+    hint: t('updateBanner.otaHint', withVersion(version)),
+  };
 }
