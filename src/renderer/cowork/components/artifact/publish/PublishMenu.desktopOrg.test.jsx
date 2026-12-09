@@ -119,12 +119,11 @@ describe('PublishMenu on Desktop with an organization', () => {
     const user = userEvent.setup();
     const pub = makeController({ publishedUrl: '' });
     const { rerender } = render(<PublishMenu openRequest={{}} controller={pub} />);
-    await user.click(await screen.findByTestId('access-dropdown'));
-    await user.click(screen.getByRole('radio', { name: /Everyone at Acme/ }));
-    expect(screen.getByTestId('access-dropdown')).toHaveTextContent('Everyone at Acme');
+    await user.click(await screen.findByRole('radio', { name: /Everyone at Acme/ }));
+    expect(screen.getByRole('radio', { name: /Everyone at Acme/ })).toHaveAttribute('aria-checked', 'true');
     rerender(<PublishMenu openRequest={{}} controller={{ ...pub, orgAudience: OFF }} />);
-    await waitFor(() => expect(screen.getByTestId('access-dropdown')).not.toHaveTextContent('Everyone at Acme'));
-    expect(screen.getByTestId('access-dropdown')).not.toHaveTextContent('Only me');
+    await waitFor(() => expect(screen.queryByRole('radio', { name: /Everyone at Acme/ })).toBeNull());
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
   });
 
   it('follows the saved access again after rebuilding a change draft', async () => {

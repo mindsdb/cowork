@@ -133,9 +133,8 @@ const shareButton = () => screen.getAllByRole('button', { name: 'Share' }).at(-1
 const recipients = () => screen.getByRole('list', { name: 'Recipients' });
 
 describe('PublishMenu with sharing in MindsHub mode', () => {
-  // Only its owner can open it, so the panel asks who else should, and Only
-  // me is not among the answers.
-  it('asks who should see it: Everyone at the org, Specific teams and people, Password, Public in that order', async () => {
+  // Only its owner can open it, so the panel asks who should, Only me last.
+  it('asks who should see it: Everyone at the org, Specific teams and people, Password, Public, Only me in that order', async () => {
     const user = userEvent.setup();
     render(<PublishMenu controller={makeController()} />);
     await openAccessChange(user, null);
@@ -147,6 +146,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       'Specific teams and peoplePick teams, colleagues or outside emails',
       expect.stringMatching(/^Password protected/),
       expect.stringMatching(/^Public/),
+      expect.stringMatching(/^Only me/),
     ]);
     // No nested checkboxes.
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -627,9 +627,8 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       const pub = makeController({ publishedUrl: '', ownerOnly: false });
       render(<PublishMenu controller={pub} />);
       await user.click(screen.getByText('Share'));
-      await user.click(screen.getByTestId('access-dropdown'));
       await user.click(radio(/^Specific teams and people/));
-      await user.type(within(screen.getByTestId('access-editor')).getByRole('combobox'), 'ana');
+      await user.type(screen.getByRole('combobox'), 'ana');
       await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
       // The footer's Share, not the trigger.
       await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));

@@ -400,7 +400,6 @@
     "websiteAddress": "Website-Adresse",
     "websiteEmailGateNotice": "Eine öffentliche Website fragt Besucher nicht nach ihrer E-Mail-Adresse. Alle können sie öffnen.",
     "whoShouldSee": "Wer soll es sehen?",
-    "copyForMyself": "Link für mich kopieren",
     "tryAgain": "Erneut versuchen",
     "emailPeople": "{count, plural, one {Dieser Person den Link per E-Mail senden} other {Diesen # Personen den Link per E-Mail senden}}",
     "result": {

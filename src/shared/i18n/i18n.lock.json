@@ -21793,40 +21793,6 @@
       "text": "8f6f8d979c98"
     }
   },
-  "artifacts:publish.copyForMyself": {
-    "de": {
-      "from": "5b02882bc2a3",
-      "text": "15626e24317a"
-    },
-    "es": {
-      "from": "5b02882bc2a3",
-      "text": "2e583b61d812"
-    },
-    "fr": {
-      "from": "5b02882bc2a3",
-      "text": "0a003c50d338"
-    },
-    "it": {
-      "from": "5b02882bc2a3",
-      "text": "0352d4c2f9c7"
-    },
-    "ja": {
-      "from": "5b02882bc2a3",
-      "text": "e94e65aab1ad"
-    },
-    "ko": {
-      "from": "5b02882bc2a3",
-      "text": "961b9fcc8bdb"
-    },
-    "pt-BR": {
-      "from": "5b02882bc2a3",
-      "text": "18bcd32fcc50"
-    },
-    "zh-CN": {
-      "from": "5b02882bc2a3",
-      "text": "6202e44eadf8"
-    }
-  },
   "artifacts:publish.copyUrl": {
     "de": {
       "from": "b26d1037f1c2",

@@ -25,8 +25,6 @@ function makeController(overrides = {}) {
 // The trigger, the panel header and the footer all read "Share"; the
 // footer's button is the panel's.
 const footerShare = () => within(screen.getByTestId('publish-menu-body').parentElement).getByRole('button', { name: 'Share' });
-// The access dropdown: closed, its name says the chosen access (or none).
-const accessDropdown = () => screen.getByTestId('access-dropdown');
 const checked = () => screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true');
 
 describe('a first share opened from the chat card', () => {
@@ -34,8 +32,7 @@ describe('a first share opened from the chat card', () => {
     const ctrl = makeController();
     render(<PublishMenu openRequest={{}} controller={ctrl} />);
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app');
-    fireEvent.click(accessDropdown());
+    expect(screen.queryByTestId('access-dropdown')).toBeNull();
     expect(checked()).toEqual([]);
     expect(footerShare()).toBeDisabled();
     fireEvent.click(footerShare());
@@ -46,15 +43,14 @@ describe('a first share opened from the chat card', () => {
     const ctrl = makeController();
     render(<PublishMenu openRequest={{}} controller={ctrl} />);
 
-    fireEvent.click(accessDropdown());
     fireEvent.click(screen.getByRole('radio', { name: /Only me/ }));
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Only me');
+    expect(checked().map((r) => r.getAttribute('aria-label') || r.textContent)).toEqual([expect.stringMatching(/Only me/)]);
     expect(footerShare()).toBeEnabled();
     fireEvent.click(footerShare());
     expect(ctrl.publish).toHaveBeenCalledWith(expect.objectContaining({ mode: 'restricted' }), expect.anything());
   });
 
-  it('hands back to the header once that panel closes: a reopen starts on Only me, as the header does', () => {
+  it('hands back to the header once that panel closes: a reopen starts with nothing picked, as the header does', () => {
     const onRequestClosed = vi.fn();
     render(<PublishMenu openRequest={{}} onRequestClosed={onRequestClosed} controller={makeController()} />);
 
@@ -62,20 +58,19 @@ describe('a first share opened from the chat card', () => {
     expect(onRequestClosed).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Only me');
+    expect(checked()).toEqual([]);
     fireEvent.mouseDown(screen.getByTestId('publish-menu-outside-dismiss'));
     expect(onRequestClosed).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('the viewer\'s own Share', () => {
-  it('starts a first share on Only me', () => {
+  it('starts a first share with nothing picked, the same as from the chat card', () => {
     render(<PublishMenu controller={makeController({ entry: 'viewer' })} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Only me');
-    fireEvent.click(accessDropdown());
-    expect(screen.getByRole('radio', { name: /Only me/ })).toHaveAttribute('aria-checked', 'true');
-    expect(footerShare()).toBeEnabled();
+    expect(checked()).toEqual([]);
+    expect(screen.getAllByRole('radio').at(-1)).toHaveAccessibleName(/^Only me/);
+    expect(footerShare()).toBeDisabled();
   });
 });

@@ -51,14 +51,14 @@ beforeEach(() => {
 afterEach(() => setOrgMode(false));
 
 describe('the Share panel for an artifact only its owner can open, on Web', () => {
-  it('opens on who should see it, with nothing picked, no link, and Share disabled', async () => {
+  it('opens on who should see it, with nothing picked, Only me last, no link, and Share disabled', async () => {
     const user = userEvent.setup();
     render(<PublishMenu controller={makeController()} />);
     await openPanel(user);
 
     expect(screen.getByText('Who should see it?')).toBeInTheDocument();
     expect(screen.queryByText('view.example/r/a')).toBeNull();
-    expect(screen.queryByRole('radio', { name: /^Only me/ })).toBeNull();
+    expect(screen.getAllByRole('radio').at(-1)).toHaveAccessibleName(/^Only me/);
     expect(screen.getAllByRole('radio').some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false);
     expect(shareButton()).toBeDisabled();
     expect(report.reportSharePanelShown).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', panel: 'choose_audience' });
@@ -217,55 +217,39 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
     expect(screen.queryByText('view.example/r/a')).toBeNull();
   });
 
-  describe('copying the link for myself', () => {
-    it('warns first, and "Copy for myself" copies it and records the access it had', async () => {
+  describe('choosing Only me', () => {
+    it('saves nothing and shows the link it already has, which copies without a warning', async () => {
       const user = userEvent.setup();
-      render(<PublishMenu controller={makeController()} />);
+      const pub = makeController();
+      render(<PublishMenu controller={pub} />);
       await openPanel(user);
-      await user.click(screen.getByRole('button', { name: 'Copy link for myself' }));
+      expect(screen.queryByRole('button', { name: 'Copy link for myself' })).toBeNull();
 
-      expect(screen.getByTestId('owner-only-copy-warning')).toHaveTextContent('Only you can open this link');
-      expect(clipboard.copyText).not.toHaveBeenCalled();
-      await user.click(screen.getByRole('button', { name: 'Copy for myself' }));
+      await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+      expect(shareButton()).toBeEnabled();
+      await user.click(shareButton());
 
-      expect(clipboard.copyText).toHaveBeenCalledWith('https://view.example/r/a');
-      expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'copy_for_myself', copiedFrom: 'panel' });
-      await waitFor(() => expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', access: 'only_me', copiedFrom: 'panel' }));
-    });
-
-    it('"Choose who" goes back to the choices without copying', async () => {
-      const user = userEvent.setup();
-      render(<PublishMenu controller={makeController()} />);
-      await openPanel(user);
-      await user.click(screen.getByRole('button', { name: 'Copy link for myself' }));
-      await user.click(screen.getByRole('button', { name: 'Choose who' }));
-
-      expect(screen.getByText('Who should see it?')).toBeInTheDocument();
-      expect(clipboard.copyText).not.toHaveBeenCalled();
-      expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'choose_who', copiedFrom: 'panel' });
-    });
-
-    it('closing the panel at the warning records it as dismissed', async () => {
-      const user = userEvent.setup();
-      render(<PublishMenu controller={makeController()} />);
-      await openPanel(user);
-      await user.click(screen.getByRole('button', { name: 'Copy link for myself' }));
-      await user.click(screen.getByTestId('publish-menu-outside-dismiss'));
-
+      expect(pub.publish).not.toHaveBeenCalled();
+      expect(screen.queryByText('Who should see it?')).toBeNull();
+      expect(screen.getByText('view.example/r/a')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /copy/i }));
       expect(screen.queryByTestId('owner-only-copy-warning')).toBeNull();
-      expect(report.reportCopyWarningAnswered).toHaveBeenCalledTimes(1);
-      expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'dismissed', copiedFrom: 'panel' });
+      expect(clipboard.copyText).toHaveBeenCalledWith('https://view.example/r/a');
+      await waitFor(() => expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', access: 'only_me', copiedFrom: 'panel' }));
+      expect(report.reportCopyWarningAnswered).not.toHaveBeenCalled();
     });
 
-    it('Escape at the warning goes back to the panel, recorded as dismissed', async () => {
+    it('opens on the choices again next time', async () => {
       const user = userEvent.setup();
       render(<PublishMenu controller={makeController()} />);
       await openPanel(user);
-      await user.click(screen.getByRole('button', { name: 'Copy link for myself' }));
-      await act(async () => { await user.keyboard('{Escape}'); });
+      await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+      await user.click(shareButton());
+      await user.click(screen.getByTestId('publish-menu-outside-dismiss'));
+      await openPanel(user);
 
       expect(screen.getByText('Who should see it?')).toBeInTheDocument();
-      expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'dismissed', copiedFrom: 'panel' });
+      for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
     });
   });
 

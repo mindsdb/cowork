@@ -396,8 +396,8 @@ export function AccessChooser({
   showEditor = true,
   chosenDesc = '',
   website = false,
-  // `listed` shows every choice as a card, with no Only me (the panel asks
-  // who else should see it), instead of the dropdown card.
+  // `listed` shows every choice as a card, Only me last, instead of the
+  // dropdown card, so no choice hides behind the one already picked.
   listed = false,
   // An element the people field's suggestions must stop above, such as the
   // panel's footer, so its Share button stays in view.
@@ -482,7 +482,10 @@ export function AccessChooser({
         ariaLabel={ariaLabel ?? t('publish.whoCanAccess')}
         value={draft.mode}
         onValueChange={(m) => set({ mode: m })}
-        options={options.filter((option) => option.value !== AUDIENCE_CHOICE.PRIVATE)}
+        options={[
+          ...options.filter((option) => option.value !== AUDIENCE_CHOICE.PRIVATE),
+          ...options.filter((option) => option.value === AUDIENCE_CHOICE.PRIVATE),
+        ]}
         specificValue={AUDIENCE_CHOICE.SPECIFIC}
         recipients={recipients}
       >

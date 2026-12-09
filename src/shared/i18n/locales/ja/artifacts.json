@@ -400,7 +400,6 @@
     "websiteAddress": "Webサイトのアドレス",
     "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。",
     "whoShouldSee": "誰に見せますか？",
-    "copyForMyself": "自分用にリンクをコピー",
     "tryAgain": "再試行",
     "emailPeople": "{count, plural, other {この#人にリンクをメールで送る}}",
     "result": {

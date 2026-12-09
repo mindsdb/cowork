@@ -400,7 +400,6 @@
     "websiteAddress": "网站地址",
     "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。",
     "whoShouldSee": "要给谁看？",
-    "copyForMyself": "为自己复制链接",
     "tryAgain": "重试",
     "emailPeople": "{count, plural, other {通过电子邮件将链接发给这 # 人}}",
     "result": {
