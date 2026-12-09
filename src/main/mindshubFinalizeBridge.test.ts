@@ -89,3 +89,41 @@ describe('the finalize IPC handler forwards the flag', () => {
     expect(selectCall).toMatch(/chosenByUser:\s*chosenByUser === true/);
   });
 });
+
+describe('the finalize IPC handler places the sidecar before it selects an organization', () => {
+  /*
+   * Read from source for the same reason as above. A sign-in that lands while
+   * the sidecar starts must wait for that start and move the sidecar onto this
+   * account; a guard that answers "not placed" for any start in flight failed
+   * every such sign-in, and a handler that ignores the move's data-root change
+   * left the previous account's drafts on screen.
+   */
+  const src = readFileSync(resolve(__dirname, 'app.ts'), 'utf-8');
+  const start = src.indexOf('ipcMain.handle(IPC.MINDSHUB_FINALIZE');
+  const handler = start < 0 ? '' : src.slice(start, src.indexOf('\n  });', start));
+  /** From the running-or-starting check to the organization selection. */
+  const placement = (() => {
+    const at = handler.indexOf('if (isServerRunning() || isServerStarting())');
+    const end = handler.indexOf('selectEntitledOrg(', at);
+    return at < 0 || end < 0 ? '' : handler.slice(at, end);
+  })();
+
+  it('locates the placement block at all, so the assertions below are not vacuous', () => {
+    expect(placement).toContain('isServerStarting()');
+  });
+
+  it('waits on placeSidecarOnCurrentAccountRoot, not the boolean guard that refuses a start in flight', () => {
+    expect(placement).toContain('await placeSidecarOnCurrentAccountRoot()');
+    expect(placement).not.toContain('ensureSidecarOnCurrentAccountRoot');
+  });
+
+  it('fails the sign-in only when the move fails', () => {
+    expect(placement.match(/\breturn\b/g)).toHaveLength(1);
+    expect(placement).toMatch(/if \(placement\.kind === 'move-failed'\) \{[^}]*return \{ ok: false/);
+  });
+
+  it('reloads the windows when the move changed the data root', () => {
+    expect(placement).toMatch(/movedDataRoot = placement\.kind === 'placed' && placement\.movedDataRoot/);
+    expect(handler).toMatch(/if \(dataRootChanged \|\| movedDataRoot\)/);
+  });
+});

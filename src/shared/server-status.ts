@@ -37,6 +37,87 @@ const product = { product: STOCK_PRODUCT_NAME };
 export type ServerStartErrorKind =
   | 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear';
 
+/** The sidecar's lifecycle as main sees it. Main sends it on every change, and
+ *  `server:get-info` answers with it, so the renderer never keeps a state the
+ *  sidecar has left.
+ *
+ *  - `running`    — the sidecar proved this launch's secret and holds its
+ *                   credential, so its answers are this account's.
+ *  - `starting`   — a start is under way, the credential hand-over included.
+ *  - `restarting` — the sidecar exited unasked, and main starts it again
+ *                   after a wait.
+ *  - `stopping`   — a stop is under way. */
+export interface ServerState {
+  readonly running: boolean;
+  readonly starting: boolean;
+  readonly restarting: boolean;
+  readonly stopping: boolean;
+}
+
+/** The last sidecar that exited unasked after it was healthy: when, how, and
+ *  the output it printed. Each start clears the rolling log tail, so this keeps
+ *  the crash's own evidence through the restarts that follow it. */
+export interface ServerCrash {
+  readonly at: number;
+  readonly exitCode: number | null;
+  readonly exitSignal: string | null;
+  readonly log: string;
+}
+
+/** What a window's `server:start` asks for. */
+export interface ServerStartOptions {
+  /** A person asked for this start, so main gives its restart supervisor the
+   *  whole budget again and ends the person's own Stop. Without it, main starts
+   *  nothing while a person's Stop holds the sidecar down, waits for a pending
+   *  restart, and starts nothing once the supervisor gave up, or once a stop
+   *  ended the restart it waited for. */
+  byPerson?: boolean;
+}
+
+/** What `server:start` and `server:stop` answer. */
+export interface ServerControlResult {
+  running: boolean;
+  port?: number | null;
+  error?: string;
+  /** The start did nothing because a person stopped the sidecar, and only a
+   *  person's Start brings it back. */
+  stoppedByPerson?: boolean;
+}
+
+/** The sidecar's last start and exit, which Settings and the offline help explain. */
+export interface ServerDiagnostics {
+  running: boolean;
+  starting: boolean;
+  /** Null on the web, where the page's own origin serves the API. */
+  port: number | null;
+  /** Last failure reason from startServer(); null after a successful start. */
+  lastError: string | null;
+  /** Which kind of failure `lastError` describes, so the renderer can explain
+   *  it without parsing the message. Null when there is no failure. */
+  lastErrorKind: ServerStartErrorKind | null;
+  /** PID found holding the port after the last failed start, or null when the
+   *  port was free (the normal case). */
+  portHolderPid: number | null;
+  /** Last exit code if the process has died. */
+  lastExitCode: number | null;
+  /** Wall-clock ms of the last start attempt; null until first attempt. */
+  lastStartAt: number | null;
+  /** Tail of stdout+stderr since this run of the main process. */
+  recentLog: string;
+  /**
+   * Whether the most-recent transition to "not running" was caused by a
+   * user/app stopServer() call (true) vs an unexpected exit (false).
+   * Null until the first stop happens this session. The renderer uses
+   * this to choose between a calm "you stopped the backend" panel and
+   * the failure-style "didn't start / crashed" panel.
+   */
+  lastStopIntentional: boolean | null;
+  /** The last sidecar that exited unasked after it was healthy, with the
+   *  output it printed before it died. The automatic restarts clear
+   *  `recentLog`, so this keeps the crash's own evidence. */
+  lastCrash: ServerCrash | null;
+}
+
 /** Hard cap on a start, in ms. One number for every build and every platform.
  *
  *  Not a "normal boot takes this long" figure — a warm packaged boot is under
