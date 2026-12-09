@@ -9,6 +9,7 @@ import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import GalleryColumn from '../components/gallery/GalleryColumn';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from '../components/gallery/homeGalleryWiring';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
@@ -201,7 +202,11 @@ const LIST = {
 function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOnHome = false }) {
   const [tasks, setTasks] = useState([]);
   const [onHome, setOnHome] = useState(true);
-  const gallery = useHomeGallery({ onHome: true, homeShown: onHome, tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true });
+  const [isMobile, setMobile] = useState(false);
+  const gallery = useHomeGallery({
+    ...homeGalleryInputs({ route: onHome ? 'home' : 'task', workspaceMode: 'cowork', isMobile }),
+    tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
+  });
   const [clearRequest, setClearRequest] = useState(0);
   const [leaveRequest, setLeaveRequest] = useState(0);
   const [arrived, setArrived] = useState(false);
@@ -217,13 +222,18 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOn
       backHome: () => setOnHome(true),
       leaveHome: () => setOnHome(false),
       askOwnWork: () => setOwnWork((n) => n + 1),
+      setMobile: (mobile) => setMobile(mobile),
     });
-  });
+  }, [onHandle, gallery]);
   return (
     <>
       {onHome && (
         <HomeView
+          // The app's shell wraps Home differently below the phone width, so
+          // crossing it mounts a new Home, as the key does here.
+          key={isMobile ? 'phone' : 'wide'}
           {...props}
+          {...homeGalleryProps(gallery)}
           active
           onSend={async (...args) => {
             await props.onSend(...args);
@@ -237,17 +247,10 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOn
           galleryPick={gallery.pick}
           onGalleryPickConsumed={gallery.clearPick}
           onGalleryPickHeld={gallery.holdPick}
-          onShowUseCase={gallery.available ? gallery.showFor : null}
-          onUseCaseCleared={gallery.resetPlace}
-          onUseCaseSelected={gallery.available ? gallery.followMode : null}
           ownWorkRequest={ownWork}
           onOwnWorkRequestConsumed={() => setOwnWork(0)}
           useCaseClearRequest={clearRequest}
           useCaseLeaveRequest={leaveRequest}
-          useCaseStartMode={gallery.place.mode}
-          useCaseStart={gallery.pickedStart}
-          onReleaseUseCaseStart={gallery.releaseStart}
-          useCaseOpenRequest={gallery.useCaseOpened}
         />
       )}
       {onHome && gallery.open && (
@@ -422,6 +425,23 @@ describe('Home and the gallery with starts', () => {
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
     expect(screen.queryByText('Use case: Website')).toBeNull();
+  });
+
+  it('Slides in the box goes when the window crosses the phone width, and the gallery opens on the list', async () => {
+    let handle;
+    render(<HomeWithGallery props={baseProps()} linkStart="make" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(MAKE), 'A deck on Q3');
+    await user.click(screen.getAllByRole('button', { name: 'Hide the gallery' })[0]);
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+
+    act(() => handle.setMobile(true));
+    act(() => handle.setMobile(false));
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
   });
 
   it('a gallery left open on Slides comes back on the list after Home is left', async () => {

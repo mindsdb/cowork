@@ -30,9 +30,11 @@ const START_PLACE = { query: '', category: ALL_CATEGORIES, mode: null, openId: n
  */
 export function useHomeGallery({
   onHome, tasks, tasksStatus, firstRun = false,
-  // Whether Home is the page shown (in either workspace), for the column to
-  // start over when the person leaves it. Left out, the column never does.
-  homeShown,
+  // Whether Home is the page shown (in either workspace), and which Home it
+  // is (homeGalleryWiring's homeInstance): the column starts over when the
+  // person leaves Home, or when Home is rebuilt while shown, as either leaves
+  // the box empty. Left out, the column never does.
+  homeShown, homeInstance,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.
   wanted = false,
@@ -153,10 +155,12 @@ export function useHomeGallery({
     setPlace(START_PLACE);
     setPickedStart(null);
   }, []);
-  const [seenHomeShown, setSeenHomeShown] = useState(homeShown);
-  if (homeShown !== seenHomeShown) {
-    setSeenHomeShown(homeShown);
-    if (seenHomeShown && !homeShown) {
+  const [seenHome, setSeenHome] = useState({ shown: homeShown, instance: homeInstance });
+  if (homeShown !== seenHome.shown || homeInstance !== seenHome.instance) {
+    setSeenHome({ shown: homeShown, instance: homeInstance });
+    const left = seenHome.shown && !homeShown;
+    const rebuilt = seenHome.shown && homeShown && homeInstance !== seenHome.instance;
+    if (left || rebuilt) {
       setPlace(START_PLACE);
       setPickedStart(null);
     }

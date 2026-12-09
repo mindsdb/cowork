@@ -85,6 +85,24 @@ describe('useHomeGallery starts', () => {
     expect(hook.result.current.pickedStart).toBeNull();
   });
 
+  it('starts over when Home is rebuilt while shown, and not when it is rebuilt while another page is', async () => {
+    const hook = renderHook(({ homeShown, homeInstance }) => useHomeGallery({
+      onHome: true, homeShown, homeInstance, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true,
+    }), { initialProps: { homeShown: true, homeInstance: 'wide' } });
+    await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+    act(() => hook.result.current.showFor('slides', { start: 'make' }));
+    hook.rerender({ homeShown: true, homeInstance: 'phone' });
+    expect(hook.result.current.place.mode).toBeNull();
+    expect(hook.result.current.pickedStart).toBeNull();
+
+    hook.rerender({ homeShown: false, homeInstance: 'phone' });
+    const opened = { query: '', category: ALL_CATEGORIES, mode: null, openId: 'turn-a-report-into-a-presentation', openedFrom: null };
+    act(() => hook.result.current.setPlace(opened));
+    hook.rerender({ homeShown: false, homeInstance: 'wide' });
+    hook.rerender({ homeShown: true, homeInstance: 'wide' });
+    expect(hook.result.current.place).toEqual(opened);
+  });
+
   it('opens on a use case with no start picked when none was named', async () => {
     const { result } = await mounted();
     act(() => result.current.showFor('slides'));
