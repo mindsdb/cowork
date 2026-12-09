@@ -1,0 +1,74 @@
+/* A stand-in for the desktop bridge, set before platform/host reads it, so
+   the side bar draws the workspace switch as it does in the desktop app.
+   ?hosted adds a launcher that supports hosted Claude, so the Start box's
+   picks read as they do signed in on a Mac with Apple silicon. ?agents
+   answers the Agents list's memory reading. ?restore answers the restore
+   card of a close at 9:41 PM today with three agents open, and ?quit pushes
+   the quit dialog's ask for three running agents a moment after the window
+   subscribes; ?stopped adds one running agent that stays stopped. */
+const params = new URLSearchParams(window.location.search);
+const hosted = params.has('hosted');
+const restore = params.has('restore');
+const quit = params.has('quit');
+const stopped = params.has('stopped');
+
+const closedAt = new Date();
+closedAt.setHours(21, 41, 0, 0);
+const RESTORE_CARD = {
+  closedAt: closedAt.toISOString(),
+  agentCount: 3,
+  agents: [
+    { sessionId: 'b1', name: 'Build', flowAgent: 'build', workItemTitle: 'Fix invoice rounding', projectLabel: null, back: 'back' },
+    { sessionId: 'r1', name: 'Review', flowAgent: 'review', workItemTitle: 'Add retry to the sync job', projectLabel: null, back: 'back_idle' },
+    { sessionId: 'coord-1', name: 'coord-engineering', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'engineering', back: 'back' },
+  ],
+};
+const QUIT_ASK = {
+  id: 'quit-1',
+  agents: RESTORE_CARD.agents.map(({ name, flowAgent, workItemTitle, projectLabel }) => ({ name, flowAgent, workItemTitle, projectLabel })),
+  stoppedCount: stopped ? 1 : 0,
+};
+
+/* The Start box members exist only with ?hosted, so every other case reads
+   as a shell without the launcher, as before. */
+const START = hosted ? {
+  supportsHostedClaude: () => true,
+  heldSetup: async () => null,
+  readMemory: async () => null,
+  preflight: async () => [],
+  agents: async () => [],
+  onOpened: () => () => {},
+} : {};
+
+window.antontron = hosted || restore || quit ? {
+  factoryLaunch: {
+    ...START,
+    resumeAgent: async () => ({ ok: true }),
+    restoreCard: async () => (restore ? RESTORE_CARD : null),
+    async dismissRestoreCard() {},
+    onRestoreCard: () => () => {},
+    onQuitAsk(callback) {
+      if (!quit) return () => {};
+      const timer = setTimeout(() => callback(QUIT_ASK), 300);
+      return () => clearTimeout(timer);
+    },
+    async answerQuit() {},
+    onRelaunched: () => () => {},
+  },
+/* ?agents reads this Mac's memory as the boards name it. */
+} : params.has('agents') ? {
+  factoryLaunch: { readMemory: async () => ({ level: 'normal', swap: '0.00M' }) },
+} : {};
+
+/* The restore fixture gives desktop main's saved layout back to the real restore hook. */
+if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch') {
+  window.antontron.factoryWorkspace = {
+    read: async () => {
+      const { boardLayout } = await import('./factory-workspace-samples');
+      return { scope: 'fixture', layout: boardLayout('R14-Relaunch') };
+    },
+    save: async () => {},
+    captureClose: async () => {},
+    onCloseTab: () => () => {},
+  };
+}

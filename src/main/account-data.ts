@@ -761,6 +761,7 @@ export function orgStoreEnv(accountRoot: string, orgId: string | null): Record<s
     DATABASE_URI: `sqlite:///${path.join(root, STORE_DATABASE_FILE)}`,
     COWORK_PROJECTS_DIR: path.join(root, 'projects'),
     COWORK_FILES_DIR: path.join(root, 'files'),
+    COWORK_LIBRARY_DIR: path.join(root, 'library'),
     COWORK_SKILLS_DIR: path.join(root, 'skills'),
     COWORK_VAULT_DIR: path.join(root, 'data-vault'),
     COWORK_MEMORY_DIR: path.join(root, 'memory'),

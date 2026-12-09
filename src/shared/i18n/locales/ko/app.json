@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "이 작업을 삭제하시겠습니까?",
     "message": "대화 기록과 작업별 스크래치패드 셀이 제거됩니다. 이 작업은 되돌릴 수 없습니다.",
-    "failed": "이 채팅을 삭제하지 못했습니다. 목록에 다시 표시되었으니 다시 시도하세요."
+    "failed": "이 채팅을 삭제하지 못했습니다. 목록에 다시 표시되었으니 다시 시도하세요.",
+    "checkingWork": "삭제하면 사라질 작업이 작업의 worktree에 있는지 확인하는 중…",
+    "checkFailed": "Cowork가 작업의 worktree에 저장되지 않은 작업이 있는지 확인하지 못했습니다: {reason}",
+    "notAWorktree": "Git이 {path}을(를) worktree로 취급하지 않으므로, 작업을 삭제하면 해당 폴더와 그 안의 모든 내용이 제거됩니다.",
+    "gitFailed": "Git에서 오류를 보고했습니다.",
+    "updateDesktopToCheck": "이 작업의 worktree를 확인하려면 데스크톱 앱을 업데이트하세요. 그때까지는 작업을 삭제해도 worktree와 브랜치가 프로젝트에 남습니다.",
+    "uncommitted": "{count, plural, other {삭제하면 작업의 worktree에 있는 커밋되지 않은 변경 사항 #개가 사라집니다:}}",
+    "unheldCommits": "{count, plural, other {삭제하면 다른 어떤 브랜치에도 없는 커밋 #개가 사라집니다:}}",
+    "removesWorktreeAndBranch": "삭제하면 이 작업의 {worktree} worktree와 {branch} 브랜치도 제거됩니다.",
+    "removesWorktree": "삭제하면 이 작업의 {worktree} worktree도 제거됩니다.",
+    "removesBranch": "삭제하면 이 작업의 {branch} 브랜치도 제거됩니다.",
+    "ignored": "{count, plural, other {이 작업의 worktree에는 Git이 무시하는 파일 또는 폴더도 #개 있습니다:}}",
+    "andMore": "외 {count}개",
+    "worktreeNotRemoved": "작업은 삭제되었지만 Cowork가 {worktree} worktree를 제거하지 못했습니다. 이 worktree와 {branch} 브랜치는 프로젝트에 남아 있습니다.",
+    "worktreeNotRemovedNoBranch": "작업은 삭제되었지만 Cowork가 {worktree} worktree를 제거하지 못했습니다. 이 worktree는 프로젝트에 남아 있습니다.",
+    "worktreeAndBranchNotRemoved": "작업은 삭제되었지만 Cowork가 worktree도, {branch} 브랜치도 제거하지 못했습니다.",
+    "cleanupStopped": "작업은 삭제되었지만 Cowork가 정리를 마치지 못했습니다.",
+    "notAWorktreeKept": "Git이 {path}을(를) worktree로 취급하지 않으므로 Cowork가 해당 폴더를 그대로 두었습니다.",
+    "stillRunning": "Claude Code가 제시간에 중지되지 않아 Cowork가 모든 것을 그대로 두었습니다.",
+    "branchNotRemoved": "작업은 삭제되었지만 Cowork가 {branch} 브랜치를 제거하지 못했습니다.",
+    "keptBranchUnheld": "{count, plural, other {작업은 삭제되었지만, {branch} 브랜치에 다른 어떤 브랜치에도 없는 커밋 #개가 있어 Cowork가 이 브랜치를 남겨 두었습니다.}}",
+    "keptNewWork": "작업은 삭제되었지만, 확인한 뒤에 새 작업 내용이 생겨 Cowork가 {worktree} worktree와 {branch} 브랜치를 남겨 두었습니다.",
+    "keptNewWorkWorktree": "작업은 삭제되었지만, 확인한 뒤에 새 작업 내용이 생겨 Cowork가 {worktree} worktree를 남겨 두었습니다.",
+    "keptNewWorkBranch": "작업은 삭제되었지만, 확인한 뒤에 새 작업 내용이 생겨 Cowork가 {branch} 브랜치를 남겨 두었습니다.",
+    "keptChanges": "{count, plural, other {새로 추가되거나 변경된 파일 #개: {paths}.}}",
+    "keptIgnored": "{count, plural, other {Git이 무시하는 새 파일 또는 폴더 #개: {paths}.}}",
+    "keptCommits": "{count, plural, other {다른 어떤 브랜치에도 없는 커밋 #개: {commits}.}}",
+    "keptCommitCount": "{count, plural, other {다른 어떤 브랜치에도 없는 커밋이 #개 있습니다.}}",
+    "leftForUpdate": "작업은 삭제되었습니다. 데스크톱 앱을 업데이트할 때까지 worktree와 브랜치는 프로젝트에 남아 있습니다."
+  },
+  "codingFolder": {
+    "link": "{path}은(는) 링크이므로 Cowork가 사용하지 않습니다.",
+    "missingProject": "{path} 프로젝트 폴더가 없습니다.",
+    "notAFolder": "{path}은(는) 폴더가 아니므로 Cowork가 사용하지 않습니다.",
+    "badTaskId": "Cowork는 작업 ID ‘{path}’을(를) 폴더 이름으로 사용할 수 없습니다.",
+    "badProjectPath": "‘{path}’은(는) 전체 경로가 아니므로 Cowork가 프로젝트 폴더로 사용할 수 없습니다."
   },
   "deleteTurn": {
     "title": "이 질문과 답변을 삭제하시겠습니까?",
@@ -255,7 +290,9 @@
     "unknownTitle": "지금 다시 시작하시겠습니까?",
     "unknownBody": "Cowork에서 실행 중인 작업이 있는지 확인할 수 없습니다. 다시 시작하면 실행 중인 모든 작업이 중지됩니다.",
     "title": "{count, plural, other {실행 중인 작업 #개}}를 중지하고 다시 시작하시겠습니까?",
-    "body": "다시 시작하면 작업이 응답 도중에 중지됩니다. 나중에 설정이나 업데이트 배너에서 다시 시작할 수 있습니다."
+    "body": "다시 시작하면 작업이 응답 도중에 중지됩니다. 나중에 설정이나 업데이트 배너에서 다시 시작할 수 있습니다.",
+    "terminalJobsTitle": "지금 다시 시작하시겠습니까?",
+    "terminalJobs": "{count, plural, other {터미널 탭 #개에서 명령이 실행 중입니다. 다시 시작하면 중지됩니다.}}"
   },
   "bootStatus": {
     "downloading": "최신 업데이트 다운로드 중…",

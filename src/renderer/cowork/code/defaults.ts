@@ -6,8 +6,8 @@ export const DEFAULT_CODING_AGENT_ENGINE = 'codex';
 export const DEFAULT_CODING_AGENT_MODEL = 'gpt';
 const LEGACY_CODING_MODEL_IDS: Record<string, string> = { 'gpt-5.6-sol': DEFAULT_CODING_AGENT_MODEL };
 
-function canonicalCodingModel(id: string): string {
-  return LEGACY_CODING_MODEL_IDS[id] || id;
+export function canonicalCodingModel(id: string): string {
+  return Object.hasOwn(LEGACY_CODING_MODEL_IDS, id) ? LEGACY_CODING_MODEL_IDS[id] : id;
 }
 
 export function preferredCodingModel(

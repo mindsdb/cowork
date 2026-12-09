@@ -5,6 +5,7 @@
     "groups": {
       "General": "Geral",
       "Code": "Código",
+      "Factory": "Factory",
       "App": "App",
       "System": "Sistema"
     },
@@ -19,7 +20,14 @@
       "updates": "Atualizações",
       "backend": "Backend",
       "usage": "Uso",
-      "account": "Conta"
+      "account": "Conta",
+      "factoryNotifications": "Notificações",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Registros",
+      "factoryWork": "Trabalho",
+      "factoryProjects": "Projetos",
+      "factoryHealth": "Status",
+      "factoryKinds": "Tipos de trabalho"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "Copiloto",
       "copilotHint": "{agent} sugere atualizações de memória para você confirmar.",
       "off": "Desativado",
-      "offHint": "Desativa as atualizações da memória de longo prazo."
+      "offHint": "Desativa as atualizações da memória de longo prazo.",
+      "factoryAutopilotHint": "O Autopilot aguarda sua revisão das regras e lições propostas.",
+      "factoryCopilotHint": "O Copilot pede que você revise cada alteração proposta na memória."
     },
     "episodic": {
       "title": "Memória episódica",
@@ -526,5 +536,21 @@
     "agentHelp": "Converse com {agent} pelo botão de chamada. Desativado oculta os botões de chamada e encerra a chamada em andamento.",
     "voiceTitle": "Voz",
     "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova."
+  },
+  "factoryWork": {
+    "title": "Trabalho",
+    "unavailable": "Esta versão do Cowork ainda não permite configurar o prefixo das branches.",
+    "branches": {
+      "title": "Branches e agentes",
+      "prefix": {
+        "label": "Prefixo da branch",
+        "description": "A branch de cada agente começa com isto, seguido do ticket e do título.",
+        "invalid": "O Git não pode usar isto como prefixo de branch.",
+        "readFailed": "Não foi possível ler o prefixo da branch.",
+        "retry": "Tentar novamente",
+        "saveFailed": "Não foi possível salvar o prefixo da branch. Tente novamente.",
+        "saved": "Salvo"
+      }
+    }
   }
 }

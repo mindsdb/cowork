@@ -1,0 +1,155 @@
+# Runs the Factory from source on the factory-m0 branch. Clone this repository
+# and cowork-server side by side, both on factory-m0, as FACTORY-START.md shows,
+# then run make from this checkout or any of its worktrees.
+#
+#   make dev     build this checkout and start it as the Factory's dev run on
+#                production MindsHub, with the sidecar from SERVER_CHECKOUT.
+#                FACTORY-DEV.md has the recipe.
+#   make test    test Comments, Factory Projects, health, the Factory window, the
+#                Library, Start work and skills here and in SERVER_CHECKOUT.
+#                Install the frontend with npm ci, then run
+#                ./node_modules/.bin/playwright install chromium.
+#
+# SERVER_CHECKOUT is the cowork-server checkout both targets pair with: the
+# cowork-server worktree on this checkout's branch, or else the cowork-server
+# checkout beside this repository's main checkout. Set SERVER_CHECKOUT=<path>
+# to name another.
+
+SHELL := /bin/bash
+MAKEFILE := $(lastword $(MAKEFILE_LIST))
+.DEFAULT_GOAL := help
+.NOTPARALLEL:
+.PHONY: help test dev
+
+# The checkout or worktree this Makefile sits in, which `make dev` builds.
+CHECKOUT := $(patsubst %/,%,$(dir $(abspath $(MAKEFILE))))
+# The folder that holds this repository's main checkout, found from a worktree too.
+GIT_COMMON := $(shell git -C "$(CHECKOUT)" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+CHECKOUTS_DIR ?= $(abspath $(dir $(GIT_COMMON))..)
+# The branch of the checkout this Makefile sits in.
+BRANCH := $(shell git -C "$(CHECKOUT)" branch --show-current 2>/dev/null)
+# The cowork-server linked worktree on that same branch. The first entry git
+# lists is the main checkout, the fallback.
+PAIRED_SERVER := $(if $(BRANCH),$(shell git -C "$(CHECKOUTS_DIR)/cowork-server" worktree list --porcelain 2>/dev/null \
+  | awk -v want='branch refs/heads/$(BRANCH)' '/^worktree /{n++; dir=substr($$0, 10)} n > 1 && $$0 == want {print dir; exit}'))
+SERVER_CHECKOUT ?= $(or $(PAIRED_SERVER),$(CHECKOUTS_DIR)/cowork-server)
+
+help: ## list the targets
+	@grep -E '^[a-z]+:.*## ' "$(MAKEFILE)" | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  make %-8s %s\n", $$1, $$2}'
+	@printf '\nSERVER_CHECKOUT: %s\n' "$(SERVER_CHECKOUT)"
+
+test: ## test Comments, Factory Projects, health, the Factory window, the Library, Start work, the Terminal, Factory skills and the skill reader
+	@cd "$(CHECKOUT)" || exit $$?; \
+	scan_status=0; \
+	LC_ALL=C grep -FriInH -- inbox \
+	  src/renderer/cowork/components/artifact/ \
+	  src/renderer/cowork/components/doc/ \
+	  src/renderer/cowork/lib/commentFixRequest.js \
+	  src/renderer/cowork/lib/commentsReducer.test.js \
+	  src/renderer/cowork/lib/letterTile.js \
+	  "$(SERVER_CHECKOUT)/cowork/services/comments_layer.py" || scan_status=$$?; \
+	case "$$scan_status" in \
+	  0) echo "Use Comments for the comments panel in the files listed above." >&2; exit 1 ;; \
+	  1) ;; \
+	  *) exit "$$scan_status" ;; \
+	esac
+	@cd "$(CHECKOUT)" && FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
+	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
+	  src/renderer/cowork/components/artifact/ \
+	  src/renderer/cowork/components/doc/ \
+	  src/renderer/cowork/lib/commentsReducer.test.js \
+	  src/renderer/cowork/lib/pathBasename.test.ts src/renderer/cowork/lib/textSlot.test.tsx \
+	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
+	  src/main/factory/ \
+	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
+	  src/main/updater.quit.test.ts src/main/shell-auto-update-runtime.quit.test.ts \
+	  src/main/sign-out.test.ts src/main/quit-signals.test.ts src/main/server-process.test.ts \
+	  src/main/minds-auth.test.ts src/main/minds-auth.orgs.test.ts \
+	  src/renderer/QuitConfirmHost.test.tsx \
+	  src/main/server-token-listener.test.ts \
+	  src/main/pending-records-delete.test.ts src/main/migration-backup.test.ts \
+	  src/main/pending-records-delete.transient-lock.test.ts src/main/migration-backup.marker-rename.test.ts \
+	  src/main/minds-auth.orgs.test.ts src/renderer/platform/host.test.ts \
+	  src/main/server-process.test.ts src/renderer/cowork/hooks/useMindsOrgs.test.jsx \
+	  src/main/uv-paths.test.ts \
+	  src/renderer/cowork/factory/ \
+	  src/renderer/cowork/terminal/ \
+	  src/renderer/cowork/components/SearchModal.test.jsx src/renderer/cowork/App.shortcuts.test.jsx \
+	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx \
+	  src/shared/restart-confirmation.test.ts src/renderer/RestartConfirmHost.test.tsx src/renderer/platform/restart-guard.test.ts \
+	  src/main/updater.apply.test.ts src/main/shell-install-order.test.ts \
+	  src/main/shell-auto-update-runtime.test.ts src/main/shell-auto-update-runtime.boot.test.ts \
+	  src/renderer/cowork/components/Composer.test.jsx src/renderer/cowork/code/CodeComposer.test.tsx \
+	  src/shared/factory-notifications.test.ts src/shared/factory-permission.test.ts \
+	  src/renderer/cowork/components/Sidebar.test.jsx \
+	  src/renderer/cowork/App.projectRoute.test.jsx \
+	  src/renderer/platform/factory-launch.test.ts \
+	  src/shared/factory-contract.test.ts src/shared/claude-submit-text.test.ts \
+	  src/shared/factory-cli.test.ts \
+	  src/shared/ipc-channels.test.ts \
+	  src/renderer/cowork/components/project/repositoryRules.test.ts \
+	  src/renderer/cowork/components/project/ProjectRepositories.test.jsx \
+	  src/renderer/cowork/code/ProjectSettingsModal.test.tsx \
+	  src/renderer/cowork/code/useCodeTaskList.test.tsx src/renderer/cowork/code/useCodeModeLifecycle.test.tsx \
+	  src/renderer/cowork/code/DeliveryAutomationMonitor.test.tsx src/renderer/cowork/code/TaskAttentionBar.test.tsx \
+	  src/renderer/cowork/code/CodeView.test.tsx \
+	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
+	  src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
+	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
+	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
+	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
+	  src/renderer/cowork/views/settings/UpdatesSection.health.test.jsx
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.harness-menu.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.rule-input.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-mermaid.config.ts --project chromium
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.library-reader.config.ts
+	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.skill-reader.config.ts
+	@cd "$(SERVER_CHECKOUT)" && uv run --locked --group dev python -m pytest -q \
+	  tests/factory/test_search.py tests/factory/test_notifier_cursor.py \
+	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
+	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
+	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
+	  tests/factory/test_library_page_files.py \
+	  tests/factory/test_stop_commands.py tests/factory/test_session_transitions.py \
+	  tests/factory/test_session_state_contract.py tests/factory/test_session_records.py \
+	  tests/factory/test_factory_event_append.py tests/factory/test_measurement_timing.py \
+	  tests/factory/test_factory_contract.py \
+	  tests/factory/test_records_delete.py tests/factory/test_records_delete_routes.py \
+	  tests/factory/test_factory_write_path.py tests/factory/test_mindshub_reads.py \
+	  tests/test_migration_backup.py tests/test_coding_endpoint_errors.py tests/test_cowork_home.py \
+	  tests/factory/test_factory_connection_rules.py tests/factory/test_factory_backup.py tests/test_binary_file_descriptors.py \
+	  tests/test_coding_codex_threads.py \
+	  tests/factory/test_starter_skills.py tests/test_factory_skill_isolation.py \
+	  tests/factory/test_library_preferences.py tests/test_window_proof_pin.py tests/test_window_proof_matrix.py \
+	  tests/factory/test_start_box.py tests/factory/test_launch_go.py \
+	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
+	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
+	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
+	  tests/factory/test_coordinator.py tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
+	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
+	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
+	  tests/factory/test_pr_attribution.py tests/factory/test_pr_records.py tests/factory/test_ask_http.py \
+	  tests/factory/test_kind_of_work.py tests/factory/test_factory_lineage.py \
+	  tests/factory/test_claude_hook_mapping.py tests/factory/test_factory_hooks_transport.py \
+	  tests/factory/test_claude_hook_integration.py tests/factory/test_claude_hook_run_boundaries.py \
+	  tests/factory/test_claude_agent_view.py tests/factory/test_claude_agent_view_both_ways.py \
+	  tests/factory/test_managed_hook_watch.py tests/factory/test_managed_settings_store.py tests/factory/test_otlp_receiver.py \
+	  tests/factory/test_project_connections.py tests/factory/test_connector_reads.py \
+	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py \
+	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
+	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
+	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py \
+	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
+	  tests/factory/test_library_outside_replay.py \
+	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \
+	  tests/test_memory_layout.py tests/test_memory_migration.py \
+	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
+	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
+	  tests/factory/test_tray_routes.py tests/factory/test_tray_joins.py \
+	  tests/factory/test_tray_message.py tests/factory/test_tray_read.py \
+	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
+	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
+	  tests/test_factory_version.py
+
+dev: ## build this checkout and start it on production MindsHub with the sidecar from SERVER_CHECKOUT
+	@cd "$(CHECKOUT)" && scripts/factory-dev.sh "$(SERVER_CHECKOUT)"

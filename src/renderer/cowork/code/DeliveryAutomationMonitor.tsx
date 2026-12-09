@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { isDirectCodeTask } from '../factory/engineSessions';
 
 import { codingApi, type CodingSession } from './api';
 import {
@@ -27,7 +28,8 @@ function canMonitor(session: CodingSession): boolean {
   const hasGitWorktree = session.workspaces === undefined
     ? session.workspace_kind === 'git_worktree'
     : session.workspaces.some((workspace) => workspace.workspace_kind === 'git_worktree');
-  return !session.archived
+  return isDirectCodeTask(session)
+    && !session.archived
     && !!session.project_id
     && !isActiveStatus(session.status)
     && hasGitWorktree

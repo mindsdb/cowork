@@ -1,0 +1,337 @@
+/* Factory's side bar, its collapsed rail and its main pane. Rows and rail
+   buttons take Cowork's own .nav-item and .sidebar-rail__btn looks; only the
+   Factory parts live here, all on theme tokens so both themes follow. */
+
+/* Fills the side bar's body like Cowork's Recents, so the footer stays at the bottom. */
+.factory-sidebar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.factory-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.factory-rail__btn {
+  position: relative;
+}
+
+/* A row whose view is not on this build: dimmed, with no hover, and still focusable for its tooltip. */
+.factory-sidebar .nav-item[aria-disabled="true"],
+.app-sidebar .factory-rail__btn[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.factory-sidebar .nav-item[aria-disabled="true"]:hover,
+.app-sidebar .factory-rail__btn[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* A row's count on the rail button's corner, after .sidebar-rail__inbox. */
+.factory-rail__count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--sidebar-bg, var(--surface));
+  border-radius: 999px;
+  font: 600 9.5px/1 var(--font-body);
+  pointer-events: none;
+}
+.factory-rail__count--warning {
+  background: var(--warning);
+  color: var(--surface);
+}
+.factory-rail__count--muted {
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+
+.factory-workspace {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--titlebar-safe-top, 0px);
+}
+
+/* Back and Forward, the tabs, and the folded side bar's switch at the right end. */
+.factory-workspace__strip {
+  display: flex;
+  flex-shrink: 0;
+  align-items: stretch;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border-01);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+/* The canvas's Dark strip and open tab sit between the page and the panel surfaces; no token holds them. */
+body[data-theme="dark"] .factory-workspace__strip {
+  background: #0B1322;
+}
+body[data-theme="dark"] .factory-workspace__tab {
+  border-bottom-color: #0A1426;
+  background: #0A1426;
+}
+
+.factory-workspace__history {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.factory-workspace__tabs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.factory-workspace__switch {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.factory-workspace__nav {
+  align-self: center;
+  color: var(--ink-3);
+}
+.factory-workspace__nav:disabled {
+  color: var(--ink-5);
+  cursor: default;
+}
+.factory-workspace__nav:disabled:hover {
+  background: transparent;
+}
+
+.factory-workspace__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 250px;
+  margin: 6px 0 -1px 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border-01);
+  border-bottom-color: var(--bg);
+  border-radius: 8px 8px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+/* The boards draw the open tab's icon muted, and its label keeps the ink. */
+.factory-workspace__tab > svg {
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+.factory-workspace__tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.factory-workspace__tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The page, with the coordinator's panel beside it while it is open. The strip
+   above already cleared the title bar, so neither skips it again. */
+.factory-workspace__body {
+  --titlebar-safe-top: 0px;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.factory-workspace__panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* The coordinator's panel draws its own left border. */
+.factory-workspace__coordinator {
+  display: flex;
+  flex: 0 0 360px;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.factory-start-column {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  /* The board's 680px column, plus a 24px gutter on each side for a narrow pane. */
+  max-width: 728px;
+  margin: auto;
+  padding: 48px 24px;
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+.factory-start-column__title {
+  margin: 0;
+  color: var(--ink);
+  font: 600 26px/1.25 var(--font-display);
+}
+
+.factory-start-column__lead {
+  margin: -4px 0 0;
+  color: var(--ink-3);
+  font-size: 15px;
+}
+
+/* The Inbox's groups sit below a rule, under the side bar's rows. */
+.factory-sidebar__list {
+  /* The 10px inset is the nav list's gutter, so the groups line up with the rows. */
+  margin: 12px 10px 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+/* Both strips and all tab panels share a grid. Repositioning a panel keeps its
+   reader, scroll container and terminal mounted when a tab moves across the divider. */
+.factory-workspace__grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.factory-workspace__grid[data-split="true"] {
+  grid-template-columns: minmax(0, var(--factory-drag-fraction, var(--factory-pane-fraction))) 5px minmax(0, 1fr);
+}
+.factory-workspace__strip {
+  grid-row: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.factory-workspace__tabs {
+  flex: 0 1 auto;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.factory-workspace__tab-wrap {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 250px;
+  margin: 6px 0 0 2px;
+  padding: 0 6px 0 8px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--ink-3);
+}
+.factory-workspace__tab-wrap[data-selected="true"] {
+  background: var(--bg);
+  border-color: var(--border-01);
+  color: var(--ink);
+}
+body[data-theme="dark"] .factory-workspace__tab-wrap[data-selected="true"] { background: #080d18; }
+.factory-workspace .factory-workspace__tab {
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 3px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  gap: 8px;
+  font: 400 12.5px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+.factory-workspace__close {
+  flex: none;
+  width: 19px;
+  height: 22px;
+  margin-left: 2px;
+  color: var(--ink-4);
+}
+.factory-workspace__start {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 4px;
+  min-width: 24px;
+  margin: 0 6px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.factory-workspace__start:hover { color: var(--ink); }
+.factory-workspace__strip > .factory-workspace__split { margin-left: auto; }
+.factory-workspace__panel { grid-row: 2; }
+.factory-workspace__work-item {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.factory-workspace__panel[hidden], .factory-workspace__work-item[hidden] { display: none; }
+.factory-workspace__drop:focus-visible { outline: 2px solid var(--accent); }
+.factory-workspace__divider, .factory-workspace__terminal-divider {
+  touch-action: none;
+  background: var(--border-01);
+}
+.factory-workspace__divider { grid-row: 1 / -1; grid-column: 2; cursor: col-resize; }
+.factory-workspace__terminal-divider { flex: none; height: 5px; cursor: row-resize; }
+.factory-workspace__divider:is(:hover,:focus-visible),
+.factory-workspace__terminal-divider:is(:hover,:focus-visible) {
+  background: var(--accent);
+  outline: none;
+}
+.factory-workspace__drop {
+  z-index: 1;
+  display: grid;
+  grid-row: 2;
+  place-items: center;
+  margin: 8px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--accent);
+}
+.factory-workspace__drop[data-half="0"] { margin-right: calc(50% + 4px); }
+.factory-workspace__drop[data-half="1"] { margin-left: calc(50% + 4px); }
+.factory-workspace__breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 22px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-workspace__terminal { flex: 0 1 auto; min-height: 0; overflow: auto; }

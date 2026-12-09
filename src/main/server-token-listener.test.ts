@@ -6,8 +6,10 @@ import yaml from 'js-yaml';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
-import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { ERROR_CODE_HEADER, FACTORY_RECORDS_PATH, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../shared/factory-contract';
+import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
+import { libraryDocumentScope } from './factory/library-document';
 import {
   gatesInOrder,
   holdWhileServerStarts,
@@ -19,9 +21,14 @@ import {
   type ServerTokenListenerDeps,
   type SettleHeldRequest,
   type TokenRequestDetails,
+  sessionRecordsDeleted,
 } from './server-token-listener';
 
 const SERVER_PORT = 26866;
+const FACTORY_PREFIX = '/api/v1/factory/';
+/* A row's records route for session s1, relative to FACTORY_PREFIX, as the
+   contract spells it. */
+const S1_RECORDS = SESSION_RECORDS_PATH.replace('{session_id}', 's1').slice(FACTORY_PREFIX.length);
 const RESPONSES_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/responses`;
 const TOKEN = 'a1'.repeat(32);
 const PROOF = 'b2'.repeat(32);
@@ -133,6 +140,10 @@ function listenerWith(overrides: Partial<ServerTokenListenerDeps> & Pick<ServerT
     serverPort: () => SERVER_PORT,
     token: () => TOKEN,
     windowProof: () => PROOF,
+    factoryEditScope: () => null,
+    factoryLaunchDocumentScope: () => null,
+    libraryDocumentScope: () => null,
+    canEditFactoryStore: () => false,
     mainWindow: () => MAIN_WINDOW,
     viteDevPort: null,
     viteProxyPort: null,
@@ -170,6 +181,147 @@ function pendingStart() {
 const afterPendingCallbacks = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('the server token listener', () => {
+  it.each([
+    [`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/work-items/wi_1`, null],
+    ['http://localhost:5173/api/v1/factory/work-items/wi_1', '5173'],
+  ] as const)('attests only while the requesting account still owns the sidecar at %s', (url, viteDevPort) => {
+    const frames = guardedFrames();
+    const gate = vi.fn<RequestGate>(() => true);
+    const mayEdit = vi.fn(() => true);
+    const listener = listenerWith({
+      guard: frames.guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+      factoryEditScope: () => ({ owner: 'owner', orgId: 'org-a', storeRoot: '/org-a' }), canEditFactoryStore: mayEdit,
+    });
+    const patch = () => send(listener, mainWindowFetch(frames.main, {
+      method: 'PATCH', url, requestHeaders: { 'x-cowork-factory-signed-in': '1' },
+    }));
+    const signedIn = patch();
+    gate.mock.calls[0][1](true);
+    expect(signedIn).toEqual([{ requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' } }]);
+    const held = patch();
+    mayEdit.mockReturnValue(false);
+    gate.mock.calls[1][1](true);
+    expect(held).toEqual([withToken(TOKEN, PROOF)]);
+    expect(mayEdit).toHaveBeenLastCalledWith({ owner: 'owner', orgId: 'org-a', storeRoot: '/org-a' });
+  });
+
+  /* The window holds the user's Enter in the tab while it attests the
+     submitted line, so main tells a tray send to wait for it. */
+  it("tells main of the main window's attest of a submitted line, by the session its GET names", () => {
+    const { guard, main, subframe } = guardedFrames();
+    const submitAttesting = vi.fn();
+    const listener = listenerWith({ guard, submitAttesting });
+    const request = (frame: GuardedFrame, method: string, path: string) => send(listener, mainWindowFetch(frame, {
+      method, url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/sessions/${path}`,
+    }));
+    request(main, 'GET', 's%2D1/submitted-input?launch_seq=1');
+    expect(submitAttesting).toHaveBeenCalledExactlyOnceWith('s-1');
+    request(main, 'POST', 's1/submitted-input');
+    request(main, 'GET', 's1/other');
+    request(main, 'GET', '%E0%A4%A/submitted-input');
+    request(subframe, 'GET', 's2/submitted-input');
+    send(listener, mainWindowFetch(main, { method: 'GET', url: `http://127.0.0.1:${SERVER_PORT + 1}/api/v1/factory/sessions/s3/submitted-input` }));
+    expect(submitAttesting).toHaveBeenCalledOnce();
+  });
+
+  it.each(['pages', 'pages/attachment'])('attests a Library %s create', (path) => {
+    const frames = guardedFrames();
+    const listener = listenerWith({
+      guard: frames.guard,
+      factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
+      libraryDocumentScope: () => () => true,
+    });
+    const post = (url: string) => send(listener, mainWindowFetch(frames.main, { url }));
+    expect(post(`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library/${path}`)).toEqual([{
+      requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' },
+    }]);
+    expect(post(`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library/pages/p1`)).toEqual([withToken(TOKEN, PROOF)]);
+    expect(post(RESPONSES_URL)).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
+  describe.each([
+    [`http://127.0.0.1:${SERVER_PORT}`, null],
+    ['http://localhost:5173', '5173'],
+  ] as const)('Factory Start requests through %s', (origin, viteDevPort) => {
+    it.each([
+      ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
+      ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/wi_1/first-start'], ['POST', 'work-items/wi_1/gate'],
+      ['GET', 'work-items/wi_1/launch-opening?ask_id=ask-1'],
+      ['GET', 'asks/~YXNrLzE/hunks?id_encoding=base64url'], ['GET', 'asks/~YXNrLzE/rules/0/source?id_encoding=base64url'],
+      ['POST', 'asks/~YXNrLzE/undo?id_encoding=base64url'], ['POST', 'sessions/s1/submitted-input'],
+      ['GET', 'sessions/s1/submitted-input?launch_seq=1'], ['DELETE', S1_RECORDS],
+      ['PUT', 'kind-of-work/refactor?project_id=alpha'], ['DELETE', 'kind-of-work/docs'],
+      ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
+    ])('attests %s %s for the document’s account alone', (method, path) => {
+      const { guard, main, subframe } = guardedFrames();
+      const gate = vi.fn<RequestGate>(() => true);
+      const sameDocument = vi.fn(() => true);
+      const mayEdit = vi.fn(() => true);
+      const capture = vi.fn(() => sameDocument);
+      const listener = listenerWith({
+        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        factoryLaunchDocumentScope: capture,
+        factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
+        canEditFactoryStore: mayEdit,
+      });
+      const request = (frame: GuardedFrame = main, suffix = path) => {
+        const response = send(listener, mainWindowFetch(frame, {
+          method, url: new URL(suffix, origin + '/api/v1/factory/').href, requestHeaders: { 'x-cowork-factory-signed-in': FORGED },
+        }));
+        const settle = gate.mock.lastCall![1];
+        return () => { settle(true); return response; };
+      };
+      expect(request()()).toEqual([{ requestHeaders: {
+        Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1',
+      } }]);
+      const beforeSwitch = request();
+      mayEdit.mockReturnValue(false);
+      expect(beforeSwitch()).toEqual([withToken(TOKEN, PROOF)]);
+      mayEdit.mockReturnValue(true);
+      const beforeReload = request();
+      sameDocument.mockReturnValue(false);
+      expect(beforeReload()).toEqual([withToken(TOKEN, PROOF)]);
+      sameDocument.mockReturnValue(true);
+      expect(request(subframe)()).toEqual([withToken(TOKEN)]);
+      expect(request(main, 'asks/not-an-answer')()).toEqual([withToken(TOKEN, PROOF)]);
+      expect(capture).toHaveBeenCalledTimes(3);
+    });
+
+    /* Delete all goes from desktop main, which marks the other stores once
+       it answers, so the window's own request never carries the assertion. */
+    it.each([
+      ['DELETE', 'records'], ['DELETE', 'sessions/s1'], ['DELETE', S1_RECORDS + '/extra'],
+      ['GET', S1_RECORDS], ['POST', S1_RECORDS],
+    ])('does not attest %s %s', (method, path) => {
+      const { guard, main } = guardedFrames();
+      const listener = listenerWith({
+        guard, viteDevPort, viteProxyPort: SERVER_PORT,
+        factoryLaunchDocumentScope: () => () => true,
+        factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
+        canEditFactoryStore: () => true,
+      });
+      expect(send(listener, mainWindowFetch(main, {
+        method, url: origin + '/api/v1/factory/' + path, requestHeaders: { 'x-cowork-factory-signed-in': FORGED },
+      }))).toEqual([withToken(TOKEN, PROOF)]);
+    });
+
+    it("leaves the assertion off the coordinator's read", () => {
+      const { guard, main } = guardedFrames();
+      const gate = vi.fn<RequestGate>(() => true);
+      const listener = listenerWith({
+        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        factoryLaunchDocumentScope: () => () => true,
+        factoryEditScope: () => ({ owner: 'a', orgId: 'org', storeRoot: '/store' }),
+        canEditFactoryStore: () => true,
+      });
+      const response = send(listener, mainWindowFetch(main, {
+        method: 'GET', url: origin + '/api/v1/factory/coordinator?project_id=p1',
+      }));
+      gate.mock.lastCall![1](true);
+      expect(response).toEqual([withToken(TOKEN, PROOF)]);
+    });
+  });
+
   it.each(loadRequestCases())('$name', (request) => {
     const frames = guardedFrames();
     const listener = listenerWith({
@@ -201,6 +353,101 @@ describe('the server token listener', () => {
       },
     }]);
   });
+
+  describe.each([
+    [`http://127.0.0.1:${SERVER_PORT}`, null],
+    ['http://localhost:5173', '5173'],
+  ] as const)('Library writes through %s', (origin, viteDevPort) => {
+    it.each([
+      ['PATCH', 'preferences?project_id=p1'],
+      ['POST', 'pages/pg_1/read'],
+      ['POST', 'pages/pg_1/unread'],
+      ['POST', 'pages/actions'],
+      ['POST', 'pages/actions/da97609c-b457-49fd-8602-b32dcbcdc911/undo'],
+      ['POST', 'pages/pg_1/versions/2/restore'],
+      ['DELETE', 'pages/pg_1'],
+      ['POST', 'pages/pg_1/restore'],
+      ['POST', 'pages/pg_1/file'],
+      ['GET', 'pages/pg_1/versions'],
+      ['GET', 'pages/pg_1/versions/2'],
+      ['GET', 'pages/pg_1/files/images/ci-trace.png'],
+      ['POST', 'pages'],
+      ['POST', 'pages/attachment'],
+      ['GET', 'pages/attachment/availability?project_id=p1&name=report.pdf'],
+    ])('keeps a held or queued %s %s with the document that loaded the Library', (method, path) => {
+      const { guard, main } = guardedFrames();
+      const contents = new EventEmitter();
+      const initial = { owner: 'user', orgId: 'org-a', storeRoot: '/org-a' };
+      const next = { owner: 'user', orgId: 'org-b', storeRoot: '/org-b' };
+      let current = initial;
+      const gate = vi.fn<RequestGate>(() => false);
+      const listener = listenerWith({
+        guard, gate, viteDevPort, viteProxyPort: SERVER_PORT,
+        factoryEditScope: () => current,
+        libraryDocumentScope: libraryDocumentScope(contents, () => current, (scope) => scope === current),
+        canEditFactoryStore: (scope) => scope === current,
+      });
+      const request = (verb: string, suffix: string) => send(listener, mainWindowFetch(main, {
+        method: verb, url: `${origin}/api/v1/factory/library/${suffix}`,
+      }));
+      expect(request('GET', 'pages?project_id=p1')).toEqual([withToken(TOKEN, PROOF)]);
+      const accepted = request(method, path);
+      expect(accepted[0].requestHeaders?.Authorization).toBe(`Bearer ${TOKEN}`);
+      gate.mockReturnValueOnce(true);
+      const held = request(method, path);
+      expect(held).toEqual([]);
+
+      current = next;
+      expect(request(method, path)).toEqual([{ cancel: true }]);
+      contents.emit('did-navigate');
+      gate.mock.calls[2][1](true);
+      expect(held).toEqual([{ cancel: true }]);
+      expect(request(method, path)).toEqual(accepted);
+    });
+  });
+
+  it('allows a preference update with a bearer when the window proof is unavailable, but drops a write begun signed out', () => {
+    const { guard, main } = guardedFrames();
+    const contents = new EventEmitter();
+    const scope = { owner: 'user', orgId: null, storeRoot: '/user' };
+    let signedIn = false;
+    const gate = vi.fn<RequestGate>(() => false).mockReturnValueOnce(true);
+    const listener = listenerWith({
+      guard, gate, windowProof: () => null,
+      libraryDocumentScope: libraryDocumentScope(contents, () => signedIn ? scope : null, (captured) => signedIn && captured === scope),
+      canEditFactoryStore: (captured) => signedIn && captured === scope,
+    });
+    const patch = () => send(listener, mainWindowFetch(main, {
+      method: 'PATCH', url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library/preferences`,
+    }));
+    const held = patch();
+    signedIn = true;
+    gate.mock.calls[0][1](true);
+    expect(held).toEqual([{ cancel: true }]);
+    expect(patch()).toEqual([withToken(TOKEN)]);
+  });
+
+  it.each(['library/pages', 'kind-of-work', 'default-picks/', 'kind-of-work/prefill'])(
+    'forwards a read of %s only for its bound document store', (path) => {
+      const { guard, main } = guardedFrames();
+      const gate = vi.fn<RequestGate>(() => true);
+      const capture = vi.fn<ServerTokenListenerDeps['libraryDocumentScope']>(() => null);
+      const listener = listenerWith({ guard, gate, libraryDocumentScope: capture });
+      const request = () => send(listener, mainWindowFetch(main, {
+        method: 'GET', url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/${path}`,
+      }));
+      const signedOut = request();
+      capture.mockReturnValue(() => true);
+      gate.mock.calls[0][1](true);
+      expect(signedOut).toEqual([withoutToken]);
+
+      gate.mockReturnValue(false);
+      capture.mockReturnValue(() => false);
+      expect(request()).toEqual([{ cancel: true }]);
+      capture.mockReturnValue(() => true);
+      expect(request()[0].requestHeaders?.Authorization).toBe(`Bearer ${TOKEN}`);
+    },
+  );
 
   it('leaves the headers alone when the URL does not parse', () => {
     const { guard, main } = guardedFrames();
@@ -286,6 +533,51 @@ describe('a request the gate holds', () => {
 });
 
 describe('a request a pending server start holds', () => {
+  it('sends a Library write held across a same-store restart with the new launch credentials', async () => {
+    const { guard, main } = guardedFrames();
+    const contents = new EventEmitter();
+    const scope = { owner: 'user', orgId: 'org', storeRoot: '/org' };
+    const start = pendingStart();
+    let restarting = false;
+    let running = true;
+    let launch = { token: TOKEN, proof: PROOF };
+    const listener = listenerWith({
+      guard, token: () => launch.token, windowProof: () => launch.proof,
+      libraryDocumentScope: libraryDocumentScope(contents, () => scope, (bound) => running && bound === scope),
+      gate: holdWhileServerStarts(() => SERVER_PORT, () => restarting ? start.settled : null),
+    });
+    const library = `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library`;
+    expect(send(listener, mainWindowFetch(main, { method: 'GET', url: library + '/preferences' })))
+      .toEqual([withToken(TOKEN, PROOF)]);
+    restarting = true;
+    running = false;
+    const held = send(listener, mainWindowFetch(main, { method: 'POST', url: library + '/pages/pg_1/read' }));
+    expect(held).toEqual([]);
+    launch = { token: 'c4'.repeat(32), proof: 'd5'.repeat(32) };
+    start.settle();
+    running = true;
+    await start.settled;
+    expect(held).toEqual([withToken(launch.token, launch.proof)]);
+  });
+
+  it('lets a document load its original store after its first Library request was refused during an org switch', () => {
+    const { guard, main } = guardedFrames();
+    const contents = new EventEmitter();
+    const original = { owner: 'user', orgId: 'a', storeRoot: '/a' };
+    const target = { owner: 'user', orgId: 'b', storeRoot: '/b' };
+    let intended = target;
+    const listener = listenerWith({
+      guard,
+      libraryDocumentScope: libraryDocumentScope(contents, () => intended, (scope) => scope === intended && scope === original),
+    });
+    const preferences = () => send(listener, mainWindowFetch(main, {
+      method: 'GET', url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library/preferences`,
+    }));
+    expect(preferences()).toEqual([{ cancel: true }]);
+    intended = original;
+    expect(preferences()).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
   it('waits for the start, then goes out with the values the start published', async () => {
     const { guard, main } = guardedFrames();
     const start = pendingStart();
@@ -548,5 +840,61 @@ describe('two gates in order', () => {
 
     expect(responses).toEqual([{ cancel: true }]);
     expect(second).not.toHaveBeenCalled();
+  });
+});
+
+describe('sessionRecordsDeleted', () => {
+  const ports = { serverPort: () => SERVER_PORT, viteDevPort: '5173', viteProxyPort: SERVER_PORT };
+  const records = (origin: string, id: string) => origin + SESSION_RECORDS_PATH.replace('{session_id}', id);
+
+  it('names the agent of a row delete the local server answered 204, decoded', () => {
+    expect(sessionRecordsDeleted({ method: 'DELETE', statusCode: 204, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's%201%2F2') }, ports))
+      .toBe('s 1/2');
+    expect(sessionRecordsDeleted({ method: 'DELETE', statusCode: 204, url: records('http://localhost:5173', 's1') }, ports)).toBe('s1');
+  });
+
+  /* The sidecar's 500 once the rows are gone and a step after the commit
+     failed. Starlette sends header names in lower case. */
+  const cleanupFailed = (name: string, code: string = RECORDS_DELETE_CLEANUP_FAILED) => ({ [name]: [code] });
+
+  it('names the agent of a row delete whose 500 says its cleanup failed after the commit, under any header case', () => {
+    for (const name of [ERROR_CODE_HEADER.toLowerCase(), ERROR_CODE_HEADER]) {
+      expect(sessionRecordsDeleted({
+        method: 'DELETE', statusCode: 500, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1'), responseHeaders: cleanupFailed(name),
+      }, ports)).toBe('s1');
+    }
+  });
+
+  it.each([
+    ['a 500 without the header', { method: 'DELETE', statusCode: 500, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1') }],
+    ['a 500 whose header names another code', {
+      method: 'DELETE', statusCode: 500, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1'),
+      responseHeaders: cleanupFailed('x-mindshub-error-code', 'records_deleted'),
+    }],
+    ['a 500 that names the code in another header', {
+      method: 'DELETE', statusCode: 500, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1'), responseHeaders: cleanupFailed('x-error-code'),
+    }],
+    ['a refusal with the header', {
+      method: 'DELETE', statusCode: 409, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1'), responseHeaders: cleanupFailed('x-mindshub-error-code'),
+    }],
+    ["Delete all's 500 with the header", {
+      method: 'DELETE', statusCode: 500, url: `http://127.0.0.1:${SERVER_PORT}${FACTORY_RECORDS_PATH}`, responseHeaders: cleanupFailed('x-mindshub-error-code'),
+    }],
+    ['the 500 from another port', {
+      method: 'DELETE', statusCode: 500, url: records('http://127.0.0.1:1', 's1'), responseHeaders: cleanupFailed('x-mindshub-error-code'),
+    }],
+  ])('names no agent for %s', (_name, details) => {
+    expect(sessionRecordsDeleted(details, ports)).toBeNull();
+  });
+
+  it.each([
+    ['a refusal', { method: 'DELETE', statusCode: 409, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1') }],
+    ['a read', { method: 'GET', statusCode: 204, url: records(`http://127.0.0.1:${SERVER_PORT}`, 's1') }],
+    ['another route', { method: 'DELETE', statusCode: 204, url: `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/records` }],
+    ['another port', { method: 'DELETE', statusCode: 204, url: records('http://127.0.0.1:1', 's1') }],
+    ['localhost at the server port', { method: 'DELETE', statusCode: 204, url: records(`http://localhost:${SERVER_PORT}`, 's1') }],
+    ['a malformed id', { method: 'DELETE', statusCode: 204, url: records(`http://127.0.0.1:${SERVER_PORT}`, '%E0%A4%A') }],
+  ])('names no agent for %s', (_name, details) => {
+    expect(sessionRecordsDeleted(details, ports)).toBeNull();
   });
 });

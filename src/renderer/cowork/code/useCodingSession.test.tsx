@@ -107,6 +107,21 @@ describe('useCodingSession', () => {
     expect(result.current.session?.title).toBe('b');
   });
 
+  it('skips Git and full diff requests for chat on open, live file changes and manual refresh', async () => {
+    api.session.mockResolvedValue(session('a'));
+    const { result } = renderHook(() => useCodingSession('a', true, { includeReview: false }));
+    await waitFor(() => expect(api.openStream).toHaveBeenCalled());
+    const live = vi.mocked(api.openStream).mock.calls.at(-1) as unknown as [string, number, (e: CodingEvent) => void];
+    await act(async () => {
+      live[2](event(1, 'file_change'));
+      await result.current.refresh();
+      await new Promise(resolve => setTimeout(resolve, 180));
+    });
+    expect(result.current.events).toHaveLength(1);
+    expect(api.git).not.toHaveBeenCalled();
+    expect(api.diff).not.toHaveBeenCalled();
+  });
+
   it('loads the task and opens live updates when optional Git review data fails', async () => {
     api.session.mockResolvedValue(session('a'));
     api.git.mockRejectedValueOnce(new Error('git temporarily unavailable'));
@@ -141,6 +156,27 @@ describe('useCodingSession', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('retains a suspended transcript and resumes from its last buffered event', async () => {
+    const late = deferred<CodingSession>();
+    api.session.mockResolvedValueOnce(session('a')).mockReturnValueOnce(late.promise);
+    api.events.mockResolvedValueOnce({ items: [event(1, 'command_result', 'first')], next_seq: 1 })
+      .mockResolvedValueOnce({ items: [event(3, 'command_result', 'third')], next_seq: 3 });
+    const view = renderHook(({ active }) => useCodingSession('a', active, { includeReview: false }),
+      { initialProps: { active: true } });
+    await waitFor(() => expect(api.openStream).toHaveBeenCalledOnce());
+    const live = api.openStream.mock.calls[0] as unknown as [string, number, (e: CodingEvent) => void];
+    act(() => live[2](event(2, 'file_change', 'second')));
+    view.rerender({ active: false });
+    expect(view.result.current.events.map(item => item.seq)).toEqual([1, 2]);
+
+    view.rerender({ active: true });
+    expect(view.result.current.session?.id).toBe('a');
+    expect(api.events).toHaveBeenLastCalledWith('a', 2);
+    await waitFor(() => expect(view.result.current.events.map(item => item.seq)).toEqual([1, 2, 3]));
+    await act(async () => { late.resolve(session('a', 'updated')); });
+    expect(view.result.current.session?.title).toBe('updated');
   });
 
   it('pauses reconciliation while the document is hidden and catches up once it is visible', async () => {
@@ -388,6 +424,25 @@ describe('useCodingSession', () => {
     act(() => { onEvent({ ...event(1, 'command_result', 'Cancel rejected'), phase: 'failed' }); });
 
     expect(api.session).toHaveBeenCalledTimes(callsBefore + 1);
+  });
+
+  it('reloads the task when an answer from another view arrives, so its question card closes at once', async () => {
+    const pending_question = { id: 'q1', questions: [] };
+    api.session.mockResolvedValue({ ...session('a'), status: 'running', pending_question });
+    const { result } = renderHook(() => useCodingSession('a'));
+    await waitFor(() => expect(result.current.session?.pending_question?.id).toBe('q1'));
+    await waitFor(() => expect(api.openStream).toHaveBeenCalledOnce());
+    const onEvent = (api.openStream.mock.calls as unknown as Array<[
+      string,
+      number,
+      (event: CodingEvent) => void,
+    ]>)[0]?.[2];
+    if (!onEvent) throw new Error('Live event handler was not registered.');
+    api.session.mockResolvedValue({ ...session('a'), status: 'running', pending_question: null });
+
+    act(() => { onEvent({ ...event(1, 'user_message', 'Your answers'), phase: 'completed', data: { questionId: 'q1' } }); });
+
+    await waitFor(() => expect(result.current.session?.pending_question).toBeNull());
   });
 
   it('coalesces repeated review invalidations while a scan is in flight', async () => {

@@ -160,6 +160,10 @@ body, body[data-theme="light"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     color-mix(in srgb, var(--accent) 75%, black);
   --accent-solid-ink: #FFFFFF;
+  /* A running agent's state color: the stock accent, kept as its own token so
+     an organization's custom style (customTheme.ts), which replaces the
+     accent, never turns running into the done green. */
+  --state-running: #1F9CB0;
 
   /* Status — brandbook-aligned */
   --ok:           #15803D;
@@ -352,6 +356,7 @@ body[data-theme="dark"] {
   /* Solid CTA fill; color-mix so custom-skin accent re-tints propagate. */
   --accent-solid:     var(--accent);
   --accent-solid-ink: var(--bg);
+  --state-running: rgb(34, 211, 238);
 
   --danger:       #F87171;
   --danger-bg:    rgba(248, 113, 113, 0.12);
@@ -2020,6 +2025,29 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 .workspace-mode-switch--tagged > button {
   flex: 1 1 auto;
   white-space: nowrap;
+}
+/* Something in Factory waits on the user: an amber dot after the Factory
+   label, or on the corner of its icon in the icon-only switch. */
+.workspace-mode-switch__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.workspace-mode-switch__icon {
+  position: relative;
+  display: inline-flex;
+}
+.workspace-mode-switch__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warning);
+}
+.workspace-mode-switch__icon > .workspace-mode-switch__dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
 }
 
 .anton-sidebar__cta-wrap { padding: 8px 10px 10px; }
@@ -4303,6 +4331,31 @@ body[data-theme="light"] .anton-inline-code {
 body[data-theme] .markdown-steps :is(strong, b) {
   color: inherit;
 }
+/* The Library reader (LibraryReader): the block a line link opened stays lit
+   for two seconds, then fades back. */
+.library-reader [data-line] {
+  transition: background-color 400ms ease, box-shadow 400ms ease;
+}
+.library-reader .library-reader-flash {
+  border-radius: var(--r);
+  background-color: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* Pinned to the top of the view, so a notice for a link clicked far down the
+   page shows where the user is. */
+.library-reader-notice {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .markdown-steps .anton-code-block {
   margin: 2px 0;
   border-radius: var(--r);

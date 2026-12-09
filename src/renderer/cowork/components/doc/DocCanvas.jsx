@@ -12,8 +12,8 @@
 // keeps an image beside the doc and resolves its src: with it, an image can
 // be pasted, dropped, or picked from the "/" menu. `onComment` (when the doc
 // takes comments) offers "Comment" on selected words; `commented` marks the
-// blocks open comments are on and `highlighted` the ones a comment in the
-// inbox points at. `commenting` is comment mode: the pane passes the page as
+// blocks with open comments and `highlighted` the ones a card in the Comments
+// panel points to. `commenting` is comment mode: the pane passes the page as
 // read-only, a click on a block opens a comment on that whole block, and words
 // selected open one on that passage.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
@@ -315,8 +315,8 @@ export default function DocCanvas({
     onAskAgent?.({ blockIds: target.blockIds, quote: target.quote, request: request.trim(), tabId: tab.id, mode: target.mode });
   };
 
-  // The draft stays open until the comment is posted (a failure shows in the
-  // inbox), and a second Enter while it posts is not a second comment.
+  // The draft stays open until the comment posts. Posting failures appear
+  // in the Comments panel. A second Enter while posting adds nothing.
   const comment = async (text) => {
     const target = askFor;
     if (!target || !text.trim() || posting.current) return;

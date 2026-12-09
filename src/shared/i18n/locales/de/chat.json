@@ -284,7 +284,7 @@
       "queued": "In Warteschlange",
       "remove": "Anhang entfernen"
     },
-    "claudeCodeNotDetected": "Claude-Code – auf diesem Computer nicht gefunden",
+    "claudeCodeNotDetected": "Claude Code ist auf diesem Computer nicht installiert",
     "model": {
       "operatorDefaultTitle": "Verwendet das von Ihrem Betreiber festgelegte Modell",
       "routerTitle": "Leitet automatisch an das für dieses Konto konfigurierte Modell weiter",
@@ -341,7 +341,7 @@
       "fixed": "Das Projekt ist für diese Aufgabe festgelegt",
       "none": "Kein Projekt"
     },
-    "chooseHarness": "Harness wählen",
+    "agents": "Agenten",
     "voiceCall": "Sprachmodus",
     "dictation": {
       "start": "Diktieren",
@@ -388,9 +388,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Terminal schließen",
+    "closeFailed": "Cowork konnte dieses Terminal nicht schließen. Versuchen Sie es erneut.",
+    "relaunchMindsHub": "Auf MindsHub neu starten",
+    "wrongOrg": "Claude auf MindsHub funktioniert nur in einer Organisation, die darüber verfügt. Wechseln Sie dafür zu dieser Organisation.",
+    "wrongKeyOrg": "Ihr gespeicherter MindsHub-API-Schlüssel gehört zu einer anderen Organisation. Claude auf MindsHub benötigt einen Schlüssel der Organisation, die darüber verfügt.",
+    "retrying": "Der MindsHub-Zugriff konnte nicht geprüft werden. Ein neuer Versuch läuft.",
+    "accessEnded": "Der MindsHub-Zugriff ist beendet. Starten Sie die Aufgabe mit Ihrer eigenen Anmeldung neu.",
+    "accessEndedRestart": "Der lokale Dienst von Cowork wurde neu gestartet, daher ist der MindsHub-Zugriff dieses Tabs beendet. Starten Sie die Aufgabe auf MindsHub neu, um fortzufahren.",
+    "managedLogin": "Die Einstellungen von Claude Code auf diesem Computer oder in diesem Projekt erfordern eine bestimmte Anmeldung oder einen bestimmten Anbieter. Starten Sie die Aufgabe mit Ihrer eigenen Anmeldung neu.",
+    "mintFailed": "Cowork konnte von seinem lokalen Proxy kein Sitzungstoken abrufen. Starten Sie die Aufgabe mit Ihrer eigenen Anmeldung neu oder versuchen Sie es erneut.",
+    "missingModel": "Für diese Aufgabe ist kein geeignetes MindsHub-Modell gespeichert. Starten Sie die Aufgabe mit Ihrer eigenen Anmeldung neu.",
+    "mindsHubResumed": "Die gespeicherte Unterhaltung wurde auf MindsHub fortgesetzt.",
+    "mindsHubNew": "Auf MindsHub wurde eine neue Unterhaltung gestartet, weil keine gespeicherte gefunden wurde.",
+    "mindsHubProject": "Die Aufgabe wurde auf MindsHub im Projektordner neu gestartet, weil sie keinen Worktree hat.",
     "unavailable": "Das eingebettete Terminal ist in diesem Build nicht verfügbar.",
     "couldNotStart": "Claude Code konnte nicht gestartet werden.",
-    "exited": "Claude Code wurde beendet (Code {code})."
+    "updateDesktop": "Aktualisieren Sie die Desktop-App, um diese Aufgabe mit Ihrer eigenen Anmeldung neu zu starten.",
+    "oldClaudeCode": "Claude Code {version} kann eine gespeicherte Unterhaltung nicht wieder öffnen. Aktualisieren Sie Claude Code auf {minimum} oder neuer und starten Sie die Aufgabe dann neu.",
+    "notInstalled": "Cowork findet Claude Code auf diesem Computer nicht. Installieren Sie es und starten Sie die Aufgabe dann neu.",
+    "recordUnreadable": "Cowork kann seine Aufzeichnung der Sitzungen von Claude Code nicht lesen ({path}). Verschieben Sie die Datei an einen anderen Ort, dann legt der nächste Neustart eine neue Aufzeichnung an.",
+    "timedOut": "Claude Code hat zu lange zum Starten gebraucht. Versuchen Sie den Neustart erneut.",
+    "hostExited": "Das Terminal wurde beendet, bevor Claude Code gestartet war. Versuchen Sie den Neustart erneut.",
+    "stopped": "Der Neustart wurde abgebrochen, bevor Claude Code gestartet war.",
+    "prepareFailed": "Cowork konnte den Neustart nicht vorbereiten.",
+    "hostError": "Das Terminal konnte Claude Code nicht starten.",
+    "exited": "Claude Code wurde beendet (Code {code}).",
+    "relaunchOwn": "Mit eigener Anmeldung neu starten",
+    "relaunchOwnHint": "Startet Ihr eigenes Claude Code im Ordner dieser Aufgabe, mit Ihrer eigenen Anmeldung und Ihren Einstellungen.",
+    "noticeResumed": "Mit Ihrer eigenen Anmeldung bei Claude Code neu gestartet, in der gespeicherten Unterhaltung.",
+    "noticeNewNoTranscript": "Mit Ihrer eigenen Anmeldung bei Claude Code in einer neuen Unterhaltung neu gestartet, da keine gespeicherte gefunden wurde.",
+    "noticeNewProjectFolder": "Mit Ihrer eigenen Anmeldung bei Claude Code in einer neuen Unterhaltung im Projektordner neu gestartet, da diese Aufgabe keinen Worktree hat."
   },
   "turnActions": {
     "copy": "Kopieren",

@@ -25,11 +25,15 @@ import { clearCachedOrgBranding } from '../lib/orgBrandingCache';
  * the workspace selector has none — a group that appeared, flickered and
  * vanished reads worse than one that appears a beat late.
  *
- * Web reads identify a transient failure with `reachable: false`. Retry those:
- * the first request can race authentication settling, and one miss must not hide
- * the organization group for the whole session. The desktop bridge predates the
- * field, so a missing `reachable` is a definite legacy answer, including its
- * intentional empty fallback when an older main process has no such channel.
+ * A read that didn't reach its source says so with `reachable: false`: a web
+ * network read, or a refused desktop call. Retry those: the first request can
+ * race authentication settling, and one miss must not hide the organization
+ * group for the whole session. A desktop read whose membership listing failed
+ * says `complete: false`; its organizations are the ones the token names,
+ * which are real, so they show while it is retried. A missing field is a
+ * definite answer, including an older main process's intentional empty
+ * fallback when it has no such channel. Once the retries run out, the
+ * identity's answer stands as whatever the reads found, none included.
  */
 
 const NONE = Object.freeze({ orgs: [], activeOrgId: null, subject: null });
@@ -74,11 +78,11 @@ export function useMindsOrgs(accountUser) {
     }
     try {
       const payload = await mindshubListOrgs();
-      const settled = payload?.reachable !== false;
+      const reached = payload?.reachable !== false;
       if (generation.current === mine) {
-        setState(settled ? normalize(payload, sub) : NONE);
+        setState(reached ? normalize(payload, sub) : NONE);
       }
-      return settled;
+      return reached && payload?.complete !== false;
     } catch {
       if (generation.current === mine) setState(NONE);
       return false;
@@ -99,7 +103,12 @@ export function useMindsOrgs(accountUser) {
       if (await load()) return;
       if (generation.current !== mine) return;
       const delay = RETRY_DELAYS_MS[n];
-      if (delay === undefined) return;
+      if (delay === undefined) {
+        /* A reader waiting for `subject` gets the last read's answer, no
+           organizations included, rather than waiting for good. */
+        setState((previous) => (previous.subject === sub ? previous : { ...NONE, subject: sub }));
+        return;
+      }
       timer = setTimeout(() => attempt(n + 1), delay);
     };
     attempt(0);
@@ -111,7 +120,7 @@ export function useMindsOrgs(accountUser) {
       generation.current += 1;
       clearTimeout(timer);
     };
-  }, [load]);
+  }, [load, sub]);
 
   /**
    * Resolves to the result rather than throwing, because a refusal is an
@@ -214,6 +223,10 @@ export function useMindsOrgs(accountUser) {
   return {
     orgs: visibleState.orgs,
     activeOrgId: visibleState.activeOrgId,
+    // The identity this answer belongs to, or null until a read for the
+    // current one lands. A caller that must not read the empty resting state
+    // as "no organizations" waits for it to equal the identity's `sub`.
+    subject: visibleState.subject,
     activeOrg,
     switching,
     switchOrg,

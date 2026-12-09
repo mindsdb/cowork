@@ -31,6 +31,7 @@ vi.mock('../../platform/host', () => ({
     return () => credentialListeners.delete(listener);
   },
   host: {
+    getApiOrigin: () => 'http://localhost',
     openExternal: vi.fn(),
     openPath: vi.fn(),
     pickCodeFolder,
@@ -51,6 +52,7 @@ vi.mock('./api', () => ({
       kind: 'local_folder', id: folder.id, name: folder.name, path: folder.path,
       computer_id: 'local', commands: folder.commands,
     })),
+    cloneResource: vi.fn(),
   },
 }));
 
@@ -98,6 +100,66 @@ describe('ProjectSettingsModal', () => {
     })));
   });
 
+  it('saves an empty resource list on the unified store', async () => {
+    const onSave = vi.fn(async () => project);
+    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources: [], folders: [] }}
+      connections={[]} onClose={vi.fn()} onSave={onSave} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ resources: [] })));
+  });
+
+  it('uses the revision that opened the draft and reloads the newer account before saving a branch', async () => {
+    const user = userEvent.setup({ delay: null });
+    const snapshot = (account: string, revision: string) => ({
+      ...project, settings_revision: revision,
+      resources: [{ ...project.resources[0], connector_name: account }],
+      connections: [{ provider: 'github' as const, name: account, label: account }],
+    });
+    const old = snapshot('personal', 'old');
+    const latest = snapshot('work', 'new');
+    const onSave = vi.fn(async (values) => {
+      if (values.expected_settings_revision !== latest.settings_revision) throw Object.assign(new Error('stale'), { status: 409 });
+      return latest;
+    });
+    const props = { open: true, unified: true, busy: false, connections: [], onClose: vi.fn(), onSave, onReload: vi.fn(async () => {}) };
+    const view = render(<ProjectSettingsModal {...props} project={old} />);
+    await user.click(screen.getByRole('button', { name: /^cowork\b/ }));
+    const branch = screen.getByRole('textbox', { name: 'Base branch' });
+    await user.clear(branch);
+    await user.type(branch, 'release');
+    view.rerender(<ProjectSettingsModal {...props} project={latest} />);
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Project settings changed');
+    expect(onSave.mock.calls[0][0]).toMatchObject({ expected_settings_revision: 'old', resources: [{ connector_name: 'personal' }] });
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(props.onReload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(branch).toHaveValue('staging'));
+    await user.clear(branch);
+    await user.type(branch, 'release');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(onSave.mock.calls[1][0]).toMatchObject({
+      expected_settings_revision: 'new', connections: [{ name: 'work' }], resources: [{ default_branch: 'release', connector_name: 'work' }],
+    });
+  });
+
+  it('keeps additions disabled in Code settings until imported overflow removals are saved', async () => {
+    const resources = Array.from({ length: 25 }, (_, i) => ({
+      ...project.resources[0], id: 'repo-' + i, name: 'Repo ' + i,
+    }));
+    const onSave = vi.fn(async () => project);
+    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources }}
+      connections={[]} onClose={vi.fn()} onSave={onSave} />);
+    const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole('button', { name: 'Remove Repo 23' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Repo 24' }));
+    expect(screen.getByRole('button', { name: 'Add repository' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add folder' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ resources: resources.slice(0, 23) })));
+  });
+
   it.each([undefined, false, true])('preserves saved clone authentication (%s) without inferring it from the connection', async (useConnector) => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));
@@ -143,8 +205,11 @@ describe('ProjectSettingsModal', () => {
     await user.type(input, 'https://gitlab.com/acme/api.git{Enter}');
     await user.click(screen.getByRole('button', { name: /^(Create project|Save changes)$/ }));
     await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-      name: 'MindsHub', resources: [project.resources[0], expect.objectContaining({ source_url: 'https://gitlab.com/acme/api.git' })], connections: [],
+      name: 'MindsHub', resources: [project.resources[0], expect.objectContaining({ source_url: 'https://gitlab.com/acme/api.git', local_path: null, checkout_strategy: 'clone' })], connections: [],
     })));
+    // Code mode clones a URL row later, on whichever computer runs it.
+    expect(codingApi.cloneResource).not.toHaveBeenCalled();
+    expect(pickCodeFolder).not.toHaveBeenCalled();
   });
 
   it('can restore a missing project connection used by an existing repository', async () => {
@@ -488,7 +553,7 @@ describe('ProjectSettingsModal', () => {
   it('preserves unsaved settings while the user connects a developer account', async () => {
     const user = userEvent.setup();
     const props = {
-      project,
+      project: { ...project, settings_revision: 'original' },
       connections: [],
       busy: false,
       onClose: vi.fn(),
@@ -500,9 +565,15 @@ describe('ProjectSettingsModal', () => {
     await user.type(name, 'Unsaved project name');
 
     rerender(<ProjectSettingsModal {...props} open={false} suspended />);
-    rerender(<ProjectSettingsModal {...props} open suspended={false} />);
+    const connected = { ...project, settings_revision: 'after-connect', connections: [{ provider: 'github' as const, name: 'work', label: 'Work' }] };
+    rerender(<ProjectSettingsModal {...props} project={connected} open suspended={false}
+      connectorWrite={{ projectId: project.id, from: 'original', to: 'after-connect' }} />);
 
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('Unsaved project name');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(props.onSave).toHaveBeenCalledWith(expect.objectContaining({
+      expected_settings_revision: 'after-connect', connections: [{ provider: 'github', name: 'work', label: 'Work' }],
+    }));
   });
 
   it('keeps a cleared connection cleared when the project refreshes', async () => {

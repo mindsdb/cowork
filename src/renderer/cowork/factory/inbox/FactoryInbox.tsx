@@ -1,0 +1,142 @@
+/*
+ * The Inbox's main area: every work item, or one work item's page. A second
+ * click on a row that is already open shows the same page again, since the
+ * view holds one work item id, never a stack of copies. A work item's page
+ * shows its first agent's proposal, its agents' questions, Claude Code's
+ * prompts and the agents' requests to end. The list shows the coordinator's
+ * questions and requests to end, which belong to no work item.
+ */
+import { useRef } from 'react';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
+import { useTranslation } from '../../../lib/i18n';
+import { PageHeader } from '../../components/collection';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { RuleCard } from '../asks/RuleCard';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { askProjectionKey, isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import type { StartCatalog } from '../start/StartPicks';
+import { useLaunchOutcome } from '../start/HostedStartComposer';
+import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
+import { NotificationAsk } from './NotificationAsk';
+import { RestoreCard } from './RestoreCard';
+import { agentLine } from './inboxLabels';
+import { WorkItemPage } from './WorkItemPage';
+import { WorkItemsList } from './WorkItemsList';
+import type { FactoryInbox } from './useFactoryInbox';
+import { InboxLoadLine } from './InboxLoadState';
+import { askWorkItemId, inWorkItemsTab } from './inboxModel';
+
+export { InboxSidebarSection } from './InboxSidebarSection';
+export { useIgnoredEnvLines } from './EnvNotice';
+export { useFactoryInbox } from './useFactoryInbox';
+
+export { WorkItemOpenerProvider } from './workItemOpener';
+export { InboxSnapshotProvider } from './inboxSnapshot';
+
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, navigationActive }: StartCatalog & {
+  inbox: FactoryInbox;
+  storeKey?: string;
+  onStarted?: (id: string, agent: FactoryAgentInfo) => void;
+  onOpenMemories?: () => void;
+  onOpenPage?: OpenLibraryTab;
+  navigationActive?: boolean;
+  projectName?: (id: string) => string | undefined;
+}) {
+  const { asks, answer, load } = inbox;
+  const rulesRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation('factoryInbox');
+  const onLaunchOutcome = useLaunchOutcome(agent => {
+    if (agent.workItemId) onStarted?.(agent.workItemId, agent);
+  });
+  if (inbox.view.kind === 'list') {
+    // Only the coordinator can open an agent question or a request to end
+    // without a work item. A question on a page with no work item lists here
+    // too, under its project.
+    const byProject = new Map<string, FactoryAsk[]>();
+    const tab = inbox.view.tab;
+    const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && (!inbox.rulesOnly || entry.ruleCount > 0));
+    const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
+      entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    for (const ask of asks) {
+      if (ask.work_item_id !== null
+        || !(isPageQuestion(ask) || (ask.session_id && (isAgentQuestion(ask) || ask.kind === 'session_close')))) continue;
+      const group = byProject.get(ask.project_id);
+      if (group) group.push(ask);
+      else byProject.set(ask.project_id, [ask]);
+    }
+    return <WorkItemsList inbox={inbox} notice={storeKey !== undefined && <RestoreCard key={storeKey} />}>
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.rulesOnly])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+        workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
+        models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
+        onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
+      {storeKey !== undefined && !inbox.rulesOnly && (tab === 'open' || tab === 'all') && Array.from(byProject, ([projectId, coordinatorAsks]) => {
+        const title = projectName?.(projectId) ?? projectId;
+        return <section key={projectId} aria-label={title} className="mb-3">
+          <h2 className="mb-2 text-base font-semibold">{title}</h2>
+          <FactoryAskCards asks={coordinatorAsks} agentName={() => t('writers.coordinator', { ns: 'factoryLibrary' })} onAnswer={answer}
+            agentRow={sessionId => load.snapshot?.sessions.find(agent => agent.session_id === sessionId)}
+            onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />
+        </section>;
+      })}
+    </WorkItemsList>;
+  }
+  if (inbox.view.kind === 'coordinator') {
+    const target = inbox.view.notification;
+    const session = inbox.load.snapshot?.sessions.find(agent => agent.project_id === target.projectId && agent.session_id === target.sessionId);
+    return <article className="max-w-4xl mx-auto w-full">
+      <PageHeader crumbs={[{ label: t('inbox'), onClick: inbox.showList }]}
+        title={t('notifications.banner.coordinator', { ns: 'factory', project: projectName?.(target.projectId) ?? target.projectId })} />
+      <div className="px-8 flex flex-col gap-4">
+        {target.sessionId && <p>{session ? agentLine(t, session) : target.sessionId}</p>}
+        {target.askId && storeKey !== undefined && <NotificationAsk target={target} asks={asks} answer={answer}
+          agentRow={() => session} onOpenPage={onOpenPage} />}
+      </div>
+    </article>;
+  }
+  const { id, notification: target } = inbox.view;
+  /* The page reads the latest entry, held lists or not: a held row keeps its
+     place, but the page it opens is current. */
+  const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
+  const prompts = asks.filter(ask => {
+    if (!entry || ask.project_id !== entry.item.project_id || ask.storeEpoch !== inbox.load.snapshot?.epoch) return false;
+    const agent = ask.session_id ? agents.get(ask.session_id) : undefined;
+    if (askWorkItemId(ask, agent) !== id || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
+    if (ask.kind === 'permission') return true;
+    const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
+    return terminalPrompt && !ask.answerable_in.includes('inbox');
+  });
+  const agentName = (sessionId: string) => agents.get(sessionId)?.name;
+  /* An agent's request to end counts toward its work item as buildEntries
+     counts it, and its card names the agent by its kind, from its row. */
+  const closeRequests = asks.filter(ask => ask.kind === 'session_close'
+    && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id);
+  const agentRow = (sessionId: string) => agents.get(sessionId);
+  return <>
+    {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
+    <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
+      titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
+      onOpenPage={onOpenPage} navigationActive={navigationActive}>
+      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
+        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
+      {load.stale && <InboxLoadLine load={load} hasEntries />}
+      {storeKey !== undefined
+        ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+            answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
+            models={models} modelMeta={modelMeta} onStarted={onStarted} />
+        : prompts.length + closeRequests.length > 0 && <FactoryAskCards asks={[...prompts, ...closeRequests]} onAnswer={answer}
+            agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+            onOpenPage={onOpenPage} />}
+      <div ref={rulesRef} className="grid gap-3 empty:hidden">
+        {entry && asks.filter(ask => ask.kind === 'rule_proposal' && ask.project_id === entry.item.project_id
+          && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id
+          && ask.storeEpoch === load.snapshot?.epoch).map(ask =>
+          <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
+            onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
+            agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
+            agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
+      </div>
+    </WorkItemPage>
+  </>;
+}

@@ -1951,7 +1951,7 @@ describe('ArtifactViewer comments to the change bar', () => {
   it('resolves the comment once its fix is applied, and reopens it on Undo', async () => {
     const t1 = commentThread('t1', 'Make it blue');
     commentsState.threads = [t1];
-    // The inbox follows each status change.
+    // The Comments panel follows each status change.
     commentsState.setStatus = vi.fn(async (_id, status) => { t1.status = status; return true; });
     workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
     workspaceApi.undoQuickEdit.mockResolvedValue({ editId: 'qe-edit-1', restored: ['index.html'], removed: [], revision: { id: 'r3' } });
@@ -1982,7 +1982,7 @@ describe('ArtifactViewer comments to the change bar', () => {
     expect(commentsState.setStatus).not.toHaveBeenCalled();
   });
 
-  it('sends the comment as a bar message, queues a second, and marks both on the inbox', async () => {
+  it('sends the comment as a bar message, queues a second, and marks both in the Comments panel', async () => {
     workspaceApi.streamQuickEdit.mockImplementation(() => new Promise(() => {}));
     renderViewer();
     await screen.findAllByTitle('Launch brief');

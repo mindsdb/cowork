@@ -15,12 +15,15 @@ export function ProjectConnectedTools({
   onChange,
   onOpenConnectors,
   required = [],
+  leavingDisabled = false,
 }: {
   connections: ConnectorConnection[];
   selected: string[];
   onChange: (keys: string[]) => void;
   onOpenConnectors: () => void;
   required?: string[];
+  /** Holds the buttons that leave for Connectors, as while a clone runs. */
+  leavingDisabled?: boolean;
 }) {
   const { t } = useTranslation('code');
   const developerAccounts = connections.filter((connection) => connection.engine === 'github' || connection.engine === 'linear');
@@ -42,18 +45,18 @@ export function ProjectConnectedTools({
                   <Checkbox size="sm" checked={selected.includes(key)} disabled={unavailable || (required.includes(key) && selected.includes(key))} onCheckedChange={() => toggle(key)} aria-label={label} />
                   <span className="code-project-connection__text"><strong>{label}</strong><small>{connection.engine === 'github' ? 'GitHub' : 'Linear'}{required.includes(key) ? t('projectConnectedTools.usedByRepository') : ''}</small></span>
                 </label>
-                {unavailable && <Button size="sm" variant="subtle" onClick={onOpenConnectors}>{t('projectConnectedTools.reconnect')}</Button>}
+                {unavailable && <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenConnectors}>{t('projectConnectedTools.reconnect')}</Button>}
               </div>
             );
           })}
           <div className="code-project-list__actions">
-            <Button size="sm" variant="subtle" onClick={onOpenConnectors}>{Ico.link(14)} {t('projectConnectedTools.manage')}</Button>
+            <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenConnectors}>{Ico.link(14)} {t('projectConnectedTools.manage')}</Button>
           </div>
         </div>
       ) : (
         <div className="code-project-list code-project-connected-empty">
           <span>{t('projectConnectedTools.empty')}</span>
-          <Button size="sm" variant="subtle" onClick={onOpenConnectors}>{t('projectConnectedTools.open')}</Button>
+          <Button size="sm" variant="subtle" disabled={leavingDisabled} onClick={onOpenConnectors}>{t('projectConnectedTools.open')}</Button>
         </div>
       )}
     </FieldSet>

@@ -5,6 +5,7 @@
     "groups": {
       "General": "一般",
       "Code": "コード",
+      "Factory": "Factory",
       "App": "アプリ",
       "System": "システム"
     },
@@ -19,7 +20,14 @@
       "updates": "アップデート",
       "backend": "バックエンド",
       "usage": "使用量",
-      "account": "アカウント"
+      "account": "アカウント",
+      "factoryNotifications": "通知",
+      "factoryTerminal": "ターミナル",
+      "factoryRecords": "記録",
+      "factoryWork": "作業",
+      "factoryKinds": "作業の種類",
+      "factoryProjects": "プロジェクト",
+      "factoryHealth": "ヘルス"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "確認あり",
       "copilotHint": "{agent}がメモリの更新を提案し、あなたが確認します。",
       "off": "オフ",
-      "offHint": "長期メモリの更新を無効にします。"
+      "offHint": "長期メモリの更新を無効にします。",
+      "factoryAutopilotHint": "オートパイロットは提案されたルールと教訓を確認待ちにします。",
+      "factoryCopilotHint": "コパイロットはメモリの変更案ごとに確認を求めます。"
     },
     "episodic": {
       "title": "エピソード記憶",
@@ -526,5 +536,21 @@
     "agentHelp": "通話ボタンから{agent}と話せます。オフにすると通話ボタンが非表示になり、進行中の通話は終了します。",
     "voiceTitle": "音声",
     "voiceHelp": "選ぶと試聴できます。新しい音声ごとに{agent}が短い一言を話します。"
+  },
+  "factoryWork": {
+    "title": "作業",
+    "unavailable": "このバージョンのCoworkには、ブランチのプレフィックス設定がまだありません。",
+    "branches": {
+      "title": "ブランチとエージェント",
+      "prefix": {
+        "label": "ブランチのプレフィックス",
+        "description": "各エージェントのブランチはこの文字列で始まり、その後にチケットとタイトルが続きます。",
+        "invalid": "Git はこれをブランチのプレフィックスとして使えません。",
+        "readFailed": "ブランチのプレフィックスを読み込めませんでした。",
+        "retry": "再試行",
+        "saveFailed": "ブランチのプレフィックスを保存できませんでした。もう一度お試しください。",
+        "saved": "保存しました"
+      }
+    }
   }
 }

@@ -47,6 +47,14 @@ export interface MarkdownContentProps {
   onViewFigureFile?: ((source: MarkdownFigureSource) => void) | null;
   /* Loads an image from the document's own folder; null when its `src` may not load. */
   loadImage?: ((src: string) => Promise<Blob> | null) | null;
+  /* The Library reader: the text parsed as written, each block's file line as
+     `data-line`, charts and forms off, and images through LibraryImage, which
+     loads them under a LibraryImageContext and shows their alt text without one. */
+  reader?: boolean;
+  /** The Library page whose headings and source lines offer a copyable address. */
+  readerPageId?: string;
+  /* Opens a `library:` link in the reader; without it such a link is inert. */
+  onLibraryLink?: ((href: string, otherPane?: boolean) => void) | null;
 }
 
 export const MarkdownContent: ComponentType<MarkdownContentProps>;

@@ -1,0 +1,167 @@
+/*
+ * The argument lists desktop main relaunches a hosted Claude Code agent with,
+ * after a quit, a crash or the process's own exit:
+ *
+ *   --name <name> --resume <harness session id>
+ *   --settings <folder>/settings.json --mcp-config <folder>/mcp.json
+ *   --plugin-dir <folder>/plugin --append-system-prompt-file <folder>/memory.md
+ *   [--model <id>] [--effort <level>] [--permission-mode <mode>] [--add-dir <dir>]...
+ *
+ * --resume takes the model of the conversation's last reply, so a resume
+ * passes --model only for the sidecar's resume_model: a model the user picked
+ * with /model after the last turn, which that reply doesn't carry yet. Else it
+ * passes no --model, and the conversation keeps its own. It passes the effort
+ * only while the row's resume_effort is set: once an event reported another
+ * level, the conversation keeps that one. Ultracode rides on the effort, so it
+ * is passed only with it.
+ *
+ * When the newest conversation has nothing to resume (the sidecar's
+ * conversation_empty: a first start, or a /clear, with no turn since), a fresh
+ * session starts instead: --session-id with a new id and the agent's current
+ * model pick. Its effort is the row's resume_effort, with Ultracode only
+ * beside it, as a resume passes them: the pick's effort is the launch's level
+ * after an /effort change, which no hook reports. A first start with no turn
+ * still has the launch's level as its resume_effort. A conversation that
+ * /resume or /branch opened holds history from its first moment, so it is
+ * resumed even before its first turn.
+ *
+ * Neither list carries `--` or a start line, so claude opens the conversation
+ * and waits at its prompt: nothing starts a turn until the user types.
+ */
+
+import type { PermissionModeFlag, RelaunchAnswer } from '../../shared/factory-contract';
+import {
+  buildClaudeSessionArgs,
+  type ClaudeArgsRefusal,
+  type ClaudeArgsResult,
+  type UltracodeCarrier,
+} from './launch-args';
+import type { TranscriptMode } from './transcript-mode';
+
+export interface ClaudeResumeArgsInput {
+  readonly name: string;
+  /* The conversation --resume reopens (HostedTab.harness_session_id). */
+  readonly harnessSessionId: string;
+  readonly sessionFolder: string;
+  /* HostedTab.resume_effort: null passes no --effort and no Ultracode. */
+  readonly resumeEffort: string | null;
+  /* The sidecar's resume_model: null passes no --model. */
+  readonly resumeModel: string | null;
+  readonly ultracode: boolean;
+  /* From resumePermissionMode. */
+  readonly permissionMode: PermissionModeFlag | null;
+  readonly extraDirs: readonly string[];
+}
+
+/* `ultracode` says where Ultracode goes: settings.json carries
+   `"ultracode": true` only when it is 'settings'. */
+export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsResult {
+  return buildClaudeSessionArgs({
+    name: input.name,
+    conversation: { kind: 'resume', harnessSessionId: input.harnessSessionId },
+    sessionFolder: input.sessionFolder,
+    model: input.resumeModel,
+    effort: input.resumeEffort,
+    ultracode: input.resumeEffort !== null && input.ultracode,
+    permissionMode: input.permissionMode,
+    extraDirs: input.extraDirs,
+  });
+}
+
+export interface ClaudeFreshArgsInput {
+  readonly name: string;
+  /* The new conversation's id, which the hosted-tab row then records. */
+  readonly harnessSessionId: string;
+  readonly sessionFolder: string;
+  /* The agent's current model pick. */
+  readonly model: string | null;
+  /* HostedTab.resume_effort: null passes no --effort and no Ultracode. */
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+  readonly permissionMode: PermissionModeFlag | null;
+  readonly extraDirs: readonly string[];
+}
+
+export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
+  return buildClaudeSessionArgs({
+    name: input.name,
+    conversation: { kind: 'new', harnessSessionId: input.harnessSessionId },
+    sessionFolder: input.sessionFolder,
+    model: input.model,
+    effort: input.effort,
+    ultracode: input.effort !== null && input.ultracode,
+    permissionMode: input.permissionMode,
+    extraDirs: input.extraDirs,
+  });
+}
+
+/* The names Claude Code gives its own ask-first mode. */
+const MANUAL_PERMISSION_MODES: readonly string[] = ['default', 'manual'];
+
+export interface ResumePermissionInput {
+  /* The agent's own permission pick from its next-agent ask. */
+  readonly pick: PermissionModeFlag | null;
+  /* lastPermissionMode's reading of the transcript (transcript-mode.ts).
+     Shift+Tab fires no hook, and Claude Code writes the transcript's entry,
+     so a mode found there wins over the hook's value. */
+  readonly transcriptMode: TranscriptMode;
+  /* The mode the last hook reported (RelaunchAnswer.permission_mode). */
+  readonly hookMode: PermissionModeFlag | null;
+}
+
+/* The relaunch's --permission-mode: the agent's own pick, else `default`
+   when the last mode was Claude Code's manual mode, which a launch without
+   the flag would replace with the user's default mode, else none. An
+   unreadable transcript may hold a Shift+Tab into manual mode that the hook
+   never saw, so it passes `default` too, the stricter of the two. */
+export function resumePermissionMode(input: ResumePermissionInput): PermissionModeFlag | null {
+  if (input.pick !== null) return input.pick;
+  const { transcriptMode } = input;
+  if (transcriptMode.kind === 'unreadable') return 'default';
+  const last = transcriptMode.kind === 'mode' ? transcriptMode.mode : input.hookMode;
+  return last !== null && MANUAL_PERMISSION_MODES.includes(last) ? 'default' : null;
+}
+
+export interface RelaunchArgsInput {
+  readonly answer: RelaunchAnswer;
+  readonly sessionFolder: string;
+  /* lastPermissionMode's answer for answer.harness_session_id. */
+  readonly transcriptMode: TranscriptMode;
+  /* The id a fresh session starts under, used only when the newest
+     conversation is empty. */
+  readonly newHarnessSessionId: string;
+}
+
+export type RelaunchArgsResult =
+  | {
+    readonly ok: true;
+    readonly args: readonly string[];
+    readonly ultracode: UltracodeCarrier;
+    /* The conversation the process runs: the answer's, or the new one. */
+    readonly harnessSessionId: string;
+    readonly fresh: boolean;
+    /* The --permission-mode the list carries, or null when it carries none. */
+    readonly permissionMode: PermissionModeFlag | null;
+  }
+  | { readonly ok: false; readonly refused: ClaudeArgsRefusal };
+
+/* The relaunch's list from the sidecar's answer: a fresh session when the
+   newest conversation is empty, else a resume of it. */
+export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult {
+  const { answer } = input;
+  const permissionMode = resumePermissionMode({
+    pick: answer.permission_pick, transcriptMode: input.transcriptMode, hookMode: answer.permission_mode,
+  });
+  const fresh = answer.conversation_empty;
+  const harnessSessionId = fresh ? input.newHarnessSessionId : answer.harness_session_id;
+  const result = fresh
+    ? buildClaudeFreshArgs({
+      name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
+      effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs: answer.extra_dirs,
+    })
+    : buildClaudeResumeArgs({
+      name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
+      resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs: answer.extra_dirs,
+    });
+  return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
+}

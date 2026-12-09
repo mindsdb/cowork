@@ -5,16 +5,21 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ask, fourGroups } from './factory/inbox/inboxFixtures';
 
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
+  inbox: null,
   trackCodeViewOpened: vi.fn(),
 }));
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal()),
+  authFetch: vi.fn(async url => String(url).endsWith('/factory/state') && spies.inbox
+    ? new Response(JSON.stringify(spies.inbox), { status: 200 })
+    : new Response(null, { status: 404 })),
   fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
   fetchSessions: vi.fn(async () => []),
   fetchSession: vi.fn(async () => ({ messages: [] })),
@@ -59,6 +64,10 @@ vi.mock('../platform/host', async (importOriginal) => {
   };
 });
 
+vi.mock('./factory/useFactoryVersion', () => ({
+  useFactoryVersion: () => ({ result: { kind: spies.inbox ? 'version' : 'missing' }, refresh: () => {} }),
+}));
+
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
   useCodeModeAccess: () => ({
@@ -86,6 +95,7 @@ const workspace = (name) => screen.findByRole('button', { name });
 beforeEach(() => {
   __resetDraftsForTests();
   spies.codeModeEnabled = true;
+  spies.inbox = null;
   spies.trackCodeViewOpened.mockReset();
 });
 
@@ -117,3 +127,27 @@ describe('counting Code visits', () => {
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });
 });
+
+it('keeps A and ? in Code after leaving an open Factory Inbox', async () => {
+  const user = userEvent.setup();
+  spies.inbox = fourGroups();
+  spies.inbox.open_asks = [ask('review', { kind: 'next_agent', work_item_id: 'wi_2', opened_seq: 7,
+    proposal: {
+      flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'PR review on work item 2 (pr review).', proposed_by_session_id: null, proposed_by_name: null,
+    } })];
+  render(<App />);
+  // The Inbox lives in Factory, so the visit goes through Factory's switch.
+  await user.click((await screen.findAllByRole('button', { name: 'Factory' }))[0]);
+  await user.click(await screen.findByRole('button', { name: 'Inbox, 1 open ask' }));
+  await screen.findByRole('heading', { name: 'Work items' });
+  await screen.findAllByText('B runs');
+  await user.click(await workspace('Code'));
+  expect(await screen.findByText('Code workspace')).toBeVisible();
+  act(() => document.activeElement.blur());
+  expect(document.body).toHaveFocus();
+  expect(fireEvent.keyDown(document.body, { key: '?', shiftKey: true })).toBe(true);
+  expect(screen.queryByRole('dialog', { name: 'Keys' })).toBeNull();
+  expect(fireEvent.keyDown(document.body, { key: 'a' })).toBe(true);
+  expect(screen.getByText('Code workspace')).toBeVisible();
+}, 15_000);

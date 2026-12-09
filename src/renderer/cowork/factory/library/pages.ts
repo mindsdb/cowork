@@ -1,0 +1,430 @@
+import { authFetch, BASE } from '../../api';
+import type { FlowAgent } from '../../../../shared/factory-contract';
+
+// The five Library tabs group the stored kinds. Some pages belong only to
+// their work item or session and are absent from the Library list.
+export const libraryKinds = {
+  findings: ['findings', 'security', 'architecture'],
+  plans: ['plan', 'design'],
+  answers: ['answer', 'explainer', 'how_to'],
+  projectNotes: ['readme', 'context', 'state', 'log', 'learned', 'bill_of_materials'],
+  sources: ['source'],
+} as const;
+
+export type LibraryGroup = keyof typeof libraryKinds;
+export type PageKind = (typeof libraryKinds)[LibraryGroup][number] | 'note' | 'resume';
+
+/* The kinds an agent writes as its analysis, which "Update it with an agent"
+   offers. Mirrors ANALYSIS_KINDS in cowork-server's
+   cowork/factory/library_contracts.py. */
+export const ANALYSIS_KINDS = [
+  'findings', 'plan', 'design', 'how_to', 'learned', 'explainer', 'architecture', 'security', 'bill_of_materials',
+] as const satisfies readonly PageKind[];
+
+export const groups = Object.keys(libraryKinds) as LibraryGroup[];
+export function pageGroup(kind: string): LibraryGroup | undefined {
+  return groups.find(group => (libraryKinds[group] as readonly string[]).includes(kind));
+}
+
+/* The kinds a person can move to the Trash, as the sidecar's `DELETABLE_KINDS`
+   lists them (cowork-server, cowork/factory/library_contracts.py). Every
+   other kind (a work item's note, the project's README, Context, State and Log
+   pages, and a resume card) stays in the Library. */
+export const DELETABLE_KINDS = [...ANALYSIS_KINDS, 'answer', 'source'] as const satisfies readonly PageKind[];
+
+export function isDeletable(kind: PageKind): boolean {
+  return (DELETABLE_KINDS as readonly PageKind[]).includes(kind);
+}
+
+/* An agent updates only a page it could have written as its analysis. */
+export function canUpdateWithAgent(kind: PageKind): boolean {
+  return (ANALYSIS_KINDS as readonly PageKind[]).includes(kind);
+}
+
+/* The days a page stays in the Trash before the sidecar removes it for good,
+   as the sidecar's `TRASH_RETENTION` sets them (cowork-server,
+   cowork/factory/library_contracts.py). */
+export const TRASH_RETENTION_DAYS = 30;
+
+/* What the page's file held when the sidecar read the page, as its
+   `PageDetail.file_state` names it. The body always comes from the head
+   version in the database. `missing`: no regular file is at the page's path.
+   `unreadable`: the sidecar couldn't read it. `not_text`: it isn't valid
+   UTF-8. `too_large`: it is over LIBRARY_MAX_BODY_BYTES. `link`: the path
+   contains a symbolic link, which the sidecar refuses to read. */
+export const PAGE_FILE_STATES = ['ok', 'missing', 'unreadable', 'not_text', 'too_large', 'link'] as const;
+export type PageFileState = (typeof PAGE_FILE_STATES)[number];
+
+// The fields used here come from the window's Factory Library page routes.
+export interface PageSummary {
+  page_id: string;
+  project_id: string;
+  project_name: string | null;
+  kind: PageKind;
+  title: string;
+  path: string;
+  writer_name?: string | null;
+  writer_session_id: string | null;
+  writer_flow_agent: FlowAgent | null;
+  work_item_id: string | null;
+  work_item_title: string | null;
+  work_item_number: number | null;
+  head_version: number;
+  updated_at: string;
+  read_at: string | null;
+  remind_later?: PageReminder | null;
+  asked: string | null;
+  answered_at?: string | null;
+  /* When the page moved to the Trash, and when the sidecar removes it for
+     good. Both are null while the page is listed. */
+  trashed_at: string | null;
+  purge_at: string | null;
+  /* No regular file sits at the page's path. Only the list fills it in. */
+  file_missing: boolean;
+  /* A link can appear or disappear without changing the head version.
+     Absent on sidecars that predate the Library watcher. */
+  file_link?: boolean;
+}
+
+export interface PageDetail extends PageSummary {
+  // Absent on older sidecars. Only a recorded attachment can create a file card.
+  attachment?: { name: string } | null;
+  version: number;
+  body_markdown: string;
+  file_state: PageFileState;
+  watcher_stopped?: WatcherStopped | null;
+}
+
+/* Who saved a page version, as the sidecar's `PageActor.kind` names it
+   (cowork-server, cowork/factory/library_contracts.py). */
+export const PAGE_ACTOR_KINDS = ['session', 'user', 'external'] as const;
+export type PageActorKind = (typeof PAGE_ACTOR_KINDS)[number];
+
+/* Who saved a page version, as the sidecar's `PageActor` sends it. For an
+   `external` version, `id` names the suspected writer when there is one. */
+export interface PageActor {
+  kind: PageActorKind;
+  id: string | null;
+  /* The suspected session's display name at capture, when known. */
+  name?: string | null;
+}
+
+/* The version a `report.written` event names, and the version it raced: the
+   head its save replaced when the writer's `base_version` was older, and the
+   kind of actor that saved that head (`external` for an edit made outside
+   Cowork). The sidecar's `ReportWrittenData` (cowork-server,
+   cowork/factory/events.py) sends `page_id`, `version`, `concurrent_with`,
+   `concurrent_actor` and `actor_name` under these names. */
+export interface WrittenVersion {
+  version: number;
+  concurrent_with: number | null;
+  concurrent_actor: PageActorKind | null;
+  /* The agent that saved this version when it isn't the page's writer, an
+     agent started to update the page; null for the writer's own saves. */
+  actor_name: string | null;
+}
+
+/* One stored version of a page, without its body, as the sidecar's
+   `PageVersion` sends it (cowork-server, cowork/factory/library_contracts.py).
+   `restored_from` names the version a restore copied; `summary` is the
+   one-line summary the saving session gave, if any. */
+export interface PageVersion {
+  page_id: string;
+  version: number;
+  sha256: string;
+  base_version: number | null;
+  actor: PageActor;
+  /* The agent that saved a `session` version. The sidecar leaves the key out
+     when it has no name for the version's actor. */
+  actor_name?: string;
+  summary: string | null;
+  restored_from: number | null;
+  created_at: string;
+}
+
+export interface PageVersionDetail extends PageVersion {
+  body_markdown: string;
+}
+
+/* The version list route's answer, as the sidecar's `PageVersionList` sends it
+   (cowork-server, cowork/factory/library_routes.py). */
+export interface PageVersionList {
+  versions: PageVersion[];
+}
+
+/* The restore route's request body, the sidecar's `PageRestore`: the head the
+   window showed. */
+export interface PageRestore {
+  base_version: number;
+}
+
+/* What a restore saved: the new head and, when the head moved after the
+   window read it, the head the restore landed on. */
+export interface PageWriteResult {
+  page_id: string;
+  version: number;
+  concurrent_with: number | null;
+}
+
+export interface PageReminder {
+  until: string;
+}
+
+export type PageAction = 'mark_read' | 'remind' | 'remind_now' | 'trash';
+export interface PageActionTarget {
+  page_id: string;
+  head_version: number;
+}
+export interface PageActionRequest {
+  request_id: string;
+  project_id: string;
+  action: PageAction;
+  pages: PageActionTarget[];
+  until?: string;
+}
+export interface PageActionResult {
+  action_id: string;
+  changed_page_ids: string[];
+}
+
+async function postAction(path: string, body: object, signal: AbortSignal): Promise<PageActionResult> {
+  const response = await authFetch(BASE + '/factory/library/pages/actions' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (!response.ok) throw await refusal(response, true);
+  return response.json();
+}
+
+export function applyPageAction(body: PageActionRequest, signal: AbortSignal) {
+  return postAction('', body, signal);
+}
+
+export function undoPageAction(actionId: string, projectId: string, signal: AbortSignal) {
+  return postAction('/' + encodeURIComponent(actionId) + '/undo', { project_id: projectId }, signal);
+}
+
+export interface FactoryCursor {
+  epoch: number;
+  as_of_seq: number;
+}
+
+/* A refused Library request and the sidecar's reason, when it supplied one. */
+export class LibraryHttpError extends Error {
+  constructor(readonly status: number, readonly code: string | null = null) {
+    super(`Library request returned HTTP ${status}`);
+  }
+}
+
+/* The `detail` of a refused request's JSON body, or null when it has none. */
+export async function refusalDetail(response: Response): Promise<unknown> {
+  const body: unknown = await response.json().catch(() => null);
+  return typeof body === 'object' && body !== null ? (body as { detail?: unknown }).detail ?? null : null;
+}
+
+/* A page write may return a reason in detail.error or as a string detail. */
+async function refusal(response: Response, pageAction = false): Promise<LibraryHttpError> {
+  if (response.status !== 409 && !(pageAction && response.status === 422)) return new LibraryHttpError(response.status);
+  const detail = await refusalDetail(response);
+  if (pageAction && typeof detail === 'string') return new LibraryHttpError(response.status, detail);
+  const code = typeof detail === 'object' && detail !== null ? (detail as { error?: unknown }).error : null;
+  return new LibraryHttpError(response.status, typeof code === 'string' ? code : null);
+}
+
+async function read(path: string, signal: AbortSignal): Promise<Response> {
+  return authFetch(BASE + path, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+}
+
+export async function readCursor(signal: AbortSignal): Promise<FactoryCursor> {
+  const response = await read('/factory/state', signal);
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const { epoch, as_of_seq }: FactoryCursor = await response.json();
+  if (!Number.isSafeInteger(epoch) || !Number.isSafeInteger(as_of_seq)) {
+    throw new Error('Invalid Factory cursor');
+  }
+  return { epoch, as_of_seq };
+}
+
+/* The current stop for this project's page folders, from the sidecar's
+   PageList.watcher_stopped. Older sidecars omit it. */
+export interface WatcherStopped {
+  entries: number;
+  largest_folder: string;
+}
+
+export interface PageList {
+  pages: PageSummary[];
+  watcher_stopped?: WatcherStopped | null;
+}
+
+async function readPageList(projectId: string, params: URLSearchParams, signal: AbortSignal): Promise<PageList> {
+  const response = await read('/factory/library/pages?' + params, signal);
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const { pages, watcher_stopped } = await response.json() as PageList;
+  return { pages: pages.filter(page => page.project_id === projectId && pageGroup(page.kind)), watcher_stopped };
+}
+
+/* The project's listed pages. The sidecar leaves every page in the Trash out
+   of this answer. */
+export async function listPages(
+  projectId: string, signal: AbortSignal, query = '', picks?: LibraryPreferences, includeReminded = false,
+): Promise<PageSummary[]> {
+  const params = new URLSearchParams({ project_id: projectId });
+  if (query) params.set('q', query);
+  if (includeReminded) params.set('include_reminded', 'true');
+  if (query && picks) {
+    if (picks.unread_only) params.set('unread_only', 'true');
+    if (picks.work_item_id) params.set('work_item_id', picks.work_item_id);
+    /* A work-item list also includes its private description. Limit the Library
+     * search to the visible kinds even when the user has selected the All tab. */
+    if (picks.kind_tab !== 'all' || picks.work_item_id) {
+      const kinds = picks.kind_tab === 'all' ? Object.values(libraryKinds).flat() : libraryKinds[picks.kind_tab];
+      for (const kind of kinds) params.append('kind', kind);
+    }
+  }
+  return (await readPageList(projectId, params, signal)).pages;
+}
+
+/* The project's listed pages and the pages in its Trash, in one read. Only
+   the Library list asks for the Trash. */
+export async function listPagesWithTrash(projectId: string, signal: AbortSignal): Promise<PageList> {
+  return readPageList(projectId, new URLSearchParams({ project_id: projectId, include_trashed: 'true', include_reminded: 'true' }), signal);
+}
+
+export async function readPage(pageId: string, signal: AbortSignal, projectId?: string): Promise<PageDetail | null> {
+  const response = await read('/factory/library/pages/' + encodeURIComponent(pageId), signal);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const page: PageDetail = await response.json();
+  if (page.page_id !== pageId) throw new Error('Library returned a different page');
+  return projectId === undefined || page.project_id === projectId ? page : null;
+}
+
+export interface LibraryPreferences {
+  unread_only: boolean;
+  kind_tab: LibraryGroup | 'all';
+  work_item_id: string | null;
+}
+
+export const defaultPreferences: LibraryPreferences = {
+  unread_only: false, kind_tab: 'all', work_item_id: null,
+};
+
+export async function libraryPreferences(
+  projectId: string, signal: AbortSignal, changes?: Partial<LibraryPreferences>,
+): Promise<LibraryPreferences> {
+  const params = new URLSearchParams({ project_id: projectId });
+  const response = await authFetch(BASE + '/factory/library/preferences?' + params, {
+    ...(changes && { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  return response.json();
+}
+
+/* The version is the one the window displayed on open. A manual Mark unread
+ * applies to the page even if its writer saved again before the request. */
+export async function markLibraryPage(pageId: string, version: number | null, signal: AbortSignal): Promise<void> {
+  const action = version === null ? 'unread' : 'read';
+  const response = await authFetch(BASE + '/factory/library/pages/' + encodeURIComponent(pageId) + '/' + action, {
+    method: 'POST',
+    ...(version !== null && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version }) }),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+  });
+  if (!response.ok) throw new LibraryHttpError(response.status);
+}
+
+function pagePath(pageId: string): string {
+  return '/factory/library/pages/' + encodeURIComponent(pageId);
+}
+
+/* Every version of the page, newest first. The sidecar keeps an edit made
+   outside Cowork as its own version before it answers. */
+export async function listVersions(pageId: string, signal: AbortSignal): Promise<PageVersion[]> {
+  const response = await read(pagePath(pageId) + '/versions', signal);
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const { versions }: PageVersionList = await response.json();
+  return versions.filter(version => version.page_id === pageId);
+}
+
+export async function readVersion(pageId: string, version: number, signal: AbortSignal): Promise<PageVersionDetail> {
+  const response = await read(pagePath(pageId) + '/versions/' + version, signal);
+  if (!response.ok) throw new LibraryHttpError(response.status);
+  const detail: PageVersionDetail = await response.json();
+  if (detail.page_id !== pageId || detail.version !== version) throw new Error('Mismatched Library page version');
+  return detail;
+}
+
+/* Saves `version`'s body as a new version. `baseVersion` is the head the
+   window showed; the sidecar never refuses a restore because the head moved.
+   Leaving the page lets a sent restore finish, so only the timeout ends it. */
+export async function restoreVersion(pageId: string, version: number, baseVersion: number): Promise<PageWriteResult> {
+  const restore: PageRestore = { base_version: baseVersion };
+  const response = await authFetch(BASE + pagePath(pageId) + '/versions/' + version + '/restore', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(restore),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!response.ok) throw await refusal(response);
+  return response.json();
+}
+
+/* The file state each of the sidecar's file refusals names. A version
+   restore that the page's file holds back answers 409 with one of these. */
+const FILE_REFUSALS = new Map<string, PageFileState>([
+  ['page_file_unreadable', 'unreadable'], ['page_file_not_text', 'not_text'], ['page_file_too_large', 'too_large'],
+  ['page_file_link', 'link'],
+]);
+
+/* The file state a refused version restore names, or null for any other failure. */
+export function refusedFileState(error: unknown): PageFileState | null {
+  if (!(error instanceof LibraryHttpError) || error.status !== 409 || error.code === null) return null;
+  return FILE_REFUSALS.get(error.code) ?? null;
+}
+
+/* Leaving the Library lets sent writes finish. An account-scoped Undo can
+   also cancel its restore when the account or store changes. */
+async function send(method: 'DELETE' | 'POST', path: string, body?: object, signal?: AbortSignal): Promise<Response> {
+  return authFetch(BASE + path, {
+    method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
+    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  });
+}
+
+/* Moves the page to the Trash. The sidecar refuses a kept kind with 409
+   `kind_not_deletable`, which the thrown error's code names, and answers 404
+   for a page already in the Trash. */
+export async function moveToTrash(pageId: string): Promise<void> {
+  const response = await send('DELETE', pagePath(pageId));
+  if (!response.ok) throw await refusal(response);
+}
+
+/* Moves a page in the Trash back to its list with every version. */
+export async function restoreFromTrash(pageId: string, signal?: AbortSignal): Promise<void> {
+  const response = await send('POST', pagePath(pageId) + '/restore', undefined, signal);
+  if (!response.ok) throw await refusal(response);
+}
+
+/* The Restore file route's request body, the sidecar's `FileRestore`.
+   `confirmed` is true only after the user confirmed replacing a file Cowork
+   can't keep as a version. */
+export interface FileRestore {
+  confirmed: boolean;
+}
+
+/* What a Restore file request did: `written` put the head version back in
+   the page's file, or found it there already. The two others are the
+   sidecar's 409s, and neither changed the file. `file_changed`: the file held
+   valid text that differs from the head, and the sidecar kept that text as a
+   new version. `file_state_changed`: the file now holds something Cowork
+   can't keep as a version, and the request wasn't confirmed. */
+export type FileRestoreResult = 'written' | 'file_changed' | 'file_state_changed';
+
+/* Writes the head version back to the page's file. Any other refusal throws
+   LibraryHttpError. */
+export async function restoreFile(pageId: string, restore: FileRestore = { confirmed: false }): Promise<FileRestoreResult> {
+  const response = await send('POST', pagePath(pageId) + '/file', restore);
+  if (response.ok) return 'written';
+  const error = await refusal(response);
+  if (error.code === 'file_changed' || error.code === 'file_state_changed') return error.code;
+  throw error;
+}

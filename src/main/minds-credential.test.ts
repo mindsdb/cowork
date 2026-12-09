@@ -241,6 +241,22 @@ describe('pushMindsCredential', () => {
     expect(JSON.parse(calls[0].body as string)).toEqual({ value: 'a-token', organization_id: 'org-a' });
   });
 
+  it('sends the mounted organization for billing and the token organization for Factory access', async () => {
+    const claims = { sub: 'active-account', active_organization: { id: 'active-org' } };
+    const token = 'test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.test';
+    vi.mocked(getAccessToken).mockReturnValue(token);
+    vi.mocked(getRunningSidecarOrgId).mockReturnValueOnce('mounted-org');
+    const calls = installFetch();
+
+    expect(await pushMindsCredential(token)).toBe(true);
+    expect(JSON.parse(calls[0].body as string)).toEqual({
+      value: token,
+      accountId: 'active-account',
+      activeOrganizationId: 'active-org',
+      organization_id: 'mounted-org',
+    });
+  });
+
   it('does not release a resume gate merely because a generic stale-token push landed', async () => {
     beginMindsResumeCredentialGate();
     installFetch();
@@ -381,6 +397,17 @@ describe('pushMindsCredential', () => {
 });
 
 describe('syncMindsCredential', () => {
+  it('pairs a selected device key with the active desktop account and organization, clearing both on sign-out', async () => {
+    const claims = { sub: 'active-account', active_organization: { id: 'active-org' } };
+    (getAccessToken as Mock).mockReturnValue('test.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.test');
+    (getMindsApiKey as Mock).mockResolvedValue('mdb_test');
+    const calls = installFetch();
+    await syncMindsCredential();
+    expect(JSON.parse(calls[0].body as string)).toMatchObject({ accountId: 'active-account', activeOrganizationId: 'active-org' });
+    await forgetMindsCredential();
+    expect(JSON.parse(calls[1].body as string)).toEqual({ value: '' });
+  });
+
   it('hands over whatever resolveMindsCredential picked', async () => {
     (getMindsApiKey as Mock).mockResolvedValue('mdb_users_own');
     const calls = installFetch();

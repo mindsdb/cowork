@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "Impostazioni del progetto",
+    "kind": "Competenza",
+    "source": "{skill} · dalla libreria delle Competenze",
+    "readOnly": "Qui è di sola lettura. Modificala nella libreria delle Competenze di Cowork, dove si trovano le sue versioni.",
+    "edit": "Modifica nella libreria delle Competenze",
+    "whatItDoes": "Cosa fa",
+    "noInstructions": "Questa competenza non ha istruzioni.",
+    "loading": "Caricamento della competenza…",
+    "notFound": "La libreria delle Competenze non ha nessuna competenza chiamata {skill}.",
+    "loadFailed": "Impossibile caricare la libreria delle Competenze.",
+    "retry": "Riprova"
+  }
+}

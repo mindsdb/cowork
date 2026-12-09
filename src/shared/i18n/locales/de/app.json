@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "Diese Aufgabe löschen?",
     "message": "Der Unterhaltungsverlauf und alle Scratchpad-Zellen dieser Aufgabe werden entfernt. Dies kann nicht rückgängig gemacht werden.",
-    "failed": "Dieser Chat konnte nicht gelöscht werden. Er ist wieder in Ihrer Liste; versuchen Sie es erneut."
+    "failed": "Dieser Chat konnte nicht gelöscht werden. Er ist wieder in Ihrer Liste; versuchen Sie es erneut.",
+    "checkingWork": "Der Worktree der Aufgabe wird auf Arbeit geprüft, die beim Löschen verloren ginge…",
+    "checkFailed": "Cowork konnte den Worktree der Aufgabe nicht auf ungesicherte Arbeit prüfen: {reason}",
+    "notAWorktree": "Git behandelt {path} nicht als Worktree, daher entfernt das Löschen der Aufgabe diesen Ordner mit seinem gesamten Inhalt.",
+    "gitFailed": "Git hat einen Fehler gemeldet.",
+    "updateDesktopToCheck": "Aktualisieren Sie die Desktop-App, um den Worktree dieser Aufgabe zu prüfen. Bis dahin bleiben beim Löschen der Aufgabe ihr Worktree und ihr Branch in Ihrem Projekt.",
+    "uncommitted": "{count, plural, one {Beim Löschen geht # nicht committete Änderung im Worktree der Aufgabe verloren:} other {Beim Löschen gehen # nicht committete Änderungen im Worktree der Aufgabe verloren:}}",
+    "unheldCommits": "{count, plural, one {Beim Löschen geht # Commit verloren, den kein anderer Branch enthält:} other {Beim Löschen gehen # Commits verloren, die kein anderer Branch enthält:}}",
+    "removesWorktreeAndBranch": "Beim Löschen werden auch ihr Worktree {worktree} und ihr Branch {branch} entfernt.",
+    "removesWorktree": "Beim Löschen wird auch ihr Worktree {worktree} entfernt.",
+    "removesBranch": "Beim Löschen wird auch ihr Branch {branch} entfernt.",
+    "ignored": "{count, plural, one {Der Worktree der Aufgabe enthält außerdem # von Git ignorierten Eintrag (Datei oder Ordner):} other {Der Worktree der Aufgabe enthält außerdem # von Git ignorierte Einträge (Dateien oder Ordner):}}",
+    "andMore": "und {count} weitere",
+    "worktreeNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree {worktree} nicht entfernen. Der Worktree und sein Branch {branch} bleiben in Ihrem Projekt.",
+    "worktreeNotRemovedNoBranch": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree {worktree} nicht entfernen. Er bleibt in Ihrem Projekt.",
+    "worktreeAndBranchNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte weder ihren Worktree noch ihren Branch {branch} entfernen.",
+    "cleanupStopped": "Die Aufgabe ist gelöscht, aber Cowork konnte das Aufräumen danach nicht abschließen.",
+    "notAWorktreeKept": "Git behandelt {path} nicht als Worktree, daher hat Cowork diesen Ordner unverändert gelassen.",
+    "stillRunning": "Claude Code wurde nicht rechtzeitig beendet, daher hat Cowork alles unverändert gelassen.",
+    "branchNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Branch {branch} nicht entfernen.",
+    "keptBranchUnheld": "{count, plural, one {Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da er # Commit enthält, den kein anderer Branch hat.} other {Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da er # Commits enthält, die kein anderer Branch hat.}}",
+    "keptNewWork": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Worktree {worktree} und ihren Branch {branch} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptNewWorkWorktree": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Worktree {worktree} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptNewWorkBranch": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptChanges": "{count, plural, one {# neue oder geänderte Datei: {paths}.} other {# neue oder geänderte Dateien: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# neuer, von Git ignorierter Eintrag (Datei oder Ordner): {paths}.} other {# neue, von Git ignorierte Einträge (Dateien oder Ordner): {paths}.}}",
+    "keptCommits": "{count, plural, one {# Commit, den kein anderer Branch enthält: {commits}.} other {# Commits, die kein anderer Branch enthält: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# Commit, den kein anderer Branch enthält.} other {# Commits, die kein anderer Branch enthält.}}",
+    "leftForUpdate": "Die Aufgabe ist gelöscht. Worktree und Branch der Aufgabe bleiben in Ihrem Projekt, bis Sie die Desktop-App aktualisieren."
+  },
+  "codingFolder": {
+    "link": "Cowork verwendet {path} nicht, da es sich um einen Link handelt.",
+    "missingProject": "Der Projektordner {path} existiert nicht.",
+    "notAFolder": "Cowork verwendet {path} nicht, da es kein Ordner ist.",
+    "badTaskId": "Cowork kann die Aufgaben-ID „{path}“ nicht als Ordnernamen verwenden.",
+    "badProjectPath": "Cowork kann „{path}“ nicht als Projektordner verwenden, da es kein vollständiger Pfad ist."
   },
   "deleteTurn": {
     "title": "Diesen Austausch löschen?",
@@ -255,7 +290,9 @@
     "unknownTitle": "Jetzt neu starten?",
     "unknownBody": "Cowork kann nicht feststellen, ob Aufgaben laufen. Ein Neustart stoppt alle laufenden Aufgaben.",
     "title": "{count, plural, one {# laufende Aufgabe} other {# laufende Aufgaben}} stoppen und neu starten?",
-    "body": "Ein Neustart stoppt die Aufgaben mitten in der Antwort. Sie können auch später über die Einstellungen oder das Update-Banner neu starten."
+    "body": "Ein Neustart stoppt die Aufgaben mitten in der Antwort. Sie können auch später über die Einstellungen oder das Update-Banner neu starten.",
+    "terminalJobsTitle": "Jetzt neu starten?",
+    "terminalJobs": "{count, plural, one {In einem Terminal-Tab läuft ein Befehl. Ein Neustart stoppt ihn.} other {In # Terminal-Tabs laufen Befehle. Ein Neustart stoppt sie.}}"
   },
   "bootStatus": {
     "downloading": "Neuestes Update wird heruntergeladen…",

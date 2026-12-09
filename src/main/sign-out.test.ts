@@ -30,6 +30,7 @@ function deferred<T>() {
 
 function makeDeps(overrides: Partial<SignOutDeps> = {}): SignOutDeps {
   return {
+    stopHostedAgentsKeepingRows: vi.fn(async () => {}),
     getRevokeToken: vi.fn(async () => 'access-token'),
     getRefreshToken: vi.fn(() => 'refresh-token'),
     revokeDeviceKeyAndEndSession: vi.fn(async () => {}),
@@ -290,6 +291,50 @@ describe('performSignOutCleanup', () => {
    * record on disk can name somebody else. Reading the stores after it would
    * mark, scrub and clear that account's files instead of this session's.
    */
+  /*
+   * The hosted agents stop while the account's scope and sidecar are still
+   * current, so their exit receipts and held writes land in this account's
+   * store, and before the reply.
+   */
+  it('stops the hosted agents first, keeping their rows, and waits for the stop', async () => {
+    const order: string[] = [];
+    let stopped!: () => void;
+    const stop = new Promise<void>((resolve) => { stopped = resolve; });
+    const deps = makeDeps({
+      stopHostedAgentsKeepingRows: vi.fn(async () => { order.push('stop-agents'); await stop; order.push('agents-stopped'); }),
+      captureSignOutStores: vi.fn(() => {
+        order.push('capture');
+        return { accountRoot: '/home/user/.cowork', stores: [], activeStore: null };
+      }),
+      forgetMindsCredential: vi.fn(async () => { order.push('forget'); }),
+      clearTokens: vi.fn(() => { order.push('clear-tokens'); }),
+    });
+
+    const signOut = performSignOutCleanup(deps);
+    await Promise.resolve();
+    expect(order).toEqual(['stop-agents']);
+
+    stopped();
+    await signOut;
+    expect(order).toEqual(['stop-agents', 'agents-stopped', 'capture', 'forget', 'clear-tokens']);
+  });
+
+  it('finishes the sequence when the hosted agents cannot be stopped', async () => {
+    const deps = makeDeps({
+      stopHostedAgentsKeepingRows: vi.fn(async () => { throw new Error('launcher gone'); }),
+    });
+    const output = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await performSignOutCleanup(deps);
+      expect(JSON.parse(String(output.mock.calls[0][0]))).toMatchObject({ event: 'logout_could_not_stop_the_hosted_agents' });
+    } finally {
+      output.mockRestore();
+    }
+
+    expect(deps.clearTokens).toHaveBeenCalledTimes(1);
+    expect(deps.reloadRenderer).toHaveBeenCalledTimes(1);
+  });
+
   it('reads the stores and marks them before the token clear', async () => {
     const order: string[] = [];
     const deps = makeDeps({

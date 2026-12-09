@@ -23,7 +23,7 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
+import { fetchProjects, fetchProjectsStrict, authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
 import { changeLocale } from '../lib/i18n';
@@ -2440,5 +2440,17 @@ describe('voiceOperate', () => {
       snapshot: 'Projects: general',
       timezone: zone,
     });
+  });
+});
+
+describe('reading the Projects list for the Factory Library', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('distinguishes an unsuccessful read from a confirmed empty list, preserving the default client fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    await expect(fetchProjectsStrict()).rejects.toMatchObject({ status: 503 });
+    await expect(fetchProjects()).resolves.toEqual([]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]')));
+    await expect(fetchProjectsStrict()).resolves.toEqual([]);
   });
 });

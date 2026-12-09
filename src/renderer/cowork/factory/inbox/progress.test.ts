@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import type { WorkItemPart } from '../workItems';
+import { agent, ask, snapshot, workItem } from './inboxFixtures';
+import { buildEntries, countUpdates, withLatestProgress, type InboxSnapshot } from './inboxModel';
+
+function part(label: string, state: WorkItemPart['state']): WorkItemPart {
+  return {
+    label, behavior: 'Behavior ' + label, repository_ids: [], low_hours: 1, high_hours: 2, session_id: null,
+    branch: null, ticket_ref: null, state, agent_step: null,
+  };
+}
+
+function progress(state: InboxSnapshot) {
+  return buildEntries(state)[0].progress;
+}
+
+const states = (state: InboxSnapshot) => progress(state).segments.map(segment => segment.state);
+const agents = (state: InboxSnapshot) => progress(state).segments.map(segment => segment.agent);
+
+describe('the bar', () => {
+  it('shows a day-one work item on Start work with the first of three segments running', () => {
+    const day1 = snapshot({
+      work_items: [workItem(12, { flow_step: 'start_work', agent_step: null, session_ids: ['s1'] })],
+      sessions: [agent('s1', 'wi_12', { name: 'Start work', flow_agent: 'start_work' })],
+    });
+    expect(agents(day1)).toEqual(['start_work', 'build', 'review']);
+    expect(states(day1)).toEqual(['running', 'next', 'next']);
+    expect(progress(day1)).toMatchObject({ agent: 'start_work', step: null, parts: null });
+  });
+
+  it("reads Start work done and Build waiting on the user while Build's plan waits", () => {
+    const plan = snapshot({
+      work_items: [workItem(12, { flow_step: 'build', agent_step: 'plan', session_ids: ['s1', 'b1'] })],
+      sessions: [
+        agent('s1', 'wi_12', { name: 'Start work', flow_agent: 'start_work', state: 'done', group: 'ended' }),
+        agent('b1', 'wi_12', { state: 'idle', group: 'idle' }),
+      ],
+      open_asks: [ask('plan', { kind: 'plan_review', session_id: 'b1' })],
+    });
+    expect(states(plan)).toEqual(['done', 'waiting', 'next']);
+    expect(progress(plan)).toMatchObject({ agent: 'build', step: 'plan' });
+  });
+
+  it('reads waiting while the current agent waits on a prompt in its terminal, with no ask', () => {
+    const trust = snapshot({
+      work_items: [workItem(1, { session_ids: ['b1'] })],
+      sessions: [agent('b1', 'wi_1', { state: 'waiting_on_trust', group: 'needs_you' })],
+    });
+    expect(states(trust)).toEqual(['done', 'waiting', 'next']);
+  });
+
+  it('draws three segments for a Feature, two for a General, one for a PR review, and Debug in the middle for a Debug', () => {
+    const kinds = snapshot({
+      work_items: [
+        workItem(1, { work_kind: 'feature', flow_step: 'start_work' }),
+        workItem(2, { work_kind: 'general', flow_step: 'answer' }),
+        workItem(3, { work_kind: 'pr_review', flow_step: 'pr_review' }),
+        workItem(4, { work_kind: 'debug', flow_step: 'debug' }),
+      ],
+    });
+    const [feature, general, review, debug] = buildEntries(kinds).map(entry => entry.progress.segments.map(s => s.agent));
+    expect(feature).toEqual(['start_work', 'build', 'review']);
+    expect(general).toEqual(['start_work', 'answer']);
+    expect(review).toEqual(['pr_review']);
+    expect(debug).toEqual(['start_work', 'debug', 'review']);
+  });
+
+  it('reads all three done once Review has ended', () => {
+    const done = snapshot({
+      work_items: [workItem(1, { flow_step: 'review', agent_step: 'ask_for_reviews', session_ids: ['r1'] })],
+      sessions: [agent('r1', 'wi_1', { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended' })],
+    });
+    expect(states(done)).toEqual(['done', 'done', 'done']);
+  });
+
+  it('draws an idle current agent plain, as the board draws an idle Debug', () => {
+    const idle = snapshot({
+      work_items: [workItem(1, { work_kind: 'debug', flow_step: 'debug', agent_step: 'find_cause', session_ids: ['d1'] })],
+      sessions: [agent('d1', 'wi_1', { name: 'Debug', flow_agent: 'debug', state: 'stopped', group: 'stopped' })],
+    });
+    expect(states(idle)).toEqual(['done', 'idle', 'next']);
+  });
+
+  it("reads the newest agent of a step, so a rerun that runs isn't done", () => {
+    const rerun = snapshot({
+      work_items: [workItem(1, { session_ids: ['b1', 'b2'] })],
+      sessions: [
+        agent('b1', 'wi_1', { state: 'done', group: 'ended' }),
+        agent('b2', 'wi_1', { state: 'idle', group: 'idle' }),
+      ],
+    });
+    expect(states(rerun)).toEqual(['done', 'idle', 'next']);
+  });
+
+  it('shows no bar for a to-do, a draft that has not started, a work item with no kind, or a step outside its kind', () => {
+    const none = snapshot({
+      work_items: [
+        workItem(1, { item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, work_kind: null }),
+        workItem(2, { state: 'draft', flow_step: 'start_work', agent_step: null }),
+        workItem(3, { work_kind: null }),
+        workItem(4, { work_kind: 'general', flow_step: 'build' }),
+      ],
+    });
+    expect(buildEntries(none).map(entry => entry.progress.segments)).toEqual([[], [], [], []]);
+  });
+});
+
+describe('the label', () => {
+  it("names a draft's first agent from its kind, though the sidecar creates every draft on Start work", () => {
+    const drafts = snapshot({
+      work_items: [
+        workItem(1, { state: 'draft', work_kind: 'pr_review', flow_step: 'start_work', agent_step: null }),
+        workItem(2, { state: 'draft', work_kind: 'feature', flow_step: 'start_work', agent_step: null }),
+        workItem(3, { state: 'draft', work_kind: null, flow_step: 'start_work', agent_step: null }),
+        workItem(4, { item_type: 'todo', state: 'draft', work_kind: 'pr_review', flow_step: null, agent_step: null }),
+      ],
+    });
+    expect(buildEntries(drafts).map(entry => entry.progress.agent)).toEqual(['pr_review', 'start_work', 'start_work', null]);
+  });
+
+  it("names the work item's flow step once its first agent starts", () => {
+    const started = snapshot({ work_items: [workItem(1, { work_kind: 'pr_review', flow_step: 'pr_review', agent_step: 'review' })] });
+    expect(progress(started)).toMatchObject({ agent: 'pr_review', step: 'review' });
+  });
+});
+
+describe('the parts count', () => {
+  it('counts done and merged parts over every part, a dropped one included, while Build runs them', () => {
+    const running = snapshot({ work_items: [workItem(1, { agent_step: 'code', parts: [part('a', 'done'), part('b', 'running')] })] });
+    expect(progress(running).parts).toEqual({ done: 1, failed: 0, total: 2 });
+    const dropped = snapshot({ work_items: [workItem(1, { agent_step: 'code', parts: [part('a', 'merged'), part('b', 'dropped')] })] });
+    expect(progress(dropped).parts).toEqual({ done: 1, failed: 0, total: 2 });
+  });
+
+  it('counts a failed part', () => {
+    const failed = snapshot({ work_items: [workItem(1, { agent_step: 'code', parts: [part('a', 'done'), part('b', 'failed')] })] });
+    expect(progress(failed).parts).toEqual({ done: 1, failed: 1, total: 2 });
+  });
+
+  it('shows no count with no parts, or once Review has the work item', () => {
+    expect(progress(snapshot({ work_items: [workItem(1, { agent_step: 'code' })] })).parts).toBeNull();
+    const review = snapshot({ work_items: [workItem(1, { flow_step: 'review', parts: [part('a', 'merged')] })] });
+    expect(progress(review).parts).toBeNull();
+  });
+});
+
+describe('a held list', () => {
+  const at = (step: string, extra: Partial<InboxSnapshot> = {}) => snapshot({
+    work_items: [workItem(1, { agent_step: step, session_ids: ['b1'] }), workItem(2, { session_ids: ['b2'] })],
+    sessions: [agent('b1', 'wi_1'), agent('b2', 'wi_2')],
+    ...extra,
+  });
+
+  it("takes each held row's progress from the latest snapshot and counts no update for it", () => {
+    const held = buildEntries(at('plan'));
+    const latest = buildEntries(at('code'));
+    expect(countUpdates(held, latest)).toBe(0);
+    const shown = withLatestProgress(held, latest);
+    expect(shown.map(entry => entry.item.id)).toEqual(['wi_1', 'wi_2']);
+    expect(shown[0].progress.step).toBe('code');
+    expect(shown[0].item.agent_step).toBe('plan');
+  });
+
+  it('still counts a change that moves a row, and keeps the held row where it was', () => {
+    const held = buildEntries(at('plan'));
+    const latest = buildEntries(at('plan', { open_asks: [ask('q', { kind: 'question', session_id: 'b1' })] }));
+    expect(countUpdates(held, latest)).toBe(1);
+    const [first] = withLatestProgress(held, latest);
+    expect(first.standing).toBe('in_progress');
+    expect(first.progress.segments[1].state).toBe('waiting');
+  });
+});

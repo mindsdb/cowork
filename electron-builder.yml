@@ -9,6 +9,7 @@ directories:
 
 files:
   - dist/**/*
+  - "!dist/library-mermaid-fixture/**"
   - "!dist/**/*.map"
   - node_modules/**/*
   - "!node_modules/*/{CHANGELOG.md,README.md,readme.md}"
@@ -54,8 +55,10 @@ mac:
   # app-builder-lib 26.15.3 refuses to merge it without this acknowledgement.
   # keytar and the rest ship real per-arch prebuilds, so they merge normally
   # and stay correct on Intel. The terminal is arm64-only on Intel until
-  # node-pty gets a real x64 build.
-  x64ArchFiles: "**/node-pty/**"
+  # node-pty gets a real x64 build. notification-settings.node is built
+  # universal (scripts/build-notification-settings.mjs), so both halves hold the
+  # same fat file, which is right for either architecture.
+  x64ArchFiles: "{**/node-pty/**,**/notification-settings.node}"
   # The hardened runtime is what makes macOS ignore DYLD_ variables and refuse
   # libraries another team signed; the entitlements below grant neither
   # exemption. The app and its helpers sign with the same file. Leaving either

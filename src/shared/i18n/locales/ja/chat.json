@@ -284,7 +284,7 @@
       "queued": "待機中",
       "remove": "添付ファイルを削除"
     },
-    "claudeCodeNotDetected": "Claude-Code — このマシンでは検出されませんでした",
+    "claudeCodeNotDetected": "このコンピュータにClaude Codeがインストールされていません",
     "model": {
       "operatorDefaultTitle": "運用担当者が設定したモデルで実行します",
       "routerTitle": "このアカウントで設定されたモデルに自動的に振り分けます",
@@ -341,7 +341,7 @@
       "fixed": "このタスクのプロジェクトは固定されています",
       "none": "プロジェクトなし"
     },
-    "chooseHarness": "ハーネスを選択",
+    "agents": "エージェント",
     "voiceCall": "音声モード",
     "dictation": {
       "start": "音声入力",
@@ -388,9 +388,37 @@
     }
   },
   "codingTerminal": {
+    "close": "ターミナルを閉じる",
+    "closeFailed": "Cowork はこのターミナルを閉じられませんでした。もう一度お試しください。",
+    "relaunchMindsHub": "MindsHub で再起動",
+    "wrongOrg": "MindsHub で Claude を利用できるのは、利用権のある組織だけです。その組織に切り替えてからご利用ください。",
+    "wrongKeyOrg": "保存されている MindsHub の API キーは別の組織のものです。MindsHub で Claude を利用するには、利用権のある組織のキーが必要です。",
+    "retrying": "MindsHub のアクセス権を確認できませんでした。再試行しています。",
+    "accessEnded": "MindsHub のアクセス権が失われました。自分のサインインで再起動してください。",
+    "accessEndedRestart": "Cowork のローカルサービスが再起動したため、このタブの MindsHub アクセス権が失われました。続けるには MindsHub で再起動してください。",
+    "managedLogin": "このコンピューターまたはこのプロジェクトの Claude Code の設定で、特定のサインイン方法またはプロバイダーが指定されています。自分のサインインで再起動してください。",
+    "mintFailed": "Cowork のローカルプロキシからセッショントークンを取得できませんでした。自分のサインインで再起動するか、もう一度お試しください。",
+    "missingModel": "このタスクには利用可能な MindsHub モデルがありません。自分のサインインで再起動してください。",
+    "mindsHubResumed": "MindsHub で保存済みの会話を再開しました。",
+    "mindsHubNew": "保存済みの会話が見つからなかったため、MindsHub で新しい会話を開始しました。",
+    "mindsHubProject": "このタスクにはワークツリーがないため、MindsHub を使ってプロジェクトフォルダーで再起動しました。",
     "unavailable": "このビルドでは埋め込みターミナルを利用できません。",
     "couldNotStart": "Claude Codeを起動できませんでした。",
-    "exited": "Claude Codeが終了しました（コード{code}）。"
+    "updateDesktop": "このタスクを自分のサインインで再起動するには、デスクトップアプリをアップデートしてください。",
+    "oldClaudeCode": "Claude Code {version} では保存された会話を再開できません。Claude Code を {minimum} 以降にアップデートしてから、このタスクを再起動してください。",
+    "notInstalled": "CoworkはこのコンピュータでClaude Codeを見つけられません。Claude Codeをインストールしてから、このタスクを再起動してください。",
+    "recordUnreadable": "CoworkはClaude Codeのセッション記録（{path}）を読み取れません。このファイルを別の場所に移動すると、次回の再起動で新しい記録が作成されます。",
+    "timedOut": "Claude Codeの起動に時間がかかりすぎました。もう一度このタスクを再起動してください。",
+    "hostExited": "Claude Codeが起動する前にターミナルが停止しました。もう一度このタスクを再起動してください。",
+    "stopped": "Claude Codeが起動する前に再起動が中止されました。",
+    "prepareFailed": "Coworkは再起動の準備ができませんでした。",
+    "hostError": "ターミナルでClaude Codeを起動できませんでした。",
+    "exited": "Claude Codeが終了しました（コード{code}）。",
+    "relaunchOwn": "自分のサインインで再起動",
+    "relaunchOwnHint": "このタスクのフォルダーで、自分のサインインと設定を使ってご自身のClaude Codeを起動します。",
+    "noticeResumed": "自分のClaude Codeのサインインで、保存された会話を再開しました。",
+    "noticeNewNoTranscript": "保存された会話が見つからなかったため、自分のClaude Codeのサインインで新しい会話を開始しました。",
+    "noticeNewProjectFolder": "このタスクにはworktreeがないため、自分のClaude Codeのサインインで、プロジェクトフォルダーで新しい会話を開始しました。"
   },
   "turnActions": {
     "copy": "コピー",

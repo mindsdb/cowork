@@ -268,7 +268,11 @@
     "code": "Código",
     "coworkHint": "Modo Cowork: asigna tareas",
     "codeHint": "Modo Code: programa con IA",
-    "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea"
+    "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea",
+    "factory": "Factory",
+    "factoryHint": "Modo Factory: ejecuta agentes en elementos de trabajo",
+    "factoryWaiting": "Algo te está esperando",
+    "factoryWaitingName": "Factory, algo te está esperando"
   },
   "search": {
     "label": "Buscar en {product}",

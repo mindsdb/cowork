@@ -9,6 +9,7 @@ import {
 } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import { modelLabel } from '../lib/settingsTransform';
+import { pathBasename } from '../lib/pathBasename';
 import { effortLevelsFor, requestedEffort, resolveEffort } from './reasoning';
 import { host } from '../../platform/host';
 import i18n from '../../lib/i18n';
@@ -95,11 +96,6 @@ async function projectFolderIssue(projectId: string, items: ProjectFolderInspect
     }
   }
   return '';
-}
-
-
-function folderName(path: string): string {
-  return path.split(/[\\/]/).filter(Boolean).at(-1) || path;
 }
 
 
@@ -484,7 +480,7 @@ export function useNewTaskDraft({
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;
   const loading = engineLoading || modelsLoading || workspaceLoading || executionLoading || workspaceModesLoading || initializingGit;
   const noProjectResources = !!selectedProject && projectResources.length === 0;
-  const taskReady = !!prompt.trim()
+  const taskReady = !noProjectResources && !!prompt.trim()
     && workspaceSelected
     && !workspaceIssue
     && (!selectedProject || (!!computerId && !executionIssue))
@@ -496,7 +492,7 @@ export function useNewTaskDraft({
   /* A missing or unavailable folder does not disable Start: Start asks for
      one (see handleStart). A project's folder problem is fixed in its
      settings, so that one does. */
-  const startUnavailable = busy
+  const startUnavailable = noProjectResources || busy
     || loading
     || (!!modeIssue && !initializeOnStart)
     || !prompt.trim()
@@ -513,10 +509,10 @@ export function useNewTaskDraft({
     if (busy) return readiness('startingTask');
     if (engineLoading || modelsLoading) return readiness('loadingAgent');
     if (workspaceLoading || workspaceModesLoading || initializingGit) return selectedProject ? readiness('checkingResources') : readiness('checkingFolder');
+    if (noProjectResources) return readiness('addResource');
     if (executionLoading) return readiness('findingComputer');
     if (workspaceIssue) return workspaceIssue;
     if (executionIssue) return executionIssue;
-    if (noProjectResources) return readiness('addResource');
     // Before the first check, resourceIds is still empty and computerId unset.
     if (selectedProject && resourceIds.length > 0 && !computerId) return readiness('noComputer');
     /* A catalog error already shows in the alert below, so these stay quiet
@@ -574,7 +570,7 @@ export function useNewTaskDraft({
       if (await chooseStandaloneFolder()) setStartAfterFolder(true);
       return;
     }
-    if (workspaceIssue) {
+    if (noProjectResources || workspaceIssue) {
       onOpenProjectSettings();
       return;
     }
@@ -684,7 +680,7 @@ export function useNewTaskDraft({
     supportsPlanning: selectedEngine?.features?.planning === 'supported',
     attachFiles,
     standaloneFolderPath,
-    standaloneFolderName: folderName(standaloneFolderPath),
+    standaloneFolderName: pathBasename(standaloneFolderPath),
     chooseStandaloneFolder,
     projectResources,
     resourceIds,

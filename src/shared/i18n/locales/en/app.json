@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "Delete this task?",
     "message": "The conversation history and any per-task scratchpad cells will be removed. This can't be undone.",
-    "failed": "Couldn't delete this chat. It is back in your list; try again."
+    "failed": "Couldn't delete this chat. It is back in your list; try again.",
+    "checkingWork": "Checking the task's worktree for work that deleting would lose…",
+    "checkFailed": "Cowork couldn't check the task's worktree for unsaved work: {reason}",
+    "notAWorktree": "Git doesn't treat {path} as a worktree, so deleting the task removes that folder and everything in it.",
+    "gitFailed": "Git reported an error.",
+    "updateDesktopToCheck": "Update the desktop app to check this task's worktree. Until then, deleting the task leaves its worktree and branch in your project.",
+    "uncommitted": "{count, plural, one {Deleting removes # uncommitted change in the task's worktree:} other {Deleting removes # uncommitted changes in the task's worktree:}}",
+    "unheldCommits": "{count, plural, one {Deleting removes # commit that no other branch holds:} other {Deleting removes # commits that no other branch holds:}}",
+    "removesWorktreeAndBranch": "Deleting also removes its worktree {worktree} and its branch {branch}.",
+    "removesWorktree": "Deleting also removes its worktree {worktree}.",
+    "removesBranch": "Deleting also removes its branch {branch}.",
+    "ignored": "{count, plural, one {Its worktree also holds # file or folder that Git ignores:} other {Its worktree also holds # files or folders that Git ignores:}}",
+    "andMore": "and {count} more",
+    "worktreeNotRemoved": "The task is deleted, but Cowork couldn't remove its worktree {worktree}. The worktree and its branch {branch} stay in your project.",
+    "worktreeNotRemovedNoBranch": "The task is deleted, but Cowork couldn't remove its worktree {worktree}, which stays in your project.",
+    "worktreeAndBranchNotRemoved": "The task is deleted, but Cowork couldn't remove its worktree or its branch {branch}.",
+    "cleanupStopped": "The task is deleted, but Cowork couldn't finish cleaning up after it.",
+    "notAWorktreeKept": "Git doesn't treat {path} as a worktree, so Cowork left that folder in place.",
+    "stillRunning": "Claude Code didn't stop in time, so Cowork left everything in place.",
+    "branchNotRemoved": "The task is deleted, but Cowork couldn't remove its branch {branch}.",
+    "keptBranchUnheld": "{count, plural, one {The task is deleted, but Cowork kept its branch {branch}, because it holds # commit that no other branch has.} other {The task is deleted, but Cowork kept its branch {branch}, because it holds # commits that no other branch has.}}",
+    "keptNewWork": "The task is deleted, but Cowork kept its worktree {worktree} and its branch {branch}, because new work appeared after you confirmed.",
+    "keptNewWorkWorktree": "The task is deleted, but Cowork kept its worktree {worktree}, because new work appeared after you confirmed.",
+    "keptNewWorkBranch": "The task is deleted, but Cowork kept its branch {branch}, because new work appeared after you confirmed.",
+    "keptChanges": "{count, plural, one {# new or changed file: {paths}.} other {# new or changed files: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# new file or folder that Git ignores: {paths}.} other {# new files or folders that Git ignores: {paths}.}}",
+    "keptCommits": "{count, plural, one {# commit that no other branch holds: {commits}.} other {# commits that no other branch holds: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# commit that no other branch holds.} other {# commits that no other branch holds.}}",
+    "leftForUpdate": "The task is deleted. Its worktree and branch stay in your project until you update the desktop app."
+  },
+  "codingFolder": {
+    "link": "Cowork won't use {path}, because it is a link.",
+    "missingProject": "The project folder {path} doesn't exist.",
+    "notAFolder": "Cowork won't use {path}, because it isn't a folder.",
+    "badTaskId": "Cowork can't use the task id \"{path}\" as a folder name.",
+    "badProjectPath": "Cowork can't use \"{path}\" as a project folder, because it isn't a full path."
   },
   "deleteTurn": {
     "title": "Delete this exchange?",
@@ -255,7 +290,9 @@
     "unknownTitle": "Restart now?",
     "unknownBody": "Cowork cannot tell whether any tasks are running. Restarting stops every running task.",
     "title": "Stop {count, plural, one {# running task} other {# running tasks}} and restart?",
-    "body": "Restarting stops the tasks mid-answer. You can restart later from Settings or the update banner."
+    "body": "Restarting stops the tasks mid-answer. You can restart later from Settings or the update banner.",
+    "terminalJobsTitle": "Restart now?",
+    "terminalJobs": "{count, plural, one {A terminal tab is running a command. Restarting stops it.} other {# terminal tabs are running a command. Restarting stops them.}}"
   },
   "bootStatus": {
     "downloading": "Downloading the latest update…",

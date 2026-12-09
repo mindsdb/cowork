@@ -96,7 +96,12 @@ vi.mock('../shared/diagnostics', async (importActual) => {
 // accountDataRoot too: recordActiveOrganization resolves the account root
 // through it, and a mock missing it fails every test in this file, not just the
 // organization ones. This fixture's account owns the default root.
-vi.mock('./cowork-home', () => ({ coworkHome: () => h.home, accountDataRoot: () => h.home }));
+vi.mock('./cowork-home', () => ({ coworkHome: () => h.home, accountDataRoot: () => h.home, buildKind: () => 'dev' }));
+// The session-loss test drives the real refresh handler and token store. Its
+// network answer is local and there is no sidecar or installer in this test.
+vi.mock('./installer', () => ({}));
+vi.mock('./server-process', () => ({}));
+vi.mock('./minds-credential', () => ({ syncUsableMindsCredential: async () => false }));
 
 const ORIGINAL_PLATFORM = process.platform;
 
@@ -912,10 +917,47 @@ describe('the signed-in account record', () => {
   const ACCOUNT_B = '22222222-2222-4222-8222-222222222222';
   const activeFile = () => path.join(h.home, 'active-account.json');
 
-  function jwtNaming(sub: string): string {
+  function jwtNaming(sub: string, exp?: number): string {
     const segment = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-    return `${segment({ alg: 'none', typ: 'JWT' })}.${segment({ sub })}.signature`;
+    return `${segment({ alg: 'none', typ: 'JWT' })}.${segment({ sub, exp })}.signature`;
   }
+
+  it('ends an access-token-only Factory session at quit while keeping its account record', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 3600, '');
+    expect(store.factorySessionAccountId()).toBe(ACCOUNT_A);
+    const reopened = await bootStore('darwin');
+    expect(JSON.parse(fs.readFileSync(activeFile(), 'utf-8')).accountId).toBe(ACCOUNT_A);
+    expect(reopened.factorySessionAccountId()).toBeNull();
+  });
+
+  it('keeps a restored Factory session through a transient refresh and revokes it on invalid_grant', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 3600, jwtNaming(ACCOUNT_A, 0));
+    await store.flushTokenStore();
+    const reopened = await bootStore('darwin');
+    expect(reopened.factorySessionAccountId()).toBe(ACCOUNT_A);
+    const { refreshTokensOnly, cancelScheduledRefresh } = await import('./minds-auth');
+    const exchange = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }));
+    try {
+      expect((await refreshTokensOnly()).status).toBe('transient');
+      expect(reopened.factorySessionAccountId()).toBe(ACCOUNT_A);
+      expect((await refreshTokensOnly()).status).toBe('invalid_grant');
+      expect(reopened.factorySessionAccountId()).toBeNull();
+    } finally {
+      cancelScheduledRefresh();
+      exchange.mockRestore();
+    }
+  });
+
+  it('does not grant Factory writes from expired access and refresh tokens', async () => {
+    const store = await bootStore('darwin');
+    store.saveTokens(jwtNaming(ACCOUNT_A), 0, jwtNaming(ACCOUNT_A, 1));
+    expect(store.factorySessionAccountId()).toBeNull();
+    await store.flushTokenStore();
+  });
 
   it('names the account the access token carries', async () => {
     const store = await loadStore('win32');

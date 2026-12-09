@@ -1,0 +1,64 @@
+import type { FactoryLaunchBridge } from '../../shared/factory-launch';
+import type { LaunchCheck } from '../../shared/factory-launch-checks';
+import { WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
+
+/* The check a shell without the launcher answers: an older shell an OTA
+   renderer runs on, or the web build, has no `claude` to launch. */
+const NO_LAUNCHER_CHECKS: readonly LaunchCheck[] = [{ code: 'cli_missing', level: 'refusal' }];
+
+const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
+  supportsHostedClaude: () => false,
+  readMemory: async () => null,
+  readPermission: async () => null,
+  preflight: async () => NO_LAUNCHER_CHECKS,
+  heldSetup: async () => null,
+  checkBranch: async () => ({ ok: false, error: 'unavailable' }),
+  previewWorktree: async () => WORKTREE_UNREACHABLE,
+  worktreeAuthority: async () => WORKTREE_UNREACHABLE,
+  reacquireWorktree: async () => WORKTREE_UNREACHABLE,
+  launch: async () => ({ ok: false, refusal: { code: 'checks', checks: NO_LAUNCHER_CHECKS } }),
+  /* Ends nothing, whatever ask ids the confirm sends: a shell without the
+     launcher can't post the end, which only desktop main may. */
+  endAgent: async () => ({ ok: false, reason: 'failed' }),
+  agents: async () => [],
+  stopNow: async () => false,
+  stopAllNow: async () => false,
+  page: async () => null,
+  write: () => {},
+  resize: () => {},
+  setVisible: async () => {},
+  onData: () => () => {},
+  onExit: () => () => {},
+  onOpened: () => () => {},
+  /* A shell without restore relaunches nothing, shows no restore card,
+     never asks before a quit and pushes no relaunch. */
+  resumeAgent: async () => ({ ok: false, reason: 'unavailable' }),
+  restoreCard: async () => null,
+  dismissRestoreCard: async () => {},
+  onRestoreCard: () => () => {},
+  onQuitAsk: () => () => {},
+  onQuitAskClosed: () => () => {},
+  quitAskShown: async () => {},
+  answerQuit: async () => {},
+  onRelaunched: () => () => {},
+};
+
+/* The launcher as host.ts exposes it, from the preload's `factoryLaunch`
+   member when this shell has one. */
+export function factoryLaunchHost(bridge: FactoryLaunchBridge | undefined): FactoryLaunchBridge {
+  if (!bridge) return NO_FACTORY_LAUNCH;
+  const supportsStart = typeof bridge.heldSetup === 'function' && typeof bridge.readMemory === 'function'
+    && typeof bridge.supportsHostedClaude === 'function';
+  /* A shell from before the branch check answers it as unavailable. */
+  const checksBranch = typeof bridge.checkBranch === 'function';
+  /* A shell from before the permission line answers its read with null. */
+  const readsPermission = typeof bridge.readPermission === 'function';
+  if (supportsStart && checksBranch && readsPermission && typeof bridge.previewWorktree === 'function' && typeof bridge.worktreeAuthority === 'function'
+    && typeof bridge.reacquireWorktree === 'function' && typeof bridge.stopNow === 'function' && typeof bridge.stopAllNow === 'function') return bridge;
+  return {
+    ...NO_FACTORY_LAUNCH, ...bridge,
+    supportsHostedClaude: supportsStart ? bridge.supportsHostedClaude : NO_FACTORY_LAUNCH.supportsHostedClaude,
+    checkBranch: checksBranch ? bridge.checkBranch : NO_FACTORY_LAUNCH.checkBranch,
+    supportsEngine: supportsStart ? bridge.supportsEngine : undefined,
+  };
+}

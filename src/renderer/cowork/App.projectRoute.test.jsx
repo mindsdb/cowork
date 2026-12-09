@@ -4,6 +4,9 @@ import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   fetchProjects: vi.fn(),
+  fetchSessionResult: vi.fn(),
+  factoryVersion: { kind: 'missing' },
+  refreshFactoryVersion: vi.fn(),
   fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
   drivePickerProject: vi.fn(),
 }));
@@ -25,6 +28,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchHealth: (...args) => spies.fetchHealth(...args),
   fetchSessions: vi.fn(async () => []),
   fetchSession: vi.fn(async () => ({ messages: [] })),
+  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
   fetchConversationList: vi.fn(async () => []),
   fetchProjects: (...args) => spies.fetchProjects(...args),
   fetchArtifacts: vi.fn(async () => []),
@@ -62,6 +66,14 @@ vi.mock('./views/HomeView', () => ({
     <span>Home project: {project?.name || 'none'}</span>
     {(projects || []).map((item) => <span key={item.id}>Runnable: {item.id}</span>)}
   </div>,
+}));
+
+vi.mock('./factory/useFactoryVersion', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useFactoryVersion: () => ({ result: spies.factoryVersion, refresh: spies.refreshFactoryVersion }),
+}));
+vi.mock('./factory/library/FactoryLibrary', () => ({
+  FactoryLibraryWindow: ({ initialProjectId }) => <output>Library project: {initialProjectId}</output>,
 }));
 
 vi.mock('./views/ChatView', () => ({
@@ -109,6 +121,8 @@ async function settle() {
 beforeEach(() => {
   spies.fetchProjects.mockReset().mockResolvedValue([{ ...general }]);
   spies.fetchHealth.mockClear();
+  spies.fetchSessionResult.mockReset();
+  spies.factoryVersion.kind = 'missing';
   spies.drivePickerProject.mockClear();
 });
 
@@ -173,4 +187,15 @@ describe('the projects route on a cold load', () => {
 
     expect(await screen.findByText(`Home project: ${general.name}`)).toBeInTheDocument();
   });
+});
+
+// The Library, the Inbox and Start work open inside Factory now, so none is a Cowork route.
+it.each(['/library', '/inbox', '/start-work'])('lands an old %s address on Home', async (address) => {
+  spies.factoryVersion.kind = 'version';
+  window.history.replaceState(null, '', address);
+  render(<App />);
+  expect(await screen.findByText(`Home project: ${general.name}`)).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByText(/Library project:/)).toBeNull();
+  expect(screen.queryByRole('tablist', { name: 'Work items' })).toBeNull();
 });

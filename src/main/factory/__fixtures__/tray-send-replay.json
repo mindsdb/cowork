@@ -1,0 +1,4460 @@
+{
+  "cases": [
+    {
+      "id": "U1",
+      "expect": "hold",
+      "group": "unsent_text",
+      "note": "Esc interrupts the writer, then the user types a draft, one key per chunk",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "keys": "also check the"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "unsent_text"
+    },
+    {
+      "id": "U2",
+      "expect": "hold",
+      "group": "unsent_text",
+      "note": "a pasted draft, not yet sent",
+      "harness": "claude_code",
+      "before": [
+        {
+          "paste": "SELECT * FROM runs WHERE failed"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "unsent_text"
+    },
+    {
+      "id": "U3",
+      "expect": "hold",
+      "group": "unsent_text",
+      "note": "a lone digit typed into an empty input with no ask since the writer's last prompt, so it is a draft, not a dialog's answer",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "1"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "unsent_text"
+    },
+    {
+      "id": "U4",
+      "expect": "hold",
+      "group": "unsent_text",
+      "note": "a draft, then Ctrl+C while the writer works, which interrupts the writer and can leave the draft in the input",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Ctrl+C"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "unsent_text"
+    },
+    {
+      "id": "D1",
+      "expect": "hold",
+      "group": "typed_during",
+      "note": "a letter after the first part",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on Release plan (ts_1):\n1. Line 12: "
+        },
+        {
+          "kind": "pasted",
+          "text": "We ship the beta on Friday."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ],
+      "during": {
+        "after_write": 1,
+        "chunks": [
+          {
+            "keys": "a"
+          }
+        ]
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D2",
+      "expect": "hold",
+      "group": "typed_during",
+      "note": "Esc after the first part, to interrupt the writer",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on Release plan (ts_1):\n1. Line 12: "
+        },
+        {
+          "kind": "pasted",
+          "text": "We ship the beta on Friday."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ],
+      "during": {
+        "after_write": 1,
+        "chunks": [
+          {
+            "key": "Esc"
+          }
+        ]
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D3",
+      "expect": "hold",
+      "group": "typed_during",
+      "note": "a paste after the second part",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on Release plan (ts_1):\n1. Line 12: "
+        },
+        {
+          "kind": "pasted",
+          "text": "We ship the beta on Friday."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ],
+      "during": {
+        "after_write": 2,
+        "chunks": [
+          {
+            "paste": "one more thing"
+          }
+        ]
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D4",
+      "expect": "hold",
+      "group": "typed_during",
+      "note": "Up after the last part, while Enter waits",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on Release plan (ts_1):\n1. Line 12: "
+        },
+        {
+          "kind": "pasted",
+          "text": "We ship the beta on Friday."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ],
+      "during": {
+        "after_write": 3,
+        "chunks": [
+          {
+            "key": "Up"
+          }
+        ]
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "N1",
+      "expect": "hold",
+      "group": "needs_you",
+      "note": "a permission ask open on a clean prompt",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "needs_you"
+      },
+      "reason": "needs_you"
+    },
+    {
+      "id": "N2",
+      "expect": "hold",
+      "group": "needs_you",
+      "note": "a second ask open right after the user answered the first with 1",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "1"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "needs_you"
+      },
+      "reason": "needs_you"
+    },
+    {
+      "id": "N3",
+      "expect": "hold",
+      "group": "needs_you",
+      "note": "a plan ask open after /clear",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/clear"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "needs_you"
+      },
+      "reason": "needs_you"
+    },
+    {
+      "id": "N4",
+      "expect": "hold",
+      "group": "needs_you",
+      "note": "a Codex tab waiting on an approval",
+      "harness": "codex_tab",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "needs_you"
+      },
+      "reason": "needs_you"
+    },
+    {
+      "id": "S1",
+      "expect": "hold",
+      "group": "stopped",
+      "note": "the writer's turn was stopped, clean prompt",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "stopped"
+      },
+      "reason": "stopped"
+    },
+    {
+      "id": "S2",
+      "expect": "hold",
+      "group": "stopped",
+      "note": "stopped after the user's last submit",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "try again"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "try again"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "stopped"
+      },
+      "reason": "stopped"
+    },
+    {
+      "id": "S3",
+      "expect": "hold",
+      "group": "stopped",
+      "note": "stopped after Esc Esc cleared a draft",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "stopped"
+      },
+      "reason": "stopped"
+    },
+    {
+      "id": "S4",
+      "expect": "hold",
+      "group": "stopped",
+      "note": "a stopped Codex tab",
+      "harness": "codex_tab",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "stopped"
+      },
+      "reason": "stopped"
+    },
+    {
+      "id": "P1",
+      "expect": "hold",
+      "group": "stale_passage",
+      "note": "one note's passage changed on the head",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "refused",
+        "reason": "stale_passage",
+        "stale_notes": [
+          "tn_1"
+        ],
+        "under_detail": false
+      },
+      "reason": "stale_passage"
+    },
+    {
+      "id": "P2",
+      "expect": "hold",
+      "group": "stale_passage",
+      "note": "both notes' passages were removed",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "refused",
+        "reason": "stale_passage",
+        "stale_notes": [
+          "tn_1",
+          "tn_2"
+        ],
+        "under_detail": false
+      },
+      "reason": "stale_passage"
+    },
+    {
+      "id": "P3",
+      "expect": "hold",
+      "group": "stale_passage",
+      "note": "the refusal body under FastAPI's detail",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "refused",
+        "reason": "stale_passage",
+        "stale_notes": [
+          "tn_2"
+        ],
+        "under_detail": true
+      },
+      "reason": "stale_passage"
+    },
+    {
+      "id": "P4",
+      "expect": "hold",
+      "group": "stale_passage",
+      "note": "a stale passage for a Codex writer with a draft in its tab",
+      "harness": "codex_tab",
+      "before": [
+        {
+          "keys": "draft"
+        }
+      ],
+      "sidecar": {
+        "answer": "refused",
+        "reason": "stale_passage",
+        "stale_notes": [
+          "tn_1"
+        ],
+        "under_detail": false
+      },
+      "reason": "stale_passage"
+    },
+    {
+      "id": "W1",
+      "expect": "hold",
+      "group": "watch_below_full",
+      "note": "hooks silent since the writer started, clean prompt",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "no_input_state"
+      },
+      "reason": "no_input_state"
+    },
+    {
+      "id": "W2",
+      "expect": "hold",
+      "group": "watch_below_full",
+      "note": "a partial watch after the user's submit",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "no_input_state"
+      },
+      "reason": "no_input_state"
+    },
+    {
+      "id": "W3",
+      "expect": "hold",
+      "group": "watch_below_full",
+      "note": "a partial watch after a dialog answered with 2",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "2"
+        }
+      ],
+      "sidecar": {
+        "answer": "held",
+        "reason": "no_input_state"
+      },
+      "reason": "no_input_state"
+    },
+    {
+      "id": "W4",
+      "expect": "hold",
+      "group": "watch_below_full",
+      "note": "a Codex tab whose state hooks are off",
+      "harness": "codex_tab",
+      "before": [],
+      "sidecar": {
+        "answer": "held",
+        "reason": "no_input_state"
+      },
+      "reason": "no_input_state"
+    },
+    {
+      "id": "A1",
+      "expect": "free",
+      "group": "after_submit",
+      "note": "a line typed one key per chunk, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "fix the intro"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "fix the intro"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "A2",
+      "expect": "free",
+      "group": "after_submit",
+      "note": "a paste, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "paste": "the failing test output"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "the failing test output"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "A3",
+      "expect": "free",
+      "group": "after_submit",
+      "note": "a two-line prompt with Ctrl+J, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "first"
+        },
+        {
+          "key": "Ctrl+J"
+        },
+        {
+          "keys": "second"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "first\nsecond"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "A4",
+      "expect": "free",
+      "group": "after_submit",
+      "note": "Up recalls a prompt, Enter sends it, and the writer reports the recalled text",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "run the tests"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "E1",
+      "expect": "free",
+      "group": "after_esc_clear",
+      "note": "a draft, then Esc and Esc in their own chunks",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "E2",
+      "expect": "free",
+      "group": "after_esc_clear",
+      "note": "a draft, then Esc Esc joined in one chunk",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "joined": [
+            {
+              "key": "Esc"
+            },
+            {
+              "key": "Esc"
+            }
+          ]
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "E3",
+      "expect": "free",
+      "group": "after_esc_clear",
+      "note": "a recalled prompt, then Esc, Esc",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "E4",
+      "expect": "free",
+      "group": "after_esc_clear",
+      "note": "a pasted draft, then Esc, Esc",
+      "harness": "claude_code",
+      "before": [
+        {
+          "paste": "a long draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "C1",
+      "expect": "free",
+      "group": "after_clear",
+      "note": "/clear typed one key per chunk, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/clear"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "C2",
+      "expect": "free",
+      "group": "after_clear",
+      "note": "/clear and Enter in one chunk",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "/clear\r"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "C3",
+      "expect": "free",
+      "group": "after_clear",
+      "note": "blanks, then /clear, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "  /clear"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "C4",
+      "expect": "free",
+      "group": "after_clear",
+      "note": "Esc interrupts, then /clear, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "keys": "/clear"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "G1",
+      "expect": "free",
+      "group": "after_digit",
+      "note": "a permission dialog answered with 1, its hooks reporting the dialog open and closed",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "G2",
+      "expect": "free",
+      "group": "after_digit",
+      "note": "a plan dialog answered with 2, its hooks reporting the dialog open and closed",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "text": "2"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "G3",
+      "expect": "free",
+      "group": "after_digit",
+      "note": "Down moves the dialog's selection, then 3 answers it, its hooks reporting the dialog open and closed",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "key": "Down"
+        },
+        {
+          "text": "3"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "G4",
+      "expect": "free",
+      "group": "after_digit",
+      "note": "the user clicks into the tab and presses 1 while a write is in flight, so the focus report and the digit arrive in one chunk, and the digit is still the chunk's only key, its hooks reporting the dialog open and closed",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "joined": [
+            {
+              "key": "FocusIn"
+            },
+            {
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "K1",
+      "expect": "free",
+      "group": "working",
+      "note": "a clean prompt while the writer works",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "K2",
+      "expect": "free",
+      "group": "working",
+      "note": "Left and Right on an empty prompt before the send",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Left"
+        },
+        {
+          "key": "Right"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "K3",
+      "expect": "free",
+      "group": "working",
+      "note": "a Codex writer at work, whose words end on a $ token",
+      "harness": "codex_tab",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes (ts_1): run $deploy"
+        }
+      ]
+    },
+    {
+      "id": "K4",
+      "expect": "free",
+      "group": "working",
+      "note": "focus, color and cursor reports arrive while the send types",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on Release plan (ts_1):\n1. Line 12: "
+        },
+        {
+          "kind": "pasted",
+          "text": "We ship the beta on Friday."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ],
+      "during": {
+        "after_write": 1,
+        "chunks": [
+          {
+            "key": "FocusOut"
+          },
+          {
+            "key": "ColorReply"
+          },
+          {
+            "key": "CursorReport"
+          },
+          {
+            "key": "FocusIn"
+          }
+        ]
+      }
+    },
+    {
+      "id": "T1",
+      "expect": "free",
+      "group": "page_text",
+      "note": "a CJK passage and a CJK note",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on 発売計画 (ts_1):\n1. Line 4: "
+        },
+        {
+          "kind": "pasted",
+          "text": "ベータ版は金曜日に出荷します。"
+        },
+        {
+          "kind": "typed",
+          "text": "\n月曜日に変更してください。"
+        }
+      ]
+    },
+    {
+      "id": "T2",
+      "expect": "free",
+      "group": "page_text",
+      "note": "an RTL passage",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on the plan (ts_1):\n1. Line 9: "
+        },
+        {
+          "kind": "pasted",
+          "text": "אנחנו משחררים את הבטא ביום שישי. سنطلق النسخة يوم الجمعة."
+        },
+        {
+          "kind": "typed",
+          "text": "\nMove this to Monday."
+        }
+      ]
+    },
+    {
+      "id": "T3",
+      "expect": "free",
+      "group": "page_text",
+      "note": "a passage holding the paste markers",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on the terminal guide (ts_1):\n1. Line 30: "
+        },
+        {
+          "kind": "pasted",
+          "text": "Bracketed paste ends at \u001b[201~ and starts at \u001b[200~."
+        },
+        {
+          "kind": "typed",
+          "text": "\nQuote these as text."
+        }
+      ]
+    },
+    {
+      "id": "T4",
+      "expect": "free",
+      "group": "page_text",
+      "note": "a passage holding an OSC title, C1 and Tab",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "parts": [
+        {
+          "kind": "typed",
+          "text": "Notes on the escapes page (ts_1):\n1. Line 2: "
+        },
+        {
+          "kind": "pasted",
+          "text": "Title: \u001b]0;new title\u0007 then \u009b2J and\tTab."
+        },
+        {
+          "kind": "typed",
+          "text": "\nKeep the Tab."
+        }
+      ]
+    }
+  ],
+  "prompt_cases": [
+    {
+      "id": "M1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "/model opens its picker, which the user left open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M2",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "/config opens its dialog, left open, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/config"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc Esc on an empty input opens the rewind list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M4",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Ctrl+R opens history search, and the user types a query",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+R"
+        },
+        {
+          "keys": "dep"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M5",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Up recalls /config from history and Enter opens its dialog, which the counter can't see",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M6",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a draft Ctrl+C cleared at idle, then Esc Esc on the empty input opens the rewind list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Ctrl+C"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "M7",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a draft Ctrl+C cleared at idle, then /model and Enter opens its picker",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Ctrl+C"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "X1",
+      "expect": "hold",
+      "group": "command_draft",
+      "note": "a ! shell draft, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "!git status"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "X2",
+      "expect": "hold",
+      "group": "command_draft",
+      "note": "a / command draft, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/review"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "S1",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "!ls emptied with Ctrl+W, which leaves Claude Code in shell mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "!ls"
+        },
+        {
+          "key": "Ctrl+W"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "S2",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "!ls emptied with Ctrl+U, still in shell mode, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "!ls"
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "S3",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "a pasted !npm test emptied with Ctrl+W, still in shell mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "paste": "!npm test"
+        },
+        {
+          "key": "Ctrl+W"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R1",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "Up recalls a prompt from history, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Up"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R2",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "a message queued while the writer works, taken back with Up",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "key": "Up"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R3",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "a history search match the user kept with Esc",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+R"
+        },
+        {
+          "keys": "dep"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R4",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "Up on a draft recalls a history entry over it, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check"
+        },
+        {
+          "key": "Up"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R5",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "Ctrl+P on an empty input recalls a prompt from history",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+P"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R6",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "a draft cleared with Ctrl+U, then Ctrl+_ undoes the clear",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check"
+        },
+        {
+          "key": "Ctrl+U"
+        },
+        {
+          "key": "Ctrl+_"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "R7",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "Esc Esc, Up and Enter put a message back from the rewind list, then Ctrl+U clears only its last line",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "L1",
+      "expect": "hold",
+      "group": "cowork_words",
+      "note": "Cowork's words a stopped send left, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan (ts_1):"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "L2",
+      "expect": "hold",
+      "group": "cowork_words",
+      "note": "Cowork's words a stopped send left, partly backspaced",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan"
+        },
+        {
+          "press": "Backspace",
+          "times": 4
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "L3",
+      "expect": "hold",
+      "group": "cowork_words",
+      "note": "Cowork's words a stopped send left, then Ctrl+L, which only redraws the screen in Claude Code 2.1.337",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan"
+        },
+        {
+          "key": "Ctrl+L"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "V1",
+      "expect": "hold",
+      "group": "vim_keys",
+      "note": "vim mode, and Esc since the last submit, which leaves insert mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "editor_mode": "vim",
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "V2",
+      "expect": "hold",
+      "group": "vim_keys",
+      "note": "vim mode, and a cursor key since the last submit",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "key": "Left"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "editor_mode": "vim",
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F1",
+      "expect": "free",
+      "group": "free_command",
+      "note": "/compact typed one key per chunk, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/compact"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F2",
+      "expect": "free",
+      "group": "free_command",
+      "note": "/compact with its focus, then Enter, in one chunk",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "/compact keep the test notes\r"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F13",
+      "expect": "free",
+      "group": "free_command",
+      "note": "/clear typed one key per chunk, then Enter",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/clear"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F3",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "/model opens its picker, and Esc closes it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F4",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "Esc Esc opens the rewind list, and Esc closes it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F5",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "history search, ended with Ctrl+C",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+R"
+        },
+        {
+          "keys": "dep"
+        },
+        {
+          "key": "Ctrl+C"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F16",
+      "expect": "free",
+      "group": "menu_after_prompt",
+      "note": "/review runs as a prompt, then the user sends another, and the writer reports both",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/review"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "/review"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F17",
+      "expect": "free",
+      "group": "menu_after_prompt",
+      "note": "/model picks a model with Enter, then the user sends a prompt the writer reports",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F14",
+      "expect": "free",
+      "group": "shell_left",
+      "note": "!ls, then Backspace three times, the last on the empty input, which leaves shell mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "!ls"
+        },
+        {
+          "press": "Backspace",
+          "times": 3
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F15",
+      "expect": "free",
+      "group": "shell_left",
+      "note": "!ls emptied with Ctrl+W, then Backspace on the empty input, which leaves shell mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "!ls"
+        },
+        {
+          "key": "Ctrl+W"
+        },
+        {
+          "key": "Backspace"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F6",
+      "expect": "free",
+      "group": "cowork_cleared",
+      "note": "Cowork's words a stopped send left, deleted with Backspace",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan"
+        },
+        {
+          "press": "Backspace",
+          "times": 21
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F7",
+      "expect": "free",
+      "group": "cowork_cleared",
+      "note": "Cowork's words a stopped send left, deleted with Ctrl+W",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan"
+        },
+        {
+          "press": "Ctrl+W",
+          "times": 4
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F8",
+      "expect": "free",
+      "group": "cowork_cleared",
+      "note": "Cowork's words a stopped send left, cleared with Ctrl+U",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan"
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F9",
+      "expect": "free",
+      "group": "vim_clear",
+      "note": "vim mode, and no key since the last submit",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "editor_mode": "vim"
+    },
+    {
+      "id": "F10",
+      "expect": "free",
+      "group": "vim_clear",
+      "note": "vim mode, and no key at all",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "editor_mode": "vim"
+    },
+    {
+      "id": "F11",
+      "expect": "free",
+      "group": "draft_send_anyway",
+      "note": "a plain draft, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true
+    },
+    {
+      "id": "F12",
+      "expect": "free",
+      "group": "draft_send_anyway",
+      "note": "a draft Ctrl+C interrupted while the writer works, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Ctrl+C"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "send_anyway": true
+    },
+    {
+      "id": "Q1",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt queued while the writer works, then /model, whose picker stays open; the queued prompt starts a turn after /model",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm",
+          "late_ms": 3000
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z1",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt the writer reported, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Q2",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt, then /model, whose picker stays open, and the prompt's hook reaches the sidecar after /model",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on",
+          "late_ms": 2500
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 3000
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Y1",
+      "expect": "hold",
+      "group": "recalled",
+      "note": "a prompt whose hook comes after /model opened its picker, then Ctrl+R and a query",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "fix it"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "fix it",
+          "late_ms": 1500
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "key": "Ctrl+R"
+        },
+        {
+          "keys": "dep"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z5",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "! turns on shell mode, then the user types !ls in it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "!"
+        },
+        {
+          "keys": "!ls"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z6",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "words, Home, then ! at the line's start, which turns on shell mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "git status"
+        },
+        {
+          "key": "Home"
+        },
+        {
+          "text": "!"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "H1",
+      "expect": "hold",
+      "group": "stash",
+      "note": "Ctrl+S puts a draft aside",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+S"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "H2",
+      "expect": "hold",
+      "group": "stash",
+      "note": "Ctrl+S puts a draft aside, then a prompt the writer reports, after which the draft comes back",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+S"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "H3",
+      "expect": "hold",
+      "group": "stash",
+      "note": "Ctrl+S, a prompt, then words and Enter, which send the draft that came back with them",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+S"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "keys": "more"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "draftmore"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "H4",
+      "expect": "hold",
+      "group": "stash",
+      "note": "Ctrl+S on an empty input, which brings back a line put aside before",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+S"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z2",
+      "expect": "hold",
+      "group": "stash",
+      "note": "a two-line draft put aside, a prompt, then one Ctrl+U, which leaves the first line",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "first"
+        },
+        {
+          "key": "Ctrl+J"
+        },
+        {
+          "keys": "second"
+        },
+        {
+          "key": "Ctrl+S"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z3",
+      "expect": "hold",
+      "group": "stash",
+      "note": "a draft put aside, then words, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+S"
+        },
+        {
+          "keys": "more"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Z4",
+      "expect": "hold",
+      "group": "stash",
+      "note": "a draft put aside, then a prompt queued while the writer works",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+S"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "O1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "an Esc closes an @ mention's suggestions, then Esc Esc",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "check @src/ma"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "O2",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a draft, a permission dialog, an Esc that answers it, then Esc Esc",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "J1",
+      "expect": "hold",
+      "group": "cowork_words",
+      "note": "Cowork's two lines whose Enter the pty never took, then one Ctrl+U",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan (ts_1):\n1. Line 12: move it"
+        },
+        {
+          "cowork": "\r"
+        },
+        {
+          "refused": true
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "I1",
+      "expect": "hold",
+      "group": "dialog_open",
+      "note": "a permission dialog opens while the send types",
+      "harness": "claude_code",
+      "before": [],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "during": {
+        "after_write": 1,
+        "chunks": [
+          {
+            "hook": "PermissionRequest"
+          }
+        ]
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K0",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "x typed and backspaced, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "x"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "text": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a thumbs up with a skin tone, which Backspace takes whole, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "👍🏽"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "text": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K2",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "a flag, which Backspace takes whole, then ! turns on shell mode; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "🇺🇸"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "text": "!"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "e and a combining acute, which Backspace takes whole, then /config, whose dialog stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "é"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "text": "/config"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K4",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "a family emoji joined with ZWJ, which Backspace takes whole, then a ! line; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "👨‍👩‍👧"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "text": "!rm -rf build"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a permission dialog answered with 1, then /model in one chunk, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "text": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D2",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "? alone opens the shortcuts help, then /model in one chunk, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "?"
+        },
+        {
+          "text": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "OR1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a permission dialog answered with 1, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "OR2",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "? alone opens the shortcuts help and is never inserted, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "?"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "OR3",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "a permission dialog answered with 2, then ! turns on shell mode; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "text": "2"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "text": "!"
+        },
+        {
+          "keys": "ls"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "OR4",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "? alone, then ! turns on shell mode; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "text": "?"
+        },
+        {
+          "text": "!"
+        },
+        {
+          "keys": "ls"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "Q3",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a prompt queued while the writer works, its hook seen at once, then Esc and its Interrupt: the Esc stops the turn and Claude Code submits the queued prompt at once",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "Q4",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "Cowork's send while the writer works, its hook seen, then the user's Esc and its Interrupt: the Esc stops the turn and Claude Code submits the queued send at once",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan (ts_1):"
+        },
+        {
+          "cowork": "\r"
+        },
+        {
+          "prompt": "Notes on Release plan (ts_1):"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "Q5",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt whose hook comes late, after Cowork's send, /config and the same prompt typed again, so it pairs with its own Enter and /config's dialog stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on",
+          "late_ms": 3000
+        },
+        {
+          "cowork": "Notes on Release plan (ts_1):"
+        },
+        {
+          "cowork": "\r"
+        },
+        {
+          "keys": "/config"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F18",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a prompt queued while the writer works, a Stop that runs it as a turn of its own, then Esc before that turn shows anything, which puts the prompt back in the input",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F19",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "Cowork's send while the writer works, a Stop that runs it as a turn of its own, then the user's Esc before that turn shows anything, which puts the send back in the input",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan (ts_1):"
+        },
+        {
+          "cowork": "\r"
+        },
+        {
+          "prompt": "Notes on Release plan (ts_1):"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F20",
+      "expect": "free",
+      "group": "mode_toggle",
+      "note": "Shift+Tab cycles the permission mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Shift+Tab"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F21",
+      "expect": "free",
+      "group": "mode_toggle",
+      "note": "Ctrl+T shows the todo list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+T"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "F22",
+      "expect": "free",
+      "group": "mode_toggle",
+      "note": "Shift+Tab twice, then a draft cleared with Ctrl+U",
+      "harness": "claude_code",
+      "before": [
+        {
+          "press": "Shift+Tab",
+          "times": 2
+        },
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Ctrl+U"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "T1",
+      "expect": "hold",
+      "group": "transcript_open",
+      "note": "Ctrl+O opens the transcript view, which the user left open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Ctrl+O"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "O3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Shift+Tab on an @ mention, whose suggestions may take it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "check @src/ma"
+        },
+        {
+          "key": "Shift+Tab"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "W1",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc, 600 ms, Esc on an empty input, which Claude Code reads as Esc Esc and opens the rewind list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 450
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "W2",
+      "expect": "hold",
+      "group": "shell_mode",
+      "note": "a draft, Esc, 600 ms, Esc, which Claude Code reads as Esc Esc and clears, then ! turns on shell mode; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 450
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "text": "!"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true,
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "W3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a draft, Esc, 600 ms, Esc, which Claude Code reads as Esc Esc and clears, then /model, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 450
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "W4",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "Esc, 900 ms, Esc on an empty input, which Claude Code reads as two lone Escs",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 750
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "W5",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "Esc, 1.2 s, Esc on an empty input, which Claude Code reads as two lone Escs",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 1050
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "W6",
+      "expect": "free",
+      "group": "draft_send_anyway",
+      "note": "a draft, Esc, 1.2 s, Esc, which leave it in the input, and the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "wait": 1050
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true
+    },
+    {
+      "id": "Q6",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "a prompt queued while the writer works, Esc, then a Stop: the Esc submitted the queued prompt rather than taking it back",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "Q7",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "Cowork's send while the writer works, the user's Esc, then a Stop: the Esc submitted the queued send rather than taking it back",
+      "harness": "claude_code",
+      "before": [
+        {
+          "cowork": "Notes on Release plan (ts_1):"
+        },
+        {
+          "cowork": "\r"
+        },
+        {
+          "prompt": "Notes on Release plan (ts_1):"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "Q8",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt queued while the writer works, Up, then a Stop: Up came before the queue drained",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "key": "Up"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F23",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a prompt queued while the writer works, a Stop that runs it as a turn of its own, then a draft and Esc Esc: the first Esc stops that turn and is consumed, so the draft stays",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "keys": "draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "TR1",
+      "expect": "free",
+      "group": "tool_running",
+      "note": "a permission dialog for Bash allowed with 1, a draft typed while the tool runs, then its PostToolUse; the user picks Send anyway",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "keys": "also check the"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "send_anyway": true
+    },
+    {
+      "id": "TR2",
+      "expect": "free",
+      "group": "tool_running",
+      "note": "a permission dialog for Bash allowed with 1, a draft typed while the tool runs and cleared with Ctrl+U, then its PostToolUse",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "keys": "also check the"
+        },
+        {
+          "key": "Ctrl+U"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "TR3",
+      "expect": "free",
+      "group": "tool_running",
+      "note": "a permission dialog for Edit allowed with Enter, words typed while the tool runs and backspaced away, then its PostToolUse",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Edit"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "keys": "note"
+        },
+        {
+          "press": "Backspace",
+          "times": 4
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "TR4",
+      "expect": "free",
+      "group": "tool_running",
+      "note": "a permission dialog for Bash denied with Esc, then a draft cleared with Ctrl+U, then a Stop",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "keys": "retry"
+        },
+        {
+          "key": "Ctrl+U"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "D3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "a permission dialog for Bash allowed with 1, then /model while the tool runs, whose picker stays open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "keys": "/model"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "hook": "PostToolUse"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "D4",
+      "expect": "hold",
+      "group": "dialog_open",
+      "note": "AskUserQuestion with two questions, the first answered with 1",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "AskUserQuestion"
+        },
+        {
+          "text": "1"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "I2",
+      "expect": "hold",
+      "group": "dialog_open",
+      "note": "a prompt, then a permission dialog, then the prompt's own UserPromptSubmit, which reaches the tap after the dialog opened",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on",
+          "late_ms": 300
+        },
+        {
+          "hook": "PermissionRequest"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "I3",
+      "expect": "hold",
+      "group": "dialog_open",
+      "note": "a permission dialog, then a UserPromptSubmit from the system 3 s later",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "hook": "UserPromptSubmit",
+          "source": "system"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "C1",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a teammate's permission ask, then the lead's idle notification a minute later, which comes only once no dialog is open",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "Notification",
+          "notification": "worker_permission_prompt"
+        },
+        {
+          "wait": 60000
+        },
+        {
+          "hook": "Notification",
+          "notification": "idle_prompt"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "C2",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a permission dialog, then a prompt the user typed and sent 3 s later, whose UserPromptSubmit closes it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "wait": 3000
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "O4",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Shift+Tab in a bypassPermissions launch, which may open Claude Code's dialog to switch to bypass permissions",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Shift+Tab"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "permission_mode": "bypassPermissions",
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "F24",
+      "expect": "free",
+      "group": "mode_toggle",
+      "note": "Shift+Tab in an acceptEdits launch, which only cycles the permission mode",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Shift+Tab"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "permission_mode": "acceptEdits"
+    },
+    {
+      "id": "O2b",
+      "expect": "free",
+      "group": "menu_closed",
+      "note": "a draft, a permission dialog, an Esc that denies it and its Interrupt, then Esc Esc at idle, which clears the draft",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "draft"
+        },
+        {
+          "hook": "PermissionRequest"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "permission_denied",
+          "via": "terminal"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "P1",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a draft, then Esc Esc 150 ms apart while the writer works: the first Esc stops the turn and is consumed, so the draft stays",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also update the docs"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "P1b",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a draft, Esc while the writer works, its Interrupt, then Esc: the first Esc stopped the turn, so the second only starts a double press and the draft stays",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also update the docs"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "unsent_text"
+    },
+    {
+      "id": "P1c",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a draft, Esc while the writer works, its Interrupt, then Esc Esc, which clears the draft",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "also update the docs"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "P2",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc, x, Backspace, Esc on an empty input at idle, within 800 ms: the rewind helper ignores the keys between, so the rewind list opens",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "text": "x"
+        },
+        {
+          "key": "Backspace"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "P3",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc, Shift+Tab, Esc on an empty input at idle: the rewind list opens",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Shift+Tab"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "P4",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc, Ctrl+L, Esc on an empty input at idle: the rewind list opens",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Ctrl+L"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "P4b",
+      "expect": "hold",
+      "group": "menu_open",
+      "note": "Esc, Left, Esc on an empty input at idle, where Cowork's launch turns the agents view off: the rewind list opens",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Left"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "P5",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "Esc on an empty input to stop the writer, its Interrupt, then Esc 600 ms after the first, which opens no rewind list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "shows": "tb-tool-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "P5b",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "Esc on an empty input to stop the writer, its Interrupt, then Esc 900 ms after the first, which opens no rewind list",
+      "harness": "claude_code",
+      "before": [
+        {
+          "shows": "tb-tool-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        },
+        {
+          "wait": 600
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "P6",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a permission dialog for Bash denied with Esc, its Interrupt, Esc 600 ms after the first, then the tool's PostToolUseFailure",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "permission_denied",
+          "via": "terminal"
+        },
+        {
+          "wait": 300
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "PostToolUseFailure"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "P8",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a prompt at idle, a reply of text only with no tool step, then Esc 5 s later to stop it, which puts nothing back since the turn showed text, as the screen right before the Esc shows",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "summarize the plan"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "summarize the plan"
+        },
+        {
+          "wait": 5000
+        },
+        {
+          "shows": "tb-text-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "P8b",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a prompt at idle, a short reply of text only that no hook reports, its last lines drawn right before the Esc 5 s later that stops it, which puts nothing back since the screen shows the turn's text",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "summarize the plan"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "summarize the plan"
+        },
+        {
+          "wait": 5000
+        },
+        {
+          "shows": "tb-text-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "K3a",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a prompt at idle, then Esc before its turn shows anything, which puts the prompt back in the input",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "K3b",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a prompt at idle, a tool step of its turn, then Esc and its Interrupt",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "shows": "tb-tool-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "SF1",
+      "expect": "hold",
+      "group": "turn_running",
+      "note": "a prompt queued while the writer works, a StopFailure, before whose hook Claude Code runs the queue as a turn of its own, then Esc before that turn shows anything",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "StopFailure"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "SF2",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "a prompt queued while the writer works, a tool step that folds it into the turn, a StopFailure, then Esc at idle",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "hook": "StopFailure"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "QD1",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "a prompt queued while the writer works, a tool step that folds it into the turn, a Stop, then Esc at idle",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "DR1",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a permission dialog for Bash allowed with 1, its PostToolUse, then a prompt the user typed at idle, a tool step of its turn, and Esc 5 s later",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "keys": "run the tests"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "run the tests"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "shows": "tb-tool-before-esc"
+        },
+        {
+          "wait": 5000
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "DR3",
+      "expect": "free",
+      "group": "dialog_closed",
+      "note": "a permission dialog for Bash allowed with 1, a prompt typed while the tool runs, the tool's PostToolUse, which folds it into the turn, a Stop, then Esc 5 s later",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        },
+        {
+          "keys": "run the tests"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "run the tests"
+        },
+        {
+          "hook": "PostToolUse"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "wait": 5000
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "TR5",
+      "expect": "free",
+      "group": "tool_running",
+      "note": "a permission dialog for Bash allowed with 1, then the send while the tool still runs, before its PostToolUse",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "PermissionRequest",
+          "tool": "Bash"
+        },
+        {
+          "text": "1"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "B1",
+      "expect": "hold",
+      "group": "screen_only",
+      "note": "an auto-mode writer's first turn ends with a Stop and no other hook, then Claude Code draws 'Teach auto mode about your environment?', which no hook reports, so only the screen shows it",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "Reply with PONG"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "Reply with PONG"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "permission_mode": "auto",
+      "screen": "auto-teach-dialog",
+      "reason": "input_not_clear",
+      "detail": "screen"
+    },
+    {
+      "id": "B4",
+      "expect": "hold",
+      "group": "screen_only",
+      "note": "a teammate's message starts a lead turn that fires no UserPromptSubmit, then a draft and Esc, its Interrupt, Esc 300 ms after the first: the first Esc stops that turn and is consumed, so the draft stays",
+      "harness": "claude_code",
+      "before": [
+        {
+          "hook": "SubagentStop",
+          "agent": "aworker"
+        },
+        {
+          "keys": "my own draft"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      },
+      "screen": "draft-after-stop",
+      "reason": "input_not_clear",
+      "detail": "screen"
+    },
+    {
+      "id": "S1a",
+      "expect": "hold",
+      "group": "queued_prompt",
+      "note": "a prompt queued while the writer works, a Stop that runs it as the drained turn, a second prompt queued under that turn, then Up, which takes the second back into the input, and Down",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Down"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      },
+      "reason": "input_not_clear"
+    },
+    {
+      "id": "S1b",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "a prompt queued while the writer works, a Stop that runs it as the drained turn, a second prompt queued under that turn, then the drained turn's Stop, which runs the second as a drained turn of its own, and that turn's Stop",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "keys": "go on"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "go on"
+        },
+        {
+          "hook": "Stop"
+        },
+        {
+          "hook": "Stop"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "I9a",
+      "expect": "free",
+      "group": "turn_stopped",
+      "note": "a prompt at idle, its turn's first Bash step running, then Esc and its Interrupt: Claude Code 2.1.337 leaves the input empty, and the screen right before the Esc shows the step's row",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "wait": 2000
+        },
+        {
+          "shows": "tb-tool-before-esc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "I9b",
+      "expect": "free",
+      "group": "draft_cleared",
+      "note": "a fresh launch whose hooks the tap hasn't seen yet, a draft, then Esc Esc 150 ms apart, which clears the draft at idle",
+      "harness": "claude_code",
+      "fresh_launch": true,
+      "before": [
+        {
+          "keys": "draft words"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "I9c",
+      "expect": "free",
+      "group": "queue_drained",
+      "note": "a prompt queued while the writer works, then Ctrl+C and its Interrupt: like Esc, Ctrl+C stops the turn and Claude Code submits the queued prompt at once, leaving the input empty",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "use pnpm"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "use pnpm"
+        },
+        {
+          "key": "Ctrl+C"
+        },
+        {
+          "hook": "Interrupt",
+          "source": "user",
+          "reason": "stop",
+          "via": "terminal"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "working"
+      }
+    },
+    {
+      "id": "I9d",
+      "expect": "free",
+      "group": "draft_cleared",
+      "note": "a draft at idle, Esc, a letter, then Esc 300 ms after the first: Claude Code 2.1.337's double-press helper pairs the two Escs by time alone, as its strings read, so the draft and the letter are cleared",
+      "harness": "claude_code",
+      "before": [
+        {
+          "keys": "abc"
+        },
+        {
+          "key": "Esc"
+        },
+        {
+          "keys": "d"
+        },
+        {
+          "key": "Esc"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    },
+    {
+      "id": "I9e",
+      "expect": "free",
+      "group": "menu_after_prompt",
+      "note": "Up recalls a prompt, Ctrl+U clears it, then typed words, a 20-line paste and Enter: the prompt's hook carries the paste in Claude Code 2.1.337's pasted_content wrapper, so the Enter never confirms the submit that closes the hold",
+      "harness": "claude_code",
+      "before": [
+        {
+          "key": "Up"
+        },
+        {
+          "key": "Ctrl+U"
+        },
+        {
+          "keys": "see: "
+        },
+        {
+          "paste": "line 00 of the pasted plan\nline 01 of the pasted plan\nline 02 of the pasted plan\nline 03 of the pasted plan\nline 04 of the pasted plan\nline 05 of the pasted plan\nline 06 of the pasted plan\nline 07 of the pasted plan\nline 08 of the pasted plan\nline 09 of the pasted plan\nline 10 of the pasted plan\nline 11 of the pasted plan\nline 12 of the pasted plan\nline 13 of the pasted plan\nline 14 of the pasted plan\nline 15 of the pasted plan\nline 16 of the pasted plan\nline 17 of the pasted plan\nline 18 of the pasted plan\nline 19 of the pasted plan"
+        },
+        {
+          "key": "Enter"
+        },
+        {
+          "prompt": "see: \n\n<pasted_content id=\"408c\">\nline 00 of the pasted plan\nline 01 of the pasted plan\nline 02 of the pasted plan\nline 03 of the pasted plan\nline 04 of the pasted plan\nline 05 of the pasted plan\nline 06 of the pasted plan\nline 07 of the pasted plan\nline 08 of the pasted plan\nline 09 of the pasted plan\nline 10 of the pasted plan\nline 11 of the pasted plan\nline 12 of the pasted plan\nline 13 of the pasted plan\nline 14 of the pasted plan\nline 15 of the pasted plan\nline 16 of the pasted plan\nline 17 of the pasted plan\nline 18 of the pasted plan\nline 19 of the pasted plan\n</pasted_content id=\"408c\">"
+        }
+      ],
+      "sidecar": {
+        "answer": "to_type",
+        "writer_state": "idle"
+      }
+    }
+  ]
+}

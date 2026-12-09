@@ -16,7 +16,7 @@ import {
   writeActiveAccountSync,
   writeActiveOrgSync,
 } from './account-data';
-import { accountIdFromToken, activeOrgIdFromToken } from './jwt';
+import { accountIdFromToken, activeOrgIdFromToken, decodeJwtPayload } from './jwt';
 import { accountDataRoot, coworkHome } from './cowork-home';
 import { IPC } from '../shared/ipc-channels';
 import { retryOnTransientLock } from './fs-retry';
@@ -38,20 +38,21 @@ import { registerQuitFlush } from './quit-flush';
 // Team ID), so signed updates read it without a prompt. An install whose item
 // predates the bundle id change is prompted for Keychain access: Always Allow
 // ends the prompts, a plain Allow repeats them every launch. A refusal, including
-// a Deny, is recorded in KEYCHAIN_UNAVAILABLE_MARKER and keeps the install on
+// a Deny, is recorded in the keychain-unavailable marker and keeps the install on
 // the fallback file, so the user is not asked again on every launch. Deleting
 // the marker file brings the Keychain back.
 
-const SECURE_FILE = path.join(app.getPath('userData'), 'mindshub-refresh.bin');
-const FALLBACK_FILE = path.join(coworkHome(), 'refresh-token.dat');
-const SECURE_TMP = `${SECURE_FILE}.tmp`;
-const FALLBACK_TMP = `${FALLBACK_FILE}.tmp`;
+/* The paths resolve on use, not at import, so a module that imports this one
+   only to read the session (server-process) still loads where Electron's app
+   is absent, as in the main-process tests. */
+function secureFile(): string { return path.join(app.getPath('userData'), 'mindshub-refresh.bin'); }
+function fallbackFile(): string { return path.join(coworkHome(), 'refresh-token.dat'); }
+function keychainUnavailableMarker(): string { return path.join(app.getPath('userData'), 'keychain-unavailable'); }
 // Short on purpose: a target that is never writable also fails with
 // EPERM/EACCES and would spend the whole budget on every write, and two files'
 // worth must fit inside the quit flush ceiling.
 const WRITE_RETRY = { attempts: 4, baseDelayMs: 60 };
 const IS_MAC = process.platform === 'darwin';
-const KEYCHAIN_UNAVAILABLE_MARKER = path.join(app.getPath('userData'), 'keychain-unavailable');
 
 type StoreKind = 'secure' | 'fallback';
 
@@ -96,26 +97,30 @@ function mtimeMs(file: string): number | null {
 
 function readFallbackFile(): string | null {
   try {
-    return decryptToken(fs.readFileSync(FALLBACK_FILE));
+    return decryptToken(fs.readFileSync(fallbackFile()));
   } catch (e: any) {
     if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_fallback_file_unreadable", '[token-store] fallback token file is unreadable', e);
     return null;
   }
 }
 
-const STORE_FILES = {
-  secure: { file: SECURE_FILE, tmp: SECURE_TMP },
-  fallback: { file: FALLBACK_FILE, tmp: FALLBACK_TMP },
-} as const;
+function storeFiles(): Record<StoreKind, { file: string; tmp: string }> {
+  const secure = secureFile();
+  const fallback = fallbackFile();
+  return {
+    secure: { file: secure, tmp: `${secure}.tmp` },
+    fallback: { file: fallback, tmp: `${fallback}.tmp` },
+  };
+}
 
 // Each attempt checks the generation and writes in one synchronous run, so a
 // saveTokens or clearTokens can land only between attempts, never between the
 // check and the rename. Resolves false when a newer one made this write stale.
 async function writeStore(kind: StoreKind, token: string, data: Buffer, generation: number): Promise<boolean> {
-  const { file, tmp } = STORE_FILES[kind];
+  const { file, tmp } = storeFiles()[kind];
   // Removing the other kind's file keeps an older token there from shadowing
   // this one once the stores change roles.
-  const staleCopy = STORE_FILES[kind === 'secure' ? 'fallback' : 'secure'].file;
+  const staleCopy = storeFiles()[kind === 'secure' ? 'fallback' : 'secure'].file;
   try {
     const written = await retryOnTransientLock(() => {
       if (generation !== _persistGeneration) return false;
@@ -136,7 +141,7 @@ async function writeStore(kind: StoreKind, token: string, data: Buffer, generati
 }
 
 function deleteTokenFiles(): void {
-  for (const { file, tmp } of Object.values(STORE_FILES)) {
+  for (const { file, tmp } of Object.values(storeFiles())) {
     removeStaleStore(file);
     removeStaleStore(tmp);
   }
@@ -160,7 +165,7 @@ async function secureStoreAvailable(): Promise<boolean> {
 }
 
 function keychainRefused(): boolean {
-  return IS_MAC && fs.existsSync(KEYCHAIN_UNAVAILABLE_MARKER);
+  return IS_MAC && fs.existsSync(keychainUnavailableMarker());
 }
 
 // macOS only. Windows DPAPI never asks, and on Linux a refusal is often
@@ -174,8 +179,8 @@ function recordKeychainRefusal(reason: 'availability_false' | 'encrypt_failed', 
     appVersion: app.getVersion(),
   };
   try {
-    fs.mkdirSync(path.dirname(KEYCHAIN_UNAVAILABLE_MARKER), { recursive: true });
-    fs.writeFileSync(KEYCHAIN_UNAVAILABLE_MARKER, JSON.stringify(record) + '\n', { mode: 0o600 });
+    fs.mkdirSync(path.dirname(keychainUnavailableMarker()), { recursive: true });
+    fs.writeFileSync(keychainUnavailableMarker(), JSON.stringify(record) + '\n', { mode: 0o600 });
     diagnostic("main.token-store", "WARNING", "token_store_keychain_unavailable_marker_written", `[token-store] Keychain unavailable (${reason}); this install stays on the fallback file`, error);
   } catch (e) {
     diagnostic("main.token-store", "WARNING", "token_store_could_not_write_keychain_unavailable_marker", '[token-store] could not record the Keychain refusal', e);
@@ -221,11 +226,10 @@ export function initTokenStore(): Promise<void> {
 
 async function loadAtStartup(): Promise<void> {
   const generation = _persistGeneration;
-  removeStaleStore(SECURE_TMP);
-  removeStaleStore(FALLBACK_TMP);
+  for (const { tmp } of Object.values(storeFiles())) removeStaleStore(tmp);
 
-  const secureTime = mtimeMs(SECURE_FILE);
-  const fallbackTime = mtimeMs(FALLBACK_FILE);
+  const secureTime = mtimeMs(secureFile());
+  const fallbackTime = mtimeMs(fallbackFile());
   if (secureTime === null && fallbackTime === null) return;
   // With both present the newer one is current. Equal times favour the secure
   // file: the previous build wrote the same token to both in one go.
@@ -249,7 +253,7 @@ async function loadAtStartup(): Promise<void> {
   let reEncrypt = false;
   if (source === 'secure') {
     try {
-      const decrypted = await safeStorage.decryptStringAsync(fs.readFileSync(SECURE_FILE));
+      const decrypted = await safeStorage.decryptStringAsync(fs.readFileSync(secureFile()));
       token = decrypted.result;
       reEncrypt = decrypted.shouldReEncrypt;
     } catch (e: any) {
@@ -269,7 +273,7 @@ async function loadAtStartup(): Promise<void> {
   if (from === 'secure' && process.platform !== 'win32') {
     // The previous build wrote this file without a mode; nothing may be queued
     // to rewrite it, so tighten it here.
-    try { fs.chmodSync(SECURE_FILE, 0o600); } catch (e: any) {
+    try { fs.chmodSync(secureFile(), 0o600); } catch (e: any) {
       if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_restrict_secure_file_mode", '[token-store] could not restrict the secure token file mode', e);
     }
   }
@@ -520,6 +524,21 @@ function recordActiveOrganization(accessToken: string): void {
 }
 
 export function getAccessToken(): string | null { return _accessToken; }
+
+/** An access-token-only login ends at expiry or quit. A restored, identifiable
+ * refresh token keeps local edits available during a transient network failure.
+ * clearTokens removes both credentials on logout or a definitive invalid_grant. */
+export function factorySessionAccountId(): string | null {
+  if (_accessToken && Date.now() < _expiresAt) {
+    const owner = accountIdFromToken(_accessToken);
+    if (owner) return owner;
+  }
+  if (!_refreshToken) return null;
+  const claims = decodeJwtPayload(_refreshToken);
+  // Keycloak uses zero for a refresh token with no expiry.
+  if (typeof claims?.exp === 'number' && claims.exp > 0 && Date.now() >= claims.exp * 1_000) return null;
+  return accountIdFromToken(_refreshToken);
+}
 
 // Lets async refreshes detect that login/logout replaced their starting
 // session while the network request was in flight.

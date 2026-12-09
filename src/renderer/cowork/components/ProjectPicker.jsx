@@ -321,6 +321,7 @@ export default function ProjectPicker({
     {newProjectOpen && (
       <NewProjectModal
         open={newProjectOpen}
+        cloneRepositories
         onClose={() => setNewProjectOpen(false)}
         onCreated={async (result) => {
           const name = result?.name;

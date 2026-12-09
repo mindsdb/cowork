@@ -1225,11 +1225,16 @@ export function streamMessage(sessionId, text, opts = {}) {
 // ─── Projects ─────────────────────────────────────────────────────────────────
 // Server returns a flat array of project objects (with id, name, path,
 // is_active). Older servers wrapped in { projects: [...] } — handle both.
+export async function fetchProjectsStrict(signal) {
+  const data = await req('/projects/', { signal });
+  const rows = Array.isArray(data) ? data : data?.projects;
+  if (!Array.isArray(rows)) throw new Error('Invalid project list');
+  return rows;
+}
+
 export async function fetchProjects() {
   try {
-    const data = await req('/projects/');
-    if (Array.isArray(data)) return data;
-    return Array.isArray(data?.projects) ? data.projects : [];
+    return await fetchProjectsStrict();
   } catch {
     return [];
   }
@@ -1238,9 +1243,11 @@ export async function fetchProjects() {
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
 // server refuses it on an org deployment and off loopback.
-export async function createProject(name, path) {
-  const body = path ? { name, path } : { name };
-  return req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+export async function createProject(name, path, repositories) {
+  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }) };
+  const project = await req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return project;
 }
 
 // Rename — backed by PATCH /api/v1/projects/{id}. Server moves the
@@ -1491,6 +1498,19 @@ export async function deleteArtifact(artifact) {
   return { status: 'deleted' };
 }
 
+export function fetchFactoryProjectConnections(projectId, signal) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, { signal });
+}
+
+export async function updateFactoryProjectConnections(projectId, changes) {
+  const settings = await req(`/factory/projects/${encodeURIComponent(projectId)}/connections`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return settings;
+}
+
 // Delete a project by object (with id) or name string.
 // `othersWork` (ENG-4943): what happens to other people's work in the
 // project. 'return' (the server's default) gives it back to them; 'delete'
@@ -1510,6 +1530,7 @@ export async function deleteProject(projectOrName, { othersWork } = {}) {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
+  if (res.ok || res.status === 404) window.dispatchEvent(new Event('anton:projects-changed'));
   if (res.status === 404) return { status: 'gone', name };
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
@@ -4291,7 +4312,7 @@ export const MOCK_DATA = {
     codingProvider: 'minds-cloud',
     codingModel: 'latest:haiku',
     memoryEnabled: true,
-    memoryMode: 'autopilot',
+    memoryMode: 'off',
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,

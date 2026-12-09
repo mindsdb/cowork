@@ -5,6 +5,7 @@
     "groups": {
       "General": "Général",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "Application",
       "System": "Système"
     },
@@ -19,7 +20,14 @@
       "updates": "Mises à jour",
       "backend": "Backend",
       "usage": "Utilisation",
-      "account": "Compte"
+      "account": "Compte",
+      "factoryNotifications": "Notifications",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Enregistrements",
+      "factoryWork": "Travail",
+      "factoryProjects": "Projets",
+      "factoryHealth": "État",
+      "factoryKinds": "Types de travail"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "Avec validation",
       "copilotHint": "{agent} propose des mises à jour de la mémoire que vous validez.",
       "off": "Désactivé",
-      "offHint": "Désactiver les mises à jour de la mémoire à long terme."
+      "offHint": "Désactiver les mises à jour de la mémoire à long terme.",
+      "factoryAutopilotHint": "Autopilot vous soumet les règles et les leçons proposées.",
+      "factoryCopilotHint": "Copilot vous demande d’examiner chaque modification proposée de la mémoire."
     },
     "episodic": {
       "title": "Mémoire épisodique",
@@ -526,5 +536,21 @@
     "agentHelp": "Parlez avec {agent} depuis le bouton d’appel. Désactivé masque les boutons d’appel et termine l’appel en cours.",
     "voiceTitle": "Voix",
     "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix."
+  },
+  "factoryWork": {
+    "title": "Travail",
+    "unavailable": "Cette version de Cowork ne propose pas encore de réglage pour le préfixe des branches.",
+    "branches": {
+      "title": "Branches et agents",
+      "prefix": {
+        "label": "Préfixe de branche",
+        "description": "La branche de chaque agent commence par ceci, suivi du ticket et du titre.",
+        "invalid": "Git ne peut pas utiliser ce préfixe de branche.",
+        "readFailed": "Impossible de lire le préfixe de branche.",
+        "retry": "Réessayer",
+        "saveFailed": "Impossible d’enregistrer le préfixe de branche. Réessayez.",
+        "saved": "Enregistré"
+      }
+    }
   }
 }

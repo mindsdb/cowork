@@ -29,6 +29,7 @@ import {
   canEditSkill,
   groupSkillsByOwner,
   isOrgSharingOn,
+  isOwnSkill,
   isSkillAlwaysOn,
   skillAccess,
   skillAudienceChoice,
@@ -54,9 +55,18 @@ import {
   sharingValue,
 } from '../lib/skillSharing';
 import i18n, { useTranslation } from '../../lib/i18n';
+import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { productName } from '../../lib/deploymentBrand';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
+
+function sharedByEmail(skill) {
+  return isOwnSkill(skill) ? null : skillOwnerEmail(skill);
+}
+
+function SkillMenu({ items, ...props }) {
+  return items.length > 0 ? <OverflowMenu items={items} {...props} /> : null;
+}
 
 /* The same sentence cowork-server answers when it refuses a change to a skill
    someone else shares with the caller. */
@@ -164,7 +174,7 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
      (useSharingCapabilities' answer) says so. A skill someone else owns then names them; the
      caller's own skills need no byline. */
   const orgSharingOn = isOrgSharingOn(capabilities);
-  const sharedBy = orgSharingOn && !canEditSkill(skill) ? skillOwnerEmail(skill) : null;
+  const sharedBy = orgSharingOn ? sharedByEmail(skill) : null;
   const author = orgSharingOn ? null : sharedResourceAttribution(skill)?.createdBy;
   /* `shared: true` marks the creator's own shared skill and one someone else
      shares alike; the detail view's actions tell the two apart. */
@@ -437,6 +447,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const { skills, reload, canShare }  = useSkills();
   const [projects, setProjects]       = useState([]);
   const [selected, setSelected]       = useState(null);
+  useRequestedSkill(setSelected);
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
   const [uploadOpen, setUploadOpen]   = useState(false);
   const toastManager = useToastManager();
@@ -474,6 +485,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     canOpenShare, hidesOwnerActions, readOnlyOrgNote, shareState,
   } = sharing;
   const sharingStatus = sharing.status;
+  const selectedSharedBy = sharedByEmail(selected);
 
   useEffect(() => {
     fetchProjects().then(setProjects);
@@ -690,7 +702,10 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   /* The skill's menu: Try in chat, on or off for everyone where the caller
      edits a skill others see, then Edit and Uninstall where they apply. */
   const skillMenuItems = (skill) => [
-    { id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14), onClick: () => onTryInChat?.(`/${skill.label}`, skill.projects?.[0]) },
+    ...(skill.factoryOnly === true ? [] : [{
+      id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14),
+      onClick: () => onTryInChat?.(`/${skill.label}`, skill.projects?.[0]),
+    }]),
     ...everyoneMenuItems(skill),
     ...(hidesOwnerActions(skill) ? [] : [{
       id: 'edit', label: t('skills.menu.edit'), icon: Ico.edit(14),
@@ -736,7 +751,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
             </Button>
           ), state.shared ? state.hint : t('share.share'));
         })()}
-        <OverflowMenu label={t('skills.moreActionsFor', { name: skill.label })} title={t('skills.moreActions')} items={skillMenuItems(skill)} />
+        <SkillMenu label={t('skills.moreActionsFor', { name: skill.label })} title={t('skills.moreActions')} items={skillMenuItems(skill)} />
       </div>
     </>
   );
@@ -826,7 +841,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                   </Button>
                 )}
                 {enabledControl(selected, 'md')}
-                <OverflowMenu items={skillMenuItems(selected)} />
+                <SkillMenu items={skillMenuItems(selected)} />
               </>
             )}
             notes={(
@@ -834,7 +849,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
                 {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
                   <p className="m-0 text-[12px] text-ink-3" role="note">
-                    {skillOwnerEmail(selected) ? t('skills.sharedByPrefix', { email: skillOwnerEmail(selected) }) : ''}
+                    {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
                     {readOnlyOrgNote(selected)}
                   </p>
                 )}

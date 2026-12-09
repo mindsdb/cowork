@@ -1,6 +1,6 @@
 // Stats panel: owner-only viewer analytics for a published artifact
 // (ENG-4455). It sits in the viewer's shared side panel (ViewerSidePanel)
-// with Live edit and the comments inbox, and renders from props only.
+// with Live edit and the Comments panel, and renders from props only.
 //
 //   overview  — views and unique viewers; all visits, one row per viewer,
 //               which unfolds in place into that viewer's device and

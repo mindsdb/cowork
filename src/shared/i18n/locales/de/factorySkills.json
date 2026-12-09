@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "Projekteinstellungen",
+    "kind": "Skill",
+    "source": "{skill} · aus der Skills-Bibliothek",
+    "readOnly": "Hier nur lesbar. Bearbeiten Sie ihn in der Skills-Bibliothek von Cowork, wo seine Versionen liegen.",
+    "edit": "In der Skills-Bibliothek bearbeiten",
+    "whatItDoes": "Was er tut",
+    "noInstructions": "Dieser Skill hat keine Anweisungen.",
+    "loading": "Skill wird geladen…",
+    "notFound": "Die Skills-Bibliothek hat keinen Skill namens {skill}.",
+    "loadFailed": "Die Skills-Bibliothek konnte nicht geladen werden.",
+    "retry": "Erneut versuchen"
+  }
+}

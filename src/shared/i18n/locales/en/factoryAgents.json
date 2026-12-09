@@ -1,0 +1,154 @@
+{
+  "title": "Agents",
+  "header": {
+    "active": "{count, plural, one {# working or waiting on this Mac} other {# working or waiting on this Mac}}",
+    "memoryPressure": "memory pressure {level}",
+    "today": "today {cost} and {time}"
+  },
+  "memoryPressure": {
+    "normal": "normal",
+    "warning": "warning",
+    "critical": "critical"
+  },
+  "filters": {
+    "workItem": "Work item",
+    "otherAccountWorkItem": "Another account’s work item",
+    "savedWorkItem": "Saved work item",
+    "harness": "Harness",
+    "allWorkItems": "All work items",
+    "allHarnesses": "All harnesses",
+    "showCost": "Show cost"
+  },
+  "preferences": {
+    "error": "Couldn’t load or save your filters."
+  },
+  "load": {
+    "retry": "Retry",
+    "error": "Couldn’t load your agents.",
+    "empty": "No agents yet.",
+    "emptyDescription": "An agent shows here when a work item starts one.",
+    "noMatch": "No agents match these filters.",
+    "clearFilters": "Clear filters",
+    "stale": "Reconnecting… states as last loaded",
+    "staleAsOf": "Reconnecting… states as of {time}",
+    "staleRows": "Each row keeps its last state."
+  },
+  "groups": {
+    "needs_you": "Needs you",
+    "working": "Working",
+    "idle": "Idle",
+    "stopped": "Stopped",
+    "ended": "Ended"
+  },
+  "coordinator": {
+    "region": "The coordinator",
+    "openLabel": "Open the coordinator: {details}",
+    "open": "open {time}",
+    "project": "The {name} project"
+  },
+  "row": {
+    "open": "Open",
+    "menu": "More for {agent}",
+    "actions": "Agent actions",
+    "tabLater": "This agent opens in its agent tab once Factory has tabs.",
+    "deleteRecords": "Delete records…",
+    "deleteRecordsOnceStopped": "Delete records… (once it stops)"
+  },
+  "time": {
+    "waiting": "waiting {time}",
+    "running": "running {time}",
+    "idle": "idle {time}",
+    "stopped": "stopped {day}",
+    "ended": "ended {day}",
+    "noNewsSince": "no news since {day}",
+    "recordsDeleted": "records deleted"
+  },
+  "line": {
+    "starting": "Starting…",
+    "waitingOnTrust": "Answer the trust prompt in its terminal",
+    "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
+    "waitingOutside": "Waits for {reason}",
+    "waitingOutsideUntil": "Waits for {reason} · up to {time}",
+    "backgroundTasks": "{count, plural, one {# background task running} other {# background tasks running}}",
+    "recurringCrons": "{count, plural, one {# scheduled wakeup pending} other {# scheduled wakeups pending}}",
+    "waitEnded": "Its wait ended: {reason}",
+    "waitEndedNoReason": "Its wait ended",
+    "limitReached": "Hit a usage limit. It may go on by itself at the reset.",
+    "limitReachedAt": "Hit a usage limit. Try again at {time}.",
+    "interrupted": "Interrupted when Cowork closed, in the middle of a step",
+    "failed": "Failed",
+    "failedExit": "Failed: it exited with code {code}",
+    "trustNotAccepted": "Failed: trust not accepted",
+    "managedSettingsRejected": "Claude Code exits when your organization’s managed settings are rejected",
+    "taskDeleted": "Its task was deleted",
+    "archived": "Its task was archived",
+    "recordsDeleted": "Records deleted · its findings and PRs stay"
+  },
+  "watch": {
+    "asksInTerminal": "Asks show in its terminal",
+    "chatAndCost": "chat view and cost unavailable",
+    "chat": "chat view unavailable",
+    "asksInTerminalCause": "Asks show in its terminal: {cause}",
+    "causes": {
+      "managed_hooks_only": "managed settings block Cowork’s hooks",
+      "all_hooks_off": "managed settings block Cowork’s hooks",
+      "trust_declined": "its folder isn’t trusted",
+      "sidecar_restarted": "Cowork restarted while it ran",
+      "agent_view_disabled": "Claude Code’s agent view is off",
+      "no_hooks": "Cowork’s hooks don’t reach it"
+    }
+  },
+  "cost": {
+    "line": "{cost} · {time}",
+    "conversations": "{count, plural, one {# conversation} other {# conversations}}",
+    "servedBy": "served by {models}",
+    "unpriced": "{count, plural, one {# request has no price} other {# requests have no price}}",
+    "unavailable": "cost unavailable"
+  },
+  "end": {
+    "title": "End {name}?",
+    "changed": "This changed since you opened it.",
+    "stopsNow": "It stops now, without writing a note. Its findings stay on this work item.",
+    "stopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes. Its findings stay on this work item.} other {It stops now, without writing a note, and its open asks close. Its findings stay on this work item.}}",
+    "stopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes. Its findings stay on this work item.",
+    "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To stop it and resume it later, use Stop instead.",
+    "coordinatorStopsNow": "It stops now, without writing a note.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes.} other {It stops now, without writing a note, and its open asks close.}}",
+    "coordinatorStopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes.",
+    "coordinatorKeepsGoing": "Its project’s work items keep going. You can start a new coordinator from the coordinator’s panel.",
+    "checking": "Checking what’s still open…",
+    "checkFailed": "Couldn’t check what’s still open on {name}.",
+    "asksOpen": "{count, plural, one {An ask is still open.} other {# asks are still open.}}",
+    "asksOpenList": "Open asks",
+    "midTurn": "{name} is mid-turn.",
+    "backgroundTasks": "{count, plural, one {# background task is still running.} other {# background tasks are still running.}}",
+    "wakeups": "{count, plural, one {A scheduled wakeup is still pending.} other {# scheduled wakeups are still pending.}}",
+    "confirm": "End agent",
+    "cancel": "Cancel",
+    "ending": "Ending…",
+    "keeping": "Keeping it running…",
+    "notFound": "Cowork couldn’t find {name}. It may have ended already.",
+    "failed": "Couldn’t end {name}. Try again.",
+    "keepFailed": "Couldn’t tell {name} to keep going. Try again."
+  },
+  "deleteRecords": {
+    "title": "Delete {name}’s records?",
+    "removes": "This deletes {name}’s chat view, its time and cost, and Cowork’s copy of its transcript. The work item, its findings, its notes and its PRs stay.",
+    "onlyStopped": "Only a stopped or ended agent’s records can be deleted. A running agent asks you to stop it first.",
+    "confirm": "Delete records",
+    "deleting": "Deleting…",
+    "running": "{name} is running. Stop it first, then delete its records.",
+    "notFound": "Cowork couldn’t find {name}.",
+    "failed": "Couldn’t delete {name}’s records. Try again.",
+    "cleanupFailed": "Cowork deleted {name}’s records but couldn’t finish removing their copies. Try again.",
+    "tryAgain": "Try again",
+    "dismiss": "Dismiss"
+  },
+  "chat": {
+    "recordsDeleted": "{name}’s records were deleted, so it can’t continue. Start a new agent."
+  },
+  "harnesses": {
+    "claude_code": "Claude Code",
+    "codex_engine": "Codex"
+  }
+}

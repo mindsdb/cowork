@@ -63,6 +63,66 @@ const baseProps = { tasks: [], onNavigate: () => {}, showWorkspaceSwitch: true }
 const jwt = (payload) =>
   `header.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')}.sig`;
 
+describe('Factory in the side bar', () => {
+  it.each([false, true])('draws Factory\'s own body in place of Cowork\'s navigation (collapsed = %s)', collapsed => {
+    const props = {
+      ...baseProps,
+      collapsed,
+      showFactory: true,
+      factoryBody: <div>Factory body</div>,
+      factoryRail: <div>Factory rail</div>,
+    };
+    const view = render(<Sidebar {...props} />);
+    expect(screen.queryByText(collapsed ? 'Factory rail' : 'Factory body')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Projects' })).toBeInTheDocument();
+
+    view.rerender(<Sidebar {...props} activeWorkspace="factory" />);
+    expect(screen.getByText(collapsed ? 'Factory rail' : 'Factory body')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Projects' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New task/ })).toBeNull();
+  });
+
+  // The interim hooks' props, as a caller from before the takeover passed them:
+  // Cowork's side bar takes none of them, so no Library or Inbox row comes back.
+  it.each([false, true])('draws no Library or Inbox row in Cowork, even when handed the old hooks (collapsed = %s)', collapsed => {
+    render(<Sidebar {...baseProps} collapsed={collapsed} showFactory activeWorkspace="cowork"
+      showFactoryLibrary onOpenInbox={() => {}} factoryInbox={<section aria-label="Inbox" />} />);
+    expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Inbox' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Inbox' })).toBeNull();
+  });
+
+  it.each([false, true])('shows the Terminal button only when asked to, beside Settings (collapsed = %s)', collapsed => {
+    hostMock.isWeb = false;
+    try {
+      const view = render(<Sidebar {...baseProps} collapsed={collapsed} />);
+      expect(screen.queryByRole('button', { name: 'Terminal (⌘J)' })).toBeNull();
+      view.rerender(<Sidebar {...baseProps} collapsed={collapsed} terminalToggle />);
+      expect(screen.getByRole('button', { name: 'Terminal (⌘J)' })).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.getByRole('button', { name: /Settings/ })).toBeInTheDocument();
+    } finally {
+      hostMock.isWeb = true;
+    }
+  });
+
+  it('offers Factory on the switch only when asked to, with its dot', async () => {
+    hostMock.isWeb = false;
+    try {
+      const onWorkspaceChange = vi.fn();
+      const view = render(<Sidebar {...baseProps} onWorkspaceChange={onWorkspaceChange} />);
+      expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull();
+
+      view.rerender(<Sidebar {...baseProps} onWorkspaceChange={onWorkspaceChange} showFactory factoryDot />);
+      expect(screen.getByRole('img', { name: 'Something waits on you' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /^Factory/ }));
+      expect(onWorkspaceChange).toHaveBeenCalledWith('factory');
+    } finally {
+      hostMock.isWeb = true;
+    }
+  });
+});
+
+
 describe('Sidebar — persistent Cowork / Code workspace switch', () => {
   it('hides the entire workspace switch until Code Mode is enabled', () => {
     hostMock.isWeb = false;

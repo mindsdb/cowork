@@ -4,6 +4,8 @@ interface AntonTronAPI {
   serverPort?: number | null;
   codeControlPlaneOrigin?: string | null;
   codeModeAvailable?: boolean;
+  getMindsHubGrant?: () => Promise<import('./platform/host').MindsHubGrant>;
+  getCodingTerminalMode?: (taskId: string) => Promise<import('./platform/host').CodingTerminalMode | null>;
   /** True on shells whose main process guards the document preview frame. */
   supportsDocumentPreview?: boolean;
   /** True on shells whose main process hosts the in-app browser. */
@@ -23,6 +25,19 @@ interface AntonTronAPI {
   readSettings: () => Promise<Record<string, string>>;
   saveSettings: (content: string) => Promise<boolean>;
   restartServer: () => Promise<void>;
+  /** The start guard's failure state and actions; absent on older shells. */
+  factoryStart?: import('../shared/factory-start').FactoryStartBridge;
+  /** Desktop Factory layout storage and native tab-close events. */
+  factoryWorkspace?: import('../shared/factory-workspace').FactoryWorkspaceBridge;
+  factoryNotifications?: import('../shared/factory-notification-bridge').FactoryNotificationBridge;
+  factoryHealth?: import('../shared/factory-cli').FactoryHealthBridge;
+  /** Settings › Factory › Records' Delete all and pending list; absent on older shells. */
+  factoryRecords?: import('../shared/factory-records').FactoryRecordsBridge;
+  factoryLaunch?: import('../shared/factory-launch').FactoryLaunchBridge;
+  /** A Library tray send; absent on older shells. */
+  factoryTray?: import('../shared/factory-tray').FactoryTrayBridge;
+  /** The user's own terminal tabs; null off Apple silicon, absent on older shells. */
+  userTerminal?: import('../shared/user-terminal').UserTerminalBridge | null;
   checkConfigured: () => Promise<{ configured: boolean; provider: string }>;
   validateProvider: (provider: string, apiKey: string, baseUrl?: string, model?: string) =>
     Promise<{ ok: boolean; error?: string }>;
@@ -49,8 +64,10 @@ interface AntonTronAPI {
   getUIVersion: () => Promise<{ app: string; ui: string | null; source: 'ota' | 'bundled'; buildKind?: string }>;
   openExternal: (url: string) => Promise<void>;
   openPath: (path: string) => Promise<{ ok: boolean; reason?: string }>;
+  supportsLibraryAttachmentActions?: boolean;
+  actOnLibraryAttachment: (id: string, action: import('../shared/library-attachment').LibraryFileAction) => Promise<import('../shared/library-attachment').LibraryFileProblem | null>;
   showItemInFolder: (path: string) => Promise<{ ok: boolean; reason?: string }>;
-  pickCodeFolder: () => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
+  pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
   serverInfo: () => Promise<{ running: boolean; starting: boolean; port: number }>;
   serverStart: () => Promise<{ running: boolean; port?: number; error?: string }>;
   serverStop: () => Promise<{ running: boolean; port?: number; error?: string }>;

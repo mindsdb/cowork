@@ -15,7 +15,7 @@
 // It pushes the (normalized) comment set down whenever it changes or the layer
 // (re)announces readiness, dispatches the layer's mutation intents to the
 // shared useArtifactComments handlers, and returns imperative controls the
-// viewer/toolbar/inbox drive (comment-placement mode, go-to, hover highlight).
+// viewer, toolbar, and Comments panel use (comment-placement mode, go-to, hover highlight).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeThreadForLayer } from '../../../lib/commentsReducer';
@@ -58,7 +58,7 @@ export function useArtifactCommentLayer(
   // reloads the page with the layer, so the request waits for its 'ready'.
   const wantModeRef = useRef(false);
   // Per-thread anchor state reported by the layer: id -> 'hidden' | 'orphan'.
-  // Drives the inbox chips ("hidden" / "unanchored").
+  // Drives the Comments panel chips ("hidden" / "unanchored").
   const [anchorStates, setAnchorStates] = useState({});
 
   // Keep the latest values addressable from the (stable) message listener.
@@ -159,7 +159,7 @@ export function useArtifactCommentLayer(
           break;
         // Freeze while pins are hidden: "Hide comment" pushes an EMPTY list to
         // the layer, which then reports an empty state map. Applying it would
-        // flicker the chips away (and re-enable hover) in an open inbox. Keep
+        // flicker the chips away (and re-enable hover) in the open Comments panel. Keep
         // the last known states until pins — and the real list — come back.
         case 'anchor-states': if (markersRef.current) setAnchorStates(d.states || {}); break;
         default: break;

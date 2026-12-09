@@ -13,9 +13,11 @@ import {
   cleanUpMigrationBackup,
   databasePathFromSpawnEnv,
   finishInterruptedRestore,
+  markerTempPath,
   migrationSpawnOf,
   migrationTargetFromEnv,
   restoreMigrationBackup,
+  writeDurableMarker,
   type MigrationSpawn,
 } from './migration-backup';
 import {
@@ -24,6 +26,8 @@ import {
   hasPendingCredentialClear,
   markStoresForCredentialClear,
 } from './pending-credential-clear';
+import { PENDING_RECORDS_DELETE_MARKER, pendingRecordsDeleteJson } from '../shared/factory-contract';
+import { recordsDeleteState } from './pending-records-delete';
 
 let dir: string;
 let db: string;
@@ -48,6 +52,8 @@ const SIDE_FILES = ['-journal', '-wal', '-shm'];
 const backup = (): string => db + MIGRATION_BACKUP_SUFFIX;
 const intent = (): string => db + MIGRATION_RESTORE_INTENT_SUFFIX;
 const marker = (): string => path.join(dir, PENDING_CLEAR_MARKER);
+const recordsMarker = (): string => path.join(dir, PENDING_RECORDS_DELETE_MARKER);
+const RECORDS_MARKER = pendingRecordsDeleteJson('user-1', new Date('2026-12-06T12:00:00.000Z'), true);
 const portFree = async (): Promise<boolean> => true;
 const portHeld = async (): Promise<boolean> => false;
 
@@ -59,7 +65,7 @@ function serverWritesCopy(content = 'before migration'): void {
 
 /* What a spawn records: the store's target, then the copy as it stands. */
 function spawnServer(): MigrationSpawn {
-  const target = migrationTargetFromEnv({ COWORK_HOME: dir }, credentialClearState);
+  const target = migrationTargetFromEnv({ COWORK_HOME: dir }, credentialClearState, recordsDeleteState);
   return migrationSpawnOf(target!)!;
 }
 
@@ -115,7 +121,7 @@ describe('databasePathFromSpawnEnv', () => {
 
 describe('migrationSpawnOf', () => {
   it('records the copy that is there before the spawn, or none', () => {
-    const target = migrationTargetFromEnv({ COWORK_HOME: dir }, credentialClearState)!;
+    const target = migrationTargetFromEnv({ COWORK_HOME: dir }, credentialClearState, recordsDeleteState)!;
     expect(migrationSpawnOf(target)).toEqual({ ...target, copyAtSpawn: null });
 
     serverWritesCopy();
@@ -271,6 +277,58 @@ describe('restoreMigrationBackup after a failed start', () => {
     expect(hasPendingCredentialClear(dir)).toBe(false);
   });
 
+  it('writes the records delete marker again, with its body, when the store had one at spawn', async () => {
+    fs.writeFileSync(recordsMarker(), RECORDS_MARKER);
+    const spawn = spawnServer();
+    expect(spawn.recordsDeleteAtSpawn).toEqual({ kind: 'pending', markerPath: recordsMarker(), body: RECORDS_MARKER });
+    failedMigration();
+    // The server deleted the records and consumed the marker before it failed.
+    fs.rmSync(recordsMarker());
+
+    await expect(restoreMigrationBackup(spawn, 'start-failed', true, credentialClearState)).resolves.toEqual({ status: 'restored' });
+
+    expect(read(db)).toBe('before migration');
+    expect(read(recordsMarker())).toBe(RECORDS_MARKER);
+    expect(fs.statSync(recordsMarker()).mode & 0o777).toBe(0o600);
+  });
+
+  it('writes the records delete marker again before it owes a restore', async () => {
+    fs.writeFileSync(recordsMarker(), RECORDS_MARKER);
+    const spawn = spawnServer();
+    failedMigration();
+    fs.rmSync(recordsMarker());
+
+    await expect(restoreMigrationBackup(spawn, 'start-failed', false, credentialClearState))
+      .resolves.toEqual({ status: 'failed', reason: 'server-not-stopped' });
+
+    expect(read(recordsMarker())).toBe(RECORDS_MARKER);
+    expect(exists(intent())).toBe(true);
+  });
+
+  it('writes no records delete marker for a store that had none at spawn', async () => {
+    const spawn = spawnServer();
+    expect(spawn.recordsDeleteAtSpawn).toEqual({ kind: 'none' });
+    failedMigration();
+
+    await expect(restoreMigrationBackup(spawn, 'start-failed', true, credentialClearState)).resolves.toEqual({ status: 'restored' });
+
+    expect(exists(recordsMarker())).toBe(false);
+  });
+
+  it('restores nothing when the records delete marker at spawn could not be read', async () => {
+    fs.mkdirSync(recordsMarker());
+    const spawn = spawnServer();
+    expect(spawn.recordsDeleteAtSpawn).toEqual({ kind: 'unreadable', markerPath: recordsMarker() });
+    failedMigration();
+
+    const result = await restoreMigrationBackup(spawn, 'start-failed', true, credentialClearState);
+
+    expect(result).toMatchObject({ status: 'failed', reason: 'marker' });
+    expect(read(db)).toBe('migrated');
+    expect(read(backup())).toBe('before migration');
+    expect(exists(intent())).toBe(false);
+  });
+
   it('removes an intent it could not finish writing, so a full disk never blocks a later spawn', async () => {
     const spawn = spawnServer();
     failedMigration();
@@ -416,11 +474,64 @@ describe('cleanUpMigrationBackup', () => {
     expect(exists(backup())).toBe(false);
   });
 
+  it('deletes the backup and its temp after a records delete', () => {
+    expect(cleanUpMigrationBackup(db, { kind: 'records-deleted' })).toEqual({ status: 'discarded' });
+
+    expect(exists(backup())).toBe(false);
+    expect(exists(db + MIGRATION_BACKUP_TEMP_SUFFIX)).toBe(false);
+  });
+
   it('keeps a backup an owed restore still needs', () => {
     fs.writeFileSync(intent(), 'intent');
 
     expect(cleanUpMigrationBackup(db, { kind: 'signed-out' })).toEqual({ status: 'kept', reason: 'restore-intent' });
 
     expect(exists(backup())).toBe(true);
+  });
+});
+
+describe('writeDurableMarker', () => {
+  it.skipIf(process.platform === 'win32')('flushes the marker before its rename, and the folder after it', async () => {
+    fs.writeFileSync(db, 'current');
+    const probe = await fs.promises.open(db, 'r');
+    const fileHandle = Object.getPrototypeOf(probe) as { sync: (this: fs.promises.FileHandle) => Promise<void> };
+    await probe.close();
+    const realSync = fileHandle.sync;
+    const steps: string[] = [];
+    vi.spyOn(fileHandle, 'sync').mockImplementation(async function (this: fs.promises.FileHandle) {
+      const what = fs.fstatSync(this.fd).isDirectory() ? 'folder' : 'file';
+      steps.push(`${what} synced, marker ${exists(recordsMarker()) ? 'in place' : 'not yet'}`);
+      return realSync.call(this);
+    });
+
+    await writeDurableMarker(recordsMarker(), RECORDS_MARKER);
+
+    expect(steps).toEqual(['file synced, marker not yet', 'folder synced, marker in place']);
+    expect(read(recordsMarker())).toBe(RECORDS_MARKER);
+    expect(fs.statSync(recordsMarker()).mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(dir).sort()).toEqual([PENDING_RECORDS_DELETE_MARKER, 'cowork.db']);
+  });
+
+  /* A crash between the temp file's create and its rename leaves it. The next
+     write of that marker replaces it, so none outlives it. */
+  it('replaces the temp file a crash left, and leaves none behind', async () => {
+    fs.writeFileSync(markerTempPath(recordsMarker()), 'half a body');
+
+    await writeDurableMarker(recordsMarker(), RECORDS_MARKER);
+
+    expect(read(recordsMarker())).toBe(RECORDS_MARKER);
+    expect(fs.readdirSync(dir)).toEqual([PENDING_RECORDS_DELETE_MARKER]);
+  });
+
+  it.skipIf(process.platform === 'win32')('writes no temp file through a link a crash left at its name', async () => {
+    const elsewhere = path.join(dir, 'elsewhere');
+    fs.writeFileSync(elsewhere, 'keep');
+    fs.symlinkSync(elsewhere, markerTempPath(recordsMarker()));
+
+    await writeDurableMarker(recordsMarker(), RECORDS_MARKER);
+
+    expect(read(elsewhere)).toBe('keep');
+    expect(read(recordsMarker())).toBe(RECORDS_MARKER);
+    expect(fs.readdirSync(dir).sort()).toEqual([PENDING_RECORDS_DELETE_MARKER, 'elsewhere']);
   });
 });

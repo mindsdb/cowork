@@ -1,0 +1,154 @@
+{
+  "title": "エージェント",
+  "header": {
+    "active": "{count, plural, other {このMacで作業中または待機中: #件}}",
+    "memoryPressure": "メモリプレッシャー{level}",
+    "today": "今日{cost}・{time}"
+  },
+  "memoryPressure": {
+    "normal": "正常",
+    "warning": "警告",
+    "critical": "危険"
+  },
+  "filters": {
+    "workItem": "作業項目",
+    "otherAccountWorkItem": "別のアカウントの作業項目",
+    "savedWorkItem": "保存済みの作業項目",
+    "harness": "実行環境",
+    "allWorkItems": "すべての作業項目",
+    "allHarnesses": "すべての実行環境",
+    "showCost": "コストを表示"
+  },
+  "preferences": {
+    "error": "フィルターを読み込めないか、保存できませんでした。"
+  },
+  "load": {
+    "retry": "再試行",
+    "error": "エージェントを読み込めませんでした。",
+    "empty": "エージェントはまだありません。",
+    "emptyDescription": "作業項目がエージェントを開始すると、ここに表示されます。",
+    "noMatch": "これらのフィルターに一致するエージェントはありません。",
+    "clearFilters": "フィルターをクリア",
+    "stale": "再接続中… 最後に読み込んだ状態です",
+    "staleAsOf": "再接続中… {time}時点の状態です",
+    "staleRows": "各行は最後の状態のままです。"
+  },
+  "groups": {
+    "needs_you": "対応が必要",
+    "working": "作業中",
+    "idle": "待機中",
+    "stopped": "停止済み",
+    "ended": "終了済み"
+  },
+  "coordinator": {
+    "region": "コーディネーター",
+    "openLabel": "コーディネーターを開く: {details}",
+    "open": "起動から{time}",
+    "project": "{name} プロジェクト"
+  },
+  "row": {
+    "open": "開く",
+    "menu": "{agent}のその他の操作",
+    "actions": "エージェントの操作",
+    "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",
+    "deleteRecords": "記録を削除…",
+    "deleteRecordsOnceStopped": "記録を削除…（停止後）"
+  },
+  "time": {
+    "waiting": "{time}待ち",
+    "running": "{time}実行中",
+    "idle": "{time}待機中",
+    "stopped": "停止（{day}）",
+    "ended": "終了（{day}）",
+    "noNewsSince": "最終更新（{day}）",
+    "recordsDeleted": "記録削除済み"
+  },
+  "line": {
+    "starting": "起動中…",
+    "waitingOnTrust": "ターミナルで信頼の確認に回答してください",
+    "waitingOnApproval": "ターミナルで所属組織の管理設定を承認してください",
+    "waitingOutside": "{reason}を待っています",
+    "waitingOutsideUntil": "{reason}を待っています・最大{time}",
+    "backgroundTasks": "{count, plural, other {バックグラウンドタスク#件を実行中}}",
+    "recurringCrons": "{count, plural, other {予定された再開#件が保留中}}",
+    "waitEnded": "待機が終了しました: {reason}",
+    "waitEndedNoReason": "待機が終了しました",
+    "limitReached": "使用上限に達しました。リセット時に自動で再開する場合があります。",
+    "limitReachedAt": "使用上限に達しました。{time}以降にもう一度お試しください。",
+    "interrupted": "Coworkの終了時に、ステップの途中で中断されました",
+    "failed": "失敗",
+    "failedExit": "失敗: コード{code}で終了しました",
+    "trustNotAccepted": "失敗: 信頼が承認されませんでした",
+    "managedSettingsRejected": "所属組織の管理設定が拒否されるとClaude Codeは終了します",
+    "taskDeleted": "タスクが削除されました",
+    "archived": "タスクがアーカイブされました",
+    "recordsDeleted": "記録削除済み・調査結果とPRは残ります"
+  },
+  "watch": {
+    "asksInTerminal": "リクエストはターミナルに表示されます",
+    "chatAndCost": "チャット表示とコストは利用できません",
+    "chat": "チャット表示は利用できません",
+    "asksInTerminalCause": "リクエストはターミナルに表示されます: {cause}",
+    "causes": {
+      "managed_hooks_only": "管理設定によりCoworkのフックがブロックされています",
+      "all_hooks_off": "管理設定によりCoworkのフックがブロックされています",
+      "trust_declined": "フォルダーが信頼されていません",
+      "sidecar_restarted": "実行中にCoworkが再起動しました",
+      "agent_view_disabled": "Claude Codeのエージェントビューがオフです",
+      "no_hooks": "Coworkのフックが届いていません"
+    }
+  },
+  "cost": {
+    "line": "{cost}・{time}",
+    "conversations": "{count, plural, other {#件の会話}}",
+    "servedBy": "応答モデル: {models}",
+    "unpriced": "{count, plural, other {#件のリクエストに価格がありません}}",
+    "unavailable": "コストは利用できません"
+  },
+  "end": {
+    "title": "{name}を終了しますか？",
+    "changed": "開いた後に内容が変わりました。",
+    "stopsNow": "メモを書かずに今すぐ停止します。調査結果はこの作業項目に残ります。",
+    "stopsNowAskCloses": "{count, plural, other {メモを書かずに今すぐ停止し、未回答のリクエストは閉じられます。調査結果はこの作業項目に残ります。}}",
+    "stopsNowAnyAskCloses": "メモを書かずに今すぐ停止し、未回答のリクエストはすべて閉じられます。調査結果はこの作業項目に残ります。",
+    "keepsGoing": "作業項目は続行します。作業項目のページから新しい{name}を開始できます。停止して後で再開するには、代わりに「停止」を使用してください。",
+    "coordinatorStopsNow": "メモを書かずに今すぐ停止します。",
+    "coordinatorStopsNowAskCloses": "{count, plural, other {メモを書かずに今すぐ停止し、未回答のリクエストは閉じられます。}}",
+    "coordinatorStopsNowAnyAskCloses": "メモを書かずに今すぐ停止し、未回答のリクエストはすべて閉じられます。",
+    "coordinatorKeepsGoing": "プロジェクトの作業項目は続行します。コーディネーターのパネルから新しいコーディネーターを開始できます。",
+    "checking": "まだ未完了のものを確認しています…",
+    "checkFailed": "{name}でまだ未完了のものを確認できませんでした。",
+    "asksOpen": "{count, plural, other {未回答のリクエストが#件あります。}}",
+    "asksOpenList": "未回答のリクエスト",
+    "midTurn": "{name}はターンの途中です。",
+    "backgroundTasks": "{count, plural, other {バックグラウンドタスク#件がまだ実行中です。}}",
+    "wakeups": "{count, plural, other {予定された再開#件がまだ保留中です。}}",
+    "confirm": "エージェントを終了",
+    "cancel": "キャンセル",
+    "ending": "終了しています…",
+    "keeping": "実行を継続しています…",
+    "notFound": "Coworkは{name}を見つけられませんでした。すでに終了している可能性があります。",
+    "failed": "{name}を終了できませんでした。もう一度お試しください。",
+    "keepFailed": "{name}に続行を伝えられませんでした。もう一度お試しください。"
+  },
+  "deleteRecords": {
+    "title": "{name}の記録を削除しますか？",
+    "removes": "{name}のチャット表示、時間とコスト、Coworkにあるトランスクリプトのコピーを削除します。作業項目、調査結果、メモ、PRは残ります。",
+    "onlyStopped": "記録を削除できるのは、停止または終了したエージェントだけです。実行中のエージェントの場合は、先に停止するよう求められます。",
+    "confirm": "記録を削除",
+    "deleting": "削除しています…",
+    "running": "{name}は実行中です。先に停止してから、記録を削除してください。",
+    "notFound": "Coworkは{name}を見つけられませんでした。",
+    "failed": "{name}の記録を削除できませんでした。もう一度お試しください。",
+    "cleanupFailed": "Coworkは{name}の記録を削除しましたが、そのコピーを削除しきれませんでした。もう一度お試しください。",
+    "tryAgain": "再試行",
+    "dismiss": "閉じる"
+  },
+  "chat": {
+    "recordsDeleted": "{name}の記録は削除されたため、続行できません。新しいエージェントを開始してください。"
+  },
+  "harnesses": {
+    "claude_code": "Claude Code",
+    "codex_engine": "Codex"
+  }
+}

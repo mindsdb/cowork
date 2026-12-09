@@ -1,4 +1,4 @@
-// Comments inbox panel — 1:1 with the published-viewer inbox (Figma 515-2287):
+// The Comments panel matches the published viewer (Figma 515-2287):
 // a docked 342px review surface on desktop (full-width on compact screens),
 // holding the header, the Open/Resolved/All segmented tabs (with counts),
 // card list, and a pinned composer for whole-artifact comments.
@@ -17,7 +17,7 @@ import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
 import { commentKindFor, isOpenThread, isoToEpoch } from '../../../lib/commentsReducer';
 import { ConfirmModal } from '../../ConfirmModal';
-import { InboxCard } from './InboxCard';
+import { CommentThreadCard } from './CommentThreadCard';
 import { UnanchoredComposer } from './UnanchoredComposer';
 import { XIcon } from './icons';
 import { Tooltip } from '../../ui';
@@ -25,7 +25,7 @@ import { PanelGuide } from '../PanelGuide';
 import { useTranslation } from '../../../../lib/i18n';
 
 // It sits in the viewer's shared side panel (ViewerSidePanel), which plays
-// the slide in and out, so the inbox has no entrance of its own.
+// the slide in and out, so the Comments panel has no entrance of its own.
 
 const isClosed = (t) => !isOpenThread(t);
 
@@ -53,9 +53,8 @@ export function CommentsPanel({
   onLeaveThread,
   onFocusThread,
   loadImage = null,
-  // Replying from the inbox, where nothing else holds the thread (a doc's
-  // comments): a card clicked opens to its replies (InboxCard) and stays open
-  // until another is, so going back to its place keeps a reply being typed.
+  // The Comments panel holds document replies. A thread card stays open
+  // until another opens, so returning to its anchor keeps an in-progress reply.
   // Without it a card ignores `expanded`.
   onReply = null,
 }) {
@@ -174,7 +173,7 @@ export function CommentsPanel({
           <PanelGuide title={tr(`comments.panel.empty.${tab}`)} text={tr('comments.guide.body')} />
         )}
         {visible.map((t) => (
-          <InboxCard
+          <CommentThreadCard
             key={t.id}
             thread={t}
             state={anchorStates[t.id]}

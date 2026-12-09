@@ -268,7 +268,11 @@
     "code": "コード",
     "coworkHint": "Cowork モード：タスクを任せる",
     "codeHint": "Code モード：AI とコーディング",
-    "compareHint": "比較モード：タスクでのモデルの性能を比較"
+    "compareHint": "比較モード：タスクでのモデルの性能を比較",
+    "factory": "Factory",
+    "factoryHint": "Factoryモード：作業項目でエージェントを実行",
+    "factoryWaiting": "対応が必要な項目があります",
+    "factoryWaitingName": "Factory、対応が必要な項目があります"
   },
   "search": {
     "label": "{product}を検索",

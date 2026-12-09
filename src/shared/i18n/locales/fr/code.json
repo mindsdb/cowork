@@ -424,6 +424,16 @@
     "backToSettings": "Retour aux paramètres du projet",
     "backToTask": "Retour à la tâche"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "Enregistrez les suppressions avant d’ajouter un autre dossier ou dépôt.",
+    "repositories": "Dépôts",
+    "addResources": "Ajouter un dossier ou un dépôt",
+    "noFolder": "Aucun dossier sélectionné",
+    "remove": "Supprimer la configuration de Code",
+    "removeFailed": "Impossible de supprimer la configuration de Code.",
+    "removeDescription": "Les dépôts et les paramètres de Code seront effacés. Le projet, ses discussions et ses dossiers seront conservés. Supprimez d’abord ses tâches de code.",
+    "notice": "{count, plural, one {# projet Code a rejoint vos projets} other {# projets Code ont rejoint vos projets}}"
+  },
   "projectActions": {
     "settings": "Paramètres du projet",
     "delete": "Supprimer le projet",

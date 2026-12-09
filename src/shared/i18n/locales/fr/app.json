@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "Supprimer cette tâche ?",
     "message": "L’historique de la conversation et les cellules du bloc-notes propres à la tâche seront supprimés. Cette action est irréversible.",
-    "failed": "Impossible de supprimer cette conversation. Elle est revenue dans votre liste ; réessayez."
+    "failed": "Impossible de supprimer cette conversation. Elle est revenue dans votre liste ; réessayez.",
+    "checkingWork": "Recherche, dans le worktree de la tâche, du travail que la suppression ferait perdre…",
+    "checkFailed": "Cowork n’a pas pu vérifier le worktree de la tâche pour du travail non enregistré : {reason}",
+    "notAWorktree": "Git ne considère pas {path} comme un worktree, donc la suppression de la tâche efface ce dossier et tout son contenu.",
+    "gitFailed": "Git a signalé une erreur.",
+    "updateDesktopToCheck": "Mettez à jour l’application de bureau pour vérifier le worktree de cette tâche. D’ici là, supprimer la tâche laisse son worktree et sa branche dans votre projet.",
+    "uncommitted": "{count, plural, one {La suppression efface # modification non validée dans le worktree de la tâche :} other {La suppression efface # modifications non validées dans le worktree de la tâche :}}",
+    "unheldCommits": "{count, plural, one {La suppression efface # commit qu’aucune autre branche ne contient :} other {La suppression efface # commits qu’aucune autre branche ne contient :}}",
+    "removesWorktreeAndBranch": "La suppression retire aussi son worktree {worktree} et sa branche {branch}.",
+    "removesWorktree": "La suppression retire aussi son worktree {worktree}.",
+    "removesBranch": "La suppression retire aussi sa branche {branch}.",
+    "ignored": "{count, plural, one {Son worktree contient aussi # fichier ou dossier que Git ignore :} other {Son worktree contient aussi # fichiers ou dossiers que Git ignore :}}",
+    "andMore": "et {count} de plus",
+    "worktreeNotRemoved": "La tâche est supprimée, mais Cowork n’a pas pu retirer son worktree {worktree}. Le worktree et sa branche {branch} restent dans votre projet.",
+    "worktreeNotRemovedNoBranch": "La tâche est supprimée, mais Cowork n’a pas pu retirer son worktree {worktree}, qui reste dans votre projet.",
+    "worktreeAndBranchNotRemoved": "La tâche est supprimée, mais Cowork n’a pu retirer ni son worktree ni sa branche {branch}.",
+    "cleanupStopped": "La tâche est supprimée, mais Cowork n’a pas pu finir de nettoyer ce qu’elle a laissé.",
+    "notAWorktreeKept": "Git ne considère pas {path} comme un worktree, donc Cowork a laissé ce dossier en place.",
+    "stillRunning": "Claude Code ne s’est pas arrêté à temps, donc Cowork a tout laissé en place.",
+    "branchNotRemoved": "La tâche est supprimée, mais Cowork n’a pas pu retirer sa branche {branch}.",
+    "keptBranchUnheld": "{count, plural, one {La tâche est supprimée, mais Cowork a conservé sa branche {branch}, car elle contient # commit qu’aucune autre branche ne possède.} other {La tâche est supprimée, mais Cowork a conservé sa branche {branch}, car elle contient # commits qu’aucune autre branche ne possède.}}",
+    "keptNewWork": "La tâche est supprimée, mais Cowork a conservé son worktree {worktree} et sa branche {branch}, car du nouveau travail est apparu après votre confirmation.",
+    "keptNewWorkWorktree": "La tâche est supprimée, mais Cowork a conservé son worktree {worktree}, car du nouveau travail est apparu après votre confirmation.",
+    "keptNewWorkBranch": "La tâche est supprimée, mais Cowork a conservé sa branche {branch}, car du nouveau travail est apparu après votre confirmation.",
+    "keptChanges": "{count, plural, one {# fichier nouveau ou modifié : {paths}.} other {# fichiers nouveaux ou modifiés : {paths}.}}",
+    "keptIgnored": "{count, plural, one {# nouveau fichier ou dossier que Git ignore : {paths}.} other {# nouveaux fichiers ou dossiers que Git ignore : {paths}.}}",
+    "keptCommits": "{count, plural, one {# commit qu’aucune autre branche ne contient : {commits}.} other {# commits qu’aucune autre branche ne contient : {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# commit qu’aucune autre branche ne contient.} other {# commits qu’aucune autre branche ne contient.}}",
+    "leftForUpdate": "La tâche est supprimée. Son worktree et sa branche restent dans votre projet jusqu’à ce que vous mettiez à jour l’application de bureau."
+  },
+  "codingFolder": {
+    "link": "Cowork n’utilisera pas {path}, car c’est un lien.",
+    "missingProject": "Le dossier de projet {path} n’existe pas.",
+    "notAFolder": "Cowork n’utilisera pas {path}, car ce n’est pas un dossier.",
+    "badTaskId": "Cowork ne peut pas utiliser l’identifiant de tâche « {path} » comme nom de dossier.",
+    "badProjectPath": "Cowork ne peut pas utiliser « {path} » comme dossier de projet, car ce n’est pas un chemin complet."
   },
   "deleteTurn": {
     "title": "Supprimer cet échange ?",
@@ -255,7 +290,9 @@
     "unknownTitle": "Redémarrer maintenant ?",
     "unknownBody": "Cowork ne peut pas déterminer si des tâches sont en cours. Le redémarrage arrête toutes les tâches en cours.",
     "title": "Arrêter {count, plural, one {# tâche en cours} other {# tâches en cours}} et redémarrer ?",
-    "body": "Le redémarrage interrompt les tâches en pleine réponse. Vous pouvez redémarrer plus tard depuis les Paramètres ou la bannière de mise à jour."
+    "body": "Le redémarrage interrompt les tâches en pleine réponse. Vous pouvez redémarrer plus tard depuis les Paramètres ou la bannière de mise à jour.",
+    "terminalJobsTitle": "Redémarrer maintenant ?",
+    "terminalJobs": "{count, plural, one {Un onglet du terminal exécute une commande. Le redémarrage l’arrête.} other {# onglets du terminal exécutent une commande. Le redémarrage les arrête.}}"
   },
   "bootStatus": {
     "downloading": "Téléchargement de la dernière mise à jour…",

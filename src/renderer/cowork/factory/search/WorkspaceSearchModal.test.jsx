@@ -1,0 +1,221 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
+import { authFetch } from '../../api';
+import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
+import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { WorkspaceSearchModal } from './WorkspaceSearchModal';
+
+vi.mock('../../api', async importOriginal => ({
+  ...await importOriginal(), authFetch: vi.fn(), BASE: 'http://localhost/api/v1',
+}));
+
+const item = { type: 'work_item', id: 'wi12', number: 12, item_type: 'work_item', title: 'Fix the login flake', state: 'in_progress',
+  work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan', needs_you: true, running: false,
+  created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-06T12:00:00Z', snoozed_until: null };
+const agent = { type: 'agent', id: 'a12', title: 'start-12', work_item_title: item.title, harness: 'claude_code',
+  model: 'claude-opus-5-5', effort: 'xhigh', state: 'needs_you', group: 'needs_you' };
+const page = { type: 'page', id: 'p12', title: 'Login flake: a shared fixture races', kind: 'findings', writer: 'build', work_item_title: item.title };
+const message = { type: 'message', id: 'm12', title: 'Which login fixture?', sender_id: 'review-12',
+  sender_name: 'Review', recipient_name: 'Build', created_at: item.created_at, work_item_title: item.title };
+const recent = { type: 'task', id: 't12', title: 'Cowork confidential' };
+const json = results => new Response(JSON.stringify({ results }));
+const input = () => screen.getByRole('combobox');
+
+function setup() {
+  const props = { factory: true, accountKey: 'alice', open: true, openTab: vi.fn(), onClose: vi.fn(),
+    onSelect: vi.fn(), onSearch: vi.fn(async () => ({ results: [recent] })), recents: [recent] };
+  const view = render(<WorkspaceSearchModal {...props} />);
+  return { ...view, props };
+}
+
+function query(text) {
+  fireEvent.change(input(), { target: { value: text } });
+}
+
+afterEach(() => vi.clearAllMocks());
+
+it('opens the existing search box with account-scoped results in Factory order and opens each destination', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => json([message, page, agent, item]));
+  const { props } = setup();
+  expect(input()).toHaveAccessibleName('Search Factory');
+  expect(screen.queryByText(recent.title)).toBeNull();
+  expect(screen.getByText('Search only this list:')).toBeVisible();
+
+  query('login flake');
+  await screen.findByRole('group', { name: 'Work items' });
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-labelledby'))
+    .map(id => document.getElementById(id).textContent)).toEqual(['Work items', 'Agents', 'Library', 'Messages']);
+  const url = new URL(authFetch.mock.calls[0][0]);
+  expect([url.pathname, url.searchParams.get('q')]).toEqual([FACTORY_SEARCH_PATH, 'login flake']);
+  expect(props.onSearch).not.toHaveBeenCalled();
+
+  const option = group => within(screen.getByRole('group', { name: group })).getByRole('option');
+  expect(option('Work items')).toHaveTextContent('Small fix · Review · Fix plan');
+  expect(option('Work items')).toHaveTextContent('Needs you');
+  expect(option('Agents')).toHaveTextContent('On Fix the login flake · Claude Code · Opus 5.5 · Xhigh');
+  expect(option('Library')).toHaveTextContent('Finding · Build · Fix the login flake');
+  expect(option('Messages')).toHaveTextContent('Review asked Build: Which login fixture?');
+  expect(option('Messages')).toHaveTextContent('Message · Fix the login flake');
+  for (const group of ['Work items', 'Agents', 'Library', 'Messages']) fireEvent.click(option(group));
+  expect(props.openTab.mock.calls.map(([route]) => [route.kind, route.id]))
+    .toEqual([['workItem', 'wi12'], ['agent', 'a12'], ['page', 'p12'], ['agent', 'review-12']]);
+  expect(props.onSelect).not.toHaveBeenCalled();
+});
+
+it('keeps dated, running, closed, combined, and snoozed work items identifiable', async () => {
+  const variants = [
+    { id: 'run', title: 'Running item', running: true },
+    { id: 'todo', title: 'To-do item', item_type: 'todo', state: 'draft' },
+    { id: 'done', title: 'Done item', state: 'done' },
+    { id: 'combined', title: 'Combined item', state: 'combined' },
+    { id: 'dropped', title: 'Dropped item', state: 'dropped' },
+    { id: 'remind', title: 'Reminded item', snoozed_until: '2099-01-01T00:00:00Z' },
+  ].map(fields => ({ ...item, needs_you: false, ...fields }));
+  authFetch.mockResolvedValue(json(variants));
+  setup();
+  query('item');
+  for (const [title, subtitle] of [
+    ['Running', 'Review · Fix plan · running'], ['To-do', 'To-do · added'], ['Done', 'Small fix · Done'],
+    ['Combined', 'Small fix · Combined'], ['Dropped', 'Small fix · Dropped'], ['Reminded', 'Reminded later'],
+  ]) expect(await screen.findByRole('option', { name: new RegExp(title + ' item') })).toHaveTextContent(subtitle);
+});
+
+it.each(['¿Qué cambió?', '哪个测试？', 'أي اختبار؟'])('preserves question punctuation in %s', async title => {
+  authFetch.mockResolvedValue(json([{ ...message, title, recipient_name: 'user' }]));
+  setup();
+  query('Which');
+  expect(await screen.findByRole('option')).toHaveTextContent('Review asked you: ' + title);
+});
+
+it('attributes a statement without inventing a question or a missing recipient', async () => {
+  authFetch.mockResolvedValue(json([{ ...message, title: 'Retry ready', recipient_name: null }]));
+  setup();
+  query('ready');
+  expect(await screen.findByRole('option')).toHaveTextContent('Review to unknown recipient: Retry ready');
+});
+
+it.each(['another account', 'Cowork'])('discards a late result when switching to %s', async scope => {
+  let reply;
+  authFetch.mockImplementationOnce(() => new Promise(resolve => { reply = resolve; }));
+  const { props, rerender } = setup();
+  query('alice');
+  await waitFor(() => expect(authFetch).toHaveBeenCalledOnce());
+  const { signal } = authFetch.mock.calls[0][1];
+  rerender(<WorkspaceSearchModal {...props} factory={scope !== 'Cowork'} accountKey="bob" />);
+  expect(input()).toHaveValue('');
+  expect(signal.aborted).toBe(true);
+  if (scope === 'Cowork') expect(screen.getByText(recent.title)).toBeVisible();
+  else expect(screen.queryByText(recent.title)).toBeNull();
+  await act(async () => reply(json([item])));
+  expect(screen.queryByText(item.title)).toBeNull();
+  expect(props.openTab).not.toHaveBeenCalled();
+});
+
+it('starts a fresh lookup when reopening the same query or returning to it after an edit', async () => {
+  authFetch.mockResolvedValueOnce(json([page]))
+    .mockResolvedValueOnce(json([{ ...page, title: 'Reopened page' }]))
+    .mockResolvedValueOnce(json([{ ...page, title: 'Updated page' }]));
+  const { props, rerender } = setup();
+  query('login');
+  expect(await screen.findByRole('option')).toHaveTextContent(page.title);
+  rerender(<WorkspaceSearchModal {...props} open={false} />);
+  rerender(<WorkspaceSearchModal {...props} />);
+  expect(screen.queryByRole('option')).toBeNull();
+  expect(await screen.findByRole('option')).toHaveTextContent('Reopened page');
+  query('different');
+  query('login');
+  expect(screen.queryByRole('option')).toBeNull();
+  expect(await screen.findByRole('option')).toHaveTextContent('Updated page');
+});
+
+it('honors the latest query even when the older reply arrives last', async () => {
+  let first, last;
+  authFetch.mockImplementationOnce(() => new Promise(resolve => { first = resolve; }))
+    .mockImplementationOnce(() => new Promise(resolve => { last = resolve; }));
+  setup();
+  query('older');
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(1));
+  query('newer');
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  await act(async () => last(json([{ ...page, title: 'Newer page' }])));
+  await screen.findByRole('group', { name: 'Library' });
+  await act(async () => first(json([item])));
+  expect(screen.getByRole('option')).toHaveTextContent('Newer page');
+  expect(screen.queryByRole('group', { name: 'Work items' })).toBeNull();
+});
+
+it.each([
+  ['STRASSE', 'Zur Straße', 'Straße'],
+  ['ffi', 'Oﬃce', 'ﬃ'],
+  ['οσ', 'Ος', 'Ος'],
+  ['👋ss', 'A👋ẞ!', '👋ẞ'],
+])('highlights the original title span for the folded query %s', async (term, title, expected) => {
+  authFetch.mockResolvedValue(json([{ ...page, title }]));
+  setup();
+  query(term);
+  const match = (await screen.findByRole('option')).querySelector('.text-accent');
+  expect(match?.textContent).toBe(expected);
+});
+
+function SearchWorkspace() {
+  const tabs = useWorkspaceTabs('alice');
+  const [open, setOpen] = useState(false);
+  return <>
+    <button onClick={() => tabs.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
+    <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
+      startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openTab={tabs.open} onClose={() => setOpen(false)} />
+  </>;
+}
+
+it.each([false, true])('returns focus on cancel and focuses the selected result after opening (split: %s)', async split => {
+  authFetch.mockResolvedValue(json([page]));
+  render(<SearchWorkspace />);
+  const user = userEvent.setup();
+  if (split) await user.click(screen.getByRole('button', { name: 'Open page in split' }));
+  const origin = split ? screen.getByRole('textbox', { name: 'Welcome input' }) : screen.getByRole('tab', { name: 'Welcome' });
+  await user.click(origin);
+  fireEvent.keyDown(origin, { key: 'k', metaKey: true });
+  await waitFor(() => expect(input()).toHaveFocus());
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(origin).toHaveFocus());
+
+  fireEvent.keyDown(origin, { key: 'k', metaKey: true });
+  query('login');
+  await screen.findByRole('option');
+  await user.keyboard('{Enter}');
+  const target = screen.getByRole('tab', { name: 'Library page' });
+  await waitFor(() => expect(target).toHaveFocus());
+  expect(target).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByText(page.id)).toBeVisible();
+});
+
+it('discards a late Cowork answer and keeps the current query visible', async () => {
+  let finish;
+  const onSearch = vi.fn()
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce({ results: [recent] });
+  render(<WorkspaceSearchModal factory={false} open onSearch={onSearch} />);
+  query('old');
+  await waitFor(() => expect(onSearch).toHaveBeenCalledWith('old'));
+  query('new');
+  await screen.findByRole('option', { name: recent.title });
+  await act(async () => finish({ results: [{ ...recent, title: 'Old result' }] }));
+  expect(screen.getByRole('option')).toHaveTextContent(recent.title);
+});
+
+it('keeps a failed Factory request inside the dialog and leaves Cowork search available outside Factory', async () => {
+  authFetch.mockResolvedValue(new Response(null, { status: 401 }));
+  const { props, rerender } = setup();
+  query('login');
+  expect(await screen.findByText('Search failed.')).toBeVisible();
+  expect(props.onSearch).not.toHaveBeenCalled();
+  rerender(<WorkspaceSearchModal {...props} factory={false} />);
+  expect(screen.getByText(recent.title)).toBeVisible();
+  await userEvent.setup().type(input(), 'cowork');
+  await waitFor(() => expect(props.onSearch).toHaveBeenCalledWith('cowork'));
+  expect(screen.queryByRole('group', { name: 'Work items' })).toBeNull();
+});

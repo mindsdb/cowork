@@ -1,0 +1,93 @@
+button.meta-pill.harness-menu-trigger {
+  height: 30px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+button.meta-pill.harness-menu-trigger[data-popup-open] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2));
+  background: var(--accent-bg);
+}
+
+.harness-menu-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.harness-menu-positioner {
+  z-index: 95;
+  width: var(--anchor-width);
+  max-width: var(--available-width);
+}
+
+.harness-menu {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: var(--available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  box-shadow: var(--sh-popup);
+  text-align: start;
+  outline: none;
+}
+
+.harness-menu__heading {
+  padding: 6px 10px 2px;
+  margin-bottom: 2px;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.harness-menu__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.harness-menu__row + .harness-menu__row { margin-top: 2px; }
+.harness-menu__row[data-checked] { background: var(--ghost-hover); }
+.harness-menu__row[data-highlighted] { background: var(--ghost-press); }
+.harness-menu__row[data-disabled] { color: var(--ink-4); cursor: default; }
+
+.harness-menu__line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.harness-menu__payer {
+  margin-inline-start: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.harness-menu__details {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.harness-menu__reason {
+  display: block;
+  margin-top: 2px;
+  color: var(--warning-text);
+}

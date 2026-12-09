@@ -1,0 +1,372 @@
+import {
+  STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
+  type StopHarness, type StopObservationOutcome,
+} from '../../shared/factory-contract';
+import type { SidecarTarget } from './launch-client';
+import type { TerminalWriteReceipt } from './terminal-typing';
+
+interface StopCommand {
+  session_id: string;
+  attempt_id: string;
+  harness: StopHarness;
+  turn_index: number | null;
+  harness_session_id: string | null;
+  engine_turn_id: string | null;
+  force: boolean;
+}
+
+interface StopWatch extends StopCommand {
+  sent_at: string;
+  force_offered: boolean;
+}
+
+interface StopBatch {
+  commands: StopCommand[];
+  watches?: StopWatch[];
+  pending: boolean;
+}
+
+export interface ClaudeAgentRead {
+  /** Sequence, timestamp and turn identity of the completed agent-list poll. */
+  seq: number;
+  at: string;
+  turnIndex: number | null;
+  harnessSessionId: string | null;
+  status: 'busy' | 'idle';
+  waitingFor: string | null;
+}
+
+export type StopKeyReceipt = TerminalWriteReceipt;
+
+export interface StopTerminal {
+  harness: 'claude_code' | 'codex_tab';
+  /** Rechecks that the original PTY is still the current tab before writing. */
+  writeKey(key: 'escape' | 'interrupt'): boolean | Promise<StopKeyReceipt>;
+}
+
+export interface StopConnection extends SidecarTarget {
+  /** Identifies the persistent owner, organization and store for delivery receipts across a same-store reload. */
+  readonly storeKey?: string;
+  current(): boolean;
+}
+
+interface StopDependencies {
+  connect(): StopConnection | null;
+  terminal(sessionId: string): StopTerminal | null;
+  /** A fresh read waits for a completed poll. Missing, stale and failed reads have no row. */
+  claudeRow(sessionId: string, fresh?: boolean): ClaudeAgentRead | null | Promise<ClaudeAgentRead | null>;
+  fetch: typeof fetch;
+}
+
+export function validStopSessionId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= STOP_SESSION_ID_MAX_CHARS
+    && id !== '.' && id !== '..';
+}
+
+function record(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function optionalId(value: unknown) {
+  return value === null || (typeof value === 'string' && value.length > 0);
+}
+
+function command(v: unknown): v is StopCommand {
+  return record(v) && validStopSessionId(v.session_id)
+    && typeof v.attempt_id === 'string' && v.attempt_id.length > 0
+    && STOP_HARNESSES.some(harness => harness === v.harness)
+    && (v.turn_index === null || (typeof v.turn_index === 'number' && Number.isSafeInteger(v.turn_index) && v.turn_index >= 0))
+    && optionalId(v.harness_session_id) && optionalId(v.engine_turn_id)
+    && typeof v.force === 'boolean' && (!v.force || v.harness === 'claude_code');
+}
+
+function watch(v: unknown): v is StopWatch {
+  return record(v) && command(v) && v.harness === 'claude_code'
+    && typeof v.sent_at === 'string' && Number.isFinite(Date.parse(v.sent_at)) && typeof v.force_offered === 'boolean';
+}
+
+function batch(v: unknown): v is StopBatch {
+  return record(v) && typeof v.pending === 'boolean' && Array.isArray(v.commands)
+    && v.commands.every(command) && new Set(v.commands.map(c => c.session_id)).size === v.commands.length
+    && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)));
+}
+
+function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
+  return cmd.turn_index !== null && cmd.harness_session_id !== null
+    && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
+}
+
+interface BoundConnection extends StopConnection {
+  readonly lifecycle: number;
+}
+
+interface ReportOptions {
+  watching?: boolean;
+  settled?(result: 'accepted' | 'stale', current: BoundConnection): void;
+}
+
+interface ActiveWatch {
+  command: StopWatch;
+  connection: BoundConnection;
+  timer?: NodeJS.Timeout;
+}
+
+/** Desktop main writes keys. The sidecar reserves each delivery and retains its turn until a matching observation. */
+export function createAgentStops(deps: StopDependencies) {
+  const pollMs = 5_000;
+  const watching = new Map<string, ActiveWatch>();
+  const reports = new Set<NodeJS.Timeout>();
+  let readyTimer: NodeJS.Timeout | undefined;
+  let generation = 0;
+
+  function bind(target: StopConnection, lifecycle = generation): BoundConnection {
+    return { ...target, lifecycle, current: () => lifecycle === generation && target.current() };
+  }
+
+  async function post(connection: StopConnection, path: string, body?: unknown): Promise<Response | null> {
+    if (!connection.current()) return null;
+    try {
+      const response = await deps.fetch(connection.origin + path, {
+        method: 'POST',
+        headers: { ...connection.headers, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      });
+      return connection.current() ? response : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function forget(sessionId: string) {
+    clearTimeout(watching.get(sessionId)?.timer);
+    watching.delete(sessionId);
+  }
+
+  async function readClaude(sessionId: string, fresh = false): Promise<ClaudeAgentRead | null> {
+    try {
+      return await deps.claudeRow(sessionId, fresh);
+    } catch {
+      return null;
+    }
+  }
+
+  function later(callback: () => void, delay = pollMs) {
+    const timer = setTimeout(() => {
+      reports.delete(timer);
+      callback();
+    }, delay);
+    reports.add(timer);
+    timer.unref();
+  }
+
+  async function observe(connection: StopConnection, cmd: StopCommand, outcome: StopObservationOutcome, at = new Date().toISOString(), watching = false) {
+    const response = await post(connection, STOP_OBSERVATION_PATH, {
+      session_id: cmd.session_id, attempt_id: cmd.attempt_id, outcome, at, ...(watching && { watching }),
+    });
+    if (response?.status === 204) return 'accepted';
+    if (!connection.current() || (response && response.status < 500)) return 'stale';
+    return 'retry';
+  }
+
+  /* Retry only the receipt, retaining the time of the original action. A lost grant
+     must be released without typing. A lost delivery receipt must never resend the input. */
+  async function report(
+    connection: BoundConnection, cmd: StopCommand, outcome: StopObservationOutcome, at = new Date().toISOString(),
+    options: ReportOptions = {},
+  ) {
+    if (connection.lifecycle !== generation) return;
+    const retry = () => later(() => { void report(connection, cmd, outcome, at, options); });
+    let target = connection;
+    if (!target.current()) {
+      if (!connection.storeKey) return;
+      const replacement = deps.connect();
+      if (!replacement) { retry(); return; }
+      if (replacement.storeKey !== connection.storeKey) return;
+      if (!replacement.current()) { retry(); return; }
+      target = bind(replacement, connection.lifecycle);
+    }
+    const result = await observe(target, cmd, outcome, at, options.watching);
+    if (connection.lifecycle !== generation) return;
+    if (result === 'retry' || !target.current()) { retry(); return; }
+    options.settled?.(result, target);
+  }
+
+  function watchClaude(connection: BoundConnection, cmd: StopWatch, lastSeq?: number) {
+    const sessionId = cmd.session_id;
+    const previous = watching.get(sessionId);
+    if (previous?.connection.current() && previous.command.attempt_id === cmd.attempt_id && previous.command.force === cmd.force) {
+      if (lastSeq === undefined) previous.command.force_offered = cmd.force_offered;
+      return;
+    }
+    forget(sessionId);
+    const observer: ActiveWatch = { command: { ...cmd }, connection };
+    watching.set(sessionId, observer);
+    let busyReads = 0;
+    let gap: 'no_row' | 'dialog' | undefined;
+    function current() {
+      return watching.get(sessionId) === observer && connection.current();
+    }
+    function schedule() {
+      observer.timer = setTimeout(() => { void poll(); }, pollMs);
+      observer.timer.unref();
+    }
+    async function poll() {
+      if (!current()) return;
+      const row = await readClaude(sessionId);
+      if (!current()) return;
+      if (row && !sameTurn(cmd, row)) {
+        forget(sessionId);
+        return;
+      }
+      let outcome: StopObservationOutcome | undefined;
+      let at: string | undefined;
+      if (!row || row.waitingFor) {
+        const reason = row ? 'dialog' : 'no_row';
+        if (reason !== gap) outcome = reason;
+        gap = reason;
+        observer.command.force_offered = false;
+        busyReads = 0;
+      } else if ((lastSeq === undefined || row.seq > lastSeq) && Date.parse(row.at) >= Date.parse(cmd.sent_at)) {
+        lastSeq = row.seq;
+        gap = undefined;
+        at = row.at;
+        if (row.status === 'idle') {
+          forget(sessionId);
+          await report(connection, cmd, 'stopped', at, { watching: true });
+          return;
+        }
+        if (++busyReads >= 2 && !cmd.force && !observer.command.force_offered) outcome = 'force_offered';
+      }
+      if (outcome) {
+        const result = await observe(connection, cmd, outcome, at, true);
+        if (!current()) return;
+        if (result === 'stale') { forget(sessionId); return; }
+        if (result === 'retry') gap = undefined;
+        if (result === 'accepted' && outcome === 'force_offered') observer.command.force_offered = true;
+      }
+      if (current()) schedule();
+    }
+    schedule();
+  }
+
+  async function authorize(connection: BoundConnection, cmd: StopCommand) {
+    const result = await observe(connection, cmd, cmd.force ? 'force_authorized' : 'authorized');
+    if (result === 'retry' || !connection.current()) await report(connection, cmd, 'unconfirmed');
+    return result === 'accepted';
+  }
+
+  async function usableClaude(connection: BoundConnection, cmd: StopCommand, fresh: boolean) {
+    const row = await readClaude(cmd.session_id, fresh);
+    if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return null; }
+    if (!row) { await report(connection, cmd, 'no_row'); return null; }
+    if (!sameTurn(cmd, row)) { await report(connection, cmd, 'unconfirmed'); return null; }
+    if (row.waitingFor) { await report(connection, cmd, 'dialog'); return null; }
+    if (row.status === 'idle') {
+      await report(connection, cmd, cmd.force ? 'stopped' : 'unconfirmed', cmd.force ? row.at : undefined);
+      return null;
+    }
+    return row;
+  }
+
+  async function dispatch(connection: BoundConnection, cmd: StopCommand) {
+    if (cmd.harness === 'codex_engine') {
+      if (!cmd.engine_turn_id) { await report(connection, cmd, 'unconfirmed'); return; }
+      if (!await authorize(connection, cmd)) return;
+      const sentAt = new Date().toISOString();
+      const response = await post(connection, '/api/v1/coding/sessions/' + encodeURIComponent(cmd.session_id) + '/cancel',
+        { expected_turn_id: cmd.engine_turn_id });
+      /* These local route failures happen before delivery. A lost response or server
+         failure can follow an accepted cancellation and still belongs to this turn. */
+      const refused = response && [400, 401, 403, 404, 409, 422].includes(response.status);
+      await report(connection, cmd, refused ? 'unconfirmed' : 'awaiting_confirmation', sentAt);
+      return;
+    }
+
+    const terminal = deps.terminal(cmd.session_id);
+    const claude = cmd.harness === 'claude_code';
+    if (claude && !await usableClaude(connection, cmd, cmd.force)) return;
+    if (!terminal || terminal.harness !== cmd.harness) { await report(connection, cmd, 'unconfirmed'); return; }
+    if (!await authorize(connection, cmd)) return;
+    const final = claude ? await usableClaude(connection, cmd, true) : null;
+    if (claude && !final) return;
+    if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
+    const delivery = await terminal.writeKey(cmd.force ? 'interrupt' : 'escape');
+    if (delivery === false) { await report(connection, cmd, 'unconfirmed'); return; }
+    /* The host may have written the byte before its receipt was lost. Keep the
+       authorization bound to this turn and never send another key on that guess. */
+    if (delivery === 'unknown') return;
+    const sentAt = delivery === true ? new Date().toISOString() : delivery.writtenAt;
+    function settleReceipt(result: 'accepted' | 'stale', current: BoundConnection) {
+      if (result === 'stale') {
+        /* A delivery receipt may have committed before its response got lost.
+           Recover the sidecar's watch without resending the key. */
+        if (claude) void request(current, STOP_READY_PATH, {});
+      } else if (claude) {
+        watchClaude(current, { ...cmd, sent_at: sentAt, force_offered: false }, final?.seq);
+      } else {
+        later(() => { void report(current, cmd, 'awaiting_confirmation'); }, 2 * pollMs);
+      }
+    }
+    await report(connection, cmd, cmd.force ? 'forced' : 'dispatched', sentAt, { settled: settleReceipt });
+  }
+
+  function pollReady(connection: StopConnection) {
+    clearTimeout(readyTimer);
+    readyTimer = setTimeout(() => {
+      if (connection.current()) void request(connection, STOP_READY_PATH, {});
+    }, pollMs);
+    readyTimer.unref();
+  }
+
+  async function request(target: StopConnection | null, path: string, body: object) {
+    if (!target) return false;
+    const connection = bind(target);
+    const existingWatches = path === STOP_READY_PATH ? new Map(watching) : undefined;
+    const response = await post(connection, path, body);
+    if (!response?.ok) {
+      if (connection.current() && (!response || response.status >= 500)) pollReady(target);
+      return false;
+    }
+    const reply: unknown = await response.json().catch(() => null);
+    if (!connection.current()) return false;
+    if (!batch(reply)) {
+      if (reply === null) pollReady(target);
+      return false;
+    }
+    if (path === STOP_NOW_PATH && 'session_id' in body && 'force' in body) {
+      if (reply.commands.some(c => c.session_id !== body.session_id || c.force !== body.force)) return false;
+    } else if (reply.commands.some(c => c.force)) return false;
+    if (existingWatches && reply.watches) {
+      const active = new Set(reply.watches.map(w => w.attempt_id));
+      for (const previous of existingWatches.values()) {
+        const id = previous.command.session_id;
+        if (watching.get(id) === previous && !active.has(previous.command.attempt_id)) forget(id);
+      }
+      for (const cmd of reply.watches) {
+        /* A receipt may have installed a newer observer while this snapshot was in flight. */
+        if (watching.get(cmd.session_id) === existingWatches.get(cmd.session_id)) watchClaude(connection, cmd);
+      }
+    }
+    if (reply.pending || reply.watches?.length) pollReady(target);
+    const results = await Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
+    return connection.current() && results.every(result => result.status === 'fulfilled');
+  }
+
+  return {
+    stopNow: (sessionId: string, force: boolean, interruptPending = false) =>
+      request(deps.connect(), STOP_NOW_PATH, { session_id: sessionId, force, interrupt_pending: interruptPending }),
+    stopAllNow: () => request(deps.connect(), STOP_ALL_NOW_PATH, {}),
+    ready: () => request(deps.connect(), STOP_READY_PATH, {}),
+    clear() {
+      generation++;
+      clearTimeout(readyTimer);
+      for (const timer of reports) clearTimeout(timer);
+      reports.clear();
+      for (const sessionId of watching.keys()) forget(sessionId);
+    },
+  };
+}
+
+export type AgentStops = ReturnType<typeof createAgentStops>;

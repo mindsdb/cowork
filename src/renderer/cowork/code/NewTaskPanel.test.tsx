@@ -194,6 +194,20 @@ describe('NewTaskPanel', () => {
     searchWorkItems.mockResolvedValue({ items: [], incomplete: false });
   });
 
+  it('prompts for a repository and blocks mouse and keyboard starts on an empty project', async () => {
+    const onCreate = vi.fn();
+    const user = userEvent.setup();
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} projects={[{ ...project, resources: [], folders: [] }]}
+      onCreate={onCreate} />);
+    await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix it{Enter}');
+    expect(await screen.findByText('Add a repository or folder to this project in Project settings.')).toBeVisible();
+    const start = screen.getByRole('button', { name: 'Start task' });
+    expect(start).toBeDisabled();
+    await user.click(start);
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
   it('shows Local for a plain folder, initializes Git on request, and explains the first commit', async () => {
     const user = userEvent.setup();
     vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: ['in_place'], default: 'in_place',

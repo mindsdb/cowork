@@ -213,6 +213,9 @@ export function Select({
   // Pill-variant prefix, e.g. "Sort by". Falls back to `ariaLabel` when
   // omitted so a pill always has an accessible name.
   label,
+  // false: a pill whose value names itself, such as a model, shows no prefix.
+  // `ariaLabel` still names the trigger.
+  showLabel = true,
   // Optional identity shown only inside the open popup. Composer controls
   // use this to stay terse when closed without making a menu ambiguous.
   menuLabel,
@@ -290,7 +293,7 @@ export function Select({
         {...rest}
       >
         {variant === 'quiet' && leading && <span className="inline-flex shrink-0 text-ink-4">{leading}</span>}
-        {variant === 'pill' && (label || ariaLabel) && (
+        {variant === 'pill' && showLabel && (label || ariaLabel) && (
           <span className="text-ink-4 text-[11.5px]">{label || ariaLabel}:</span>
         )}
         {/* Base UI stamps `data-placeholder` on this span when nothing is

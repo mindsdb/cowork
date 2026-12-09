@@ -1,0 +1,690 @@
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import type { StartCatalog } from '../start/StartPicks';
+import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
+import { LaunchRefusalNote } from '../launch/LaunchChecks';
+import { DecisionTray } from '../../code/DecisionTray';
+import type { ActionBarProps } from '../../components/ui/ActionBar';
+import Button from '../../components/ui/Button';
+import {
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isEngineAsk,
+  isPageQuestion, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
+} from './types';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import { AskAnswerRefused } from './useFactoryAsks';
+import { QuestionHunks } from './QuestionHunks';
+import { openFactoryAgentPage } from '../agent/agentPage';
+import './ask-cards.css';
+
+export interface AskCardProps extends StartCatalog {
+  recovery?: ProposalRecovery;
+  ask: FactoryAsk;
+  /** For a coordinator's proposal of a later agent, its work item's open
+   * hand-off to that agent (`coordinatorRoute`): the card's Start answers it. */
+  route?: FactoryAsk | null;
+  agent?: string;
+  workItem?: string;
+  onAnswer: AnswerAsk;
+  onStarted?: (agent: FactoryAgentInfo) => void;
+  onOutcome?: (result: LaunchResult) => void;
+  onOpenTerminal: (sessionId: string, projectId: string) => void;
+  onOpenAgent?: (sessionId: string, projectId: string) => void;
+  /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
+  onOpenPage?: OpenLibraryTab;
+  /** Only the visible view announces when the same ask appears in several tabs. */
+  announce?: boolean;
+}
+
+function useDeadline(expiresAt: string | null) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const deadline = Date.parse(expiresAt);
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= deadline) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [expiresAt]);
+  return expiresAt ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000)) : null;
+}
+
+type AnnouncementState = NonNullable<FactoryAsk['announcementState']>;
+// Standalone consumers can share one projection object. Store-backed cards
+// use the stable history that useFactoryAsks keeps for each open ask instead.
+const standaloneAnnouncements = new WeakMap<FactoryAsk, AnnouncementState>();
+
+/* The announcement this ask is due in every view, marking it made: the last
+   minute's once the ask has one, else its opening, or null once both are
+   made. */
+function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened' | null {
+  let entry = ask.announcementState ?? standaloneAnnouncements.get(ask);
+  if (!entry) {
+    entry = { opened: false, minute: false };
+    standaloneAnnouncements.set(ask, entry);
+  }
+  if (minute && !entry.minute && ask.handoff?.kind !== 'final') {
+    entry.opened = true;
+    entry.minute = true;
+    return 'minute';
+  }
+  if (entry.opened) return null;
+  entry.opened = true;
+  return 'opened';
+}
+
+function usableDetails(values: string[]) {
+  return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
+}
+
+// Mirror the sidecar's actionable_grant when rendering a cached or
+// mixed-version snapshot. The broker independently checks the stored grant.
+function hasGrantDetails(grant: FactoryAsk['grant']) {
+  if (!grant) return false;
+  switch (grant.type) {
+    case 'command': return usableDetails([grant.command ?? '']);
+    case 'file_write': return usableDetails(grant.paths);
+    case 'network': return usableDetails(grant.hosts);
+    case 'mcp_tool':
+    case 'other': return usableDetails([grant.tool_name ?? ''])
+      && usableDetails([...(grant.command ? [grant.command] : []), ...grant.paths, ...grant.hosts]);
+    default: return false;
+  }
+}
+
+/* Stands in for a value in a translated question, so the value renders as
+   code wherever the locale puts it. */
+const SLOT = /\uE000(\w+)\uE000/;
+const slot = (name: string) => `\uE000${name}\uE000`;
+
+/* A translated sentence with each named slot drawn as the given node. */
+function withSlots(text: string, nodes: Record<string, ReactNode>): ReactNode {
+  return text.split(SLOT).map((part, index) => index % 2
+    ? <Fragment key={index}>{nodes[part]}</Fragment> : part);
+}
+
+/* Each value as code, joined the way the locale joins a list. */
+function codeList(values: string[]): ReactNode {
+  return new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).formatToParts(values).map((part, index) =>
+    part.type === 'element' ? <code key={index}>{part.value}</code> : part.value);
+}
+
+type Grant = NonNullable<FactoryAsk['grant']>;
+
+/* A permission ask's question, built from what its grant allows, since a
+   Claude Code ask's summary is only its tool's name. Null when the grant
+   names nothing to ask about. */
+function grantQuestion(grant: Grant, t: (key: string, values?: Record<string, string>) => string): ReactNode {
+  const values = (grant.type === 'command' ? [grant.command]
+    : grant.type === 'file_write' ? grant.paths
+      : grant.type === 'network' ? grant.hosts
+        : [grant.command, ...grant.paths, ...grant.hosts]).filter((value): value is string => Boolean(value));
+  const tool = grant.tool_name ? <code>{grant.tool_name}</code> : null;
+  if (grant.type === 'mcp_tool' || grant.type === 'other') {
+    if (!tool) return null;
+    return values.length
+      ? withSlots(t('asks.grantQuestion.toolOn', { tool: slot('tool'), values: slot('values') }), { tool, values: codeList(values) })
+      : withSlots(t('asks.grantQuestion.tool', { tool: slot('tool') }), { tool });
+  }
+  if (!values.length) return null;
+  return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
+}
+
+/* A withdrawn ask's label, by the reason the sidecar wrote. The keys include
+   each reason the sidecar writes when it withdraws a Codex engine's ask:
+   EngineWithdrawal in cowork-server's cowork/factory/contract.py, which
+   ENGINE_WITHDRAWALS mirrors. FactoryAskCards.test.tsx checks that each one
+   has its own label. */
+const withdrawalLabels = new Map([
+  ['Cowork restarted', 'restarted'],
+  ['Agent ended', 'agentEnded'],
+  ['Conversation ended', 'conversationEnded'],
+  ['Agent interrupted', 'agentInterrupted'],
+  ['Agent relaunched', 'agentRelaunched'],
+  ['Agent failed', 'agentFailed'],
+  ['Hold lost', 'holdLost'],
+  ['Answer source unconfirmed', 'answerUnconfirmed'],
+  ['A newer version of the page is available', 'pageSuperseded'],
+  /* The user answered a page question's item on the page itself. */
+  ['answered on the page', 'answeredOnPage'],
+  /* The go check (cowork-server's use_go, cowork/factory/launches.py)
+     closes a first agent's proposal, the Start box's or a coordinator's,
+     whose work item changed after the click: another agent started it, or
+     its kind of work changed. It also closes one whose work item closed. */
+  ['go_changed', 'workItemChanged'],
+  ['go_work_item_closed', 'workItemClosed'],
+  ['Agent withdrew the request', 'engineWithdrew'],
+  ['Approval could not start', 'engineFailed'],
+  ['Agent withdrew the question', 'questionCanceled'],
+]);
+
+/* Why the card's answer didn't go through, by the message each shows. The
+   sidecar refuses Not now on a proposal whose go already moved its work item
+   to In progress (cowork-server's answer_first_proposal,
+   cowork/factory/start_box.py), and only Start goes on from there. It refuses
+   a page question's answer with `ask_closed` once the item is no longer open,
+   and with a `page_file_*` reason when the page's file holds what Cowork can't
+   write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py). */
+const failureMessages = {
+  notSent: 'asks.answerFailed',
+  itemStarted: 'asks.notNowItemStarted',
+  closed: 'asks.pageQuestion.closed',
+  pageFile: 'asks.pageQuestion.fileRefused',
+} as const;
+type AnswerFailure = keyof typeof failureMessages;
+const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
+
+function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
+  if (!(cause instanceof AskAnswerRefused)) return 'notSent';
+  if (coordinatorProposal) {
+    return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
+  }
+  if (!isPageQuestion(ask) || cause.status !== 409) return 'notSent';
+  if (cause.bodyReason === 'ask_closed') return 'closed';
+  return cause.bodyReason && PAGE_FILE_REASONS.has(cause.bodyReason) ? 'pageFile' : 'notSent';
+}
+
+/* Whether an answer ends a sentence of its own, so a page question's answered
+   card adds no full stop after it. */
+const ENDS_SENTENCE = /[?!\u2026\uff1f\uff01]$/u;
+
+/* The answer as a page question's answered card quotes it: the card's
+   sentence adds the full stop, so the answer's own is dropped. */
+function quotedAnswer(text: string): string {
+  return text.trim().replace(/[.\u3002]+$/u, '');
+}
+
+/* The most of a page's title a page question's source line shows. */
+const SOURCE_TITLE_CHARS = 40;
+
+/* A long title cut at the last word that fits, with an ellipsis. */
+function shortTitle(title: string): string {
+  const chars = Array.from(title);
+  if (chars.length <= SOURCE_TITLE_CHARS) return title;
+  const cut = chars.slice(0, SOURCE_TITLE_CHARS).join('');
+  const space = cut.lastIndexOf(' ');
+  return (space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '') + '\u2026';
+}
+
+function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
+  if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
+  if (ask.state === 'answered' && ask.kind === 'permission') {
+    if (ask.decision === 'allow_once') return 'allowed';
+    if (ask.decision === 'allow_rule') return 'remembered';
+    if (ask.decision === 'deny') return 'denied';
+  }
+  /* A coordinator's proposal closed with Not now; a hand-off's Not now holds its work. */
+  if (ask.state === 'answered' && ask.kind === 'next_agent' && ask.decision === 'not_now' && !ask.handoff) return 'notStarted';
+  if (ask.state === 'open') {
+    if (ask.sent_at) return 'sent';
+    if (tabOnly) return isEngineAsk(ask) ? 'inTab' : 'terminal';
+    if (elapsed) return 'timeUp';
+  }
+  return ask.state;
+}
+
+function clockTime(at: string) {
+  return new Date(at).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
+}
+
+/* Stands in for an expired engine approval's command in the translated
+   heading, so the command renders as code wherever the locale puts it. */
+const COMMAND_SLOT = '\u0000';
+
+/* The expired row is one line tall, so it names a command by its first line
+   and says whether the command goes on past it. */
+function commandFirstLine(command: string): [line: string, more: boolean] {
+  const [line, ...rest] = command.trim().split(/\r\n|\r|\n/);
+  return [line, rest.length > 0];
+}
+
+/* An option's label, with the Codex engine's description of it on a second
+   line. The control takes its accessible name from the label alone
+   (optionNaming), and the description becomes its accessible description. */
+function OptionText({ id, option }: { id: string; option: AskOption }) {
+  return <span className="factory-ask__option">
+    <span id={id}>{option.label}</span>
+    {option.description && <small id={id + '-description'}>{option.description}</small>}
+  </span>;
+}
+
+function optionNaming(id: string, option: AskOption) {
+  return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
+}
+
+export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta }: AskCardProps) {
+  const { t } = useTranslation('factory');
+  const [folded, setFolded] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [note, setNote] = useState('');
+  const [editingNote, setEditingNote] = useState(false);
+  const noteInput = useRef<HTMLTextAreaElement>(null);
+  const noteTooLong = note.length > 4_000 && Array.from(note).length > 4_000;
+  useEffect(() => { if (editingNote) noteInput.current?.focus(); }, [editingNote]);
+  const [busy, setBusy] = useState(false);
+  /* A refused answer raises no alert, so the live region reads the status the
+     card moves to: after moved_on, the store's mark (`movedOn` below), and
+     after hold_lost, the sidecar's snapshot, which makes the ask tab-only or
+     withdraws it, before or after the 409. */
+  const [refused, setRefused] = useState(false);
+  const [failure, setFailure] = useState<AnswerFailure | null>(null);
+  const [startRefused, setStartRefused] = useState(false);
+  const sending = useRef(false);
+  const [replies, setReplies] = useState<QuestionReply[]>([]);
+  const [pageAnswer, setPageAnswer] = useState('');
+  const pageInput = useRef<HTMLTextAreaElement>(null);
+  const radioGroupId = useId();
+  const summaryButton = useRef<HTMLButtonElement>(null);
+  const seconds = useDeadline(ask.state === 'open' ? ask.expires_at : null);
+  const minute = seconds !== null && seconds > 0 && seconds <= 60
+    && Date.parse(ask.expires_at!) - Date.parse(ask.opened_at) > 60_000;
+  const liveRegion = useRef<HTMLDivElement>(null);
+  /* What the live region last announced for this ask. */
+  const announcement = useRef('');
+  const cardElement = useRef<HTMLElement>(null);
+  const open = ask.state === 'open';
+  /* The sidecar refused an answer to this ask as moved_on: the agent's own
+     view answered first. useFactoryAsks keeps the mark while the ask stays
+     open, so a card mounted again still reads it. EngineAsks in
+     cowork-server's cowork/factory/engine_asks.py closes the ask from the
+     engine's record of that answer. */
+  const movedOn = open && ask.movedOn === true;
+  const engine = isEngineAsk(ask);
+  /* _can_expire in cowork-server's cowork/factory/ask_broker.py leaves an
+     engine ask's deadline to the engine, which counts its own and takes an
+     answer past this clock's, as after a sleep, until its record closes the ask. */
+  const elapsed = seconds === 0 && !engine;
+  /* The engine keeps whatever command prefix it proposes, so its card never
+     offers a rule even when a grant names one. */
+  const rule = engine ? null : ask.grant?.remember ?? null;
+  const completeGrant = ask.kind !== 'permission' || hasGrantDetails(ask.grant);
+  const tabOnly = open && (!completeGrant || ask.secret || (ask.answerable_in.includes('tab') && !ask.answerable_in.includes('inbox')));
+  const canAnswer = answerableNow(ask) && !movedOn && !tabOnly && !elapsed && !busy;
+  const kind = t('asks.kinds.' + ask.kind);
+  const label = ask.handoff?.kind === 'final' ? t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' })
+    : agent ? t('asks.agentKind', { agent, kind }) : kind;
+  const endedSummary = ask.handoff?.kind === 'ended'
+    ? t('handoff.ended', { agent: t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' }) }) : null;
+  const summary = endedSummary ?? ask.summary;
+  /* A coordinator's proposal keeps the coordinator's Start and Not now; a
+     hand-off follows its own, even were it to name a proposer. */
+  const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
+
+  /* Closing or sending the ask clears what the user picked. The reset
+     follows the props during render, React's pattern for state that follows
+     a prop. */
+  const [draftFor, setDraftFor] = useState({ open, sentAt: ask.sent_at });
+  if (draftFor.open !== open || draftFor.sentAt !== ask.sent_at) {
+    setDraftFor({ open, sentAt: ask.sent_at });
+    if (!open || ask.sent_at) {
+      setReplies([]);
+      setRemember(false);
+      setFailure(null);
+    }
+  }
+
+  async function send(body: AskAnswer) {
+    if (!canAnswer || sending.current || (!engine && ask.expires_at && Date.parse(ask.expires_at) <= Date.now())) return;
+    sending.current = true;
+    setBusy(true);
+    setFailure(null);
+    try { await onAnswer(ask.ask_id, body); }
+    catch (cause) {
+      /* A refusal because the agent no longer waits is no failure to send.
+         After hold_lost, the sidecar has made the ask tab-only or withdrawn
+         it, and the next snapshot shows which. */
+      if (cause instanceof AskAnswerRefused && cause.reason) setRefused(true);
+      else {
+        setFailure(answerFailure(ask, body, cause, coordinatorProposal));
+        /* A failed answer leaves the user where they typed it. */
+        if (isPageQuestion(ask) && (!document.activeElement || document.activeElement === document.body)) pageInput.current?.focus();
+      }
+    }
+    finally { sending.current = false; setBusy(false); }
+  }
+
+  function replyAt(index: number): QuestionReply {
+    return replies.find(reply => reply.index === index) ?? { index, values: [], text: null };
+  }
+
+  function setReply(reply: QuestionReply) {
+    setReplies(current => [...current.filter(item => item.index !== reply.index), reply]);
+  }
+
+  const complete = ask.questions.length > 0 && ask.questions.every((_, index) => {
+    const reply = replyAt(index);
+    return reply.values.length > 0 || Boolean(reply.text?.trim());
+  });
+
+  const pageQuestion = isPageQuestion(ask);
+  const pageId = ask.page_id;
+  const openFinding = pageQuestion && pageId && onOpenPage ? () => onOpenPage({
+    id: pageId, title: ask.page_title ?? '', projectId: ask.project_id, ...(ask.line != null && { line: ask.line }),
+  }, false) : null;
+  /* An opening's preview names no title until the snapshot read brings it,
+     so its source line leaves the title out; a page with an empty title reads as untitled. */
+  const pageTitle = ask.page_title == null ? null : ask.page_title || t('asks.pageQuestion.untitled');
+  const sourceLine = (title: string | null) => title === null
+    ? t(agent ? 'asks.pageQuestion.sourceNoTitle' : 'asks.pageQuestion.sourceNoTitleNoAgent', { agent })
+    : t(agent ? 'asks.pageQuestion.source' : 'asks.pageQuestion.sourceNoAgent', { title, agent });
+  const cutTitle = pageTitle === null ? null : shortTitle(pageTitle);
+  const sentAnswer = ask.answer_text?.trim();
+  const answeredLine = !sentAnswer ? t('asks.pageQuestion.writtenBack') : ENDS_SENTENCE.test(sentAnswer)
+    ? t('asks.pageQuestion.answeredSentence', { answer: sentAnswer })
+    : t('asks.pageQuestion.answered', { answer: quotedAnswer(sentAnswer) });
+  /* While the answer sends, its box keeps focus and its text, and takes no edits. */
+  const pageSending = busy || Boolean(ask.submitting);
+  /* A page question takes free text alone, sent as the reply to its one question. */
+  function sendPageAnswer() {
+    const text = pageAnswer.trim();
+    if (text) void send({ answers: [{ index: 0, values: [], text }] });
+  }
+
+  const proposal = agentProposal(ask);
+  const proposalShown = proposal !== null && !tabOnly && !ask.secret;
+  /* Why the reopened ask's last Start didn't start its agent. The proposal's
+     card shows it, and hides a settings refusal once its cause is fixed. */
+  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
+    ? <LaunchRefusalNote agent={kind} refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
+  const handoff = ask.handoff;
+  const next = handoff?.kind === 'next' ? ask.proposal : null;
+  const actions: ActionBarProps = {};
+  /* Whether the secondary action sends a sign-off back, so the note box shows. */
+  let sendsBack = false;
+  const openedSeq = ask.opened_seq;
+  /* Every launch failure but go_check_unanswered comes after the go check
+     wrote the go, and a first agent's go moves its work item to In progress.
+     go_check_unanswered may come before it, so desktop main can't tell. */
+  const failedAfterGo = Boolean(ask.launch_failure_reason) && ask.launch_failure_reason !== 'go_check_unanswered';
+  if (open && proposalShown && coordinatorProposal && hasOpeningSequence(openedSeq)
+    && !(proposal.startable && failedAfterGo && !startRefused)) {
+    /* Not now closes a coordinator's proposal and launches nothing, for a
+       first agent and a later one alike. Cowork's own proposal, such as the
+       Start box's reopened card, has no Not now: the sidecar refuses it there,
+       since nothing else would start that work item's agent again. A
+       hand-off's Not now holds its work instead, below. Nor does a first
+       agent's card that reopened after its go started the work item: the
+       sidecar refuses Not now there too, and only Start goes on. Once the
+       sidecar refuses that Start as well, the item has left In progress, and
+       Not now closes the card again. */
+    actions.secondary = { label: t('asks.notNow'), disabled: !canAnswer,
+      onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
+  } else if (open && !tabOnly && !ask.secret && ask.kind === 'permission') {
+    actions.primary = {
+      label: t(remember ? 'asks.confirmRule' : 'asks.allow'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      onClick: () => void send(remember && rule
+        ? { decision: 'allow_rule', rule } : { decision: 'allow_once', rule: null }),
+    };
+    actions.secondary = { label: t('asks.deny'), disabled: !canAnswer, onClick: () => void send({ decision: 'deny', rule: null }) };
+    if (rule) actions.tertiary = {
+      label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
+    };
+  } else if (open && !tabOnly && !ask.secret && pageQuestion) {
+    actions.primary = { label: t('asks.pageQuestion.answer'), shortcut: 'Meta+Enter', disabled: !canAnswer || !pageAnswer.trim(),
+      onClick: sendPageAnswer };
+  } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
+    actions.primary = { label: t('asks.sendAnswer'), disabled: !complete || !canAnswer,
+      onClick: () => void send({ answers: ask.questions.map((_, index) => replyAt(index)) }) };
+  }
+
+  if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
+
+  if (open && handoff && !tabOnly && !ask.secret && openedSeq) {
+    if (handoff.kind === 'next' && !proposal) {
+      actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
+        onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
+    } else if (handoff.kind === 'plan' && handoff.flow_agent === 'build' && ask.kind === 'plan_review' && ask.parts?.length) {
+      actions.primary = { label: t('handoff.approvePlan'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+        onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
+    } else if (handoff.kind === 'ended') {
+      if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+        onClick: () => void send({ decision: 'start', opened_seq: openedSeq }) };
+      actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
+        onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq }) };
+    } else if (handoff.kind === 'sign_off') {
+      actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+        onClick: () => void send({ decision: 'sign_off', opened_seq: openedSeq }) };
+      if (['build', 'debug', 'review'].includes(handoff.flow_agent)) {
+        sendsBack = true;
+        actions.secondary = { label: t('handoff.sendBack'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
+          onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
+      }
+    }
+  }
+
+  function keyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    const card = cardElement.current;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setFolded(true);
+      summaryButton.current?.focus();
+    } else if (event.key === 'Enter' && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
+      && !event.repeat && canAnswer) {
+      if (actions.primary?.shortcut && !actions.primary.disabled && (ask.kind === 'permission' || event.target === card)) {
+        event.preventDefault();
+        event.stopPropagation();
+        actions.primary?.onClick?.();
+      } else if (proposal && !folded && card && event.target === card) {
+        // A focuses the article. Use the composer's existing Start control
+        // so its readiness, preflight, and in-flight checks also own the chord.
+        const start = card.querySelector<HTMLButtonElement>('button[data-factory-start]');
+        if (start && !start.disabled) {
+          event.preventDefault();
+          event.stopPropagation();
+          start.click();
+        }
+      }
+    }
+  }
+
+  const status = open && !ask.sent_at && movedOn ? 'answered_in_tab' : stateLabel(ask, tabOnly, elapsed);
+  const refusalNote = refused && status !== 'open' && status !== 'sent' ? t('asks.states.' + status) : '';
+
+  /* The live region gets its words from here, not from state, so an
+     announcement never re-renders the card. A refusal's note shows in place
+     of the announcement. */
+  useEffect(() => {
+    if (!open || !announce) announcement.current = '';
+    else if (!cardElement.current?.closest('[inert], [hidden], [aria-hidden="true"]')) {
+      const due = claimAnnouncement(ask, minute);
+      if (due === 'minute') announcement.current = t('asks.minute', { ask: label });
+      else if (due === 'opened') {
+        announcement.current = ask.handoff?.kind === 'final' ? t('notifications.banner.summary', { agent: label, summary })
+          : agent ? t('asks.needsYou', { agent }) : t('asks.needsAnswer');
+      }
+    }
+    const region = liveRegion.current;
+    const words = refusalNote || announcement.current;
+    if (region && region.textContent !== words) region.textContent = words;
+  }, [announce, open, agent, label, minute, t, ask, summary, refusalNote]);
+  const asker = ask.handoff?.kind === 'final' ? label : agent;
+  /* The gray line names who asks and on which work item, then any state but
+     Open. It falls back to the kind when the card knows neither. */
+  const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
+    status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
+  const grantHeading = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
+  const sessionId = ask.session_id;
+  const agentQuestion = isAgentQuestion(ask);
+  const expiredQuestion = agentQuestion && ask.state === 'expired';
+  const showTerminal = !engine && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
+  /* An engine ask the Inbox can't answer goes to the agent's Chat in Factory. */
+  const showAgent = engine && sessionId && open && tabOnly;
+  const expiredAt = engine && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
+  const cardIdentity = {
+    'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
+    'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
+  };
+  /* An expired MCP question, and an engine ask its engine's own record
+     expired, close to one line with the agent to open. */
+  if (expiredQuestion || expiredAt) {
+    const command = expiredAt && ask.kind === 'permission' ? ask.grant?.command : null;
+    const [before, after = ''] = command ? t('asks.engineAskedToRun', { command: COMMAND_SLOT }).split(COMMAND_SLOT) : [];
+    const [commandLine, moreLines] = command ? commandFirstLine(command) : ['', false];
+    return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
+      className="factory-ask factory-ask--expired">
+      <div className="min-w-0">
+        <h3 className="code-decision-tray__question">{command
+          ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
+          : ask.summary || ask.questions[0]?.text || kind}</h3>
+        {expiredAt
+          ? <time dateTime={expiredAt}>{t(ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt',
+            { time: clockTime(expiredAt) })}</time>
+          : ask.expires_at
+            ? <time dateTime={ask.expires_at}>{t('asks.expiredAt', { time: clockTime(ask.expires_at) })}</time>
+            : <span>{t('asks.states.expired')}</span>}
+      </div>
+      {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
+    </article>;
+  }
+  /* An answered page question folds into one line. */
+  if (pageQuestion && ask.state === 'answered') {
+    return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
+      className="factory-ask factory-ask--answered-line">
+      <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
+        <strong>{summary}</strong>{' '}{answeredLine}</p>
+    </article>;
+  }
+  /* The card's keys, and a focus on the card itself, which unfolds it, bubble to
+     the wrapper, which only catches them. */
+  return (
+    <div role="presentation" className="contents"
+      onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
+      onKeyDown={folded ? undefined : keyDown}>
+    <article {...cardIdentity} ref={cardElement} className="factory-ask" tabIndex={-1}>
+      <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
+      <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
+        <div className="factory-ask__body">
+          <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
+            className="factory-ask__line">{line}</button>
+          {next && <h3 className="code-decision-tray__question factory-ask__next">{t('handoff.startNext', { agent: t('writers.' + next.flow_agent, { ns: 'factoryLibrary' }) })}</h3>}
+          {grantHeading ? <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{grantHeading}</h3>
+            : summary && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{summary}</h3>}
+          {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>
+            {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
+            {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
+              : <p className="text-xs text-ink-3" title={pageTitle ?? undefined}>
+                <span aria-hidden="true">{sourceLine(cutTitle)}</span><span className="sr-only">{sourceLine(pageTitle)}</span></p>)}
+            {pageQuestion && open && !ask.sent_at && !tabOnly && !ask.secret &&
+              <textarea ref={pageInput} className="field-textarea factory-ask__page-answer text-sm" rows={1} value={pageAnswer}
+                disabled={!canAnswer && !pageSending} readOnly={pageSending} aria-busy={pageSending || undefined}
+                aria-label={t('asks.yourAnswer')} placeholder={t('asks.yourAnswer')}
+                aria-describedby={radioGroupId + '-summary'} onChange={event => setPageAnswer(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
+                    || event.repeat || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  sendPageAnswer();
+                }} />}
+            {open && next && !proposal && <p role="note">{t('startBox.approvedPickUnavailable')}</p>}
+            {handoff && handoff.kind !== 'plan' && !handoff.report_written && <p>{t('handoff.noReport')}</p>}
+            {handoff?.kind === 'plan' && ask.kind === 'plan_review' && !tabOnly && !ask.secret && <>
+              {ask.plan && ask.plan !== summary && <p>{ask.plan}</p>}
+              <ol className="list-decimal pl-5">{ask.parts?.map((part, index) => <li key={index}>
+                <strong>{part.label}</strong><p>{part.behavior}</p>
+                <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
+                {part.repository_ids.length > 0 && <p>{part.repository_ids.join(', ')}</p>}
+              </li>)}</ol>
+            </>}
+            {editingNote && sendsBack && <>
+              <label className="factory-ask__question">{t('handoff.note')}
+                <textarea ref={noteInput} rows={2} aria-invalid={noteTooLong} aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined}
+                  disabled={!canAnswer} value={note} onChange={event => setNote(event.target.value)} />
+              </label>
+              {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
+            </>}
+            {!proposalShown && launchNote}
+            {proposalShown && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
+              refusalNote={launchNote}
+              onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
+              ready={canAnswer && (!route || answerableNow(route))} projectId={ask.project_id} recovery={recovery}
+              models={models} modelMeta={modelMeta}
+              onNotNow={next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq }) : undefined} />}
+            {ask.grant && !grantHeading && <div className="code-decision-tray__detail">
+              {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
+            </div>}
+            {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
+            {agentQuestion && open && !ask.secret && ask.files && ask.files.length > 0 &&
+              <QuestionHunks key={JSON.stringify([ask.project_id, ask.storeEpoch, askProjectionKey(ask), ask.ask_id])} askId={ask.ask_id} paths={ask.files} />}
+            {ask.kind === 'question' && !pageQuestion && open && !ask.sent_at && !tabOnly && ask.questions.map((question, index) => {
+              const reply = replyAt(index);
+              /* The summary heading already shows a first question that repeats
+                 it, so the heading names its group instead of a second legend. */
+              const samePrompt = index === 0 && Boolean(ask.summary) && ask.summary === question.text;
+              /* An engine question takes one value, as an MCP question does, so its
+                 options are the same buttons. A pick sends a single question; in a
+                 set, each pick stays marked until Send answer. */
+              if ((engine || (agentQuestion && ask.questions.length === 1)) && !question.multi_select) {
+                const sendsOnPick = ask.questions.length === 1;
+                return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
+                  aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
+                  {!samePrompt && <legend>{question.text}</legend>}
+                  {question.options.length > 0 && <div className="factory-ask__choices">{question.options.map((option, optionIndex) => {
+                    const picked = !sendsOnPick && reply.values.includes(option.label);
+                    const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                    return <Button key={option.label} size="sm" variant={picked ? 'tinted' : 'default'} disabled={!canAnswer}
+                      {...optionNaming(optionId, option)} aria-pressed={sendsOnPick ? undefined : picked} onClick={() => {
+                        const selected = { index, values: [option.label], text: null };
+                        setReply(selected);
+                        if (sendsOnPick) void send({ answers: [selected] });
+                      }}><OptionText id={optionId} option={option} /></Button>;
+                  })}</div>}
+                  {takesTypedAnswer(question) && <label>{t('asks.yourAnswer')}
+                    <textarea rows={2} value={reply.text ?? ''} onChange={event =>
+                      setReply({ index, values: [], text: event.target.value })} />
+                  </label>}
+                </fieldset>;
+              }
+              return <fieldset key={index} disabled={!canAnswer} className="code-question">
+                {/* The card's heading already shows a lone question's text. */}
+                <legend className={question.text === ask.summary ? 'sr-only' : undefined}>{question.text}</legend>
+                {question.options.map((option, optionIndex) => {
+                  const optionId = `${radioGroupId}-${index}-${optionIndex}`;
+                  return <label key={option.label} className="code-question__option flex items-start gap-2">
+                    <input type={question.multi_select ? 'checkbox' : 'radio'} name={question.multi_select ? undefined : radioGroupId + '-' + index}
+                      className="mt-0.5 shrink-0 accent-accent" {...optionNaming(optionId, option)}
+                      checked={reply.values.includes(option.label)}
+                      onChange={event => {
+                        const values = question.multi_select
+                          ? [...reply.values.filter(value => value !== option.label), ...(event.target.checked ? [option.label] : [])]
+                          : [option.label];
+                        const selected = { index, text: null, values };
+                        setReply(selected);
+                        if (ask.questions.length === 1 && !question.multi_select) void send({ answers: [selected] });
+                      }} />
+                    <OptionText id={optionId} option={option} />
+                  </label>;
+                })}
+                {takesTypedAnswer(question) && <label className="code-question__custom">
+                  <span>{t('asks.yourAnswer')}</span>
+                  <textarea className="field-textarea min-h-[64px] text-sm" value={reply.text ?? ''}
+                    onChange={event => setReply({ index, values: [], text: event.target.value })} />
+                </label>}
+              </fieldset>;
+            })}
+            {ask.kind === 'question' && ask.state === 'answered' && ask.decision && <p>{ask.decision}</p>}
+            {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p>{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
+              style: 'unit', unit: seconds > 60 ? 'minute' : 'second', unitDisplay: 'short',
+            }).format(seconds > 60 ? Math.ceil(seconds / 60) : seconds) })}</p>}
+            {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
+              <p>{t('asks.expiry.' + ask.expiry_effect)}</p>}
+            {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
+            {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
+            {open && ask.disconnected && <p>{t('asks.reconnecting')}</p>}
+            {open && !ask.sent_at && failure && <p role="alert">{t(failureMessages[failure])}</p>}
+          </div>}
+        </div>
+        {/* Beside the ActionBar, which holds three buttons: the permission card's Allow once, Deny and Allow and remember. */}
+        {showTerminal && !folded && <Button size="sm" className="factory-ask__terminal"
+          onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
+        {showAgent && !folded && <Button size="sm" className="factory-ask__terminal"
+          onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
+      </DecisionTray>
+    </article>
+    </div>
+  );
+}

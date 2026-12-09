@@ -1,0 +1,44 @@
+.factory-rule-card .code-decision-tray {
+  display: grid;
+  gap: 10px;
+  width: 100%; max-height: none; overflow: visible;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border-01));
+  border-radius: var(--r-xl);
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface-0));
+  box-shadow: none;
+}
+.factory-rule-card__head, .factory-rule-item__line, .factory-rule-item__meta, .factory-rule-receipt {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.factory-rule-card__head { font-size: 12px; }
+.factory-rule-card__head h3 { margin: 0; font-size: 13px; }
+.factory-rule-card__head span, .factory-rule-card p, .factory-rule-item__meta { color: var(--ink-3); font-size: 12px; }
+.factory-rule-card p { margin: 0; }
+.factory-rule-card button:not(.btn):not([role="checkbox"]) {
+  color: var(--accent); font: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+}
+.factory-rule-card button:disabled { opacity: .5; }
+.factory-rule-card__head button, .factory-rule-item__edit { margin-inline-start: auto; }
+.factory-rule-item {
+  display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border-01);
+  border-radius: var(--r-lg); padding: 10px 12px; background: var(--surface-1);
+}
+.factory-rule-item__body { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.factory-rule-item__kind, .factory-rule-item__scope {
+  border: 1px solid var(--border-01); border-radius: var(--r-sm); padding: 1px 6px;
+  font-size: 11px; color: var(--ink-2);
+}
+.factory-rule-item blockquote {
+  margin: 7px 0; padding-inline-start: 8px; border-inline-start: 2px solid var(--border-01); color: var(--ink-2);
+}
+.factory-rule-item__line input { flex: 1; min-width: 5rem; }
+.factory-rule-item__meta { margin-top: 6px; }
+.factory-rule-item__replaces { color: var(--warning); }
+.factory-rule-count {
+  align-self: flex-start; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-radius: var(--r-sm); padding: 2px 6px; font-size: 12px;
+}
+.factory-rule-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+.factory-rule-card .code-decision-tray__actions:last-child { position: static; margin: 0; padding: 0; background: transparent; }

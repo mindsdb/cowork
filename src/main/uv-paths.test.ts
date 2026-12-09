@@ -21,6 +21,8 @@ import {
   applyChannelUvIsolation,
   getEnvPath,
   findOnPath,
+  lookUpOnPath,
+  pathLookupFromRun,
 } from './uv-paths';
 
 describe('writeUvOverrides', () => {
@@ -193,5 +195,29 @@ describe.skipIf(process.platform === 'win32')('findOnPath — POSIX lookup', () 
     // a lookup for a nonsense command name.
     const resolved = await findOnPath('ls; echo pwned');
     expect(resolved).toBeNull();
+  });
+
+  it('tells a command that is found from one that is not on PATH', async () => {
+    expect(await lookUpOnPath('ls')).toMatchObject({ kind: 'found' });
+    expect(await lookUpOnPath('this-command-does-not-exist-anywhere-xyz')).toEqual({ kind: 'not_found' });
+  });
+});
+
+describe('pathLookupFromRun', () => {
+  it('reads the first line of a finished lookup as the location', () => {
+    expect(pathLookupFromRun(null, '/usr/bin/ls\n/bin/ls\n')).toEqual({ kind: 'found', path: '/usr/bin/ls' });
+  });
+
+  it('reads a lookup that exited non-zero, or printed nothing, as not on PATH', () => {
+    expect(pathLookupFromRun(Object.assign(new Error('Command failed'), { code: 1 }), '')).toEqual({ kind: 'not_found' });
+    expect(pathLookupFromRun(null, '\n')).toEqual({ kind: 'not_found' });
+  });
+
+  it.each([
+    ['EAGAIN', Object.assign(new Error('spawn /bin/sh EAGAIN'), { code: 'EAGAIN', errno: -35, syscall: 'spawn /bin/sh' })],
+    ['EMFILE', Object.assign(new Error('spawn /bin/sh EMFILE'), { code: 'EMFILE', errno: -24, syscall: 'spawn /bin/sh' })],
+    ['a signal', Object.assign(new Error('Command failed'), { code: null, killed: true, signal: 'SIGKILL' })],
+  ])('reads a lookup that never ran to its end (%s) as failed, not as not on PATH', (_label, err) => {
+    expect(pathLookupFromRun(err, '')).toEqual({ kind: 'failed' });
   });
 });

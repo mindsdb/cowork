@@ -40,6 +40,7 @@ export interface ToggleGroupOption {
   value: string;
   label: React.ReactNode;
   icon?: React.ReactNode;
+  disabled?: boolean;
   title?: string;
   'aria-label'?: string;
   /** A hover/focus hint, for an option whose label may be hidden. Replaces `title`. */
@@ -153,6 +154,7 @@ export function ToggleGroup({
         const toggle = (
           <BaseToggle
             value={opt.value}
+            disabled={opt.disabled || disabled}
             ref={(el: HTMLElement | null) => {
               if (el) items.current.set(opt.value, el);
               else items.current.delete(opt.value);
@@ -163,7 +165,7 @@ export function ToggleGroup({
             // option can darken a step on hover.
             className={cn(
               'relative inline-flex items-center gap-[6px] text-ink-3 data-[pressed]:text-ink',
-              disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:text-ink-2',
+              disabled || opt.disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer hover:text-ink-2',
             )}
             style={(state: { pressed: boolean }) => ({
               padding: itemPadding ?? is.padding,

@@ -1,0 +1,192 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { codingApi } from '../../code/api';
+import { claudeCodeModels, DEFAULT_START_PICK, StartPicks } from './StartPicks';
+
+vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
+
+const engine = { ...DEFAULT_START_PICK, harness: 'codex_engine' } as const;
+const modelMeta = {
+  engineCatalog: { defaultModel: 'gpt-5.6-sol', models: [{ id: 'gpt', name: 'GPT' }] },
+  modelEfforts: { gpt: { efforts: ['low', 'high'] } },
+};
+const props = {
+  fixedHarness: true, supported: true, engineSupported: true, flexibleUltracode: true, disabled: false,
+  pick: engine, modelMeta, onChange: vi.fn(),
+} as const;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(codingApi.models).mockResolvedValue({ items: [] });
+});
+
+it.each(['kind', 'defaults'] as const)('offers only the coding default model’s efforts in %s settings', async settings => {
+  const user = userEvent.setup();
+  render(<StartPicks {...props} settings={settings} />);
+  await user.click(screen.getByRole('button', { name: 'Effort' }));
+  expect(screen.queryByRole('menuitemradio', { name: 'Xhigh' })).toBeNull();
+  await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+  expect(props.onChange).toHaveBeenCalledWith({ ...engine, effort: 'high' });
+});
+
+it('drops incompatible effort when the user clears the Codex model', async () => {
+  const user = userEvent.setup();
+  render(<StartPicks {...props} settings="kind" pick={{ ...engine, model: 'gpt-sol-6-1', effort: 'xhigh' }} />);
+  await user.click(screen.getByRole('combobox', { name: 'Model' }));
+  await user.click(await screen.findByRole('option', { name: 'Default model' }));
+  expect(props.onChange).toHaveBeenCalledWith(engine);
+});
+
+it('hides effort for a listed default model with no advertised levels', () => {
+  render(<StartPicks {...props} settings="defaults" modelMeta={{ engineCatalog: modelMeta.engineCatalog }} />);
+  expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull();
+});
+
+it.each([undefined, modelMeta.modelEfforts])('keeps the default effort editable on a stored list (held efforts: %j)', async heldEfforts => {
+  const user = userEvent.setup();
+  render(<StartPicks {...props} settings="defaults" modelMeta={{
+    modelEfforts: heldEfforts, engineCatalog: { ...modelMeta.engineCatalog, source: 'stored' },
+  }} />);
+  await user.click(screen.getByRole('button', { name: 'Effort' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Xhigh' }));
+  expect(props.onChange).toHaveBeenCalledWith({ ...engine, effort: 'xhigh' });
+});
+
+it('retries a failed Codex catalog read when the user reopens the model menu', async () => {
+  const user = userEvent.setup();
+  vi.mocked(codingApi.models).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ items: ['test-model'] });
+  render(<StartPicks {...props} settings="kind" models={[{ id: 'test-model', name: 'Recovered model' }]} />);
+  expect(codingApi.models).not.toHaveBeenCalled();
+  const model = screen.getByRole('combobox', { name: 'Model' });
+  await user.click(model);
+  expect(await screen.findByText("Couldn't load models")).toBeVisible();
+  await user.keyboard('{Escape}');
+  await user.click(model);
+  expect(await screen.findByRole('option', { name: 'Recovered model' })).toBeVisible();
+  expect(screen.queryByText("Couldn't load models")).toBeNull();
+});
+
+it('displays custom Claude model names and announces the selected effort with Ultracode', () => {
+  render(<StartPicks {...props} settings="kind" pick={{ model: 'constructor', effort: 'high', ultracode: true }} />);
+  expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('constructor');
+  expect(screen.getByRole('button', { name: 'Effort' })).toHaveAccessibleDescription('Selected: High · Ultracode');
+});
+
+const composerProps = { agent: 'Coordinator', pick: DEFAULT_START_PICK, onChange: vi.fn(), supported: true, disabled: false, flexibleUltracode: true };
+
+/* MindsHub's catalog, as `/settings/recommended-models` relays it: each moving
+   alias beside its pinned versions, with the provider and family of each. */
+const levels = { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] };
+const hubIds = ['mindshub_air', 'sonnet', 'sonnet-5-5', 'sonnet-5', 'opus', 'opus-5-5', 'opus-5', 'fable', 'fable-5-1', 'fable-5-2', 'fable-5',
+  'haiku', 'haiku-4-5', 'haiku-5-5', 'gpt-sol', 'gpt-sol-6-1'];
+const hubNames: Record<string, string> = {
+  mindshub_air: 'MindsHub Air', sonnet: 'Claude Sonnet', 'sonnet-5-5': 'Claude Sonnet 5.5', 'sonnet-5': 'Claude Sonnet 5',
+  opus: 'Claude Opus', 'opus-5-5': 'Claude Opus 5.5', 'opus-5': 'Claude Opus 5', fable: 'Claude Fable', 'fable-5-1': 'Claude Fable 5.1',
+  'fable-5-2': 'Claude Fable 5.2', 'fable-5': 'Claude Fable 5', haiku: 'Claude Haiku', 'haiku-4-5': 'Claude Haiku 4.5',
+  'haiku-5-5': 'Claude Haiku 5.5', 'gpt-sol': 'GPT Sol', 'gpt-sol-6-1': 'GPT-6.1 Sol',
+};
+const hubModels = hubIds.map(id => ({ id, name: hubNames[id] }));
+const hubMeta = {
+  modelProviders: Object.fromEntries(hubIds.map(id => [id, id.startsWith('gpt') ? 'openai' : 'anthropic'])),
+  modelFamilies: Object.fromEntries(hubIds.filter(id => id !== 'mindshub_air').map(id => [id, id.replace(/-\d.*$/, '')])),
+  modelEfforts: Object.fromEntries(hubIds.filter(id => id !== 'mindshub_air').map(id => [id, levels])),
+};
+
+describe('claudeCodeModels', () => {
+  it('names the newest pinned model of each Claude family in Claude Code\'s order, under the id it launches', () => {
+    expect([...claudeCodeModels(hubModels, hubMeta)]).toEqual([
+      ['claude-opus-5-5', 'Opus 5.5'], ['claude-fable-5-2', 'Fable 5.2'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5'],
+    ]);
+  });
+
+  it('keeps the newest of a provider\'s own Claude ids, and finds none in a catalog of aliases and other makers', () => {
+    const own = [{ id: 'claude-opus-4-7', name: 'Claude Opus 4.7' }, { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' },
+      { id: 'claude-haiku-4-5-20251001', name: 'Claude Haiku 4.5' }, { id: 'gpt-5.5', name: 'GPT-5.5' }];
+    expect([...claudeCodeModels(own, {})]).toEqual([['claude-opus-4-8', 'Opus 4.8'], ['claude-haiku-4-5-20251001', 'Haiku 4.5']]);
+    const aliasesOnly = hubModels.filter(({ id }) => !/\d/.test(id));
+    expect(claudeCodeModels(aliasesOnly, hubMeta).size).toBe(0);
+  });
+});
+
+describe('Claude Code\'s model menu with MindsHub\'s catalog', () => {
+  const claudeProps = { ...composerProps, models: hubModels, modelMeta: hubMeta };
+  const rows = () => within(screen.getByRole('listbox')).getAllByRole('option');
+
+  it('lists each family\'s newest model by name, shows a prefilled one once with the check, and no alias', async () => {
+    const user = userEvent.setup();
+    render(<StartPicks {...claudeProps} pick={{ ...DEFAULT_START_PICK, model: 'claude-opus-5-5' }} />);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent(/^Opus 5\.5$/);
+    await user.click(model);
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus 5.5', 'Fable 5.2', 'Sonnet 5.5', 'Haiku 5.5']);
+    expect(screen.getByRole('option', { name: 'Opus 5.5' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('launches a pick under Claude Code\'s id, and keeps the efforts the catalog lists for it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(<StartPicks {...claudeProps} onChange={onChange} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(screen.getByRole('option', { name: 'Sonnet 5.5' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' });
+    rerender(<StartPicks {...claudeProps} onChange={onChange} pick={{ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' }} />);
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it('falls back to the aliases only when the catalog has no Claude model', async () => {
+    const user = userEvent.setup();
+    render(<StartPicks {...composerProps} models={[{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} modelMeta={{ modelProviders: { 'gpt-sol-6-1': 'openai' } }} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(rows().map(row => row.textContent)).toEqual(['Default model', 'Opus', 'Sonnet', 'Haiku']);
+  });
+});
+
+describe('StartPicks', () => {
+  it('names whose sign-in runs the harness, keeps "Agents" for screen readers, and an unset effort "Effort"', () => {
+    render(<StartPicks {...composerProps} />);
+    const harness = screen.getByRole('button', { name: 'Agents Claude · your sign-in' });
+    expect(within(harness).getByText('Agents')).toHaveClass('sr-only');
+    expect(within(harness).getByText('Claude · your sign-in')).toBeVisible();
+    expect(harness).not.toHaveClass('whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+    expect(screen.getByRole('combobox', { name: 'Model' })).not.toHaveClass('min-w-0');
+  });
+
+  it('keeps a narrow composer to short labels, with the full entries in the menus', async () => {
+    /* The harness menu opens as wide as the composer around it. */
+    render(<div className="composer-frame"><StartPicks {...composerProps} compact /></div>);
+    const harness = screen.getByRole('button', { name: 'Agents Claude · your sign-in' });
+    expect(within(harness).getByText('Agents')).toHaveClass('sr-only');
+    expect(within(harness).getByText('Claude · your sign-in')).not.toHaveClass('sr-only');
+    expect(harness).toHaveClass('whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Effort$/);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveClass('min-w-0');
+
+    await userEvent.click(harness);
+    const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    const row = within(menu).getByRole('menuitemradio', { name: 'Claude' });
+    expect(row).toHaveAttribute('aria-checked', 'true');
+    expect(row).toHaveTextContent('you pay, on your plan');
+    expect(row).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows "Agents" in a narrow composer while no harness can run', () => {
+    render(<StartPicks {...composerProps} supported={false} compact />);
+    const harness = screen.getByRole('button', { name: 'Agents' });
+    expect(within(harness).getByText('Agents')).not.toHaveClass('sr-only');
+    expect(harness).toBeDisabled();
+  });
+
+  it('names a picked effort the same way in either composer', () => {
+    const { rerender } = render(<StartPicks {...composerProps} pick={{ ...DEFAULT_START_PICK, effort: 'high' }} compact />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+    rerender(<StartPicks {...composerProps} pick={{ ...DEFAULT_START_PICK, effort: 'high' }} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+  });
+});

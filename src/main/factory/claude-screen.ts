@@ -1,0 +1,1081 @@
+import type { Terminal } from '@xterm/headless';
+import type { ScreenBlocker } from '../../shared/factory-tray';
+import type { TrayScreenTurn } from '../../shared/factory-contract';
+import type { EditorMode } from './redirects';
+
+export type { ScreenBlocker };
+
+/*
+ * The screen check: desktop main's reading of a Claude Code writer's rendered
+ * screen, before a tray send types into it and again before each later write
+ * and its Enter (tray-send.ts).
+ *
+ * The pty host (coding-pty-host.ts) keeps a headless terminal (@xterm/headless,
+ * the same major version as the window's @xterm/xterm) for each hosted
+ * Claude Code tab. It writes every output chunk to it before it passes the
+ * chunk on, and resizes it with the tab. A read waits until the terminal has
+ * parsed every chunk written so far, then snapshotOf takes its visible rows.
+ *
+ * How it reads Claude Code 2.1.337's input area (readInputArea):
+ * - The input box is a rule row, the glyph row, the input's other rows, and
+ *   a second rule row. A rule row holds `─` across at least half the width,
+ *   with at most one label set off by blanks, as the session's name or
+ *   "History 28/28" while Up recalls a prompt. The glyph row starts at the
+ *   first column with the prompt glyph (❯) or the shell glyph (!), then a
+ *   space or a no-break space. Each other row of the box is blank or starts
+ *   with two blanks. The lowest such box is the input. A dialog that takes
+ *   the box's place (a permission ask, a question, a teammate's ask, the
+ *   rewind list, the trust prompt) leaves no box, and neither does any
+ *   layout this module doesn't know.
+ * - A box taller than the screen, as for a tray message of three notes or
+ *   more in a 120x32 tab, loses its first rule and its glyph row off the top,
+ *   and the mirror keeps no scrollback. When no whole box shows, the first
+ *   rule row that every row above it, from the screen's top, reads as a row
+ *   of the box (blank, or starting with two blanks) ends a tall box. A box
+ *   exactly one row taller than the screen keeps its glyph row on the
+ *   screen's first row with no rule over it, so that row may also be the
+ *   glyph row. Either way the top rule, and any label on it, is out of
+ *   sight, so the glyph counts as unknown and the box reads only as `text`
+ *   whose glyph didn't show: enough for a write after Cowork's first and for
+ *   Enter, after the screen read clear before the first write, and never
+ *   enough to start typing.
+ * - The input's text is the box's cells after the glyph that aren't dim.
+ *   Claude Code draws its placeholder dim ("Try ...", "Press up to edit
+ *   queued messages"), so an empty input reads empty. A paste shows as a
+ *   plain "[Pasted text #N ...]", so it reads as text.
+ * - The rows below are every row under the box's second rule down to the
+ *   last row that holds text: the footer's hints, and any menu or panel. The
+ *   rows above are every row over the box's first rule.
+ *
+ * What the screen says (readScreenVerdict), as `clear` (an empty input),
+ * `text` (an input that holds text, with whether its glyph row showed) or
+ * `blocked` with the first cause:
+ * - `unrecognized`: no input box.
+ * - `menu`: the agents view that ← opens on an empty input (AGENTS_VIEW),
+ *   which moves the session to the background and draws a box of its own
+ *   whose Enter starts a new session. A hosted tab sets
+ *   CLAUDE_CODE_DISABLE_AGENT_VIEW=1, where ← does nothing, so this is a
+ *   backstop.
+ * - `mode`: a glyph other than the prompt's (shell mode's `!`).
+ * - `insert_unseen`: a vim launch, or one whose editor mode the config
+ *   didn't say (editor-mode.ts), whose footer doesn't show `-- INSERT --`.
+ *   Claude Code 2.1.337 shows no marker in vim's normal mode, and a status
+ *   line can take the marker's row, so the screen can't tell the two apart.
+ * - `dialog`: a rule row below the box, as above the "Teach auto mode about
+ *   your environment?" dialog that an auto-mode launch can draw after a turn
+ *   with no hook, or a row below that names a dialog's keys or a choice
+ *   (DIALOG_MARKERS). A row below the box that names one of the choice
+ *   dialogs Claude Code draws with no hook (HOOKLESS_DIALOGS) reads as
+ *   `dialog` too: the effort nudge, the auto mode and bypass permissions
+ *   offers, the use case chooser and the plugin hint. With no box, as when
+ *   such a dialog takes the box's place, the rows under the screen's lowest
+ *   rule row count. The transcript over the box, the user's draft and
+ *   Cowork's typed message in it never count, since a quoted passage can
+ *   hold the same words. Some of these dialogs hold a submitted message
+ *   until the user chooses (dialogHoldsSend).
+ * - `menu`: Ctrl+R's history search ("search prompts:" in the footer, or
+ *   "no matching prompt:" when nothing matches), or more than
+ *   FOOTER_ROWS_MAX rows of text below the box, as for the slash command
+ *   suggestions, the shortcuts help or the @ file list. The rows of a
+ *   teammate list that Down hasn't focused (TEAMMATE_LIST) don't count, with
+ *   a draft in the box too, which hides the footer's "↓ to manage". Focused,
+ *   the list shows a ❯ on one of its rows and the footer reads "↑/↓ to
+ *   select" or "enter to view", and it reads as `menu` whatever its length.
+ * - `interrupting_enter`: Responsive mode's "enter to interrupt and send" in
+ *   the footer, which Claude Code 2.1.337 shows only for a draft under a
+ *   working turn: there Enter stops the writer's turn to send the message.
+ * - `esc_hint`: "esc again to clear", which shows after an Esc on a line
+ *   with text.
+ * Queued messages shown above the box are allowed, since typing under a
+ * running turn is a send's next_step path.
+ *
+ * screenClear asks for `clear`, and screenReadyForEnter for `text`. A send
+ * the user picked Send anyway for may also type after a draft, so it asks
+ * for an input that isn't `blocked` and whose glyph row showed
+ * (screenTypable).
+ *
+ * What the screen says of the writer's turn (readScreenTurn), for the send's
+ * screen read (TraySendRequest.screen), only on a positive sign:
+ * - `working` when the footer shows "esc to interrupt" or "Waiting for
+ *   permission…", or the rows just over the box hold Claude Code's
+ *   running-turn status row (a spinner glyph, then a verb that ends in an
+ *   ellipsis, as "✶ Tinkering… (9s · ↓ 81 tokens)").
+ * - `idle` when the last row over the box is a finished turn's row ("✻
+ *   Worked for 22s · done 4:49 AM", which can end with " · 1 shell still
+ *   running"), or when a launch outside vim shows "? for shortcuts" in the
+ *   footer under an empty input that nothing blocks.
+ * - null otherwise. Claude Code 2.1.337 drops its status row while a
+ *   reply's text streams, and then shows "esc to interrupt" only in a
+ *   normal-mode footer under an empty input: a draft hides it, and vim's
+ *   insert mode shows only `-- INSERT --`. So a streamed reply under a draft
+ *   or in a vim launch shows no sign either way, as does a box taller than
+ *   the screen, which hides the rows over it.
+ *
+ * What the screen showed at a key that may take a send back
+ * (readTakeBackScreen), read from the snapshot the launcher asks for before
+ * the key reaches the pty. The transcript draws each prompt as a row that
+ * starts with ❯ and the indented rows under it, down to a blank row. A
+ * prompt Claude Code still queues has a "⎿  Queued" row in that entry, and
+ * the box shows the dim "Press up to edit queued messages". After the latest
+ * prompt that isn't queued come the turn's rows: a ⏺ row for its text or a
+ * tool step (whose ⏺ blinks, but whose "⎿  Running…" row stays), a ⎿ row
+ * under one, an "Interrupted" row, or the finished turn's row, any of which
+ * means the turn showed something. The spinner row, a "⎿  Tip:" row, blank
+ * rows and indented rows (more of the prompt, which can hold blank lines)
+ * show nothing. A row of any other kind leaves the read unknown.
+ */
+
+/* A run of cells on one row that share the dim attribute. */
+export interface ScreenRun {
+  readonly text: string;
+  readonly dim: boolean;
+}
+
+export type ScreenRow = readonly ScreenRun[];
+
+/* A terminal's visible rows, top to bottom. */
+export interface ScreenSnapshot {
+  readonly cols: number;
+  readonly rows: readonly ScreenRow[];
+}
+
+/* Why a screen read gave no screen: no answer came in time (`timeout`),
+   the pty host's mirror couldn't load or the tab asked for none
+   (`no_mirror`), the mirror went after a write it couldn't take
+   (`mirror_dropped`), or the pty host is gone (`host_gone`). Only a timeout
+   passes; the others last as long as the tab's pty host. */
+export type ScreenUnread = 'timeout' | 'no_mirror' | 'mirror_dropped' | 'host_gone';
+
+/* A screen read: the screen, or why there is none. */
+export type ScreenRead =
+  | { readonly kind: 'read'; readonly screen: ScreenSnapshot }
+  | { readonly kind: 'unread'; readonly reason: ScreenUnread };
+
+/* The screen a read gave, or null. */
+export function screenOf(read: ScreenRead): ScreenSnapshot | null {
+  return read.kind === 'read' ? read.screen : null;
+}
+
+/* What blocks Cowork's typing is ScreenBlocker (src/shared/factory-tray.ts),
+   which the window names in its words. The module header says what reads as
+   each. `glyphShown` is false for a box taller than the screen. */
+export type ScreenVerdict =
+  | { readonly kind: 'clear' }
+  | { readonly kind: 'text'; readonly glyphShown: boolean }
+  | { readonly kind: 'blocked'; readonly blocker: ScreenBlocker };
+
+/* Claude Code's input area, read from the screen. */
+export interface InputArea {
+  /* The first character of the glyph row: ❯ for a prompt, ! in shell mode,
+     or null for a box taller than the screen, whose glyph row scrolled off. */
+  readonly glyph: string | null;
+  /* The input's text with dim cells left out, its rows joined with `\n` and
+     each row's trailing blanks dropped. */
+  readonly text: string;
+  /* The box's rows after the glyph with dim cells kept, joined the same
+     way, so a placeholder shows. */
+  readonly drawn: string;
+  /* The rows over the box, and the rows under it down to the last row that
+     holds text, as plain text with trailing blanks dropped. */
+  readonly above: readonly string[];
+  readonly below: readonly string[];
+  /* The top rule's label, as the session's name or "History 28/28" while Up
+     recalls a prompt, or null when it has none or scrolled off. */
+  readonly label: string | null;
+}
+
+/* The options the pty host's headless terminal and the fixture tests share.
+   Claude Code redraws inside the visible rows, so no scrollback is kept. */
+export const SCREEN_TERMINAL_OPTIONS = { allowProposedApi: true, scrollback: 0 } as const;
+
+const PROMPT_GLYPH = '❯';
+const SHELL_GLYPH = '!';
+/* A rule row: `─` across the row, with at most one label set off by blanks,
+   such as the session's name or "History 28/28" while Up recalls a prompt. */
+const RULE = /^─+(?: ([^─]+) ─+)?$/u;
+const GLYPH_GAP = /^[ \u00a0]$/u;
+const INDENT = /^[ \u00a0]{2}/u;
+const TRAILING_BLANKS = /[\s\u00a0]+$/u;
+/* The most rows of text the footer holds under the box: the mode line, a
+   hint line, and one notice, or a status line of two rows and the mode
+   line. */
+const FOOTER_ROWS_MAX = 3;
+const VIM_INSERT = '-- INSERT --';
+const ESC_HINT = /esc again to clear/iu;
+/* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
+   and its words when no prompt matches what the user typed. */
+const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
+/* A teammate list under the footer: the footer offers "↓ to manage" (a
+   draft hides the offer), the list's first row is the lead's ("⏺ main"),
+   and each row is the lead or a teammate under its status glyph. Focused,
+   the footer reads "↑/↓ to select" or "enter to view", and a ❯ marks one
+   row. */
+const TEAMMATE_LIST = {
+  offer: /↓ to manage/u,
+  lead: /^ {2}⏺ main(?:\s|$)/u,
+  row: /^ {2}[⏺◯] \S/u,
+  focused: [/^❯/u, /to select/iu, /enter to view/iu],
+} as const;
+/* Claude Code's running-turn status row over the box: a spinner glyph, a
+   blank, then words that end in an ellipsis, with the time and tokens after
+   it in parentheses. */
+const RUNNING_ROW = /^[^\s\p{L}\p{N}❯⏺!>] \p{L}[^…]*…(?: \(.*\))?$/u;
+/* Footer words that show a turn runs. */
+const RUNNING_FOOTER = /esc to interrupt|Waiting for permission…/iu;
+/* The running-turn status row's words while Claude Code runs a prompt's
+   UserPromptSubmit hooks, as "✻ Proofing… (running UserPromptSubmit hooks…
+   1/2 · 0s)". Claude Code 2.1.337 draws them for every prompt of a launch
+   that has such hooks, a hosted tab's relay included, from about 55 to 75
+   ms after the prompt's Enter until the last of its hooks ends. */
+const PROMPT_HOOKS_ROW = /\(running UserPromptSubmit hooks…/u;
+/* A finished turn's row, as "✻ Worked for 22s · done 4:49 AM", which can
+   end with " · 1 shell still running". A running turn's row has an ellipsis
+   and no "for". */
+const FINISHED_ROW = /^✻ \p{L}[\p{L}'’-]* for \d+[hms](?: \d+[hms])*(?: · .+)?$/u;
+/* The footer's hint that shows at an idle turn under an empty input. A vim
+   launch shows it only in normal mode, with `esc to interrupt` in its place
+   while a reply streams (recordings sv-finished-normal and
+   sv-stream-normal-1), and its insert mode shows `-- INSERT --` there, idle
+   or not. Only a launch whose editor mode reads `normal` reads it, so a vim
+   launch and one whose mode is unknown read idle from the finished turn's
+   row alone. Claude Code shows it only in manual mode: in accept edits,
+   plan and auto modes the footer shows "(shift+tab to cycle)" in its place,
+   idle or not (r12-d120x32n1-s5), which is no sign either way, so those
+   modes read idle from the finished turn's row alone too. */
+const IDLE_FOOTER = /\? for shortcuts/u;
+/* Responsive mode's footer hint for a draft under a working turn, where
+   Enter stops the turn to send the draft. */
+const INTERRUPTING_ENTER = /enter to interrupt and send/iu;
+/* How many rows over the box the running-turn row may sit: tips, a todo
+   list and teammates' notices draw between it and the box. */
+const RUNNING_ROW_REACH = 12;
+/* Claude Code 2.1.337's agents view: its box's placeholder, the notice and
+   the header line over its list, and its footer's hints, as for a session
+   row (enter to return) or for words in its box (enter to create). */
+const AGENTS_VIEW = {
+  box: /describe a task for a new session/u,
+  above: [/Your session moved to the background/u, /New sessions: /u],
+  below: [/enter to (?:create|return)/iu, /space to reply/iu, /ctrl\+x to remove/iu],
+} as const;
+/* Rows that name a dialog's keys or show a choice under a selection cursor,
+   each as a row of Claude Code 2.1.337 shows it (claude-screen.test.ts pins
+   one recorded row for each). Vim's visual mode shows `-- VISUAL --`, and
+   its normal mode shows no marker. */
+export const DIALOG_MARKERS: readonly RegExp[] = [
+  /^\s*❯\s*\d+\.\s/u,
+  /Do you want to/iu,
+  /Esc to cancel/iu,
+  /Enter to confirm/iu,
+  /Enter to select/iu,
+  /to navigate/iu,
+  /from the \S+ agent/iu,
+  /-- VISUAL --/u,
+];
+/* The choice dialogs Claude Code 2.1.337 draws with no hook, by words its
+   own strings hold: the effort nudge ("Apply (all models)", "Sends when
+   this closes:" or "Waiting in the prompt:" over the held message, "Closes
+   in 9s", the cost line), the auto mode and bypass permissions offers, the
+   Life Sciences use case chooser, which holds a submitted message until the
+   user chooses, and the plugin hint. Read only on the dialog's rows
+   (dialogRows). */
+export const HOOKLESS_DIALOGS: readonly RegExp[] = [
+  /Apply \(all models\)/u,
+  /Sends when this closes:/u,
+  /Waiting in the prompt:/u,
+  /Closes in \d+s/u,
+  /effort uses more tokens per task than|the estimated cost of .* \(the default\)/u,
+  /Make auto mode your default permission mode\?/u,
+  /Auto mode can learn your environment: set it up\?/u,
+  /Switch to bypass permissions\?/u,
+  /Your message waits until you choose/u,
+  /Choose (?:your Life Sciences use case|a use case)/u,
+  /Would you like to install it\?/u,
+];
+
+/* The visible rows of a headless terminal, read after it parsed every chunk
+   written so far. A wide character's second cell is left out. */
+export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): ScreenSnapshot {
+  const buffer = terminal.buffer.active;
+  const cell = buffer.getNullCell();
+  const rows: ScreenRow[] = [];
+  for (let y = 0; y < terminal.rows; y += 1) {
+    const line = buffer.getLine(buffer.baseY + y);
+    const runs: ScreenRun[] = [];
+    for (let x = 0; line && x < terminal.cols; x += 1) {
+      line.getCell(x, cell);
+      if (cell.getWidth() === 0) continue;
+      const text = cell.getChars() || ' ';
+      const dim = cell.isDim() !== 0;
+      const last = runs.at(-1);
+      if (last && last.dim === dim) runs[runs.length - 1] = { text: last.text + text, dim };
+      else runs.push({ text, dim });
+    }
+    rows.push(runs);
+  }
+  return { cols: terminal.cols, rows };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isRun(value: unknown): value is ScreenRun {
+  return isRecord(value) && typeof value.text === 'string' && typeof value.dim === 'boolean';
+}
+
+/* A snapshot the pty host posted, only when every field has its type. */
+export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
+  if (!isRecord(value) || !Number.isSafeInteger(value.cols) || !Array.isArray(value.rows)) return null;
+  const rows: ScreenRow[] = [];
+  for (const row of value.rows) {
+    if (!Array.isArray(row) || !row.every(isRun)) return null;
+    rows.push(row.map((run) => ({ text: run.text, dim: run.dim })));
+  }
+  return { cols: value.cols as number, rows };
+}
+
+function plain(row: ScreenRow): string {
+  return row.map((run) => run.text).join('').replace(TRAILING_BLANKS, '');
+}
+
+/* The row's text from the column `from` on, with dim runs left out unless
+   `dim` keeps them. */
+function shown(row: ScreenRow, from: number, dim = false): string {
+  let out = '';
+  let column = 0;
+  for (const run of row) {
+    for (const ch of run.text) {
+      if (column >= from && (dim || !run.dim)) out += ch;
+      column += 1;
+    }
+  }
+  return out.replace(TRAILING_BLANKS, '');
+}
+
+function isRule(text: string, cols: number): boolean {
+  return RULE.test(text) && [...text].filter((ch) => ch === '─').length * 2 >= cols;
+}
+
+/* A row's text as `plain` gives it, from a terminal line's text. */
+export function rowText(text: string): string {
+  return text.replace(TRAILING_BLANKS, '');
+}
+
+/* A glyph row: the prompt glyph or the shell glyph in the first column,
+   then a space or a no-break space. */
+function isGlyphRow(text: string): boolean {
+  const chars = [...text];
+  return (chars[0] === PROMPT_GLYPH || chars[0] === SHELL_GLYPH) && (chars.length === 1 || GLYPH_GAP.test(chars[1]));
+}
+
+/* Where the box that starts at the rule row `top` ends, or null when the rows
+   after it aren't an input box. */
+function boxEnd(texts: readonly string[], top: number, cols: number): number | null {
+  if (!isGlyphRow(texts[top + 1] ?? '')) return null;
+  for (let y = top + 2; y < texts.length; y += 1) {
+    if (isRule(texts[y], cols)) return y;
+    if (texts[y] !== '' && !INDENT.test(texts[y])) return null;
+  }
+  return null;
+}
+
+/* The input area of the box whose rows run from `first` to the rule row
+   `bottom`, with its glyph row's glyph, or null for a tall box's. */
+function areaOf(screen: ScreenSnapshot, texts: readonly string[], first: number, bottom: number, glyph: string | null): InputArea {
+  const box = screen.rows.slice(first, bottom);
+  let last = texts.length - 1;
+  while (last > bottom && texts[last] === '') last -= 1;
+  return {
+    glyph,
+    label: glyph === null ? null : (RULE.exec(texts[first - 1])?.[1]?.trim() ?? null),
+    text: box.map((row) => shown(row, 2)).join('\n').trim(),
+    drawn: box.map((row) => shown(row, 2, true)).join('\n').trim(),
+    above: texts.slice(0, Math.max(0, first - 1)),
+    below: texts.slice(bottom + 1, last + 1),
+  };
+}
+
+/* The rule row that ends a box taller than the screen: the first rule row
+   that every row above it reads as a row of the box, with text in one of
+   them. Null when there is none. The screen's first row may be the box's
+   glyph row, as when a box exactly fills the screen, but only over a footer:
+   a prompt entry of the transcript there, over a dialog Claude Code drew in
+   the box's place, reads the same down to the dialog's rule. */
+function tallBoxEnd(texts: readonly string[], cols: number): number | null {
+  for (let y = 0; y < texts.length; y += 1) {
+    if (isRule(texts[y], cols)) {
+      if (!texts.slice(0, y).some((row) => row !== '')) return null;
+      return !isGlyphRow(texts[0]) || underFooter(texts.slice(y + 1)) ? y : null;
+    }
+    if (y === 0 && isGlyphRow(texts[0])) continue;
+    if (texts[y] !== '' && !INDENT.test(texts[y])) return null;
+  }
+  return null;
+}
+
+/* Whether the rows under a box's rule read as its footer alone: no row of a
+   dialog, and no more rows than the footer holds. */
+function underFooter(below: readonly string[]): boolean {
+  const dialog = (row: string) => row !== '' && [...DIALOG_MARKERS, ...HOOKLESS_DIALOGS].some((marker) => marker.test(row));
+  return !below.some(dialog) && footerRows(below).length <= FOOTER_ROWS_MAX;
+}
+
+/* Where the input box sits among the screen's rows (findInputBox): its rows
+   run from `first` to the rule row `bottom`, and `glyph` is its glyph row's
+   first character, or null for a box whose top rule is out of sight. */
+export interface InputBoxRows {
+  readonly first: number;
+  readonly bottom: number;
+  readonly glyph: string | null;
+}
+
+/* The input box among the screen's rows, as `plain` gives each, under the
+   module header's rules, or null when the screen shows none. */
+export function findInputBox(texts: readonly string[], cols: number): InputBoxRows | null {
+  for (let top = texts.length - 2; top >= 0; top -= 1) {
+    if (!isRule(texts[top], cols)) continue;
+    const bottom = boxEnd(texts, top, cols);
+    if (bottom === null) continue;
+    return { first: top + 1, bottom, glyph: [...texts[top + 1]][0] };
+  }
+  const tall = tallBoxEnd(texts, cols);
+  return tall === null ? null : { first: 0, bottom: tall, glyph: null };
+}
+
+/* Claude Code's input area on the screen, or null when the screen shows no
+   input box. */
+export function readInputArea(screen: ScreenSnapshot): InputArea | null {
+  const texts = screen.rows.map(plain);
+  const box = findInputBox(texts, screen.cols);
+  return box && areaOf(screen, texts, box.first, box.bottom, box.glyph);
+}
+
+/* The footer's rows that count toward FOOTER_ROWS_MAX: every row of text
+   below the box but those of a teammate list Down hasn't focused. */
+function footerRows(below: readonly string[]): readonly string[] {
+  const rows = below.filter((row) => row !== '');
+  const unfocusedList = rows.some((row) => TEAMMATE_LIST.offer.test(row) || TEAMMATE_LIST.lead.test(row))
+    && !rows.some((row) => TEAMMATE_LIST.focused.some((marker) => marker.test(row)));
+  return unfocusedList ? rows.filter((row) => !TEAMMATE_LIST.row.test(row)) : rows;
+}
+
+/* A teammate list Down focused: a focus marker and a row of the list, with
+   the ❯ on it or not. A list of one teammate fits in FOOTER_ROWS_MAX. */
+function focusedTeammateList(below: readonly string[]): boolean {
+  const rows = below.filter((row) => row !== '');
+  return rows.some((row) => TEAMMATE_LIST.focused.some((marker) => marker.test(row)))
+    && rows.some((row) => TEAMMATE_LIST.row.test(row) || TEAMMATE_LIST.row.test(row.replace(/^❯/u, ' ')));
+}
+
+/* The rows a dialog Claude Code draws with no hook shows on: the rows under
+   the input box, or with no box the rows under the screen's lowest rule
+   row, where such a dialog takes the box's place. Never the transcript, the
+   user's draft or Cowork's typed message. */
+function dialogRows(screen: ScreenSnapshot, area: InputArea | null): readonly string[] {
+  if (area) return area.below;
+  const texts = screen.rows.map(plain);
+  for (let y = texts.length - 1; y >= 0; y -= 1) {
+    if (isRule(texts[y], screen.cols)) return texts.slice(y + 1);
+  }
+  return [];
+}
+
+/* A dialog row names a choice dialog Claude Code draws with no hook. */
+function showsHooklessDialog(rows: readonly string[]): boolean {
+  return rows.some((row) => row !== '' && HOOKLESS_DIALOGS.some((marker) => marker.test(row)));
+}
+
+/* The transcript's rows: those over the input box, or with no box those over
+   the screen's lowest rule row. */
+function transcriptRows(screen: ScreenSnapshot, area: InputArea | null): readonly string[] {
+  if (area) return area.above;
+  const texts = screen.rows.map(plain);
+  for (let y = texts.length - 1; y >= 0; y -= 1) {
+    if (isRule(texts[y], screen.cols)) return texts.slice(0, y);
+  }
+  return [];
+}
+
+/* What the screen says for Cowork's typing, under the module header's rules.
+   A vim launch, and one whose editor mode is unknown, must show insert mode. */
+export function readScreenVerdict(screen: ScreenSnapshot | null, editorMode: EditorMode): ScreenVerdict {
+  if (!screen) return { kind: 'blocked', blocker: 'unrecognized' };
+  const area = readInputArea(screen);
+  if (showsHooklessDialog(dialogRows(screen, area))) return { kind: 'blocked', blocker: 'dialog' };
+  if (!area) return { kind: 'blocked', blocker: 'unrecognized' };
+  return verdictOf(area, screen.cols, editorMode);
+}
+
+function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): ScreenVerdict {
+  if (AGENTS_VIEW.box.test(area.drawn) || area.above.some((row) => AGENTS_VIEW.above.some((marker) => marker.test(row)))
+    || area.below.some((row) => AGENTS_VIEW.below.some((marker) => marker.test(row)))) {
+    return { kind: 'blocked', blocker: 'menu' };
+  }
+  if (area.glyph !== null && area.glyph !== PROMPT_GLYPH) return { kind: 'blocked', blocker: 'mode' };
+  if (area.below.some((row) => isRule(row, cols))) return { kind: 'blocked', blocker: 'dialog' };
+  if (area.below.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row)))) return { kind: 'blocked', blocker: 'dialog' };
+  if (area.below.some((row) => HISTORY_SEARCH.test(row))) return { kind: 'blocked', blocker: 'menu' };
+  if (focusedTeammateList(area.below)) return { kind: 'blocked', blocker: 'menu' };
+  if (footerRows(area.below).length > FOOTER_ROWS_MAX) return { kind: 'blocked', blocker: 'menu' };
+  if (promptHooksRowOver(area.above)) return { kind: 'blocked', blocker: 'prompt_hooks' };
+  if (area.below.some((row) => ESC_HINT.test(row))) return { kind: 'blocked', blocker: 'esc_hint' };
+  if (area.below.some((row) => INTERRUPTING_ENTER.test(row))) return { kind: 'blocked', blocker: 'interrupting_enter' };
+  if (editorMode !== 'normal' && !area.below.some((row) => row.includes(VIM_INSERT))) return { kind: 'blocked', blocker: 'insert_unseen' };
+  if (area.text === '') return area.glyph === null ? { kind: 'blocked', blocker: 'unrecognized' } : { kind: 'clear' };
+  return { kind: 'text', glyphShown: area.glyph !== null };
+}
+
+/* Claude Code's running-turn status row among the rows over the box, from
+   the box up to the transcript's latest entry, or null when none shows. */
+function runningRowOf(above: readonly string[]): string | null {
+  for (let y = above.length - 1, seen = 0; y >= 0 && seen < RUNNING_ROW_REACH; y -= 1) {
+    const row = above[y];
+    if (row === '') continue;
+    seen += 1;
+    if (RUNNING_ROW.test(row)) return row;
+    if (row.startsWith(PROMPT_GLYPH) || row.startsWith('⏺')) return null;
+  }
+  return null;
+}
+
+function runningRowOver(above: readonly string[]): boolean {
+  return runningRowOf(above) !== null;
+}
+
+/* Whether the status row over the box says Claude Code runs a prompt's
+   UserPromptSubmit hooks (PROMPT_HOOKS_ROW). */
+export function promptHooksRowOver(above: readonly string[]): boolean {
+  return PROMPT_HOOKS_ROW.test(runningRowOf(above) ?? '');
+}
+
+/* The last row of text over the box. */
+function lastRowOver(above: readonly string[]): string | null {
+  for (let y = above.length - 1; y >= 0; y -= 1) {
+    if (above[y] !== '') return above[y];
+  }
+  return null;
+}
+
+/* What the screen says of the writer's turn, under the module header's rules:
+   only a positive sign reads `working` or `idle`. */
+export function readScreenTurn(screen: ScreenSnapshot | null, editorMode: EditorMode): TrayScreenTurn | null {
+  const area = screen ? readInputArea(screen) : null;
+  if (!area || !screen) return null;
+  if (area.below.some((row) => RUNNING_FOOTER.test(row)) || runningRowOver(area.above)) return 'working';
+  /* A box taller than the screen hides the rows over it. */
+  if (area.glyph === null) return null;
+  if (FINISHED_ROW.test(lastRowOver(area.above) ?? '')) return 'idle';
+  const idleFooter = editorMode === 'normal' && area.below.some((row) => IDLE_FOOTER.test(row));
+  return idleFooter && verdictOf(area, screen.cols, editorMode).kind === 'clear' ? 'idle' : null;
+}
+
+/* What a key's screen showed of a send's message (readTakeBackScreen).
+   `queued`: Claude Code still queues an entry of the message. `after`: what
+   shows after the message's latest entry that isn't queued: `nothing`,
+   `output`, or null when no such entry shows or a row after it is of no
+   known kind. With no message given, `after` reads the latest prompt
+   whoever's it is, and `queued` says whether any entry queues. */
+export interface TakeBackScreen {
+  readonly queued: boolean;
+  readonly after: 'nothing' | 'output' | null;
+}
+
+/* Cowork's message as the screen check finds it, from the parts it typed
+   (screenMessage). Claude Code draws a prompt entry with markdown, so a
+   fence's backticks or a link's brackets may not show, and it wraps and
+   indents rows; each line is therefore compared by its skeleton
+   (skeletonOf), its letters and digits alone. */
+export interface ScreenMessage {
+  /* The skeletons of the message's first line, which holds the send id, and
+     of its last line, which ends its prompt entry. */
+  readonly first: string;
+  readonly last: string;
+  /* The message's own text an input box that holds it shows: its first
+     line, its last line, and each typed line of MARK_MIN_CHARS or more, such
+     as a note's file line or its words, each as many times as the message
+     holds it. A pasted part's placeholder is never one, since the user's
+     own paste of the same line count shows the same. */
+  readonly marks: readonly string[];
+}
+
+/* A part of the message as Cowork types it (terminal-typing.ts). */
+export interface ScreenMessagePart {
+  readonly kind: 'typed' | 'pasted';
+  readonly text: string;
+}
+
+const UNKNOWN_TAKE_BACK: TakeBackScreen = { queued: false, after: null };
+/* A transcript prompt's first row. */
+const PROMPT_ROW = /^❯[ \u00a0]/u;
+/* The row Claude Code draws under the prompts it still queues: one row, under
+   the last of them. */
+const QUEUED_ROW = /^\s+⎿\s+Queued\b/u;
+/* The row that ends a long queued prompt Claude Code shows cut short. */
+const CUT_SHORT_ROW = /^\s+… \+\d+ lines?$/u;
+/* The dim placeholder an empty box shows while Claude Code queues a prompt,
+   which it can draw before the "Queued" row. */
+const QUEUED_HINT = /\bPress up to edit queued messages\b/u;
+/* Rows that show nothing of the turn: a tip under the spinner. */
+const TIP_ROW = /^\s+⎿\s+Tip:/u;
+/* Rows that show the turn showed something: a ⏺ entry, a ⎿ row under one,
+   and the "Interrupted" row a stop leaves. */
+const OUTPUT_ROW = /^(?:⏺|\s+⎿\s)|Interrupted · /u;
+/* The fewest letters and digits a typed line of the message needs to mark an
+   input box that holds the message. */
+const MARK_MIN_CHARS = 16;
+/* Claude Code's placeholder for a pasted part in the input box, with the line
+   breaks the part holds. */
+const PASTED_PLACEHOLDER = /\[Pasted text #\d+(?: \+(\d+) lines)?\]/gu;
+/* The top rule's label while Up or Ctrl+P shows a prompt from history. */
+const HISTORY_LABEL = /^History\b/u;
+
+/* A text's letters and digits, in Unicode's composed form. */
+export function skeletonOf(text: string): string {
+  return text.normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+/* Cowork's message as the screen shows it, from the parts as Cowork types
+   them: typed words as their keys and pasted text as the paste's inside.
+   Null for a message whose first or last line holds no letter or digit,
+   which the screen can't find. */
+export function screenMessage(parts: readonly ScreenMessagePart[]): ScreenMessage | null {
+  const lines = parts.map((part) => part.text).join('').split('\n');
+  const first = skeletonOf(lines[0]);
+  const last = skeletonOf(lines.at(-1) ?? '');
+  if (first === '' || last === '') return null;
+  const typedLines = parts.filter((part) => part.kind === 'typed').flatMap((part) => part.text.split('\n')).map(skeletonOf)
+    .filter((line) => line.length >= MARK_MIN_CHARS);
+  /* The first and last lines are typed lines too, as a tray message types
+     them: each counts once. */
+  for (const line of first === last ? [first] : [first, last]) {
+    const typed = typedLines.indexOf(line);
+    if (typed !== -1) typedLines.splice(typed, 1);
+  }
+  return { first, last, marks: [...(first === last ? [first] : [first, last]), ...typedLines] };
+}
+
+/* What the input box shows of Cowork's message (readBoxMessage): `held`
+   when its text shows one of the message's marks, `held_tall` when a box
+   whose top rule, and any "History" label on it, is out of sight holds it,
+   `not_held`
+   otherwise, and `unknown` when the screen shows no input box. A prompt that
+   Up or Ctrl+P shows from history (the top rule's "History" label) and
+   Ctrl+R's search hold nothing, since neither took the message back. */
+export type BoxMessage = 'held' | 'held_tall' | 'not_held' | 'unknown';
+
+/* What the input box shows, read once per screen for finding any number of
+   Cowork's messages in it (boxHolds): the skeleton of its text with dim
+   cells left out (InputArea.text), whether the box's top rule is out of
+   sight (a box taller than the screen), whether it shows a prompt Up,
+   Ctrl+P or Ctrl+R recalled from history (the top rule's "History" label,
+   or Ctrl+R's search under the box), the prompt entries over the box that
+   Claude Code ended with its "Operation stopped by hook" row
+   (stoppedEntries), the box's rows from its top rule to its bottom rule as
+   plain text, which say whether a chunk changed any of its cells, and
+   whether the status row over it says Claude Code runs a prompt's
+   UserPromptSubmit hooks (PROMPT_HOOKS_ROW). */
+export interface BoxFrame {
+  readonly skeleton: string;
+  readonly tall: boolean;
+  readonly recalled: boolean;
+  readonly stopped: readonly StoppedEntry[];
+  readonly rows: string;
+  readonly hooksRunning: boolean;
+}
+
+/* A prompt entry over the box that Claude Code ended with its "Operation
+   stopped by hook" row: the skeleton of its prompt row after the glyph, or
+   null when that row scrolled off the top, and the skeleton of the whole
+   entry. */
+export interface StoppedEntry {
+  readonly head: string | null;
+  readonly skeleton: string;
+}
+
+/* The row Claude Code 2.1.337 draws, at the first column under a prompt's
+   entry, when a UserPromptSubmit hook answered `{"continue": false}`: "∷
+   Operation stopped by hook", then the hook's stopReason after a colon when
+   it gave one. */
+const STOPPED_ROW = /^\S Operation stopped by hook\b/u;
+const NO_STOPPED_ENTRIES: readonly StoppedEntry[] = [];
+
+/* The prompt entries over the box that a "stopped by hook" row ends, from
+   the transcript's rows (InputArea.above). Each entry runs up from the row
+   over the stop row, past blank rows and indented rows, to its prompt row,
+   or to the screen's top when that scrolled off. */
+export function stoppedEntries(above: readonly string[]): readonly StoppedEntry[] {
+  let entries: StoppedEntry[] | null = null;
+  for (let stop = 0; stop < above.length; stop += 1) {
+    if (!STOPPED_ROW.test(above[stop])) continue;
+    let y = stop - 1;
+    while (y >= 0 && above[y] === '') y -= 1;
+    const rows: string[] = [];
+    let head: string | null = null;
+    for (; y >= 0; y -= 1) {
+      if (PROMPT_ROW.test(above[y])) {
+        head = skeletonOf(above[y].slice(2));
+        rows.unshift(above[y].slice(2));
+        break;
+      }
+      if (!continuesEntry(above[y])) break;
+      rows.unshift(above[y]);
+    }
+    /* An entry cut by a row of another kind is no prompt's. */
+    if (head === null && y >= 0) continue;
+    (entries ??= []).push({ head, skeleton: skeletonOf(rows.join('')) });
+  }
+  return entries ?? NO_STOPPED_ENTRIES;
+}
+
+/* Whether a stopped entry is the message's: it ends with the message's last
+   line, and its prompt row, when it shows, starts its first line. */
+export function stoppedEntryIs(entry: StoppedEntry, message: ScreenMessage): boolean {
+  if (!entry.skeleton.endsWith(message.last)) return false;
+  return entry.head === null || (entry.head !== '' && (message.first.startsWith(entry.head) || entry.head.startsWith(message.first)));
+}
+
+/* Whether a history key (Up, Down, Ctrl+P or Ctrl+N) recalls a prompt from
+   history rather than taking a queued message back into the box: the box
+   shows its glyph and holds nothing, and neither a prompt over it nor the
+   box's dim placeholder says Claude Code queues one. */
+export function historyKeyRecalls(texts: readonly string[], cols: number, boxText: (box: InputBoxRows) => string): boolean {
+  const box = findInputBox(texts, cols);
+  if (!box || box.glyph === null || boxText(box) !== '') return false;
+  if (texts.slice(box.first, box.bottom).some((row) => QUEUED_HINT.test(row))) return false;
+  return !texts.slice(0, Math.max(0, box.first - 1)).some((row) => QUEUED_ROW.test(row));
+}
+
+/* The box's frame from the screen's rows as `plain` gives each, and
+   `boxText`, which gives the box's text with dim cells left out as
+   InputArea.text does, or null when the screen shows no input box. The pty
+   host's restore watch (restore-watch.ts) reads its live mirror through
+   this, and readBoxMessage a snapshot. */
+export function boxFrameOf(texts: readonly string[], cols: number, boxText: (box: InputBoxRows) => string): BoxFrame | null {
+  const box = findInputBox(texts, cols);
+  if (!box) return null;
+  const label = box.glyph === null ? null : (RULE.exec(texts[box.first - 1])?.[1]?.trim() ?? null);
+  const above = rowsOverBox(texts, box);
+  return {
+    skeleton: skeletonOf(boxText(box)),
+    tall: box.glyph === null,
+    recalled: (label !== null && HISTORY_LABEL.test(label)) || texts.slice(box.bottom + 1).some((row) => HISTORY_SEARCH.test(row)),
+    stopped: stoppedEntries(above),
+    rows: boxRowsOf(texts, box),
+    hooksRunning: promptHooksRowOver(above),
+  };
+}
+
+/* The rows over a box's top rule. */
+export function rowsOverBox(texts: readonly string[], box: InputBoxRows): readonly string[] {
+  return texts.slice(0, Math.max(0, box.first - 1));
+}
+
+/* A box's rows from its top rule to its bottom rule (BoxFrame.rows). */
+export function boxRowsOf(texts: readonly string[], box: InputBoxRows): string {
+  return texts.slice(Math.max(0, box.first - 1), box.bottom + 1).join('\n');
+}
+
+/* What the box's frame shows of Cowork's message, as readBoxMessage says. */
+export function boxHolds(frame: BoxFrame | null, message: ScreenMessage): BoxMessage {
+  if (!frame) return 'unknown';
+  if (frame.recalled || !message.marks.some((mark) => frame.skeleton.includes(mark))) return 'not_held';
+  return frame.tall ? 'held_tall' : 'held';
+}
+
+/* The input box's text in a snapshot, with dim cells left out, as
+   InputArea.text gives it. */
+function snapshotBoxText(screen: ScreenSnapshot, box: InputBoxRows): string {
+  return screen.rows.slice(box.first, box.bottom).map((row) => shown(row, 2)).join('\n').trim();
+}
+
+/* A snapshot's input box as the restore watch reads the live mirror's
+   (restore-watch.ts's liveBoxReader). */
+export function snapshotBoxFrame(screen: ScreenSnapshot): BoxFrame | null {
+  return boxFrameOf(screen.rows.map(plain), screen.cols, (box) => snapshotBoxText(screen, box));
+}
+
+/* Whether a history key on a snapshot's box recalls from history, as the
+   restore watch reads the live mirror's (restore-watch.ts's
+   liveRecallReader). */
+export function snapshotHistoryKeyRecalls(screen: ScreenSnapshot): boolean {
+  return historyKeyRecalls(screen.rows.map(plain), screen.cols, (box) => snapshotBoxText(screen, box));
+}
+
+export function readBoxMessage(screen: ScreenSnapshot | null, message: ScreenMessage): BoxMessage {
+  return boxHolds(screen && snapshotBoxFrame(screen), message);
+}
+
+/* A prompt entry over the box: its prompt row (null when that row scrolled
+   off the top), its last row, and whether Claude Code still queues it. */
+interface PromptEntry {
+  readonly row: number | null;
+  readonly end: number;
+  readonly queued: boolean;
+}
+
+/* A row that may be part of the entry over it: blank, or indented. */
+function continuesEntry(row: string): boolean {
+  return row === '' || INDENT.test(row);
+}
+
+/* Whether the prompts from row `from` down end in Claude Code's "Queued" row,
+   before a row that is neither a prompt row nor part of an entry. */
+function queuedFrom(above: readonly string[], from: number): boolean {
+  for (let y = from; y < above.length; y += 1) {
+    if (QUEUED_ROW.test(above[y])) return true;
+    if (!continuesEntry(above[y]) && !PROMPT_ROW.test(above[y])) return false;
+  }
+  return false;
+}
+
+/* The prompt entries over the box, each ending at the first blank row after
+   its prompt row, for a read that doesn't know the message. */
+function promptEntries(above: readonly string[]): PromptEntry[] {
+  const entries: PromptEntry[] = [];
+  for (let y = 0; y < above.length; y += 1) {
+    if (!PROMPT_ROW.test(above[y])) continue;
+    let end = y;
+    while (end + 1 < above.length && above[end + 1] !== '' && !PROMPT_ROW.test(above[end + 1])) end += 1;
+    entries.push({ row: y, end, queued: above.slice(y + 1, end + 1).some((row) => QUEUED_ROW.test(row)) });
+  }
+  return entries;
+}
+
+/* The entries of Cowork's message over the box, by its known text. An entry
+   starts at a prompt row that starts with the message's first line, or at
+   the screen's top when the rows there are part of an entry whose prompt row
+   scrolled off. It ends at the last of the rows that may be part of it where
+   its letters and digits so far end with the message's last line. So neither
+   a blank row in the message nor a row in it that looks like Claude Code's
+   own ends the entry early. Claude Code shows a long queued prompt cut short
+   at a "… +17 lines" row over its "Queued" row, so such a row followed by
+   the queue's "Queued" row ends a queued entry too. */
+function messageEntries(above: readonly string[], message: ScreenMessage): PromptEntry[] {
+  const entries: PromptEntry[] = [];
+  for (let start = 0; start < above.length; start += 1) {
+    const prompt = PROMPT_ROW.test(above[start]);
+    if (prompt) {
+      const head = skeletonOf(above[start].slice(2));
+      if (head === '' || !(message.first.startsWith(head) || head.startsWith(message.first))) continue;
+    } else if (start !== 0 || !continuesEntry(above[0])) {
+      continue;
+    }
+    let shownSoFar = '';
+    let end: number | null = null;
+    for (let y = start; y < above.length && (y === start || continuesEntry(above[y])); y += 1) {
+      if (y > start && CUT_SHORT_ROW.test(above[y]) && queuedFrom(above, y + 1)) {
+        end = y;
+        break;
+      }
+      shownSoFar += skeletonOf(y === start && prompt ? above[y].slice(2) : above[y]);
+      if (shownSoFar.endsWith(message.last)) end = y;
+    }
+    if (end !== null) entries.push({ row: prompt ? start : null, end, queued: queuedFrom(above, end + 1) });
+  }
+  return entries;
+}
+
+/* What the rows after a prompt's entry show of its turn. */
+function shownAfter(rows: readonly string[]): 'nothing' | 'output' | null {
+  let known = true;
+  for (const row of rows) {
+    if (row === '' || RUNNING_ROW.test(row) || TIP_ROW.test(row) || (INDENT.test(row) && !OUTPUT_ROW.test(row))) continue;
+    if (OUTPUT_ROW.test(row) || FINISHED_ROW.test(row)) return 'output';
+    known = false;
+  }
+  return known ? 'nothing' : null;
+}
+
+/* What the rows after Cowork's entry, which ends at row `end`, show of its
+   turn. The prompts Claude Code still queues under it belong to the queue,
+   not the turn. Any other prompt after it means its turn is over. */
+function shownAfterEntry(above: readonly string[], end: number): 'nothing' | 'output' | null {
+  const after: string[] = [];
+  for (let y = end + 1; y < above.length; y += 1) {
+    if (!PROMPT_ROW.test(above[y])) {
+      after.push(above[y]);
+      continue;
+    }
+    if (!queuedFrom(above, y)) return 'output';
+    while (y + 1 < above.length && !QUEUED_ROW.test(above[y])) y += 1;
+  }
+  return shownAfter(after);
+}
+
+/* What the screen at a key showed of Cowork's message, under the module
+   header's rules. With no message, it reads the latest prompt whoever's it
+   is, each entry ending at its first blank row. */
+export function readTakeBackScreen(screen: ScreenSnapshot | null, message: ScreenMessage | null): TakeBackScreen {
+  const area = screen ? readInputArea(screen) : null;
+  if (!area || area.glyph === null) return UNKNOWN_TAKE_BACK;
+  if (message) {
+    const entries = messageEntries(area.above, message);
+    const latest = entries.filter((entry) => !entry.queued).at(-1);
+    return { queued: entries.some((entry) => entry.queued), after: latest ? shownAfterEntry(area.above, latest.end) : null };
+  }
+  const entries = promptEntries(area.above);
+  const queued = entries.some((entry) => entry.queued);
+  const latest = entries.filter((entry) => !entry.queued).at(-1);
+  /* With no prompt row left on the screen, every row shown came after the
+     latest prompt, so an output row says its turn showed something. */
+  if (!latest) return { queued, after: entries.length === 0 && shownAfter(area.above) === 'output' ? 'output' : null };
+  /* A queued entry after the prompt belongs to the queue, not the turn. */
+  const inQueue = (y: number) => entries.some((entry) => entry.queued && entry.row !== null && y >= entry.row && y <= entry.end);
+  const after: string[] = [];
+  for (let y = latest.end + 1; y < area.above.length; y += 1) {
+    if (!inQueue(y)) after.push(area.above[y]);
+  }
+  return { queued, after: shownAfter(after) };
+}
+
+/* Whether Cowork's message waits in a choice dialog Claude Code drew with no
+   hook after Cowork's Enter, as the effort nudge's "Sends when this
+   closes:" or the use case chooser: the dialog shows on its rows and the
+   transcript shows no entry of the message, so no prompt took it yet. */
+export function dialogHoldsSend(screen: ScreenSnapshot | null, message: ScreenMessage): boolean {
+  if (!screen) return false;
+  const area = readInputArea(screen);
+  return showsHooklessDialog(dialogRows(screen, area)) && messageEntries(transcriptRows(screen, area), message).length === 0;
+}
+
+/* What the input box holds against the parts Cowork wrote of a message
+   (readBoxWords), for taking them back out after Cowork's Stop cut its
+   typing short: `empty`; `cowork` when the box shows its prompt glyph and
+   holds only the start of what Cowork wrote, as Ctrl+U leaves it from the
+   end, each pasted part shown as its placeholder or all of them as their
+   text; or `other` for anything else, a box taller than the screen
+   included. */
+export type BoxWords = 'empty' | 'cowork' | 'other';
+
+export function readBoxWords(screen: ScreenSnapshot | null, written: readonly ScreenMessagePart[]): BoxWords {
+  const area = screen ? readInputArea(screen) : null;
+  if (!area || area.glyph !== PROMPT_GLYPH) return 'other';
+  if (area.text === '') return 'empty';
+  const placeholders = [...area.text.matchAll(PASTED_PLACEHOLDER)].length;
+  if (placeholders > written.filter((part) => part.kind === 'pasted').length) return 'other';
+  const shownText = skeletonOf(area.text.replace(PASTED_PLACEHOLDER, ''));
+  const typedOnly = skeletonOf(written.filter((part) => part.kind === 'typed').map((part) => part.text).join(''));
+  const everything = skeletonOf(written.map((part) => part.text).join(''));
+  return typedOnly.startsWith(shownText) || everything.startsWith(shownText) ? 'cowork' : 'other';
+}
+
+/* A text as the input box shows it, for matching the box against what Cowork
+   wrote (boxHoldsWritten): every character but white space, in Unicode's
+   composed form. The box shows typed and pasted text as written, only
+   wrapped and indented, so unlike a prompt entry's skeleton (skeletonOf) it
+   keeps marks and symbols, and a prompt of the user's with no letter or
+   digit, such as "?!" or an emoji, still reads as words Cowork didn't
+   write. */
+function boxCharsOf(text: string): string {
+  return text.normalize('NFC').replace(/\s/gu, '');
+}
+
+/* What the box shows as one string, for matching it against what Cowork
+   wrote (boxHoldsWritten): each run of text as its characters
+   (boxCharsOf), and each paste placeholder as a code no such run holds,
+   with the paste's line breaks, which Claude Code 2.1.337 shows as "+N
+   lines". */
+function placeholderCode(breaks: number): string {
+  return `\u0001${breaks}\u0002`;
+}
+
+function boxCodeOf(text: string): string {
+  let code = '';
+  let from = 0;
+  for (const match of text.matchAll(PASTED_PLACEHOLDER)) {
+    code += boxCharsOf(text.slice(from, match.index)) + placeholderCode(Number(match[1] ?? 0));
+    from = match.index + match[0].length;
+  }
+  return code + boxCharsOf(text.slice(from));
+}
+
+/* A written part as the box can show it: its text's characters
+   (boxCharsOf), and for a pasted part its placeholder's code too. */
+interface ShownPart {
+  readonly inline: string;
+  readonly placeholder: string | null;
+}
+
+function shownParts(written: readonly ScreenMessagePart[]): ShownPart[] {
+  return written.map((part) => ({
+    inline: boxCharsOf(part.text),
+    placeholder: part.kind === 'pasted' ? placeholderCode(part.text.split('\n').length - 1) : null,
+  }));
+}
+
+/* Whether `code` reads as the parts from `offset` into part `first` on,
+   cut anywhere: each pasted part as its placeholder or its text. */
+function codeMatchesFrom(code: string, parts: readonly ShownPart[], first: number, offset: number): boolean {
+  let at = 0;
+  for (let index = first; index < parts.length && at < code.length; index += 1) {
+    const part = parts[index];
+    const skip = index === first ? offset : 0;
+    if (part.placeholder !== null && skip === 0 && code.startsWith(part.placeholder, at)) {
+      at += part.placeholder.length;
+      continue;
+    }
+    const inline = part.inline.slice(skip);
+    const length = Math.min(inline.length, code.length - at);
+    if (code.slice(at, at + length) !== inline.slice(0, length)) return false;
+    at += length;
+  }
+  return at === code.length;
+}
+
+/* The box's text at the start of a send's typing, for boxHoldsWritten: the
+   draft a Send anyway types after, or '' for an empty box. */
+export function boxStartOf(screen: ScreenSnapshot | null): string {
+  const area = screen ? readInputArea(screen) : null;
+  return area && area.glyph !== null ? boxCodeOf(area.text) : '';
+}
+
+/* Whether the input box holds the box's text at the start (boxStartOf) and
+   then the start of the parts Cowork wrote so far, before Cowork's next
+   write or Enter: each pasted part as its placeholder or its text, and the
+   last one written perhaps not drawn yet, in whole or in part. A box taller
+   than the screen shows only its last rows, so what shows must read as a
+   run of those parts, from anywhere in them. Anything else, as the user's
+   own prompt that Claude Code puts back in the box when a UserPromptSubmit
+   hook of the user's blocks it, at the cursor after Cowork's words, says the
+   box holds words Cowork didn't write. */
+export function boxHoldsWritten(screen: ScreenSnapshot | null, start: string, written: readonly ScreenMessagePart[]): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  if (!area) return false;
+  const code = boxCodeOf(area.text);
+  const parts = shownParts(written);
+  if (area.glyph !== null) return code.startsWith(start) && codeMatchesFrom(code.slice(start.length), parts, 0, 0);
+  if (code === '') return true;
+  const all: ShownPart[] = start === '' ? parts : [{ inline: start, placeholder: null }, ...parts];
+  return all.some((part, index) => {
+    if (part.placeholder !== null && code.startsWith(part.placeholder) && codeMatchesFrom(code, all, index, 0)) return true;
+    for (let offset = part.inline.indexOf(code[0]); offset !== -1; offset = part.inline.indexOf(code[0], offset + 1)) {
+      if (codeMatchesFrom(code, all, index, offset)) return true;
+    }
+    return false;
+  });
+}
+
+/* Whether the status row over the input box says Claude Code runs a
+   prompt's UserPromptSubmit hooks (PROMPT_HOOKS_ROW). */
+export function promptHooksShow(screen: ScreenSnapshot | null): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  return area !== null && promptHooksRowOver(area.above);
+}
+
+/* The input box is empty and nothing blocks typing. */
+export function screenClear(screen: ScreenSnapshot | null, editorMode: EditorMode): boolean {
+  return readScreenVerdict(screen, editorMode).kind === 'clear';
+}
+
+/* The input box holds text, such as the words Cowork typed, and nothing
+   blocks Enter. */
+export function screenReadyForEnter(screen: ScreenSnapshot | null, editorMode: EditorMode): boolean {
+  return readScreenVerdict(screen, editorMode).kind === 'text';
+}
+
+/* Nothing blocks typing, whether or not the input holds text, and the box's
+   glyph row shows. */
+export function screenTypable(screen: ScreenSnapshot | null, editorMode: EditorMode): boolean {
+  const verdict = readScreenVerdict(screen, editorMode);
+  return verdict.kind === 'clear' || (verdict.kind === 'text' && verdict.glyphShown);
+}

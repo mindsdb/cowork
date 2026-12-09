@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { app } from 'electron';
-import { accountDataHome, readActiveAccount } from './account-data';
+import { accountDataHome, readActiveAccount, type ActiveAccount } from './account-data';
 import { BUILD_KINDS, CHANNELS, normalizeBuildKind, type BuildKind } from './channels';
 
 const LEGACY_HOME = path.join(os.homedir(), '.anton');
@@ -150,9 +150,9 @@ export function coworkHome(): string {
  * server process record — because those cannot be per-account without a bootstrap
  * cycle. Everything an account OWNS hangs off this instead.
  */
-export function accountDataRoot(): string {
+export function accountDataRoot(active?: ActiveAccount): string {
   const shared = coworkHome();
-  return accountDataHome(shared, readActiveAccount(shared));
+  return accountDataHome(shared, active ?? readActiveAccount(shared));
 }
 
 /**

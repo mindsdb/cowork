@@ -18,6 +18,7 @@ vi.mock('./token-store', () => ({
   isAccessTokenExpired: vi.fn(() => false),
 }));
 vi.mock('./server-process', () => ({
+  restoreFactoryOwnerAfterRefresh: vi.fn(),
   getRunningSidecarOrgId: () => null,
   stopServer: vi.fn(),
   startServer: vi.fn(),
@@ -59,12 +60,17 @@ vi.mock('./server-auth', () => ({
 
 import * as fs from 'fs';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired, saveTokens } from './token-store';
-import { ensureActiveOrg, listMindsOrgs, selectEntitledOrg, switchMindsOrg } from './minds-auth';
+import { ensureActiveOrg, listMindsOrgs, selectEntitledOrg, setOrgSwitchAgentSteps, switchMindsOrg } from './minds-auth';
 
 
 const b64url = (obj: unknown) => Buffer.from(JSON.stringify(obj)).toString('base64url');
 import { ensureSidecarOnCurrentAccountRoot, sidecarIsOnCurrentStores } from './server-process';
 import { readActiveOrg } from './account-data';
+
+/* The hosted-agent steps app.ts hands the switch. */
+const stopFactoryAgentsKeepingRows = vi.fn(async () => undefined);
+const restoreFactoryAgentsAgain = vi.fn(async () => undefined);
+setOrgSwitchAgentSteps({ stopKeepingRows: stopFactoryAgentsKeepingRows, restoreAgain: restoreFactoryAgentsAgain });
 
 const makeJwt = (payload: Record<string, unknown>) =>
   `${b64url({ alg: 'none' })}.${b64url(payload)}.sig`;
@@ -128,6 +134,11 @@ function installRoutedFetch(routes: Route[]): RoutedCall[] {
   return calls;
 }
 
+/* The membership listing's path. Phase Two's `UserResource.listUserOrgs`
+   takes no paging parameters and answers every membership, whatever the
+   query says, so the route below answers them all too. */
+const USER_ORGS_LISTING = `/users/${USER}/orgs`;
+
 /** Keycloak reads plus a token exchange that lands in `landsIn`. */
 function keycloakRoutes(
   memberships: Array<{ id: string; name: string; displayName?: string }>,
@@ -136,7 +147,7 @@ function keycloakRoutes(
 ): Route[] {
   const { switchOk = true, refreshOk = true } = opts;
   return [
-    { method: 'GET', match: '/orgs?', reply: () => ({ status: 200, body: memberships }) },
+    { method: 'GET', match: USER_ORGS_LISTING, reply: () => ({ status: 200, body: memberships }) },
     { method: 'PUT', match: 'users/switch-organization', reply: () => ({ status: switchOk ? 204 : 403, body: {} }) },
     {
       method: 'POST',
@@ -292,6 +303,60 @@ describe('listMindsOrgs', () => {
     (getRefreshToken as Mock).mockReturnValue(null);
     expect(await listMindsOrgs()).toEqual({ orgs: [], activeOrgId: null });
   });
+
+  /* A failed membership listing still answers the organization the token
+     names, and says the list may miss others, so a reader tries again. */
+  it('says the list may be partial when the membership listing fails', async () => {
+    (getAccessToken as Mock).mockReturnValue(tokenFor(PERSONAL));
+    installRoutedFetch(keycloakRoutes([PERSONAL, ACME], () => PERSONAL)
+      .map((route) => route.match === USER_ORGS_LISTING ? { ...route, reply: () => ({ status: 503, body: {} }) } : route));
+
+    const result = await listMindsOrgs();
+
+    expect(result.orgs.map((o) => o.id)).toEqual([PERSONAL.id]);
+    expect(result.activeOrgId).toBe(PERSONAL.id);
+    expect(result.complete).toBe(false);
+  });
+
+  it('leaves out complete when the membership listing answers', async () => {
+    (getAccessToken as Mock).mockReturnValue(tokenFor(PERSONAL));
+    installRoutedFetch(keycloakRoutes([PERSONAL], () => PERSONAL));
+
+    expect(await listMindsOrgs()).not.toHaveProperty('complete');
+  });
+
+  /* Phase Two's listing answers every membership in one list, so one read
+     holds them all, however many there are. A body that holds no list read
+     nothing, so it says the list may miss organizations. */
+  const companies = (count: number) => Array.from({ length: count }, (_, i) => ({ id: `org-${i}`, name: `company-${i}.example` }));
+
+  it.each([99, 100, 150])('reads %i memberships in one request and calls the list whole', async (count) => {
+    (getAccessToken as Mock).mockReturnValue(tokenFor(PERSONAL));
+    const memberships = [PERSONAL, ...companies(count - 1)];
+    const calls = installRoutedFetch(keycloakRoutes(memberships, () => PERSONAL));
+
+    const result = await listMindsOrgs();
+
+    const listings = calls.filter((call) => call.url.includes(USER_ORGS_LISTING));
+    expect(listings).toHaveLength(1);
+    expect(new URL(listings[0].url).search).toBe('');
+    expect(result.orgs.map((o) => o.id).sort()).toEqual(memberships.map((o) => o.id).sort());
+    expect(result).not.toHaveProperty('complete');
+  });
+
+  it.each([['an object with no list', {}], ['a results field that is no list', { results: 'none' }], ['null', null]])(
+    'says the list may be partial when the membership listing answers %s',
+    async (_case, body) => {
+      (getAccessToken as Mock).mockReturnValue(tokenFor(PERSONAL));
+      installRoutedFetch(keycloakRoutes([], () => PERSONAL)
+        .map((route) => route.match === USER_ORGS_LISTING ? { ...route, reply: () => ({ status: 200, body }) } : route));
+
+      const result = await listMindsOrgs();
+
+      expect(result.orgs.map((o) => o.id)).toEqual([PERSONAL.id]);
+      expect(result.complete).toBe(false);
+    },
+  );
 });
 
 describe('switchMindsOrg', () => {
@@ -312,6 +377,8 @@ describe('switchMindsOrg', () => {
     vi.mocked(ensureSidecarOnCurrentAccountRoot).mockResolvedValue(true);
     vi.mocked(sidecarIsOnCurrentStores).mockReset();
     vi.mocked(sidecarIsOnCurrentStores).mockReturnValue(true);
+    vi.mocked(stopFactoryAgentsKeepingRows).mockReset();
+    vi.mocked(restoreFactoryAgentsAgain).mockReset();
   });
   afterEach(() => {
     fs.rmSync(TEST_HOME, { recursive: true, force: true });
@@ -353,6 +420,62 @@ describe('switchMindsOrg', () => {
     // An account-menu switch is a person acting, so it is recorded as chosen —
     // which is what stops the entitlement hunt revising it later (ENG-2199).
     expect(stored.preferences.mindsOrganization).toEqual({ sub: USER, orgId: ACME.id, chosenByUser: true });
+  });
+
+  it('ends the hosted agents, keeping their rows, after Keycloak switches and before the record moves', async () => {
+    // A switch back to the organization being left brings them back, so they
+    // stop as a quit stops them, while their store is still the current one.
+    const calls = installRoutedFetch(routesFor({ current: PERSONAL }));
+    const seen: Array<{ switched: boolean; record: string | null }> = [];
+    vi.mocked(stopFactoryAgentsKeepingRows).mockImplementation(async () => {
+      seen.push({
+        switched: calls.some((c) => c.method === 'PUT' && c.url.includes('switch-organization')),
+        record: readActiveOrg(TEST_HOME),
+      });
+    });
+
+    const result = await switchMindsOrg(ACME.id);
+
+    expect(result.ok).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].switched).toBe(true);
+    expect(seen[0].record).not.toBe(ACME.id);
+  });
+
+  it('keeps the hosted agents running when Keycloak refuses the switch or the organization is re-picked, and asks for no restore pass', async () => {
+    /* A pass would relaunch the agents a boot restore failed on. */
+    installRoutedFetch(
+      routesFor({ current: PERSONAL }).map((route) =>
+        route.match.includes('switch-organization') ? { ...route, reply: () => ({ status: 403, body: {} }) } : route),
+    );
+    expect((await switchMindsOrg(ACME.id)).ok).toBe(false);
+
+    installRoutedFetch(routesFor({ current: PERSONAL }));
+    expect((await switchMindsOrg(PERSONAL.id)).ok).toBe(true);
+
+    expect(vi.mocked(stopFactoryAgentsKeepingRows)).not.toHaveBeenCalled();
+    expect(vi.mocked(restoreFactoryAgentsAgain)).not.toHaveBeenCalled();
+  });
+
+  it('asks for a new restore pass when the switch fails after the agents stopped', async () => {
+    // "Nothing changed" leaves the same sidecar running, so its started hook
+    // never runs again to bring the stopped agents back.
+    vi.mocked(ensureSidecarOnCurrentAccountRoot).mockResolvedValue(false);
+    installRoutedFetch(routesFor({ current: PERSONAL }));
+
+    const result = await switchMindsOrg(ACME.id);
+
+    expect(result.ok).toBe(false);
+    expect(result.activeOrgId).toBe(PERSONAL.id);
+    expect(vi.mocked(stopFactoryAgentsKeepingRows)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(restoreFactoryAgentsAgain)).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no restore pass after a switch that went through', async () => {
+    installRoutedFetch(routesFor({ current: PERSONAL }));
+
+    expect((await switchMindsOrg(ACME.id)).ok).toBe(true);
+    expect(vi.mocked(restoreFactoryAgentsAgain)).not.toHaveBeenCalled();
   });
 
   it('refuses an organization the person does not belong to', async () => {

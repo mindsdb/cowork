@@ -24,8 +24,10 @@ import {
   orgStoreRoot,
   readActiveOrg,
   readOrgClaim,
+  type ActiveAccount,
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { factorySessionAccountId } from './token-store';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -33,6 +35,11 @@ import { authHeader, clearServerCredentials, newServerCredentials, publishServer
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
 import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
 import { withServerLifecycle } from './server-lifecycle';
+import { installHookShim } from './factory/hook-shim';
+import { installWarmHookShim } from './factory/hook-relay';
+import { terminalInputCounter } from './factory/redirects';
+import { claudeHookSeen } from './factory/hook-taps';
+import { FACTORY_OWNER_USER_ID_VAR, SIDECAR_DROPPED_FACTORY_ENV_NAMES, withoutEnvNames } from './factory-env';
 import {
   endGroup,
   judgeListeners,
@@ -56,6 +63,7 @@ import {
   type ServerCommand,
 } from './server-record';
 import { decideStartWait, serverStartRefusal, startFailureMessage } from './update-logic';
+import { clearFactoryStartState, prepareFactoryStart, settleFailedFactoryStart, settleStartedFactoryStart, UNFINISHED_RESTORE_ERROR } from './factory/restore-guard';
 import {
   cleanUpMigrationBackup,
   finishInterruptedRestore,
@@ -75,6 +83,7 @@ import {
   PENDING_CLEAR_CAPABILITY,
   PENDING_CLEAR_FAILURE_LOG,
 } from './pending-credential-clear';
+import { processQuarantineBucketEnv, recordsDeleteState } from './pending-records-delete';
 import { getEnvPath, resolveUv, coworkServerBinCandidates } from './uv-paths';
 import {
   SERVER_START_CAP_MS,
@@ -105,21 +114,17 @@ const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
    Per-user port band: 26866..(26866+PORT_SPAN-1), clear of common dev ports. */
 const PORT_SPAN = 2000;
 
-// Which account's stores this session uses, or null for the default root. Read
-// from disk each time, so a switch reads as a move away from the running
-// server's root. Side-effect free, so the restart check and the spawn path
-// agree without either writing a claim.
-function currentAccountRoot(): string | null {
-  const home = coworkHome();
-  return resolveAccountRoot(home, readActiveAccount(home));
+// A signed-out session can reopen its last account's stores without owning work items.
+function factoryOwnerUserId(active: ActiveAccount): string {
+  return active.kind === 'signed-in' && active.accountId === factorySessionAccountId() ? active.accountId : '';
 }
 
 // Which organization's stores this session uses, as an absolute path. Separate
 // from the account root because an organization switch keeps the same account:
 // comparing account ids alone reads as unchanged across a switch, so the
 // sidecar would never be moved off the previous organization's database.
-function currentOrgStoreRoot(): string {
-  const account = accountDataRoot();
+function currentOrgStoreRoot(active?: ActiveAccount): string {
+  const account = accountDataRoot(active);
   return orgStoreRoot(account, readActiveOrg(account));
 }
 
@@ -168,6 +173,8 @@ function findFreePort(): Promise<number> {
 // record, because the record is written at the auth choke point and so already
 // names the new account by the time a sign-in asks whether to restart.
 let _runningAccountRoot: string | null | undefined;
+// Sign-in and sign-out can keep the same root while changing who can edit its work items.
+let _runningFactoryOwner: string | undefined;
 
 // Which organization's stores the RUNNING sidecar was started on, as an
 // absolute path. Captured at spawn rather than re-read later, so a record that
@@ -263,8 +270,51 @@ export function untilServerStartSettles(): Promise<void> | null {
  * to. False when nothing is running, so callers pair it with isServerRunning.
  */
 export function sidecarIsOnCurrentStores(): boolean {
-  return _runningAccountRoot === currentAccountRoot()
-    && _runningOrgStoreRoot === currentOrgStoreRoot();
+  const home = coworkHome();
+  const active = readActiveAccount(home);
+  return _runningAccountRoot === resolveAccountRoot(home, active)
+    && _runningOrgStoreRoot === currentOrgStoreRoot(active)
+    && _runningFactoryOwner === factoryOwnerUserId(active);
+}
+
+export interface FactoryEditScope {
+  readonly owner: string;
+  readonly orgId: string | null;
+  readonly storeRoot: string;
+}
+
+/** Snapshot the intended account and organization before a start holds a request. */
+export function factoryEditScope(): FactoryEditScope | null {
+  const active = readActiveAccount(coworkHome());
+  const owner = factoryOwnerUserId(active);
+  if (!owner) return null;
+  const dataRoot = accountDataRoot(active);
+  const orgId = readActiveOrg(dataRoot);
+  return { owner, orgId, storeRoot: orgStoreRoot(dataRoot, orgId) };
+}
+
+export function canEditFactoryStore(scope: FactoryEditScope): boolean {
+  if (scope.owner !== _runningFactoryOwner || scope.storeRoot !== _runningOrgStoreRoot) return false;
+  const current = factoryEditScope();
+  return current?.owner === scope.owner && current.orgId === scope.orgId && current.storeRoot === scope.storeRoot;
+}
+
+/** An offline boot may hold an opaque refresh token whose account only a
+ * successful exchange can identify. Restore the launch binding in that case. */
+export async function restoreFactoryOwnerAfterRefresh(): Promise<void> {
+  try {
+    // The pending spawn may already have read its owner. Wait for that spawn,
+    // rather than the post-start credential hook that can itself refresh.
+    if (pendingStart) await pendingStart;
+    if (_runningFactoryOwner !== '' || !isServerRunning()) return;
+    await withServerLifecycle(async () => {
+      if (_runningFactoryOwner === '' && isServerRunning() && factoryEditScope()) {
+        await ensureSidecarOnCurrentAccountRoot();
+      }
+    });
+  } catch (error) {
+    diagnostic("main.server-process", "WARNING", "factory_owner_restore_failed", 'Could not restore the signed-in Factory owner', error);
+  }
 }
 
 /**
@@ -287,6 +337,7 @@ export async function ensureSidecarOnCurrentAccountRoot(): Promise<boolean> {
   if (sidecarIsOnCurrentStores()) return true;
   diagnostic("main.server-process", "INFO", "server_running_on_another_account_data_root_restarting", '[server] running on another account data root — restarting');
   try {
+    await runServerStoreMoveHook();
     await stopServer();
     const result = await startServer();
     return result.ok && sidecarIsOnCurrentStores();
@@ -903,6 +954,19 @@ async function finishRestoreBeforeSpawn(databasePath: string): Promise<Migration
   return finishInterruptedRestore(databasePath, async () => noServerLeft(await listenerPids(serverPort)));
 }
 
+/* The proof Delete all hands the app's migration restore and the factory's
+   restore for each store it marks, under the lifecycle lock
+   (markStoresForRecordsDelete in pending-records-delete.ts). The running sidecar holds the port and serves
+   the store that answered, which Delete all never marks, so the port's
+   listeners prove nothing here. The proof holds once any Windows tree kill of
+   an earlier server has finished and no server an earlier launch recorded
+   was left unchecked: that one may still hold its store's database, and an
+   older server doesn't exit when its pipe closes. */
+export async function noOtherServerLeft(): Promise<boolean> {
+  await treeKills;
+  return !uncheckedServerLeft(recordFile());
+}
+
 /* A start whose store holds a restore that could not be finished: no server
    may open that database, so the spawn does not happen. */
 function refuseSpawnOverRestore(databaseRestore: MigrationRestoreResult): StartServerResult {
@@ -955,6 +1019,35 @@ let _startedHook: (() => Promise<unknown>) | null = null;
 
 export function setServerStartedHook(hook: (() => Promise<unknown>) | null): void {
   _startedHook = hook;
+}
+
+/* Run when the current sidecar, after it came up, exits without a stop asking
+   for it. An exit during a start is the start's own failure, and a stop or a
+   forced reap is intentional, so neither calls it. Registered from app.ts. */
+let _exitHook: (() => void) | null = null;
+
+export function setServerExitHook(hook: (() => void) | null): void {
+  _exitHook = hook;
+}
+
+/* Run before a stop that moves the sidecar onto another account's or
+   organization's stores (ensureSidecarOnCurrentAccountRoot, and
+   commitMindsSignIn in minds-auth.ts): the hosted agents stop as a quit
+   stops them and keep their rows, so their store's next start brings them
+   back. Registered from app.ts. */
+let _storeMoveHook: (() => Promise<void>) | null = null;
+
+export function setServerStoreMoveHook(hook: (() => Promise<void>) | null): void {
+  _storeMoveHook = hook;
+}
+
+/* Runs the store-move hook. A hook that fails is logged, and the move goes on. */
+export async function runServerStoreMoveHook(): Promise<void> {
+  try {
+    await _storeMoveHook?.();
+  } catch (error) {
+    diagnostic("main.server-process", "WARNING", "server_store_move_hook_failed", error);
+  }
 }
 
 export async function startServer(opts: StartServerOptions = {}): Promise<StartServerResult> {
@@ -1027,6 +1120,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     lastPortHolderPid = survivor;
     _recordedSurvivor = null;
     diagnostic("main.server-process", "ERROR", "server_pid", `[server] ${lastStartError}`);
+    clearFactoryStartState();
     return { ok: false, reason: lastStartError, port: serverPort };
   }
 
@@ -1042,6 +1136,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     lastStartErrorKind = null;
     lastPortHolderPid = holder.pid;
     diagnostic("main.server-process", "ERROR", "server_port_held_start_refused", `[server] ${lastStartError}`);
+    clearFactoryStartState();
     return { ok: false, reason: lastStartError, port: serverPort };
   }
 
@@ -1070,6 +1165,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
   if ('error' in spawnCommand) {
     lastStartError = spawnCommand.error;
     lastStartErrorKind = 'not-installed';
+    clearFactoryStartState();
     return { ok: false, reason: lastStartError };
   }
   const { cmd: spawnCmd, args: spawnArgs, cwd: spawnCwd } = spawnCommand;
@@ -1091,18 +1187,28 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     // the first account's tasks, files, vault or memory. Empty for a signed-out
     // app and for the account that owns the default root, which is what keeps
     // an existing single-account install on exactly the paths it has today.
-    const account = currentAccountRoot();
-    const accountDataRootAtSpawn = accountDataRoot();
+    const active = readActiveAccount(dataHome);
+    const account = resolveAccountRoot(dataHome, active);
+    const owner = factoryOwnerUserId(active);
+    const accountDataRootAtSpawn = accountDataRoot(active);
     _startingAccountDataRoot = accountDataRootAtSpawn;
-    const accountEnv = sidecarEnvForSession(dataHome, readActiveAccount(dataHome));
+    const installCheckoutHooks = !app.isPackaged && kind === 'dev' && process.platform === 'darwin';
+    if (installCheckoutHooks) {
+      try {
+        installHookShim(accountDataRootAtSpawn);
+      } catch (error) {
+        diagnostic("main.server-process", "WARNING", "factory_hook_install_failed", 'Could not install cowork-hook for this account', error);
+      }
+    }
+    const accountEnv = sidecarEnvForSession(dataHome, active);
     // Per-organization store paths inside that account root. COWORK_HOME stays
     // put: it carries the .env and the provider config, which no organization
     // switch rewrites, so moving it would leave a switched-to organization
     // unconfigured.
-    const orgStoreRootAtSpawn = currentOrgStoreRoot();
+    const orgAtSpawn = readActiveOrg(accountDataRootAtSpawn);
+    const orgStoreRootAtSpawn = orgStoreRoot(accountDataRootAtSpawn, orgAtSpawn);
     _startingOrgStoreRoot = orgStoreRootAtSpawn;
-    const orgIdAtSpawn = readActiveOrg(accountDataRoot());
-    const orgEnv = orgStoreEnv(accountDataRoot(), orgIdAtSpawn);
+    const orgEnv = orgStoreEnv(accountDataRootAtSpawn, orgAtSpawn);
     diagnostic("main.server-process", "INFO", "server_build_kind_data_home",
       `[server] build kind "${kind}" → data home ${dataHome}` +
         (accountEnv.COWORK_HOME ? ` → account root ${accountEnv.COWORK_HOME}` : '') +
@@ -1130,7 +1236,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          reaches only the Node programs the server starts, not the server.
          These variables stay because, on a network that inspects TLS, they
          are how the server trusts that network's root. */
-      ...inheritedEnv,
+      ...withoutEnvNames(inheritedEnv, SIDECAR_DROPPED_FACTORY_ENV_NAMES),
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
       // OAuth clients in ~/.cowork-dev/.env. Pass only its fixed location to
@@ -1197,6 +1303,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // COWORK_HOME is set at all.
       ...accountEnv,
       ...orgEnv,
+      [FACTORY_OWNER_USER_ID_VAR]: owner,
+      ...processQuarantineBucketEnv(dataHome),
       // The hand-off itself goes over stdin below: cell code inherits this
       // environment, so only the flag may appear here.
       [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
@@ -1230,7 +1338,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     /* A restore an earlier start owes, or one that stopped part-way, is
        finished before a server opens the store, after the stop of a recorded
        server above. */
-    const migrationTarget = migrationTargetFromEnv(env, credentialClearState);
+    const migrationTarget = migrationTargetFromEnv(env, credentialClearState, recordsDeleteState);
     const interrupted = migrationTarget ? await finishRestoreBeforeSpawn(migrationTarget.databasePath) : null;
     if (interrupted?.status === 'failed') return refuseSpawnOverRestore(interrupted);
     const migrationSpawn = migrationTarget ? migrationSpawnOf(migrationTarget) : null;
@@ -1246,6 +1354,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        start reports ready. */
     const launch = newServerCredentials();
     const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
+    const factoryStart = await prepareFactoryStart(env);
+    if (factoryStart.unfinishedRestore) { lastStartError = UNFINISHED_RESTORE_ERROR; lastStartErrorKind = null; clearFactoryStartState(); return { ok: false, reason: lastStartError, port: serverPort }; }
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: spawnCwd,
       env,
@@ -1324,6 +1434,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // A late exit of an earlier child, one a failed start or a forced reap
       // already let go of, says nothing about the server running now.
       if (!wasCurrent) return;
+      const wasStarted = serverStarted;
       _runningOrgId = null;
       serverStarted = false;
       serverProcess = null;
@@ -1355,12 +1466,19 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       }
       logStream?.end();
       logStream = null;
+      if (wasStarted && !lastStopIntentional && _exitHook) {
+        try {
+          _exitHook();
+        } catch (error) {
+          diagnostic("main.server-process", "WARNING", "server_exit_hook_failed", error);
+        }
+      }
     });
 
     serverProcess = child;
     // Also set after /health. No hand-over reads it before then: pushMindsCredentialNow
     // returns early until isServerRunning(), which needs that /health answer.
-    _runningOrgId = orgIdAtSpawn;
+    _runningOrgId = orgAtSpawn;
 
     // Wait on the child's liveness, not on a fixed timer: poll /health for as
     // long as the process is alive and still starting, up to the hard cap. A
@@ -1478,7 +1596,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
         lastStartError = `Another process (pid ${lastPortHolderPid}) answers on port ${serverPort}, so Cowork stopped its own backend.`;
       }
       diagnostic("main.server-process", "ERROR", "server_start_failed_on_port", `[server] start failed on port ${serverPort}: ${lastStartError}`);
-      if (serverProcess === child) serverProcess = null;
+      if (serverProcess === child) {
+        serverProcess = null;
+        _runningOrgId = null;
+      }
       // Whatever holds the port now gets no bearer token or window proof.
       clearServerCredentials();
       /* The server is gone once its exit was seen and no server is left. A
@@ -1486,6 +1607,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          restore owed. */
       const ownRestore = await restoreAfterFailedStart(migrationStart, childExited && noServerLeft(portHolders));
       const databaseRestore = failedStartDatabaseRestore(ownRestore, interrupted);
+      /* The factory backup goes back last: the sidecar takes it before either
+         lineage migrates, so it is older than the pre-migration copy. */
+      await settleFailedFactoryStart(factoryStart, { output: recentStderr, exitMessage: lastStartError, sidecarExited: childExited });
       return {
         ok: false,
         reason: lastStartError,
@@ -1500,9 +1624,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     releaseRequestsHeldForStart();
     serverStarted = true;
     _runningAccountRoot = account;
+    _runningFactoryOwner = owner;
     _runningAccountDataRoot = accountDataRootAtSpawn;
     _runningOrgStoreRoot = orgStoreRootAtSpawn;
-    _runningOrgId = orgIdAtSpawn;
+    _runningOrgId = orgAtSpawn;
     noteServerClearsPendingCredentials(clearsPendingCredentials);
     if (migrationStart) settleMigrationBackupAfterStart(migrationStart, opts.holdMigrationBackup === true);
     // How long the start actually took. Only failures used to say anything,
@@ -1515,6 +1640,30 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     lastStartError = null;
     lastStartErrorKind = null;
     lastPortHolderPid = null;
+    await settleStartedFactoryStart(factoryStart);
+    if (installCheckoutHooks) {
+      try {
+        /* The relay tells the counter of each dialog the writer's hooks
+           open and close, which a tray send reads (redirects.ts), and the
+           hook listeners of each hook, such as the restore watch's prompt
+           hooks (hook-taps.ts). */
+        const relay = await installWarmHookShim(
+          accountDataRootAtSpawn,
+          (sessionId, hook) => {
+            claudeHookSeen(sessionId, hook);
+            terminalInputCounter().claudeHook(sessionId, hook);
+          },
+        );
+        if (relay) {
+          // The sidecar can exit during the socket bind. A later account or
+          // sidecar start owns a separate relay and cleans up only its own.
+          if (serverProcess !== child || childExited) await relay.stop();
+          else child.once('exit', () => { void relay.stop(); });
+        }
+      } catch (error) {
+        diagnostic("main.server-process", "WARNING", "factory_hook_relay_unavailable", 'Using the checkout hook without the desktop relay', error);
+      }
+    }
     return { ok: true, port: serverPort };
   })();
 
@@ -1615,6 +1764,7 @@ async function stopServerUnlocked(): Promise<void> {
   clearServerCredentials();
   serverStarted = false;
   _runningAccountRoot = undefined;
+  _runningFactoryOwner = undefined;
   _runningAccountDataRoot = undefined;
   _runningOrgStoreRoot = undefined;
   _runningOrgId = null;

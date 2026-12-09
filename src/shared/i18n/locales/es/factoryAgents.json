@@ -1,0 +1,154 @@
+{
+  "title": "Agentes",
+  "header": {
+    "active": "{count, plural, one {# trabajando o esperando en esta Mac} other {# trabajando o esperando en esta Mac}}",
+    "memoryPressure": "presión de memoria {level}",
+    "today": "hoy {cost} y {time}"
+  },
+  "memoryPressure": {
+    "normal": "normal",
+    "warning": "elevada",
+    "critical": "crítica"
+  },
+  "filters": {
+    "workItem": "Elemento de trabajo",
+    "otherAccountWorkItem": "Elemento de trabajo de otra cuenta",
+    "savedWorkItem": "Elemento de trabajo guardado",
+    "harness": "Entorno",
+    "allWorkItems": "Todos los elementos de trabajo",
+    "allHarnesses": "Todos los entornos",
+    "showCost": "Mostrar costo"
+  },
+  "preferences": {
+    "error": "No se pudieron cargar ni guardar tus filtros."
+  },
+  "load": {
+    "retry": "Reintentar",
+    "error": "No se pudieron cargar tus agentes.",
+    "empty": "Aún no hay agentes.",
+    "emptyDescription": "Un agente aparece aquí cuando un elemento de trabajo lo inicia.",
+    "noMatch": "Ningún agente coincide con estos filtros.",
+    "clearFilters": "Borrar filtros",
+    "stale": "Reconectando… estados de la última carga",
+    "staleAsOf": "Reconectando… estados a las {time}",
+    "staleRows": "Cada fila conserva su último estado."
+  },
+  "groups": {
+    "needs_you": "Te necesitan",
+    "working": "Trabajando",
+    "idle": "Inactivos",
+    "stopped": "Detenidos",
+    "ended": "Finalizados"
+  },
+  "coordinator": {
+    "region": "La coordinación",
+    "openLabel": "Abrir la coordinación: {details}",
+    "open": "abierto {time}",
+    "project": "El proyecto {name}"
+  },
+  "row": {
+    "open": "Abrir",
+    "menu": "Más acciones para {agent}",
+    "actions": "Acciones del agente",
+    "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
+    "deleteRecords": "Eliminar registros…",
+    "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)"
+  },
+  "time": {
+    "waiting": "esperando {time}",
+    "running": "en ejecución {time}",
+    "idle": "inactivo {time}",
+    "stopped": "detenido {day}",
+    "ended": "finalizado {day}",
+    "noNewsSince": "sin novedades desde {day}",
+    "recordsDeleted": "registros eliminados"
+  },
+  "line": {
+    "starting": "Iniciando…",
+    "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
+    "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
+    "waitingOutside": "Espera {reason}",
+    "waitingOutsideUntil": "Espera {reason} · hasta {time}",
+    "backgroundTasks": "{count, plural, one {# tarea en segundo plano en ejecución} other {# tareas en segundo plano en ejecución}}",
+    "recurringCrons": "{count, plural, one {# activación programada pendiente} other {# activaciones programadas pendientes}}",
+    "waitEnded": "Su espera terminó: {reason}",
+    "waitEndedNoReason": "Su espera terminó",
+    "limitReached": "Alcanzó un límite de uso. Puede continuar por sí solo cuando se restablezca.",
+    "limitReachedAt": "Alcanzó un límite de uso. Vuelve a intentarlo a partir de {time}.",
+    "interrupted": "Se interrumpió a mitad de un paso al cerrarse Cowork",
+    "failed": "Fallido",
+    "failedExit": "Fallido: terminó con el código {code}",
+    "trustNotAccepted": "Fallido: no se aceptó la confianza",
+    "managedSettingsRejected": "Claude Code se cierra cuando se rechaza la configuración administrada de tu organización",
+    "taskDeleted": "Se eliminó su tarea",
+    "archived": "Se archivó su tarea",
+    "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan"
+  },
+  "watch": {
+    "asksInTerminal": "Las solicitudes aparecen en su terminal",
+    "chatAndCost": "vista de chat y costo no disponibles",
+    "chat": "vista de chat no disponible",
+    "asksInTerminalCause": "Las solicitudes aparecen en su terminal: {cause}",
+    "causes": {
+      "managed_hooks_only": "la configuración administrada bloquea los hooks de Cowork",
+      "all_hooks_off": "la configuración administrada bloquea los hooks de Cowork",
+      "trust_declined": "su carpeta no es de confianza",
+      "sidecar_restarted": "Cowork se reinició mientras se ejecutaba",
+      "agent_view_disabled": "la vista de agentes de Claude Code está desactivada",
+      "no_hooks": "los hooks de Cowork no le llegan"
+    }
+  },
+  "cost": {
+    "line": "{cost} · {time}",
+    "conversations": "{count, plural, one {# conversación} other {# conversaciones}}",
+    "servedBy": "atendido por {models}",
+    "unpriced": "{count, plural, one {# solicitud no tiene precio} other {# solicitudes no tienen precio}}",
+    "unavailable": "costo no disponible"
+  },
+  "end": {
+    "title": "¿Finalizar {name}?",
+    "changed": "Esto cambió desde que lo abriste.",
+    "stopsNow": "Se detiene ahora, sin escribir una nota. Sus hallazgos se quedan en este elemento de trabajo.",
+    "stopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran. Sus hallazgos se quedan en este elemento de trabajo.}}",
+    "stopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.",
+    "keepsGoing": "El elemento de trabajo continúa. Puedes iniciar un nuevo {name} desde su página. Para detenerlo y reanudarlo más tarde, usa Detener.",
+    "coordinatorStopsNow": "Se detiene ahora, sin escribir una nota.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran.}}",
+    "coordinatorStopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra.",
+    "coordinatorKeepsGoing": "Los elementos de trabajo de su proyecto continúan. Puedes iniciar un nuevo coordinador desde el panel del coordinador.",
+    "checking": "Comprobando qué sigue abierto…",
+    "checkFailed": "No se pudo comprobar qué sigue abierto en {name}.",
+    "asksOpen": "{count, plural, one {Hay una solicitud abierta.} other {Hay # solicitudes abiertas.}}",
+    "asksOpenList": "Solicitudes abiertas",
+    "midTurn": "{name} está a mitad de un turno.",
+    "backgroundTasks": "{count, plural, one {# tarea en segundo plano sigue en ejecución.} other {# tareas en segundo plano siguen en ejecución.}}",
+    "wakeups": "{count, plural, one {Hay una activación programada pendiente.} other {Hay # activaciones programadas pendientes.}}",
+    "confirm": "Finalizar agente",
+    "cancel": "Cancelar",
+    "ending": "Finalizando…",
+    "keeping": "Manteniéndolo en ejecución…",
+    "notFound": "Cowork no encontró {name}. Puede que ya haya finalizado.",
+    "failed": "No se pudo finalizar {name}. Inténtalo de nuevo.",
+    "keepFailed": "No se pudo indicar a {name} que continúe. Inténtalo de nuevo."
+  },
+  "deleteRecords": {
+    "title": "¿Eliminar los registros de {name}?",
+    "removes": "Esto elimina la vista de chat de {name}, su tiempo y costo, y la copia de su transcripción en Cowork. El elemento de trabajo, sus hallazgos, sus notas y sus PR se quedan.",
+    "onlyStopped": "Solo se pueden eliminar los registros de un agente detenido o finalizado. Un agente en ejecución te pide que lo detengas primero.",
+    "confirm": "Eliminar registros",
+    "deleting": "Eliminando…",
+    "running": "{name} está en ejecución. Detenlo primero y luego elimina sus registros.",
+    "notFound": "Cowork no encontró {name}.",
+    "failed": "No se pudieron eliminar los registros de {name}. Inténtalo de nuevo.",
+    "cleanupFailed": "Cowork eliminó los registros de {name}, pero no pudo terminar de quitar sus copias. Inténtalo de nuevo.",
+    "tryAgain": "Intentar de nuevo",
+    "dismiss": "Descartar"
+  },
+  "chat": {
+    "recordsDeleted": "Se eliminaron los registros de {name}, así que no puede continuar. Inicia un agente nuevo."
+  },
+  "harnesses": {
+    "claude_code": "Claude Code",
+    "codex_engine": "Codex"
+  }
+}

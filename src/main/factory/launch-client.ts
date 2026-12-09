@@ -1,0 +1,627 @@
+import { isAbsolute } from 'node:path';
+import {
+  CLAUDE_EFFORT_LEVELS,
+  ENGINE_RECORDS_DELETED,
+  ERROR_CODE_HEADER,
+  FLOW_AGENTS,
+  GO_CHECK_PATH,
+  GO_CHECK_TIMEOUT_SECONDS,
+  GO_REFUSALS,
+  HOSTED_TAB_EXIT_PATH,
+  HOSTED_TAB_PATH,
+  HOSTED_TAB_RELAUNCH_PATH,
+  HOSTED_TAB_VISIBILITY_PATH,
+  HOSTED_TABS_RESTORABLE_PATH,
+  REPAIR_MCP_SHIM_PATH,
+  SESSION_ID_PATTERN,
+  LAUNCH_FAILED_PATH,
+  SESSION_END_PATH,
+  LAUNCH_SEQ_HEADER,
+  NEWEST_LAUNCH_SEQ_HEADER,
+  PERMISSION_MODE_FLAGS,
+  PLUGIN_SKILL_NAME_PATTERN,
+  PLUGIN_SKILLS_MAX,
+  RELAUNCH_REFUSALS,
+  SESSION_STATES,
+  isOneOf,
+  type AgentWorkItem,
+  type FlowAgent,
+  type StartHarness,
+  type GoCheckAnswer,
+  type GoCheckRequest,
+  type GoRefusal,
+  type HostedTabExit,
+  type HostedTabSpawned,
+  type LaunchFailedReason,
+  type PluginSkill,
+  type RelaunchAnswer,
+  type RelaunchRefusal,
+  type RelaunchRequest,
+  type RestorableTab,
+  type SessionEndRequest,
+} from '../../shared/factory-contract';
+import {
+  WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
+  validPorts, validPreview, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+} from '../../shared/factory-worktree';
+import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
+import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+
+/*
+ * Desktop main's calls to the sidecar for a Claude Code launch. Every call goes
+ * only to the sidecar this app spawned and proved at start, with the bearer
+ * token and the launch's app secret, and never follows a redirect. The go
+ * check reads anything but a well-formed yes from that same sidecar run as a
+ * no: an untrusted or stopped sidecar, a refusal, a timeout, a refused
+ * connection, a redirect, an answer it can't read, or a secret that changed
+ * while the call ran.
+ */
+
+/* The sidecar this app spawned, while it is proven and its child runs. */
+export interface SidecarTarget {
+  readonly origin: string;
+  /* The bearer token and the app secret. */
+  readonly headers: Record<string, string>;
+  /* Changes when the sidecar restarts with a new secret. */
+  readonly generation: string;
+}
+
+export interface LaunchClientDeps {
+  readonly fetch: typeof fetch;
+  /* null unless the sidecar is `protected` and its child is live. */
+  readonly sidecar: () => SidecarTarget | null;
+  readonly goCheckTimeoutMs?: number;
+  readonly callTimeoutMs?: number;
+}
+
+export type GoCheckNo =
+  | { readonly kind: 'refused'; readonly code: GoRefusal }
+  | { readonly kind: 'app_secret_required' }
+  | { readonly kind: 'sidecar_untrusted' }
+  /* The yes may have been written: the caller ends that launch. */
+  | { readonly kind: 'unanswered'; readonly reason: WriteUnansweredReason; readonly status: number | null }
+  /* Nothing was written. */
+  | { readonly kind: 'unavailable'; readonly reason: WriteUnavailableReason; readonly status: number | null };
+
+export type GoCheckResult =
+  | { readonly ok: true; readonly answer: GoCheckAnswer; readonly target: SidecarTarget }
+  | { readonly ok: false; readonly no: GoCheckNo };
+
+export type CallResult = { readonly ok: true } | { readonly ok: false; readonly status: number | null };
+
+/* The restorable list. `status` is null when no proven sidecar answered,
+   and the answer's status when it refused or its body couldn't be read. */
+export type RestorableTabsResult =
+  | { readonly ok: true; readonly tabs: readonly RestorableTab[] }
+  | { readonly ok: false; readonly status: number | null };
+
+/* Why a relaunch launched nothing. `refused`: the sidecar's refusal.
+   `stale_launch`: 412 or
+   428, the launch seq the request named is not the session's newest launch;
+   `newestSeq` is the newest launch's seq when the answer names it in
+   NEWEST_LAUNCH_SEQ_HEADER, else null. `unanswered` and `unavailable` read
+   as the go check's do: the first may have written the new launch, the
+   second wrote nothing. */
+export type RelaunchNo =
+  | { readonly kind: 'refused'; readonly code: RelaunchRefusal; readonly status: number }
+  | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
+  | { readonly kind: 'sidecar_untrusted' }
+  | Extract<GoCheckNo, { readonly kind: 'unanswered' | 'unavailable' }>;
+
+export type RelaunchResult =
+  | { readonly ok: true; readonly answer: RelaunchAnswer }
+  | { readonly ok: false; readonly no: RelaunchNo };
+
+/* A short reason for a relaunch's no, for a log line or a Resume's failure. */
+export function relaunchNoReason(no: RelaunchNo): RelaunchNoReason {
+  if (no.kind === 'refused') return no.code;
+  if (no.kind === 'unanswered') return `relaunch_unanswered_${no.reason}`;
+  if (no.kind === 'unavailable') return `relaunch_unavailable_${no.reason}`;
+  return no.kind;
+}
+
+/* The hosted tab's row. `launchEnded`: the sidecar answered 404
+   launch_ended, since the user ended the launch, so no retry of the row can
+   land. The sidecar still takes the exit's receipt. */
+export type HostedTabPutResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly status: number | null; readonly launchEnded: boolean };
+
+/* End agent's post. `status` is null when the post got no answer (a timeout
+   or a transport failure), which the launcher asks again, as it does a 5xx. */
+export type EndSessionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Extract<EndAgentResult, { ok: false }>['reason']; readonly status: number | null };
+
+export interface TokenHashes {
+  readonly hooks: string;
+  readonly mcp: string;
+  readonly telemetry: string;
+}
+
+export interface EngineOpening {
+  readonly flowAgent: Exclude<FlowAgent, 'coordinator'>;
+  readonly sessionId: string | null;
+}
+
+export interface LaunchClient {
+  previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
+  worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
+  reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
+  engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
+  goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
+  registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
+  repairMcpShim(): Promise<CallResult>;
+  setVisible(sessionId: string, visible: boolean, launchSeq?: number): Promise<CallResult>;
+  revokeTokens(sessionId: string, launchSeq: number): Promise<CallResult>;
+  launchFailed(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<CallResult>;
+  putHostedTab(sessionId: string, body: HostedTabSpawned, launchSeq?: number): Promise<HostedTabPutResult>;
+  hostedTabExit(sessionId: string, body: HostedTabExit, launchSeq?: number): Promise<CallResult>;
+  /* Records the user's End agent: the sidecar ends the agent and withdraws its
+     asks. `askIds` are the asks the confirm named; null ends without
+     comparing them with the asks the end withdraws. */
+  endSession(sessionId: string, askIds: readonly string[] | null): Promise<EndSessionResult>;
+  /* The signed-in owner's hosted agents a start brings back. */
+  restorableTabs(): Promise<RestorableTabsResult>;
+  /* Appends a new launch of the session. `launchSeq` names its newest
+     launch, which the sidecar requires. */
+  relaunch(sessionId: string, body: RelaunchRequest, launchSeq: number): Promise<RelaunchResult>;
+}
+
+const GO_CHECK_TIMEOUT_MS = GO_CHECK_TIMEOUT_SECONDS * 1000;
+const CALL_TIMEOUT_MS = 10_000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function stringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+/* A Cowork or Claude Code session id, which names a folder or a transcript. */
+function isSessionId(value: unknown): value is string {
+  return typeof value === 'string' && SESSION_ID_PATTERN.test(value);
+}
+
+/* A folder claude runs in or reads, which desktop main passes as a path. */
+function isAbsolutePath(value: unknown): value is string {
+  return typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
+}
+
+/* The agent and its work item: null for the coordinator, which works for its
+   whole Cowork project, and a string for every other agent. null for any
+   other pairing, which the go check's answer never carries. */
+function agentWorkItem(agent: FlowAgent, value: unknown): AgentWorkItem | null {
+  if (agent === 'coordinator') return value === null ? { flow_agent: agent, work_item_id: null } : null;
+  return typeof value === 'string' ? { flow_agent: agent, work_item_id: value } : null;
+}
+
+/* The yes, only when every field has the contract's type and it names the
+   session the request named; anything else reads as no answer. */
+export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: StartHarness = 'claude_code'): GoCheckAnswer | null {
+  if (!isRecord(body)) return null;
+  const b = body;
+  if (b.session_id !== sessionId) return null;
+  if (typeof b.launch_seq !== 'number' || !Number.isSafeInteger(b.launch_seq) || b.launch_seq < 1) return null;
+  if (typeof b.name !== 'string' || b.name === '') return null;
+  if (!isOneOf(FLOW_AGENTS, b.flow_agent)) return null;
+  const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
+  if (!workItem) return null;
+  /* The coordinator runs in Claude Code alone, so a Codex engine start always has a work item. */
+  if (harness !== 'claude_code' && workItem.work_item_id === null) return null;
+  const launchMode = harness === 'claude_code' ? 'own_login' : null;
+  if (b.harness !== harness || b.launch_mode !== launchMode) return null;
+  if (!stringOrNull(b.model) || !stringOrNull(b.effort)) return null;
+  if (typeof b.ultracode !== 'boolean') return null;
+  if (b.mode !== 'manual' && b.mode !== 'auto') return null;
+  if (b.permission_mode !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
+  if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
+  const pluginSkills = parsePluginSkills(b.plugin_skills);
+  if (!pluginSkills) return null;
+  return {
+    session_id: sessionId,
+    launch_seq: b.launch_seq,
+    name: b.name,
+    ...workItem,
+    harness,
+    launch_mode: launchMode,
+    model: b.model,
+    effort: b.effort,
+    ultracode: b.ultracode,
+    mode: b.mode,
+    permission_mode: b.permission_mode,
+    start_line: b.start_line,
+    memory_md: b.memory_md,
+    plugin_skills: pluginSkills,
+  };
+}
+
+/* One restorable row, only when every field has the contract's type. */
+function parseRestorableTab(row: unknown): RestorableTab | null {
+  if (!isRecord(row)) return null;
+  if (!isSessionId(row.session_id) || !isPositiveInteger(row.launch_seq)) return null;
+  if (typeof row.name !== 'string' || row.name === '' || !isOneOf(FLOW_AGENTS, row.flow_agent)) return null;
+  if (!stringOrNull(row.work_item_id) || !stringOrNull(row.work_item_title) || !stringOrNull(row.project_label)) return null;
+  if (!isOneOf(SESSION_STATES, row.state) || typeof row.tab_open !== 'boolean') return null;
+  if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
+  if (row.harness_session_id !== null && !isSessionId(row.harness_session_id)) return null;
+  return {
+    session_id: row.session_id,
+    launch_seq: row.launch_seq,
+    name: row.name,
+    flow_agent: row.flow_agent,
+    work_item_id: row.work_item_id,
+    work_item_title: row.work_item_title,
+    project_label: row.project_label,
+    state: row.state,
+    tab_open: row.tab_open,
+    pid: row.pid,
+    harness_session_id: row.harness_session_id,
+  };
+}
+
+/* The restorable list's rows, or null when any row breaks the contract, so a
+   drift fails the whole list instead of dropping agents one by one. */
+export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
+  if (!isRecord(body) || !Array.isArray(body.tabs)) return null;
+  const tabs: RestorableTab[] = [];
+  for (const row of body.tabs) {
+    const tab = parseRestorableTab(row);
+    if (!tab) return null;
+    tabs.push(tab);
+  }
+  return tabs;
+}
+
+/* The relaunch's yes, only when every field has the contract's type and it
+   names the session the request named. The folders are absolute, the
+   conversation id is a session id and the name holds no NUL, since they
+   become claude's arguments. The agent and its work item pair as the go
+   check's answer pairs them. */
+export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
+  if (!isRecord(body)) return null;
+  const b = body;
+  if (b.session_id !== sessionId || !isPositiveInteger(b.launch_seq)) return null;
+  if (typeof b.name !== 'string' || b.name === '' || b.name.includes('\0') || !isOneOf(FLOW_AGENTS, b.flow_agent)) return null;
+  const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
+  if (!workItem) return null;
+  if (!isSessionId(b.harness_session_id) || !isAbsolutePath(b.cwd) || !stringOrNull(b.worktree)) return null;
+  if (!Array.isArray(b.extra_dirs) || !b.extra_dirs.every(isAbsolutePath)) return null;
+  if (!stringOrNull(b.model) || (b.effort !== null && !isOneOf(CLAUDE_EFFORT_LEVELS, b.effort)) || typeof b.ultracode !== 'boolean') return null;
+  if (b.resume_effort !== null && !isOneOf(CLAUDE_EFFORT_LEVELS, b.resume_effort)) return null;
+  if (!stringOrNull(b.resume_model)) return null;
+  if (b.permission_pick !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_pick)) return null;
+  if (b.permission_mode !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
+  if (typeof b.conversation_empty !== 'boolean') return null;
+  if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
+  const pluginSkills = parsePluginSkills(b.plugin_skills);
+  if (!pluginSkills) return null;
+  return {
+    session_id: sessionId,
+    launch_seq: b.launch_seq,
+    name: b.name,
+    ...workItem,
+    harness_session_id: b.harness_session_id,
+    cwd: b.cwd,
+    worktree: b.worktree,
+    extra_dirs: [...b.extra_dirs],
+    model: b.model,
+    effort: b.effort,
+    ultracode: b.ultracode,
+    resume_effort: b.resume_effort,
+    resume_model: b.resume_model,
+    permission_pick: b.permission_pick,
+    permission_mode: b.permission_mode,
+    conversation_empty: b.conversation_empty,
+    memory_md: b.memory_md,
+    plugin_skills: pluginSkills,
+    tab_open: b.tab_open,
+    ports: { ...b.ports },
+  };
+}
+
+/* Each skill becomes a folder under plugin/skills, so a name is one lowercase
+   folder name, and no two share one. */
+function parsePluginSkills(value: unknown): PluginSkill[] | null {
+  if (!Array.isArray(value) || value.length > PLUGIN_SKILLS_MAX) return null;
+  const skills: PluginSkill[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.name !== 'string' || typeof entry.markdown !== 'string') return null;
+    if (!PLUGIN_SKILL_NAME_PATTERN.test(entry.name) || skills.some((skill) => skill.name === entry.name)) return null;
+    skills.push({ name: entry.name, markdown: entry.markdown });
+  }
+  return skills;
+}
+
+/* The reacquire route's body. */
+export function reacquireBody(sessionId: string, expectedHolder: string | null): { session_id: string; expected_holder_session_id: string | null } {
+  return { session_id: sessionId, expected_holder_session_id: expectedHolder };
+}
+
+function sessionPath(template: string, sessionId: string): string {
+  return template.replace('{session_id}', encodeURIComponent(sessionId));
+}
+
+// A recovery file saved before launch sequences were recorded omits the header.
+function launchHeaders(seq: number | undefined): Record<string, string> {
+  return seq === undefined ? {} : { [LAUNCH_SEQ_HEADER]: String(seq) };
+}
+
+/* A launch seq a response header names, or null for a header that is
+   missing or names no positive integer. */
+function launchSeqHeader(value: string | null): number | null {
+  if (value === null || !/^[0-9]+$/.test(value)) return null;
+  const seq = Number(value);
+  return isPositiveInteger(seq) ? seq : null;
+}
+
+function isTimeout(error: unknown): boolean {
+  const name = (error as { name?: unknown } | null)?.name;
+  return name === 'TimeoutError' || name === 'AbortError';
+}
+
+/* undici reports a refused redirect as a TypeError whose cause says so. */
+function isRedirect(error: unknown): boolean {
+  const cause = (error as { cause?: { message?: unknown } } | null)?.cause;
+  return typeof cause?.message === 'string' && cause.message.includes('redirect');
+}
+
+/* A write that got no answer: a timeout or a lost connection may follow a
+   committed write, while a refused connection or redirect wrote nothing. */
+function writeNotAnswered(error: unknown): Extract<GoCheckNo, { readonly kind: 'unanswered' | 'unavailable' }> {
+  if (isTimeout(error)) return { kind: 'unanswered', reason: 'timeout', status: null };
+  if (isRedirect(error)) return { kind: 'unavailable', reason: 'redirect', status: null };
+  if ((error as { cause?: { code?: string } })?.cause?.code === 'ECONNREFUSED') {
+    return { kind: 'unavailable', reason: 'unreachable', status: null };
+  }
+  return { kind: 'unanswered', reason: 'transport', status: null };
+}
+
+/* A refused call's status, and its `detail` when the sidecar sent one as a string. */
+interface Refusal {
+  readonly status: number;
+  readonly detail: string | null;
+}
+
+/* A worktree route's answer. The sidecar's 404, 409 and 422 refuse until
+   something changes; any other failure may pass, so it reads as unreachable.
+   A 409 is Held, or reacquire's refusal of an agent whose records were
+   deleted, which names ENGINE_RECORDS_DELETED in ERROR_CODE_HEADER and holds
+   no Held body. */
+async function worktreeCall<T>(response: Response | null, valid: (body: unknown) => body is T): Promise<WorktreeCall<T>> {
+  if (!response) return WORKTREE_UNREACHABLE;
+  const body = await readJson(response);
+  if (response.ok) return valid(body) ? { kind: 'ok', value: body } : WORKTREE_UNREACHABLE;
+  if (response.status === 409) {
+    if (response.headers.get(ERROR_CODE_HEADER) === ENGINE_RECORDS_DELETED) return WORKTREE_RECORDS_DELETED;
+    const held = parseHeld(body);
+    return held ? { kind: 'refused', status: 409, error: held.error, detail: held.held_by } : WORKTREE_UNREACHABLE;
+  }
+  if (response.status !== 404 && response.status !== 422) return WORKTREE_UNREACHABLE;
+  const error = isRecord(body) && typeof body.error === 'string' ? body.error : 'invalid_request';
+  return { kind: 'refused', status: response.status, error, detail: isRecord(body) && typeof body.git === 'string' ? body.git : null };
+}
+
+function acquired(body: unknown): body is { acquired: true } {
+  return isRecord(body) && body.acquired === true;
+}
+
+export async function readJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+}
+
+/* One call's outcome: the sidecar's response, no sidecar this app can prove,
+   or the error fetch threw (a timeout, a refused redirect or connection). */
+export type SidecarCall =
+  | { readonly kind: 'response'; readonly response: Response; readonly target: SidecarTarget }
+  | { readonly kind: 'no_sidecar' }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
+export interface SidecarRequest {
+  readonly method: 'GET' | 'PUT' | 'POST' | 'DELETE';
+  readonly path: string;
+  /* Sent as JSON when present. */
+  readonly body?: unknown;
+  readonly headers?: Record<string, string>;
+  readonly timeoutMs: number;
+}
+
+/* One call to the sidecar this app spawned and proved, with the bearer token
+   and the app secret, never following a redirect. */
+export async function callSidecar(
+  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>,
+  { method, path, body, headers = {}, timeoutMs }: SidecarRequest,
+): Promise<SidecarCall> {
+  const target = deps.sidecar();
+  if (!target) return { kind: 'no_sidecar' };
+  try {
+    const response = await deps.fetch(`${target.origin}${path}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...target.headers,
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return { kind: 'response', response, target };
+  } catch (error) {
+    return { kind: 'failed', error };
+  }
+}
+
+export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
+  const goCheckTimeoutMs = deps.goCheckTimeoutMs ?? GO_CHECK_TIMEOUT_MS;
+  const callTimeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
+
+  /* The sidecar's answer, or null when there is no proven sidecar or the
+     call got no answer: a timeout, a refused redirect or a transport failure. */
+  async function send(
+    method: 'GET' | 'PUT' | 'POST' | 'DELETE',
+    path: string,
+    body: unknown,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<Response | null> {
+    const sent = await callSidecar(deps, { method, path, body, headers: extraHeaders, timeoutMs: callTimeoutMs });
+    return sent.kind === 'response' ? sent.response : null;
+  }
+
+  async function call(
+    method: 'PUT' | 'POST' | 'DELETE',
+    path: string,
+    body: unknown,
+    extraHeaders: Record<string, string> = {},
+  ): Promise<CallResult> {
+    const response = await send(method, path, body, extraHeaders);
+    if (!response) return { ok: false, status: null };
+    return response.ok ? { ok: true } : { ok: false, status: response.status };
+  }
+
+  async function readRefusal(response: Response): Promise<Refusal> {
+    const json = await readJson(response);
+    return { status: response.status, detail: isRecord(json) && typeof json.detail === 'string' ? json.detail : null };
+  }
+
+  return {
+    async previewWorktree(opening) {
+      return worktreeCall(await send('POST', WORKTREE_PREVIEW_PATH, opening), validPreview);
+    },
+    async worktreeAuthority(sessionId) {
+      return worktreeCall(await send('GET', sessionPath(WORKTREE_AUTHORITY_PATH, sessionId), undefined), validAuthority);
+    },
+    async reacquireWorktree(session_id, expected_holder_session_id) {
+      const call = await worktreeCall(await send('POST', WORKTREE_REACQUIRE_PATH, reacquireBody(session_id, expected_holder_session_id)), acquired);
+      return call.kind === 'ok' ? { kind: 'ok', value: true } : call;
+    },
+    async engineOpening(workItemId, askId, openedSeq) {
+      const target = deps.sidecar();
+      if (!target) throw new Error('Sidecar unavailable');
+      const url = target.origin + '/api/v1/factory/work-items/' + encodeURIComponent(workItemId)
+        + '/launch-opening?' + new URLSearchParams({ ask_id: askId });
+      const response = await deps.fetch(url, {
+        headers: { ...target.headers, [FACTORY_SIGNED_IN_HEADER]: '1' }, redirect: 'error', signal: AbortSignal.timeout(callTimeoutMs),
+      });
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error('Launch opening unavailable');
+      const row = await readJson(response);
+      if (deps.sidecar()?.generation !== target.generation) throw new Error('Sidecar changed');
+      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || row.opened_seq !== openedSeq
+        || !isRecord(row.pick) || row.pick.harness !== 'codex_engine' || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
+      if (row.state === 'approved' && row.session_id === null) return { flowAgent: row.flow_agent, sessionId: null };
+      if (row.state === 'used' && typeof row.session_id === 'string' && SESSION_ID_PATTERN.test(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      return null;
+    },
+    async goCheck(request) {
+      const sent = await callSidecar(deps, { method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs });
+      if (sent.kind === 'no_sidecar') return { ok: false, no: { kind: 'sidecar_untrusted' } };
+      if (sent.kind === 'failed') return { ok: false, no: writeNotAnswered(sent.error) };
+      const { response, target } = sent;
+      const json = await readJson(response);
+      if (!response.ok) {
+        const detail = isRecord(json) ? json.detail : undefined;
+        if (response.status === 403 && detail === 'app_secret_required') {
+          return { ok: false, no: { kind: 'app_secret_required' } };
+        }
+        if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          return { ok: false, no: { kind: 'refused', code: detail } };
+        }
+        /* A 5xx can follow a committed yes. */
+        if (response.status >= 500) {
+          return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status: response.status } };
+        }
+        return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+      }
+      if (deps.sidecar()?.generation !== target.generation) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
+      }
+      const answer = parseGoCheckAnswer(json, request.session_id, request.harness);
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      return { ok: true, answer, target };
+    },
+    registerTokens: (sessionId, launchSeq, hashes) =>
+      call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
+    revokeTokens: (sessionId, launchSeq) =>
+      call('DELETE', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, undefined, launchHeaders(launchSeq)),
+    repairMcpShim: () => call('POST', REPAIR_MCP_SHIM_PATH, undefined),
+    setVisible: (sessionId, visible, seq) => call('PUT', sessionPath(HOSTED_TAB_VISIBILITY_PATH, sessionId), { tab_open: visible }, launchHeaders(seq)),
+    launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
+      reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
+    }),
+    async putHostedTab(sessionId, body, seq) {
+      const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, launchHeaders(seq));
+      if (!response) return { ok: false, status: null, launchEnded: false };
+      if (response.ok) return { ok: true };
+      const { status, detail } = await readRefusal(response);
+      return { ok: false, status, launchEnded: status === 404 && detail === 'launch_ended' };
+    },
+    hostedTabExit: (sessionId, body, seq) => call('POST', sessionPath(HOSTED_TAB_EXIT_PATH, sessionId), body, launchHeaders(seq)),
+    async endSession(sessionId, askIds) {
+      const body: SessionEndRequest = { ask_ids: askIds };
+      const response = await send('POST', sessionPath(SESSION_END_PATH, sessionId), body);
+      if (!response) return { ok: false, reason: 'failed', status: null };
+      if (response.ok) return { ok: true };
+      const { status, detail } = await readRefusal(response);
+      if (status === 404) return { ok: false, reason: 'not_found', status };
+      if (status === 409 && detail === 'close_check_changed') return { ok: false, reason: 'close_check_changed', status };
+      return { ok: false, reason: 'failed', status };
+    },
+    async restorableTabs() {
+      const response = await send('GET', HOSTED_TABS_RESTORABLE_PATH, undefined);
+      if (!response) return { ok: false, status: null };
+      if (!response.ok) return { ok: false, status: response.status };
+      const tabs = parseRestorableTabs(await readJson(response));
+      return tabs ? { ok: true, tabs } : { ok: false, status: response.status };
+    },
+    async relaunch(sessionId, body, seq) {
+      const target = deps.sidecar();
+      if (!target) return { ok: false, no: { kind: 'sidecar_untrusted' } };
+      let response: Response;
+      try {
+        response = await deps.fetch(`${target.origin}${sessionPath(HOSTED_TAB_RELAUNCH_PATH, sessionId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq) },
+          body: JSON.stringify(body),
+          redirect: 'error',
+          signal: AbortSignal.timeout(goCheckTimeoutMs),
+        });
+      } catch (error) {
+        return { ok: false, no: writeNotAnswered(error) };
+      }
+      const json = await readJson(response);
+      if (!response.ok) {
+        const { status } = response;
+        const detail = isRecord(json) ? json.detail : undefined;
+        if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
+        if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+          return { ok: false, no: { kind: 'refused', code: detail, status } };
+        }
+        if (status === 412 || status === 428) {
+          return { ok: false, no: { kind: 'stale_launch', status, newestSeq: launchSeqHeader(response.headers.get(NEWEST_LAUNCH_SEQ_HEADER)) } };
+        }
+        /* A shim the sidecar couldn't repair is refused before the write,
+           with a 503, so nothing was written. */
+        if (status === 503 && detail === 'mcp_shim_unavailable') return { ok: false, no: { kind: 'refused', code: detail, status } };
+        /* Any other 5xx can follow a committed relaunch. */
+        if (status >= 500) return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status } };
+        return { ok: false, no: { kind: 'unavailable', reason: 'status', status } };
+      }
+      if (deps.sidecar()?.generation !== target.generation) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
+      }
+      const answer = parseRelaunchAnswer(json, sessionId);
+      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      return { ok: true, answer };
+    },
+  };
+}

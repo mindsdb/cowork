@@ -122,6 +122,15 @@ When enabled, main owns one immutable shell-update snapshot:
   `host.applyUpdate` / `host.installShellAutoUpdate`, so every restart button
   inherits it; the dialog is `RestartConfirmHost`, mounted once in `App.tsx`.
   A plain quit (Cmd+Q) does not ask.
+- **A shell install also counts terminal tabs that run a command.** The
+  install quits desktop main, which ends the shell in each of the user's
+  terminal tabs, so `requestShellInstall` also counts the tabs whose shell runs
+  a command (`countUserTerminalJobs`), in the same bounded wait as the sidecar
+  count, and reports it as `terminalJobs` beside `runningTasks`. A count above
+  0 asks even when no task runs, and the dialog adds "A terminal tab is
+  running a command. Restarting stops it." A UI or server apply only reloads
+  the window or restarts the sidecar and leaves the shells running, so it
+  doesn't count them.
 - **The sidecar stops before the shell exits.** `installShellAutoUpdate` first
   freezes the pending install (`ready-to-install` → `installing`), so a
   background refresh that finds a newer build during the stop is refused rather
@@ -558,7 +567,8 @@ Main pushes the state on `UPDATE_STATE` on every change and answers
 `UPDATE_STATE_GET` on mount. One `UPDATE_APPLY` performs the action: a ready
 shell download goes to `requestShellInstall`, a pending OTA to the apply
 handler, so both inherit the running-tasks confirmation (ENG-3291) and answer
-with the same `{ confirm, runningTasks }` report. The three legacy channels
+with the same `{ confirm, runningTasks, terminalJobs }` report, where only
+the shell install sets `terminalJobs`. The three legacy channels
 keep emitting, and `UI_UPDATE_APPLY` keeps working, for renderers older than
 these; nothing is renamed. A newer OTA renderer on a shell older than
 `UPDATE_STATE` composes the same state in `platform/host.ts` from the channels

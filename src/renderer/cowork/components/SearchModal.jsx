@@ -3,7 +3,8 @@
 // keys, hover highlight, Enter opens). Results come from the server
 // (`onSearch` = api.searchCowork) and are grouped by type in order of first
 // appearance, keeping the server's ranking inside each group.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useSearchLookup } from './useSearchLookup';
 import Ico from './Icons';
 import { Command, CommandFooter, CommandGroup, CommandInput, CommandItem, CommandList, CommandStatus, Kbd, Tooltip } from './ui';
 import { Modal } from './ui/Modal';
@@ -39,35 +40,13 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
   const { t } = useTranslation('shell');
   const LABEL = t('search.label', { product: PRODUCT_NAME });
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const search = useCallback(term => onSearch(term), [onSearch]);
+  const { results, busy, error, complete } = useSearchLookup(open, query, search);
   // Before anything is typed, recent tasks and projects are the starting list.
   const showRecents = !query.trim() && recents?.length > 0;
   const groups = useMemo(() => (showRecents
     ? groupByType(recents, t).map((g) => ({ ...g, label: g.key === 'task' ? t('search.recentTasks') : g.label }))
     : groupByType(results, t)), [showRecents, recents, results, t]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = setTimeout(async () => {
-      if (!query.trim()) {
-        setResults([]);
-        return;
-      }
-      setBusy(true);
-      setError('');
-      try {
-        const data = await onSearch(query);
-        setResults(data.results || []);
-      } catch (err) {
-        setError(err.message || t('search.failed'));
-      } finally {
-        setBusy(false);
-      }
-    }, 180);
-    return () => clearTimeout(timer);
-  }, [open, query, onSearch]);
 
   const choose = (result) => { onSelect(result); onClose(); };
 
@@ -109,8 +88,8 @@ export default function SearchModal({ open, onClose, onSearch, onSelect, recents
           )}
         </CommandList>
         {busy && <CommandStatus>{t('search.searching')}</CommandStatus>}
-        {error && <div className="dialog-error">{error}</div>}
-        {!busy && query.trim() && results.length === 0 && !error && <CommandStatus>{t('search.noResults', { product: PRODUCT_NAME })}</CommandStatus>}
+        {error && <div className="dialog-error">{error.message || t('search.failed')}</div>}
+        {complete && results.length === 0 && <CommandStatus>{t('search.noResults', { product: PRODUCT_NAME })}</CommandStatus>}
         {!query.trim() && !showRecents && <CommandStatus>{t('search.hint')}</CommandStatus>}
         <CommandFooter>
           <span><Kbd>↑</Kbd> <Kbd>↓</Kbd> {t('search.toNavigate')}</span>

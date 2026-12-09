@@ -1,0 +1,82 @@
+import {
+  CLAUDE_EFFORT_LEVELS, CODEX_START_EFFORTS, ENGINE_EFFORT_PATTERN, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES,
+  type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
+} from '../../../../shared/factory-contract';
+import { authFetch, BASE } from '../../api';
+
+export function validPick(pick: { harness?: string; model: string | null; effort: string | null; ultracode: boolean; ask_first?: unknown;
+  engine_permission_mode?: EnginePermissionMode | null } | null | undefined): pick is FactoryStartPick {
+  if (!pick || (pick.harness !== undefined && pick.harness !== 'claude_code' && pick.harness !== 'codex_engine')) return false;
+  const engine = pick.harness === 'codex_engine';
+  return (pick.model === null || (typeof pick.model === 'string' && MODEL_ID_PATTERN.test(pick.model)))
+    && (pick.effort === null || (typeof pick.effort === 'string' && (engine
+      ? ENGINE_EFFORT_PATTERN.test(pick.effort) : CLAUDE_EFFORT_LEVELS.some(level => level === pick.effort))))
+    && typeof pick.ultracode === 'boolean' && (!engine || !pick.ultracode)
+    && (pick.ask_first === undefined || typeof pick.ask_first === 'boolean')
+    && (pick.engine_permission_mode == null || (engine && ENGINE_PERMISSION_MODES.includes(pick.engine_permission_mode)));
+}
+
+export type ResolvedStartPrefill = StartPrefill & { prefill: FactoryStartPick & { harness: StartHarness } };
+
+export function validStartPrefill(opening: StartPrefill | null | undefined): opening is ResolvedStartPrefill {
+  const pick = opening?.prefill;
+  return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
+    && ((pick.harness === 'claude_code' && pick.launch_mode === 'own_login') || (pick.harness === 'codex_engine' && pick.launch_mode === null
+      && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort))));
+}
+
+/* The picks the menus set, without the permission fields a next-agent ask
+   adds from its permission line. */
+export function menuPick(pick: FactoryStartPick): FactoryStartPick {
+  return { ...(pick.harness && { harness: pick.harness }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
+}
+
+export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
+  return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
+    && (a.ask_first ?? false) === (b.ask_first ?? false) && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);
+}
+
+export type LaunchOpening = FactoryLaunchOpening | (FactoryFirstStart & { start_line?: never });
+
+function validOpeningSession(record: LaunchOpening): boolean {
+  if (record.session_id === null) return record.state !== 'used';
+  if (typeof record.session_id !== 'string' || !record.session_id) return false;
+  // A hosted hand-off reserves its session during setup. The spawn receipt changes approved to used.
+  return record.state === 'used' || (record.state === 'approved' && typeof record.start_line === 'string'
+    && record.pick.harness !== 'codex_engine');
+}
+
+async function readOpening(workItemId: string, route: string, signal: AbortSignal): Promise<LaunchOpening | null> {
+  const response = await authFetch(BASE + '/factory/work-items/' + encodeURIComponent(workItemId) + route, { signal });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(String(response.status));
+  const record: LaunchOpening = await response.json();
+  if (!record || record.work_item_id !== workItemId || typeof record.ask_id !== 'string' || !record.ask_id
+    || !Number.isSafeInteger(record.opened_seq) || record.opened_seq < 1 || typeof record.original_opening !== 'boolean'
+    || !WORK_KINDS.includes(record.work_kind)
+    || !FLOW_AGENTS.includes(record.flow_agent) || !validPick(record.pick)
+    || (record.opening != null && !validStartPrefill(record.opening))
+    || !['open', 'approved', 'used'].includes(record.state)
+    || !validOpeningSession(record)) {
+    throw new Error(String(response.status));
+  }
+  return record;
+}
+
+export async function readFirstStart(workItemId: string, signal: AbortSignal): Promise<FactoryFirstStart | null> {
+  const record = await readOpening(workItemId, '/first-start', signal);
+  if (!record) return null;
+  const flow_agent = record.work_kind === 'pr_review' ? 'pr_review' : 'start_work';
+  if (record.flow_agent !== flow_agent) throw new Error('Unexpected first agent');
+  return { ...record, flow_agent };
+}
+
+export async function readLaunchOpening(workItemId: string, signal: AbortSignal, askId?: string): Promise<FactoryLaunchOpening | null> {
+  const query = askId ? '?ask_id=' + encodeURIComponent(askId) : '';
+  const record = await readOpening(workItemId, '/launch-opening' + query, signal);
+  if (!record) return null;
+  if ((askId && record.ask_id !== askId) || typeof record.start_line !== 'string' || !record.start_line.trim()) {
+    throw new Error('Unexpected hand-off opening');
+  }
+  return record;
+}

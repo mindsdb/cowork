@@ -128,7 +128,7 @@ export function useQuickEdit(artifact, {
   const [messages, setMessages] = useState([]);
   const [running, setRunning] = useState(false);
   // Messages sent while one runs (the bar's own, or comments sent to the
-  // agent from the inbox) wait here and go one at a time, oldest first, as a
+  // agent from the Comments panel) wait here and go one at a time, oldest first, as a
   // task chat queues them (ENG-4383).
   const [queue, setQueue] = useState([]);
   const queueRef = useRef(queue);
@@ -175,7 +175,7 @@ export function useQuickEdit(artifact, {
 
   // `images`: pending image attachments (lib/imageAttachments). They go to
   // the editor's model with the request, and to the chat on a hand-off.
-  // `threadId`: the comment this message addresses, for the inbox's state.
+  // `threadId`: the comment this message addresses, for the Comments panel's state.
   const run = useCallback(async (text, {
     forceRoute = null, expectedRevisionId = null, images = [], threadId = null,
   } = {}) => {

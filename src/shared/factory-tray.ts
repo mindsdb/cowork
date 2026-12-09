@@ -1,0 +1,114 @@
+/*
+ * What the window and desktop main share about a tray send. The window asks
+ * desktop main to send a page's notes; desktop main posts the send to the
+ * sidecar with the window's proof and the launch's app secret, types the parts
+ * the sidecar returns into the writer's terminal, and posts the delivery. The
+ * window reaches it only through the preload's `factoryTray` member, which
+ * src/renderer/platform/host.ts exposes.
+ */
+
+import type { TrayReason, TraySendNote } from './factory-contract';
+
+/* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
+   in the writer's tab when it held a send, for the window's words:
+   - `unrecognized`: no input box Cowork can read, as for a dialog that takes
+     the box's place, a screen still drawing, or a layout a newer Claude Code
+     draws.
+   - `mode`: shell mode's `!`.
+   - `insert_unseen`: a vim launch, or one whose editor mode Cowork couldn't
+     read from Claude Code's settings, whose footer doesn't show
+     `-- INSERT --`: vim's normal mode, or a status line that took the
+     marker's row. The screen can't tell which.
+   - `dialog`: a dialog drawn under the input box, such as "Teach auto mode
+     about your environment?".
+   - `menu`: the slash command suggestions, the @ file list, the shortcuts
+     help, Ctrl+R's history search, a teammate list Down focused, or more rows
+     under the box than the footer holds.
+   - `esc_hint`: "esc again to clear", after an Esc on a line with text.
+   - `prompt_hooks`: "running UserPromptSubmit hooks" over the input box
+     for 2 s, the user's own prompt or one Cowork sent. Claude Code splices
+     a prompt its hook blocks back into the box when the hooks end, so Cowork
+     waits for the row to clear before it types, and holds the send when the
+     row stays.
+   - `unread`: the tab's screen gave no answer in time twice, as under load,
+     so a send again in a moment may go.
+   - `no_mirror`: the tab keeps no copy of its screen for Cowork to read, as
+     when the headless terminal that keeps it couldn't load. It lasts until
+     the agent restarts.
+   - `mirror_dropped`: the tab's copy of its screen fell behind and was
+     dropped. It lasts until the agent restarts.
+   - `host_gone`: the process that runs the tab's terminal went away.
+   - `interrupting_enter`: Responsive mode's "enter to interrupt and send"
+     under the typed words, whose Enter would stop a working writer's turn.
+     Cowork's words stay after any draft in the input, as Send anyway typed
+     them (the answer's `leftover`).
+   `dialog` also covers the choice dialogs Claude Code draws with no hook,
+   such as the effort nudge or the use case chooser. */
+export type ScreenBlocker =
+  | 'unrecognized' | 'mode' | 'insert_unseen' | 'interrupting_enter' | 'dialog' | 'menu' | 'esc_hint' | 'prompt_hooks' | 'unread'
+  | 'no_mirror' | 'mirror_dropped' | 'host_gone';
+
+export interface TraySendIpcRequest {
+  readonly pageId: string;
+  /* Each note as the reader resolved it on the page's head just before Send. */
+  readonly notes: readonly TraySendNote[];
+  /* The user picked "Send anyway" after a send came back with `unsent_text`:
+     desktop main types after the user's draft in the writer's prompt. A
+     prompt that isn't clear (`input_not_clear`) still holds the send. */
+  readonly sendAnyway: boolean;
+}
+
+/* Why desktop main sent nothing to the sidecar, or got no usable answer. */
+export type TraySendFailure =
+  /* The call came from a subframe or another window. */
+  | 'not_main_frame'
+  /* The sidecar refused the send with `page_check_failed`: it couldn't check
+     the page's file for an edit made outside Cowork, so it made no send and
+     the notes stay in the tray. A send again meets the same check. */
+  | 'page_check_failed'
+  /* No sidecar this app started answered, or it refused the call itself. */
+  | 'unavailable';
+
+export type TraySendOutcome =
+  /* Desktop main typed the message and pressed Enter. `next_step` means the
+     writer was working, so Claude Code passes the message on at its next step. */
+  | {
+    readonly kind: 'typed';
+    readonly sendId: string;
+    readonly agentName: string;
+    readonly state: 'typed' | 'next_step';
+  }
+  /* Nothing was submitted, and the notes are in the tray again. `sendId` is
+     null when the sidecar refused the send before it made one: `stale_passage`
+     (with `staleNoteIds`), `no_writer` or `harness_not_supported`. */
+  | {
+    readonly kind: 'returned';
+    readonly sendId: string | null;
+    readonly agentName: string | null;
+    readonly reason: TrayReason;
+    readonly staleNoteIds: readonly string[];
+    /* `screen` with `input_not_clear` when desktop main's screen check held
+       the send: the writer's screen showed no input box it could read, an
+       input that wasn't empty, or a dialog, a menu or a mode marker
+       (src/main/factory/claude-screen.ts). `stopped` when Cowork's Stop for
+       the writer cut the send's typing short, with `not_delivered` when
+       Cowork took its words back out or had typed none, and with
+       `input_not_clear` when some may still sit in the writer's input.
+       Absent when the key counter or the sidecar held it. The sidecar
+       stores no detail, so a notes list read later names only the reason. */
+    readonly detail?: 'screen' | 'stopped';
+    /* With detail `screen`, what blocked the typing. Absent when the screen
+       showed an input that wasn't empty, which `unsent_text` and
+       `input_not_clear` already name. */
+    readonly screen?: ScreenBlocker;
+    /* Some of Cowork's typed words may still sit in the writer's input, as
+       when the typing stopped part way and Cowork couldn't take them back
+       out. The user's next Enter there would send them. */
+    readonly leftover?: true;
+  }
+  | { readonly kind: 'failed'; readonly failure: TraySendFailure };
+
+/* The preload's `factoryTray` member. */
+export interface FactoryTrayBridge {
+  send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
+}

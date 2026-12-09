@@ -1,7 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
+import type { TaskWork } from './coding-workspace';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
+import { factoryWorkspaceBridge, factoryNotificationBridge, factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge, factoryTrayBridge } from './factory/preload-bridge';
+import { userTerminalBridge } from './factory/user-terminal-bridge';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
    through platform/host.ts, and main answers it only from this window's main
@@ -182,14 +186,18 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Open a local file/folder in the OS default handler.
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
+  supportsLibraryAttachmentActions: process.platform === 'darwin',
+  actOnLibraryAttachment: (id: string, action: string) => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_FILE_ACTION, id, action),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
-  pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
+  pickCodeFolder: (options?: CodeFolderPickOptions) => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER, options),
 
-  // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
+  // Coding mode: detect a local `claude` CLI, relaunch a saved task in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
+  getMindsHubGrant: () => ipcRenderer.invoke(IPC.CODING_MINDSHUB_GRANT),
+  getCodingTerminalMode: (taskId: string) => ipcRenderer.invoke(IPC.CODING_TERMINAL_MODE, taskId),
   startCodingTerminal: (
     taskId: string,
-    opts: { projectPath: string; message: string; model: string },
+    opts: { projectPath: string; projectId?: string | null; mode?: 'mindshub' | 'own_login'; model?: string },
     cols: number,
     rows: number,
   ) => ipcRenderer.invoke(IPC.CODING_TERMINAL_START, taskId, opts, cols, rows),
@@ -201,8 +209,11 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.CODING_TERMINAL_IS_RUNNING, taskId),
   killCodingTerminal: (taskId: string) =>
     ipcRenderer.invoke(IPC.CODING_TERMINAL_KILL, taskId),
-  removeCodingTask: (taskId: string, projectPath: string) =>
-    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
+  // alsoDeleting: the ids of the other tasks in the same delete.
+  inspectCodingTask: (taskId: string, projectPath: string, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath, alsoDeleting),
+  removeCodingTask: (taskId: string, projectPath: string, confirmed: TaskWork | null, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath, confirmed, alsoDeleting),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
     const listener = (_: any, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
@@ -275,6 +286,14 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Server
   restartServer: () => ipcRenderer.invoke(IPC.SERVER_RESTART),
+  factoryStart: factoryStartBridge(ipcRenderer),
+  factoryHealth: factoryHealthBridge(ipcRenderer),
+  factoryRecords: factoryRecordsBridge(ipcRenderer),
+  factoryWorkspace: factoryWorkspaceBridge(ipcRenderer),
+  factoryNotifications: factoryNotificationBridge(ipcRenderer),
+  factoryLaunch: factoryLaunchBridge(ipcRenderer),
+  factoryTray: factoryTrayBridge(ipcRenderer),
+  userTerminal: userTerminalBridge(ipcRenderer),
 
   // UI Updates
   checkForUpdate: () => ipcRenderer.invoke(IPC.UI_UPDATE_CHECK),

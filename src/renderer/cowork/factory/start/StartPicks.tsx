@@ -1,0 +1,243 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useTranslation } from '../../../lib/i18n';
+import { CLAUDE_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type FactoryStartPick } from '../../../../shared/factory-contract';
+import { effortLabel, effortLevelsFor } from '../../code/reasoning';
+import { buildModelPickerOptions, type ModelPickerMeta, type ModelPickerSource } from '../../lib/modelPickerOptions';
+import { codingApi } from '../../code/api';
+import { canonicalCodingModel, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
+import { modelLabel } from '../../lib/settingsTransform';
+import { isFrozenAlias } from '../../lib/modelCatalog';
+import ModelSelect from '../../components/ModelSelect';
+import Menu from '../../components/ui/Menu';
+import Button from '../../components/ui/Button';
+import Switch from '../../components/ui/Switch';
+import { Input } from '../../components/ui/Input';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { HarnessMenu } from '../harness/HarnessMenu';
+import { startHarnessAvailability } from '../harness/harnessOptions';
+
+export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
+const defaultPicks = {
+  claudeOwn: DEFAULT_START_PICK,
+  codexMindsHub: { ...DEFAULT_START_PICK, harness: 'codex_engine' },
+} as const;
+
+export interface StartCatalog {
+  models?: ModelPickerSource[];
+  modelMeta?: ModelPickerMeta & {
+    engineCatalog?: { defaultModel: string; models: readonly ModelPickerSource[]; source?: 'live' | 'stored' };
+  };
+}
+
+type PickContext = 'start' | 'settings' | 'running';
+
+/* The hosted CLI accepts its own moving aliases. When Cowork knows the Claude
+   catalog, the menu lists the newest model of each family by name, without the
+   maker, with its per-model effort levels; the aliases stand in only without
+   a Claude model in the catalog. */
+const aliases = new Map([['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']]);
+/* Claude Code's own `/model` order. */
+const CLAUDE_FAMILY_ORDER = ['opus', 'fable', 'sonnet', 'haiku'];
+const DEFAULT = '__harness_default__';
+const withoutMaker = (name: string) => name.replace(/^Claude\s+/i, '');
+
+/* MindsHub lists a pinned Claude model without the maker (`opus-5-5`, family
+   `opus`); a provider on the user's own Anthropic key lists it as Claude Code
+   takes it (`claude-opus-5-5`). A moving alias (`opus`) has no version. */
+function claudeFamily({ id }: ModelPickerSource, meta: StartCatalog['modelMeta']): string | null {
+  const provider = meta?.modelProviders?.[id];
+  if (provider ? provider !== 'anthropic' : !id.startsWith('claude-')) return null;
+  const families = meta?.modelFamilies ?? {};
+  if (isFrozenAlias(id, families)) return families[id];
+  return /^claude-([a-z]+)-\d/.exec(id)?.[1] ?? null;
+}
+
+function versionOf(id: string): number[] {
+  return (id.match(/\d+/g) ?? []).map(Number);
+}
+
+function isNewer(id: string, than: string): boolean {
+  const [a, b] = [versionOf(id), versionOf(than)];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  }
+  return false;
+}
+
+/** The newest catalog model of each Claude family, keyed by the id Claude
+ * Code takes at launch, with its name. */
+export function claudeCodeModels(models: readonly ModelPickerSource[], meta: StartCatalog['modelMeta']): Map<string, string> {
+  const newest = new Map<string, ModelPickerSource>();
+  for (const model of models) {
+    const family = claudeFamily(model, meta);
+    const held = family && newest.get(family);
+    if (family && (!held || isNewer(model.id, held.id))) newest.set(family, model);
+  }
+  const rank = (family: string) => {
+    const at = CLAUDE_FAMILY_ORDER.indexOf(family);
+    return at === -1 ? CLAUDE_FAMILY_ORDER.length : at;
+  };
+  const ordered = [...newest].sort(([a], [b]) => rank(a) - rank(b));
+  return new Map(ordered.map(([, { id, name }]) => [id.startsWith('claude-') ? id : 'claude-' + id, withoutMaker(name)]));
+}
+
+// A catalog entry, including an empty one, takes precedence over the known
+// offline capabilities of the harness defaults and the shipped kind rows.
+function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], context: PickContext): readonly string[] {
+  const engine = pick.harness === 'codex_engine';
+  const editingEngine = engine && context === 'settings';
+  // A stored MindsHub list contains only model IDs. Its effort map can still
+  // carry entries from an earlier listing, so the write route checks the pick.
+  if (editingEngine && meta?.engineCatalog?.source === 'stored') return CODEX_START_EFFORTS;
+  const id = editingEngine ? canonicalCodingModel(pick.model ?? meta?.engineCatalog?.defaultModel ?? DEFAULT_CODING_AGENT_MODEL) : pick.model;
+  if (!id) return engine ? [] : CLAUDE_EFFORT_LEVELS;
+  const catalog = meta?.modelEfforts;
+  // Running engine sessions can use any effort advertised by their model.
+  if (engine && context === 'running') return effortLevelsFor(id, catalog)?.levels ?? [];
+  const ids = engine ? [id] : [id, id.startsWith('claude-') ? id.slice(7) : 'claude-' + id];
+  const key = catalog && ids.find(candidate => Object.hasOwn(catalog, candidate));
+  if (key) {
+    const advertised = effortLevelsFor(key, catalog)?.levels ?? [];
+    return (engine ? CODEX_START_EFFORTS : CLAUDE_EFFORT_LEVELS).filter(level => advertised.includes(level));
+  }
+  if (engine) {
+    // A listed model with no effort entry advertises no levels. When the
+    // default model is unknown, the sidecar accepts the Start vocabulary.
+    if (editingEngine && meta?.engineCatalog?.models.some(model => model.id === id)) return [];
+    if (editingEngine && !pick.model) return CODEX_START_EFFORTS;
+    return id === 'gpt-sol-6-1' ? ['low', 'medium', 'high', 'xhigh'] : [];
+  }
+  return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
+}
+
+function supportsUltracode(pick: FactoryStartPick, levels: readonly string[], flexible: boolean) {
+  return pick.harness !== 'codex_engine' && levels.includes('xhigh') && (flexible || pick.effort === 'xhigh');
+}
+
+export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], flexible: boolean, context: PickContext = 'start'): FactoryStartPick {
+  const levels = effortLevels(pick, meta, context);
+  // With a project-default model the engine resolves the model at launch.
+  // Keep its inherited effort visible and clearable until a model is chosen.
+  const allowed = context !== 'settings' && pick.harness === 'codex_engine' && !pick.model ? CODEX_START_EFFORTS : levels;
+  const effort = pick.effort && allowed.includes(pick.effort) ? pick.effort : null;
+  const ultracode = pick.ultracode && supportsUltracode({ ...pick, effort }, levels, flexible);
+  return effort === pick.effort && ultracode === pick.ultracode ? pick : { ...pick, effort, ultracode };
+}
+
+export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, fixedHarness, settings, disabled, waitingForPrefill = false,
+  flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
+  pick: FactoryStartPick;
+  onChange: (pick: FactoryStartPick) => void;
+  supported: boolean;
+  engineSupported?: boolean;
+  disabled: boolean;
+  waitingForPrefill?: boolean;
+  flexibleUltracode: boolean;
+  settings?: 'kind' | 'defaults';
+  /** Short labels for a narrow composer, such as the coordinator's panel, so
+   * the picks keep one row beside Send: the selected harness's name alone,
+   * and a model pill that shrinks and truncates last. The menus keep their
+   * full entries. */
+  compact?: boolean;
+} & ({ fixedHarness: true; agent?: never } | { fixedHarness?: false; agent: string })) {
+  const { t } = useTranslation('factory');
+  const engine = pick.harness === 'codex_engine';
+  const harnessPath = engine ? 'codexMindsHub' : 'claudeOwn';
+  const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const [customModel, setCustomModel] = useState<string | null>(null);
+  const [invalidModel, setInvalidModel] = useState(false);
+  const customModelInput = useRef<HTMLInputElement>(null);
+  const effortDescription = useId();
+  const needsCatalog = engine && (!settings || (modelMenuOpen && engineIds === null));
+  useEffect(() => {
+    /* A settings table can contain several engine rows. Each uses the saved
+       model until someone opens its menu, which needs the full catalog. */
+    if (!needsCatalog) return;
+    let active = true;
+    codingApi.models('codex').then(({ items }) => { if (active) setEngineIds(items); })
+      .catch(() => { if (active) setCatalogFailed(true); });
+    return () => { active = false; };
+  }, [needsCatalog]);
+  const labels = new Map(models.map(model => [model.id, model.name]));
+  const engineOptions = buildModelPickerOptions(Array.from(new Set([...(engineIds ?? []), ...(engine && pick.model ? [pick.model] : [])]),
+    id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
+  const modelEffortDisabled = disabled || waitingForPrefill || !(engine ? engineSupported : supported);
+  const ids = claudeCodeModels(models, modelMeta);
+  if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
+  if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
+  const context = settings ? 'settings' : fixedHarness ? 'running' : 'start';
+  const levels = effortLevels(pick, modelMeta, context);
+  const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
+  const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
+  const ultraLabel = settings === 'kind' && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
+  function changeEffort(effort: FactoryStartPick['effort']) {
+    onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context));
+  }
+  function changeModel(model: string | null) {
+    onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context));
+  }
+  return <>
+    {!fixedHarness && <HarnessMenu agent={agent}
+      availability={startHarnessAvailability(supported, engineSupported)}
+      value={harnessPath} disabled={disabled} compact={compact}
+      onChange={path => {
+        if (path !== harnessPath) onChange(defaultPicks[path]);
+      }} />}
+    <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
+      className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
+      value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
+      onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
+      // An unset pick names itself "Model"; its menu still offers "Default model".
+      options={[...(!fixedHarness || settings ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
+        ...(engine ? engineOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
+        ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
+      onValueChange={value => {
+        if (settings && value === '__custom__') {
+          setInvalidModel(false);
+          setCustomModel(pick.model ?? '');
+        } else {
+          changeModel(value === DEFAULT ? null : value);
+        }
+      }} />
+    {settings && engine && catalogFailed && <span role="status">{t('chat:composer.model.unavailable')}</span>}
+    {(levels.length > 0 || pick.effort) && <><Menu ariaLabel={t('startBox.effort')} side="bottom"
+      trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={modelEffortDisabled} aria-label={t('startBox.effort')}
+        aria-describedby={effortDescription}>
+        <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span><ChevronDown size={12} aria-hidden />
+      </button>}
+      items={[{ id: DEFAULT, label: t('startBox.defaultEffort'), aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null },
+        onClick: () => changeEffort(null) },
+        ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
+          aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
+        ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,
+          hint: pick.ultracode ? '✓' : undefined, aria: { role: 'menuitemcheckbox', 'aria-checked': pick.ultracode },
+          onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />
+      {/* The button's description: hidden, so it stays out of the button's own text. */}
+      <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel })}</span></>}
+    {settings === 'defaults' && !engine && <label className="work-picks-switch">
+      {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
+        onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
+    </label>}
+    {settings && customModel !== null && <Modal open onClose={() => setCustomModel(null)} size="sm" ariaLabel={t('workPicks.otherModel')}
+      initialFocus={customModelInput}>
+      <ModalHeader title={t('workPicks.otherModel')} onClose={() => setCustomModel(null)} />
+      <form onSubmit={event => {
+        event.preventDefault();
+        if (!MODEL_ID_PATTERN.test(customModel)) { setInvalidModel(true); return; }
+        changeModel(customModel);
+        setCustomModel(null);
+      }}>
+        <ModalBody>
+          <label>{t('workPicks.modelId')}<Input ref={customModelInput} value={customModel} aria-invalid={invalidModel}
+            onChange={value => { setCustomModel(value); setInvalidModel(false); }} /></label>
+          {invalidModel && <p role="alert">{t('workPicks.invalidModel')}</p>}
+        </ModalBody>
+        <ModalFooter><Button variant="subtle" onClick={() => setCustomModel(null)}>{t('workPicks.cancel')}</Button>
+          <Button type="submit" variant="primary" disabled={disabled}>{t('workPicks.save')}</Button></ModalFooter>
+      </form>
+    </Modal>}
+  </>;
+}

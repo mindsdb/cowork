@@ -1,0 +1,66 @@
+/* Snapshot fixtures for the Inbox's tests, in the shape cowork-server's
+   `GET /api/v1/factory/state` answers. */
+import type { FactoryAsk } from '../asks/types';
+import type { InboxAgent, InboxSnapshot, InboxWorkItem } from './inboxModel';
+
+export const NOW = Date.parse('2026-12-04T12:00:00Z');
+
+export function minutesAgo(minutes: number): string {
+  return new Date(NOW - minutes * 60_000).toISOString();
+}
+
+export function workItem(number: number, fields: Partial<InboxWorkItem> = {}): InboxWorkItem {
+  return {
+    id: 'wi_' + number, number, item_type: 'work_item', title: 'Work item ' + number, state: 'in_progress',
+    flow_step: 'build', agent_step: 'plan', project_id: 'p1', sources: [], origin: null, repositories: [],
+    work_kind: 'small_fix', owner_user_id: 'owner', session_ids: [], parts_requested: null, parts: [],
+    branch: null, prs: [], priority: 0, due: null, notes_page_id: null, mode: 'manual', prompts: [],
+    combined_into: null, combined_from: [], snoozed_until: null, created_at: minutesAgo(600),
+    updated_at: minutesAgo(300), closed_reason: null, changed_seq: number, ...fields,
+  };
+}
+
+export function agent(sessionId: string, workItemId: string | null, fields: Partial<InboxAgent> = {}): InboxAgent {
+  return {
+    session_id: sessionId, project_id: 'p1', work_item_id: workItemId, name: 'Build', harness: 'claude_code', flow_agent: 'build',
+    pick: { model: 'Opus 5.5', effort: 'high' }, conversation_count: 1, background_tasks: 0, recurring_crons: 0,
+    permission_mode: null, state: 'working', state_since: minutesAgo(31), last_signal_at: minutesAgo(1),
+    launched_at: null, watch_level: 'full', watch_cause: null, line_code: 'working',
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+    action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false,
+    ...fields,
+  };
+}
+
+export function ask(askId: string, fields: Partial<FactoryAsk> = {}): FactoryAsk {
+  return {
+    ask_id: askId, kind: 'permission', session_id: null, agent_name: 'Build', project_id: 'p1', work_item_id: null,
+    summary: 'Run npm test?', questions: [], grant: null, secret: false, state: 'open', opened_at: minutesAgo(2),
+    expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
+    repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, ...fields,
+  };
+}
+
+export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
+  return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], session_costs: [], today: null, ...parts };
+}
+
+/* Criterion 1's four work items: one with an open ask, one in progress with
+   no ask, one whose only agent is Stopped, and one to-do. */
+export function fourGroups(): InboxSnapshot {
+  return snapshot({
+    work_items: [
+      workItem(1, { title: 'A asks', session_ids: ['a1'] }),
+      workItem(2, { title: 'B runs', session_ids: ['b1'] }),
+      workItem(3, { title: 'C stopped', session_ids: ['c1'] }),
+      /* A draft as the sidecar creates it: on Start work, with no step yet. */
+      workItem(4, { title: 'D to-do', state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: null }),
+    ],
+    sessions: [
+      agent('a1', 'wi_1', { state: 'needs_you', group: 'needs_you' }),
+      agent('b1', 'wi_2'),
+      agent('c1', 'wi_3', { state: 'stopped', group: 'stopped', state_since: minutesAgo(90) }),
+    ],
+    open_asks: [ask('ask-a', { session_id: 'a1' })],
+  });
+}

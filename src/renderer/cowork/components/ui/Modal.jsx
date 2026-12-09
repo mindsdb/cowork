@@ -125,6 +125,9 @@ export function Modal({
   // A dialog opened over another dialog gets no backdrop of its own (Base
   // UI's default), so the one under it stays as bright. This dims it too.
   backdropWhenNested = false,
+  slotStyles,
+  initialFocus, // Base UI's Dialog.Popup initialFocus: where focus goes when the dialog opens.
+  finalFocus, // Base UI's Dialog.Popup finalFocus: where focus goes when the dialog closes.
   children,
 }) {
   const sz = SIZES[size] || SIZES.md;
@@ -178,6 +181,7 @@ export function Modal({
             background: 'rgba(0,0,0,0.45)',
             backdropFilter: 'blur(2px)',
             WebkitBackdropFilter: 'blur(2px)',
+            ...slotStyles?.backdrop,
             // Frameless Electron window: keep clicks off the OS drag region.
             WebkitAppRegion: 'no-drag',
           }}
@@ -190,6 +194,7 @@ export function Modal({
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
             ...(placement === 'right' ? { paddingRight: 8 } : {}),
+            ...slotStyles?.viewport,
             ...(placement === 'left' ? {
               paddingLeft: `max(8px, min(${leftOffset}px, calc(100vw - ${typeof width === 'number' ? `${width}px` : width || sz.width} - 8px)))`,
             } : {}),
@@ -197,7 +202,10 @@ export function Modal({
           }}
         >
           <Dialog.Popup
+            aria-modal="true"
             ref={popupRef}
+            initialFocus={initialFocus}
+            finalFocus={finalFocus}
             className={FADE_POPUP}
             aria-labelledby={labelledBy || undefined}
             aria-label={ariaLabel || undefined}
@@ -225,6 +233,7 @@ export function Modal({
               outline: 'none',
               // Backdrop is now a sibling, not an ancestor — carry the font here.
               fontFamily: FONT_BODY,
+              ...slotStyles?.popup,
             }}
           >
             <ModalContext.Provider value={{ dismissible }}>

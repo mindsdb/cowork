@@ -6,21 +6,9 @@ import {
   type TerminalPage,
 } from './api';
 import { getTerminalShellPreference } from './terminalPreferences';
+import { CODE_TERMINAL_FONT_SIZE, loadTerminalFont, terminalFontFamily } from '../terminal/terminalFont';
+import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from '../terminal/terminalTheme';
 import i18n from '../../lib/i18n';
-
-
-function terminalTheme() {
-  const style = getComputedStyle(document.body);
-  const token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  const ink = token('--ink', '#e6e6e6');
-  return {
-    background: token('--surface-0', '#0b1220'),
-    foreground: ink,
-    cursor: ink,
-    cursorAccent: token('--surface-0', '#0b1220'),
-    selectionBackground: token('--line-2', '#334155'),
-  };
-}
 
 
 function decodeBase64(value: string): Uint8Array {
@@ -76,14 +64,16 @@ export function TerminalScreen({
           import('@xterm/addon-fit'),
           import('@xterm/xterm/css/xterm.css'),
         ]);
+        const fontFamily = terminalFontFamily();
+        await loadTerminalFont(fontFamily, CODE_TERMINAL_FONT_SIZE);
         if (disposed || !containerRef.current) return;
         terminal = new Terminal({
           allowProposedApi: true,
           cursorBlink: true,
-          fontFamily: 'var(--font-mono, ui-monospace, monospace)',
-          fontSize: 12.5,
-          scrollback: 100_000,
-          theme: terminalTheme(),
+          fontFamily,
+          fontSize: CODE_TERMINAL_FONT_SIZE,
+          scrollback: TERMINAL_SCROLLBACK_LINES,
+          theme: terminalTheme({ foreground: '--ink' }),
         });
         fitAddon = new FitAddon();
         terminal.loadAddon(fitAddon);
@@ -154,7 +144,7 @@ export function TerminalScreen({
         );
 
         themeObserver = new MutationObserver(() => {
-          if (terminal) terminal.options.theme = terminalTheme();
+          if (terminal) terminal.options.theme = terminalTheme({ foreground: '--ink' });
         });
         themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme', 'data-skin'] });
         resizeObserver = new ResizeObserver(() => {

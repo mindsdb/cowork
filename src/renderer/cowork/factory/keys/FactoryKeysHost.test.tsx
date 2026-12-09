@@ -1,0 +1,296 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { useState, type ReactNode } from 'react';
+import { FactoryAskCard } from '../asks/FactoryAskCard';
+import type { FactoryAsk } from '../asks/types';
+import { ask, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
+import { buildEntries, type InboxSnapshot } from '../inbox/inboxModel';
+import { FactoryKeysHost } from './FactoryKeysHost';
+import { WorkItemActionsProvider, type WorkItemActions } from './workItemActions';
+
+/* A computer and a project where a first agent's Start can launch. */
+const host = vi.hoisted(() => ({
+  supportsHostedClaude: () => true, preflight: async () => [], readMemory: async () => null, readPermission: async () => null, launch: vi.fn(),
+  onOpened: () => () => {}, agents: async () => [],
+}));
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: host,
+}));
+vi.mock('../../code/api', () => ({
+  codingApi: { project: async () => ({ resources: [{ kind: 'repository', local_path: '/work/project' }] }) },
+  projectResources: (project: { resources: unknown[] }) => project.resources,
+}));
+
+function fixture({
+  active = true, page = true, actions = {}, state = snapshot({ work_items: [workItem(12)] }),
+  children = <button>Content</button>, navigationKey, onOpenAsk,
+}: { active?: boolean; page?: boolean; actions?: WorkItemActions; state?: InboxSnapshot; children?: ReactNode; navigationKey?: string; onOpenAsk?: (id: string | null) => void } = {}) {
+  const inbox = { view: { kind: 'item' as const, id: 'wi_12' }, latest: buildEntries(state), load: { snapshot: state } };
+  return <WorkItemActionsProvider value={actions}>
+    <div data-factory-key-view={active ? '' : undefined}>{children}</div>
+    <FactoryKeysHost pageVisible={page} inbox={inbox} navigationKey={navigationKey} onOpenAsk={onOpenAsk} />
+    <button>Outside Factory</button>
+  </WorkItemActionsProvider>;
+}
+
+describe('scoped Factory shortcuts', () => {
+  it('passes each page control the current item ID and uses the separate to-do actions', () => {
+    const actions = {
+      close: vi.fn(), drop: vi.fn(), remind: vi.fn(), rename: vi.fn(),
+      priority: vi.fn(), due: vi.fn(), markDone: vi.fn(), start: vi.fn(),
+    };
+    const view = render(fixture({ actions }));
+    const content = screen.getByText('Content');
+    for (const [key, method] of [['F2', 'rename'], ['p', 'priority'], ['d', 'due']] as const) {
+      expect(fireEvent.keyDown(content, { key })).toBe(false);
+      expect(actions[method]).toHaveBeenCalledExactlyOnceWith('wi_12');
+    }
+    for (const [key, method] of [['e', 'close'], ['x', 'drop'], ['z', 'remind']] as const) {
+      expect(fireEvent.keyDown(content, { key })).toBe(false);
+      expect(actions[method]).toHaveBeenCalledExactlyOnceWith(['wi_12']);
+    }
+    expect(fireEvent.keyDown(content, { key: 's' })).toBe(true);
+    expect(actions.start).not.toHaveBeenCalled();
+    view.rerender(fixture({ actions, state: snapshot({ work_items: [workItem(12, { item_type: 'todo' })] }) }));
+    fireEvent.keyDown(content, { key: 's' });
+    fireEvent.keyDown(content, { key: 'e' });
+    expect(actions.start).toHaveBeenCalledExactlyOnceWith('wi_12');
+    expect(actions.markDone).toHaveBeenCalledExactlyOnceWith('wi_12');
+    expect(actions.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves unavailable page actions, reserved chords, repeats, and composition untouched', () => {
+    const view = render(fixture());
+    const content = screen.getByText('Content');
+    for (const key of ['e', 'x', 'z', 's', '/', 'F2', 'p', 'd', 'c']) {
+      expect(fireEvent.keyDown(content, { key })).toBe(true);
+    }
+    const close = vi.fn();
+    view.rerender(fixture({ actions: { close } }));
+    for (const modifiers of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { isComposing: true }]) {
+      expect(fireEvent.keyDown(content, { key: 'e', ...modifiers })).toBe(true);
+    }
+    for (const key of ['b', 'k', 'n']) expect(fireEvent.keyDown(content, { key, metaKey: true })).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('only listens in the active Factory view and keeps page shortcuts off the Library and side bar', () => {
+    const actions = { close: vi.fn() };
+    const view = render(fixture({ active: false, actions }));
+    const content = screen.getByText('Content');
+    expect(fireEvent.keyDown(content, { key: '?' })).toBe(true);
+    expect(fireEvent.keyDown(content, { key: 'e' })).toBe(true);
+    view.rerender(fixture({ actions, page: false }));
+    expect(fireEvent.keyDown(content, { key: 'e' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByText('Outside Factory'), { key: '?' })).toBe(true);
+    view.rerender(<>{fixture({ actions })}<aside data-factory-inbox-sidebar=""><button>Inbox row</button></aside></>);
+    expect(fireEvent.keyDown(screen.getByText('Inbox row'), { key: 'e' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByText('Inbox row'), { key: '?' })).toBe(false);
+    expect(screen.getByRole('dialog')).toBeVisible();
+    expect(actions.close).not.toHaveBeenCalled();
+  });
+
+  it('lets fields, nested editor content, the terminal, and an open dialog receive the key', () => {
+    const close = vi.fn();
+    const view = render(fixture({ actions: { close }, children: <>
+      <input aria-label="Title" /><textarea aria-label="Notes" /><select aria-label="Choice" />
+      <div contentEditable suppressContentEditableWarning><span>Description</span></div>
+      <div className="xterm">Terminal</div>
+    </> }));
+    for (const target of [
+      screen.getByLabelText('Title'), screen.getByLabelText('Notes'), screen.getByLabelText('Choice'),
+      screen.getByText('Description'), screen.getByText('Terminal'),
+    ]) expect(fireEvent.keyDown(target, { key: 'e' })).toBe(true);
+    view.rerender(fixture({ actions: { close }, children: <><button>Content</button><div role="dialog" aria-modal="true">Choose</div></> }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'e' })).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('keeps keys inside a focused nonmodal dialog and lets Factory use them elsewhere', () => {
+    const close = vi.fn();
+    render(fixture({ actions: { close }, children: <>
+      <button>Content</button><div role="dialog"><button>End call</button></div>
+    </> }));
+    const endCall = screen.getByText('End call');
+    endCall.focus();
+    expect(fireEvent.keyDown(endCall, { key: 'e' })).toBe(true);
+    expect(close).not.toHaveBeenCalled();
+    const content = screen.getByText('Content');
+    content.focus();
+    expect(fireEvent.keyDown(content, { key: 'e' })).toBe(false);
+    expect(close).toHaveBeenCalledExactlyOnceWith(['wi_12']);
+  });
+
+  it('only routes agent keys from the active pane and yields to the terminal', () => {
+    const actions = { openAsk: vi.fn() };
+    render(<>{fixture({ page: false, actions, state: snapshot({ open_asks: [ask('first')] }),
+      children: <><button>Agent header</button><div className="xterm">Terminal</div></> })}
+      <button>Other pane</button></>);
+    expect(fireEvent.keyDown(screen.getByText('Other pane'), { key: 'a' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByText('Terminal'), { key: 'a' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByText('Agent header'), { key: 'a' })).toBe(false);
+    expect(actions.openAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not consume A for a card hidden by its parent', () => {
+    const oldest = ask('hidden');
+    render(fixture({ state: snapshot({ open_asks: [oldest] }), children: <>
+      <button>Content</button><div style={{ display: 'none' }}>
+        <FactoryAskCard ask={oldest} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />
+      </div>
+    </> }));
+    const content = screen.getByText('Content');
+    content.focus();
+    expect(fireEvent.keyDown(content, { key: 'a' })).toBe(true);
+    expect(content).toHaveFocus();
+  });
+
+  it.each([
+    { ask_id: 'previous-opening', storeEpoch: 4 },
+    { ask_id: 'same-id', storeEpoch: 3 },
+  ])('keeps focus when a mounted card reuses an opening sequence from a different ask or restored store ($ask_id, epoch $storeEpoch)', mounted => {
+    const oldest = ask('same-id', { opened_seq: 7 });
+    const state = snapshot({ epoch: 4, open_asks: [oldest] });
+    render(fixture({ state, children: <><button>Content</button>
+      <FactoryAskCard ask={{ ...oldest, ...mounted }} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />
+    </> }));
+    const content = screen.getByText('Content');
+    content.focus();
+    expect(fireEvent.keyDown(content, { key: 'a' })).toBe(true);
+    expect(content).toHaveFocus();
+  });
+
+  it('navigates to the oldest open ask from the full snapshot, including a nonblocking ask, and keeps focus with none', () => {
+    const older = ask('older', { kind: 'work_item_change', opened_seq: 1 });
+    const later = ask('later', { opened_seq: 2 });
+    const answered = ask('answered', { state: 'answered', opened_at: minutesAgo(20) });
+    const openAsk = vi.fn();
+    const view = render(fixture({ page: false, actions: { openAsk }, state: snapshot({ open_asks: [answered, later, older] }) }));
+    const content = screen.getByText('Content');
+    content.focus();
+    expect(fireEvent.keyDown(content, { key: 'a' })).toBe(false);
+    expect(openAsk).toHaveBeenCalledExactlyOnceWith(older);
+    view.rerender(fixture({ page: false, actions: { openAsk } }));
+    expect(fireEvent.keyDown(content, { key: 'a' })).toBe(true);
+    expect(content).toHaveFocus();
+    expect(openAsk).toHaveBeenCalledTimes(1);
+  });
+
+  const proposal = ask('start-12', { kind: 'next_agent', opened_seq: 7, work_item_id: 'wi_12',
+    proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } });
+  const proposalState = snapshot({ epoch: 8, work_items: [workItem(12)], open_asks: [proposal] });
+  const projection = <article tabIndex={-1} data-factory-ask="start-12" data-factory-project="p1" data-factory-opening="seq:7"
+    data-factory-epoch="8" data-factory-ask-state="open" />;
+
+  const workItemAsks: Record<string, FactoryAsk> = {
+    proposal,
+    question: { ...proposal, kind: 'question', source: 'mcp', expiry_effect: 'no_answer', proposal: null },
+    'engine permission': { ...proposal, kind: 'permission', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
+      expiry_effect: 'deny', proposal: null, grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: null } },
+    'engine question': { ...proposal, kind: 'question', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
+      expiry_effect: 'no_answer', proposal: null },
+  };
+
+  it.each(Object.keys(workItemAsks))('opens the oldest %s from Library and focuses its own work-item card', async kind => {
+    const onOpenAsk = vi.fn();
+    const state = { ...proposalState, open_asks: [workItemAsks[kind]] };
+    const initial = { page: false, state, navigationKey: 'library', onOpenAsk };
+    const view = render(fixture(initial));
+    fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith('wi_12');
+    let mountProjection: () => void = () => {};
+    function ArrivingCard() {
+      const [loaded, setLoaded] = useState(false);
+      mountProjection = () => setLoaded(true);
+      return <><button>Content</button><aside role="dialog">Docked call</aside>{loaded && projection}</>;
+    }
+    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <ArrivingCard /> }));
+    act(() => mountProjection());
+    await waitFor(() => expect(screen.getByRole('article')).toHaveFocus());
+    screen.getByText('Content').focus();
+    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <ArrivingCard /> }));
+    expect(screen.getByText('Content')).toHaveFocus();
+  });
+
+  it("opens the list for the oldest ask when it is a coordinator page's question, with no work item", () => {
+    const pageQuestion = ask('page-question', { kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 7,
+      answerable_in: ['inbox'], page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' });
+    const onOpenAsk = vi.fn();
+    render(fixture({ page: false, state: snapshot({ epoch: 8, open_asks: [pageQuestion] }), navigationKey: 'library', onOpenAsk }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(false);
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(null);
+  });
+
+  it('leaves A alone for an engine-shaped ask whose producer the snapshot doesn’t name', () => {
+    const onOpenAsk = vi.fn();
+    const unsourced = { ...workItemAsks['engine permission'], source: null };
+    render(fixture({ page: false, state: { ...proposalState, open_asks: [unsourced] }, navigationKey: 'library', onOpenAsk }));
+    expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(true);
+    expect(onOpenAsk).not.toHaveBeenCalled();
+  });
+
+  it.each(['manual focus', 'new visit', 'new epoch', 'closed ask'])('abandons late proposal focus after %s', async change => {
+    const onOpenAsk = vi.fn();
+    const opened = { page: true, state: proposalState, navigationKey: 'work-item', onOpenAsk };
+    const view = render(fixture({ ...opened, page: false, navigationKey: 'library' }));
+    fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
+    view.rerender(fixture(opened));
+    if (change === 'manual focus') screen.getByText('Outside Factory').focus();
+    if (change === 'new visit') view.rerender(fixture({ ...opened, page: false, navigationKey: 'library' }));
+    if (change === 'new epoch') view.rerender(fixture({ ...opened, state: { ...proposalState, epoch: 9 } }));
+    if (change === 'closed ask') view.rerender(fixture({ ...opened, state: { ...proposalState, open_asks: [] } }));
+    view.rerender(fixture({ ...opened, children: projection }));
+    await act(async () => {});
+    expect(screen.getByRole('article')).not.toHaveFocus();
+    expect(onOpenAsk).toHaveBeenCalledOnce();
+  });
+
+  /* A coordinator's later agent's card opens as a first agent's does, but its
+     Start stays off: that agent starts from its work item's hand-off. */
+  it.each([['build', false], ['start_work', true]] as const)('opens a %s proposal from A, with Start on only for a first agent', async (flowAgent, startable) => {
+    const proposer = startable ? {} : { proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha' };
+    const shown = { ...proposal, proposal: { ...proposal.proposal!, flow_agent: flowAgent, ...proposer } };
+    const onOpenAsk = vi.fn();
+    const initial = { page: false, state: { ...proposalState, open_asks: [shown] }, navigationKey: 'library', onOpenAsk };
+    const view = render(fixture(initial));
+    fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith('wi_12');
+    view.rerender(fixture({ ...initial, page: true, navigationKey: 'wi_12', children: <>
+      <button>Content</button>
+      <FactoryAskCard ask={{ ...shown, storeEpoch: 8 }} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />
+    </> }));
+    const card = screen.getByRole('article');
+    await waitFor(() => expect(card).toHaveFocus());
+    const start = within(card).getByRole('button', { name: /^Start$/ });
+    if (startable) {
+      await waitFor(() => expect(start).toBeEnabled());
+      expect(within(card).queryByRole('note')).toBeNull();
+    } else {
+      /* The checks and the project read have answered, as for the first agent. */
+      await act(async () => {});
+      expect(start).toBeDisabled();
+      expect(within(card).getByRole('note')).toHaveTextContent(
+        'Start turns on once the work item’s current agent hands off to Build.');
+    }
+  });
+
+  it.each([1, undefined])('unfolds and focuses the current card and leaves the decision on Cmd+Enter (mounted epoch %s)', async storeEpoch => {
+    const oldest = ask('one', { work_item_id: 'wi_12', grant: { type: 'command', command: 'make test', paths: [], hosts: [], remember: null } });
+    const onAnswer = vi.fn(async () => {});
+    render(fixture({ state: snapshot({ open_asks: [oldest] }), children: <>
+      <button>Content</button>
+      <FactoryAskCard ask={{ ...oldest, storeEpoch }} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />
+    </> }));
+    const card = screen.getByRole('article');
+    fireEvent.keyDown(card, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
+    expect(card).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeVisible();
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once', rule: null });
+  });
+});

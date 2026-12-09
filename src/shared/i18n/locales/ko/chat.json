@@ -284,7 +284,7 @@
       "queued": "대기 중",
       "remove": "첨부 파일 제거"
     },
-    "claudeCodeNotDetected": "Claude-Code — 이 컴퓨터에서 찾을 수 없음",
+    "claudeCodeNotDetected": "이 컴퓨터에 Claude Code가 설치되어 있지 않습니다",
     "model": {
       "operatorDefaultTitle": "운영자가 설정한 모델로 실행됩니다",
       "routerTitle": "이 계정에 설정된 모델로 자동 라우팅됩니다",
@@ -341,7 +341,7 @@
       "fixed": "이 작업의 프로젝트는 고정되어 있습니다",
       "none": "프로젝트 없음"
     },
-    "chooseHarness": "하네스 선택",
+    "agents": "에이전트",
     "voiceCall": "음성 모드",
     "dictation": {
       "start": "받아쓰기",
@@ -388,9 +388,37 @@
     }
   },
   "codingTerminal": {
+    "close": "터미널 닫기",
+    "closeFailed": "Cowork가 이 터미널을 닫지 못했습니다. 다시 시도하세요.",
+    "relaunchMindsHub": "MindsHub에서 다시 시작",
+    "wrongOrg": "MindsHub의 Claude는 이용 권한이 있는 조직에서만 사용할 수 있습니다. 사용하려면 해당 조직으로 전환하세요.",
+    "wrongKeyOrg": "저장된 MindsHub API 키는 다른 조직의 키입니다. MindsHub에서 Claude를 사용하려면 이용 권한이 있는 조직의 키가 필요합니다.",
+    "retrying": "MindsHub 접근 권한을 확인할 수 없습니다. 다시 시도 중입니다.",
+    "accessEnded": "MindsHub 접근 권한이 종료되었습니다. 내 로그인으로 다시 시작하세요.",
+    "accessEndedRestart": "Cowork의 로컬 서비스가 다시 시작되어 이 탭의 MindsHub 접근 권한이 종료되었습니다. 계속하려면 MindsHub에서 다시 시작하세요.",
+    "managedLogin": "이 컴퓨터나 이 프로젝트의 Claude Code 설정에서 특정 로그인 방식이나 공급자를 요구합니다. 내 로그인으로 다시 시작하세요.",
+    "mintFailed": "Cowork가 로컬 프록시에서 세션 토큰을 받지 못했습니다. 내 로그인으로 다시 시작하거나 다시 시도하세요.",
+    "missingModel": "이 작업에 사용할 수 있는 MindsHub 모델이 없습니다. 내 로그인으로 다시 시작하세요.",
+    "mindsHubResumed": "MindsHub에서 저장된 대화를 재개했습니다.",
+    "mindsHubNew": "저장된 대화를 찾지 못해 MindsHub에서 새 대화를 시작했습니다.",
+    "mindsHubProject": "이 작업에 워크트리가 없어 MindsHub를 통해 프로젝트 폴더에서 다시 시작했습니다.",
     "unavailable": "이 빌드에서는 내장 터미널을 사용할 수 없습니다.",
     "couldNotStart": "Claude Code를 시작할 수 없습니다.",
-    "exited": "Claude Code가 종료되었습니다(코드 {code})."
+    "updateDesktop": "내 로그인으로 이 작업을 다시 시작하려면 데스크톱 앱을 업데이트하세요.",
+    "oldClaudeCode": "Claude Code {version}에서는 저장된 대화를 다시 열 수 없습니다. Claude Code를 {minimum} 이상으로 업데이트한 뒤 이 작업을 다시 시작하세요.",
+    "notInstalled": "Cowork가 이 컴퓨터에서 Claude Code를 찾을 수 없습니다. Claude Code를 설치한 뒤 이 작업을 다시 시작하세요.",
+    "recordUnreadable": "Cowork가 Claude Code 세션 기록 파일 {path}을(를) 읽을 수 없습니다. 이 파일을 다른 곳으로 옮기면 다음에 다시 시작할 때 새 기록이 만들어집니다.",
+    "timedOut": "Claude Code를 시작하는 데 너무 오래 걸렸습니다. 이 작업을 다시 시작해 보세요.",
+    "hostExited": "Claude Code가 시작되기 전에 터미널이 중지되었습니다. 이 작업을 다시 시작해 보세요.",
+    "stopped": "Claude Code가 시작되기 전에 다시 시작 과정이 중지되었습니다.",
+    "prepareFailed": "Cowork가 다시 시작을 준비하지 못했습니다.",
+    "hostError": "터미널에서 Claude Code를 시작하지 못했습니다.",
+    "exited": "Claude Code가 종료되었습니다(코드 {code}).",
+    "relaunchOwn": "내 로그인으로 다시 시작",
+    "relaunchOwnHint": "이 작업의 폴더에서 내 로그인과 설정으로 내 Claude Code를 시작합니다.",
+    "noticeResumed": "내 Claude Code 로그인으로 저장된 대화를 이어서 다시 시작했습니다.",
+    "noticeNewNoTranscript": "저장된 대화를 찾지 못해 내 Claude Code 로그인으로 새 대화를 시작했습니다.",
+    "noticeNewProjectFolder": "이 작업에 worktree가 없어 내 Claude Code 로그인으로 프로젝트 폴더에서 새 대화를 시작했습니다."
   },
   "turnActions": {
     "copy": "복사",

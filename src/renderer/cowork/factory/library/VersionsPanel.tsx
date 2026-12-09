@@ -1,0 +1,194 @@
+import { useId, useRef, useState } from 'react';
+import { useTranslation } from '../../../lib/i18n';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
+import Modal from '../../components/ui/Modal';
+import { useNow } from '../inbox/useNow';
+import { StaleBar } from '../StaleBar';
+import { refusedFileState, restoreVersion, type PageFileState } from './pages';
+import { useReadOnlyReason } from './PageFileLines';
+import { clockTime, useVersionLabels } from './versionLabels';
+import { useVersionList } from './useVersionList';
+
+interface VersionsPanelProps {
+  pageId: string;
+  headVersion: number;
+  /* False while the sidecar is unreachable: the panel keeps its last list
+     and holds Restore back. */
+  connected: boolean;
+  /* Why the page shows its last version read-only, or null. While it is set,
+     the panel holds Restore back and shows the reason in its place, since
+     the sidecar's version restore route answers 409 for a file no version
+     can keep. */
+  readOnlyReason: string | null;
+  /* The page's writer, which saved its own `session` versions and sees a
+     restore the next time it reads or saves the page. */
+  agent: string | null;
+  /* The writer's session. A `session` version another session saved names
+     that session's agent. */
+  writerSessionId: string | null;
+  onCompare: (version: number, head: number) => void;
+  /* A restore saved a new head: the page reads it again. */
+  onRestored: () => void;
+  /* The page's file held a restore back, as it changed after the page
+     opened: the page reads its file state again. */
+  onFileRefused: () => void;
+}
+
+const rowClass = 'grid w-full gap-0.5 rounded-[9px] border border-solid border-line bg-surface px-3 py-[9px] text-left font-body';
+
+/* Every version of the page, newest first. The selected version, unless it
+   is the head, offers a diff against the head and a restore under the list. */
+export function VersionsPanel({
+  pageId, headVersion, connected, readOnlyReason, agent, writerSessionId, onCompare, onRestored, onFileRefused,
+}: VersionsPanelProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const titleId = useId();
+  const title = useRef<HTMLHeadingElement>(null);
+  const labels = useVersionLabels({ agent, writerSessionId });
+  const { versions, loadedAt, failed, reload } = useVersionList(pageId, headVersion, connected);
+  const [selected, setSelected] = useState<{ pageId: string; version: number } | null>(null);
+  const [confirming, setConfirming] = useState<{ pageId: string; version: number } | null>(null);
+  const head = versions?.[0];
+  /* The head a restore lands on: the list's newest version, or the page's
+     head when a save moved it before the list loaded again. */
+  const liveHead = Math.max(head?.version ?? 0, headVersion);
+  const picked = versions && head && selected?.pageId === pageId && selected.version !== head.version
+    && versions.some(version => version.version === selected.version) ? selected.version : null;
+  const now = useNow();
+  /* A restore unmounts the button that opened the dialog, and so does a
+     refusal once the page shows its read-only reason, so the closing dialog
+     hands focus to the panel's title instead. Cancel returns it to that
+     button. */
+  const restoreDone = useRef(false);
+  const focusAfterConfirm = () => restoreDone.current ? title.current : true;
+  function confirm(version: number) {
+    restoreDone.current = false;
+    setConfirming({ pageId, version });
+  }
+  function restored() {
+    restoreDone.current = true;
+    setConfirming(null);
+    setSelected(null);
+    reload();
+    onRestored();
+  }
+  function refused() {
+    restoreDone.current = true;
+    onFileRefused();
+  }
+  return <aside aria-labelledby={titleId}
+    className="flex w-[330px] shrink-0 flex-col gap-2 overflow-y-auto border-0 border-l border-solid border-line bg-[color:color-mix(in_srgb,var(--surface)_50%,var(--bg))] px-4 py-3.5">
+    <h2 id={titleId} ref={title} tabIndex={-1} className="m-0 font-body text-[15px] font-semibold text-ink">{t('history.title')}</h2>
+    {!connected && versions && loadedAt !== null && <>
+      <StaleBar>{t('history.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>
+      <p className="m-0 font-body text-[12.5px] text-ink-2">{t('history.restoreWaits')}</p>
+    </>}
+    {failed ? <div role="alert" className="grid justify-items-start gap-2">
+      <span className="font-body text-[12.5px] font-medium text-danger">{t('history.loadError')}</span>
+      <Button size="sm" onClick={reload}>{t('retry')}</Button>
+    </div>
+      : !versions || !head ? <Placeholder />
+      : <>
+        <ol className="m-0 grid list-none gap-2 p-0">
+          {versions.map(version => {
+            const isHead = version.version === head.version;
+            const row = <>
+              <span className="flex items-baseline justify-between gap-2 text-[13px] text-ink">
+                <span>{t('history.version', { version: version.version })}</span>
+                <time dateTime={version.created_at} className="shrink-0 text-[11.5px] text-ink-3">{labels.when(version, now)}</time>
+              </span>
+              <span className="break-words text-xs text-ink-3">{labels.byline(version)}</span>
+            </>;
+            return <li key={version.version}>
+              {isHead ? <div className={rowClass}>{row}</div>
+                : <button type="button" aria-pressed={picked === version.version}
+                  className={`${rowClass} cursor-pointer hover:bg-surface-2 aria-pressed:border-[color:color-mix(in_srgb,var(--accent)_35%,transparent)]`}
+                  onClick={() => setSelected(picked === version.version ? null : { pageId, version: version.version })}>{row}</button>}
+            </li>;
+          })}
+        </ol>
+        {picked !== null && <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <Button size="sm" onClick={() => onCompare(picked, head.version)}>{t('history.compare')}</Button>
+          {readOnlyReason ? <span className="font-body text-[12.5px] text-ink-2">
+            {t('file.readOnly', { reason: readOnlyReason })}</span>
+            : connected && <Button size="sm" onClick={() => confirm(picked)}>
+              {t('history.restore', { version: picked })}</Button>}
+        </div>}
+      </>}
+    {confirming?.pageId === pageId && <RestoreConfirm pageId={pageId} version={confirming.version} head={liveHead}
+      writer={agent} connected={connected} finalFocus={focusAfterConfirm} onCancel={() => setConfirming(null)}
+      onRestored={restored} onFileRefused={refused} />}
+  </aside>;
+}
+
+function Placeholder() {
+  const { t } = useTranslation('factoryLibrary');
+  return <div className="grid gap-[7px]">
+    <span role="status" className="sr-only">{t('history.loading')}</span>
+    {[0, 1, 2].map(row => <span key={row} aria-hidden="true" data-testid="version-placeholder"
+      className="h-[9px] w-3/4 rounded-[5px] bg-surface-3 animate-pulse" />)}
+  </div>;
+}
+
+interface RestoreConfirmProps {
+  pageId: string;
+  version: number;
+  /* The page's head now, which the restore names as its base. It moves when
+     a save lands while the confirm is open. */
+  head: number;
+  writer: string | null;
+  connected: boolean;
+  /* Where focus goes when the dialog closes. */
+  finalFocus: () => boolean | HTMLElement | null;
+  onCancel: () => void;
+  onRestored: () => void;
+  /* The page's file held the restore back. */
+  onFileRefused: () => void;
+}
+
+function RestoreConfirm({
+  pageId, version, head, writer, connected, finalFocus, onCancel, onRestored, onFileRefused,
+}: RestoreConfirmProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const titleId = useId();
+  const [restoring, setRestoring] = useState(false);
+  const [failed, setFailed] = useState(false);
+  /* The file state a refusal named. Trying again can't help until the file
+     changes, so the dialog shows why and holds Restore back. */
+  const [refusedBy, setRefusedBy] = useState<PageFileState | null>(null);
+  const refusedReason = useReadOnlyReason(refusedBy);
+  async function restore() {
+    setRestoring(true);
+    setFailed(false);
+    try {
+      await restoreVersion(pageId, version, head);
+    } catch (error) {
+      setRestoring(false);
+      const state = refusedFileState(error);
+      if (state) {
+        setRefusedBy(state);
+        onFileRefused();
+      } else setFailed(true);
+      return;
+    }
+    onRestored();
+  }
+  const outcome = { version, next: head + 1, writer };
+  return <Modal open onClose={onCancel} size="sm" width="min(440px, 92vw)" labelledBy={titleId} finalFocus={finalFocus}
+    closeOnBackdrop={!restoring} closeOnEsc={!restoring} backdropWhenNested>
+    <div className="grid gap-3 p-5">
+      <h2 id={titleId} className="m-0 font-body text-base font-semibold text-ink">{t('history.confirmTitle', { version })}</h2>
+      <p className="m-0 font-body text-sm text-ink-2">
+        {writer ? t('history.confirmBodyWriter', outcome) : t('history.confirmBody', outcome)}
+      </p>
+      {refusedReason && <Alert role="alert" variant="warning">{t('file.readOnly', { reason: refusedReason })}</Alert>}
+      {failed && <Alert role="alert" variant="danger">{t('history.restoreFailed', { version })}</Alert>}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onCancel} disabled={restoring}>{t('history.cancel')}</Button>
+        <Button variant="primary" onClick={restore} disabled={restoring || !connected || refusedReason !== null}>
+          {t(restoring ? 'history.restoring' : 'history.confirm')}</Button>
+      </div>
+    </div>
+  </Modal>;
+}

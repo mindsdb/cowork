@@ -1,0 +1,553 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { authFetch } from '../../api';
+import { LibraryPage } from './LibraryPage';
+import { VersionDiff } from './VersionDiff';
+import { VersionsPanel } from './VersionsPanel';
+import type { PageActor, PageSummary, PageVersion, PageVersionDetail, WrittenVersion } from './pages';
+
+vi.mock('../../api', async importOriginal => ({
+  ...await importOriginal<typeof import('../../api')>(),
+  authFetch: vi.fn(),
+  BASE: 'http://localhost/api/v1',
+}));
+afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); });
+
+const MINUTE = 60_000;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/* Lets the answers the test released render. */
+const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
+const EDITOR: PageActor = { kind: 'external', id: null };
+
+/* Version N is 10 - N minutes old. */
+function stored(pageId: string, version: number, actor: PageActor, body: string, more: Partial<PageVersion> = {}): PageVersionDetail {
+  return {
+    page_id: pageId, version, sha256: 'sha-' + version, base_version: version > 1 ? version - 1 : null, actor,
+    summary: null, restored_from: null, created_at: new Date(Date.now() - (10 - version) * MINUTE).toISOString(),
+    body_markdown: body, ...more,
+  };
+}
+
+/* Clock test at version 4, as the ticket's How to test sets it up. */
+function clockTest(): PageVersionDetail[] {
+  return [
+    stored('p1', 1, BUILD, 'The clock drifts.\n'),
+    stored('p1', 2, BUILD, 'The clock drifts.\n\nThe cause is the NTP poll.\n', { summary: 'Add the cause' }),
+    stored('p1', 3, EDITOR, 'The clock drifts.\n\nThe cause is the NTP poll.\nedited outside\n'),
+    stored('p1', 4, BUILD, 'The clock drifts by 2 s.\n\nThe cause is the NTP poll interval.\n'),
+  ];
+}
+
+const summary: PageSummary = {
+  page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'Clock test',
+  path: 'findings/2026-12-04-clock-test-p1.md', work_item_id: null, work_item_title: null, work_item_number: null,
+  writer_session_id: 'build-12a', writer_flow_agent: 'build', read_at: null, asked: null, head_version: 4,
+  updated_at: '2026-12-04T22:41:00Z', trashed_at: null, purge_at: null, file_missing: false,
+};
+
+function withoutBody({ body_markdown, ...version }: PageVersionDetail): PageVersion {
+  void body_markdown;
+  return version;
+}
+
+/* The sidecar's page, version list, version and restore routes. The list and
+   the version route both name a `session` version's agent from its launch, as
+   `names` holds them, and leave `actor_name` out for any other version. */
+function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() }) {
+  const state = {
+    pages, names: new Map<string, string>(), listStatus: 200, versionStatus: 200, restoreStatus: 201,
+    /* The code a restore's 409 names, as a page file that holds the restore back sends it. */
+    restoreRefusal: null as string | null,
+    /* While a page's or a version's entry is set, its read waits for it. */
+    listWaits: new Map<string, Promise<void>>(),
+    versionWaits: new Map<number, Promise<void>>(),
+    restores: [] as { pageId: string; version: number; base: number }[],
+  };
+  function named(row: PageVersionDetail): PageVersionDetail {
+    const name = row.actor.kind === 'session' && row.actor.id !== null ? state.names.get(row.actor.id) : undefined;
+    return name === undefined ? row : { ...row, actor_name: name };
+  }
+  vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    const [, pageId, versionsPath, version, restore] = new URL(url).pathname
+      .match(/\/pages\/([^/]+)(\/versions(?:\/(\d+)(\/restore)?)?)?$/) ?? [];
+    const versions = state.pages[pageId] ?? [];
+    if (restore) {
+      const base = JSON.parse(String(options.body)).base_version;
+      state.restores.push({ pageId, version: Number(version), base });
+      if (state.restoreRefusal) return json({ detail: { error: state.restoreRefusal, limit: 2097152 } }, 409);
+      if (state.restoreStatus !== 201) return json({ detail: 'window_proof_required' }, state.restoreStatus);
+      const old = versions.find(row => row.version === Number(version))!;
+      const head = versions.length + 1;
+      versions.push({
+        ...old, version: head, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: old.version,
+        base_version: base, created_at: new Date(Date.now()).toISOString(),
+      });
+      return json({ page_id: pageId, version: head, concurrent_with: null }, 201);
+    }
+    if (version) {
+      await state.versionWaits.get(Number(version));
+      const row = versions.find(stored => stored.version === Number(version));
+      return state.versionStatus !== 200 ? json({}, state.versionStatus) : row ? json(named(row)) : json({}, 404);
+    }
+    if (versionsPath) {
+      await state.listWaits.get(pageId);
+      if (state.listStatus !== 200) return json({}, state.listStatus);
+      return json({ versions: versions.map(row => withoutBody(named(row))).reverse() });
+    }
+    const head = versions.at(-1);
+    return head ? json({
+      ...summary, page_id: pageId, head_version: head.version, version: head.version, body_markdown: head.body_markdown,
+    })
+      : json({}, 404);
+  });
+  return state;
+}
+
+const panelProps = {
+  pageId: 'p1', headVersion: 4, connected: true, readOnlyReason: null, agent: 'Build', writerSessionId: BUILD.id,
+  onCompare: () => {}, onRestored: () => {}, onFileRefused: () => {},
+};
+
+/* Each row's version, time and byline, as the panel shows them. */
+function rows() {
+  return within(screen.getByRole('list')).getAllByRole('listitem').map(item => {
+    const row = item.firstElementChild!;
+    return [row.firstElementChild!.firstElementChild!.textContent, item.querySelector('time')!.textContent,
+      row.lastElementChild!.textContent];
+  });
+}
+
+it('lists every version newest first, with its time and who saved it', async () => {
+  const state = sidecar();
+  state.pages.p1.push(stored('p1', 5, { kind: 'user', id: 'owner' }, 'The clock drifts.\n', { restored_from: 2 }));
+  render(<VersionsPanel {...panelProps} headVersion={5} />);
+  expect(await screen.findByText('Version 5')).toBeInTheDocument();
+  expect(rows()).toEqual([
+    ['Version 5', '5 min ago', 'You · restored version 2'],
+    ['Version 4', '6 min ago', 'Build'],
+    ['Version 3', '7 min ago', 'Your editor · changed outside Cowork'],
+    ['Version 2', '8 min ago', 'Build · Add the cause'],
+    ['Version 1', '9 min ago', 'Build'],
+  ]);
+  /* The head offers nothing. Another version, once picked, offers the diff and a restore. */
+  expect(screen.queryByRole('button', { name: /^Version 5/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Compare with yours' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Version 3/ }));
+  expect(screen.getByRole('button', { name: /^Version 3/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('button', { name: 'Compare with yours' })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Restore version 3' })).toBeInTheDocument();
+});
+
+it('labels a suspected writer by the captured session name, or by its ID when the name is unavailable', async () => {
+  const versions = clockTest();
+  versions.push(stored('p1', 5, { kind: 'external', id: 's1', name: 'start-12' }, 'Outside edit.'));
+  versions.push(stored('p1', 6, { kind: 'external', id: 'review-12' }, 'Another outside edit.'));
+  sidecar({ p1: versions });
+  render(<VersionsPanel {...panelProps} headVersion={6} />);
+  expect(await screen.findByText('Your editor · changed outside Cowork, possibly by start-12')).toBeInTheDocument();
+  expect(screen.getByText('Your editor · changed outside Cowork, possibly by review-12')).toBeInTheDocument();
+  expect(screen.getByText('Your editor · changed outside Cowork')).toBeInTheDocument();
+});
+
+it('dates a version by the minute within the hour, by the time today, by the weekday within the week, then by the date', async () => {
+  /* A Friday evening. */
+  const now = new Date(2026, 11, 4, 22, 41).getTime();
+  vi.spyOn(Date, 'now').mockReturnValue(now);
+  const at = (version: number, when: Date) => stored('p1', version, BUILD, 'A plan.\n', { created_at: when.toISOString() });
+  sidecar({ p1: [
+    at(1, new Date(2026, 10, 20, 9, 0)),
+    at(2, new Date(2026, 10, 30, 9, 0)),
+    at(3, new Date(2026, 11, 4, 21, 2)),
+    at(4, new Date(now - 59 * MINUTE)),
+    at(5, new Date(now - 20_000)),
+  ] });
+  render(<VersionsPanel {...panelProps} headVersion={5} />);
+  expect(await screen.findByText('Version 5')).toBeInTheDocument();
+  const times = rows().map(([, time]) => time);
+  expect(times.slice(0, 2)).toEqual(['1 min ago', '59 min ago']);
+  expect(times[2]).toMatch(/^today, 9:02\sPM$/);
+  expect(times.slice(3)).toEqual(['Mon', 'Nov 20']);
+});
+
+it('names a session version by its session when the page names no agent', async () => {
+  sidecar();
+  render(<VersionsPanel {...panelProps} agent={null} />);
+  expect(await screen.findByText('build-12a · Add the cause')).toBeInTheDocument();
+});
+
+it('shows placeholder rows while the list loads, then the load error with Retry', async () => {
+  const state = sidecar();
+  let release = () => {};
+  state.listWaits.set('p1', new Promise(resolve => { release = resolve; }));
+  state.listStatus = 500;
+  render(<VersionsPanel {...panelProps} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the versions…');
+  expect(screen.getAllByTestId('version-placeholder')).toHaveLength(3);
+  await act(async () => { release(); });
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the versions.");
+  expect(screen.queryByTestId('version-placeholder')).not.toBeInTheDocument();
+  state.listWaits.clear();
+  state.listStatus = 200;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Version 4')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('keeps its last list while Cowork reconnects, and holds Restore back until it does', async () => {
+  const loadedAt = Date.parse('2026-12-04T22:41:00Z');
+  vi.spyOn(Date, 'now').mockReturnValue(loadedAt);
+  const state = sidecar();
+  const view = render(<VersionsPanel {...panelProps} />);
+  expect(await screen.findByText('Version 4')).toBeInTheDocument();
+  state.listStatus = 503;
+  view.rerender(<VersionsPanel {...panelProps} connected={false} />);
+  /* The rows' own times use the app's language, so this line does too. */
+  const time = new Date(loadedAt).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
+  expect(screen.getByRole('status')).toHaveTextContent(`Reconnecting… versions as of ${time}`);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+  await settle();
+  expect(rows()).toHaveLength(4);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.getByText('Restore waits until Cowork reconnects.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /^Version 2/ }));
+  expect(screen.getByRole('button', { name: 'Compare with yours' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Restore/ })).not.toBeInTheDocument();
+
+  state.listStatus = 200;
+  view.rerender(<VersionsPanel {...panelProps} connected />);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+  expect(await screen.findByRole('button', { name: 'Restore version 2' })).toBeInTheDocument();
+  expect(screen.queryByText(/Reconnecting/)).not.toBeInTheDocument();
+  expect(screen.queryByText('Restore waits until Cowork reconnects.')).not.toBeInTheDocument();
+});
+
+it('loads the list again when the head moves, and keeps it when that load fails', async () => {
+  const state = sidecar();
+  const view = render(<VersionsPanel {...panelProps} />);
+  expect(await screen.findByText('Version 4')).toBeInTheDocument();
+  state.pages.p1.push(stored('p1', 5, BUILD, 'The clock drifts by 2 s.\n', { summary: 'Drop the cause' }));
+  view.rerender(<VersionsPanel {...panelProps} headVersion={5} />);
+  expect(await screen.findByText('Build · Drop the cause')).toBeInTheDocument();
+  state.listStatus = 500;
+  view.rerender(<VersionsPanel {...panelProps} headVersion={6} />);
+  await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(3));
+  await settle();
+  expect(rows().map(([version]) => version)).toEqual(['Version 5', 'Version 4', 'Version 3', 'Version 2', 'Version 1']);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('shows the next page’s versions when the page changes during a load, and drops the late answer', async () => {
+  const state = sidecar({ p1: clockTest(), p2: [stored('p2', 1, BUILD, 'A plan.\n', { summary: 'Start the plan' })] });
+  let release = () => {};
+  state.listWaits.set('p1', new Promise(resolve => { release = resolve; }));
+  const view = render(<VersionsPanel {...panelProps} />);
+  view.rerender(<VersionsPanel {...panelProps} pageId="p2" headVersion={1} />);
+  expect(await screen.findByText('Build · Start the plan')).toBeInTheDocument();
+  await act(async () => { release(); });
+  await settle();
+  expect(rows()).toEqual([['Version 1', '9 min ago', 'Build · Start the plan']]);
+});
+
+it('restores a version after a confirm that says what happens, and shows the restore at the top', async () => {
+  const state = sidecar();
+  render(<VersionsPanel {...panelProps} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 2?' });
+  expect(dialog).toHaveTextContent(
+    'Version 2 becomes version 5, and every version stays. Build sees the change the next time it reads or saves the page.');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(state.restores).toEqual([]);
+
+  state.restoreStatus = 403;
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't restore version 2. Try again.");
+  state.restoreStatus = 201;
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(state.restores).toEqual([{ pageId: 'p1', version: 2, base: 4 }, { pageId: 'p1', version: 2, base: 4 }]);
+  expect(await screen.findByText('You · restored version 2')).toBeInTheDocument();
+  expect(rows().map(([version]) => version)).toEqual(['Version 5', 'Version 4', 'Version 3', 'Version 2', 'Version 1']);
+});
+
+it('holds Restore back while the page is read-only, and shows why in its place', async () => {
+  sidecar();
+  const view = render(<VersionsPanel {...panelProps} readOnlyReason="This file isn’t valid UTF-8 text." />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  expect(screen.getByRole('button', { name: 'Compare with yours' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Restore version 2' })).not.toBeInTheDocument();
+  expect(screen.getByText('This file isn’t valid UTF-8 text. The page shows its last version, read-only.')).toBeInTheDocument();
+  view.rerender(<VersionsPanel {...panelProps} />);
+  expect(screen.getByRole('button', { name: 'Restore version 2' })).toBeInTheDocument();
+  expect(screen.queryByText(/read-only/)).not.toBeInTheDocument();
+});
+
+it.each([
+  ['page_file_not_text', 'This file isn’t valid UTF-8 text.'],
+  ['page_file_unreadable', 'Cowork can’t read this file.'],
+  ['page_file_too_large', 'This file is over 2 MB.'],
+])('says why when the page’s file refuses a restore with %s, holds Restore back, and has the page read again', async (code, reason) => {
+  const state = sidecar();
+  state.restoreRefusal = code;
+  const onFileRefused = vi.fn();
+  const onRestored = vi.fn();
+  render(<VersionsPanel {...panelProps} onFileRefused={onFileRefused} onRestored={onRestored} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 2?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(reason + ' The page shows its last version, read-only.');
+  expect(within(dialog).queryByText("Couldn't restore version 2. Try again.")).not.toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Restore' })).toBeDisabled();
+  expect(onFileRefused).toHaveBeenCalledTimes(1);
+  expect(onRestored).not.toHaveBeenCalled();
+  expect(state.restores).toHaveLength(1);
+});
+
+it('names the version a restore becomes from the head now, when a save lands while the confirm is open', async () => {
+  const state = sidecar();
+  const view = render(<VersionsPanel {...panelProps} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 2?' });
+  expect(dialog).toHaveTextContent('Version 2 becomes version 5,');
+  /* Build saves version 5. The page's head moves before the list loads again. */
+  let release = () => {};
+  state.listWaits.set('p1', new Promise(resolve => { release = resolve; }));
+  state.pages.p1.push(stored('p1', 5, BUILD, 'The clock drifts by 3 s.\n'));
+  view.rerender(<VersionsPanel {...panelProps} headVersion={5} />);
+  expect(dialog).toHaveTextContent('Version 2 becomes version 6,');
+  await act(async () => { release(); });
+  await settle();
+  expect(dialog).toHaveTextContent('Version 2 becomes version 6,');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(state.restores).toEqual([{ pageId: 'p1', version: 2, base: 5 }]);
+  expect(await screen.findByText('You · restored version 2')).toBeInTheDocument();
+  expect(rows()[0][0]).toBe('Version 6');
+});
+
+it('leaves the writer out of the confirm for a page no agent writes, and compares a version with the head', async () => {
+  sidecar();
+  const onCompare = vi.fn();
+  render(<VersionsPanel {...panelProps} agent={null} onCompare={onCompare} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 3/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Compare with yours' }));
+  expect(onCompare).toHaveBeenCalledWith(3, 4);
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 3' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 3?' });
+  expect(within(dialog).getByText('Version 3 becomes version 5, and every version stays.')).toBeInTheDocument();
+});
+
+it('draws two versions side by side under who saved each', async () => {
+  sidecar();
+  render(<VersionDiff pageId="p1" before={3} after={4} agent="Build" writerSessionId={BUILD.id} onClose={() => {}} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the diff…');
+  expect(await screen.findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 3 and version 4' })).toBeInTheDocument();
+  expect(await screen.findByRole('textbox', { name: 'Version 4 · Build' })).toHaveTextContent('The clock drifts by 2 s.');
+  expect(screen.getByRole('textbox', { name: 'Version 3 · Your editor' })).toHaveTextContent('edited outside');
+});
+
+it('offers Retry when a version fails to load, and drops a late answer for the pair it showed before', async () => {
+  const state = sidecar();
+  state.versionStatus = 500;
+  const view = render(<VersionDiff pageId="p1" before={3} after={4} agent="Build" writerSessionId={BUILD.id} onClose={() => {}} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the diff.");
+  state.versionStatus = 200;
+  let release = () => {};
+  state.versionWaits.set(3, new Promise(resolve => { release = resolve; }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Loading the diff…');
+  view.rerender(<VersionDiff pageId="p1" before={1} after={4} agent="Build" writerSessionId={BUILD.id} onClose={() => {}} />);
+  expect(await screen.findByRole('heading', { name: 'Version 1 · Build' })).toBeInTheDocument();
+  await act(async () => { release(); });
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Version 1 · Build' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
+});
+
+function libraryPage(written?: WrittenVersion, page: PageSummary = summary) {
+  return <LibraryPage summary={{ ...page, head_version: written ? 2 : page.head_version }} listed connected written={written}
+    onList={() => {}} onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false}
+    markError={null} />;
+}
+
+/* The reader's copy of a text, which the diff's copy leaves out. */
+function inReader(text: string) {
+  return screen.getAllByText(text).find(element => !element.closest('.cm-editor'))!;
+}
+
+it.each([
+  ['a session', BUILD, '2 versions were saved at once, 3 and 4. Both are kept.', 'Version 3 · Build'],
+  ['an edit outside Cowork', EDITOR, 'Build saved version 4 after an edit outside Cowork, version 3. Both are kept.',
+    'Version 3 · Your editor'],
+])('opens the diff of a save that raced %s from its line, in the reader’s place', async (_, actor, line, before) => {
+  const state = sidecar();
+  state.pages.p1[2] = { ...state.pages.p1[2], actor };
+  render(libraryPage({ version: 4, concurrent_with: 3, concurrent_actor: actor.kind, actor_name: null }));
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
+  expect(await screen.findByRole('heading', { name: before })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
+  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close the diff' }));
+  expect(screen.queryByRole('heading', { name: before })).not.toBeInTheDocument();
+  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+});
+
+it('offers no diff on the line of a save that raced nothing', async () => {
+  sidecar();
+  render(libraryPage({ version: 4, concurrent_with: null, concurrent_actor: null, actor_name: null }));
+  expect(await screen.findByText('Build saved version 4')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show the diff' })).not.toBeInTheDocument();
+});
+
+it('names the agent that saved a version for another session, and keeps the writer’s name on the writer’s versions', async () => {
+  const state = sidecar();
+  /* The sidecar names the writer's session too, and the panel still shows the
+     page's agent for it. An agent started to update the page saved version 5
+     under its own name, and one the sidecar has no name for saved version 6. */
+  state.names.set(BUILD.id!, 'Build 12a').set('update-31', 'start-14');
+  state.pages.p1.push(
+    stored('p1', 5, { kind: 'session', id: 'update-31' }, 'The clock drifts by 3 s.\n', { summary: 'Measure again' }),
+    stored('p1', 6, { kind: 'session', id: 'debug-9' }, 'The clock drifts by 4 s.\n'),
+  );
+  render(libraryPage(undefined, { ...summary, head_version: 6 }));
+  await screen.findByText('The clock drifts by 4 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  expect(await within(versions).findByText('Version 6')).toBeInTheDocument();
+  expect(within(versions).getAllByRole('listitem').map(item => item.firstElementChild!.lastElementChild!.textContent)).toEqual([
+    'debug-9', 'start-14 · Measure again', 'Build', 'Your editor · changed outside Cowork', 'Build · Add the cause', 'Build',
+  ]);
+  /* Compare reads each side from the version route, which names the update agent too. */
+  fireEvent.click(within(versions).getByRole('button', { name: /^Version 5/ }));
+  fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await screen.findByRole('heading', { name: 'Version 5 · start-14' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 6 · debug-9' })).toBeInTheDocument();
+});
+
+it('names the update agent whose save followed an edit outside Cowork, and in that save’s diff', async () => {
+  const state = sidecar();
+  state.names.set('update-31', 'start-14');
+  state.pages.p1[3] = { ...state.pages.p1[3], actor: { kind: 'session', id: 'update-31' } };
+  render(libraryPage({ version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'start-14' }));
+  expect(await screen.findByText('start-14 saved version 4 after an edit outside Cowork, version 3. Both are kept.'))
+    .toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show the diff' }));
+  expect(await screen.findByRole('heading', { name: 'Version 4 · start-14' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
+});
+
+it('opens Versions beside the page and compares a picked version with the head', async () => {
+  sidecar();
+  render(libraryPage());
+  await screen.findByText('The clock drifts by 2 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  expect(screen.getByRole('button', { name: 'Versions' })).toHaveAttribute('aria-pressed', 'true');
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
+  fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await screen.findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Versions' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+/* The panel docks at the view's right edge, outside the page's centered column. */
+function expectDocked(versions: HTMLElement) {
+  const article = screen.getByRole('article');
+  expect(article).not.toContainElement(versions);
+  expect(versions.parentElement).toBe(article.parentElement);
+  expect(article.nextElementSibling).toBe(versions);
+  expect(within(article).getByRole('heading', { level: 1, name: 'Clock test' })).toBeInTheDocument();
+}
+
+it('docks Versions beside the page’s column, keeps it there for a diff, and keeps the reader mounted', async () => {
+  sidecar();
+  render(libraryPage());
+  const reader = await screen.findByText('The clock drifts by 2 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  expectDocked(versions);
+  expect(inReader('The clock drifts by 2 s.')).toBe(reader);
+  fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
+  fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  const diff = await screen.findByRole('heading', { name: 'Version 3 · Your editor' });
+  expect(screen.getByRole('article')).toContainElement(diff);
+  expectDocked(screen.getByRole('complementary', { name: 'Versions' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  expect(screen.getByRole('article').nextElementSibling).toBeNull();
+});
+
+it('docks the Versions load error and the reconnecting list in the same column', async () => {
+  const state = sidecar();
+  state.listStatus = 500;
+  const page = (connected: boolean) => <LibraryPage summary={summary} listed connected={connected} onList={() => {}}
+    onLinkedPage={() => {}} onDisplayed={() => {}} onMarkUnread={() => {}} markDisabled={false} markError={null} />;
+  const view = render(page(true));
+  await screen.findByText('The clock drifts by 2 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  expect(await within(versions).findByRole('alert')).toHaveTextContent("Couldn't load the versions.");
+  expectDocked(versions);
+  state.listStatus = 200;
+  fireEvent.click(within(versions).getByRole('button', { name: 'Retry' }));
+  await within(versions).findByRole('button', { name: /^Version 3/ });
+  view.rerender(page(false));
+  expect(within(versions).getByText(/^Reconnecting… versions as of/)).toBeInTheDocument();
+  expectDocked(screen.getByRole('complementary', { name: 'Versions' }));
+});
+
+it('reads the page again after a restore, and moves focus to the Versions title', async () => {
+  const state = sidecar();
+  render(libraryPage());
+  await screen.findByText('The clock drifts by 2 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  fireEvent.click(await within(versions).findByRole('button', { name: /^Version 2/ }));
+  const trigger = within(versions).getByRole('button', { name: 'Restore version 2' });
+  /* A click focuses the button it lands on, which fireEvent leaves out. */
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
+  fireEvent.click(trigger);
+  fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restore' }));
+  /* No state change arrives in this test, so only the page's own read shows version 2's text. */
+  expect(await screen.findByText('The cause is the NTP poll.')).toBeInTheDocument();
+  expect(screen.queryByText('The clock drifts by 2 s.')).not.toBeInTheDocument();
+  expect(state.restores).toEqual([{ pageId: 'p1', version: 2, base: 4 }]);
+  const title = within(versions).getByRole('heading', { name: 'Versions' });
+  await waitFor(() => expect(title).toHaveFocus());
+  await settle();
+  expect(title).toHaveFocus();
+});
+
+it('closes a diff when the page changes, so going back to its page shows the reader', async () => {
+  sidecar({ p1: clockTest(), p2: [stored('p2', 1, BUILD, 'A plan.\n')] });
+  const plan: PageSummary = { ...summary, page_id: 'p2', title: 'Plan', head_version: 1 };
+  const view = render(libraryPage());
+  await screen.findByText('The clock drifts by 2 s.');
+  fireEvent.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
+  fireEvent.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  expect(await screen.findByRole('heading', { name: 'Version 3 · Your editor' })).toBeInTheDocument();
+
+  view.rerender(libraryPage(undefined, plan));
+  expect(await screen.findByText('A plan.')).toBeInTheDocument();
+  view.rerender(libraryPage());
+  expect(await screen.findByText('The clock drifts by 2 s.')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Version 3 · Your editor' })).not.toBeInTheDocument();
+  expect(inReader('The clock drifts by 2 s.').closest('.hidden')).toBeNull();
+});

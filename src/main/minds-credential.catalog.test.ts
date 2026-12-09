@@ -34,6 +34,7 @@ vi.mock('./server-process', () => ({
   isServerRunning: () => state.running,
   isServerStarting: () => false,
   startServer: vi.fn(), stopServer: vi.fn(),
+  restoreFactoryOwnerAfterRefresh: vi.fn(async () => {}),
   // These sign-ins never change the account data root, so commitMindsSignIn
   // takes its no-restart path and the catalog sees one credential hand-over.
   sidecarIsOnCurrentStores: () => true,

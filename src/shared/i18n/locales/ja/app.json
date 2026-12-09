@@ -76,7 +76,42 @@
   "deleteTask": {
     "title": "このタスクを削除しますか？",
     "message": "会話の履歴と、このタスクのスクラッチパッドのセルが削除されます。この操作は元に戻せません。",
-    "failed": "このチャットを削除できませんでした。リストに戻したので、もう一度お試しください。"
+    "failed": "このチャットを削除できませんでした。リストに戻したので、もう一度お試しください。",
+    "checkingWork": "削除すると失われる作業がタスクのworktreeにないか確認しています…",
+    "checkFailed": "Coworkはタスクのworktreeに未保存の作業があるか確認できませんでした: {reason}",
+    "notAWorktree": "Gitは{path}をworktreeとして扱っていないため、タスクを削除するとそのフォルダとその中身がすべて削除されます。",
+    "gitFailed": "Gitがエラーを報告しました。",
+    "updateDesktopToCheck": "このタスクのworktreeを確認するには、デスクトップアプリをアップデートしてください。それまでは、タスクを削除してもworktreeとブランチはプロジェクトに残ります。",
+    "uncommitted": "{count, plural, other {削除すると、タスクのworktreeにある未コミットの変更#件が失われます:}}",
+    "unheldCommits": "{count, plural, other {削除すると、他のどのブランチにも含まれないコミット#件が失われます:}}",
+    "removesWorktreeAndBranch": "削除すると、worktree「{worktree}」とブランチ「{branch}」も削除されます。",
+    "removesWorktree": "削除すると、worktree「{worktree}」も削除されます。",
+    "removesBranch": "削除すると、ブランチ「{branch}」も削除されます。",
+    "ignored": "{count, plural, other {このworktreeには、Gitが無視するファイルまたはフォルダも#件あります:}}",
+    "andMore": "ほか{count}件",
+    "worktreeNotRemoved": "タスクは削除されましたが、Coworkはworktree「{worktree}」を削除できませんでした。worktreeとブランチ「{branch}」はプロジェクトに残ります。",
+    "worktreeNotRemovedNoBranch": "タスクは削除されましたが、Coworkはworktree「{worktree}」を削除できませんでした。worktreeはプロジェクトに残ります。",
+    "worktreeAndBranchNotRemoved": "タスクは削除されましたが、Coworkはworktreeもブランチ「{branch}」も削除できませんでした。",
+    "cleanupStopped": "タスクは削除されましたが、Coworkは後片付けを完了できませんでした。",
+    "notAWorktreeKept": "Gitは{path}をworktreeとして扱っていないため、Coworkはそのフォルダをそのまま残しました。",
+    "stillRunning": "Claude Codeが時間内に停止しなかったため、Coworkはすべてをそのまま残しました。",
+    "branchNotRemoved": "タスクは削除されましたが、Coworkはブランチ「{branch}」を削除できませんでした。",
+    "keptBranchUnheld": "{count, plural, other {タスクは削除されましたが、ブランチ「{branch}」には他のどのブランチにも含まれないコミットが#件あるため、Coworkはこのブランチを残しました。}}",
+    "keptNewWork": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはworktree「{worktree}」とブランチ「{branch}」を残しました。",
+    "keptNewWorkWorktree": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはworktree「{worktree}」を残しました。",
+    "keptNewWorkBranch": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはブランチ「{branch}」を残しました。",
+    "keptChanges": "{count, plural, other {新規または変更されたファイル#件: {paths}。}}",
+    "keptIgnored": "{count, plural, other {Gitが無視する新しいファイルまたはフォルダ#件: {paths}。}}",
+    "keptCommits": "{count, plural, other {他のどのブランチにも含まれないコミット#件: {commits}。}}",
+    "keptCommitCount": "{count, plural, other {他のどのブランチにも含まれないコミットが#件あります。}}",
+    "leftForUpdate": "タスクは削除されました。worktreeとブランチは、デスクトップアプリをアップデートするまでプロジェクトに残ります。"
+  },
+  "codingFolder": {
+    "link": "{path}はリンクのため、Coworkは使用しません。",
+    "missingProject": "プロジェクトフォルダ{path}が存在しません。",
+    "notAFolder": "{path}はフォルダではないため、Coworkは使用しません。",
+    "badTaskId": "CoworkはタスクID「{path}」をフォルダ名として使用できません。",
+    "badProjectPath": "「{path}」は完全なパスではないため、Coworkはプロジェクトフォルダとして使用できません。"
   },
   "deleteTurn": {
     "title": "このやり取りを削除しますか？",
@@ -255,7 +290,9 @@
     "unknownTitle": "今すぐ再起動しますか？",
     "unknownBody": "実行中のタスクがあるかどうかをCoworkで確認できません。再起動すると、実行中のタスクはすべて停止します。",
     "title": "{count, plural, other {実行中の#件のタスク}}を停止して再起動しますか？",
-    "body": "再起動すると、タスクは回答の途中で停止します。後で設定またはアップデートバナーから再起動することもできます。"
+    "body": "再起動すると、タスクは回答の途中で停止します。後で設定またはアップデートバナーから再起動することもできます。",
+    "terminalJobsTitle": "今すぐ再起動しますか？",
+    "terminalJobs": "{count, plural, other {ターミナルの#個のタブでコマンドが実行中です。再起動すると停止します。}}"
   },
   "bootStatus": {
     "downloading": "最新のアップデートをダウンロード中…",

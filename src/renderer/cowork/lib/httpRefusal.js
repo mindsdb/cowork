@@ -37,15 +37,21 @@ function firstText(...values) {
  * @returns {RefusalBody}
  */
 export function readRefusalBody(text) {
+  const { message, code } = parseRefusalBody(text);
+  return { message, code };
+}
+
+/** Read the display message and machine code while retaining the server's response body. */
+export function parseRefusalBody(text) {
   const raw = typeof text === 'string' ? text.trim() : '';
   let data;
   try {
     data = JSON.parse(raw);
   } catch {
-    return { message: raw.startsWith('<') ? '' : raw, code: null };
+    return { body: text || null, message: raw.startsWith('<') ? '' : raw, code: null };
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return { message: '', code: null };
+    return { body: data, message: '', code: null };
   }
   const { detail } = data;
   const detailObject = detail && typeof detail === 'object' && !Array.isArray(detail) ? detail : null;
@@ -53,6 +59,7 @@ export function readRefusalBody(text) {
     ? detail.map((e) => e?.msg || JSON.stringify(e)).join(', ')
     : null;
   return {
+    body: data,
     message: firstText(
       detail,
       detailObject?.message,

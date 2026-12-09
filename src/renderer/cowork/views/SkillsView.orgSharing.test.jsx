@@ -1,4 +1,5 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import './SkillsView';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -94,14 +95,6 @@ async function pickSpecificPerson(user, dialog, query, person) {
   await user.type(within(dialog).getByRole('combobox', { name: RECIPIENTS }), query);
   await user.click(await screen.findByRole('option', { name: person }));
 }
-
-/* The first import of SkillsView transforms its whole module graph, which
-   takes seconds on a loaded machine; each test then imports it again after
-   vi.resetModules, which is quick once transformed. Importing it once here
-   keeps that cost out of the first test's timeout. */
-beforeAll(async () => {
-  await import('./SkillsView');
-});
 
 const ACME = { id: 'org-acme', name: 'acme', displayName: 'Acme', isPersonal: false };
 
@@ -518,15 +511,22 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(toast.add).not.toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringMatching(/^Updated who can use/) }));
   });
 
-  it('shares the caller\'s own skill through the dialog and moves it to Yours', async () => {
+  it.each([
+    ['an editable skill', mine],
+    ['a content-locked skill with an existing grant', {
+      ...mine, canEdit: false, capabilities: { ...READER_CAPS, canShare: true },
+    }],
+  ])('lets the owner revoke team access on %s', async (_, skill) => {
     const user = userEvent.setup();
-    await renderPage([mine]);
+    await renderPage([skill]);
     await waitFor(() => expect(section('Yours')).toBeInTheDocument());
-    const privateNow = { ...mine, section: 'mine', access: { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] } };
+    expect(within(section('Yours')).queryByText(/Shared by/)).toBeNull();
+    const privateNow = { ...skill, section: 'mine', access: { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] } };
     api.setSkillAccess.mockResolvedValue(privateNow);
     api.fetchSkills.mockResolvedValue({ skills: [privateNow], canShare: false });
 
     await user.click(screen.getByText('weekly-report'));
+    expect(screen.queryByText(/Shared by me@acme.com/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Shared' }));
     const dialog = await screen.findByRole('dialog');
     // An anchored dropdown, not a modal.

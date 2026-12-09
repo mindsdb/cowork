@@ -9,7 +9,7 @@ import { ToggleGroup } from './ToggleGroup';
 const OPTIONS = [
   { value: 'anton', label: 'Anton' },
   { value: 'other', label: 'Other' },
-  { value: 'claude-code', label: 'Claude-Code' },
+  { value: 'claude-code', label: 'Claude' },
 ];
 
 // Dividers are the aria-hidden spans rendered between BaseToggle items —
@@ -55,7 +55,7 @@ describe('ToggleGroup — divider between options', () => {
       <ToggleGroup value={value} onValueChange={onValueChange} options={OPTIONS} aria-label="Choose harness" />,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Claude-Code' }));
+    await user.click(screen.getByRole('button', { name: 'Claude' }));
     rerender(
       <ToggleGroup value={value} onValueChange={onValueChange} options={OPTIONS} aria-label="Choose harness" />,
     );

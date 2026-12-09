@@ -1,0 +1,226 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { IpcRendererEvent } from 'electron';
+import { IPC } from '../../shared/ipc-channels';
+import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge } from './preload-bridge';
+
+type Listener = (event: IpcRendererEvent, ...args: unknown[]) => void;
+
+function fakeIpc() {
+  const listeners = new Map<string, Set<Listener>>();
+  return {
+    listeners,
+    invoke: vi.fn(async (channel: string) => `answer from ${channel}`),
+    on: vi.fn((channel: string, listener: Listener) => {
+      if (!listeners.has(channel)) listeners.set(channel, new Set());
+      listeners.get(channel)?.add(listener);
+    }),
+    removeListener: vi.fn((channel: string, listener: Listener) => {
+      listeners.get(channel)?.delete(listener);
+    }),
+  };
+}
+
+describe('factoryStartBridge', () => {
+  it('invokes one channel per action', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryStartBridge(ipc as never);
+
+    await bridge.getState();
+    await bridge.showServerLog();
+    await bridge.quit();
+
+    expect(ipc.invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      IPC.FACTORY_START_STATE_GET,
+      IPC.FACTORY_SHOW_SERVER_LOG,
+      IPC.FACTORY_QUIT,
+    ]);
+  });
+
+  it('hands each pushed state to the callback until it unsubscribes', () => {
+    const ipc = fakeIpc();
+    const callback = vi.fn();
+    const unsubscribe = factoryStartBridge(ipc as never).onStateChange(callback);
+    const send = (state: unknown) => {
+      for (const listener of ipc.listeners.get(IPC.FACTORY_START_STATE) ?? []) listener({} as IpcRendererEvent, state);
+    };
+
+    send({ kind: 'newer-commit' });
+    unsubscribe();
+    send(null);
+
+    expect(callback.mock.calls).toEqual([[{ kind: 'newer-commit' }]]);
+    expect(ipc.listeners.get(IPC.FACTORY_START_STATE)?.size).toBe(0);
+  });
+});
+
+describe('factoryHealthBridge', () => {
+  it('invokes the CLI versions channel on each read and hands back its answer', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryHealthBridge(ipc as never);
+
+    await expect(bridge.cliVersions()).resolves.toBe(`answer from ${IPC.FACTORY_CLI_VERSIONS}`);
+    await bridge.cliVersions();
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_CLI_VERSIONS], [IPC.FACTORY_CLI_VERSIONS]]);
+  });
+});
+
+describe('factoryRecordsBridge', () => {
+  it('invokes Delete all and the pending read on their own channels, with no arguments', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryRecordsBridge(ipc as never);
+
+    await expect(bridge.deleteAll()).resolves.toBe(`answer from ${IPC.FACTORY_RECORDS_DELETE_ALL}`);
+    await expect(bridge.pending()).resolves.toBe(`answer from ${IPC.FACTORY_RECORDS_PENDING}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_RECORDS_DELETE_ALL], [IPC.FACTORY_RECORDS_PENDING]]);
+  });
+});
+
+describe('factoryLaunchBridge', () => {
+  it.each([
+    ['darwin', 'arm64', true],
+    ['darwin', 'x64', false],
+    ['win32', 'arm64', false],
+    ['win32', 'x64', false],
+  ] as const)('reports terminal tab support on %s/%s', (platform, arch, expected) => {
+    const bridge = factoryLaunchBridge(fakeIpc() as never);
+    const platformProcess = Object.create(process, { platform: { value: platform }, arch: { value: arch } });
+    vi.stubGlobal('process', platformProcess);
+    try {
+      expect(bridge.supportsHostedClaude()).toBe(expected);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('invokes one channel per call, with its arguments', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+
+    await bridge.preflight();
+    await bridge.readMemory();
+    await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
+    await bridge.launch('ask_1');
+    await bridge.launch('ask_1', 'retry');
+    const options = { expectedOpenedSeq: 8 };
+    await bridge.launch('ask_1', undefined, options);
+    await bridge.heldSetup('ask_1');
+    const target = { workItemId: 'wi_12', flowAgent: 'build' as const, name: 'jdoe/wi-12-fix' };
+    await bridge.checkBranch(target);
+    await bridge.setVisible('s1', false);
+    await bridge.endAgent('s1', ['ask_1', 'ask_2']);
+    await bridge.endAgent('s1', null);
+    await bridge.agents();
+    await bridge.stopNow('s1');
+    await bridge.stopNow('s1', true);
+    await bridge.stopAllNow();
+    await bridge.page('s1', 7);
+    bridge.write('s1', 'y\r');
+    bridge.resize('s1', 120, 40);
+
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_LAUNCH_PREFLIGHT],
+      [IPC.FACTORY_MEMORY_READ],
+      [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
+      [IPC.FACTORY_LAUNCH, 'ask_1'],
+      [IPC.FACTORY_LAUNCH, 'ask_1', 'retry'],
+      [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],
+      [IPC.FACTORY_HELD_SETUP, 'ask_1'],
+      [IPC.FACTORY_BRANCH_CHECK, target],
+      [IPC.FACTORY_TERMINAL_VISIBILITY, 's1', false],
+      [IPC.FACTORY_END_AGENT, 's1', ['ask_1', 'ask_2']],
+      [IPC.FACTORY_END_AGENT, 's1', null],
+      [IPC.FACTORY_AGENTS],
+      [IPC.FACTORY_STOP_NOW, 's1', false, false],
+      [IPC.FACTORY_STOP_NOW, 's1', true, false],
+      [IPC.FACTORY_STOP_ALL_NOW],
+      [IPC.FACTORY_TERMINAL_PAGE, 's1', 7],
+      [IPC.FACTORY_TERMINAL_INPUT, 's1', 'y\r'],
+      [IPC.FACTORY_TERMINAL_RESIZE, 's1', 120, 40],
+    ]);
+  });
+
+  it('hands each pushed event to its callback until it unsubscribes', () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+    const onData = vi.fn();
+    const onExit = vi.fn();
+    const onOpened = vi.fn();
+    const unsubscribe = [bridge.onData(onData), bridge.onExit(onExit), bridge.onOpened(onOpened)];
+    const push = (channel: string, ...args: unknown[]) => {
+      for (const listener of ipc.listeners.get(channel) ?? []) listener({} as IpcRendererEvent, ...args);
+    };
+
+    push(IPC.FACTORY_TERMINAL_DATA, 's1', { seq: 1, data: 'hi' });
+    push(IPC.FACTORY_TERMINAL_EXIT, 's1', 0);
+    push(IPC.FACTORY_TERMINAL_EXIT, 's2', 137, true);
+    push(IPC.FACTORY_AGENT_OPENED, { sessionId: 's1' });
+    for (const stop of unsubscribe) stop();
+    push(IPC.FACTORY_TERMINAL_DATA, 's1', { seq: 2, data: 'gone' });
+
+    expect(onData.mock.calls).toEqual([['s1', { seq: 1, data: 'hi' }]]);
+    expect(onExit.mock.calls).toEqual([['s1', 0], ['s2', 137, true]]);
+    expect(onOpened.mock.calls).toEqual([[{ sessionId: 's1' }]]);
+    expect(ipc.listeners.get(IPC.FACTORY_TERMINAL_DATA)?.size).toBe(0);
+  });
+
+  it('invokes the resume, restore card, quit shown and quit answer channels with their arguments', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+
+    await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
+    await bridge.restoreCard?.();
+    await bridge.dismissRestoreCard?.();
+    await bridge.quitAskShown?.('quit-1');
+    await bridge.answerQuit?.('quit-1', true);
+    await bridge.answerQuit?.('quit-2', false);
+
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_RESUME_AGENT, 's1'],
+      [IPC.FACTORY_RESTORE_CARD],
+      [IPC.FACTORY_RESTORE_CARD_DISMISS],
+      [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],
+      [IPC.FACTORY_QUIT_ANSWER, 'quit-1', true],
+      [IPC.FACTORY_QUIT_ANSWER, 'quit-2', false],
+    ]);
+  });
+
+  it('hands each restore card, quit ask, withdrawn ask and relaunch to its callback until it unsubscribes', () => {
+    const ipc = fakeIpc();
+    const bridge = factoryLaunchBridge(ipc as never);
+    const onRestoreCard = vi.fn();
+    const onQuitAsk = vi.fn();
+    const onQuitAskClosed = vi.fn();
+    const onRelaunched = vi.fn();
+    const unsubscribe = [
+      bridge.onRestoreCard?.(onRestoreCard), bridge.onQuitAsk?.(onQuitAsk), bridge.onQuitAskClosed?.(onQuitAskClosed),
+      bridge.onRelaunched?.(onRelaunched),
+    ];
+    const push = (channel: string, ...args: unknown[]) => {
+      for (const listener of ipc.listeners.get(channel) ?? []) listener({} as IpcRendererEvent, ...args);
+    };
+    const card = { closedAt: '2026-12-06T21:41:00.000Z', agentCount: 1, agents: [] };
+    const ask = { id: 'quit-1', agents: [{ flowAgent: 'build', name: 'Build', workItemTitle: 'Fix rounding', projectLabel: null }], stoppedCount: 1 };
+
+    push(IPC.FACTORY_RESTORE_CARD_CHANGED, card);
+    push(IPC.FACTORY_RESTORE_CARD_CHANGED, null);
+    push(IPC.FACTORY_QUIT_ASK, ask);
+    push(IPC.FACTORY_QUIT_ASK_CLOSED, 'quit-1');
+    push(IPC.FACTORY_AGENT_RELAUNCHED, 's1');
+    for (const stop of unsubscribe) stop?.();
+    push(IPC.FACTORY_RESTORE_CARD_CHANGED, card);
+    push(IPC.FACTORY_QUIT_ASK, ask);
+    push(IPC.FACTORY_QUIT_ASK_CLOSED, 'quit-2');
+    push(IPC.FACTORY_AGENT_RELAUNCHED, 's2');
+
+    expect(onRestoreCard.mock.calls).toEqual([[card], [null]]);
+    expect(onQuitAsk.mock.calls).toEqual([[ask]]);
+    expect(onQuitAskClosed.mock.calls).toEqual([['quit-1']]);
+    expect(onRelaunched.mock.calls).toEqual([['s1']]);
+    expect(ipc.listeners.get(IPC.FACTORY_RESTORE_CARD_CHANGED)?.size).toBe(0);
+    expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK)?.size).toBe(0);
+    expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK_CLOSED)?.size).toBe(0);
+    expect(ipc.listeners.get(IPC.FACTORY_AGENT_RELAUNCHED)?.size).toBe(0);
+  });
+});

@@ -1,0 +1,1121 @@
+/*
+ * The Claude Code launcher (launcher.ts) built from desktop main's real parts,
+ * and the window's IPC to it. app.ts registers the IPC in setupIPC, registers
+ * the running agents' tokens again from the server-started hook, and stops the
+ * agents when the main window closes. The agent-list poll (agent-list.ts)
+ * follows the launcher's running `claude` processes and answers the agent
+ * stops' Claude Code reads.
+ *
+ * Every call answers only the main window's top-level frame. The sidecar is
+ * asked only while it is `protected` and its child runs, so a go check never
+ * reaches a server this app didn't start.
+ *
+ * Once the tokens are registered again, the restore (restore.ts) brings back
+ * the store's hosted agents a quit, a crash or a sign-out stopped, and saves
+ * the restore card after an unexpected close.
+ */
+
+import { execFile } from 'child_process';
+import { randomUUID } from 'crypto';
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs';
+import { rm, stat } from 'fs/promises';
+import { homedir } from 'os';
+import * as path from 'path';
+import {
+  WORK_ITEM_ID_PATTERN, WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE, validPartLabel, writesCode, type WorktreeOpening, type WorktreeTarget,
+} from '../../shared/factory-worktree';
+import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
+
+import { diagnostic } from '../../shared/diagnostics';
+import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN } from '../../shared/factory-contract';
+import type { BranchCheckAnswer } from '../../shared/factory-branch';
+import { hostedAgentsRun, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult } from '../../shared/factory-launch';
+import type { TraySendOutcome } from '../../shared/factory-tray';
+import { LAUNCH_CHECK_CODES } from '../../shared/factory-launch-checks';
+import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
+import { IPC } from '../../shared/ipc-channels';
+import type { PtyHostForeground } from '../../shared/user-terminal';
+import { sanitizedParentEnv } from '../agent-env';
+import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
+import { managedSettingsDir } from '../coding-resume';
+import { accountDataRoot } from '../cowork-home';
+import { authHeader } from '../server-auth';
+import { isAlive, processIdentity, signalGroup } from '../server-os';
+import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
+import { createFactoryBranch, parseBranchTarget } from './branch';
+import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
+import { runLaunchPreflight, type LaunchPreflight } from './launch-checks';
+import { readScreenSnapshot, type ScreenRead } from './claude-screen';
+import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
+import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
+import { createLaunchClient, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
+import { buildTabEnv } from './launch-env';
+import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
+import { readFactoryMemory } from './memory-reading';
+import { readClaudeEditorMode } from './editor-mode';
+import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
+import { parsePermissionReadRequest, readPermissionReading } from './permission-reading';
+import { terminalInputCounter } from './redirects';
+import { listenToClaudeHooks } from './hook-taps';
+import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
+import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
+import { fromMainWindowTopFrame } from './sender-frame';
+import { createFactoryRestore, type FactoryRestore } from './restore';
+import { mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
+import { lastPermissionMode } from './transcript-mode';
+import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
+import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
+import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
+import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
+
+const GIT_TIMEOUT_MS = 5_000;
+
+/* The sidecar this app started and handed its app secret, or null. */
+export function launchSidecarTarget(): SidecarTarget | null {
+  const generation = appSecretGeneration();
+  const scope = factoryEditScope();
+  if (!scope || !canEditFactoryStore(scope) || serverTrust() !== 'protected' || !isServerRunning() || generation === null) return null;
+  return { origin: getServerOrigin(), headers: { ...authHeader(), ...appSecretHeader() }, generation };
+}
+
+/* The main checkout's root when `workingFolder` is a linked worktree, else
+   null. Claude Code reads a worktree's local settings from the main
+   checkout's .claude folder. */
+export function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<string, string>>): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['-C', workingFolder, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+      { env, timeout: GIT_TIMEOUT_MS },
+      (error, stdout) => {
+        const commonDir = error ? '' : String(stdout).trim();
+        if (!commonDir || path.basename(commonDir) !== '.git') return resolve(null);
+        const root = path.dirname(commonDir);
+        resolve(path.resolve(root) === path.resolve(workingFolder) ? null : root);
+      },
+    );
+  });
+}
+
+/* The refs a base ref may name, in the order the sidecar's worktree manager
+   tries a branch name when it makes the agent's worktree (branch_revision()
+   in cowork/coding/workspace.py): a local branch, a remote-tracking branch,
+   then origin's branch, so a base branch that is only on origin reads as
+   the worktree will hold it. A full ref or a commit names itself. */
+function baseRefCandidates(ref: string): string[] {
+  if (ref.startsWith('refs/') || /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)) return [ref];
+  return ['refs/heads/', 'refs/remotes/', 'refs/remotes/origin/'].map((prefix) => prefix + ref);
+}
+
+/* The text of `file` at `ref` in the repository of `folder`, through `git
+   cat-file`, as mainCheckoutRoot() runs git. The ref resolves to a commit
+   first (baseRefCandidates()); a ref that names none fails with no errno,
+   so a reader counts the file as unread, never as missing. A commit with no
+   such path fails with ENOENT, which a reader counts as a missing file;
+   text past `maxBytes` fails with EFBIG; any other failure is git's own
+   error. */
+export async function readGitBlob(
+  folder: string,
+  ref: string,
+  file: string,
+  maxBytes: number,
+  env: Readonly<Record<string, string>>,
+): Promise<string> {
+  const git = (args: string[], maxBuffer: number) => new Promise<{ code: number | null; stdout: Buffer }>((resolve, reject) => {
+    execFile('git', ['-C', folder, ...args], { env, timeout: GIT_TIMEOUT_MS, maxBuffer, encoding: 'buffer' }, (error, stdout) => {
+      if (!error) return resolve({ code: 0, stdout });
+      if ((error as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+        return reject(Object.assign(new Error('File too large'), { code: 'EFBIG' }));
+      }
+      /* A git that didn't run or timed out is a failed read, never a
+         missing file, so no errno code goes with it. */
+      return typeof error.code === 'number' ? resolve({ code: error.code, stdout }) : reject(new Error('git did not run'));
+    });
+  });
+  /* rev-parse --verify --quiet exits 1, with no output, for a ref or a path
+     that isn't there, and 128 when the folder isn't a repository. */
+  let commit: string | null = null;
+  for (const candidate of baseRefCandidates(ref)) {
+    const resolved = await git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${candidate}^{commit}`], 1024);
+    if (resolved.code === 0) {
+      commit = resolved.stdout.toString('utf8').trim();
+      break;
+    }
+    if (resolved.code !== 1) throw new Error(`git rev-parse exited ${resolved.code}`);
+  }
+  if (commit === null) throw new Error('The base ref names no commit');
+  const object = await git(['rev-parse', '--verify', '--quiet', `${commit}:${file}`], 1024);
+  if (object.code === 1) throw Object.assign(new Error('Not in the base ref'), { code: 'ENOENT' });
+  if (object.code !== 0) throw new Error(`git rev-parse exited ${object.code}`);
+  const blob = await git(['cat-file', 'blob', object.stdout.toString('utf8').trim()], maxBytes);
+  if (blob.code !== 0) throw new Error(`git cat-file exited ${blob.code}`);
+  return blob.stdout.toString('utf8');
+}
+
+/* The tab's Claude Code version, for the ask's reading: the last
+   preflight's (launch-checks.ts), else one read on the tab environment's
+   PATH, kept until the next preflight. A window focus re-reads the ask, so it
+   never waits on `claude --version` more than once. */
+export interface ClaudeVersionCache {
+  remember(version: string | null): void;
+  get(env: Readonly<Record<string, string>>): Promise<string | null>;
+}
+
+export function createClaudeVersionCache(read: (env: Readonly<Record<string, string>>) => Promise<string | null>): ClaudeVersionCache {
+  let known: { readonly version: string | null } | null = null;
+  let pending: Promise<string | null> | null = null;
+  return {
+    remember(version) {
+      known = { version };
+      pending = null;
+    },
+    get(env) {
+      if (known) return Promise.resolve(known.version);
+      pending ??= read(env).catch(() => null).then((version) => {
+        known ??= { version };
+        return known.version;
+      });
+      return pending;
+    },
+  };
+}
+
+async function readTabClaudeVersion(env: Readonly<Record<string, string>>): Promise<string | null> {
+  const claudePath = findClaudeOnPath(env);
+  if (!claudePath) return null;
+  const read = await readClaudeVersion(claudePath, env);
+  return read.ok ? read.version : null;
+}
+
+const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
+
+/* The next-agent ask's read of the user's own permission setting, from the
+   settings files and the tab environment a launch reads
+   (permission-reading.ts), or null where hosted agents don't run. The answer
+   holds only the line's reading, never the user's rules. */
+export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
+  if (!hostedAgentsRun(process.platform, process.arch)) return null;
+  const env = buildTabEnv(await readLoginShellEnv()).env;
+  return readPermissionReading(request, {
+    env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
+    claudeVersion: (tabEnv) => claudeVersions.get(tabEnv),
+  });
+}
+
+/* The answer a pty host gives a terminal tab's close check. */
+function readForeground(raw: unknown): PtyHostForeground | null {
+  if (!record(raw)) return null;
+  if (raw.kind === 'idle') return { kind: 'idle' };
+  if (raw.kind === 'unknown') return { kind: 'unknown' };
+  if (raw.kind === 'program' && typeof raw.name === 'string' && raw.name !== '') return { kind: 'program', name: raw.name };
+  if (raw.kind === 'leader' && typeof raw.name === 'string' && raw.name !== '' && typeof raw.command === 'string') {
+    return { kind: 'leader', name: raw.name, command: raw.command };
+  }
+  return null;
+}
+
+/* A message from the pty host, read field by field. */
+export function readPtyHostMessage(raw: unknown): PtyHostMessage | null {
+  if (!record(raw)) return null;
+  const message = raw;
+  switch (message.type) {
+    case 'started':
+      return typeof message.pid === 'number' ? { type: 'started', pid: message.pid } : null;
+    case 'data':
+      return typeof message.data === 'string' ? { type: 'data', data: message.data } : null;
+    case 'exit': {
+      if (typeof message.exitCode !== 'number') return null;
+      const { signal } = message;
+      return typeof signal === 'number' && Number.isSafeInteger(signal) && signal > 0
+        ? { type: 'exit', exitCode: message.exitCode, signal }
+        : { type: 'exit', exitCode: message.exitCode };
+    }
+    case 'error':
+      return {
+        type: 'error',
+        reason: typeof message.reason === 'string' ? message.reason : 'unknown',
+        where: typeof message.where === 'string' ? message.where : 'unknown',
+      };
+    case 'write-receipt': {
+      if (typeof message.receiptId !== 'string' || !('writtenAt' in message)) return null;
+      const writtenAt = typeof message.writtenAt === 'string' ? message.writtenAt : message.writtenAt === false ? false : null;
+      return { type: 'write-receipt', receiptId: message.receiptId, writtenAt };
+    }
+    case 'process': {
+      const foreground = readForeground(message.foreground);
+      return typeof message.requestId === 'string' && foreground ? { type: 'process', requestId: message.requestId, foreground } : null;
+    }
+    /* A screen read's answer. A screen that isn't well formed reads as null
+       with no mirror, the answer the host gives without one. */
+    case 'screen': {
+      if (typeof message.requestId !== 'string' || !('screen' in message)) return null;
+      const screen = readScreenSnapshot(message.screen);
+      const unread = screen ? null : message.unread === 'mirror_dropped' ? 'mirror_dropped' : 'no_mirror';
+      return { type: 'screen', requestId: message.requestId, screen, unread };
+    }
+    case 'restored':
+      return typeof message.id === 'string' && typeof message.at === 'number' && Number.isFinite(message.at)
+        && (RESTORE_REPORT_KINDS as readonly unknown[]).includes(message.kind)
+        ? { type: 'restored', id: message.id, kind: message.kind as RestoreReportKind, at: message.at }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/* tsc builds this file to dist/main/main/factory/, one folder below
+   coding-pty-host.js. */
+export function ptyHostScript(): string {
+  return path.join(__dirname, '..', 'coding-pty-host.js');
+}
+
+/* How long a write waits for its receipt, and a screen read for its answer. */
+const WRITE_RECEIPT_TIMEOUT_MS = 10_000;
+const SCREEN_READ_TIMEOUT_MS = 2_000;
+
+/* One pty host process (coding-pty-host.ts), with the calls an agent's host
+   and a terminal tab's host both make. Each listener call returns the call
+   that removes the listener. */
+export interface PtyChild {
+  /* False when the host process is gone; onGone reports it. */
+  send(message: PtyHostRequest): boolean;
+  /* Starts the program with no screen mirror: only an agent's host asks for
+     one (forkFactoryPtyHost). */
+  start(request: PtyStartRequest): void;
+  write(data: string): void;
+  resize(cols: number, rows: number): void;
+  /* The host's 'kill' hangs the pty's program up and leaves the host
+     running, so it can still post the program's exit. */
+  hangUp(): void;
+  /* Hangs the pty's program up, then ends the host process. */
+  stop(): void;
+  onMessage(listener: (message: PtyHostMessage) => void): () => void;
+  /* The host process ended, with or without an exit message before. */
+  onGone(listener: () => void): () => void;
+}
+
+/* Forks a pty host with Cowork's variables kept out of its environment. */
+export function forkPtyChild(): PtyChild {
+  const child = utilityProcess.fork(ptyHostScript(), [], {
+    stdio: 'ignore',
+    env: sanitizedParentEnv(process.env, { forClaudeCode: true }),
+  });
+  const send = (message: PtyHostRequest) => {
+    try {
+      child.postMessage(message);
+      return true;
+    } catch {
+      /* The host process is gone; onGone reports it. */
+      return false;
+    }
+  };
+  return {
+    send,
+    start: (request) => { send({ type: 'start', ...request, args: [...request.args] }); },
+    write: (data) => { send({ type: 'write', data }); },
+    resize: (cols, rows) => { send({ type: 'resize', cols, rows }); },
+    hangUp: () => { send({ type: 'kill' }); },
+    stop: () => {
+      send({ type: 'kill' });
+      try {
+        /* A host that hasn't spawned yet has no pid and ignores kill(), so it
+           ends as soon as it spawns. */
+        if (child.pid === undefined) child.once('spawn', () => child.kill());
+        else child.kill();
+      } catch {
+        /* Already gone. */
+      }
+    },
+    onMessage: (listener) => {
+      const received = (raw: unknown) => {
+        const message = readPtyHostMessage(raw);
+        if (message) listener(message);
+      };
+      child.on('message', received);
+      return () => { child.removeListener('message', received); };
+    },
+    onGone: (listener) => {
+      const gone = () => listener();
+      child.once('exit', gone);
+      return () => { child.removeListener('exit', gone); };
+    },
+  };
+}
+
+/* One question to the pty host and its answer, matched by a new id. `read`
+   gives the answer from a host message, or undefined for a message that isn't
+   the answer to `id`. The host's exit gives `gone`, the timeout `timedOut`,
+   and a question that couldn't be posted gives `unsent`. Every listener goes
+   once the question settles. */
+interface HostQuestion<T> {
+  readonly message: (id: string) => PtyHostRequest;
+  readonly read: (message: PtyHostMessage, id: string) => T | undefined;
+  readonly timeoutMs: number;
+  readonly gone: T;
+  readonly timedOut: T;
+  readonly unsent: T;
+}
+
+function askPtyHost<T>(pty: PtyChild, question: HostQuestion<T>): Promise<T> {
+  return new Promise<T>((resolve) => {
+    const id = randomUUID();
+    const timer = setTimeout(() => finish(question.timedOut), question.timeoutMs);
+    timer.unref();
+    const stopAnswers = pty.onMessage((message) => {
+      const result = question.read(message, id);
+      if (result !== undefined) finish(result);
+    });
+    const stopGone = pty.onGone(() => finish(question.gone));
+    function finish(result: T) {
+      clearTimeout(timer);
+      stopAnswers();
+      stopGone();
+      resolve(result);
+    }
+    if (!pty.send(question.message(id))) finish(question.unsent);
+  });
+}
+
+/* The same pty host Code mode's Terminal runs, one per agent. Each start asks
+   it to mirror the screen for the tray send's screen check; a terminal tab's
+   start (forkPtyChild) never does. */
+export function forkFactoryPtyHost(): PtyHost {
+  const pty = forkPtyChild();
+  return {
+    start: (request) => { pty.send({ type: 'start', ...request, args: [...request.args], screen: true }); },
+    write: pty.write,
+    /* The host writes only while its process runs and the receipt hasn't
+       expired, and answers when it wrote, false, or null for a write that
+       threw and may have reached the pty. */
+    writeWithReceipt: (data, restore) => askPtyHost<TerminalWriteReceipt>(pty, {
+      message: (receiptId) => ({
+        type: 'write', data, receiptId, expiresAt: Date.now() + WRITE_RECEIPT_TIMEOUT_MS, ...(restore && { restore }),
+      }),
+      read: (message, receiptId) => {
+        if (message.type !== 'write-receipt' || message.receiptId !== receiptId) return undefined;
+        if (typeof message.writtenAt === 'string' && Number.isFinite(Date.parse(message.writtenAt))) return { writtenAt: message.writtenAt };
+        return message.writtenAt === false ? false : 'unknown';
+      },
+      timeoutMs: WRITE_RECEIPT_TIMEOUT_MS,
+      gone: 'unknown',
+      timedOut: 'unknown',
+      unsent: false,
+    }),
+    /* The host answers with the mirror's rows once it has parsed every chunk
+       it got so far, or null with why. No answer within
+       SCREEN_READ_TIMEOUT_MS reads as a timeout, a host that is gone or
+       took no question as gone, and an answer it can't read as no mirror;
+       each holds the send. */
+    readScreen: () => askPtyHost<ScreenRead>(pty, {
+      message: (requestId) => ({ type: 'screen', requestId }),
+      read: (message, requestId) => {
+        if (message.type !== 'screen' || message.requestId !== requestId) return undefined;
+        return message.screen ? { kind: 'read', screen: message.screen } : { kind: 'unread', reason: message.unread ?? 'no_mirror' };
+      },
+      timeoutMs: SCREEN_READ_TIMEOUT_MS,
+      gone: { kind: 'unread', reason: 'host_gone' },
+      timedOut: { kind: 'unread', reason: 'timeout' },
+      unsent: { kind: 'unread', reason: 'host_gone' },
+    }),
+    updateRestoreWatch: (update) => {
+      pty.send(update.kind === 'unwatch'
+        ? { type: 'restore-unwatch', id: update.id }
+        : { type: 'restore-hook', startedAt: update.startedAt, head: update.head });
+    },
+    resize: pty.resize,
+    hangUp: pty.hangUp,
+    stop: pty.stop,
+    onMessage: pty.onMessage,
+    onGone: pty.onGone,
+  };
+}
+
+function preflight(repairMcpShim: () => Promise<boolean>): Promise<LaunchPreflight> {
+  const coworkHome = activeAccountDataRoot();
+  if (!coworkHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
+  return runLaunchPreflight({
+    coworkHome, repairMcpShim,
+    sidecarHealthy: () => launchSidecarTarget() !== null,
+    /* A packaged build doesn't install cowork-hook yet (server-process.ts
+       installs it only from a checkout), so the preflight only reports it. */
+    reinstallHookShim: app.isPackaged ? () => {} : undefined,
+  }).then((result) => {
+    claudeVersions.remember(result.harnessVersion);
+    return result;
+  });
+}
+
+/* The launcher's events, sent to the main window while its document belongs
+   to the current store. */
+export function emitTo(mainWindow: () => BrowserWindow | null): (event: LauncherEvent) => void {
+  return (event) => {
+    const window = mainWindow();
+    if (!window || window.isDestroyed() || !documentCanAccess(window)) return;
+    try {
+      if (event.type === 'opened') window.webContents.send(IPC.FACTORY_AGENT_OPENED, event.agent);
+      else if (event.type === 'relaunched') window.webContents.send(IPC.FACTORY_AGENT_RELAUNCHED, event.sessionId);
+      else if (event.type === 'data') window.webContents.send(IPC.FACTORY_TERMINAL_DATA, event.sessionId, event.chunk);
+      else window.webContents.send(IPC.FACTORY_TERMINAL_EXIT, event.sessionId, event.exitCode, event.resumable);
+    } catch (error) {
+      diagnostic('main.factory.launch', 'WARNING', 'factory_launch_emit_failed', 'Could not send a hosted agent event to the window', error);
+    }
+  };
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
+function isAskId(value: unknown): value is string {
+  return typeof value === 'string' && value !== '' && value.length <= ASK_ID_MAX_CHARS;
+}
+
+/* End agent's ask ids: null, or a list of ask ids. */
+function isEndAskIds(value: unknown): value is readonly string[] | null {
+  return value === null || (Array.isArray(value) && value.every(isAskId));
+}
+
+/* A writer's Start target from the window, or null when it is malformed. */
+export function parseWorktreeTarget(value: unknown): WorktreeTarget | null {
+  if (!record(value) || typeof value.workItemId !== 'string' || !WORK_ITEM_ID_PATTERN.test(value.workItemId)
+    || typeof value.flowAgent !== 'string' || !writesCode(value.flowAgent)
+    || (value.expectedHolder !== null && !validStopSessionId(value.expectedHolder))
+    || (value.partLabel !== undefined && !validPartLabel(value.partLabel))) return null;
+  return { workItemId: value.workItemId, flowAgent: value.flowAgent, expectedHolder: value.expectedHolder,
+    ...(value.partLabel !== undefined && { partLabel: value.partLabel }) };
+}
+
+/* A writer's opening from the window, or null when it is malformed. */
+export function parseWorktreeOpening(value: unknown): WorktreeOpening | null {
+  if (!record(value) || !isAskId(value.ask_id) || !positive(value.opened_seq)
+    || typeof value.work_item_id !== 'string' || !WORK_ITEM_ID_PATTERN.test(value.work_item_id)
+    || typeof value.flow_agent !== 'string' || !writesCode(value.flow_agent)
+    || (value.part_label !== undefined && !validPartLabel(value.part_label))) return null;
+  return { ask_id: value.ask_id, opened_seq: value.opened_seq, work_item_id: value.work_item_id, flow_agent: value.flow_agent,
+    ...(value.part_label !== undefined && { part_label: value.part_label }) };
+}
+
+/* The coordinator proposal a hand-off's Start names: its ask id and the opening its card shows. */
+function isCoordinatorProposalLink(value: unknown): boolean {
+  return record(value) && isAskId(value.ask_id) && typeof value.opened_seq === 'number'
+    && Number.isSafeInteger(value.opened_seq) && value.opened_seq > 0;
+}
+
+function isLaunchOptions(value: unknown): value is LaunchOptions {
+  if (!record(value)) return false;
+  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
+  const target = parseBranchTarget(branch);
+  return (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (branch === undefined || target !== null)
+    && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
+      && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
+      && (branchApproval === 'approved' || (record(branchApproval) && branchApproval.decision === 'start'
+        && branchApproval.opened_seq === expectedOpenedSeq && record(branchApproval.pick)
+        && (branchApproval.pick.harness === 'codex_engine') === (engineWorkItemId !== undefined)
+        && (branchApproval.start_line === undefined || typeof branchApproval.start_line === 'string')
+        && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))))))
+    && (expectedOpenedSeq === undefined || (typeof expectedOpenedSeq === 'number' && Number.isSafeInteger(expectedOpenedSeq) && expectedOpenedSeq > 0))
+    && (engineWorkItemId === undefined || (typeof engineWorkItemId === 'string' && WORK_ITEM_ID_PATTERN.test(engineWorkItemId) && expectedOpenedSeq !== undefined))
+    && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
+      && acknowledgedWarnings.every(warning => record(warning) && warning.level === 'warning' && (LAUNCH_CHECK_CODES as readonly unknown[]).includes(warning.code))));
+}
+
+function positive(n: unknown): n is number {
+  return typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+}
+
+function recoveryRecord(value: unknown): value is LaunchRecovery {
+  if (!record(value) || typeof value.scope !== 'string' || typeof value.sessionId !== 'string' ||
+      !SESSION_ID_PATTERN.test(value.sessionId) || !record(value.operation)) return false;
+  const op = value.operation;
+
+  const nullableText = (s: unknown) => s === null || typeof s === 'string';
+  switch (op.kind) {
+    case 'unconfirmed': return isAskId(op.askId) && positive(op.openedSeq) && (op.seq === undefined || positive(op.seq));
+    case 'release': return op.seq === undefined || positive(op.seq);
+    case 'revoke': return positive(op.seq);
+    case 'failure': return (LAUNCH_FAILED_REASONS as readonly unknown[]).includes(op.reason) &&
+      (op.expectedOpenedSeq === undefined || positive(op.expectedOpenedSeq)) &&
+      (op.askId === undefined || isAskId(op.askId));
+    case 'row': {
+      const spawn = op.spawn;
+      const exit = op.exit;
+      return (op.seq === undefined || positive(op.seq)) && (op.visible === null || typeof op.visible === 'boolean') &&
+        (exit === null || (record(exit) && typeof exit.quitting === 'boolean' &&
+          (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)))) &&
+        (spawn === null || (record(spawn) && typeof spawn.harness_session_id === 'string' &&
+          SESSION_ID_PATTERN.test(spawn.harness_session_id) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
+          nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
+          nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick))));
+    }
+    default: return false;
+  }
+}
+
+/** Store only the acknowledgements still owed at quit, replacing the file atomically. */
+export function launchRecoveryStore(dir: string) {
+  const file = path.join(dir, 'factory-launch-cleanup.json');
+  return {
+    load(): LaunchRecovery[] {
+      try {
+        const raw: unknown = JSON.parse(readFileSync(file, 'utf8'));
+        if (!Array.isArray(raw)) throw new Error('Expected a cleanup record list');
+        const records = raw.filter(recoveryRecord);
+        if (records.length !== raw.length) diagnostic('main.factory.launch', 'WARNING', 'invalid_factory_cleanup_record');
+        return records;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') diagnostic('main.factory.launch', 'WARNING', 'factory_cleanup_read_failed', error);
+        return [];
+      }
+    },
+    save(records: LaunchRecovery[]) {
+      let temp: string | undefined;
+      try {
+        if (records.length === 0) {
+          try { unlinkSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+          return true;
+        }
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        temp = file + '.' + randomUUID();
+        writeFileSync(temp, JSON.stringify(records), { mode: 0o600, flag: 'wx' });
+        renameSync(temp, file);
+        return true;
+      } catch (error) {
+        diagnostic('main.factory.launch', 'ERROR', 'factory_cleanup_write_failed', error);
+        if (temp) {
+          try { unlinkSync(temp); } catch { /* Creation may already have failed. */ }
+        }
+        return false;
+      }
+    },
+  };
+}
+
+/* The launcher's scope for a Factory edit scope: its owner, organization and
+   store as one key. Launch recovery records and restore cards keep it on
+   disk, so its form stays. */
+export function factoryLauncherScope(scope: FactoryEditScope): string {
+  return JSON.stringify([scope.owner, scope.orgId, scope.storeRoot]);
+}
+
+/* Whether a launcher scope (factoryLauncherScope) is one of `owner`'s
+   stores. */
+export function isOwnersLauncherScope(scope: string, owner: string): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(scope);
+  } catch {
+    return false;
+  }
+  return Array.isArray(parsed) && parsed[0] === owner;
+}
+
+/* The Factory store the launcher keys its tabs and writes by, and the restore
+   card store keys its cards by, or null when no account is signed in. */
+export function factoryScopeKey(): string | null {
+  const scope = factoryEditScope();
+  return scope ? factoryLauncherScope(scope) : null;
+}
+
+/* The running sidecar's account data root, which holds the session folders,
+   or null. */
+function runningAccountHome(): string | null {
+  return isServerRunning() ? activeAccountDataRoot() : null;
+}
+
+function appLaunchClient(): LaunchClient {
+  return createLaunchClient({ fetch: (input, init) => fetch(input, init), sidecar: launchSidecarTarget });
+}
+
+/* Whether a directory is at `folder`. Only a path that is not there
+   (ENOENT, or ENOTDIR for a file in the way above it) answers false, as a
+   file at the path does. Any other failure, such as EACCES or EIO, rejects:
+   it says the folder couldn't be read, not that it is gone. */
+export async function folderExists(folder: string): Promise<boolean> {
+  try {
+    return (await stat(folder)).isDirectory();
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+    throw error;
+  }
+}
+
+export function createAppFactoryLauncher(
+  mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
+): FactoryLauncher {
+  const currentScope = factoryScopeKey;
+  return createFactoryLauncher({
+    client,
+    recovery: launchRecoveryStore(app.getPath('userData')),
+    currentScope,
+    generation: () => launchSidecarTarget()?.generation ?? null,
+    preflight: () => {
+      const scope = currentScope();
+      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok);
+    },
+    accountHome: runningAccountHome,
+    sidecarPort: runningServerPort,
+    branch: createFactoryBranch({ sidecar: launchSidecarTarget, send: (post) => postToSidecar(post), agentEnv: () => factoryAgentEnv() }),
+    prepareWorktrees: prepareFactoryWorktrees,
+    releaseWorktrees: (sessionId, launchSeq) => {
+      const scope = currentScope();
+      return releaseFactoryWorktrees(sessionId, () => scope !== null && scope === currentScope() && launchSidecarTarget() !== null, launchSeq);
+    },
+    mainCheckoutRoot,
+    readPermissionKeys: ({ workingFolder, mainCheckoutRoot: root, env }) => readClaudePermissionKeys({
+      ...claudeConfigLocations(env, homedir()),
+      workingFolder,
+      mainCheckoutRoot: root,
+      managedDir: managedSettingsDir(),
+    }),
+    telemetryChoice: async (env) => {
+      const read = await readTelemetryChoice({
+        tabEnv: env,
+        configDir: claudeConfigLocations(env, homedir()).configDir,
+        managedDir: managedSettingsDir(),
+      });
+      return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
+    },
+    writeFolder: writeSessionFolder,
+    rewriteFolder: rewriteSessionFolder,
+    removeFolder: (folder) => rm(folder, { recursive: true, force: true }),
+    restoreWorktrees: (sessionId, maySend, signal) => restoreFactoryWorktrees(sessionId, maySend, signal),
+    folderExists,
+    transcriptPermissionMode: (harnessSessionId, env) => lastPermissionMode({
+      harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
+    }),
+    mintTokens: () => mintCapabilityTokens(),
+    newUuid: randomUUID,
+    forkPtyHost: forkFactoryPtyHost,
+    /* The group only, unlike signalGroup: a freeze that reached claude but
+       not what it started would let a tool keep writing in the folder after
+       the transfer, so a failed group signal fails the takeover. */
+    signalWriter: (pid, signal) => {
+      try { process.kill(-pid, signal); return true; } catch { return false; }
+    },
+    killProcessGroup: (pid) => signalGroup(pid, 'SIGKILL'),
+    redirects: terminalInputCounter(),
+    readEditorMode: ({ env, workingFolder, mainCheckoutRoot: root, flagSettingsFile }) => readClaudeEditorMode({
+      ...claudeConfigLocations(env, homedir()),
+      workingFolder,
+      mainCheckoutRoot: root,
+      managedDir: managedSettingsDir(),
+      flagSettingsFile,
+    }),
+    quitting: factoryQuitting,
+    emit: emitTo(mainWindow),
+    claudeProcessesChanged,
+  });
+}
+
+const documents = new WeakMap<BrowserWindow, { scope: ReturnType<typeof factoryEditScope> }>();
+
+/** Terminal calls and pushed events belong to the store that supplied the current document. */
+export function bindFactoryLaunchDocument(window: BrowserWindow): void {
+  const bind = () => {
+    documents.set(window, { scope: factoryEditScope() });
+    void agentStops?.ready();
+  };
+  bind();
+  window.webContents.on('did-navigate', bind);
+}
+
+function documentCanAccess(window: BrowserWindow): boolean {
+  const document = documents.get(window);
+  const current = factoryEditScope();
+  if (!document || !current) return false;
+  document.scope ??= current;
+  return document.scope.owner === current.owner && document.scope.orgId === current.orgId && document.scope.storeRoot === current.storeRoot;
+}
+
+/** Desktop main owns the tab layout even while the sidecar is stopped. */
+export function factoryWorkspaceAccount(window: BrowserWindow | null) {
+  const scope = window && !window.isDestroyed() && documentCanAccess(window) ? documents.get(window)?.scope : null;
+  return scope ? { root: accountDataRoot({ kind: 'signed-in', accountId: scope.owner }), orgId: scope.orgId } : null;
+}
+
+/** A queued Start belongs to the document and store that showed the picks. */
+export function captureFactoryLaunchDocument(window: BrowserWindow): (() => boolean) | null {
+  if (window.isDestroyed() || !documentCanAccess(window)) return null;
+  const origin = documents.get(window);
+  return () => !window.isDestroyed() && documents.get(window) === origin && documentCanAccess(window);
+}
+
+/* Whether a call came from the main window's top frame, on a document that
+   still matches the running store. */
+function trustedCaller(mainWindow: () => BrowserWindow | null, canAccess: (window: BrowserWindow) => boolean) {
+  return (event: Electron.IpcMainInvokeEvent) => {
+    const window = mainWindow();
+    return window !== null && fromMainWindowTopFrame(event, window) && canAccess(window);
+  };
+}
+
+/* The restore cards the window reads and dismisses, per store
+   (close-marker.ts). */
+export interface RestoreCards {
+  read(scope: string): RestoreCard | null;
+  dismiss(scope: string): void;
+}
+
+const APP_RESTORE_CARDS: RestoreCards = { read: readRestoreCard, dismiss: (scope) => { dismissRestoreCard(scope); } };
+
+/* Tells the window the store's card changed: null hides it. */
+function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null, canAccess = documentCanAccess): void {
+  if (!window || window.isDestroyed() || !canAccess(window)) return;
+  try {
+    window.webContents.send(IPC.FACTORY_RESTORE_CARD_CHANGED, card);
+  } catch (error) {
+    diagnostic('main.factory.launch', 'WARNING', 'factory_restore_card_push_failed', error);
+  }
+}
+
+/* The window's calls. A call from anywhere but the main window's top frame
+   gets the empty answer, and launches nothing. */
+export function registerFactoryLaunchHandlers(
+  launcher: FactoryLauncher,
+  mainWindow: () => BrowserWindow | null,
+  canAccess = documentCanAccess,
+  stops?: AgentStops,
+  readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
+  cards: RestoreCards = APP_RESTORE_CARDS,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
+
+  ipcMain.handle(IPC.FACTORY_MEMORY_READ, async (event) => {
+    if (!trusted(event)) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const reading = await readFactoryMemory();
+    return trusted(event) && documents.get(window) === origin ? reading : null;
+  });
+  ipcMain.handle(IPC.FACTORY_PERMISSION_READ, async (event, request: unknown) => {
+    const parsed = parsePermissionReadRequest(request);
+    if (!trusted(event) || !parsed) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const reading = await readPermission(parsed);
+    return trusted(event) && documents.get(window) === origin ? reading : null;
+  });
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event) => {
+    if (!trusted(event)) return [];
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.preflight();
+    return trusted(event) && documents.get(window) === origin ? result : [];
+  });
+  ipcMain.handle(IPC.FACTORY_HELD_SETUP, async (event, askId: unknown) => {
+    if (!trusted(event) || !isAskId(askId)) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.heldSetup(askId);
+    return trusted(event) && documents.get(window) === origin ? result : null;
+  });
+  /* A subframe or another window gets unreachable; a malformed request gets
+     WORKTREE_INVALID_REQUEST, so the window stops asking. */
+  ipcMain.handle(IPC.FACTORY_WORKTREE_PREVIEW, async (event, raw: unknown) => {
+    if (!trusted(event)) return WORKTREE_UNREACHABLE;
+    const opening = parseWorktreeOpening(raw);
+    if (!opening) return WORKTREE_INVALID_REQUEST;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const preview = await launcher.previewWorktree(opening);
+    return trusted(event) && documents.get(window) === origin ? preview : WORKTREE_UNREACHABLE;
+  });
+  ipcMain.handle(IPC.FACTORY_WORKTREE_AUTHORITY, async (event, id: unknown) => {
+    if (!trusted(event)) return WORKTREE_UNREACHABLE;
+    if (!validStopSessionId(id)) return WORKTREE_INVALID_REQUEST;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const state = await launcher.worktreeAuthority(id);
+    return trusted(event) && documents.get(window) === origin ? state : WORKTREE_UNREACHABLE;
+  });
+  ipcMain.handle(IPC.FACTORY_WORKTREE_REACQUIRE, (event, id: unknown, holder: unknown) => {
+    if (!trusted(event)) return WORKTREE_UNREACHABLE;
+    if (!validStopSessionId(id) || (holder !== null && !validStopSessionId(holder))) return WORKTREE_INVALID_REQUEST;
+    return launcher.reacquireWorktree(id, holder);
+  });
+  ipcMain.handle(IPC.FACTORY_BRANCH_CHECK, async (event, target: unknown): Promise<BranchCheckAnswer> => {
+    const unavailable: BranchCheckAnswer = { ok: false, error: 'unavailable' };
+    const parsed = parseBranchTarget(target);
+    if (!trusted(event) || !parsed) return unavailable;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.checkBranch(parsed);
+    return trusted(event) && documents.get(window) === origin ? result : unavailable;
+  });
+  ipcMain.handle(IPC.FACTORY_LAUNCH, (event, askId: unknown, setupAction?: unknown, options?: unknown): LaunchResult | Promise<LaunchResult> => {
+    if (!trusted(event)) return notMainFrame;
+    if (!isAskId(askId)) return { ok: false, refusal: { code: 'go_refused', go: 'go_not_found' } };
+    if (options !== undefined && !isLaunchOptions(options)) return notMainFrame;
+    if (setupAction !== undefined && setupAction !== 'retry' && setupAction !== 'start_anyway') return notMainFrame;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = launcher.launch(askId, setupAction, options);
+    return result.then((answer) => trusted(event) && documents.get(window) === origin ? answer : notMainFrame);
+  });
+  ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
+    if (trusted(event) && typeof sessionId === 'string' && typeof visible === 'boolean') return launcher.setVisible(sessionId, visible);
+  });
+  ipcMain.handle(IPC.FACTORY_STOP_NOW, (event, sessionId: unknown, force: unknown = false, interruptPending: unknown = false) => {
+    if (!trusted(event) || !validStopSessionId(sessionId) || typeof force !== 'boolean' || typeof interruptPending !== 'boolean') return false;
+    return stops?.stopNow(sessionId, force, interruptPending) ?? false;
+  });
+  ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
+  ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
+  ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
+    if (!trusted(event)) return { ok: false, reason: 'failed' };
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (!isEndAskIds(askIds)) return { ok: false, reason: 'failed' };
+    return launcher.end(sessionId, askIds);
+  });
+  ipcMain.handle(IPC.FACTORY_TERMINAL_PAGE, (event, sessionId: unknown, after: unknown) => {
+    if (!trusted(event) || typeof sessionId !== 'string') return null;
+    return launcher.page(sessionId, typeof after === 'number' && Number.isSafeInteger(after) && after > 0 ? after : 0);
+  });
+  ipcMain.handle(IPC.FACTORY_TERMINAL_INPUT, (event, sessionId: unknown, data: unknown, launchSeq?: unknown) => {
+    if (!trusted(event) || typeof sessionId !== 'string' || typeof data !== 'string') return;
+    if (launchSeq === undefined) launcher.write(sessionId, data);
+    else if (typeof launchSeq === 'number' && Number.isSafeInteger(launchSeq)) launcher.write(sessionId, data, launchSeq);
+  });
+  ipcMain.handle(IPC.FACTORY_TERMINAL_RESIZE, (event, sessionId: unknown, cols: unknown, rows: unknown) => {
+    if (trusted(event) && typeof sessionId === 'string' && typeof cols === 'number' && typeof rows === 'number') {
+      launcher.resize(sessionId, cols, rows);
+    }
+  });
+  /* Resume relaunches an agent of this store whose process exited, in its
+     newest launch, only when main read the exit as one that offers Resume
+     (HostedAgentInfo.resumable). End agent, a clean exit 0 and a stop Cowork
+     asked for are refused here, and the sidecar refuses one End ruled out. */
+  ipcMain.handle(IPC.FACTORY_RESUME_AGENT, async (event, sessionId: unknown): Promise<ResumeResult> => {
+    const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
+    if (!trusted(event)) return notMain;
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    const agent = launcher.agents().find((entry) => entry.sessionId === sessionId);
+    if (!agent || agent.launchSeq === undefined) return { ok: false, reason: 'not_found' };
+    if (agent.running) return { ok: false, reason: 'running' };
+    if (agent.resumable !== true) return { ok: false, reason: 'not_resumable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.relaunch(sessionId, { intent: 'resume', announce: true, seq: agent.launchSeq });
+    return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
+  ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
+    const scope = factoryScopeKey();
+    return trusted(event) && scope !== null ? cards.read(scope) : null;
+  });
+  ipcMain.handle(IPC.FACTORY_RESTORE_CARD_DISMISS, (event): void => {
+    const scope = factoryScopeKey();
+    if (!trusted(event) || scope === null) return;
+    cards.dismiss(scope);
+    pushRestoreCard(mainWindow(), null, canAccess);
+  });
+}
+
+/* The window's tray send. Only the main window's top frame, on a document
+   that still matches the running store, may ask, and a document that changed
+   while the send ran gets no outcome. */
+export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
+  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readTraySendRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await send(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+}
+
+const TYPING_CLOCK: TypingClock = {
+  now: () => performance.now(),
+  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+};
+
+let launcher: FactoryLauncher | null = null;
+let launchClient: LaunchClient | null = null;
+let restore: FactoryRestore | undefined;
+let agentStops: AgentStops | undefined;
+let agentList: AgentList | undefined;
+
+/* The protected sidecar, for the store whose document the main window shows.
+   The connection stops being current when the window, its document, the store
+   or the sidecar's secret changes. */
+function connectFactorySidecar(mainWindow: () => BrowserWindow | null): StopConnection | null {
+  const window = mainWindow();
+  if (!window || window.isDestroyed() || !documentCanAccess(window)) return null;
+  const document = documents.get(window);
+  if (!document?.scope) return null;
+  const target = launchSidecarTarget();
+  if (!target) return null;
+  return {
+    ...target,
+    storeKey: JSON.stringify([document.scope.owner, document.scope.orgId, document.scope.storeRoot]),
+    current: () => mainWindow() === window && !window.isDestroyed() && documents.get(window) === document
+      && documentCanAccess(window) && launchSidecarTarget()?.generation === target.generation,
+  };
+}
+
+function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient, mainWindow: () => BrowserWindow | null): FactoryRestore {
+  return createFactoryRestore({
+    generation: () => launchSidecarTarget()?.generation ?? null,
+    currentScope: factoryScopeKey,
+    restorableTabs: () => client.restorableTabs(),
+    holdsSession: (sessionId) => running.holdsSession(sessionId),
+    relaunch: (sessionId, options) => running.relaunch(sessionId, options),
+    stops: () => running.stopCount(),
+    accountHome: runningAccountHome,
+    commandLine: async (pid) => (await processIdentity(pid))?.commandLine ?? null,
+    signalGroup,
+    isAlive,
+    unexpectedClose: previousUnexpectedClose,
+    saveCard: (scope, card) => {
+      if (saveRestoreCard(scope, card) && factoryScopeKey() === scope) pushRestoreCard(mainWindow(), readRestoreCard(scope));
+    },
+  });
+}
+
+/* setupIPC's hook. */
+export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null): void {
+  launchClient ??= appLaunchClient();
+  if (!launcher) {
+    const created = createAppFactoryLauncher(mainWindow, () => agentList?.update(), launchClient);
+    listenToClaudeHooks((sessionId, hook) => created.claudeHook(sessionId, hook));
+    launcher = created;
+  }
+  const currentLauncher = launcher;
+  restore ??= createAppFactoryRestore(currentLauncher, launchClient, mainWindow);
+  const wired = wireAgentList(launcher, {
+    run: runClaudeAgents,
+    connect: () => connectFactorySidecar(mainWindow),
+    fetch: (url, init) => fetch(url, init),
+  });
+  agentList = wired.list;
+  agentStops = wired.stops;
+  registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
+  registerFactoryTrayHandler(createTraySender({
+    fetch: (url, init) => fetch(url, init),
+    sidecar: launchSidecarTarget,
+    terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    readAgent: (sessionId) => wired.list.read(sessionId, true),
+    clock: TYPING_CLOCK,
+  }), mainWindow);
+}
+
+/* The newest agent-list read of a Claude Code agent this app launched, or
+   null. A fresh read starts a poll and waits for the first poll after the call
+   that reads the agent's config folder. */
+export function readClaudeAgent(sessionId: string, fresh = false): Promise<ClaudeAgentRead | null> {
+  return agentList?.read(sessionId, fresh) ?? Promise.resolve(null);
+}
+
+/* The server-started hook's first step: the sidecar keeps its token registry
+   in memory, and the running agents' hooks answer 401 until their tokens
+   are back. */
+export async function reregisterFactoryAgentTokens(): Promise<void> {
+  await launcher?.reregisterTokens();
+}
+
+/* The server-started hook's step after the credential hand-off, which boot
+   waits on and so waits on nothing here: the restore brings back the agents
+   a quit, a crash or a sign-out stopped, and the agent list posts to the new
+   sidecar at once rather than at its next tick. The hook waits for neither:
+   run() and kick() log their own failures and never reject. */
+export async function restoreFactoryAgents(): Promise<void> {
+  void restore?.run();
+  void agentList?.kick();
+  await agentStops?.ready();
+}
+
+/* Drops the kept Terminal output of one agent's exited Claude Code tab in
+   the current store once the sidecar deleted its records, after a row's
+   Delete records… (FactoryLauncher's forgetExitedTerminals). */
+export function forgetExitedFactoryTerminals(sessionId: string): void {
+  launcher?.forgetExitedTerminals(sessionId);
+}
+
+/* Drops the kept Terminal output of each of `owner`'s exited Claude Code tabs
+   in every store, after a Delete all, which covers every store of the
+   account (FactoryLauncher's forgetAllExitedTerminals). */
+export function forgetOwnersExitedFactoryTerminals(owner: string): void {
+  launcher?.forgetAllExitedTerminals((scope) => isOwnersLauncherScope(scope, owner));
+}
+
+/* The main window's closed hook. */
+export async function stopFactoryAgents(): Promise<void> {
+  agentStops?.clear();
+  agentList?.stop();
+  await launcher?.stopAll();
+}
+
+/* Sign-out's and the account and organization switches' step: every hosted
+   agent stops as a quit stops it and keeps its row, so the account's next
+   start brings it back. */
+export async function stopFactoryAgentsKeepingRows(): Promise<void> {
+  await launcher?.stopAll({ keepRows: true });
+}
+
+/* The organization switch's step when the switch fails after its agents
+   stopped: the sidecar kept running, so a new restore pass brings them back.
+   It leaves alone every agent still running, and never rejects. */
+export function restoreFactoryAgentsAgain(): Promise<void> {
+  return restore?.again() ?? Promise.resolve();
+}
+
+/* Whether a hosted `claude` this app started still runs, in any scope. */
+export function factoryAgentsRunning(): boolean {
+  return launcher?.claudeRunning() ?? false;
+}
+
+/* How long the quit dialog waits for the restorable list's titles. The quit
+   shows no dialog until the list is in, and a sidecar that holds the read
+   would hold it for the read's whole CALL_TIMEOUT_MS. */
+export const QUIT_LIST_WAIT_MS = 2_000;
+
+/* The quit dialog's list: the current store's running hosted agents that
+   the restorable list holds, so they come back at the next open, each with
+   its work item's title or the coordinator's project label, and a count of
+   the running agents the list leaves out, as a Stopped agent. Without the
+   list within QUIT_LIST_WAIT_MS, nothing tells the two apart, so every
+   running agent shows, with neither title nor label. */
+export function factoryQuitAskAgents(): Promise<QuitAskAgents> {
+  return quitAskAgents(launcher, launchClient);
+}
+
+/* The restorable list, or no list once QUIT_LIST_WAIT_MS passes. */
+async function restorableWithin(client: Pick<LaunchClient, 'restorableTabs'>): Promise<RestorableTabsResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<RestorableTabsResult>((resolve) => {
+    timer = setTimeout(() => resolve({ ok: false, status: null }), QUIT_LIST_WAIT_MS);
+  });
+  try {
+    return await Promise.race([client.restorableTabs(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function quitAskAgents(running: Pick<FactoryLauncher, 'agents'> | null, client: Pick<LaunchClient, 'restorableTabs'> | null): Promise<QuitAskAgents> {
+  const agents = (running?.agents() ?? []).filter((agent) => agent.running);
+  if (agents.length === 0) return { agents: [], stoppedCount: 0 };
+  const listed = client ? await restorableWithin(client) : null;
+  const rows = listed?.ok ? new Map(listed.tabs.map((row) => [row.session_id, row])) : null;
+  const named: QuitAskAgent[] = [];
+  let stoppedCount = 0;
+  for (const agent of agents) {
+    const row = rows?.get(agent.sessionId);
+    if (rows !== null && row === undefined) {
+      stoppedCount += 1;
+      continue;
+    }
+    const { flowAgent } = agent;
+    if (!isOneOf(FLOW_AGENTS, flowAgent)) continue;
+    named.push({ flowAgent, name: agent.name, workItemTitle: row?.work_item_title ?? null, projectLabel: row?.project_label ?? null });
+  }
+  return { agents: named, stoppedCount };
+}

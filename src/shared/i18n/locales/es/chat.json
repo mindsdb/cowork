@@ -284,7 +284,7 @@
       "queued": "En cola",
       "remove": "Quitar adjunto"
     },
-    "claudeCodeNotDetected": "Claude-Code: no se detectó en esta computadora",
+    "claudeCodeNotDetected": "Claude Code no está instalado en esta computadora",
     "model": {
       "operatorDefaultTitle": "Usa el modelo que configuró tu operador",
       "routerTitle": "Dirige automáticamente al modelo configurado en esta cuenta",
@@ -341,7 +341,7 @@
       "fixed": "El proyecto es fijo para esta tarea",
       "none": "Sin proyecto"
     },
-    "chooseHarness": "Elegir entorno de ejecución",
+    "agents": "Agentes",
     "voiceCall": "Modo de voz",
     "dictation": {
       "start": "Dictar",
@@ -388,9 +388,37 @@
     }
   },
   "codingTerminal": {
+    "close": "Cerrar terminal",
+    "closeFailed": "Cowork no pudo cerrar este terminal. Vuelve a intentarlo.",
+    "relaunchMindsHub": "Volver a iniciar en MindsHub",
+    "wrongOrg": "Claude en MindsHub solo funciona en una organización que tenga acceso. Cambia a esa organización para usarlo.",
+    "wrongKeyOrg": "Tu clave de API de MindsHub guardada pertenece a otra organización. Claude en MindsHub necesita una clave de la organización que tenga acceso.",
+    "retrying": "No se pudo comprobar el acceso a MindsHub. Reintentando.",
+    "accessEnded": "El acceso a MindsHub ha terminado. Reinicia la tarea con tu propia sesión.",
+    "accessEndedRestart": "El servicio local de Cowork se reinició, así que el acceso a MindsHub de esta pestaña terminó. Vuelve a iniciar en MindsHub para continuar.",
+    "managedLogin": "La configuración de Claude Code en esta computadora o en este proyecto exige un inicio de sesión o un proveedor específico. Reinicia la tarea con tu propia sesión.",
+    "mintFailed": "Cowork no pudo obtener un token de sesión de su proxy local. Reinicia la tarea con tu propia sesión o vuelve a intentarlo.",
+    "missingModel": "Esta tarea no tiene un modelo de MindsHub válido. Reinicia la tarea con tu propia sesión.",
+    "mindsHubResumed": "Se reanudó la conversación guardada en MindsHub.",
+    "mindsHubNew": "Se inició una conversación nueva en MindsHub porque no se encontró ninguna guardada.",
+    "mindsHubProject": "La tarea se reinició en MindsHub en la carpeta del proyecto porque no tiene un árbol de trabajo.",
     "unavailable": "La terminal integrada no está disponible en esta compilación.",
     "couldNotStart": "No se pudo iniciar Claude Code.",
-    "exited": "Claude Code terminó (código {code})."
+    "updateDesktop": "Actualiza la app de escritorio para reiniciar esta tarea con tu propia sesión.",
+    "oldClaudeCode": "Claude Code {version} no puede reabrir una conversación guardada. Actualiza Claude Code a la versión {minimum} o posterior y luego reinicia la tarea.",
+    "notInstalled": "Cowork no encuentra Claude Code en esta computadora. Instálalo y luego reinicia la tarea.",
+    "recordUnreadable": "Cowork no puede leer su registro de sesiones de Claude Code, {path}. Mueve el archivo a otro lugar y el próximo reinicio empezará un registro nuevo.",
+    "timedOut": "Claude Code tardó demasiado en iniciarse. Vuelve a intentar el reinicio.",
+    "hostExited": "La terminal se detuvo antes de que Claude Code se iniciara. Vuelve a intentar el reinicio.",
+    "stopped": "El reinicio se detuvo antes de que Claude Code se iniciara.",
+    "prepareFailed": "Cowork no pudo preparar el reinicio.",
+    "hostError": "La terminal no pudo iniciar Claude Code.",
+    "exited": "Claude Code terminó (código {code}).",
+    "relaunchOwn": "Reiniciar con tu propia sesión",
+    "relaunchOwnHint": "Inicia tu propio Claude Code en la carpeta de esta tarea, con tu propia sesión y configuración.",
+    "noticeResumed": "Reiniciado con tu propia sesión de Claude Code, en la conversación guardada.",
+    "noticeNewNoTranscript": "Reiniciado con tu propia sesión de Claude Code en una conversación nueva, porque no se encontró ninguna guardada.",
+    "noticeNewProjectFolder": "Reiniciado con tu propia sesión de Claude Code en una conversación nueva, en la carpeta del proyecto, porque esta tarea no tiene worktree."
   },
   "turnActions": {
     "copy": "Copiar",

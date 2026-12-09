@@ -103,6 +103,10 @@ export function TaskSourceLinks({
     if (assignedConnections.current.has(key)) return;
     await codingApi.updateProject(project.id, {
       connections: [...project.connections, connection],
+      ...(project.settings_revision ? { expected_settings_revision: project.settings_revision } : {}),
+    }).catch(async (error) => {
+      if (error?.status === 409) await onProjectConnectionsChange?.();
+      throw error;
     });
     assignedConnections.current.add(key);
     await onProjectConnectionsChange?.();

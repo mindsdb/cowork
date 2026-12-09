@@ -1,0 +1,148 @@
+import { useState, type ReactNode } from 'react';
+import type { LaunchRefusal } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import type { AskReopenReason } from '../asks/types';
+import './launch-checks.css';
+
+/*
+ * The checks before a Claude Code agent starts, and why a launch started
+ * nothing. The Start box shows them under itself for Start work, and the
+ * next-agent ask under "Before <agent> starts". `agent` is the agent's
+ * display name, such as "Build".
+ */
+
+/* What the checks allow: `refused` and `waiting` keep Start off; `warned`
+   labels it Start anyway. */
+export type LaunchGate = 'refused' | 'waiting' | 'warned' | 'clear';
+
+export function launchGate(checks: readonly LaunchCheck[]): LaunchGate {
+  if (checks.some((check) => check.level === 'refusal')) return 'refused';
+  if (checks.some((check) => check.level === 'wait')) return 'waiting';
+  return checks.length > 0 ? 'warned' : 'clear';
+}
+
+type Translate = (key: string, options?: Record<string, unknown>) => string;
+
+function checkText(check: LaunchCheck, agent: string, t: Translate): string {
+  switch (check.code) {
+    case 'shell_read_failed': {
+      const { reason, shell, shellFile, exit } = check.detail;
+      const file = shellFile ?? shell;
+      if (reason === 'unsupported_platform') return t('launch.checks.shellReadUnsupported', { agent });
+      if (reason === 'timed_out') return t('launch.checks.shellReadTimedOut', { file, agent });
+      if (reason === 'shell_failed' && exit !== null) return t('launch.checks.shellReadExited', { file, exit, agent });
+      return t('launch.checks.shellReadEmpty', { file, agent });
+    }
+    case 'shim_missing':
+      return t('launch.checks.shim_missing', { helpers: check.detail.helpers.join(', '), agent });
+    default:
+      return t(`launch.checks.${check.code}`, { agent });
+  }
+}
+
+function ShellReadError({ stderr }: { stderr: string }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="factory-launch-checks__action" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? t('launch.hideError') : t('launch.showError')}
+      </button>
+      {open && <pre className="factory-launch-checks__error">{stderr}</pre>}
+    </>
+  );
+}
+
+/* The fix a refusal offers, as the card's one button. */
+export interface RefusalAction {
+  label: string;
+  onClick: () => void;
+}
+
+/* A refusal as D-Refusals draws it: the "Refused" kicker, a title, a body
+   line and, where the refusal has a fix, its button. Start stays off or on as
+   its caller decides; the card only says why. A note that is there when the
+   surface opens takes role "note", so a screen reader doesn't announce it. */
+export function RefusalCard({ title, body, action, role = 'alert' }: {
+  title: string;
+  body: ReactNode;
+  action?: RefusalAction;
+  role?: 'alert' | 'note';
+}) {
+  const { t } = useTranslation('factory');
+  return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
+    <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
+    <p className="factory-launch-checks__title">{title}</p>
+    <p className="factory-launch-checks__body">{body}</p>
+    {action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>}
+  </div>;
+}
+
+export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
+  checks: readonly LaunchCheck[];
+  agent: string;
+  /* The next-agent ask's "Before <agent> starts". */
+  heading?: boolean;
+  /* Reads the checks again, for the wait on Cowork's service and a missing
+     Claude Code. */
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  /* Nothing to say: render nothing, so the composer's flex gap adds no space. */
+  if (!heading && checks.length === 0) return null;
+  /* cli_missing is the one check that refuses; it shows as a card, and the
+     waits and warnings stay lines. */
+  const cliMissing = checks.some((check) => check.code === 'cli_missing');
+  const lines = checks.filter((check) => check.code !== 'cli_missing');
+  return (
+    <div>
+      {heading && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
+      {cliMissing && <RefusalCard title={t('launch.checks.cli_missing')} body={t('launch.checks.cliMissingBody')}
+        action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />}
+      {lines.length > 0 && <ul className="factory-launch-checks">
+        {lines.map((check) => (
+          <li key={check.code} className="factory-launch-checks__check" data-level={check.level}>
+            {check.code === 'shell_read_failed' && <strong>{t('launch.checks.shellReadTitle')} </strong>}
+            {checkText(check, agent, t)}
+            {check.code === 'sidecar_waiting' && onRetry && (
+              <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>
+            )}
+            {check.code === 'shell_read_failed' && check.detail.stderr && <ShellReadError stderr={check.detail.stderr} />}
+          </li>
+        ))}
+      </ul>}
+    </div>
+  );
+}
+
+/* Why a launch started nothing, under the Start box or on the ask. */
+export function LaunchRefusalNote({ refusal, agent, onRetry, onStartAnyway }: {
+  /* A launch's refusal, or the reason a reopened ask's card names. */
+  refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
+  agent: string;
+  onStartAnyway?: () => void;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  if (refusal.code === 'checks') return <LaunchChecks checks={refusal.checks} agent={agent} onRetry={onRetry} />;
+  if (refusal.code === 'setup_failed') return (
+    <div className="factory-launch-checks__check" data-level="refusal" role="alert">
+      <p>{t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed')}</p>
+      {refusal.output && <pre className="factory-launch-checks__error">{refusal.output}</pre>}
+      {onRetry && <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>}
+      {onStartAnyway && <button type="button" className="factory-launch-checks__action" onClick={onStartAnyway}>{t('launch.startAnyway')}</button>}
+    </div>
+  );
+  if (refusal.code === 'row_pending') return <p role="status">{t('launch.refusals.row_pending')}</p>;
+  /* The ask's branch line (start/BranchLine.tsx) shows a branch refusal. */
+  if (refusal.code === 'branch_refused') return null;
+  let text: string;
+  if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
+    ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: t(`launch.failed.${refusal.reason}`) });
+  else text = t(`launch.refusals.${refusal.code}`, { agent });
+  return <RefusalCard title={t('launch.refusals.title', { agent })} body={text}
+    action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+}

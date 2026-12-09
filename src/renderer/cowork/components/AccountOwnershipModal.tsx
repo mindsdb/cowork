@@ -2,9 +2,7 @@ import { useState } from 'react';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import Button from './ui/Button';
 import { useTranslation } from '../../lib/i18n';
-
-/* Marks where the account name goes, so the sentence keeps each language's word order. */
-const WHO_MARK = '\u0000';
+import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
 
 // Asks who owns the data already on this machine.
 //
@@ -62,7 +60,7 @@ export default function AccountOwnershipModal({
   };
 
   const who = accountLabel ? <strong>{accountLabel}</strong> : t('ownership.thisAccount');
-  const [introBefore, introAfter = ''] = t('ownership.intro', { who: WHO_MARK }).split(WHO_MARK);
+  const intro = withTextSlot(t('ownership.intro', { who: TEXT_SLOT }), who);
 
   return (
     <Modal
@@ -79,7 +77,7 @@ export default function AccountOwnershipModal({
       />
       <ModalBody>
         <p className="s-body" style={{ margin: 0 }}>
-          {introBefore}{who}{introAfter}
+          {intro}
         </p>
         <p className="s-body" style={{ margin: '12px 0 0' }}>
           {t('ownership.credentials')}

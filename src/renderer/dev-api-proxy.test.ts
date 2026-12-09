@@ -101,7 +101,7 @@ describe('the proxy header rule', () => {
   it("adds the token and the proof to a request from Vite's page, replacing a proof it brought", () => {
     const incoming = { origin: 'http://localhost:5173', [WINDOW_PROOF_HEADER.toLowerCase()]: 'forged' };
 
-    expect(proxy(incoming, { 'x-cowork-window-proof': 'forged' })).toEqual({
+    expect(proxy(incoming, { 'x-cowork-window-proof': 'forged', 'x-cowork-factory-signed-in': '1' })).toEqual({
       authorization: `Bearer ${CREDENTIALS.authToken}`,
       'x-cowork-window-proof': CREDENTIALS.windowProof,
     });

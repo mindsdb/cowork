@@ -424,6 +424,16 @@
     "backToSettings": "Torna alle impostazioni del progetto",
     "backToTask": "Torna all’attività"
   },
+  "projectMerge": {
+    "saveRemovalsFirst": "Salva le rimozioni prima di aggiungere un’altra cartella o un altro repository.",
+    "repositories": "Repository",
+    "addResources": "Aggiungi cartella o repository",
+    "noFolder": "Nessuna cartella selezionata",
+    "remove": "Rimuovi la configurazione di Codice",
+    "removeFailed": "Impossibile rimuovere la configurazione di Code.",
+    "removeDescription": "Verranno rimossi i repository e le impostazioni di Codice. Il progetto, le chat e le cartelle verranno conservati. Rimuovi prima le attività di codice del progetto.",
+    "notice": "{count, plural, one {# progetto di Codice è stato aggiunto ai tuoi progetti} other {# progetti di Codice sono stati aggiunti ai tuoi progetti}}"
+  },
   "projectActions": {
     "settings": "Impostazioni del progetto",
     "delete": "Elimina progetto",

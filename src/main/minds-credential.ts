@@ -34,6 +34,7 @@ import { IPC } from '../shared/ipc-channels';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './token-store';
 import { getRunningSidecarOrgId, getServerPort, isServerRunning } from './server-process';
 import { authHeader } from './server-auth';
+import { desktopIdentityFromToken } from './jwt';
 import { getMindsApiKey, setMindsApiKey, deleteMindsApiKey } from './keychain-service';
 import { settleMindsResumeCredentialGate } from './minds-resume-gate';
 import { readActiveAccount, resolveAccountRoot } from './account-data';
@@ -160,16 +161,18 @@ async function pushMindsCredentialNow(
     // authHeader(): a main-process fetch never passes through the renderer's
     // webRequest injection hook, so with COWORK_REQUIRE_AUTH=true a bare PUT
     // would 401 and the app would look unconfigured with no visible cause.
+    const identity = desktopIdentityFromToken(value ? getAccessToken() : null);
     const res = await fetch(`http://127.0.0.1:${port}/api/v1/runtime-credential/minds`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json', ...authHeader() },
-      // The sidecar mints a turn key for this organization, so its turns keep
-      // billing it whatever organization Keycloak has active.
       body: JSON.stringify({
         value: value ?? '',
-        ...(organizationId ? { organization_id: organizationId } : {}),
-        ...(!value && revokeToken ? { revoke_token: revokeToken } : {}),
+        accountId: identity.accountId ?? undefined,
+        activeOrganizationId: identity.activeOrganizationId ?? undefined,
+        organization_id: organizationId ?? undefined,
+        revoke_token: !value && revokeToken ? revokeToken : undefined,
       }),
+      redirect: 'error',
       signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
     });
     if (!res.ok) {

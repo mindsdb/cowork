@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('./docApi');
-// The doc's comments as the rail and inbox see them; off unless a test turns them on.
+// The doc's comments for the rail and Comments panel, off by default.
 const comments = vi.hoisted(() => ({ current: null }));
 vi.mock('./useDocComments', () => ({ useDocComments: () => comments.current }));
 vi.mock('../ui/Modal', async (importOriginal) => ({
@@ -221,7 +221,7 @@ describe('DocModal panel rail', () => {
     expect(screen.getByRole('textbox', { name: 'Paragraph' })).toBeInTheDocument();
   });
 
-  it('keeps a general comment on the whole doc in the inbox', async () => {
+  it('keeps a general comment on the whole doc in the Comments panel', async () => {
     comments.current = commentsOn();
     await renderModal();
     fireEvent.click(railButton(/^Comments/));

@@ -138,9 +138,7 @@ export function SkillDetailModal({
                   id={`skill-document-${displayedDocument.item.id}-${displayedDocument.selected_path}`}
                   text={parsed.body}
                   complete
-                  enableForms={false}
-                  enableCharts={false}
-                  isAssistant={false}
+                  reader
                 />
               </div>
             )}

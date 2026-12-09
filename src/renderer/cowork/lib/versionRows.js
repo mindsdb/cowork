@@ -1,4 +1,4 @@
-// The four-component version readout, shared by the Updates settings panel and
+// The per-component version readout, shared by the Updates settings panel and
 // the diagnostics a user copies off a failed turn. One assembly on purpose:
 // the two have to agree, and a second hand-rolled copy drifts the moment
 // either side changes.
@@ -27,15 +27,28 @@ const DASH = '—';
  *   window; its row says so.
  * @param {number|null} [args.osCappedMacosMajor] The macOS major the shell is
  *   stuck on because the newest app needs a later macOS; its row says so.
- * @param {string} [args.backendPlaceholder] What the Server and Agent rows
- *   show while no version has answered. Defaults to an em dash.
+ * @param {import('../factory/factoryVersion').FactoryVersionResult|null} [args.factoryVersion]
+ *   What fetchFactoryVersion() read off the sidecar's /factory/version
+ *   route, or null before it answers. A version shows as itself. `missing`
+ *   shows an em dash: a cowork-server without Factory routes answers the
+ *   route with a 404, and the row never hides, because that dash is how a
+ *   reader tells that such a server ran. `failed` shows factoryPlaceholder,
+ *   and null shows factoryPendingPlaceholder.
+ * @param {string} [args.backendPlaceholder] What the Server, Agent and Factory
+ *   rows show while no version has answered. Defaults to an em dash.
+ * @param {string} [args.factoryPlaceholder] What the Factory row shows for a
+ *   failed read. Defaults to backendPlaceholder.
+ * @param {string} [args.factoryPendingPlaceholder] What the Factory row shows
+ *   before its read answers, which can be after /health has. Defaults to
+ *   backendPlaceholder.
  * @returns {[string, string][]} Rows in display order. `Build` appears only
  *   when the build kind is known; every other row falls back to a placeholder
  *   so the shape stays fixed.
  */
 export function versionRows({
-  versionInfo, bakedVersion, serverVersion, antonVersion,
+  versionInfo, bakedVersion, serverVersion, antonVersion, factoryVersion = null,
   shellTooOld = false, osCappedMacosMajor = null, backendPlaceholder = DASH,
+  factoryPlaceholder = backendPlaceholder, factoryPendingPlaceholder = backendPlaceholder,
 }) {
   const info = versionInfo || {};
   const baked = bakedVersion || '';
@@ -51,6 +64,10 @@ export function versionRows({
   const uiSource = info.source === 'ota' ? 'OTA'
     : info.source === 'web' ? 'web' : 'bundled';
   const buildLabel = BUILD_KIND_LABELS[info.buildKind];
+  const factory = factoryVersion?.kind === 'version' ? factoryVersion.version
+    : factoryVersion?.kind === 'missing' ? DASH
+    : factoryVersion?.kind === 'failed' ? factoryPlaceholder
+    : factoryPendingPlaceholder;
 
   return [
     ['App shell', shellTooOld
@@ -60,5 +77,6 @@ export function versionRows({
     ['UI', uiVer ? `${uiVer} (${uiSource})` : DASH],
     ['Server', serverVersion || backendPlaceholder],
     ['Agent', antonVersion || backendPlaceholder],
+    ['Factory', factory],
   ];
 }

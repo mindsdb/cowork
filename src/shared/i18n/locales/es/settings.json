@@ -5,6 +5,7 @@
     "groups": {
       "General": "General",
       "Code": "Código",
+      "Factory": "Factory",
       "App": "App",
       "System": "Sistema"
     },
@@ -19,7 +20,14 @@
       "updates": "Actualizaciones",
       "backend": "Backend",
       "usage": "Uso",
-      "account": "Cuenta"
+      "account": "Cuenta",
+      "factoryNotifications": "Notificaciones",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Registros",
+      "factoryWork": "Trabajo",
+      "factoryProjects": "Proyectos",
+      "factoryHealth": "Estado",
+      "factoryKinds": "Tipos de trabajo"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "Copiloto",
       "copilotHint": "{agent} sugiere actualizaciones de memoria para que las confirmes.",
       "off": "Desactivado",
-      "offHint": "Desactiva las actualizaciones de la memoria a largo plazo."
+      "offHint": "Desactiva las actualizaciones de la memoria a largo plazo.",
+      "factoryAutopilotHint": "Autopilot deja las reglas y lecciones propuestas pendientes de revisión.",
+      "factoryCopilotHint": "Copilot te pide que revises cada cambio propuesto en la memoria."
     },
     "episodic": {
       "title": "Memoria episódica",
@@ -526,5 +536,21 @@
     "agentHelp": "Habla con {agent} desde el botón de llamada. Desactivado oculta los botones de llamada y termina la llamada en curso.",
     "voiceTitle": "Voz",
     "voiceHelp": "Elige una para escucharla. {agent} dice una frase corta con cada voz nueva."
+  },
+  "factoryWork": {
+    "title": "Trabajo",
+    "unavailable": "Esta versión de Cowork aún no permite configurar el prefijo de las ramas.",
+    "branches": {
+      "title": "Ramas y agentes",
+      "prefix": {
+        "label": "Prefijo de rama",
+        "description": "La rama de cada agente empieza con esto, seguido del ticket y el título.",
+        "invalid": "Git no puede usar esto como prefijo de rama.",
+        "readFailed": "No se pudo leer el prefijo de rama.",
+        "retry": "Reintentar",
+        "saveFailed": "No se pudo guardar el prefijo de rama. Inténtalo de nuevo.",
+        "saved": "Guardado"
+      }
+    }
   }
 }

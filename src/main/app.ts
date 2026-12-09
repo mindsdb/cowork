@@ -14,14 +14,29 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
+import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, setServerExitHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
+import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
+import { registerFactoryNotifications } from './factory/notification-wiring';
+import { registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
+import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
+import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
+import { createQuitConfirm } from './factory/quit-confirm';
+import { restartSidecarForAgents } from './factory/sidecar-restart';
+import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
+import { endOtherAccountUserTerminals, registerUserTerminalIpc, stopUserTerminals, userTerminalMenuItem } from './factory/user-terminal-wiring';
+import { readDevMode } from './factory/dev-mode';
+import { actOnLibraryAttachment } from './factory/library-attachment';
+import { libraryDocumentScope } from './factory/library-document';
+import { waitForReapedStartToSettle } from './factory/quit-wait';
+import { factoryRunEnabled, initFactoryWorktrees } from './factory/worktrees';
+import { terminalInputCounter } from './factory/redirects';
+import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus, stopUpdatePolling } from './updater';
 import { awaitBootSettled } from './boot-gate';
-import { installQuitSignalHandlers } from './quit-signals';
+import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
@@ -43,14 +58,14 @@ import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } fr
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
-import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
+import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
   gateMindsResponseCreationRequest,
   mindsRuntimeCredentialRequirementFromHealth,
 } from './minds-response-request-gate';
-import { accountIdFromToken, accountLabelFromToken } from './jwt';
+import { accountIdFromToken, accountLabelFromToken, desktopIdentityFromToken } from './jwt';
 import { scrubEnvCredentials } from './logout-env';
 import {
   beginSignOutRouting,
@@ -99,15 +114,17 @@ import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from '
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
 import { detectClaudeCode } from './coding-mode';
-import { folderPickerDefaultPath } from './folder-picker';
+import { folderPickerDefaultPath, folderPickOptions } from './folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
 import { registerRendererPermissions } from './renderer-permissions';
 import { guardDocumentPreviewFrames } from './document-preview-guard';
 import { mainWindowWebPreferences } from './main-window-preferences';
 import { addRedoOnCmdY, EDIT_MENU_ID } from './edit-menu';
-import { gatesInOrder, holdWhileServerStarts, requireDirectRoute, serverTokenListener, type RequestGate } from './server-token-listener';
+import { gatesInOrder, holdWhileServerStarts, requireDirectRoute, serverTokenListener, sessionRecordsDeleted, type RequestGate } from './server-token-listener';
 import {
   startCodingTerminal,
+  type CodingTerminalOptions,
+  getCodingTerminalMode,
   writeToCodingTerminal,
   resizeCodingTerminal,
   isCodingTerminalRunning,
@@ -115,6 +132,8 @@ import {
   killAllCodingTerminals,
   removeCodingTask,
 } from './coding-terminal';
+import { anthropicTerminalClient } from './coding-anthropic';
+import { checkTaskWork, type TaskWork } from './coding-workspace';
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
@@ -144,7 +163,7 @@ if (!app.requestSingleInstanceLock()) {
   }
 }
 app.on('second-instance', secondLaunchHandler({
-  quitting: () => _quitDrained,
+  quitting: () => quitDrain !== null,
   shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
   relaunch: () => app.relaunch(),
   window: () => mainWindow,
@@ -188,12 +207,36 @@ const inAppBrowser = new InAppBrowserHost({
  * The credential step settles the resume barrier too: a sidecar restarting
  * mid-handoff is exactly when a turn is parked waiting for one. The browser
  * step also notices an account or organization switch (the sidecar restarts
- * on other stores) and changes the bridge's key. */
+ * on other stores) and changes the bridge's key.
+ *
+ * The hosted agents' tokens go first. The steps after them can wait on a
+ * Keycloak refresh and two loopback pushes, and the running agents' hooks
+ * answer 401 until their tokens are registered again. The restore of the
+ * stopped agents comes after the credential, which boot waits on. */
 setServerStartedHook(composeStartedHook(
+  reregisterFactoryAgentTokens,
   handOffMindsCredentialToStartedSidecar,
+  restoreFactoryAgents,
   () => inAppBrowser.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
+  async () => { factoryNotifier?.refresh(); },
 ));
+
+/* A sidecar that dies on its own while hosted agents run starts again, bounded
+ * (sidecar-restart.ts), and its started hook registers their tokens again. */
+setServerExitHook(restartSidecarForAgents({
+  quitting: () => appQuitting || quitDrain !== null,
+  agentsRunning: factoryAgentsRunning,
+  starting: isServerStarting,
+  running: isServerRunning,
+  start: startServer,
+}));
+
+/* A move onto another account's or organization's stores ends the hosted
+ * agents as a quit does and keeps their rows, as sign-out and the organization
+ * switch's own stop do. */
+setServerStoreMoveHook(stopFactoryAgentsKeepingRows);
+setOrgSwitchAgentSteps({ stopKeepingRows: stopFactoryAgentsKeepingRows, restoreAgain: restoreFactoryAgentsAgain });
 
 function getAntonEnvPath(): string {
   return coworkEnvPath();
@@ -224,7 +267,7 @@ function clearStoredProviderState(accountRoot: string): void {
    `app.isPackaged` alone does not. */
 const packagedRun = isPackagedRun({ isPackaged: app.isPackaged, defaultApp: process.defaultApp });
 
-/* Set once a packaged run has logged that it ignores DEV_MODE=live. */
+/* Set once a run has logged that it ignores DEV_MODE=live. */
 let devModeLiveIgnoredLogged = false;
 
 /** Read DEV_MODE from the Cowork config home's .env (coworkEnvPath()).
@@ -234,25 +277,23 @@ let devModeLiveIgnoredLogged = false;
  * dev-server flow, `DEV_MODE=full` to force the bundled renderer
  * and skip OTA updates.
  *
- * A packaged run reads `DEV_MODE=live` as unset and logs that once. Any
- * program running as the user can write the .env, and the main window would
- * otherwise load whatever answers on the dev server's port, with the preload
- * bridge, and the token listener would add the bearer token and the window
- * proof to that page's /api/ requests. The renderer source and the updater
- * skip both read DEV_MODE through here, so they agree.
+ * A packaged run, and any run with COWORK_DEV_HOME set, such as the factory
+ * dev run, read `DEV_MODE=live` as unset (readDevMode, factory/dev-mode.ts)
+ * and log that once. Any program running as the user can write the .env, and
+ * the main window would otherwise load whatever answers on the dev server's
+ * port, with the preload bridge and its terminal tabs, and the token listener
+ * would add the bearer token and the window proof to that page's /api/
+ * requests. The renderer source and the updater skip both read DEV_MODE
+ * through here, so they agree.
  */
 function getDevMode(): string | null {
-  const vars = readEnvFile();
-  const val = (vars.DEV_MODE || '').trim().toLowerCase();
-  if (val === 'ota' || val === 'false' || val === 'none' || !val) return null;
-  if (val === 'live' && packagedRun) {
-    if (!devModeLiveIgnoredLogged) {
-      devModeLiveIgnoredLogged = true;
-      diagnostic("main.app", "WARNING", "main_dev_mode_live_ignored_in_packaged_build");
-    }
-    return null;
+  const reading = readDevMode(readEnvFile().DEV_MODE, { packaged: packagedRun, devHome: process.env.COWORK_DEV_HOME });
+  if (reading.liveIgnored && !devModeLiveIgnoredLogged) {
+    devModeLiveIgnoredLogged = true;
+    if (reading.liveIgnored === 'packaged') diagnostic("main.app", "WARNING", "main_dev_mode_live_ignored_in_packaged_build");
+    else diagnostic("main.app", "WARNING", "main_dev_mode_live_ignored_with_cowork_dev_home");
   }
-  return val; // 'live' or 'full'
+  return reading.mode;
 }
 
 /** Read UI_UPDATE_MODE from the Cowork config home's .env. Defaults to 'auto'.
@@ -403,6 +444,9 @@ function getIconPath(): string {
 }
 
 let mainWindow: BrowserWindow | null = null;
+let factoryNotifier: ReturnType<typeof registerFactoryNotifications> | undefined;
+let captureWorkspaceClose: ((active: boolean) => void) | null = null;
+let activeLibraryDocument: ReturnType<typeof libraryDocumentScope> | null = null;
 // Set once the app has started to quit, so closing the window on macOS stops
 // meaning "hide it" (see window-close.ts).
 let appQuitting = false;
@@ -494,7 +538,10 @@ let mainRendererSource: MainRendererSource = { kind: 'release' };
    4. Otherwise: the OTA cache, or the bundled renderer.
    Only an unpackaged run gets to the first two: a packaged run reads
    DEV_MODE=live as unset (getDevMode) and never reads VITE_DEV, so a page
-   from the dev server's port never runs in a packaged build's main window. */
+   from the dev server's port never runs in a packaged build's main window.
+   An unpackaged run with COWORK_DEV_HOME set also reads DEV_MODE=live as
+   unset, so it skips the first step, but VITE_DEV=1 (`npm run dev`) still
+   loads the dev server there. */
 function chooseMainRendererSource(): MainRendererSource {
   const devMode = getDevMode();
   if (!packagedRun) {
@@ -504,7 +551,8 @@ function chooseMainRendererSource(): MainRendererSource {
       return { kind: 'dev-server', url: `http://localhost:${port}`, port };
     }
     if (process.env.VITE_DEV === '1') {
-      return { kind: 'dev-server', url: process.env.VITE_RENDERER_URL || 'http://localhost:5173', port: process.env.VITE_RENDERER_PORT || '5173' };
+      const port = process.env.VITE_RENDERER_PORT || '5173';
+      return { kind: 'dev-server', url: process.env.VITE_RENDERER_URL || `http://localhost:${port}`, port };
     }
   }
   if (devMode === 'full') {
@@ -604,6 +652,7 @@ function createWindow() {
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);
+  bindFactoryLaunchDocument(mainWindow);
 
   // Marks the document preview frame, cancels navigations it starts, and
   // holds srcdoc subframes in place. Registered before the window loads
@@ -613,6 +662,9 @@ function createWindow() {
   /* The window the listener below gives the window proof to. Captured here, so
      a listener registered for this window never proves a later one's requests. */
   const proofWindow = mainWindow;
+  const documentScope = libraryDocumentScope(proofWindow.webContents, factoryEditScope, canEditFactoryStore);
+  activeLibraryDocument = documentScope;
+  captureWorkspaceClose = bindWorkspaceClose(proofWindow);
 
   // Inject the server's bearer token into every request the renderer makes to
   // the loopback API — including browser-initiated loads (images, iframes and
@@ -642,9 +694,14 @@ function createWindow() {
       serverPort: getServerPort,
       token: getServerAuthToken,
       windowProof: getWindowProof,
+      factoryEditScope,
+      factoryLaunchDocumentScope: () => captureFactoryLaunchDocument(proofWindow),
+      libraryDocumentScope: documentScope,
+      canEditFactoryStore,
       mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),
       viteDevPort,
       viteProxyPort,
+      submitAttesting: (sessionId) => terminalInputCounter().submitAttesting(sessionId),
       gate: beforeLoopbackRouteCheck(gatesInOrder(
         holdWhileServerStarts(getServerPort, untilServerStartSettles),
         (details, settle) => gateMindsResponseCreationRequest(
@@ -662,6 +719,19 @@ function createWindow() {
         ),
       )),
     }),
+  );
+
+  /* Once the sidecar answers a row's Delete records… with 204, or with the
+     500 that says its cleanup failed after the commit, the kept Terminal
+     output of that agent's exited Claude Code tab goes too, since it can
+     replay what the records held (sessionRecordsDeleted in
+     server-token-listener.ts). A tab still running keeps its output. */
+  mainWindow.webContents.session.webRequest.onCompleted(
+    { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
+    (details) => {
+      const sessionId = sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort });
+      if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);
+    },
   );
 
   // The source chooseMainRendererSource decided at the top of this function.
@@ -729,6 +799,15 @@ function createWindow() {
     if (browserUrl) void shell.openExternal(browserUrl);
   });
 
+  // An account switch and an organization switch each load the document
+  // again; another account's terminal shells end there. Each load also hides
+  // the Terminal from the in-app browser's chords and View › Terminal until
+  // the new document's Dock reports that it shows the Terminal.
+  mainWindow.webContents.on('did-navigate', () => {
+    endOtherAccountUserTerminals();
+    resetUserTerminalAvailable();
+  });
+
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
     // Start the boot-veil fade only now that the window is actually visible.
@@ -757,7 +836,10 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    if (shouldQuitWhenAllWindowsClosed(process.platform) && BrowserWindow.getAllWindows().length === 0) appQuitting = true;
     killAllCodingTerminals();
+    void stopFactoryAgents();
+    stopUserTerminals({ quitting: appQuitting });
   });
   reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
@@ -808,6 +890,7 @@ function mindsSignOutDeps(): SignOutDeps {
   // Read once with the stores, so the marks and the list agree on it.
   let serverClears: boolean | null = null;
   return {
+    stopHostedAgentsKeepingRows: stopFactoryAgentsKeepingRows,
     getRevokeToken,
     getRefreshToken,
     revokeDeviceKeyAndEndSession,
@@ -1735,6 +1818,19 @@ function setupIPC() {
     if (browserUrl) await shell.openExternal(browserUrl);
   });
 
+  ipcMain.handle(IPC.FACTORY_LIBRARY_FILE_ACTION, async (event, pageId, action) => {
+    const window = mainWindow;
+    const frame = event.senderFrame;
+    if (!window || window.isDestroyed() || !frame || frame !== window.webContents.mainFrame ||
+        typeof pageId !== 'string' || (action !== 'open' && action !== 'reveal')) return 'actionFailed';
+    const store = activeLibraryDocument?.();
+    if (!store) return 'actionFailed';
+    return actOnLibraryAttachment({
+      origin: `http://127.0.0.1:${getServerPort()}`, headers: authHeader(), shell,
+      isCurrent: () => !window.isDestroyed() && frame === window.webContents.mainFrame && store(),
+    }, pageId, action);
+  });
+
   // Open a local file/folder in the OS default app (Finder, browser,
   // editor, etc.). Used by the chat's working-folder card.
   ipcMain.handle('shell:open-path', async (_event, p: string) => {
@@ -1767,18 +1863,29 @@ function setupIPC() {
   // renderer receives only the user-selected path; filesystem access and Git
   // orchestration remain in the local sidecar.
   let lastPickedFolder: string | null = null;
-  ipcMain.handle(IPC.CODE_PICK_FOLDER, async () => {
+  let lastPickWasParent = false;
+  ipcMain.handle(IPC.CODE_PICK_FOLDER, async (_event, requested: unknown) => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, reason: 'window unavailable' };
+    const options = folderPickOptions(requested);
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Choose a folder',
-      defaultPath: folderPickerDefaultPath(lastPickedFolder, app.getPath('home')),
+      title: options.title || 'Choose a folder',
+      // Without a label the native default (Open) matches both platforms.
+      ...(options.buttonLabel ? { buttonLabel: options.buttonLabel } : {}),
+      ...(options.message ? { message: options.message } : {}),
+      defaultPath: folderPickerDefaultPath({
+        lastPicked: lastPickedFolder,
+        lastPickWasParent,
+        home: app.getPath('home'),
+        documents: app.getPath('documents'),
+        exists: fs.existsSync,
+      }),
       // `createDirectory` exposes New Folder in the macOS panel;
       // `promptToCreate` provides the equivalent typed-path flow on Windows.
-      // The native default confirmation label (Open) matches both platforms.
       properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
     });
     if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
     lastPickedFolder = path.resolve(result.filePaths[0]);
+    lastPickWasParent = options.parent === true;
     return { ok: true, path: lastPickedFolder };
   });
 
@@ -1786,28 +1893,44 @@ function setupIPC() {
     return detectClaudeCode();
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_START, async (event, taskId: string, opts: { projectPath: string; message: string; model: string }, cols: number, rows: number) => {
-    return startCodingTerminal(taskId, opts, cols, rows, event.sender);
+  const hostedClaude = anthropicTerminalClient(runningServerPort, authHeader, () => desktopIdentityFromToken(getAccessToken()));
+  const isTerminalWindow = (event: Electron.IpcMainInvokeEvent) =>
+    !!mainWindow && !mainWindow.isDestroyed() && !!event.senderFrame && event.senderFrame === mainWindow.webContents.mainFrame;
+
+  ipcMain.handle(IPC.CODING_MINDSHUB_GRANT, (event) => isTerminalWindow(event) ? hostedClaude.grant() : { state: 'hidden' });
+  ipcMain.handle(IPC.CODING_TERMINAL_MODE, (event, taskId: string) => isTerminalWindow(event) ? getCodingTerminalMode(taskId) : null);
+  ipcMain.handle(IPC.CODING_TERMINAL_START, (event, taskId: string, opts: CodingTerminalOptions, cols: number, rows: number) => {
+    if (!isTerminalWindow(event)) return { ok: false, code: 'unsupported', reason: 'Unavailable outside the task window.' };
+    return startCodingTerminal(taskId, opts, cols, rows, event.sender, hostedClaude);
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_INPUT, async (_event, taskId: string, data: string) => {
-    writeToCodingTerminal(taskId, data);
+  ipcMain.handle(IPC.CODING_TERMINAL_INPUT, (event, taskId: string, data: string) => {
+    if (isTerminalWindow(event)) writeToCodingTerminal(taskId, data);
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_RESIZE, async (_event, taskId: string, cols: number, rows: number) => {
-    resizeCodingTerminal(taskId, cols, rows);
+  ipcMain.handle(IPC.CODING_TERMINAL_RESIZE, (event, taskId: string, cols: number, rows: number) => {
+    if (isTerminalWindow(event)) resizeCodingTerminal(taskId, cols, rows);
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_IS_RUNNING, async (_event, taskId: string) => {
-    return isCodingTerminalRunning(taskId);
+  ipcMain.handle(IPC.CODING_TERMINAL_IS_RUNNING, (event, taskId: string) => isTerminalWindow(event) && isCodingTerminalRunning(taskId));
+
+  ipcMain.handle(IPC.CODING_TERMINAL_KILL, (event, taskId: string) => {
+    if (isTerminalWindow(event)) return killCodingTerminal(taskId);
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_KILL, async (_event, taskId: string) => {
-    killCodingTerminal(taskId);
+  /* `alsoDeleting` holds the ids of the other tasks in the same delete, whose
+     branches don't count as holding a commit. Anything but a list of strings
+     counts as none. */
+  const taskIds = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+
+  ipcMain.handle(IPC.CODING_INSPECT_TASK, async (_event, taskId: string, projectPath: string, alsoDeleting?: unknown) => {
+    return checkTaskWork(projectPath, taskId, taskIds(alsoDeleting));
   });
 
-  ipcMain.handle(IPC.CODING_REMOVE_TASK, async (_event, taskId: string, projectPath: string) => {
-    await removeCodingTask(taskId, projectPath);
+  /* `confirmed` is the work the delete prompt named, or null when the user
+     deleted under a failed check. Answers a RemoveTaskResult and never throws. */
+  ipcMain.handle(IPC.CODING_REMOVE_TASK, async (_event, taskId: string, projectPath: string, confirmed: TaskWork | null, alsoDeleting?: unknown) => {
+    return removeCodingTask(taskId, projectPath, confirmed ?? null, taskIds(alsoDeleting));
   });
 
   ipcMain.handle(IPC.APP_UI_VERSION, async () => {
@@ -1834,6 +1957,13 @@ function setupIPC() {
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
+  registerFactoryStartIpc(() => mainWindow);
+  registerFactoryHealthIpc(() => mainWindow);
+  registerFactoryRecordsIpc(() => mainWindow);
+  factoryNotifier = registerFactoryNotifications(() => mainWindow, focusMainWindow);
+  registerWorkspaceIpc(() => mainWindow, () => factoryWorkspaceAccount(mainWindow), active => captureWorkspaceClose?.(active));
+  registerFactoryLaunchIpc(() => mainWindow);
+  registerUserTerminalIpc(() => mainWindow);
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds
@@ -1902,6 +2032,12 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
   });
+  /* The system restarts, shuts down or logs out, so its quit skips the
+     hosted agents' question (quit-confirm.ts). On macOS, Electron's
+     ElectronApplication runs the 'shutdown' listeners in willPowerOff:, on
+     NSWorkspaceWillPowerOffNotification, and reads their answer in
+     terminate:, which starts the system's quit and its before-quit. */
+  powerMonitor.on('shutdown', () => { quitConfirm.systemShuttingDown(); });
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so
@@ -2014,6 +2150,7 @@ app.whenReady().then(async () => {
     {
       label: 'View',
       submenu: [
+        userTerminalMenuItem(() => mainWindow),
         { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => reloadFocusedPage(mainWindow, false, loadMainRenderer) },
         { label: 'Force Reload', accelerator: 'Shift+CmdOrCtrl+R', click: () => reloadFocusedPage(mainWindow, true, loadMainRenderer) },
         { role: 'toggleDevTools' },
@@ -2059,6 +2196,11 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(appMenu);
 
   ensureDefaultProject();
+  /* Reads whether the last run closed unexpectedly before the first restore
+     can ask, then marks this run with the store it has open. After the
+     single-instance lock, so a second launch never touches it, and only in
+     the runs that use the factory's agents. */
+  if (factoryRunEnabled()) startCloseMarker(app.getPath('userData'), factoryScopeKey);
   setupIPC();
   inAppBrowser.registerIpc(ipcMain);
   try {
@@ -2105,6 +2247,7 @@ app.whenReady().then(async () => {
   // Bounded by primeLoginShellPath()'s own timeout — checkInstallStatus and
   // the server spawn below both resolve uv through the PATH it caches.
   await primeLoginShellPath();
+  void initFactoryWorktrees(() => appQuitting);
   // Boot-update barrier (ENG-749): resolved once the boot poll finishes, or
   // immediately below when no updater runs. `bootUpdateDone` is idempotent.
   let resolveBootUpdate: () => void = () => {};
@@ -2361,17 +2504,25 @@ async function startOrphanRefreshLoops(): Promise<void> {
   }
 }
 
-// quit. before-quit can fire multiple times (Cmd+Q, dock quit, force
-// quit menu) — we only want to block on the first occurrence.
-let _quitDrained = false;
+// Repeated quit events share one drain; only the final app.quit may pass through.
+let quitDrain: Promise<void> | null = null;
+let quitReady = false;
+
+function requestQuitDrain(): Promise<void> {
+  appQuitting = true;
+  quitDrain ??= drainServerForQuit().finally(() => { quitReady = true; });
+  return quitDrain;
+}
 
 async function drainServerForQuit(): Promise<void> {
-  if (_quitDrained) return;
-  _quitDrained = true;
+  const notificationsDrained = factoryNotifier?.stop();
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
   stopAllRefreshLoops();
   stopAllCustomRefreshLoops();
+  /* The update polls stop here rather than in before-quit, which a cancelled
+     quit also reaches, and before the sidecar stops below. */
+  stopUpdatePolling();
   // A refresh landing after the token flush would rotate the token in memory only.
   // The quit is not undone, so the hold is never released.
   holdQuitWriters();
@@ -2385,6 +2536,7 @@ async function drainServerForQuit(): Promise<void> {
   // before-quit drain, so waiting for any in-flight UI/server apply to finish
   // here keeps the installer's file swap from overlapping it. Bounded like the
   // server stop below so a wedged apply can't pin the quit indefinitely.
+  await notificationsDrained;
   const applyDrained = await Promise.race([
     awaitUpdateMaintenanceIdle().then(() => true),
     new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 8_000)),
@@ -2399,6 +2551,8 @@ async function drainServerForQuit(): Promise<void> {
   // we'd rather quit than leave the user waiting on the dock icon. Both
   // numbers end early the moment the child exits, so a healthy quit is still
   // immediate.
+  stopUserTerminals({ quitting: true });
+  await stopFactoryAgents();
   const stopped = await Promise.race([
     stopServer().then(() => true),
     new Promise<boolean>((resolve) => setTimeout(() => resolve(false), SERVER_STOP_CEILING_MS)),
@@ -2415,6 +2569,7 @@ async function drainServerForQuit(): Promise<void> {
       forceReapServer(),
       new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
     ]);
+    await waitForReapedStartToSettle();
   }
 
   // The refresh token rotates on refresh; a write still queued when the
@@ -2422,13 +2577,15 @@ async function drainServerForQuit(): Promise<void> {
   if (!(await runQuitFlushes())) {
     diagnostic("main.app", "WARNING", "token_store_flush_did_not_finish_before_quit", '[token-store] pending token writes did not finish before the quit ceiling');
   }
+  // A clean quit: the next run does not read this one as an unexpected close.
+  clearCloseMarker();
 }
 
 app.on('window-all-closed', async () => {
   // On macOS the app stays in the Dock with its sidecar running; quitting
   // goes through before-quit, which drains it.
   if (!shouldQuitWhenAllWindowsClosed(process.platform)) return;
-  await drainServerForQuit();
+  await requestQuitDrain();
   app.quit();
 });
 
@@ -2442,13 +2599,30 @@ app.on('window-all-closed', async () => {
 // every chat completion crashed in `os.getcwd()` with [Errno 2].
 //
 // `event.preventDefault()` defers the quit; we re-call `app.quit()`
-// after the drain finishes. Guarded by `_quitDrained` so the second
+// after the drain finishes. Guarded by `quitReady` so the second
 // invocation skips the deferral and the app exits cleanly.
+//
+// While hosted agents run, the quit first asks the window (quit-confirm.ts).
+// Its hook returns before `appQuitting` is set or the drain starts, so a
+// Cancel leaves the app running as it was.
+const quitConfirm = createQuitConfirm({
+  ipc: ipcMain,
+  window: () => mainWindow,
+  quitting: () => appQuitting || quitDrain !== null,
+  signalled: quitSignalled,
+  installing: () => getShellAutoUpdateSnapshot().phase === 'installing',
+  agentsRunning: factoryAgentsRunning,
+  askAgents: factoryQuitAskAgents,
+  show: focusMainWindow,
+  quit: () => app.quit(),
+});
 app.on('before-quit', (event) => {
+  if (quitConfirm.intercept(event)) return;
   appQuitting = true;
-  if (_quitDrained) return;
+  if (quitReady) return;
   event.preventDefault();
-  drainServerForQuit().finally(() => {
+  if (quitDrain) return;
+  requestQuitDrain().finally(() => {
     app.quit();
   });
 });

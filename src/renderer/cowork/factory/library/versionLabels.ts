@@ -1,0 +1,69 @@
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import { dayLabel } from '../inbox/inboxLabels';
+import type { PageVersion } from './pages';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/* The time of day a stale panel's last load answered, such as "10:41 PM",
+   as the Inbox writes it. */
+export function clockTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
+}
+
+export interface VersionLabels {
+  /* Who saved the version: the page's agent or another agent, "You", or "Your editor". */
+  who: (version: PageVersion) => string;
+  /* The line under "Version N": who saved it, then what the version did,
+     such as "Build · Add the cause" or "You · restored version 2". */
+  byline: (version: PageVersion) => string;
+  /* A diff side's header, such as "Version 6 · Build". */
+  side: (version: PageVersion) => string;
+  /* When the version was saved: "1 min ago" within the hour, "today, 9:02 PM"
+     later the same day, then the weekday within the past week, then the date. */
+  when: (version: PageVersion, now: number) => string;
+}
+
+/* The page whose versions the labels name. */
+export interface VersionLabelsPage {
+  /* The page's writer's name. */
+  agent: string | null;
+  /* The writer's session. */
+  writerSessionId: string | null;
+}
+
+/* The writer's `session` versions show the writer's name. Another agent's,
+   such as one started to update the page, show that agent's own name. */
+export function useVersionLabels({ agent, writerSessionId }: VersionLabelsPage): VersionLabels {
+  const { t } = useTranslation('factoryLibrary');
+  function who(version: PageVersion): string {
+    if (version.actor.kind === 'user') return t('history.you');
+    if (version.actor.kind === 'external') return t('history.editor');
+    if (version.actor.id !== writerSessionId) return version.actor_name || version.actor.id || t('history.agent');
+    return agent || version.actor.id || t('history.agent');
+  }
+  function detail(version: PageVersion): string | null {
+    if (version.restored_from !== null) return t('history.restored', { version: version.restored_from });
+    if (version.actor.kind === 'external') {
+      return version.actor.id
+        ? t('history.outsideSuspected', { writer: version.actor.name || version.actor.id })
+        : t('history.outside');
+    }
+    return version.summary;
+  }
+  return {
+    who,
+    byline: version => {
+      const what = detail(version);
+      return what ? t('history.byline', { who: who(version), detail: what }) : who(version);
+    },
+    side: version => t('history.side', { version: version.version, who: who(version) }),
+    when: (version, now) => {
+      const elapsed = now - Date.parse(version.created_at);
+      if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
+      const day = dayLabel(version.created_at, now, currentLocale());
+      return new Date(version.created_at).toDateString() === new Date(now).toDateString()
+        ? t('history.today', { time: day }) : day;
+    },
+  };
+}

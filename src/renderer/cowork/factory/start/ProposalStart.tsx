@@ -1,0 +1,313 @@
+import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
+import { factoryLaunch } from '../../../platform/host';
+import { useTranslation } from '../../../lib/i18n';
+import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
+import type { CoordinatorProposalLink, FactoryStartPick, FlowAgent, MemoryLevel } from '../../../../shared/factory-contract';
+import {
+  isHeldRefusal, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
+} from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { settingsStopStart } from '../../../../shared/factory-permission';
+import { hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk } from '../asks/types';
+import { AskAnswerRefused } from '../asks/useFactoryAsks';
+import type { StartCatalog } from './StartPicks';
+import { copyText } from '../../lib/clipboard';
+import Button from '../../components/ui/Button';
+import { menuPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { StartRequestError } from './startRequest';
+import { writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
+import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
+import { BranchLine } from './BranchLine';
+import { HostedStartComposer } from './HostedStartComposer';
+import { PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
+import { useBranchLine } from './useBranchLine';
+
+export interface ProposalRecovery {
+  record: LaunchOpening;
+  held: HeldSetup | null;
+  refresh: () => void;
+}
+
+/** The hand-off a routed Start answers, with the part its go's folders follow
+ * and the folder its agent starts in on Claude Code. */
+type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
+
+export type AnswerAsk = (askId: string, body: AskAnswer, warnings?: readonly LaunchCheck[], branch?: BranchTarget, worktree?: WorktreeTarget) => Promise<void | LaunchResult>;
+
+export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
+  recovery, refusalNote, models, modelMeta }: StartCatalog & {
+  ask?: FactoryAsk;
+  proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; part_label?: string; harness?: string; start_line?: string; repositories?: readonly {resource_id:string}[] };
+  /** False for a coordinator's proposal of a later agent: its card shows the
+   * proposal, and Start stays off until `route` names the open hand-off to
+   * that agent. True for a hand-off and a first agent. */
+  startable: boolean;
+  /** The open hand-off a coordinator's proposal of a later agent starts
+   * through. Start answers that hand-off with the line this card shows and
+   * names this proposal, and the sidecar answers both in one write. */
+  route?: FactoryAsk;
+  projectId: string;
+  ready: boolean;
+  onNotNow?: () => void;
+  onStarted?: (agent: FactoryAgentInfo) => void;
+  onOutcome?: (result: LaunchResult) => void;
+  /** The sidecar refused this proposal's Start for good, as `unsupported_start_proposal`. */
+  onStartRefused?: () => void;
+  onAnswer: AnswerAsk;
+  recovery?: ProposalRecovery;
+  /** The card's note on why the reopened ask's last Start didn't start its
+   * agent. The card hides a config_unreadable one once its cause is fixed. */
+  refusalNote?: ReactNode;
+}) {
+  const { t } = useTranslation('factory');
+  const { t: writer } = useTranslation('factoryLibrary');
+  const [edited, setEdited] = useState<FactoryStartPick | null>(null);
+  const [editedLine, setEditedLine] = useState<string | null>(null);
+  const [copyStatus, setCopyStatus] = useState('');
+  const startLineLabel = useId();
+  const [launching, setLaunching] = useState(false);
+  const [held, setHeld] = useState(false);
+  /* "Ask in the Inbox for this agent", for the harness the card shows. */
+  const [askFirst, setAskFirst] = useState(false);
+  /* The hand-off this card's Start answers, kept while the launch runs, so the
+     card stays routed once that hand-off closes. The hand-off's own recovery
+     holds a go that needs Retry or Start anyway. A writer's folders follow
+     the hand-off's part, since its go opens them. */
+  const [sentRoute, setSentRoute] = useState<RouteTarget | null>(null);
+  const durable = recovery?.record;
+  const approved = durable && durable.state !== 'open' ? durable : null;
+  const later = ask?.handoff?.kind === 'next' || typeof durable?.start_line === 'string';
+  const target: RouteTarget | null = later ? null : route && hasOpeningSequence(route.opened_seq)
+    ? { ask_id: route.ask_id, opened_seq: route.opened_seq, agent_folder: route.agent_folder,
+      ...(route.proposal?.part_label && { part_label: route.proposal.part_label }) }
+    : launching ? sentRoute : null;
+  const routed = !later && target !== null;
+  /* A hand-off's Start, from its own card or a coordinator proposal's:
+     it sends the start line, and its go is the hand-off's. */
+  const handoffGo = later || routed;
+  const startable = offeredStart || routed;
+  const line = approved?.start_line ?? editedLine ?? proposal.start_line ?? '';
+  const picked: FactoryStartPick = edited ?? {
+    model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
+    ...(proposal.harness === 'codex_engine' && { harness: proposal.harness }),
+  };
+  const engine = picked.harness === 'codex_engine';
+  /* An engine pick carries the Code Project's mode the card showed, so the go
+     refuses when the Project's mode changed since. */
+  const pick: FactoryStartPick = approved?.pick ?? {
+    ...picked,
+    ...(askFirst && { ask_first: true }),
+    ...(engine && ask?.permission && { engine_permission_mode: ask.permission.engine_mode }),
+  };
+  const choosePick = (next: FactoryStartPick) => {
+    if ((next.harness ?? 'claude_code') !== (picked.harness ?? 'claude_code')) setAskFirst(false);
+    setEdited(menuPick(next));
+  };
+  const permissionTarget: PermissionTarget | null = !startable || !ask ? null
+    : engine ? { harness: 'codex_engine', permission: ask.permission ?? null } : { harness: 'claude_code', launchMode: 'own_login' };
+  const agent = writer('writers.' + proposal.flow_agent);
+  const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
+  const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
+  const shown = ask?.state === 'open' || launching || held || recoverable;
+  /* A card that shows nothing checks nothing: no Git, and no GitHub call for
+     the prefix. Nor does a coordinator's proposal of a later agent while its
+     Start stays off, before the hand-off to that agent opens. */
+  const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, shown && startable);
+  /* This card's config_unreadable launch refusals, counted, so each new one
+     reads the settings again. */
+  const [settingsRefusals, setSettingsRefusals] = useState(0);
+  const launches = useId();
+  /* The config_unreadable refusal the card shows: the reopened ask's, which
+     every copy of the card shares, else this card's last launch's. */
+  const settingsRefusal = ask?.state === 'open' && ask.launch_failure_reason === 'config_unreadable'
+    ? `ask:${ask.ask_id}:${ask.opened_seq}` : settingsRefusals > 0 ? `launch:${launches}:${settingsRefusals}` : null;
+  /* A routed Start's agent starts in the hand-off's folder, which its go opens. */
+  const { view: permission, settingsFixed } = usePermissionView(shown ? permissionTarget : null,
+    target ? target.agent_folder : ask?.agent_folder, settingsRefusal);
+  /* A settings file the reading names as unknown stops the launch after the
+     branch and worktree exist, so Start stays off until it reads again. */
+  const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
+  const keepAskFirst = useCallback((on: boolean) => setAskFirst(on), []);
+  /* A writer's opening is the go's: a routed Start's go is the hand-off's. */
+  const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
+  const openingSeq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
+  const openingItem = approved?.work_item_id ?? ask?.work_item_id;
+  const openingPart = routed ? target?.part_label : proposal.part_label;
+  const opening = shown && startable && openingId && openingSeq && openingItem && writesCode(proposal.flow_agent)
+    ? { ask_id: openingId, opened_seq: openingSeq, work_item_id: openingItem, flow_agent: proposal.flow_agent, part_label: openingPart }
+    : null;
+  const writerOpening = opening !== null;
+  const preview = useWorktreePreview(opening);
+  const previewed = preview.call?.kind === 'ok' ? preview.call.value : null;
+  const worktree: WorktreeTarget | undefined = opening && previewed && (previewed.holder_session_id || opening.part_label)
+    ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: previewed.holder_session_id,
+      ...(opening.part_label && { partLabel: opening.part_label }) }
+    : undefined;
+  const askId = ask?.ask_id;
+  const answered = ask !== undefined && ask.state !== 'open';
+  /* The branch refusal desktop main still holds for this ask, when the card
+     mounts after its answer: the card shows it and offers Start again. */
+  const heldRefusal = useEffectEvent((refusal: BranchRefusal) => {
+    setHeld(true);
+    branch.refused(refusal);
+  });
+  useEffect(() => {
+    if (!startable || !askId || !answered || handoffGo || !makesBranch(proposal.flow_agent)) return;
+    let live = true;
+    factoryLaunch.heldSetup(askId).then((answer) => {
+      if (live && answer?.code === 'branch_refused') heldRefusal(answer.refusal);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [startable, askId, answered, handoffGo, proposal.flow_agent]);
+  async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
+    warnings?: readonly LaunchCheck[]) {
+    const id = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
+    const seq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
+    if (!startable || !id || !seq) throw new StartRequestError(t('startBox.answerFailed'));
+    setLaunching(true);
+    branch.clearRefusal();
+    try {
+      let result: void | LaunchResult;
+      if (approved || held) {
+        /* A hand-off's launch opening must still be this opening, with the
+           picks and start line the card shows. Only the Start box's own row
+           has a first-start record, and only a first agent's: its first start
+           must still be this opening, with the picks the card shows. A held
+           Build or Debug go, and any other proposal's held go, launches again
+           as recorded: the go check's expected_opened_seq refuses one that
+           changed, and desktop main checks the opening, as the coordinator's
+           panel does. Either way the card's pick is the recorded one, harness
+           included, so a Codex engine go names its work item for desktop main
+           to re-read. */
+        const workItemId = approved?.work_item_id ?? ask?.work_item_id;
+        if (handoffGo || (recovery && (approved || !makesBranch(proposal.flow_agent)))) {
+          const actual = workItemId && (handoffGo ? await readLaunchOpening(workItemId, signal, id) : await readFirstStart(workItemId, signal));
+          if (!actual || actual.ask_id !== id || actual.opened_seq !== seq || actual.state === 'open' || !samePick(actual.pick, finalPick)
+            || (handoffGo && (!('start_line' in actual) || actual.start_line !== line))) {
+            throw new StartRequestError(t('startBox.proposalChanged'));
+          }
+          if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
+        }
+        signal.throwIfAborted();
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, acknowledgedWarnings: warnings,
+          ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
+          ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
+      } else {
+        if (!ready || !ask || (ask.expires_at && Date.parse(ask.expires_at) <= Date.now())
+          || (routed && !hasOpeningSequence(ask.opened_seq))) throw new StartRequestError(t('startBox.answerFailed'));
+        const body: LaunchAnswer = { decision: 'start', opened_seq: seq, pick: finalPick, memory_level, ...(handoffGo && { start_line: line }),
+          ...(routed && { coordinator_proposal: { ask_id: ask.ask_id, opened_seq: ask.opened_seq! } }) };
+        setSentRoute(target);
+        try {
+          result = await onAnswer(id, body, warnings, branch.target, ...(worktree ? [worktree] as const : []));
+        } catch (cause) {
+          /* The sidecar starts a coordinator's proposal only on Claude Code,
+             the one harness this card offers it, and only on a Draft whose
+             first agent is the one proposed, so trying again can't help. */
+          if (!later && cause instanceof AskAnswerRefused && cause.detail === 'unsupported_start_proposal') {
+            onStartRefused?.();
+            throw new StartRequestError(t('asks.proposalCantStart', { agent }));
+          }
+          throw cause;
+        }
+      }
+      if (!result) throw new StartRequestError(t('startBox.answerFailed'));
+      // A fold or a replacement snapshot can unmount the card while desktop
+      // finishes. Its work-item owner still receives the outcome for this visit.
+      onOutcome?.(result);
+      if (!result.ok && result.refusal.code === 'branch_refused') branch.refused(result.refusal.refusal);
+      if (!result.ok && result.refusal.code === 'worktree_busy') preview.refresh();
+      if (!signal.aborted) {
+        if (!result.ok && result.refusal.code === 'launch_failed' && result.refusal.reason === 'config_unreadable') {
+          setSettingsRefusals(count => count + 1);
+        }
+        if (result.ok) onStarted?.(result.agent);
+        setEdited(menuPick(finalPick));
+        /* A hand-off makes its branch at its approval, so a check or branch
+           refusal before that approval holds no go: the card stays editable.
+           A coordinator's card holds no go either: the work item's page shows
+           the hand-off's recovery, with its Retry and Start anyway. */
+        const unapprovedHandoff = handoffGo && branch.active && !approved;
+        setHeld(!routed && !result.ok && isHeldRefusal(result.refusal)
+          && !(unapprovedHandoff && (result.refusal.code === 'checks' || result.refusal.code === 'branch_refused')));
+      }
+      /* The go check closes a coordinator's proposal whose work item changed
+         after the click, so no card stays to click Start again. Say what the
+         closed card says rather than ask for another click. */
+      if (!later && ask?.proposal?.proposed_by_session_id && !result.ok && result.refusal.code === 'go_refused'
+        && result.refusal.go === 'go_changed') {
+        throw new StartRequestError(t('asks.states.workItemChanged'));
+      }
+      return result;
+    } finally {
+      recovery?.refresh();
+      if (!signal.aborted) setLaunching(false);
+    }
+  }
+  if (!shown) return null;
+  /* Start sends the start line as the user's own first prompt, so the card
+     shows it: a hand-off's to edit, any other proposal's read-only, and the
+     coordinator that wrote it, by its launch name, when one did. A
+     coordinator's proposal that carries no name shows the role. */
+  const offered = ask?.proposal;
+  return <>
+    {!(settingsFixed && ask?.launch_failure_reason === 'config_unreadable') && refusalNote}
+    {offered?.proposed_by_session_id && !later && <p className="m-0 text-xs text-ink-3">
+      {t('asks.proposedBy', { agent: offered.proposed_by_name ?? writer('writers.coordinator') })}
+    </p>}
+    {/* A routed Start launches in the hand-off's checkouts, which a work item's
+        repository change updates on the hand-off alone. */}
+    <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
+      agent={agent} startable={startable}
+      engineAllowed={later || !offered?.proposed_by_session_id}
+      ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
+      startLine={routed ? line : undefined}
+      startOff={branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
+      settingsFixed={settingsFixed}
+      pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
+      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready } : undefined}
+      summary={!startable ? <p role="note">{t('asks.laterAgentWaits', { agent })}</p> : <>
+        {claimed && !recovery?.held && <p role="status">{t('startBox.preparing')}</p>}
+        {durable?.opening && <p className="text-sm text-ink-3">{t('startBox.prefillSource.' + durable.opening.prefill_source)}</p>}
+        {/* A hand-off's card heads its checks itself (HostedStartComposer). */}
+        {!later && permission && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
+        {branch.active && <BranchLine line={branch} agent={agent} projectId={projectId} launching={launching} />}
+        {/* Keyed by harness, so a switch drops the other line's open copies and copy state. */}
+        {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
+          flowAgent={proposal.flow_agent} agent={agent} askFirst={approved?.pick.ask_first ?? askFirst} onAskFirst={keepAskFirst}
+          disabled={Boolean(approved || held || launching)} />}
+        {writerOpening && <WorktreeCheck call={preview.call} />}
+        {later && <div className="factory-handoff__line">
+          <label><span id={startLineLabel}>{t('handoff.startLine')}</span>
+            <textarea rows={2} value={line} readOnly={Boolean(approved || held || launching)}
+              onChange={event => { setEditedLine(event.target.value); setCopyStatus(''); }} />
+          </label>
+          <Button size="sm" variant="subtle" disabled={!line} aria-describedby={startLineLabel} onClick={async () => {
+            setCopyStatus(await copyText(line) ? 'copied' : 'copyFailed');
+          }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
+          {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
+        </div>}
+      </>}
+      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held} onPendingConfirmed={onStarted}
+      failureMessage={t('startBox.answerFailed')}>
+      {offered && !later && <StartLine text={offered.start_line} />}
+    </HostedStartComposer>
+  </>;
+}
+
+/* The start line, read-only, with Copy. */
+function StartLine({ text }: { text: string }) {
+  const { t } = useTranslation('factory');
+  const label = useId();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  return <div className="flex flex-col gap-1">
+    <div className="flex items-center justify-between gap-2">
+      <span id={label} className="text-xs font-semibold text-ink-3">{t('asks.startLine')}</span>
+      <button type="button" className="factory-ask__link" aria-describedby={label}
+        onClick={async () => setCopied(await copyText(text))}>{t('asks.copy')}</button>
+    </div>
+    <pre className="m-0 max-h-40 select-text overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-ink">{text}</pre>
+    <span role="status" className="sr-only">{copied ? t('asks.copied') : ''}</span>
+    {copied === false && <p role="alert" className="m-0 text-xs text-danger">{t('asks.copyFailed')}</p>}
+  </div>;
+}

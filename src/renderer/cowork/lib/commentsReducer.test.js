@@ -1,10 +1,7 @@
-// The realtime-merge contract for artifact comment threads. Pure, and trusted
-// by every consumer (useArtifactComments, useArtifactCommentLayer,
-// CommentsPanel, InboxCard), so it is tested directly per CLAUDE.md §Testing.
-//
-// None of these have a visible failure mode: a dropped SSE event just looks
-// like a slow server, a resurrected deleted thread looks like someone else's
-// comment, and a jumping timestamp looks like a rendering quirk.
+/* Test the reducer directly because the Comments panel and marker layer share
+ * it. A dropped event looks like a slow server, a resurrected thread looks like
+ * someone else's comment, and a jumping timestamp looks like a rendering quirk.
+ */
 
 import { describe, expect, it } from 'vitest';
 import {

@@ -1,0 +1,492 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { parse as parseToml } from 'smol-toml';
+import { describe, expect, it, vi } from 'vitest';
+import type { FlowAgent } from '../../../../shared/factory-contract';
+import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
+import { changeLocale } from '../../../lib/i18n';
+import type { AskPermission } from '../asks/types';
+import { PermissionLine, type PermissionView } from './PermissionLine';
+
+function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermissionReading {
+  return { harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null, unreadable: null,
+    sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337', settingsFile: '/Users/dev/.claude/settings.json',
+    configDirFromEnv: false, ...fields };
+}
+
+function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
+  return { harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
+    configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
+}
+
+function show(view: PermissionView, flowAgent: FlowAgent = 'build', agent = 'Build', askFirst = false, disabled = false) {
+  const onAskFirst = vi.fn();
+  const page = render(<PermissionLine view={view} flowAgent={flowAgent} agent={agent} askFirst={askFirst} onAskFirst={onAskFirst} disabled={disabled} />);
+  return { onAskFirst, page };
+}
+
+/* What a copy says to do with it, inline code included. */
+function paste(text: string) {
+  return screen.getByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__paste') && node.textContent === text);
+}
+
+/* The row's whole text, inline code included. */
+function row(text: string) {
+  return screen.getByText((_, node) => node?.tagName === 'SPAN' && node.classList.contains('factory-permission__text') && node.textContent === text);
+}
+
+/* Every copy block's text, in the order the line shows them. */
+function copyBlocks() {
+  return [...document.querySelectorAll('.factory-permission__copy pre')].map(node => node.textContent);
+}
+
+const engine = (permission: AskPermission | null): PermissionView => ({ kind: 'engine', permission });
+const reading = (value: ClaudePermissionReading | CodexPermissionReading, copies = true, folderUnknown = false): PermissionView =>
+  ({ kind: 'reading', reading: value, copies, folderUnknown });
+const unknownTail = 'Claude Code skips that file, so the agent can’t start until you fix it.';
+
+describe('the Claude Code line', () => {
+  it('names bypassPermissions with the warning that the Linear and GitHub tools and git push still ask first', () => {
+    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })));
+    expect(row('Permissions: bypassPermissions, from your Claude Code settings.')).toBeVisible();
+    expect(row('This agent runs without Claude Code’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
+      + 'which still ask first.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.')).toBeVisible();
+  });
+
+  it('shows the dontAsk warning, and Ask in the Inbox picks ask-first for this agent', async () => {
+    const { onAskFirst } = show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })));
+    expect(row('Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from Build.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }));
+    expect(onAskFirst).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps one label on Ask in the Inbox, and lets aria-pressed carry the pick', () => {
+    show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })), 'build', 'Build', true);
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('shows auto mode as a note, word for word, with no warning', () => {
+    show(reading(claude({ defaultMode: 'auto', source: 'user' })));
+    expect(row('In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks '
+      + 'from this agent.').closest('li')).not.toHaveAttribute('data-level');
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+
+  it('shows the built-in default with the auto note, and a folder’s auto that Claude Code does not apply', () => {
+    show(reading(claude({ notApplied: { mode: 'auto', scope: 'project' } })));
+    expect(row('Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).')).toBeVisible();
+    expect(row('This folder’s .claude/settings.json sets auto, which is not applied by Claude Code.')).toBeVisible();
+    expect(row('In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks '
+      + 'from this agent.')).toBeVisible();
+  });
+
+  it('shows default, with no auto note, where no file sets a mode Claude Code applies and its built-in mode is default', () => {
+    show(reading(claude({ defaultMode: 'default', source: 'builtin' })), 'pr_review', 'PR review');
+    expect(row('Permissions: default, since none of your Claude Code settings files sets a mode that Claude Code applies.')).toBeVisible();
+    expect(screen.queryByText(/auto permission mode/)).toBeNull();
+  });
+
+  it('shows the default a refused folder bypassPermissions leaves, with no warning', async () => {
+    show(reading(claude({ defaultMode: 'default', source: 'project', refusedBypassFallback: true,
+      notApplied: { mode: 'bypassPermissions', scope: 'project' } })));
+    expect(row('Permissions: default, since none of your Claude Code settings files sets a mode that Claude Code applies.')).toBeVisible();
+    expect(row('This folder’s .claude/settings.json sets bypassPermissions, which is not applied by Claude Code.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(screen.queryByText(/outranks/)).toBeNull();
+  });
+
+  it.each([
+    ['user', 'not_json', `Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. ${unknownTail}`],
+    ['project', 'bad_shape', `Permissions: unknown, since Claude Code’s settings check rejects .claude/settings.json. ${unknownTail}`],
+    ['local', 'unreadable', 'Permissions: unknown, since Cowork couldn’t read .claude/settings.local.json. The agent can’t start until Cowork can read it.'],
+  ] as const)('names the %s file that reads as %s, and why', (scope, problem, text) => {
+    show(reading(claude({ unreadable: { scope, problem }, defaultMode: 'acceptEdits', source: 'user' })));
+    expect(row(text)).toBeVisible();
+    expect(screen.queryByText(/^Recommended for/)).toBeNull();
+  });
+
+  it('keeps the warning beside a file that reads as unknown, and says the agent can’t start', () => {
+    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user', unreadable: { scope: 'project', problem: 'bad_shape' } })));
+    expect(row('Permissions: bypassPermissions, from your Claude Code settings.')).toBeVisible();
+    expect(row('Cowork couldn’t use .claude/settings.json, so the agent can’t start until you fix it.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+  });
+
+  /* A row that names a file keeping Start off draws as a warning, with the
+     triangle; every other row of the line only informs. */
+  it.each([
+    ['the unknown line', claude({ unreadable: { scope: 'user', problem: 'not_json' } }),
+      `Permissions: unknown, since ~/.claude/settings.json isn’t valid JSON. ${unknownTail}`],
+    ['the row beside a bypassPermissions warning', claude({ defaultMode: 'bypassPermissions', source: 'user', unreadable: { scope: 'local', problem: 'not_json' } }),
+      'Cowork couldn’t use .claude/settings.local.json, so the agent can’t start until you fix it.'],
+  ] as const)('draws %s as a warning', (_label, value, text) => {
+    show(reading(value));
+    const line = row(text).closest('li')!;
+    expect(line).toHaveAttribute('data-level', 'warning');
+    expect(line.querySelector('svg.lucide-triangle-alert')).not.toBeNull();
+  });
+
+  it('offers no Copy setting on the unknown line, which keeps Start off', () => {
+    show(reading(claude({ unreadable: { scope: 'local', problem: 'not_json' } })));
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('keeps Copy setting on a bypassPermissions warning beside a file that reads as unknown', () => {
+    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user', unreadable: { scope: 'local', problem: 'not_json' } })));
+    expect(screen.getByRole('button', { name: 'Copy setting' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a mode', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Permissions: acceptEdits, from your Claude Code settings.', false],
+    ['the built-in default', claude(), 'Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).', false],
+    ['the auto note', claude({ defaultMode: 'auto', source: 'user' }), 'In Claude Code’s auto permission mode, a classifier decides instead of asking you, '
+      + 'so the Inbox shows few or no permission asks from this agent.', false],
+    ['the recommendation', claude({ defaultMode: 'acceptEdits', source: 'user' }), 'Recommended for Build: plan, then acceptEdits after your go on the plan.', false],
+    ['the folder row where the ask names no folder', claude({ defaultMode: 'plan', source: 'user' }),
+      'Folder settings: unknown, since Cowork can’t tell which folder Build will start in.', true],
+    ['the folder row where git couldn’t read the shared file', claude({ defaultMode: 'plan', source: 'user', sharedSettingsUnread: true }),
+      'Folder settings: unknown, since Cowork couldn’t read .claude/settings.json on the branch Build will start from.', false],
+  ] as const)('keeps %s a muted info row', (_label, value, text, folderUnknown) => {
+    show(reading(value, true, folderUnknown));
+    const line = row(text).closest('li')!;
+    expect(line).not.toHaveAttribute('data-level');
+    expect(line.querySelector('svg.lucide-info')).not.toBeNull();
+  });
+
+  it('says the folder’s settings are unknown where the ask names no folder', () => {
+    show(reading(claude({ defaultMode: 'dontAsk', source: 'user' }), true, true));
+    expect(row('Folder settings: unknown, since Cowork can’t tell which folder Build will start in.')).toBeVisible();
+    expect(row('Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from Build.')).toBeVisible();
+  });
+
+  it('says the folder’s settings are unknown where git couldn’t read the shared file at the base ref, and that Start goes on', () => {
+    show(reading(claude({ defaultMode: 'dontAsk', source: 'user', sharedSettingsUnread: true })));
+    expect(row('Folder settings: unknown, since Cowork couldn’t read .claude/settings.json on the branch Build will start from.')).toBeVisible();
+    expect(row('Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from Build.')).toBeVisible();
+    expect(screen.queryByText(/can’t start/)).toBeNull();
+  });
+
+  it('says plan holds until the go on the plan, and recommends plan where the user set another mode', () => {
+    const { page } = show(reading(claude({ defaultMode: 'plan', source: 'user' })));
+    expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
+    expect(screen.queryByText(/^Recommended for/)).toBeNull();
+    page.unmount();
+    show(reading(claude({ defaultMode: 'acceptEdits', source: 'user' })));
+    expect(row('Recommended for Build: plan, then acceptEdits after your go on the plan.')).toBeVisible();
+  });
+
+  it('leads with the /config command, then the mode and the whole allow list for a file with no allow rules', async () => {
+    const user = userEvent.setup();
+    show(reading(claude()));
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(await navigator.clipboard.readText()).toBe('/config permissionMode=plan');
+    expect(paste('Run this in Claude Code to set only the default mode.')).toBeVisible();
+    expect(paste('In the "permissions" object of ~/.claude/settings.json, set "defaultMode" to this value, in place of any value there.')).toBeVisible();
+    expect(paste('Set "allow" in the "permissions" object of ~/.claude/settings.json to this list.')).toBeVisible();
+    expect(copyBlocks().slice(0, 2)).toEqual(['/config permissionMode=plan', '"plan"']);
+    const [mode, allow] = screen.getAllByRole('button', { name: 'Copy' });
+    await user.click(mode);
+    expect(JSON.parse(await navigator.clipboard.readText())).toBe('plan');
+    await user.click(allow);
+    const list = await navigator.clipboard.readText();
+    expect(JSON.parse(list)).toEqual(['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git checkout -b:*)', 'Bash(git merge:*)']);
+    expect(list).not.toContain('git push');
+  });
+
+  it('gives the Git rules to put before the user’s own where the user’s file has allow rules', async () => {
+    const user = userEvent.setup();
+    show(reading(claude({ userAllowRules: true })));
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(paste('Add these at the start of the "allow" list in the "permissions" object of ~/.claude/settings.json, before your own rules.'))
+      .toBeVisible();
+    await user.click(screen.getAllByRole('button', { name: 'Copy' })[1]);
+    expect(JSON.parse(`[${await navigator.clipboard.readText()}"Read"]`))
+      .toEqual(['Bash(git add:*)', 'Bash(git commit:*)', 'Bash(git checkout -b:*)', 'Bash(git merge:*)', 'Read']);
+  });
+
+  it.each([['2.1.335'], [null]])('offers no /config command on Claude Code %s, so Copy setting copies the mode', async (claudeVersion) => {
+    const user = userEvent.setup();
+    show(reading(claude({ claudeVersion })), 'answer', 'Answer');
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(screen.queryByText(/permissionMode/)).toBeNull();
+    expect(JSON.parse(await navigator.clipboard.readText())).toBe('plan');
+    expect(copyBlocks()).toEqual(['"plan"']);
+  });
+
+  it('names $CLAUDE_CONFIG_DIR/settings.json when the login shell sets CLAUDE_CONFIG_DIR', async () => {
+    const user = userEvent.setup();
+    show(reading(claude({ configDirFromEnv: true, settingsFile: '/Users/dev/claude-config/settings.json' })), 'answer', 'Answer');
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(paste('In the "permissions" object of $CLAUDE_CONFIG_DIR/settings.json, set "defaultMode" to this value, in place of any value there.'))
+      .toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(JSON.parse(await navigator.clipboard.readText())).toBe('plan');
+  });
+
+  it('says beside the copies that a folder’s own mode outranks the user file', async () => {
+    show(reading(claude({ defaultMode: 'acceptEdits', source: 'local' })));
+    expect(screen.queryByText(/outranks/)).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(row('This folder’s .claude/settings.local.json sets acceptEdits, which outranks ~/.claude/settings.json.')).toBeVisible();
+  });
+
+  it('shows a Claude · MindsHub agent its line with no Copy setting', () => {
+    show(reading(claude({ defaultMode: 'plan', source: 'user' }), false));
+    expect(row('Permissions: plan until your go on the plan, from your Claude Code settings.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('drops ask-first once the setting no longer skips asks', () => {
+    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true);
+    expect(onAskFirst).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps a frozen ask-first pick when the setting stops skipping asks, so a held go’s Retry still matches', () => {
+    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true, true);
+    expect(onAskFirst).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Codex tab line', () => {
+  it('shows the untrusted notice, with no recommendation and nothing to copy', () => {
+    show(reading(codex({ approvalPolicy: 'untrusted' })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(screen.queryByText(/^Recommended for/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('names the file under $CODEX_HOME in the untrusted notice', () => {
+    show(reading(codex({ approvalPolicy: 'untrusted', codexHomeFromEnv: true })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from $CODEX_HOME/config.toml.')).toBeVisible();
+  });
+
+  it('keeps the full-access warning beside the untrusted notice', () => {
+    show(reading(codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' })));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
+      + 'which still ask first.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+  });
+
+  it('warns on danger-full-access with the Linear and GitHub tools and git push still asking', () => {
+    show(reading(codex({ sandboxMode: 'danger-full-access' })));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
+      + 'which still ask first.')).toBeVisible();
+    expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Codex settings stay as you set them.')).toBeVisible();
+  });
+
+  it.each([
+    ['Codex’s own sandbox', {}],
+    ['workspace-write', { sandboxMode: 'workspace-write' }],
+    ['the :read-only profile', { defaultPermissions: ':read-only' }],
+  ])('warns that never with %s makes Codex refuse the Linear and GitHub tools, git push and gh’s writes', (_, fields) => {
+    show(reading(codex({ approvalPolicy: 'never', ...fields })));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it. Codex refuses its Linear and GitHub tools, '
+      + 'git push and gh’s writes.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+  });
+
+  it('warns that never with danger-full-access runs the Linear and GitHub tools with no ask', () => {
+    show(reading(codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' })));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it. Its Linear and GitHub tools run with no ask, '
+      + 'and Codex refuses git push and gh’s writes.')).toBeVisible();
+  });
+
+  it('warns on never with a custom profile, and says Cowork can’t tell what the profile allows', () => {
+    show(reading(codex({ approvalPolicy: 'never', defaultPermissions: 'team' })));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it.')).toBeVisible();
+    expect(row('Cowork can’t tell what this setting allows.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+  });
+
+  it.each([
+    ['a granular approval table', { approvalPolicy: 'granular' }],
+    ['a custom profile', { defaultPermissions: 'team' }],
+  ])('shows %s with the neutral row and no warning', (_, fields) => {
+    show(reading(codex(fields)));
+    expect(row('Cowork can’t tell what this setting allows.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+
+  it('shows a :workspace profile, and a recommendation that names a profile', () => {
+    show(reading(codex({ defaultPermissions: ':workspace' })), 'answer', 'Answer');
+    expect(row('Permissions: default_permissions = ":workspace", from your Codex settings.')).toBeVisible();
+    expect(row('Recommended for Answer: -c default_permissions=":read-only" --ask-for-approval on-request.')).toBeVisible();
+  });
+
+  it('copies the read-only recommendation for Answer as TOML that replaces the keys the file sets', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write' })), 'answer', 'Answer');
+    expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
+    expect(paste('Replace approval_policy, sandbox_mode in ~/.codex/config.toml with these lines.')).toBeVisible();
+    expect(screen.queryByText(/rules\/default\.rules/)).toBeNull();
+  });
+
+  it('copies default_permissions in place of sandbox_mode, and names the file under $CODEX_HOME', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ defaultPermissions: ':workspace', codexHomeFromEnv: true, configFile: '/opt/codex/config.toml',
+      rulesFile: '/opt/codex/rules/default.rules' })), 'answer', 'Answer');
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', default_permissions: ':read-only' });
+    expect(paste('Replace default_permissions in $CODEX_HOME/config.toml with these lines.')).toBeVisible();
+  });
+
+  it('copies the lines for the active profile’s table, with no table header', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ profile: 'yolo', approvalPolicy: 'never', sandboxMode: 'danger-full-access' })), 'answer', 'Answer');
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    const lines = await navigator.clipboard.readText();
+    expect(lines).not.toContain('[');
+    expect(parseToml(lines)).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
+    expect(paste('Set these under [profiles.yolo] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
+  });
+
+  it('quotes a profile name TOML can’t write bare, so the table it names is the profile’s', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ profile: 'gpt-4.1', approvalPolicy: 'never' })), 'answer', 'Answer');
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(paste('Set these under [profiles."gpt-4.1"] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
+    const table = [...document.querySelectorAll('.factory-permission__paste code')].map(node => node.textContent).find(text => text?.startsWith('['));
+    const file = `profile = "gpt-4.1"\n${table}\n${await navigator.clipboard.readText()}`;
+    expect(parseToml(file)).toEqual({ profile: 'gpt-4.1', profiles: { 'gpt-4.1': { approval_policy: 'on-request', sandbox_mode: 'read-only' } } });
+  });
+
+  it('adds one prefix rule per Git verb for Build, for rules/default.rules, and none for git push', async () => {
+    const user = userEvent.setup();
+    show(reading(codex()));
+    expect(row('Permissions: Codex’s defaults, since your Codex settings set none of its permission keys.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(paste('Paste this at the top of ~/.codex/config.toml to make it your default for every agent.')).toBeVisible();
+    expect(paste('Paste this into ~/.codex/rules/default.rules so Codex stops asking before these Git commands.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    const rules = await navigator.clipboard.readText();
+    expect(rules.split('\n')).toEqual([
+      'prefix_rule(pattern = ["git", "add"], decision = "allow")',
+      'prefix_rule(pattern = ["git", "commit"], decision = "allow")',
+      'prefix_rule(pattern = ["git", "checkout", "-b"], decision = "allow")',
+      'prefix_rule(pattern = ["git", "merge"], decision = "allow")',
+    ]);
+    expect(rules).not.toContain('push');
+  });
+});
+
+describe('the Codex · MindsHub line', () => {
+  it.each(['build', 'review'] as const)('warns for a %s on Full access that its gh and git push run with no ask', (flowAgent) => {
+    show(engine({ engine_mode: 'full_access', skips_asks: true }), flowAgent, flowAgent === 'build' ? 'Build' : 'Review');
+    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
+    const warning = row('This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.');
+    expect(warning.textContent).not.toContain('Linear');
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+    expect(screen.queryByText(/reviewer agent/)).toBeNull();
+  });
+
+  it('adds the reviewer agent as its own row on Approve for me', () => {
+    show(engine({ engine_mode: 'workspace', skips_asks: true }));
+    expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.')).toBeVisible();
+    expect(row('Codex’s reviewer agent allows or denies each request instead.')).toBeVisible();
+    expect(screen.getByText('That runs Build on “Ask for approval” for this agent only. The Code Project’s mode stays as you set it.')).toBeVisible();
+  });
+
+  it('shows Ask for approval with no warning', () => {
+    show(engine({ engine_mode: 'supervised', skips_asks: false }));
+    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+
+  it('warns for a Debug on Full access, the third agent that writes code', () => {
+    show(engine({ engine_mode: 'full_access', skips_asks: true }), 'debug', 'Debug');
+    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+  });
+
+  it.each([
+    ['start_work', 'Start work'],
+    ['pr_review', 'PR review'],
+    ['answer', 'Answer'],
+  ] as const)('shows %s as read only with no warning', (flowAgent, agent) => {
+    show(engine({ engine_mode: 'read_only', skips_asks: false }), flowAgent, agent);
+    expect(row(`Permissions: Read only, since ${agent} changes no code.`)).toBeVisible();
+    expect(screen.queryByText(/plan task mode/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+
+  it('shows an agent that writes no code as read only, whatever the Project allows', () => {
+    show(engine({ engine_mode: 'read_only', skips_asks: false }), 'answer', 'Answer');
+    expect(row('Permissions: Read only, since Answer changes no code.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+});
+
+describe('the Codex · MindsHub line with no setting on the ask', () => {
+  it('shows Ask for approval, the mode an engine start with no shown mode runs in', () => {
+    show(engine(null));
+    expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+});
+
+describe('Copy setting', () => {
+  it('describes each Copy by its paste text, and says Copied again for a second copy', async () => {
+    const user = userEvent.setup();
+    show(reading(claude()));
+    const copySetting = screen.getByRole('button', { name: 'Copy setting' });
+    expect(copySetting).not.toHaveAttribute('aria-expanded');
+    await user.click(copySetting);
+    expect(copySetting).toHaveAccessibleDescription('Run this in Claude Code to set only the default mode.');
+    /* The accessible description joins inline code with a space each side. */
+    const [mode, allow] = screen.getAllByRole('button', { name: 'Copy' });
+    expect(mode).toHaveAccessibleDescription(/^In the "permissions" object of ~\/\.claude\/settings\.json ?, set "defaultMode" to this value, in place of any value there\.$/);
+    expect(allow).toHaveAccessibleDescription(/^Set "allow" in the "permissions" object of ~\/\.claude\/settings\.json to this list\.$/);
+    const status = screen.getByRole('status');
+    expect(status.closest('ul')).toBeNull();
+    await waitFor(() => expect(status).toHaveTextContent('Copied'));
+    const first = status.firstElementChild;
+    await user.click(mode);
+    await waitFor(() => expect(status.firstElementChild).not.toBe(first));
+    expect(status).toHaveTextContent('Copied');
+  });
+
+  it('says the setting, not the start line, couldn’t be copied when both clipboard paths fail', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('not focused'));
+    const had = document.execCommand;
+    const execCommand = vi.fn(() => false);
+    document.execCommand = execCommand;
+    try {
+      show(reading(claude()));
+      await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+      const alert = await screen.findByRole('alert');
+      expect(execCommand).toHaveBeenCalledWith('copy');
+      expect(alert).toHaveTextContent('Couldn’t copy the setting. Select the lines above and copy them yourself.');
+      expect(alert.closest('ul')).toBeNull();
+    } finally {
+      document.execCommand = had;
+      writeText.mockRestore();
+    }
+  });
+
+  it('offers no /config command for a Codex tab', async () => {
+    show(reading(codex()));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(screen.queryByText(/permissionMode/)).toBeNull();
+  });
+});
+
+describe('the line in the pseudo-locale', () => {
+  it('keeps each inline code value, which the pseudo-locale would accent as a marker name', async () => {
+    await changeLocale('en-XA');
+    try {
+      show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })));
+      const codes = [...document.querySelectorAll('[data-factory-permission] code')].map(node => node.textContent);
+      expect(codes).toEqual(expect.arrayContaining(['bypassPermissions', 'git push']));
+    } finally {
+      await changeLocale('en');
+    }
+  });
+});

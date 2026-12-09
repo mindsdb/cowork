@@ -1,0 +1,300 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { FactoryNotificationEvent, FactoryNotificationSnapshot, NotificationAsk } from '../../shared/factory-notifications';
+import { FactoryAskNotifier, type FactoryBanner, type FactoryBannerCallbacks } from './ask-notifier';
+import { notificationLanguage } from './notification-language';
+
+function ask(seq: number, fields: Partial<NotificationAsk> = {}): NotificationAsk {
+  return { ask_id: 'ask-' + seq, opened_seq: seq, kind: 'permission', summary: 'Run command?',
+    session_id: 's', project_id: 'general', work_item_id: 'w1', ...fields };
+}
+
+function state(seq: number, open_asks: NotificationAsk[], epoch = 1): FactoryNotificationSnapshot {
+  return { epoch, as_of_seq: seq, open_asks,
+    sessions: [{ session_id: 's', name: 'Build', work_item_id: 'w1' }],
+    work_items: [{ id: 'w1', title: 'Retry sync' }, { id: 'w2', title: 'Repair login' }] };
+}
+
+function event(seq: number, kind: string, data: Record<string, unknown> = {}): FactoryNotificationEvent {
+  return { seq, kind, data, project_id: 'general' };
+}
+
+function opened(row: NotificationAsk, extra: Record<string, unknown> = {}) {
+  return event(row.opened_seq!, 'ask.opened', { ...row, grant: { command: 'make deploy' }, ...extra });
+}
+
+function desktop() {
+  let now = 10_000;
+  let focused = false;
+  let asksEnabled = true;
+  let badgeEnabled = true;
+  const banners: Array<FactoryBanner & FactoryBannerCallbacks & { close: ReturnType<typeof vi.fn> }> = [];
+  const setBadge = vi.fn();
+  const onFailed = vi.fn();
+  const onAvailable = vi.fn();
+  const open = vi.fn();
+  const notifier = new FactoryAskNotifier({
+    now: () => now, isFocused: () => focused, badgeEnabled: () => badgeEnabled, asksEnabled: () => asksEnabled,
+    setBadge, onFailed, onAvailable, open,
+    post: (banner, callbacks) => {
+      const native = { ...banner, ...callbacks, close: vi.fn() };
+      banners.push(native);
+      return native;
+    },
+    translate: notificationLanguage('en'),
+    projectName: id => id === 'general' ? 'Team Docs' : undefined,
+  });
+  return { notifier, banners, onFailed, onAvailable, setBadge, open,
+    advance: (ms: number) => { now += ms; }, focus: (value: boolean) => { focused = value; },
+    muteAsks: () => { asksEnabled = false; }, badgeEnabled: (value: boolean) => { badgeEnabled = value; } };
+}
+
+describe('Factory ask notifications in desktop main', () => {
+  it('posts one ask immediately, replaces its banner within ten seconds and resolves the combined click against open cards', () => {
+    const d = desktop();
+    const first = ask(1), second = ask(2, { work_item_id: 'w2' });
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onEvent(opened(first));
+    expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'Build asks to run make deploy' });
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'agent', workItemId: 'w1', sessionId: 's', storeEpoch: 1, openedSeq: 1, askId: first.ask_id });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    const writes = d.setBadge.mock.calls.length;
+    d.banners[0].shown();
+    expect(d.setBadge).toHaveBeenCalledTimes(writes + 1);
+    d.advance(9_999);
+    d.notifier.onSnapshot(state(2, [first, second]));
+    d.notifier.onEvent(opened(second));
+    expect(d.banners[0].close).toHaveBeenCalledOnce();
+    expect(d.banners[1]).toMatchObject({ title: '2 asks from 2 work items', body: 'Retry sync, Repair login' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
+    d.notifier.onSnapshot(state(5, []));
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    const late = ask(6);
+    d.advance(10_001);
+    d.notifier.onSnapshot(state(6, [late]));
+    d.notifier.onEvent(opened(late));
+    expect(d.banners.at(-1)?.title).toBe('Retry sync');
+    expect(d.banners[1].close).not.toHaveBeenCalled();
+  });
+
+  it('uses one notification and one badge unit for a coordinator proposal, including after adding another row', () => {
+    const d = desktop();
+    const proposal = ask(8, { kind: 'work_item_change', session_id: 'coord', agent_name: 'Coordinator', work_item_id: null });
+    const changes = ['priority', 'combine', 'split'];
+    d.notifier.onSnapshot(state(8, [proposal]));
+    d.notifier.onEvent(opened(proposal, { changes }));
+    d.notifier.onSnapshot(state(9, [proposal]));
+    d.notifier.onEvent(event(9, 'ask.opened', { ...proposal, changes: [...changes, 'priority'] }));
+    expect(d.banners).toHaveLength(1);
+    expect(d.banners[0].title).toBe('Coordinator · Team Docs');
+    d.banners[0].click();
+    expect(d.open).toHaveBeenCalledWith({ kind: 'coordinator', projectId: 'general', storeEpoch: 1, openedSeq: 8, askId: proposal.ask_id, sessionId: 'coord' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent(event(10, 'ask.withdrawn', { ask_id: '[redacted]', opened_seq: 8 }));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+  });
+
+  it('keeps focus, category preferences and the Dock switch independent', () => {
+    const d = desktop();
+    const first = ask(1), next = ask(2);
+    d.focus(true);
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onEvent(opened(first));
+    expect(d.banners).toEqual([]);
+    expect(d.open).not.toHaveBeenCalled();
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.focus(false);
+    d.muteAsks();
+    d.badgeEnabled(false);
+    d.notifier.refreshBadge();
+    d.notifier.onSnapshot(state(2, [first, next]));
+    d.notifier.onEvent(opened(next));
+    expect(d.banners).toEqual([]);
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.badgeEnabled(true);
+    d.notifier.refreshBadge();
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+  });
+
+  it('resumes without posting closed, Auto-answered or duplicated openings, and matches a reopened ID by generation', () => {
+    const d = desktop();
+    const old = ask(5), reopened = ask(10, { ask_id: old.ask_id });
+    d.notifier.onSnapshot(state(11, [reopened]));
+    d.notifier.onEvent(opened(old));
+    d.notifier.onEvent(event(6, 'ask.answered', { opened_seq: 5, answered_in: 'auto' }));
+    expect(d.banners).toHaveLength(0);
+    d.notifier.onEvent(opened(reopened, { ask_id: '[redacted]' }));
+    d.notifier.onEvent(opened(reopened));
+    expect(d.banners).toHaveLength(1);
+    d.notifier.onEvent(event(12, 'ask.withdrawn', { ask_id: reopened.ask_id, opened_seq: 5 }));
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+    d.notifier.onEvent(event(13, 'ask.expired', { opened_seq: 10 }));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.notifier.onSnapshot(state(12, [reopened]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    const restored = ask(2);
+    d.notifier.onSnapshot(state(2, [restored], 2));
+    expect(d.banners).toHaveLength(1);
+    d.banners[0].click();
+    expect(d.open).not.toHaveBeenCalled();
+    const fresh = ask(3);
+    d.notifier.onSnapshot(state(3, [restored, fresh], 2));
+    d.notifier.onEvent(opened(fresh));
+    expect(d.banners).toHaveLength(2);
+    expect(d.banners[1].title).toBe('Retry sync');
+  });
+
+  it('keeps rule cards, outside edits and routine events quiet and hides secret question text', () => {
+    const d = desktop();
+    const rule = ask(1, { kind: 'rule_proposal' }), edit = ask(2, { kind: 'memory_change' });
+    d.notifier.onSnapshot(state(3, [rule, edit]));
+    d.notifier.onEvent(opened(rule));
+    d.notifier.onEvent(opened(edit));
+    d.notifier.onEvent(event(3, 'turn.ended'));
+    expect(d.banners).toHaveLength(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    const secret = ask(4, { kind: 'question', secret: true, summary: 'Private question' });
+    d.notifier.onSnapshot(state(4, [secret]));
+    d.notifier.onEvent(opened(secret));
+    expect(d.banners[0].body).toBe('Build needs you');
+  });
+
+  it('posts a Next agent ask only once and takes Next agent and findings questions to their work item', () => {
+    const d = desktop();
+    const next = ask(1, { kind: 'next_agent' });
+    d.notifier.onSnapshot(state(1, [next]));
+    d.notifier.onEvent(opened(next, { proposal: { flow_agent: 'review' } }));
+    d.notifier.onEvent(event(2, 'step_done'));
+    expect(d.banners).toHaveLength(1);
+    expect(d.banners[0].body).toBe('Build is done. Review is next.');
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'work-item', workItemId: 'w1', storeEpoch: 1, openedSeq: 1, askId: next.ask_id });
+    const finding = ask(3, { kind: 'question', page_id: 'findings' });
+    d.advance(15_000);
+    d.notifier.onSnapshot(state(3, [finding]));
+    d.notifier.onEvent(opened(finding));
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'work-item', workItemId: 'w1', storeEpoch: 1, openedSeq: 3, askId: finding.ask_id });
+  });
+
+  it('drops a grouped legacy opening when a new snapshot reuses its ID at another time', () => {
+    const d = desktop();
+    const a = ask(1, { opened_seq: null, opened_at: 'first' });
+    const b = ask(2, { opened_seq: null, opened_at: 'second' });
+    d.notifier.onSnapshot(state(2, [a, b]));
+    d.notifier.onEvent(event(1, 'ask.opened', { ask_id: a.ask_id, opened_at: 'first' }));
+    d.notifier.onEvent(event(2, 'ask.opened', { ask_id: b.ask_id, opened_at: 'second' }));
+    d.notifier.onSnapshot(state(5, [{ ...a, opened_at: 'replacement' }]));
+    d.banners[1].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
+  });
+
+  it('distinguishes an initial Start and a failed launch retry from a handoff', () => {
+    const d = desktop();
+    const proposal = { flow_agent: 'start_work', launch_mode: 'own_login', harness: 'claude_code' };
+    for (const seq of [1, 2]) {
+      const card = ask(seq, { ask_id: 'start', kind: 'next_agent', session_id: null,
+        launch_failure_reason: seq === 2 ? 'spawn_failed' : undefined });
+      d.notifier.onSnapshot(state(seq, [card]));
+      d.notifier.onEvent(opened(card, { proposal }));
+      d.advance(10_001);
+    }
+    expect(d.banners.map(n => n.body)).toEqual(['Start work', 'Couldn’t start this agent. Try again.']);
+  });
+
+  it('names the coordinator that proposed an agent, on its work item, with one badge unit per card', () => {
+    const d = desktop();
+    const proposal = { harness: 'claude_code', launch_mode: 'own_login', proposed_by_session_id: 'coord-1' };
+    const later = ask(1, { ask_id: 'propose-build', kind: 'next_agent', session_id: null, agent_name: null, summary: 'Build' });
+    const first = ask(2, { ask_id: 'propose-start', kind: 'next_agent', session_id: null, agent_name: null, summary: 'Start work',
+      work_item_id: 'w2' });
+    const unnamed = ask(3, { ask_id: 'propose-review', kind: 'next_agent', session_id: null, agent_name: null, summary: 'Review' });
+    const coordinator = { session_id: 'coord-1', name: 'alpha coordinator', work_item_id: null, flow_agent: 'coordinator' };
+    const snapshot = (seq: number, open: NotificationAsk[]) => ({ ...state(seq, open), sessions: [...state(seq, open).sessions, coordinator] });
+
+    d.notifier.onSnapshot(snapshot(1, [later]));
+    d.notifier.onEvent(opened(later, { proposal: { ...proposal, flow_agent: 'build', proposed_by_name: 'coord-alpha' } }));
+    expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'coord-alpha proposes Build' });
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'work-item', workItemId: 'w1', storeEpoch: 1, openedSeq: 1, askId: 'propose-build' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+
+    d.advance(10_001);
+    d.notifier.onSnapshot(snapshot(2, [later, first]));
+    d.notifier.onEvent(opened(first, { proposal: { ...proposal, flow_agent: 'start_work', proposed_by_name: 'coord-alpha' } }));
+    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Start work' });
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+
+    /* With no launch name, the coordinator's session names it. */
+    d.advance(10_001);
+    d.notifier.onSnapshot(snapshot(3, [later, first, unnamed]));
+    d.notifier.onEvent(opened(unnamed, { proposal: { ...proposal, flow_agent: 'review', proposed_by_name: null } }));
+    expect(d.banners[2].body).toBe('alpha coordinator proposes Review');
+    expect(d.setBadge).toHaveBeenLastCalledWith(3);
+  });
+
+  it('keeps an exact burst count and a short preview and finds the last remaining member', () => {
+    const d = desktop();
+    const asks = Array.from({ length: 100 }, (_, idx) => ask(idx + 1, { work_item_id: 'work-' + idx }));
+    d.notifier.onSnapshot(state(100, asks));
+    for (const card of asks) d.notifier.onEvent(opened(card));
+    const last = d.banners.at(-1)!;
+    expect(last.title).toBe('100 asks from 100 work items');
+    expect(last.body).toBe('work-0, work-1, work-2…');
+    d.notifier.onSnapshot(state(101, [asks[99]]));
+    last.click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: true });
+    d.notifier.onSnapshot(state(102, []));
+    last.click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'inbox', needsYou: false });
+  });
+
+  it('shows the failure notice once and keeps the Dock clear through later changes', () => {
+    const d = desktop();
+    const first = ask(1);
+    d.notifier.onSnapshot(state(1, [first]));
+    d.notifier.onEvent(opened(first));
+    d.banners[0].failed();
+    d.banners[0].failed();
+    d.banners[0].shown();
+    expect(d.onFailed).toHaveBeenCalledOnce();
+    const second = ask(2);
+    d.notifier.onSnapshot(state(2, [first, second]));
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.notifier.onEvent(opened(second));
+    d.banners[1].shown();
+    d.banners[0].failed();
+    expect(d.onAvailable).toHaveBeenCalledOnce();
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+  });
+
+  it('returns the Dock count when macOS allows notifications again, and notifies a later failure', () => {
+    const d = desktop();
+    const first = ask(1);
+    const second = ask(2);
+    d.notifier.onSnapshot(state(2, [first, second]));
+    d.notifier.onEvent(opened(first));
+    d.banners[0].failed();
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+    d.notifier.permissionRestored();
+    expect(d.setBadge).toHaveBeenLastCalledWith(2);
+    expect(d.onAvailable).not.toHaveBeenCalled();
+    d.advance(60_000);
+    d.notifier.onEvent(opened(second));
+    d.banners[1].failed();
+    expect(d.onFailed).toHaveBeenCalledTimes(2);
+    expect(d.setBadge).toHaveBeenLastCalledWith(0);
+  });
+
+  it('leaves the Dock alone when nothing had failed', () => {
+    const d = desktop();
+    d.notifier.onSnapshot(state(1, [ask(1)]));
+    const writes = d.setBadge.mock.calls.length;
+    d.notifier.permissionRestored();
+    expect(d.setBadge).toHaveBeenCalledTimes(writes);
+  });
+});

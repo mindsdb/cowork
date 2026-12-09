@@ -1,7 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
-const hostMock = vi.hoisted(() => ({ host: { isWeb: false } }));
+const hostMock = vi.hoisted(() => {
+  const factoryStart = {
+    listeners: [],
+    getState: vi.fn(async () => null),
+    onStateChange: (callback) => {
+      factoryStart.listeners.push(callback);
+      return () => { factoryStart.listeners = factoryStart.listeners.filter((listener) => listener !== callback); };
+    },
+  };
+  return { host: { isWeb: false, factoryStart } };
+});
 vi.mock('../../platform/host', () => ({ host: hostMock.host }));
 
 const apiMock = vi.hoisted(() => ({
@@ -30,8 +40,14 @@ const render = (extra = {}) => {
   return { hook, d };
 };
 
+function publishFactoryStartFailure(state) {
+  act(() => { for (const listener of hostMock.host.factoryStart.listeners) listener(state); });
+}
+
 beforeEach(() => {
   hostMock.host.isWeb = false;
+  hostMock.host.factoryStart.listeners = [];
+  hostMock.host.factoryStart.getState.mockReset().mockResolvedValue(null);
   apiMock.createProject.mockReset().mockResolvedValue({});
   apiMock.fetchProjects.mockReset().mockResolvedValue([{ id: 'g', name: 'general' }]);
 });
@@ -54,6 +70,33 @@ describe('useBootDecisions', () => {
     expect(d.setServerHelpOpen).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(12_000); });
     expect(d.setServerHelpOpen).toHaveBeenCalledWith(true);
+  });
+
+  /* The factory start screen already covers a failed start, and the help
+     modal would take its focus. */
+  it('holds the watchdog while a factory start failure is published', async () => {
+    vi.useFakeTimers();
+    hostMock.host.factoryStart.getState.mockResolvedValue({ kind: 'restored', exitMessage: 'The backend exited.' });
+    const { d } = render({ serverOnline: false });
+    await act(async () => {});
+
+    act(() => { vi.advanceTimersByTime(12_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
+
+    publishFactoryStartFailure(null);
+    act(() => { vi.advanceTimersByTime(12_000); });
+    expect(d.setServerHelpOpen).toHaveBeenCalledOnce();
+    expect(d.setServerHelpOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('stops a running watchdog when a factory start failure is published', () => {
+    vi.useFakeTimers();
+    const { d } = render({ serverOnline: false });
+
+    act(() => { vi.advanceTimersByTime(6_000); });
+    publishFactoryStartFailure({ kind: 'newer-commit' });
+    act(() => { vi.advanceTimersByTime(12_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
   });
 
   it('does not fire the watchdog once the server is online', () => {

@@ -43,11 +43,6 @@
       "count": 3
     }
   },
-  "src/main/coding-workspace.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 12
-    }
-  },
   "src/main/cowork-home.ts": {
     "preserve-caught-error": {
       "count": 1
@@ -137,7 +132,7 @@
   },
   "src/main/minds-auth.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 17
+      "count": 14
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 4
@@ -339,7 +334,7 @@
       "count": 14
     },
     "react-hooks/exhaustive-deps": {
-      "count": 12
+      "count": 11
     }
   },
   "src/renderer/cowork/App.sharepointConnect.test.jsx": {
@@ -622,9 +617,6 @@
     }
   },
   "src/renderer/cowork/code/useCodingSession.ts": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     },
@@ -763,11 +755,6 @@
       "count": 6
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/SearchModal.jsx": {
-    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
@@ -1329,11 +1316,6 @@
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/project/NewProjectModal.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -2038,11 +2020,6 @@
   },
   "src/renderer/cowork/views/settings/SettingsView.versionCopy.test.jsx": {
     "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/UpdatesSection.jsx": {
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },

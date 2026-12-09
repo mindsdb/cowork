@@ -20,6 +20,8 @@ vi.mock('./token-store', () => ({
   isAccessTokenExpired: vi.fn(() => false),
 }));
 vi.mock('./server-process', () => ({
+  restoreFactoryOwnerAfterRefresh: vi.fn(),
+  getRunningSidecarOrgId: () => null,
   stopServer: vi.fn(),
   startServer: vi.fn(),
   isServerRunning: vi.fn(() => true),

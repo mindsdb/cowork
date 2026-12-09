@@ -13,6 +13,22 @@ export interface ProjectFolder {
   commands: ProjectCommand[];
 }
 
+/* The sidecar's RepositoryClone: clone `source_url` into a new folder inside
+   `parent_path`. A GitHub pick names its connection, and the sidecar clones
+   through that account whether or not a project holds it. `id` also names
+   the running clone to its stop route. */
+export interface RepositoryCloneRequest {
+  id: string;
+  source_url: string;
+  parent_path: string;
+  connector_name?: string | null;
+}
+
+/* The stop route's answer: whether a clone by that id was running. */
+export interface RepositoryCloneStop {
+  stopped: boolean;
+}
+
 interface ProjectResourceBase {
   id: string;
   name: string;

@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "Project settings",
+    "kind": "Skill",
+    "source": "{skill} · from the Skills library",
+    "readOnly": "Read only here. Edit it in Cowork's Skills library, where its versions live.",
+    "edit": "Edit in the Skills library",
+    "whatItDoes": "What it does",
+    "noInstructions": "This skill has no instructions.",
+    "loading": "Loading the skill…",
+    "notFound": "The Skills library has no skill named {skill}.",
+    "loadFailed": "Couldn't load the Skills library.",
+    "retry": "Retry"
+  }
+}

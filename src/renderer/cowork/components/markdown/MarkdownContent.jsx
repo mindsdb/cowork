@@ -27,6 +27,9 @@ import { FigureMark } from './FigureMark';
 import { MarkdownImage } from './MarkdownImage';
 import { host } from '../../../platform/host';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
+import {
+  isLibraryHref, isProjectFileHref, LibraryLinkContext, ProjectFileLink, readerComponents, readerPlugins,
+} from './markdownReader';
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
 import i18n from '../../../lib/i18n';
@@ -279,7 +282,7 @@ const sanitizeSchema = {
   },
   protocols: {
     ...(defaultSchema.protocols || {}),
-    href: [...(defaultSchema.protocols?.href || []), 'engram'],
+    href: [...(defaultSchema.protocols?.href || []), 'engram', 'library', 'project-file'],
   },
 };
 
@@ -391,6 +394,10 @@ const _MD_CODE_REGION = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`)/g;
 
 const _isBlankRun = (s) => /^\s*$/.test(s);
 
+// Native single-$ inline math, pandoc-guarded (see _normalizeMathDelimiters).
+// Lookarounds keep `$$` display pairs and currency dollars untouched.
+const _SINGLE_DOLLAR_MATH = /(?<!\$)\$(?!\$)(?![\d\s])([^$\n]*?\S)\$(?!\$)(?!\d)/g;
+
 // Math comes from model/user-authored chat text, so keep KaTeX's unsafe HTML
 // extensions disabled and bound the amount of layout/macro work one formula
 // can request. These match KaTeX's secure defaults where one exists, but are
@@ -434,7 +441,13 @@ const _KATEX_OPTIONS = Object.freeze({
 // prize", "from $5 to $10", and "$5;($x$ …)" keep their literal dollars.
 // Leading-digit inline like "$2\pi$" stays literal on purpose — write
 // "\(2\pi\)" for that, which is unambiguous.
-export function _normalizeMathDelimiters(text) {
+//
+// `keepLines` (the Library reader) moves no text to another line, so every
+// block's source line stays the file's: `\[`, `\]`, `\(` and `\)` each become
+// `$$` in place, bodies keep their own line breaks, and a one-line `\[x\]`
+// renders inline instead of as a centered block. A pair the swap would break
+// stays as written (see _swapInPlace).
+export function _normalizeMathDelimiters(text, { keepLines = false } = {}) {
   if (!text || typeof text !== 'string') return text;
   // Fast path: nothing to do without a `\(`, `\[`, or a `$`.
   if (
@@ -457,11 +470,43 @@ export function _normalizeMathDelimiters(text) {
     code.push(m);
     return token;
   });
-  const converted = _convertMathDelimiters(stashed);
+  const converted = _convertMathDelimiters(stashed, keepLines);
   return converted.replace(/\u0000(\d+)\u0000/g, (_m, i) => code[Number(i)]);
 }
 
-function _convertMathDelimiters(text) {
+// Before a delimiter that starts its line inside a list item or a quote.
+const _LINE_LEAD = /^[ \t]*(?:(?:>|[-*+]|\d{1,9}[.)])[ \t]*)*$/;
+// A quote's continuation line before its text.
+const _QUOTE_LEAD = /^[ \t]*(?:>[ \t]*)*$/;
+
+/* `keepLines`: swap a pair's delimiters for `$$` in place, or leave the pair
+   as written when the swap would break the page. A `$$` that starts a line
+   opens a display block, which closes only on a line holding nothing but
+   `$$`, so a misplaced one swallows the rest of the page. A pair that spans
+   lines is swapped when both delimiters stand alone on their lines, or when
+   neither starts one. A `\[ … \]` on one line is swapped only when it fills
+   its line: in the middle of a sentence it is an escaped bracket far more
+   often than a formula. */
+function _swapInPlace(match, body, offset, whole, display) {
+  const before = whole.slice(whole.lastIndexOf('\n', offset - 1) + 1, offset);
+  const after = whole.slice(offset + match.length).split('\n', 1)[0];
+  if (!body.includes('\n')) {
+    return !display || (_LINE_LEAD.test(before) && _isBlankRun(after)) ? `$$${body}$$` : match;
+  }
+  const first = body.slice(0, body.indexOf('\n'));
+  const last = body.slice(body.lastIndexOf('\n') + 1);
+  const ownLines = _LINE_LEAD.test(before) && _isBlankRun(first) && _QUOTE_LEAD.test(last) && _isBlankRun(after);
+  const inLine = !display && !_LINE_LEAD.test(before) && !_QUOTE_LEAD.test(last);
+  return ownLines || inLine ? `$$${body}$$` : match;
+}
+
+function _convertMathDelimiters(text, keepLines = false) {
+  if (keepLines) {
+    return text
+      .replace(/\\\[([\s\S]+?)\\\]/g, (m, body, offset, whole) => _swapInPlace(m, body, offset, whole, true))
+      .replace(/\\\(([\s\S]+?)\\\)/g, (m, body, offset, whole) => _swapInPlace(m, body, offset, whole, false))
+      .replace(_SINGLE_DOLLAR_MATH, (_m, body) => `$$${body.trim()}$$`);
+  }
   return text
     // Display \[ … \]. Only inject a block ($$ on its own lines) when the
     // delimiters already sit on their own line; otherwise the blank lines
@@ -478,7 +523,7 @@ function _convertMathDelimiters(text) {
     .replace(/\\\(([\s\S]+?)\\\)/g, (_m, body) => `$$${body.trim()}$$`)
     // Native single-$ inline math, pandoc-guarded (see the block comment).
     // Lookarounds keep `$$` display pairs and currency dollars untouched.
-    .replace(/(?<!\$)\$(?!\$)(?![\d\s])([^$\n]*?\S)\$(?!\$)(?!\d)/g, (_m, body) => `$$${body.trim()}$$`);
+    .replace(_SINGLE_DOLLAR_MATH, (_m, body) => `$$${body.trim()}$$`);
 }
 
 // Engram metadata in lessons.md / rules.md / profile.md is encoded
@@ -580,9 +625,13 @@ function remarkHtmlComments() {
 /* react-markdown empties a link to any scheme but http(s), irc(s), mailto and
  * xmpp before the `a` override sees it, so the `engram:` links
  * remarkHtmlComments writes would arrive empty and show as plain text.
- * Keep them on links, and leave every other URL to react-markdown's check. */
+ * Keep them, and the reader's `library:` and `project-file:` links, on links,
+ * and leave every other URL to react-markdown's check. Outside the reader the
+ * `a` override shows a `library:` link as inert text (isSafeExternalHref
+ * refuses the scheme), and draws a `project-file:` link with ProjectFileLink. */
 function _markdownUrlTransform(url, key) {
-  return key === 'href' && url.startsWith('engram:') ? url : defaultUrlTransform(url);
+  const kept = url.startsWith('engram:') || isLibraryHref(url) || isProjectFileHref(url);
+  return key === 'href' && kept ? url : defaultUrlTransform(url);
 }
 
 // Size-scoped class strings, picked by the `size` prop. `dense` halves the
@@ -722,6 +771,15 @@ export const MarkdownContent = memo(function MarkdownContent({
      when that `src` may not load. Without it images render as written, which
      is what chat keeps (see remarkArtifactLocalLinks). */
   loadImage = null,
+  /* The Library reader (markdownReader): the page's text parsed as written,
+     so every block's `data-line` is its line in the file; charts and forms
+     off; images through LibraryImage, which loads them from the page's
+     folder under a LibraryImageContext and shows their alt text without one;
+     `library:` links handed to `onLibraryLink`, or inert without it. Off
+     everywhere else. */
+  reader = false,
+  readerPageId,
+  onLibraryLink = null,
 }) {
   const rootRef = useRef(null);
   /* Read at click time, so a parent passing fresh callbacks every render
@@ -735,6 +793,8 @@ export const MarkdownContent = memo(function MarkdownContent({
   const canOpenFigureStep = !!onOpenFigureStep;
   const canViewFigureFile = !!onViewFigureFile;
   const markFigures = hasFigureMarks(figureSources);
+  const formsOn = enableForms && !reader;
+  const chartsOn = enableCharts && !reader;
   const figureContext = useMemo(() => /** @type {FigureSourcesContextValue} */ ({
     figures: markFigures ? figureSources : null,
     onOpenStep: canOpenFigureStep ? (stepId) => openFigureStepRef.current?.(stepId) : null,
@@ -747,16 +807,18 @@ export const MarkdownContent = memo(function MarkdownContent({
   // `isAssistant` so only LLM output gets that fix-up.
   const normalized = useMemo(
     () => {
+      // The reader parses the page as written, so each line stays the file's.
+      if (reader) return _normalizeMathDelimiters(text, { keepLines: true });
       // User turns are pasted/typed: strip a uniform copied-in indent so
       // CommonMark doesn't promote pasted prose to an indented code block.
       const source = variant === 'user' ? _dedentUserText(text) : text;
       const merged = isAssistant ? _mergeInlineCodeLines(source) : source;
-      const formNormalized = enableForms ? _normalizeFormFences(merged) : merged;
+      const formNormalized = formsOn ? _normalizeFormFences(merged) : merged;
       // Applied to every variant so a formula pasted into the composer
       // renders too — not just assistant output.
       return _normalizeMathDelimiters(formNormalized);
     },
-    [text, enableForms, isAssistant, variant],
+    [text, formsOn, isAssistant, variant, reader],
   );
   const sz = _SIZES[size] || _SIZES.default;
 
@@ -905,8 +967,8 @@ export const MarkdownContent = memo(function MarkdownContent({
         complete={complete}
         conversationId={conversationId}
         variant={variant}
-        enableForms={enableForms}
-        enableCharts={enableCharts}
+        enableForms={formsOn}
+        enableCharts={chartsOn}
         overflowCue={codeOverflowCue}
         {...props}
       />
@@ -963,6 +1025,9 @@ export const MarkdownContent = memo(function MarkdownContent({
           </span>
         );
       }
+      // A file in the page's project: a card under the renderer a Library
+      // view provides, inert text everywhere else. Never an <a>.
+      if (isProjectFileHref(href)) return <ProjectFileLink href={href}>{props.children}</ProjectFileLink>;
       // Unsafe / unsupported schemes (file:, data:, javascript:, etc.)
       // render as plain text so a stray malicious link can't navigate
       // the renderer to a privileged location. We add `title` so users
@@ -1030,22 +1095,26 @@ export const MarkdownContent = memo(function MarkdownContent({
       const child = Array.isArray(props.children) ? props.children[0] : props.children;
       const childClass = child?.props?.className || '';
 
+      const line = props['data-line'];
+
       if (typeof childClass === 'string' && childClass.startsWith('language-')) {
-        return props.children;
+        return line === undefined ? props.children : cloneElement(child, { dataLine: line });
       }
 
       if (isValidElement(child)) {
-        return cloneElement(child, { block: true });
+        return cloneElement(child, { block: true, dataLine: line });
       }
 
       return <pre className="my-2 overflow-x-auto" {...props} />;
     },
   };
-  }, [id, complete, conversationId, sz, variant, enableForms, enableCharts, codeOverflowCue, animateStreamingWords, loadImage]);
+  }, [id, complete, conversationId, sz, variant, formsOn, chartsOn, codeOverflowCue, animateStreamingWords, loadImage]);
+  const shownComponents = useMemo(() => (reader ? readerComponents(components, readerPageId) : components), [reader, components, readerPageId]);
 
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
       <FigureSourcesContext.Provider value={figureContext}>
+      <LibraryLinkContext.Provider value={onLibraryLink}>
       <Markdown
         remarkPlugins={remarkPlugins}
         // rehypeKatex runs AFTER rehypeSanitize: sanitize keeps the
@@ -1055,13 +1124,15 @@ export const MarkdownContent = memo(function MarkdownContent({
         // source) so it deliberately isn't re-sanitized.
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
+          ...(reader ? readerPlugins : []),
           [rehypeKatex, _KATEX_OPTIONS],
         ]}
-        components={components}
+        components={shownComponents}
         urlTransform={_markdownUrlTransform}
       >
         {normalized || ''}
       </Markdown>
+      </LibraryLinkContext.Provider>
       </FigureSourcesContext.Provider>
     </div>
   );

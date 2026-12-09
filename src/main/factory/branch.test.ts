@@ -1,0 +1,245 @@
+import { execFileSync } from 'node:child_process';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
+
+import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+import { BRANCH_CHECK_PATH, BRANCH_PATH, NO_REPOSITORY_REASONS, type BranchCheck, type BranchRefusal, type BranchResult, type BranchTarget } from '../../shared/factory-branch';
+import {
+  BRANCH_CHECK_MS_PER_REPOSITORY,
+  BRANCH_CREATE_MS_PER_REPOSITORY,
+  createFactoryBranch,
+  parseBranchTarget,
+  type BranchBody,
+  type BranchCreateBody,
+  type FactoryBranchDeps,
+} from './branch';
+import type { SidecarAnswer, SidecarPost } from './worktrees';
+
+const TARGET = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b', 'X-Cowork-App-Secret': 's' }, generation: 'g1' };
+const BUILD: BranchTarget = { workItemId: 'wi 12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' };
+const ENV = { PATH: '/usr/bin', HOME: '/Users/me', GIT_TERMINAL_PROMPT: '1' };
+const FREE = { resource_id: 'res_1', repo: 'alpha-api', state: 'free', git: null };
+const TAKEN = { resource_id: 'res_2', repo: 'alpha-web', state: 'taken', git: 'abc123\trefs/heads/jdoe/wi-12-fix-the-flaky-login-test' };
+const MISSING = { resource_id: 'res_3', repo: 'alpha-docs', state: 'missing', git: 'Repository alpha-docs has no checkout on this computer' };
+const YES = () => true;
+
+function branch(answer: SidecarAnswer | (() => SidecarAnswer), overrides: Partial<FactoryBranchDeps> = {}) {
+  const posts: SidecarPost<BranchBody | BranchCreateBody>[] = [];
+  const deps: FactoryBranchDeps = {
+    sidecar: () => TARGET,
+    send: vi.fn(async (post: SidecarPost<BranchBody | BranchCreateBody>) => {
+      posts.push(post);
+      return typeof answer === 'function' ? answer() : answer;
+    }),
+    agentEnv: async () => ({ env: ENV, fallback: null }),
+    ...overrides,
+  };
+  return { api: createFactoryBranch(deps), posts };
+}
+
+const answered = (status: number, body: unknown): SidecarAnswer => ({ kind: 'answered', status, body });
+
+describe('the branch check', () => {
+  it('posts the agent, the name and the login shell environment to the work item’s route', async () => {
+    const check = { name: BUILD.name, own: false, refusal: null, startable: false, repositories: [FREE, TAKEN] };
+    const { api, posts } = branch(answered(200, check));
+    expect(await api.check(BUILD, YES)).toEqual({ ok: true, check });
+    expect(posts).toEqual([{
+      url: 'http://127.0.0.1:47311/api/v1/factory/work-items/wi%2012/branch-check',
+      headers: TARGET.headers,
+      body: { flow_agent: 'build', name: BUILD.name, environment: ENV },
+      deadlineMs: 60_000,
+    }]);
+  });
+
+  it('reads a repository the name can’t go in', async () => {
+    const check = { name: BUILD.name, own: false, refusal: null, startable: false, repositories: [FREE, MISSING] };
+    expect(await branch(answered(200, check)).api.check(BUILD, YES)).toEqual({ ok: true, check });
+  });
+
+  it('posts nothing when the store changed while the shell read ran', async () => {
+    let active = true;
+    const { api, posts } = branch(answered(200, {}), {
+      agentEnv: async () => { active = false; return { env: ENV, fallback: null }; },
+    });
+    expect(await api.check(BUILD, () => active)).toEqual({ ok: false, error: 'unavailable' });
+    expect(await api.create(BUILD, 'ask_1', () => active)).toEqual({ ok: false, refusal: { error: 'unavailable' } });
+    expect(posts).toEqual([]);
+  });
+
+  it('reads a refused name and a Project with no repository', async () => {
+    expect(await branch(answered(422, { error: 'invalid_branch_name' })).api.check(BUILD, YES)).toEqual({ ok: false, error: 'invalid_branch_name' });
+    const none = { name: 'wi-12', own: false, refusal: 'no_repository', startable: false, repositories: [] };
+    expect(await branch(answered(200, none)).api.check(BUILD, YES)).toEqual({ ok: true, check: none });
+    const noRemote = { ...none, refusal: 'no_remote_repository' };
+    expect(await branch(answered(200, noRemote)).api.check(BUILD, YES)).toEqual({ ok: true, check: noRemote });
+  });
+
+  it.each([
+    ['an answer it can’t read', answered(200, { name: 'x', own: false, refusal: null, startable: true, repositories: [{ ...FREE, state: 'created' }] })],
+    ['a 404 from an older sidecar', answered(404, { detail: 'Not Found' })],
+    ['a server error', answered(500, null)],
+    ['a call that timed out', { kind: 'timed_out' } as const],
+    ['a refused connection', { kind: 'unreachable', error: new Error('ECONNREFUSED') } as const],
+  ])('answers unavailable for %s, never a free name', async (_case, answer) => {
+    expect(await branch(answer).api.check(BUILD, YES)).toEqual({ ok: false, error: 'unavailable' });
+  });
+
+  it('sends nothing while no proven sidecar runs', async () => {
+    const { api, posts } = branch(answered(200, {}), { sidecar: () => null });
+    expect(await api.check(BUILD, YES)).toEqual({ ok: false, error: 'unavailable' });
+    expect(posts).toEqual([]);
+  });
+});
+
+describe('making the branch', () => {
+  it('posts to the branch route and reads the branch it made', async () => {
+    const result = { branch: BUILD.name, repositories: [{ ...FREE, state: 'created' }, { ...TAKEN, state: 'own', git: null }] };
+    const { api, posts } = branch(answered(200, result));
+    expect(await api.create(BUILD, 'ask_1', YES)).toEqual({ ok: true, result });
+    expect(posts[0].url).toBe('http://127.0.0.1:47311/api/v1/factory/work-items/wi%2012/branch');
+    expect(posts[0].body).toEqual({ flow_agent: 'build', name: BUILD.name, environment: ENV, ask_id: 'ask_1' });
+    expect(posts[0].deadlineMs).toBe(150_000);
+  });
+
+  it.each([
+    ['a taken name', answered(409, { error: 'branch_taken', repositories: [FREE, TAKEN] }), { error: 'branch_taken', repositories: [FREE, TAKEN] }],
+    ['a missing repository', answered(409, { error: 'repository_missing', repositories: [FREE, MISSING] }),
+      { error: 'repository_missing', repositories: [FREE, MISSING] }],
+    ['an ask that changed', answered(409, { error: 'ask_changed' }), { error: 'ask_changed' }],
+    ['no repository', answered(409, { error: 'no_repository' }), { error: 'no_repository' }],
+    ['folders with no remote', answered(409, { error: 'no_remote_repository' }), { error: 'no_remote_repository' }],
+    ['a refused name', answered(422, { error: 'invalid_branch_name' }), { error: 'invalid_branch_name' }],
+    ['Git’s failure', answered(503, { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: could not read from remote repository' }),
+      { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: could not read from remote repository' }],
+    ['a 409 it can’t read', answered(409, { error: 'branch_taken' }), { error: 'unavailable' }],
+    ['a 503 without Git’s words', answered(503, { error: 'git_failed' }), { error: 'unavailable' }],
+    ['a 200 it can’t read', answered(200, { branch: 7, repositories: [] }), { error: 'unavailable' }],
+    ['a broken connection', { kind: 'broken', error: new Error('socket hang up') } as const, { error: 'unavailable' }],
+  ])('refuses on %s', async (_case, answer, refusal) => {
+    expect(await branch(answer).api.create(BUILD, 'ask_1', YES)).toEqual({ ok: false, refusal });
+  });
+});
+
+describe('the deadline', () => {
+  const repositories = (count: number) => Array.from({ length: count }, (_, index) => ({ ...FREE, resource_id: 'res_' + index }));
+
+  it('grows with the repositories the last check counted, from the fixed floor', async () => {
+    let next: SidecarAnswer = answered(200, { name: BUILD.name, own: false, refusal: null, startable: true, repositories: repositories(4) });
+    const { api, posts } = branch(() => next);
+    await api.check(BUILD, YES);
+    await api.check(BUILD, YES);
+    next = answered(200, { branch: BUILD.name, repositories: [] });
+    await api.create(BUILD, 'ask_1', YES);
+    await api.check({ ...BUILD, workItemId: 'wi_other' }, YES);
+    expect(posts.map(post => post.deadlineMs)).toEqual([60_000, 100_000, 600_000, 60_000]);
+  });
+
+  it('counts the repositories a taken name lists, and keeps the floor for one repository', async () => {
+    let next: SidecarAnswer = answered(409, { error: 'branch_taken', repositories: [FREE, TAKEN, { ...FREE, resource_id: 'res_3' }] });
+    const { api, posts } = branch(() => next);
+    await api.create(BUILD, 'ask_1', YES);
+    await api.create(BUILD, 'ask_1', YES);
+    next = answered(200, { name: BUILD.name, own: false, refusal: null, startable: true, repositories: [FREE] });
+    await api.check(BUILD, YES);
+    await api.create(BUILD, 'ask_1', YES);
+    expect(posts.map(post => post.deadlineMs)).toEqual([150_000, 450_000, 75_000, 150_000]);
+  });
+
+  it('doubles after each call that timed out, to at most four times the usual deadline, and drops back after an answer', async () => {
+    let next: SidecarAnswer = { kind: 'timed_out' };
+    const { api, posts } = branch(() => next);
+    for (let call = 0; call < 4; call += 1) await api.check(BUILD, YES);
+    next = answered(200, { name: BUILD.name, own: false, refusal: null, startable: true, repositories: [FREE] });
+    await api.check(BUILD, YES);
+    await api.check(BUILD, YES);
+    expect(posts.map(post => post.deadlineMs)).toEqual([60_000, 120_000, 240_000, 240_000, 240_000, 60_000]);
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('leaves each repository the time the paired sidecar gives its Git commands', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.work_item_branch import FETCH_TIMEOUT_SECONDS, GIT_TIMEOUT_SECONDS',
+      'print(json.dumps([GIT_TIMEOUT_SECONDS, FETCH_TIMEOUT_SECONDS]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [git, fetch] = JSON.parse(output) as [number, number];
+    expect(BRANCH_CHECK_MS_PER_REPOSITORY).toBeGreaterThan(git * 1000);
+    expect(BRANCH_CREATE_MS_PER_REPOSITORY).toBeGreaterThan((git + fetch) * 1000);
+  }, 30_000);
+});
+
+describe('parseBranchTarget', () => {
+  it('keeps a well-formed target and a null name', () => {
+    expect(parseBranchTarget(BUILD)).toEqual(BUILD);
+    expect(parseBranchTarget({ ...BUILD, name: null })).toEqual({ ...BUILD, name: null });
+  });
+
+  it.each([
+    null, [], 'wi_12', { ...BUILD, workItemId: '' }, { ...BUILD, workItemId: 'w'.repeat(257) }, { ...BUILD, flowAgent: 'builder' },
+    { ...BUILD, name: undefined }, { ...BUILD, name: 'x'.repeat(256) },
+  ])('refuses %j', (value) => {
+    expect(parseBranchTarget(value)).toBeNull();
+  });
+});
+
+describe('the branch routes with the paired sidecar', () => {
+  it('posts the exact click or resume generation with desktop account and window credentials', async () => {
+    const { api, posts } = branch(answered(409, { error: 'code_worktree_unavailable' }));
+    const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'My edit',
+      pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+    expect(await api.create(BUILD, 'ask_1', YES, approval)).toEqual({ ok: false, refusal: { error: 'code_worktree_unavailable' } });
+    await api.create(BUILD, 'ask_1', YES, 7);
+    expect(posts.map(post => post.body)).toEqual([
+      { flow_agent: 'build', environment: ENV, name: BUILD.name, ask_id: 'ask_1', approval },
+      { flow_agent: 'build', environment: ENV, name: BUILD.name, ask_id: 'ask_1', resume_opened_seq: 7 },
+    ]);
+    expect(posts[0].headers).toEqual({ ...TARGET.headers, [FACTORY_SIGNED_IN_HEADER]: '1' });
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('takes the bodies desktop main sends and answers the shapes it reads', () => {
+    const check = { flow_agent: 'build', name: BUILD.name, environment: ENV } satisfies BranchBody;
+    const approval = { decision: 'start' as const, opened_seq: 7, start_line: 'My edit',
+      pick: { model: null, effort: null, ultracode: false }, memory_level: null };
+    const create = { ...check, ask_id: 'ask_1', approval } satisfies BranchCreateBody;
+    const resume = { ...check, ask_id: 'ask_1', resume_opened_seq: 7 } satisfies BranchCreateBody;
+    const answer = { name: BUILD.name!, own: false, refusal: null, startable: false, repositories: [FREE, TAKEN, MISSING] } as BranchCheck;
+    const noRemote: BranchCheck = { name: BUILD.name!, own: false, refusal: 'no_remote_repository', startable: false, repositories: [] };
+    const result = { branch: BUILD.name, repositories: [{ ...FREE, state: 'created' }, { ...FREE, resource_id: 'res_9', state: 'own' }] } as BranchResult;
+    const refusals: BranchRefusal[] = [
+      { error: 'branch_taken', repositories: [TAKEN] } as BranchRefusal,
+      { error: 'repository_missing', repositories: [MISSING] } as BranchRefusal,
+      { error: 'ask_changed' }, { error: 'no_repository' }, { error: 'no_remote_repository' }, { error: 'code_worktree_unavailable' },
+      { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' },
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import branch_routes',
+      'from cowork.factory.work_item_branch import BranchCheck, BranchResult, CheckState, CreateState, NoRepositoryReason',
+      'check, create, resume, answer, no_remote, result, refusals = json.load(sys.stdin)',
+      'branch_routes.BranchRequest.model_validate(check)',
+      'branch_routes.BranchCreateRequest.model_validate(create)',
+      'branch_routes.BranchCreateRequest.model_validate(resume)',
+      'assert set(create) | set(resume) == set(branch_routes.BranchCreateRequest.model_fields)',
+      'BranchCheck.model_validate(answer)',
+      'BranchCheck.model_validate(no_remote)',
+      'BranchResult.model_validate(result)',
+      'models = [branch_routes.BranchBlockedRefusal, branch_routes.BranchBlockedRefusal, branch_routes.AskChangedRefusal,',
+      '          branch_routes.NoRepositoryRefusal, branch_routes.NoRepositoryRefusal, branch_routes.WorktreeUnavailableRefusal,',
+      '          branch_routes.GitFailedRefusal]',
+      'for model, body in zip(models, refusals, strict=True):',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body)',
+      '    model.model_validate(body)',
+      'paths = sorted("/api/v1/factory" + route.path for route in branch_routes.router.routes if route.path.startswith("/work-items/"))',
+      'print(json.dumps([paths, sorted(get_args(CheckState)), sorted(get_args(CreateState)), sorted(get_args(NoRepositoryReason))]))',
+    ].join('\n')], { input: JSON.stringify([check, create, resume, answer, noRemote, result, refusals]), encoding: 'utf8', timeout: 25_000 });
+    const [paths, checkStates, createStates, noRepository] = JSON.parse(output) as string[][];
+    expect(paths).toEqual([BRANCH_PATH, BRANCH_CHECK_PATH].sort());
+    expect(checkStates).toEqual(['free', 'missing', 'own', 'taken', 'unreachable']);
+    expect(createStates).toEqual(['created', 'own']);
+    expect(noRepository).toEqual([...NO_REPOSITORY_REASONS].sort());
+  }, 30_000);
+});

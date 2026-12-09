@@ -2787,9 +2787,10 @@ export default function ChatView({
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
   const taskId = task?.id || '';
-  // Coding mode (ENG-1656 follow-up): a claude-code-harness task never goes
-  // through anton's chat pipeline — it embeds a live PTY terminal instead of
-  // the message transcript + Composer (see CodingTerminal / coding-terminal.ts).
+  /* A saved claude-code-harness task never goes through anton's chat
+     pipeline: it embeds a PTY terminal that relaunches on the user's own
+     sign-in instead of the message transcript and Composer (see
+     CodingTerminal and coding-terminal.ts). */
   const isClaudeCodeTask = task?.harness === 'claude-code';
   const subscribeFormStore = useMemo(
     () => (onChange) => subscribeDataVaultForm(taskId, onChange),
@@ -3819,10 +3820,11 @@ export default function ChatView({
 
         {isClaudeCodeTask ? (
           <CodingTerminal
+            key={task.id}
             taskId={task.id}
             projectPath={artifactProjectPath}
-            message={task.messages?.[0]?.content}
-            model={typeof model === 'string' ? model : model?.id}
+            projectId={task.projectId ?? project?.id ?? null}
+            model={task.model}
           />
         ) : (
         <>

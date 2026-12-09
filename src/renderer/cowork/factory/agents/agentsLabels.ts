@@ -1,0 +1,256 @@
+/*
+ * The words an Agents row shows: its title, its picks, its state's own line,
+ * what Cowork can't see of it, whether its records were deleted, its time in
+ * its state, and its cost. `t` is
+ * the `factoryAgents` translator and `inbox` the `factoryInbox` one, whose
+ * time units, harness names and Ultracode tag the Inbox already shows.
+ */
+import { PERMISSION_LABELS, isPermissionMode } from '../../code/permissions';
+import { effortLabel } from '../../code/reasoning';
+import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
+import { modelName } from '../agent/agentPage';
+import type { SessionState } from '../../../../shared/factory-contract';
+import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
+import { dayLabel, duration, hoursAndMinutes, type Translate } from '../inbox/inboxLabels';
+import type { WorkItemOption } from './agentsModel';
+
+const MICRO_USD = 1_000_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/* "$3.10" for 3_100_000 micro-USD. */
+export function dollars(microUsd: number): string {
+  return formatUsd(microUsd / MICRO_USD);
+}
+
+/*
+ * The name a row and End agent's confirm give an agent: its kind's label from
+ * the Inbox's `agents.<flow_agent>` map, such as "Start work". The handle
+ * (SessionRow.name, such as start-work-12) stays where the design keeps it,
+ * as in "start-work-12 is mid-turn.". No handle carries a part's letter
+ * today: _launch_names in cowork-server's cowork/factory/launches.py
+ * builds start-work-12, then start-work-12b to start-work-12z and
+ * start-work-12-27 for another open launch of the same agent on the same
+ * work item, so a letter after the number is a duplicate's suffix, and the
+ * title leaves it out. A kind this build doesn't name keeps the handle. `t`
+ * may belong to any namespace.
+ */
+export function agentTitle(t: Translate, agent: { name: string; flow_agent: string }): string {
+  return t('agents.' + agent.flow_agent, { ns: 'factoryInbox', defaultValue: agent.name });
+}
+
+/* The work item filter's name for a work item: its title, never its id. The
+   snapshot lists only this account's work items, so once it has loaded, a
+   work item it doesn't list is another account's on this Mac, whose agent
+   the list still shows. Its id (wi_6) holds the sidecar's row id, not the
+   number that account's page shows, so the label claims no number. Before
+   the snapshot loads, nothing says whose it is, so the saved filter's work
+   item reads "Saved work item". */
+export function workItemLabel(t: Translate, option: WorkItemOption, loaded: boolean): string {
+  if (option.title !== null) return option.title;
+  return loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
+}
+
+/* "Claude Code" or "Codex", as the Agents list's rows and filter name them; a
+   harness this build doesn't name keeps its id. `t` is the `factoryAgents`
+   translator. */
+export function harnessLabel(t: Translate, harness: string): string {
+  if (harness === 'anton') return 'Anton';
+  if (harness === 'codex_tab') return t('harnesses.codex_engine');
+  return t('harnesses.' + harness, { defaultValue: harness });
+}
+
+/* "Claude Code · Opus 5.5 · High", or "Codex · GPT-6.1 Sol · High · Full
+   access" for a Codex agent, which also names its permission mode. */
+export function pickLine(t: Translate, agent: InboxAgent): string {
+  const mode = agent.harness === 'codex_engine' && agent.permission_mode && isPermissionMode(agent.permission_mode)
+    ? PERMISSION_LABELS[agent.permission_mode] : null;
+  return [
+    agent.harness ? harnessLabel(t, agent.harness) : null,
+    agent.pick?.model ? modelName(agent.pick.model) : null,
+    agent.pick?.effort ? effortLabel(agent.pick.effort) : null,
+    mode,
+  ].filter(Boolean).join(' · ');
+}
+
+/*
+ * The state's own line from SessionRow.line_code and line_args, or null where
+ * the group already says it all (working, needs you, idle, stopped, ended).
+ * `inbox` formats the time a wait may still last. A usage limit's line names
+ * its reset on the user's clock, as the allowance's refill reads: "11:30 PM",
+ * or "Dec 8, 11:30 PM" on another local day. A reset the sidecar doesn't
+ * know, or one already past, leaves the line without a time.
+ */
+export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number): string | null {
+  const args = agent.line_args;
+  switch (agent.line_code) {
+    case 'starting': return t('line.starting');
+    case 'waiting_on_trust': return t('line.waitingOnTrust');
+    case 'waiting_on_approval': return t('line.waitingOnApproval');
+    case 'waiting_outside': {
+      if (!args.reason) return null;
+      const left = args.until ? (Date.parse(args.until) - now) / 1000 : 0;
+      return left >= 60
+        ? t('line.waitingOutsideUntil', { reason: args.reason, time: hoursAndMinutes(inbox, left) })
+        : t('line.waitingOutside', { reason: args.reason });
+    }
+    case 'background_tasks': return t('line.backgroundTasks', { count: args.background_tasks });
+    case 'recurring_crons': return t('line.recurringCrons', { count: args.recurring_crons });
+    case 'wait_ended': return args.reason ? t('line.waitEnded', { reason: args.reason }) : t('line.waitEndedNoReason');
+    case 'limit_reached': {
+      const reset = formatResetTime(args.until, new Date(now));
+      return reset ? t('line.limitReachedAt', { time: reset }) : t('line.limitReached');
+    }
+    case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
+    case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
+      return t('stop.lines.' + agent.line_code, { ns: 'factory' });
+    case 'interrupted': return t('line.interrupted');
+    case 'failed': return t('line.failed');
+    case 'failed_exit': return args.exit_code === null ? t('line.failed') : t('line.failedExit', { code: args.exit_code });
+    case 'trust_not_accepted': return t('line.trustNotAccepted');
+    case 'managed_settings_rejected': return t('line.managedSettingsRejected');
+    case 'task_deleted': return t('line.taskDeleted');
+    case 'archived': return t('line.archived');
+    default: return null;
+  }
+}
+
+/* The states in which the sidecar takes a new Stop now, as `_ELIGIBLE` in
+   cowork-server's cowork/factory/stop_commands.py lists them, and the
+   lines of a stop still under way, which takes no second one. A stop that
+   waits on a tool shows its own Stop now beside its line instead. */
+const STOP_NOW_STATES: ReadonlySet<SessionState> = new Set(['working', 'needs_you', 'limit_reached', 'waiting_outside', 'idle']);
+const STOP_UNDER_WAY_LINES: ReadonlySet<LineCode> = new Set([
+  'stopping_now', 'stop_force_offered', 'stop_pending_ask', 'stop_pending_limit', 'stop_codex_unconfirmed',
+]);
+
+export function offersStopNow(agent: InboxAgent): boolean {
+  return agent.state !== null && STOP_NOW_STATES.has(agent.state)
+    && !(agent.line_code !== null && STOP_UNDER_WAY_LINES.has(agent.line_code));
+}
+
+/* The lines that send the user to a prompt in the agent's terminal. */
+const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+
+/* The lines of an agent that can't run until something changes. */
+const FAILURE_LINES: ReadonlySet<LineCode> = new Set([
+  'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected',
+]);
+
+/*
+ * How a row's state line reads, as the Agents boards color it: `prompt`
+ * (amber) for a prompt waiting in the agent's terminal, `progress` (cyan) for
+ * a start or a stop still under way, `failure` (red) for an agent that can't
+ * run, and `plain` (light) for every other line.
+ */
+export type LineTone = 'plain' | 'prompt' | 'progress' | 'failure';
+
+export function lineTone(lineCode: LineCode | null): LineTone {
+  if (lineCode === null) return 'plain';
+  if (TERMINAL_PROMPT_LINES.has(lineCode)) return 'prompt';
+  if (lineCode === 'starting' || STOP_UNDER_WAY_LINES.has(lineCode)) return 'progress';
+  if (FAILURE_LINES.has(lineCode)) return 'failure';
+  return 'plain';
+}
+
+/* The watch codes a row names. A row waiting on a prompt in its terminal
+   names none: its own line already sends the user there, and the sidecar
+   sees no hook from it before the prompt is answered. */
+function shownWatchCodes(agent: InboxAgent): ReadonlySet<WatchCode> {
+  return new Set(agent.line_code !== null && TERMINAL_PROMPT_LINES.has(agent.line_code) ? [] : agent.watch_codes);
+}
+
+/* What Cowork can't see of an agent below full watch, from its watch_codes
+   and watch_cause: "Asks show in its terminal: managed settings block
+   Cowork's hooks · chat view unavailable". With no cause, the asks
+   clause names none. An ended agent asks nothing, so its row leaves the asks
+   clause out. */
+export function watchLine(t: Translate, agent: InboxAgent): string | null {
+  const codes = shownWatchCodes(agent);
+  const chat = codes.has('chat_unavailable');
+  const cost = codes.has('cost_unavailable');
+  let unavailable: string | null = null;
+  if (chat && cost) unavailable = t('watch.chatAndCost');
+  else if (chat) unavailable = t('watch.chat');
+  else if (cost) unavailable = t('cost.unavailable');
+  let asks: string | null = null;
+  if (codes.has('asks_in_terminal') && agent.group !== 'ended') {
+    asks = agent.watch_cause
+      ? t('watch.asksInTerminalCause', { cause: t('watch.causes.' + agent.watch_cause) })
+      : t('watch.asksInTerminal');
+  }
+  const parts = [asks, unavailable].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/* "Records deleted · its findings and PRs stay" once the user deleted the
+   agent's records, under any line the row has, so a Failed or Interrupted
+   row still says how it ended. Null for any other row. */
+export function recordsLine(t: Translate, agent: InboxAgent): string | null {
+  return agent.records_deleted ? t('line.recordsDeleted') : null;
+}
+
+/* Under a minute in its state, a row says "just now". */
+function justEntered(agent: InboxAgent, now: number): boolean {
+  return now - Date.parse(agent.state_since) < MINUTE;
+}
+
+/* How long a needs-you, working or idle row has been in its state: "31 min",
+   or "just now". Null for a row that shows a day or a clock time instead: a
+   stopped or ended row, or one whose wait ended. */
+function spanInState(inbox: Translate, agent: InboxAgent, now: number): string | null {
+  if (agent.line_code === 'wait_ended' || agent.group === 'stopped' || agent.group === 'ended') return null;
+  return justEntered(agent, now) ? inbox('common.justNow', { ns: 'app' }) : duration(inbox, agent.state_since, now);
+}
+
+/* "waiting 2 min", "running 31 min", "idle 3 h", "just now", "stopped Mon"
+   or "ended Mon". An idle agent waiting outside Cowork, as for CI, reads as
+   waiting. A stopped or ended row whose own line says how it stopped, or why
+   its wait ended, shows only when: "10:20 PM" today, else its day. An agent at
+   a usage limit sends nothing until it goes on, so its row reads as waiting,
+   "waiting 12 min", until an hour has passed with no news, and then says when
+   it last sent anything: "no news since 9:40 PM". */
+export function timeInState(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string {
+  if (agent.line_code === 'limit_reached') {
+    const lastNews = agent.last_signal_at ?? agent.state_since;
+    if (now - Date.parse(lastNews) >= HOUR) return t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) });
+  }
+  const time = spanInState(inbox, agent, now);
+  if (time === null) {
+    const day = dayLabel(agent.state_since, now, locale);
+    if (stateLine(t, inbox, agent, now) !== null) return day;
+    return agent.group === 'stopped' ? t('time.stopped', { day }) : t('time.ended', { day });
+  }
+  if (justEntered(agent, now)) return time;
+  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached') return t('time.waiting', { time });
+  if (agent.group === 'working') return t('time.running', { time });
+  return agent.state === 'waiting_outside' ? t('time.waiting', { time }) : t('time.idle', { time });
+}
+
+/* What a row's cost shows with Show cost on. `line` ("$3.10 · 42 min") is the
+   cost and the time the agent worked for it, as a work item's page shows it
+   per agent; it sits beside the row's time in state,
+   which stays as it reads with Show cost off. The rest are notes under the
+   row's lines. A row with no cost entry shows none. A cost Cowork can't count says
+   so once: in the watch line when that line names it, else on its own line. A
+   row whose records the user deleted shows none either, even the empty
+   record the sidecar starts again for a live agent: its cell reads "records
+   deleted" in place of its time and cost. */
+export type CostCell =
+  | { kind: 'none' }
+  | { kind: 'unavailable' }
+  | { kind: 'cost'; line: string; conversations: number | null; servedBy: string[]; unpriced: number };
+
+export function costCell(t: Translate, inbox: Translate, agent: InboxAgent, cost: SessionCost | undefined): CostCell {
+  if (!cost || agent.records_deleted || shownWatchCodes(agent).has('cost_unavailable')) {
+    return { kind: 'none' };
+  }
+  if (cost.cost_unavailable) return { kind: 'unavailable' };
+  return {
+    kind: 'cost',
+    line: t('cost.line', { cost: dollars(cost.usd_priced), time: hoursAndMinutes(inbox, cost.working_seconds) }),
+    conversations: agent.conversation_count >= 2 ? agent.conversation_count : null,
+    servedBy: cost.served_by.map(modelName),
+    unpriced: cost.unpriced_requests,
+  };
+}

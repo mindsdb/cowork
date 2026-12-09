@@ -1,0 +1,543 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BranchCheckAnswer, BranchRepository, BranchTarget } from '../../../../shared/factory-branch';
+import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
+import type { HeldBranch, HeldSetup, HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { FactoryAsk } from '../asks/types';
+
+const host = vi.hoisted(() => ({
+  previewWorktree: vi.fn<() => Promise<WorktreeCall<WorktreePreview>>>(),
+  supportsHostedClaude: () => true,
+  preflight: vi.fn(async (): Promise<readonly LaunchCheck[]> => []),
+  readMemory: vi.fn(async () => null),
+  readPermission: vi.fn(async () => null),
+  agents: vi.fn(async (): Promise<HostedAgentInfo[]> => []),
+  onOpened: () => () => {},
+  checkBranch: vi.fn<(target: BranchTarget) => Promise<BranchCheckAnswer>>(async () => ({ ok: false, error: 'unavailable' })),
+  launch: vi.fn<(...args: unknown[]) => Promise<LaunchResult>>(),
+  heldSetup: vi.fn<(askId: string) => Promise<HeldSetup | HeldBranch | null>>(async () => null),
+}));
+const settings = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('../../../platform/host', async importActual => ({
+  ...await importActual<typeof import('../../../platform/host')>(),
+  factoryLaunch: host,
+}));
+vi.mock('../../code/api', () => ({
+  codingApi: { project: async () => ({ resources: [] }) },
+  projectResources: (project: { resources: unknown[] }) => project.resources,
+}));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({
+  useOpenFactoryProjectSettings: () => settings.open,
+}));
+
+import { ProposalStart } from './ProposalStart';
+
+const NAME = 'jdoe/wi-12-fix-the-flaky-login-test';
+const FREE: BranchRepository = { resource_id: 'res_1', repo: 'alpha-api', state: 'free', git: null };
+const TAKEN: BranchRepository = { resource_id: 'res_2', repo: 'alpha-web', state: 'taken', git: `9f1c2ab refs/heads/${NAME}` };
+const UNREACHABLE: BranchRepository = { resource_id: 'res_2', repo: 'alpha-web', state: 'unreachable', git: 'fatal: unable to access: Could not resolve host: github.com' };
+const MISSING: BranchRepository = { resource_id: 'res_3', repo: 'alpha-docs', state: 'missing', git: 'Repository alpha-docs has no checkout on this computer' };
+const TAKEN_SENTENCE = `alpha-web already has a branch that takes the name ${NAME}. Edit the name to turn Start on.`;
+
+function checked(overrides: Partial<Extract<BranchCheckAnswer, { ok: true }>['check']> = {}): BranchCheckAnswer {
+  return { ok: true, check: { name: NAME, own: false, refusal: null, startable: true, repositories: [FREE], ...overrides } };
+}
+
+function ask(flowAgent: 'build' | 'debug' | 'review' | 'start_work' = 'build', state: FactoryAsk['state'] = 'open'): FactoryAsk {
+  return {
+    ask_id: 'ask_7', opened_seq: 3, kind: 'next_agent', session_id: null, agent_name: null, project_id: 'project-1',
+    work_item_id: 'wi_12', summary: '', questions: [], grant: null, secret: false, state,
+    opened_at: '2026-12-05T10:00:00Z', expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox'],
+    decision: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
+    proposal: { model: null, effort: null, ultracode: false, flow_agent: flowAgent, harness: 'claude_code', launch_mode: 'own_login',
+      start_line: 'Add retry to the sync job.', proposed_by_session_id: null, proposed_by_name: null },
+  };
+}
+
+function renderAsk(fixture = ask(), onAnswer = vi.fn(async (): Promise<void | LaunchResult> => undefined)) {
+  render(<ProposalStart ask={fixture} proposal={fixture.proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);
+  return onAnswer;
+}
+
+const start = () => screen.getByRole('button', { name: 'Start' });
+const nameField = () => screen.getByRole('textbox', { name: 'Branch name' });
+
+const NO_HOLDER: WorktreePreview = {
+  held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
+};
+
+beforeEach(() => {
+  host.previewWorktree.mockReset().mockResolvedValue({ kind: 'ok', value: NO_HOLDER });
+  host.checkBranch.mockReset().mockResolvedValue(checked());
+  host.preflight.mockClear();
+  host.launch.mockReset();
+  host.heldSetup.mockReset().mockResolvedValue(null);
+  settings.open.mockReset();
+});
+
+describe('the branch line on a next-agent ask', () => {
+  it.each(['build', 'debug'] as const)('asks for the proposed name for %s and shows it, with Start on', async (flowAgent) => {
+    renderAsk(ask(flowAgent));
+    expect(await screen.findByText(`${flowAgent === 'build' ? 'Build' : 'Debug'} gets its own branch, ${NAME}, and its own copy of the code to work in.`)).toBeInTheDocument();
+    expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: 'wi_12', flowAgent, name: null });
+    expect(nameField()).toHaveValue(NAME);
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('takes the name only from the check, whatever else the proposal carries', async () => {
+    const fixture = ask();
+    /* The ask arrives as JSON, so a key the proposal doesn't declare can ride along. */
+    renderAsk({ ...fixture, proposal: { ...fixture.proposal!, branch: 'jdoe/stale' } as unknown as FactoryAsk['proposal'] });
+    expect(await screen.findByDisplayValue(NAME)).toBe(nameField());
+    expect(host.checkBranch).toHaveBeenCalledExactlyOnceWith({ workItemId: 'wi_12', flowAgent: 'build', name: null });
+  });
+
+  it('shows no branch line and checks nothing on a later agent\u2019s card, whose Start stays off', async () => {
+    const fixture = ask('build');
+    render(<ProposalStart ask={fixture} proposal={fixture.proposal!} startable={false} projectId="project-1" ready onAnswer={vi.fn()} />);
+    expect(await screen.findByRole('note')).toHaveTextContent('Build');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(start()).toBeDisabled();
+    expect(host.checkBranch).not.toHaveBeenCalled();
+    expect(host.heldSetup).not.toHaveBeenCalled();
+  });
+
+  it('shows no branch line and checks nothing for an agent that makes no branch', async () => {
+    renderAsk(ask('start_work'));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByRole('textbox', { name: 'Branch name' })).toBeNull();
+    expect(host.checkBranch).not.toHaveBeenCalled();
+  });
+
+  it('keeps Start off for a taken name, naming the repository with Git’s words, until an edit frees it', async () => {
+    host.checkBranch.mockImplementation(async ({ name }) => name === null
+      ? checked({ startable: false, repositories: [FREE, TAKEN] })
+      : checked({ name: name!, repositories: [FREE] }));
+    renderAsk();
+    const alert = await screen.findByText(TAKEN_SENTENCE);
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(nameField()).toHaveAccessibleDescription(TAKEN_SENTENCE);
+    expect(nameField()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(TAKEN.git!)).toBeInTheDocument();
+    expect(start()).toBeDisabled();
+
+    fireEvent.change(nameField(), { target: { value: 'jdoe/wi-12-login-flake' } });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(/already has a branch/)).toBeNull();
+  });
+
+  it('checks an edit once it rests, not on every key', async () => {
+    renderAsk();
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(1));
+    fireEvent.change(nameField(), { target: { value: 'jdoe/a' } });
+    fireEvent.change(nameField(), { target: { value: 'jdoe/ab' } });
+    fireEvent.change(nameField(), { target: { value: 'jdoe/abc' } });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/abc' });
+  });
+
+  it('leaves Start on for a remote it couldn’t reach, with Git’s words', async () => {
+    host.checkBranch.mockResolvedValue(checked({ repositories: [FREE, UNREACHABLE] }));
+    renderAsk();
+    const note = await screen.findByText('Cowork couldn’t reach alpha-web’s remote to check the name. Start checks again.');
+    expect(note.closest('[role="status"]')).toHaveTextContent(UNREACHABLE.git!);
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('keeps Start off for a name Git refuses and for an empty name', async () => {
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'invalid_branch_name' });
+    renderAsk();
+    expect(await screen.findByText('Git can’t use this as a branch name. Edit it to turn Start on.')).toBeInTheDocument();
+    expect(start()).toBeDisabled();
+    host.checkBranch.mockResolvedValue(checked());
+    fireEvent.change(nameField(), { target: { value: '   ' } });
+    expect(screen.getByText('Git can’t use this as a branch name. Edit it to turn Start on.')).toBeInTheDocument();
+    expect(start()).toBeDisabled();
+  });
+
+  it('shows the work item’s own branch read only, with Start on', async () => {
+    host.checkBranch.mockResolvedValue(checked({ own: true, repositories: [{ ...FREE, state: 'own' }] }));
+    renderAsk();
+    expect(await screen.findByText('This work item already has its branch, so Build works on it and Cowork makes no new one.')).toBeInTheDocument();
+    expect(screen.queryByText(/gets its own branch/)).toBeNull();
+    expect(nameField()).toHaveAttribute('readonly');
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('checks again on focus only once the running check answered', async () => {
+    let answer!: (value: BranchCheckAnswer) => void;
+    host.checkBranch.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    renderAsk();
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(1));
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(host.checkBranch).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(checked()); });
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+  });
+
+  it('keeps Start on when the check got no answer, and says Start checks again', async () => {
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'unavailable' });
+    renderAsk();
+    expect(await screen.findByText('Cowork couldn’t check the name. Start checks again.')).toBeInTheDocument();
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('keeps Start off for a repository that has no checkout here, with Cowork’s words', async () => {
+    host.checkBranch.mockResolvedValue(checked({ startable: false, repositories: [FREE, MISSING] }));
+    renderAsk();
+    const note = await screen.findByText('alpha-docs is no longer in this project, or has no checkout on this computer. Fix it in Project settings to turn Start on.');
+    expect(note.closest('[role="alert"]')).toHaveTextContent(MISSING.git!);
+    expect(start()).toBeDisabled();
+  });
+
+  it('lets an edit that rests while a check runs wait for it, then checks the edit', async () => {
+    let answer!: (value: BranchCheckAnswer) => void;
+    host.checkBranch.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    renderAsk();
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(1));
+    fireEvent.change(nameField(), { target: { value: 'jdoe/abc' } });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
+    expect(host.checkBranch).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(checked()); });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+    expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/abc' });
+  });
+});
+
+describe('a Project with no repository', () => {
+  it('says to add one, keeps Start off, and opens Project settings', async () => {
+    host.checkBranch.mockResolvedValue(checked({ name: 'wi-12-fix', refusal: 'no_repository', startable: false, repositories: [] }));
+    renderAsk();
+    const notice = (await screen.findByText('Add a repository to this project')).closest('[role="alert"]') as HTMLElement;
+    expect(notice).toHaveTextContent('Build writes code, and this project has no repository. Start stays off until it has one.');
+    expect(start()).toBeDisabled();
+    fireEvent.click(within(notice).getByRole('button', { name: 'Project settings' }));
+    expect(settings.open).toHaveBeenCalledExactlyOnceWith('project-1');
+  });
+
+  it('names folders with no remote apart from no repository, from the check and from a Start', async () => {
+    const noRemote = 'Build writes code, and this project’s folders have no remote. Start stays off until the project has a repository with a remote.';
+    host.checkBranch.mockResolvedValue(checked({ name: 'wi-12-fix', refusal: 'no_remote_repository', startable: false, repositories: [] }));
+    renderAsk();
+    const notice = (await screen.findByText('Add a repository to this project')).closest('[role="alert"]') as HTMLElement;
+    expect(notice).toHaveTextContent(noRemote);
+    expect(start()).toBeDisabled();
+    cleanup();
+    host.checkBranch.mockResolvedValue(checked());
+    renderAsk(ask(), vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockImplementation(() => new Promise(() => {}));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_remote_repository' } } };
+    }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText(noRemote)).toBeInTheDocument();
+    await waitFor(() => expect(start()).toBeDisabled());
+  });
+
+  it.each([
+    ['the window gets focus', 'focus'],
+    ['a Project changes', 'anton:projects-changed'],
+  ])('turns Start back on after a no_repository Start once %s and the check finds a repository', async (_, event) => {
+    const none = checked({ refusal: 'no_repository', startable: false, repositories: [] });
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(none);
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_repository' } } };
+    });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText('Add a repository to this project')).toBeInTheDocument();
+    await waitFor(() => expect(start()).toBeDisabled());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    host.checkBranch.mockResolvedValue(checked());
+    const asked = host.checkBranch.mock.calls.length;
+    act(() => { window.dispatchEvent(new Event(event)); });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(asked + 1));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText('Add a repository to this project')).toBeNull();
+  });
+
+  it('keeps a Start’s refusal over a check that began before it, and checks again after it', async () => {
+    let answer!: (value: BranchCheckAnswer) => void;
+    const none = checked({ refusal: 'no_repository', startable: false, repositories: [] });
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'no_repository' } } }));
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    host.checkBranch.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    act(() => { window.dispatchEvent(new Event('anton:projects-changed')); });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+    host.checkBranch.mockResolvedValue(none);
+    fireEvent.click(start());
+    expect(await screen.findByText('Add a repository to this project')).toBeInTheDocument();
+    await act(async () => { answer(checked()); });
+    expect(screen.getByText('Add a repository to this project')).toBeInTheDocument();
+    expect(start()).toBeDisabled();
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(3));
+    expect(screen.getByText('Add a repository to this project')).toBeInTheDocument();
+  });
+});
+
+describe('Start on a Build ask', () => {
+  it('sends the name the field shows with the answer, for desktop main to make the branch', async () => {
+    const onAnswer = renderAsk();
+    await screen.findByText(new RegExp(NAME.replaceAll('/', '\\/')));
+    fireEvent.change(nameField(), { target: { value: ' jdoe/wi-12-login-flake ' } });
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer).toHaveBeenCalledWith('ask_7', expect.objectContaining({ decision: 'start', opened_seq: 3 }), undefined,
+      { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' });
+  });
+
+  it('turns Start off when Start finds the name taken, and checks again', async () => {
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(checked({ startable: false, repositories: [FREE, TAKEN] }));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'branch_taken', repositories: [TAKEN] } } };
+    });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    const asked = host.checkBranch.mock.calls.length;
+    fireEvent.click(start());
+    expect(await screen.findByText(TAKEN_SENTENCE)).toBeInTheDocument();
+    await waitFor(() => expect(start()).toBeDisabled());
+    await waitFor(() => expect(host.checkBranch).toHaveBeenCalledTimes(asked + 1));
+    expect(start()).toBeDisabled();
+  });
+
+  it('shows the branch a refused Start made in some repositories as the work item’s own, read only', async () => {
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(checked({ own: true, repositories: [{ ...FREE, state: 'own' }] }));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_2', repo: 'alpha-web', git: 'fatal: cannot lock ref' } } };
+    });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.change(nameField(), { target: { value: 'jdoe/edited' } });
+    host.checkBranch.mockImplementation(async ({ name }) => checked({ name: name ?? NAME }));
+    await waitFor(() => expect(host.checkBranch).toHaveBeenLastCalledWith({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/edited' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    expect(await screen.findByText('This work item already has its branch, so Build works on it and Cowork makes no new one.')).toBeInTheDocument();
+    expect(nameField()).toHaveValue(NAME);
+    expect(nameField()).toHaveAttribute('readonly');
+    expect(screen.getByText('fatal: cannot lock ref')).toBeInTheDocument();
+  });
+
+  it('shows Git’s words when Start couldn’t make the branch, and leaves Start on to try again', async () => {
+    const git = 'fatal: couldn’t find remote ref staging';
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git } },
+    }));
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    const alert = (await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).closest('[role="alert"]');
+    expect(alert).toHaveTextContent(git);
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('keeps the hand-off and its edits available after Git refuses the first Start', async () => {
+    const fixture = ask();
+    fixture.handoff = { kind: 'next', flow_agent: 'start_work', report_written: true };
+    fixture.proposal = { ...fixture.proposal!, start_line: 'Build the first version' };
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fetch failed' } },
+    }));
+    renderAsk(fixture, onAnswer);
+    await screen.findByDisplayValue(NAME);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText('fetch failed');
+    fireEvent.change(nameField(), { target: { value: 'me/retry' } });
+    fireEvent.change(screen.getByDisplayValue('Build the first version'), { target: { value: 'Build with the new requirements' } });
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer).toHaveBeenLastCalledWith('ask_7', expect.objectContaining({
+      start_line: 'Build with the new requirements', opened_seq: 3,
+    }), undefined, { workItemId: 'wi_12', flowAgent: 'build', name: 'me/retry' });
+    expect(host.launch).not.toHaveBeenCalled();
+  });
+
+  it('tries the held go again on a second Start after Git failed, with the same name', async () => {
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+    }));
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText(/Cowork couldn’t make the branch in alpha-api/);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, {
+      expectedOpenedSeq: 3, acknowledgedWarnings: undefined, branch: { workItemId: 'wi_12', flowAgent: 'build', name: NAME },
+    });
+    expect(onAnswer).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/proposal changed/i)).toBeNull();
+  });
+
+  it('starts the held go under the edited name after Start found the name taken', async () => {
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => {
+      host.checkBranch.mockResolvedValue(checked({ startable: false, repositories: [FREE, TAKEN] }));
+      return { ok: false, refusal: { code: 'branch_refused', refusal: { error: 'branch_taken', repositories: [TAKEN] } } };
+    });
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(start()).toBeDisabled());
+    host.checkBranch.mockImplementation(async ({ name }) => checked({ name: name ?? NAME }));
+    fireEvent.change(nameField(), { target: { value: 'jdoe/wi-12-login-flake' } });
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, expect.objectContaining({
+      expectedOpenedSeq: 3, branch: { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-login-flake' },
+    }));
+  });
+
+  it('drops the last Start’s Git failure when a new Start begins', async () => {
+    const onAnswer = vi.fn(async (): Promise<LaunchResult> => ({
+      ok: false, refusal: { code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } },
+    }));
+    host.launch.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText(/Cowork couldn’t make the branch in alpha-api/);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.queryByText(/Cowork couldn’t make the branch/)).toBeNull());
+  });
+
+  it('keeps the name read only while Start runs', async () => {
+    let finish!: (result: LaunchResult) => void;
+    const onAnswer = vi.fn(() => new Promise<LaunchResult>(resolve => { finish = resolve; }));
+    renderAsk(ask(), onAnswer);
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(nameField()).not.toHaveAttribute('readonly');
+    fireEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(nameField()).toHaveAttribute('readonly');
+    await act(async () => { finish({ ok: false, refusal: { code: 'branch_refused', refusal: { error: 'unavailable' } } }); });
+    expect(nameField()).not.toHaveAttribute('readonly');
+  });
+});
+
+describe('a Build card after its answer', () => {
+  it('checks nothing while the card shows nothing', async () => {
+    const { container } = render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={vi.fn()} />);
+    await waitFor(() => expect(host.heldSetup).toHaveBeenCalledWith('ask_7'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(container).toBeEmptyDOMElement();
+    expect(host.checkBranch).not.toHaveBeenCalled();
+  });
+
+  it('shows the branch refusal desktop main still holds when the card remounts, and offers Start again', async () => {
+    host.heldSetup.mockResolvedValue({ code: 'branch_refused', refusal: { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' } });
+    host.launch.mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 's1' } as unknown as HostedAgentInfo });
+    const onAnswer = vi.fn();
+    render(<ProposalStart ask={ask('build', 'answered')} proposal={ask().proposal!} startable projectId="project-1" ready onAnswer={onAnswer} />);
+    expect(await screen.findByText('Cowork couldn’t make the branch in alpha-api. Fix what Git says, then click Start to try again.')).toBeInTheDocument();
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(host.launch).toHaveBeenCalledWith('ask_7', undefined, expect.objectContaining({ expectedOpenedSeq: 3 }));
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+});
+
+describe('the folder check on a writer’s next-agent ask', () => {
+  const ports = { PORT: 41020, API_PORT: 41021 };
+  const busy: WorktreePreview = { ...NO_HOLDER, held_by: 'build-12', holder_session_id: 'build-session', holder_busy: true, ports,
+    uncommitted: [{ repo: 'alpha-api', paths: ['src/login.ts', 'src/app.ts'], more: 3 }, { repo: 'alpha-web', paths: ['index.html'], more: 0 }] };
+
+  function reviewAsk() {
+    const item = ask('review');
+    item.handoff = { kind: 'next', flow_agent: 'build', report_written: true };
+    return item;
+  }
+
+  beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('lists the ports and each repository’s uncommitted files, then enables Start when the writer goes idle', async () => {
+    host.previewWorktree.mockResolvedValueOnce({ kind: 'ok', value: busy }).mockResolvedValue({ kind: 'ok', value: { ...busy, holder_busy: false } });
+    const answer = renderAsk(reviewAsk());
+    expect(await screen.findByText(/build-12 is working in this branch/)).toBeVisible();
+    expect(start()).toBeDisabled();
+    expect(screen.getByText('Ports: PORT 41020 and API_PORT 41021, free for this worktree.')).toBeVisible();
+    expect(screen.getByText('Uncommitted changes in alpha-api: src/login.ts, src/app.ts, and 3 more files')).toBeVisible();
+    expect(screen.getByText('Uncommitted changes in alpha-web: index.html')).toBeVisible();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(await screen.findByText('Start stops build-12 and opens this branch’s folder.')).toBeVisible();
+    expect(start()).toBeEnabled();
+    fireEvent.click(start());
+    await waitFor(() => expect(answer).toHaveBeenCalledWith('ask_7', expect.any(Object), undefined, undefined,
+      { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: 'build-session' }));
+  });
+
+  it('says when an idle holder has a background task that Start stops with it', async () => {
+    host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { ...busy, holder_busy: false, holder_background: true } });
+    renderAsk(reviewAsk());
+    expect(await screen.findByText('build-12 has a background task running in this branch’s folder. Start stops it with build-12.')).toBeVisible();
+    await waitFor(() => expect(start()).toBeEnabled());
+  });
+
+  it('asks again after 2 s, doubles the wait to 15 s while nothing changes, and starts over when the holder changes', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    host.previewWorktree.mockResolvedValue({ kind: 'ok', value: busy });
+    renderAsk(reviewAsk());
+    const reads = () => host.previewWorktree.mock.calls.length;
+    const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+    await wait(0);
+    expect(screen.getByText(/build-12 is working in this branch/)).toBeVisible();
+    expect(reads()).toBe(1);
+    await wait(2_000);
+    expect(reads()).toBe(2);
+    await wait(3_999);
+    expect(reads()).toBe(2);
+    await wait(1);
+    expect(reads()).toBe(3);
+    await wait(8_000 + 15_000);
+    expect(reads()).toBe(5);
+    await wait(14_999);
+    expect(reads()).toBe(5);
+    host.previewWorktree.mockResolvedValue({ kind: 'ok', value: { ...busy, holder_busy: false } });
+    await wait(1);
+    expect(reads()).toBe(6);
+    await wait(2_000);
+    expect(reads()).toBe(7);
+  });
+
+  it('keeps checking while Cowork cannot answer, with Start off', async () => {
+    host.previewWorktree.mockResolvedValue({ kind: 'unreachable' });
+    renderAsk(reviewAsk());
+    expect(await screen.findByText('Cowork couldn’t check the worktree. Checking again…')).toBeVisible();
+    expect(start()).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(host.previewWorktree).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [{ status: 409, error: 'worktree_held', detail: 'build-12' }, 'build-12 holds this branch’s folder.'],
+    [{ status: 422, error: 'no_remote_repository', detail: null }, 'Build, Debug and Review need a repository with a remote. This Project’s folders have none.'],
+    [{ status: 422, error: 'checkout_failed', detail: 'fatal: bad object' }, 'Cowork couldn’t check out this branch’s folder. Check the repository, then open the ask again.'],
+  ] as const)('shows the refusal %o, keeps Start off, and stops asking', async (refusal, text) => {
+    host.previewWorktree.mockResolvedValue({ kind: 'refused', ...refusal });
+    renderAsk(reviewAsk());
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(start()).toBeDisabled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(host.previewWorktree).toHaveBeenCalledOnce();
+  });
+});

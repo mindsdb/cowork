@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "Paramètres du projet",
+    "kind": "Compétence",
+    "source": "{skill} · de la bibliothèque de compétences",
+    "readOnly": "Lecture seule ici. Modifiez-la dans la bibliothèque de compétences de Cowork, où se trouvent ses versions.",
+    "edit": "Modifier dans la bibliothèque de compétences",
+    "whatItDoes": "Ce qu'il fait",
+    "noInstructions": "Cette compétence n’a pas d’instructions.",
+    "loading": "Chargement de la compétence…",
+    "notFound": "La bibliothèque de compétences n’a aucune compétence nommée {skill}.",
+    "loadFailed": "Impossible de charger la bibliothèque de compétences.",
+    "retry": "Réessayer"
+  }
+}

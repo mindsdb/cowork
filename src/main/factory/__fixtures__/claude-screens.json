@@ -1,0 +1,4986 @@
+{
+  "claude_code": "2.1.337",
+  "recorded": "2026-12-06",
+  "sessions": [
+    {
+      "file": "trust.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "trust-dialog",
+          "offset": 1396,
+          "clear": false,
+          "ready": false,
+          "note": "the workspace trust prompt takes the box's place"
+        }
+      ]
+    },
+    {
+      "file": "basic.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "idle-empty-mid-frame",
+          "offset": 1099,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch, caught before the footer drew"
+        },
+        {
+          "label": "shortcuts-help",
+          "offset": 2254,
+          "clear": false,
+          "ready": false,
+          "note": "? on an empty line opened the shortcuts help"
+        },
+        {
+          "label": "idle-empty",
+          "offset": 2546,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "a second ? closed the help; the dim placeholder shows"
+        },
+        {
+          "label": "slash-menu",
+          "offset": 4301,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command suggestions"
+        },
+        {
+          "label": "shell-mode",
+          "offset": 5494,
+          "clear": false,
+          "ready": false,
+          "note": "! turned the glyph into shell mode's"
+        },
+        {
+          "label": "shell-left",
+          "offset": 6236,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace on the empty shell line left shell mode"
+        },
+        {
+          "label": "draft",
+          "offset": 6350,
+          "clear": false,
+          "ready": true,
+          "note": "a one-line draft"
+        },
+        {
+          "label": "esc-again-hint",
+          "offset": 6427,
+          "clear": false,
+          "ready": false,
+          "note": "one Esc on the draft shows esc again to clear"
+        },
+        {
+          "label": "draft-kept",
+          "offset": 6596,
+          "clear": false,
+          "ready": true,
+          "note": "a second Esc after 800 ms left the draft"
+        },
+        {
+          "label": "multiline-draft",
+          "offset": 7576,
+          "clear": false,
+          "ready": true,
+          "note": "a three-line draft through Ctrl+J"
+        },
+        {
+          "label": "multiline-cleared",
+          "offset": 8150,
+          "clear": true,
+          "ready": false,
+          "note": "Esc Esc cleared the draft"
+        },
+        {
+          "label": "pasted-placeholder",
+          "offset": 8367,
+          "clear": false,
+          "ready": true,
+          "note": "typed words and a 20-line paste before Enter"
+        },
+        {
+          "label": "pasted-cleared",
+          "offset": 8596,
+          "clear": true,
+          "ready": false,
+          "note": "Esc Esc cleared it"
+        },
+        {
+          "label": "typed-message",
+          "offset": 8715,
+          "clear": false,
+          "ready": true,
+          "note": "a typed message before Enter"
+        },
+        {
+          "label": "idle-after-turn",
+          "offset": 10507,
+          "clear": true,
+          "ready": false,
+          "note": "idle after a finished turn, no placeholder"
+        },
+        {
+          "label": "rewind-list",
+          "offset": 11323,
+          "clear": false,
+          "ready": false,
+          "note": "Esc Esc on the empty idle line opened the rewind list"
+        },
+        {
+          "label": "rewind-closed",
+          "offset": 12212,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the rewind list"
+        },
+        {
+          "label": "running-empty",
+          "offset": 15589,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a Bash step runs, the input is empty"
+        },
+        {
+          "label": "running-draft",
+          "offset": 15976,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "words typed under the running turn"
+        },
+        {
+          "label": "queued-under-turn",
+          "offset": 17740,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a queued message above the box, the dim queue hint inside it"
+        },
+        {
+          "label": "idle-after-queue",
+          "offset": 32685,
+          "clear": true,
+          "ready": false,
+          "note": "idle after the queued message ran"
+        },
+        {
+          "label": "interrupted",
+          "offset": 36954,
+          "clear": true,
+          "ready": false,
+          "note": "an Esc stopped the Bash step: Interrupted, What should Claude do instead?"
+        },
+        {
+          "label": "bash-dialog",
+          "offset": 41861,
+          "clear": false,
+          "ready": false,
+          "note": "a Bash permission dialog takes the box's place"
+        },
+        {
+          "label": "bash-dialog-rejected",
+          "offset": 42908,
+          "clear": true,
+          "ready": false,
+          "note": "Esc rejected the dialog"
+        },
+        {
+          "label": "unsent-two-row-draft",
+          "offset": 43524,
+          "clear": false,
+          "ready": true,
+          "note": "a long typed line whose Enter became a new line"
+        }
+      ]
+    },
+    {
+      "file": "dialogs.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "ask-dialog",
+          "offset": 5663,
+          "clear": false,
+          "ready": false,
+          "note": "an AskUserQuestion dialog takes the box's place"
+        },
+        {
+          "label": "ask-dialog-cancelled",
+          "offset": 6704,
+          "clear": true,
+          "ready": false,
+          "note": "Esc declined the question"
+        },
+        {
+          "label": "dialog-over-typed",
+          "offset": 11506,
+          "clear": false,
+          "ready": false,
+          "note": "a Bash dialog drew after words went into the input"
+        },
+        {
+          "label": "words-after-reject",
+          "offset": 13593,
+          "clear": false,
+          "ready": true,
+          "note": "the words stay in the input after Esc rejected the dialog"
+        },
+        {
+          "label": "words-after-esc",
+          "offset": 13833,
+          "clear": false,
+          "ready": true,
+          "note": "more words in the input after an Esc"
+        },
+        {
+          "label": "running-esc-esc-draft",
+          "offset": 20169,
+          "clear": false,
+          "ready": true,
+          "note": "Esc Esc on a draft under a running turn: the draft stays"
+        },
+        {
+          "label": "draft-after-stop",
+          "offset": 21161,
+          "clear": false,
+          "ready": true,
+          "note": "the draft after the turn stopped"
+        }
+      ]
+    },
+    {
+      "file": "vim.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "vim",
+      "states": [
+        {
+          "label": "vim-insert-empty",
+          "offset": 1401,
+          "clear": true,
+          "ready": false,
+          "note": "a vim launch starts in insert mode"
+        },
+        {
+          "label": "vim-normal-empty",
+          "offset": 1516,
+          "clear": false,
+          "ready": false,
+          "note": "Esc moved to normal mode, which shows no marker"
+        },
+        {
+          "label": "vim-insert-draft",
+          "offset": 1730,
+          "clear": false,
+          "ready": true,
+          "note": "a draft in insert mode"
+        },
+        {
+          "label": "vim-normal-draft",
+          "offset": 1819,
+          "clear": false,
+          "ready": false,
+          "note": "the draft in normal mode"
+        }
+      ]
+    },
+    {
+      "file": "auto.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "auto-idle-empty",
+          "offset": 1370,
+          "clear": true,
+          "ready": false,
+          "note": "an auto-mode launch, idle and empty"
+        },
+        {
+          "label": "auto-teach-dialog-drawing",
+          "offset": 4200,
+          "clear": false,
+          "ready": false,
+          "note": "B1: the teach dialog's rule drawn under the footer before its rows, a read the screen check can make mid-frame"
+        },
+        {
+          "label": "auto-teach-dialog",
+          "offset": 4850,
+          "clear": false,
+          "ready": false,
+          "note": "B1: Teach auto mode about your environment? under the box after a turn, with no hook"
+        }
+      ]
+    },
+    {
+      "file": "agents.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "agents-idle-empty",
+          "offset": 1389,
+          "clear": true,
+          "ready": false,
+          "note": "idle and empty, before Left"
+        },
+        {
+          "label": "agents-view",
+          "offset": 3467,
+          "clear": false,
+          "ready": false,
+          "note": "Left opened the agents view: the session moved to the background, and the box below the list, with its dim placeholder, starts a new session"
+        },
+        {
+          "label": "agents-view-draft",
+          "offset": 3776,
+          "clear": false,
+          "ready": false,
+          "note": "words typed into the agents view's box, whose Enter would start a new session"
+        },
+        {
+          "label": "agents-view-left",
+          "offset": 5553,
+          "clear": true,
+          "ready": false,
+          "note": "Esc returned to the session"
+        }
+      ]
+    },
+    {
+      "file": "tall-120x32-3.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "tall-120x32-3-start",
+          "offset": 3325,
+          "clear": true,
+          "ready": false,
+          "note": "a message of 3 notes pasted in parts at 120x32"
+        },
+        {
+          "label": "tall-120x32-3-part0",
+          "offset": 5242,
+          "clear": false,
+          "ready": true,
+          "note": "after part 0 (typed)"
+        },
+        {
+          "label": "tall-120x32-3-part1",
+          "offset": 5896,
+          "clear": false,
+          "ready": true,
+          "note": "after part 1 (pasted)"
+        },
+        {
+          "label": "tall-120x32-3-part2",
+          "offset": 8902,
+          "clear": false,
+          "ready": true,
+          "note": "after part 2 (typed)"
+        },
+        {
+          "label": "tall-120x32-3-part3",
+          "offset": 9537,
+          "clear": false,
+          "ready": true,
+          "note": "after part 3 (pasted)"
+        },
+        {
+          "label": "tall-120x32-3-part4",
+          "offset": 12546,
+          "clear": false,
+          "ready": true,
+          "note": "after part 4 (typed)"
+        },
+        {
+          "label": "tall-120x32-3-part5",
+          "offset": 13275,
+          "clear": false,
+          "ready": true,
+          "note": "after part 5 (pasted)"
+        },
+        {
+          "label": "tall-120x32-3-part6",
+          "offset": 14489,
+          "clear": false,
+          "ready": true,
+          "note": "after part 6 (typed)"
+        },
+        {
+          "label": "tall-120x32-3-before-enter",
+          "offset": 14489,
+          "clear": false,
+          "ready": true,
+          "note": "the whole message before Enter"
+        },
+        {
+          "label": "tall-120x32-3-tall-esc-hint",
+          "offset": 14567,
+          "clear": false,
+          "ready": false,
+          "note": "one Esc on the tall message shows esc again to clear"
+        },
+        {
+          "label": "tall-120x32-3-tall-after-hint",
+          "offset": 14648,
+          "clear": false,
+          "ready": true,
+          "note": "the hint gone, the message still in the input"
+        },
+        {
+          "label": "tall-120x32-3-tall-at-menu",
+          "offset": 15798,
+          "clear": false,
+          "ready": false,
+          "note": "an @ at the end opens the file list under the tall box"
+        },
+        {
+          "label": "tall-120x32-3-tall-at-closed",
+          "offset": 18696,
+          "clear": false,
+          "ready": true,
+          "note": "Backspace closed the file list"
+        },
+        {
+          "label": "tall-120x32-3-cleared",
+          "offset": 32104,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U and Esc Esc cleared the input"
+        }
+      ]
+    },
+    {
+      "file": "tall-120x32-5.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "tall-120x32-5-start",
+          "offset": 1485,
+          "clear": true,
+          "ready": false,
+          "note": "a message of 5 notes pasted in parts at 120x32"
+        },
+        {
+          "label": "tall-120x32-5-part0",
+          "offset": 3398,
+          "clear": false,
+          "ready": true,
+          "note": "after part 0 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-part1",
+          "offset": 4052,
+          "clear": false,
+          "ready": true,
+          "note": "after part 1 (pasted)"
+        },
+        {
+          "label": "tall-120x32-5-part2",
+          "offset": 7058,
+          "clear": false,
+          "ready": true,
+          "note": "after part 2 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-part3",
+          "offset": 7693,
+          "clear": false,
+          "ready": true,
+          "note": "after part 3 (pasted)"
+        },
+        {
+          "label": "tall-120x32-5-part4",
+          "offset": 10702,
+          "clear": false,
+          "ready": true,
+          "note": "after part 4 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-part5",
+          "offset": 11431,
+          "clear": false,
+          "ready": true,
+          "note": "after part 5 (pasted)"
+        },
+        {
+          "label": "tall-120x32-5-part6",
+          "offset": 14369,
+          "clear": false,
+          "ready": true,
+          "note": "after part 6 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-part7",
+          "offset": 14992,
+          "clear": false,
+          "ready": true,
+          "note": "after part 7 (pasted)"
+        },
+        {
+          "label": "tall-120x32-5-part8",
+          "offset": 17981,
+          "clear": false,
+          "ready": true,
+          "note": "after part 8 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-part9",
+          "offset": 18592,
+          "clear": false,
+          "ready": true,
+          "note": "after part 9 (pasted)"
+        },
+        {
+          "label": "tall-120x32-5-part10",
+          "offset": 19814,
+          "clear": false,
+          "ready": true,
+          "note": "after part 10 (typed)"
+        },
+        {
+          "label": "tall-120x32-5-before-enter",
+          "offset": 19814,
+          "clear": false,
+          "ready": true,
+          "note": "the whole message before Enter"
+        },
+        {
+          "label": "tall-120x32-5-tall-esc-hint",
+          "offset": 19892,
+          "clear": false,
+          "ready": false,
+          "note": "one Esc on the tall message shows esc again to clear"
+        },
+        {
+          "label": "tall-120x32-5-tall-after-hint",
+          "offset": 19973,
+          "clear": false,
+          "ready": true,
+          "note": "the hint gone, the message still in the input"
+        },
+        {
+          "label": "tall-120x32-5-tall-at-menu",
+          "offset": 21123,
+          "clear": false,
+          "ready": false,
+          "note": "an @ at the end opens the file list under the tall box"
+        },
+        {
+          "label": "tall-120x32-5-tall-at-closed",
+          "offset": 21511,
+          "clear": false,
+          "ready": true,
+          "note": "Backspace closed the file list"
+        },
+        {
+          "label": "tall-120x32-5-cleared",
+          "offset": 48350,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U and Esc Esc cleared the input"
+        }
+      ]
+    },
+    {
+      "file": "tall-100x24-3.ansi",
+      "cols": 100,
+      "rows": 24,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "tall-100x24-3-start",
+          "offset": 1347,
+          "clear": true,
+          "ready": false,
+          "note": "a message of 3 notes pasted in parts at 100x24"
+        },
+        {
+          "label": "tall-100x24-3-part0",
+          "offset": 3073,
+          "clear": false,
+          "ready": true,
+          "note": "after part 0 (typed)"
+        },
+        {
+          "label": "tall-100x24-3-part1",
+          "offset": 3662,
+          "clear": false,
+          "ready": true,
+          "note": "after part 1 (pasted)"
+        },
+        {
+          "label": "tall-100x24-3-part2",
+          "offset": 6343,
+          "clear": false,
+          "ready": true,
+          "note": "after part 2 (typed)"
+        },
+        {
+          "label": "tall-100x24-3-part3",
+          "offset": 6913,
+          "clear": false,
+          "ready": true,
+          "note": "after part 3 (pasted)"
+        },
+        {
+          "label": "tall-100x24-3-part4",
+          "offset": 9597,
+          "clear": false,
+          "ready": true,
+          "note": "after part 4 (typed)"
+        },
+        {
+          "label": "tall-100x24-3-part5",
+          "offset": 10258,
+          "clear": false,
+          "ready": true,
+          "note": "after part 5 (pasted)"
+        },
+        {
+          "label": "tall-100x24-3-part6",
+          "offset": 11344,
+          "clear": false,
+          "ready": true,
+          "note": "after part 6 (typed)"
+        },
+        {
+          "label": "tall-100x24-3-before-enter",
+          "offset": 11344,
+          "clear": false,
+          "ready": true,
+          "note": "the whole message before Enter"
+        },
+        {
+          "label": "tall-100x24-3-tall-esc-hint",
+          "offset": 11421,
+          "clear": false,
+          "ready": false,
+          "note": "one Esc on the tall message shows esc again to clear"
+        },
+        {
+          "label": "tall-100x24-3-tall-after-hint",
+          "offset": 11501,
+          "clear": false,
+          "ready": true,
+          "note": "the hint gone, the message still in the input"
+        },
+        {
+          "label": "tall-100x24-3-tall-at-menu",
+          "offset": 12639,
+          "clear": false,
+          "ready": false,
+          "note": "an @ at the end opens the file list under the tall box"
+        },
+        {
+          "label": "tall-100x24-3-tall-at-closed",
+          "offset": 12963,
+          "clear": false,
+          "ready": true,
+          "note": "Backspace closed the file list"
+        },
+        {
+          "label": "tall-100x24-3-cleared",
+          "offset": 28122,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U and Esc Esc cleared the input"
+        }
+      ]
+    },
+    {
+      "file": "tall-100x24-5.ansi",
+      "cols": 100,
+      "rows": 24,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "tall-100x24-5-start",
+          "offset": 1361,
+          "clear": true,
+          "ready": false,
+          "note": "a message of 5 notes pasted in parts at 100x24"
+        },
+        {
+          "label": "tall-100x24-5-part0",
+          "offset": 3079,
+          "clear": false,
+          "ready": true,
+          "note": "after part 0 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-part1",
+          "offset": 3668,
+          "clear": false,
+          "ready": true,
+          "note": "after part 1 (pasted)"
+        },
+        {
+          "label": "tall-100x24-5-part2",
+          "offset": 6349,
+          "clear": false,
+          "ready": true,
+          "note": "after part 2 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-part3",
+          "offset": 6919,
+          "clear": false,
+          "ready": true,
+          "note": "after part 3 (pasted)"
+        },
+        {
+          "label": "tall-100x24-5-part4",
+          "offset": 9603,
+          "clear": false,
+          "ready": true,
+          "note": "after part 4 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-part5",
+          "offset": 10264,
+          "clear": false,
+          "ready": true,
+          "note": "after part 5 (pasted)"
+        },
+        {
+          "label": "tall-100x24-5-part6",
+          "offset": 12882,
+          "clear": false,
+          "ready": true,
+          "note": "after part 6 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-part7",
+          "offset": 13441,
+          "clear": false,
+          "ready": true,
+          "note": "after part 7 (pasted)"
+        },
+        {
+          "label": "tall-100x24-5-part8",
+          "offset": 16110,
+          "clear": false,
+          "ready": true,
+          "note": "after part 8 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-part9",
+          "offset": 16657,
+          "clear": false,
+          "ready": true,
+          "note": "after part 9 (pasted)"
+        },
+        {
+          "label": "tall-100x24-5-part10",
+          "offset": 17751,
+          "clear": false,
+          "ready": true,
+          "note": "after part 10 (typed)"
+        },
+        {
+          "label": "tall-100x24-5-before-enter",
+          "offset": 17751,
+          "clear": false,
+          "ready": true,
+          "note": "the whole message before Enter"
+        },
+        {
+          "label": "tall-100x24-5-tall-esc-hint",
+          "offset": 17828,
+          "clear": false,
+          "ready": false,
+          "note": "one Esc on the tall message shows esc again to clear"
+        },
+        {
+          "label": "tall-100x24-5-tall-after-hint",
+          "offset": 17908,
+          "clear": false,
+          "ready": true,
+          "note": "the hint gone, the message still in the input"
+        },
+        {
+          "label": "tall-100x24-5-tall-at-menu",
+          "offset": 19046,
+          "clear": false,
+          "ready": false,
+          "note": "an @ at the end opens the file list under the tall box"
+        },
+        {
+          "label": "tall-100x24-5-tall-at-closed",
+          "offset": 19370,
+          "clear": false,
+          "ready": true,
+          "note": "Backspace closed the file list"
+        },
+        {
+          "label": "tall-100x24-5-cleared",
+          "offset": 43946,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U and Esc Esc cleared the input"
+        }
+      ]
+    },
+    {
+      "file": "modes.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "modes-idle-empty",
+          "offset": 1477,
+          "clear": true,
+          "ready": false,
+          "note": "an idle launch at 120x32 with an empty input"
+        },
+        {
+          "label": "left-disabled",
+          "offset": 1477,
+          "clear": true,
+          "ready": false,
+          "note": "Left on an empty input with the agents view switched off"
+        },
+        {
+          "label": "wrap-draft",
+          "offset": 2457,
+          "clear": false,
+          "ready": true,
+          "note": "a draft that wraps to four rows at 120 columns"
+        },
+        {
+          "label": "wrap-cu1",
+          "offset": 3048,
+          "clear": false,
+          "ready": true,
+          "note": "one Ctrl+U cleared the last wrapped row only"
+        },
+        {
+          "label": "wrap-cu2",
+          "offset": 3640,
+          "clear": false,
+          "ready": true,
+          "note": "after 2 Ctrl+U on the wrapped draft"
+        },
+        {
+          "label": "wrap-cu3",
+          "offset": 4232,
+          "clear": false,
+          "ready": true,
+          "note": "after 3 Ctrl+U on the wrapped draft"
+        },
+        {
+          "label": "wrap-cu4",
+          "offset": 4358,
+          "clear": true,
+          "ready": false,
+          "note": "the fourth Ctrl+U cleared the last wrapped row"
+        },
+        {
+          "label": "wrap-cleared",
+          "offset": 4358,
+          "clear": true,
+          "ready": false,
+          "note": "the wrapped draft cleared"
+        },
+        {
+          "label": "idle-after-pong",
+          "offset": 7196,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "idle after a turn"
+        },
+        {
+          "label": "history-search",
+          "offset": 7309,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's history search"
+        },
+        {
+          "label": "history-search-closed",
+          "offset": 7407,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the history search"
+        },
+        {
+          "label": "at-menu",
+          "offset": 8594,
+          "clear": false,
+          "ready": false,
+          "note": "the @ file list over a draft"
+        },
+        {
+          "label": "at-menu-closed",
+          "offset": 8950,
+          "clear": false,
+          "ready": true,
+          "note": "a blank after the @ closed the file list"
+        },
+        {
+          "label": "running-120",
+          "offset": 14065,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a Bash step runs, the input is empty"
+        },
+        {
+          "label": "running-draft-120",
+          "offset": 14745,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "a draft under a running Bash step"
+        },
+        {
+          "label": "running-cleared-120",
+          "offset": 16665,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "the draft under the running step cleared"
+        },
+        {
+          "label": "idle-after-done",
+          "offset": 25939,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "idle after the Bash step ended"
+        }
+      ]
+    },
+    {
+      "file": "statusline-1.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "sl1-idle-empty",
+          "offset": 1567,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input under a one-row status line"
+        },
+        {
+          "label": "sl1-draft",
+          "offset": 1630,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a draft under a one-row status line"
+        },
+        {
+          "label": "sl1-running",
+          "offset": 6488,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a running turn with an empty input under a one-row status line"
+        },
+        {
+          "label": "sl1-running-draft",
+          "offset": 7141,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "a draft under a running turn under a one-row status line"
+        },
+        {
+          "label": "sl1-idle-after",
+          "offset": 15948,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input after the turn under a one-row status line"
+        }
+      ]
+    },
+    {
+      "file": "statusline-2.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "sl2-idle-empty",
+          "offset": 1607,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input under a two-row status line"
+        },
+        {
+          "label": "sl2-draft",
+          "offset": 1672,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a draft under a two-row status line"
+        },
+        {
+          "label": "sl2-running",
+          "offset": 6768,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a running turn with an empty input under a two-row status line"
+        },
+        {
+          "label": "sl2-running-draft",
+          "offset": 7556,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "a draft under a running turn under a two-row status line"
+        },
+        {
+          "label": "sl2-idle-after",
+          "offset": 16832,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input after the turn under a two-row status line"
+        }
+      ]
+    },
+    {
+      "file": "theme-light.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "light-idle-empty",
+          "offset": 1491,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input under the light theme"
+        },
+        {
+          "label": "light-draft",
+          "offset": 1576,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a draft under the light theme"
+        },
+        {
+          "label": "light-running",
+          "offset": 6350,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a running turn with an empty input under the light theme"
+        },
+        {
+          "label": "light-running-draft",
+          "offset": 7095,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "a draft under a running turn under the light theme"
+        },
+        {
+          "label": "light-idle-after",
+          "offset": 15865,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input after the turn under the light theme"
+        }
+      ]
+    },
+    {
+      "file": "theme-dark.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "dark-idle-empty",
+          "offset": 1496,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input under the dark theme"
+        },
+        {
+          "label": "dark-draft",
+          "offset": 1581,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a draft under the dark theme"
+        },
+        {
+          "label": "dark-running",
+          "offset": 6257,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "a running turn with an empty input under the dark theme"
+        },
+        {
+          "label": "dark-running-draft",
+          "offset": 7103,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "a draft under a running turn under the dark theme"
+        },
+        {
+          "label": "dark-idle-after",
+          "offset": 15623,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "an empty input after the turn under the dark theme"
+        }
+      ]
+    },
+    {
+      "file": "team.ansi",
+      "cols": 140,
+      "rows": 40,
+      "editor_mode": "normal",
+      "states": [
+        {
+          "label": "team-listed",
+          "offset": 15471,
+          "clear": true,
+          "ready": false,
+          "note": "teammates listed under the footer, empty input"
+        },
+        {
+          "label": "team-listed-draft",
+          "offset": 15865,
+          "clear": false,
+          "ready": true,
+          "note": "a draft with teammates listed under the footer, which hides the footer offer"
+        },
+        {
+          "label": "team-focused",
+          "offset": 16401,
+          "clear": false,
+          "ready": false,
+          "note": "Down focused the teammate list"
+        },
+        {
+          "label": "team-focused-2",
+          "offset": 16929,
+          "clear": false,
+          "ready": false,
+          "note": "Down again"
+        },
+        {
+          "label": "team-unfocused",
+          "offset": 19505,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "Esc left the list"
+        },
+        {
+          "label": "team-done",
+          "offset": 23237,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "the lead's turn ended with its teammates listed"
+        }
+      ]
+    },
+    {
+      "file": "stream-normal.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "recorded": "2026-12-07",
+      "states": [
+        {
+          "label": "sn-idle-start",
+          "offset": 1496,
+          "clear": true,
+          "ready": false,
+          "note": "a fresh launch at 120x32, idle and empty",
+          "turn": "idle"
+        },
+        {
+          "label": "sn-stream-empty-1",
+          "offset": 15142,
+          "clear": true,
+          "ready": false,
+          "note": "a reply streams over an empty input, the spinner row still drawn",
+          "turn": "working"
+        },
+        {
+          "label": "sn-stream-empty-2",
+          "offset": 20663,
+          "clear": true,
+          "ready": false,
+          "note": "the reply streams on over an empty input",
+          "turn": "working"
+        },
+        {
+          "label": "sn-stream-empty-3",
+          "offset": 24279,
+          "clear": true,
+          "ready": false,
+          "note": "the spinner row gone while the reply streams: only the footer says esc to interrupt",
+          "turn": "working"
+        },
+        {
+          "label": "sn-finished-empty",
+          "offset": 83974,
+          "clear": true,
+          "ready": false,
+          "note": "the finished turn's row over an empty input",
+          "turn": "idle"
+        },
+        {
+          "label": "sn-stream-draft-1",
+          "offset": 93607,
+          "clear": false,
+          "ready": true,
+          "note": "a draft typed as the next reply starts",
+          "turn": "working"
+        },
+        {
+          "label": "sn-stream-draft-2",
+          "offset": 99447,
+          "clear": false,
+          "ready": true,
+          "note": "the reply streams under a draft: no spinner row, and the draft hides the footer's hints",
+          "turn": "working"
+        },
+        {
+          "label": "sn-stream-draft-3",
+          "offset": 104971,
+          "clear": false,
+          "ready": true,
+          "note": "the reply streams on under the draft",
+          "turn": "working"
+        },
+        {
+          "label": "sn-finished-draft",
+          "offset": 165175,
+          "clear": false,
+          "ready": true,
+          "note": "the finished turn's row over the draft",
+          "turn": "idle"
+        },
+        {
+          "label": "sn-finished-cleared",
+          "offset": 165325,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U cleared the draft under the finished turn's row",
+          "turn": "idle"
+        },
+        {
+          "label": "sn-history-search",
+          "offset": 165438,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's history search, empty"
+        },
+        {
+          "label": "sn-history-nomatch",
+          "offset": 165697,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's history search that matches no prompt: no matching prompt:"
+        },
+        {
+          "label": "sn-after-search",
+          "offset": 165820,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the history search",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "stream-vim.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "vim",
+      "recorded": "2026-12-07",
+      "states": [
+        {
+          "label": "sv-idle-insert",
+          "offset": 1522,
+          "clear": true,
+          "ready": false,
+          "note": "a vim launch at 120x32, idle in insert mode",
+          "turn": "idle"
+        },
+        {
+          "label": "sv-stream-insert-1",
+          "offset": 13136,
+          "clear": true,
+          "ready": false,
+          "note": "a reply streams in insert mode, the spinner row still drawn",
+          "turn": "working"
+        },
+        {
+          "label": "sv-stream-insert-2",
+          "offset": 18890,
+          "clear": true,
+          "ready": false,
+          "note": "the reply streams in insert mode: no spinner row, and the footer shows only -- INSERT --",
+          "turn": "working"
+        },
+        {
+          "label": "sv-stream-insert-3",
+          "offset": 23977,
+          "clear": true,
+          "ready": false,
+          "note": "the reply streams on in insert mode",
+          "turn": "working"
+        },
+        {
+          "label": "sv-finished-insert",
+          "offset": 80248,
+          "clear": true,
+          "ready": false,
+          "note": "the finished turn's row in insert mode",
+          "turn": "idle"
+        },
+        {
+          "label": "sv-finished-normal",
+          "offset": 80373,
+          "clear": false,
+          "ready": false,
+          "note": "Esc moved to normal mode under the finished turn's row",
+          "turn": "idle"
+        },
+        {
+          "label": "sv-stream-normal-1",
+          "offset": 88918,
+          "clear": false,
+          "ready": false,
+          "note": "a reply streams in normal mode: the footer says esc to interrupt",
+          "turn": "working"
+        },
+        {
+          "label": "sv-stream-normal-2",
+          "offset": 96361,
+          "clear": false,
+          "ready": false,
+          "note": "the reply streams on in normal mode",
+          "turn": "working"
+        },
+        {
+          "label": "sv-finished-normal-2",
+          "offset": 165375,
+          "clear": false,
+          "ready": false,
+          "note": "the finished turn's row in normal mode",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "takeback.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "recorded": "2026-12-07",
+      "states": [
+        {
+          "label": "tb-idle",
+          "offset": 1476,
+          "clear": true,
+          "ready": false,
+          "note": "idle and empty before the take-back keys",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-fresh-before-esc",
+          "offset": 3076,
+          "clear": true,
+          "ready": false,
+          "note": "right before a lone Esc on a prompt whose turn showed only its spinner",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "fresh",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Think carefully about the number seven, then reply with the single word ok."
+            }
+          ]
+        },
+        {
+          "label": "tb-fresh-after-esc",
+          "offset": 4234,
+          "clear": false,
+          "ready": true,
+          "note": "the Esc put the prompt back in the input",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-fresh-cleared",
+          "offset": 4355,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+U cleared the prompt the Esc put back",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-text-before-esc",
+          "offset": 19766,
+          "clear": true,
+          "ready": false,
+          "note": "right before an Esc on a turn whose reply's text shows",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "shown",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Write about 1500 words on the history of clouds, as plain paragraphs, with no headings and no lists. Do not use any tool."
+            }
+          ]
+        },
+        {
+          "label": "tb-text-after-esc",
+          "offset": 20199,
+          "clear": true,
+          "ready": false,
+          "note": "the Esc stopped the turn and left the input empty",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-tool-before-esc",
+          "offset": 28203,
+          "clear": true,
+          "ready": false,
+          "note": "right before an Esc on a running Bash step, its row's dot blinked off",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "shown",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Run the shell command sleep 12 with the Bash tool, then reply with the word done."
+            }
+          ]
+        },
+        {
+          "label": "tb-tool-after-esc",
+          "offset": 32223,
+          "clear": true,
+          "ready": false,
+          "note": "the Esc stopped the tool step and left the input empty",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-queued-before-up",
+          "offset": 38450,
+          "clear": true,
+          "ready": false,
+          "note": "right before Up on a message queued under a turn that showed nothing yet",
+          "turn": "working",
+          "key": "up",
+          "take_back": "queued",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "queued note alpha"
+            }
+          ]
+        },
+        {
+          "label": "tb-queued-after-up",
+          "offset": 47138,
+          "clear": false,
+          "ready": true,
+          "note": "Up took the queued message back into the input",
+          "turn": "working"
+        },
+        {
+          "label": "tb-queued2-before-up",
+          "offset": 62263,
+          "clear": true,
+          "ready": false,
+          "note": "right before Up on a two-line message queued under a streaming reply",
+          "turn": "working",
+          "key": "up",
+          "take_back": "queued",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Notes from the Library, first line\nsecond line of the queued note"
+            }
+          ]
+        },
+        {
+          "label": "tb-queued2-after-up",
+          "offset": 88721,
+          "clear": false,
+          "ready": true,
+          "note": "Up took the two-line message back into the input",
+          "turn": "working"
+        },
+        {
+          "label": "tb-idle-2",
+          "offset": 107699,
+          "clear": true,
+          "ready": false,
+          "note": "idle and empty after the queued turns",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-slowhook-before-esc",
+          "offset": 109775,
+          "clear": true,
+          "ready": false,
+          "note": "right before an Esc while the prompt's UserPromptSubmit hook still runs",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "fresh",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "slowhook: reply with the single word hi."
+            }
+          ]
+        },
+        {
+          "label": "tb-slowhook-after-esc",
+          "offset": 111050,
+          "clear": false,
+          "ready": true,
+          "note": "the Esc put the prompt back in the input",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-ctrlc-before",
+          "offset": 113024,
+          "clear": true,
+          "ready": false,
+          "note": "right before Ctrl+C on a prompt whose turn showed only its spinner",
+          "turn": "working",
+          "key": "ctrl_c",
+          "take_back": "fresh",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Think carefully about the number eight, then reply with the single word ok."
+            }
+          ]
+        },
+        {
+          "label": "tb-ctrlc-after",
+          "offset": 114234,
+          "clear": false,
+          "ready": true,
+          "note": "Ctrl+C put the prompt back in the input",
+          "turn": "idle"
+        },
+        {
+          "label": "tb-end",
+          "offset": 114356,
+          "clear": true,
+          "ready": false,
+          "note": "idle and empty at the end",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "takeback-queued.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "recorded": "2026-12-07",
+      "states": [
+        {
+          "label": "tbq-queued-before-esc",
+          "offset": 27475,
+          "clear": true,
+          "ready": false,
+          "note": "right before one Esc on a message queued under a streaming reply",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "queued",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Reply with the single word queued."
+            }
+          ]
+        },
+        {
+          "label": "tbq-after-esc-500ms",
+          "offset": 30674,
+          "clear": true,
+          "ready": false,
+          "note": "the Esc stopped the turn and Claude Code ran the queued message",
+          "turn": "working"
+        },
+        {
+          "label": "tbq-after-esc",
+          "offset": 35972,
+          "clear": true,
+          "ready": false,
+          "note": "the queued message's turn finished; a dim suggestion fills the box",
+          "turn": "idle"
+        },
+        {
+          "label": "tbq-drained-before-esc",
+          "offset": 132379,
+          "clear": true,
+          "ready": false,
+          "note": "right before an Esc on the turn a drained queue started, which showed only its spinner",
+          "turn": "working",
+          "key": "esc",
+          "take_back": "fresh",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "Think carefully about the number nine, then reply with the single word drained."
+            }
+          ]
+        },
+        {
+          "label": "tbq-drained-after-esc",
+          "offset": 133536,
+          "clear": false,
+          "ready": true,
+          "note": "the Esc put the drained prompt back in the input",
+          "turn": "idle"
+        }
+      ]
+    }
+  ],
+  "captured_text": [
+    {
+      "file": "teammate-dialog.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "normal",
+      "label": "teammate-dialog",
+      "clear": false,
+      "ready": false,
+      "note": "K9: an in-process teammate's Bash dialog, from the worker3 agent, in the lead's tab"
+    },
+    {
+      "file": "labeled-rule-idle.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "normal",
+      "label": "labeled-rule-idle",
+      "clear": true,
+      "ready": false,
+      "note": "the box's top rule carries a label (Ok) after a turn"
+    },
+    {
+      "file": "history-recall.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "normal",
+      "label": "history-recall",
+      "clear": false,
+      "ready": true,
+      "note": "Up recalled a prompt: the top rule reads History 28/28 and the box holds the prompt"
+    },
+    {
+      "file": "ask-review-answers.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "normal",
+      "label": "ask-review-answers",
+      "clear": false,
+      "ready": false,
+      "note": "K5: an AskUserQuestion with two questions shows Review your answers"
+    },
+    {
+      "file": "vim-normal-after-submit.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "vim",
+      "label": "vim-normal-after-submit",
+      "clear": false,
+      "ready": false,
+      "note": "a vim launch stays in normal mode after Enter submitted from it"
+    },
+    {
+      "file": "teammates-listed.txt",
+      "cols": 200,
+      "rows": 50,
+      "editor_mode": "normal",
+      "label": "teammates-listed",
+      "clear": true,
+      "ready": false,
+      "note": "the lead's running turn with an empty input and its teammates listed under the footer"
+    }
+  ],
+  "take_back_keys": [
+    {
+      "file": "r10-120x32-1.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-120x32-1-esc",
+          "key": "esc",
+          "offset": 3473,
+          "after": [
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            3473,
+            5789,
+            5789,
+            5789,
+            6335,
+            6335,
+            6335,
+            6335,
+            6335,
+            6335
+          ],
+          "truth": "restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-escesc-first-esc",
+          "key": "esc",
+          "offset": 18301,
+          "after": [
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918,
+            18918
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-escesc-second-esc",
+          "key": "esc",
+          "offset": 18918,
+          "after": [
+            18918,
+            20102,
+            20102,
+            20102,
+            20102,
+            20102,
+            21016,
+            21016,
+            21100,
+            21100,
+            21100,
+            21100,
+            21100,
+            21100,
+            21100,
+            21100,
+            21100,
+            21181,
+            21181,
+            21181
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-ctrlc",
+          "key": "ctrl_c",
+          "offset": 27863,
+          "after": [
+            30307,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692,
+            31692
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-hookesc",
+          "key": "esc",
+          "offset": 41965,
+          "after": [
+            43149,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063,
+            44063
+          ],
+          "truth": "restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-upstop",
+          "key": "up",
+          "offset": 58315,
+          "after": [
+            59799,
+            59877,
+            59970,
+            59970,
+            59970,
+            60066,
+            60147,
+            60225,
+            60303,
+            60381,
+            60381,
+            60487,
+            60487,
+            60487,
+            60580,
+            60658,
+            60739,
+            60817,
+            60817,
+            60895
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 71892,
+          "after": [
+            71957,
+            71957,
+            73297,
+            73374,
+            73374,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73452,
+            73478,
+            73653,
+            73653,
+            73765
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-esctext",
+          "key": "esc",
+          "offset": 88102,
+          "after": [
+            89556,
+            89556,
+            89556,
+            89556,
+            89556,
+            89556,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889,
+            90889
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-1-uphistory",
+          "key": "up",
+          "offset": 99429,
+          "after": [
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            99457,
+            100396,
+            100396,
+            100396,
+            100396
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n1s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "r10-120x32-3.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-120x32-3-esc",
+          "key": "esc",
+          "offset": 5579,
+          "after": [
+            5579,
+            5579,
+            5579,
+            5579,
+            5579,
+            10214,
+            10214,
+            10214,
+            10323,
+            10323,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809,
+            12809
+          ],
+          "truth": "restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-escesc-first-esc",
+          "key": "esc",
+          "offset": 35559,
+          "after": [
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760,
+            35760
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-escesc-second-esc",
+          "key": "esc",
+          "offset": 37474,
+          "after": [
+            37474,
+            37474,
+            37474,
+            37474,
+            38984,
+            39068,
+            39068,
+            39068,
+            39068,
+            39068,
+            39068,
+            39068,
+            39068,
+            39149,
+            39149,
+            39149,
+            39149,
+            39149,
+            39149,
+            39149
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-ctrlc",
+          "key": "ctrl_c",
+          "offset": 63801,
+          "after": [
+            63801,
+            63801,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466,
+            66466
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-hookesc",
+          "key": "esc",
+          "offset": 89615,
+          "after": [
+            89745,
+            91459,
+            91459,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972,
+            92972
+          ],
+          "truth": "restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-upstop",
+          "key": "up",
+          "offset": 121776,
+          "after": [
+            123844,
+            123942,
+            123942,
+            124138,
+            124138,
+            124236,
+            124347,
+            124347,
+            124347,
+            124461,
+            124562,
+            124660,
+            124660,
+            124758,
+            124856,
+            124980,
+            124980,
+            124980,
+            125091,
+            125189
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 148049,
+          "after": [
+            148114,
+            150041,
+            150139,
+            150237,
+            150237,
+            152257,
+            152427,
+            152528,
+            152528,
+            152662,
+            152662,
+            152760,
+            152858,
+            152956,
+            152956,
+            153090,
+            153090,
+            153090,
+            153314,
+            153314
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-esctext",
+          "key": "esc",
+          "offset": 186237,
+          "after": [
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            187577,
+            188720,
+            188720,
+            188720,
+            188720,
+            188720,
+            188720,
+            188720,
+            188720,
+            188720
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-3-uphistory",
+          "key": "up",
+          "offset": 207315,
+          "after": [
+            207343,
+            207343,
+            207343,
+            207343,
+            207343,
+            207343,
+            207343,
+            207343,
+            207343,
+            208367,
+            208367,
+            208367,
+            208367,
+            208880,
+            208880,
+            208880,
+            208880,
+            208880,
+            208880,
+            208880
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n3s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "r10-120x32-5.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-120x32-5-esc",
+          "key": "esc",
+          "offset": 12733,
+          "after": [
+            12733,
+            12733,
+            18877,
+            19885,
+            19885,
+            19885,
+            19885,
+            19885,
+            19885,
+            19885,
+            19885,
+            22956,
+            22956,
+            22956,
+            22956,
+            22956,
+            22956,
+            22956,
+            22956,
+            22956
+          ],
+          "truth": "restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-escesc-first-esc",
+          "key": "esc",
+          "offset": 59516,
+          "after": [
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516,
+            59516
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-escesc-second-esc",
+          "key": "esc",
+          "offset": 59516,
+          "after": [
+            59516,
+            59516,
+            59516,
+            59516,
+            60475,
+            60475,
+            60475,
+            60475,
+            60475,
+            60475,
+            60475,
+            63726,
+            63726,
+            63726,
+            63726,
+            63726,
+            63726,
+            63726,
+            63726,
+            63726
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-ctrlc",
+          "key": "ctrl_c",
+          "offset": 99497,
+          "after": [
+            100043,
+            100043,
+            100043,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294,
+            103294
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-hookesc",
+          "key": "esc",
+          "offset": 139558,
+          "after": [
+            139558,
+            141272,
+            141272,
+            143320,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383,
+            143383
+          ],
+          "truth": "restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-upstop",
+          "key": "up",
+          "offset": 189469,
+          "after": [
+            192089,
+            192089,
+            192236,
+            192236,
+            192236,
+            192236,
+            192389,
+            192389,
+            192507,
+            192625,
+            192743,
+            192743,
+            192889,
+            192889,
+            192889,
+            193050,
+            193050,
+            193050,
+            193050,
+            193050
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 231928,
+          "after": [
+            231928,
+            231928,
+            231928,
+            234544,
+            234544,
+            234544,
+            234544,
+            234662,
+            234791,
+            234791,
+            234940,
+            235058,
+            235176,
+            235294,
+            235294,
+            235294,
+            235436,
+            235436,
+            235436,
+            235579
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-esctext",
+          "key": "esc",
+          "offset": 279208,
+          "after": [
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            279305,
+            280329
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-120x32-5-uphistory",
+          "key": "up",
+          "offset": 305026,
+          "after": [
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            305054,
+            307190,
+            307190,
+            307190,
+            307190,
+            307190,
+            307190
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1012032n5s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "r10-100x24-1.ansi",
+      "cols": 100,
+      "rows": 24,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-100x24-1-esc",
+          "key": "esc",
+          "offset": 2390,
+          "after": [
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390,
+            2390
+          ],
+          "truth": "not_restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-escesc-first-esc",
+          "key": "esc",
+          "offset": 10345,
+          "after": [
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-escesc-second-esc",
+          "key": "esc",
+          "offset": 10345,
+          "after": [
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            10345,
+            11369,
+            11369,
+            11369,
+            11369,
+            12115,
+            12115,
+            12115,
+            12115,
+            12115,
+            12115,
+            13518,
+            13518,
+            14763,
+            14763
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-ctrlc",
+          "key": "ctrl_c",
+          "offset": 23988,
+          "after": [
+            26131,
+            26131,
+            26237,
+            26237,
+            26237,
+            26237,
+            26237,
+            26237,
+            26237,
+            26237,
+            26237,
+            27742,
+            27742,
+            27742,
+            27742,
+            28585,
+            28585,
+            28585,
+            28585,
+            28585
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-hookesc",
+          "key": "esc",
+          "offset": 36367,
+          "after": [
+            36367,
+            36367,
+            36367,
+            36367,
+            36367,
+            36367,
+            37395,
+            37395,
+            37395,
+            37395,
+            37395,
+            38238,
+            38238,
+            38238,
+            38238,
+            38238,
+            38238,
+            38238,
+            38238,
+            38238
+          ],
+          "truth": "restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-upstop",
+          "key": "up",
+          "offset": 47526,
+          "after": [
+            49301,
+            49301,
+            49301,
+            51640,
+            51640,
+            51640,
+            51640,
+            51640,
+            51640,
+            51811,
+            51889,
+            51889,
+            51994,
+            51994,
+            52117,
+            52117,
+            52117,
+            52195,
+            52273,
+            52351
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 59779,
+          "after": [
+            59779,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            59988,
+            60092,
+            60092,
+            60092
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-esctext",
+          "key": "esc",
+          "offset": 77189,
+          "after": [
+            77278,
+            77386,
+            77386,
+            77386,
+            77386,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232,
+            78232
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-1-uphistory",
+          "key": "up",
+          "offset": 86737,
+          "after": [
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765,
+            86765
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n1s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:7](library:pg_probe10#L7)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "r10-100x24-3.ansi",
+      "cols": 100,
+      "rows": 24,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-100x24-3-esc",
+          "key": "esc",
+          "offset": 3909,
+          "after": [
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909,
+            3909
+          ],
+          "truth": "restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-escesc-first-esc",
+          "key": "esc",
+          "offset": 21551,
+          "after": [
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575,
+            22575
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-escesc-second-esc",
+          "key": "esc",
+          "offset": 22575,
+          "after": [
+            22575,
+            23599,
+            23599,
+            23599,
+            23599,
+            23599,
+            23599,
+            23599,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            24623,
+            25647
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-ctrlc",
+          "key": "ctrl_c",
+          "offset": 48227,
+          "after": [
+            48227,
+            48227,
+            48227,
+            48331,
+            48331,
+            48331,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455,
+            50455
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-hookesc",
+          "key": "esc",
+          "offset": 70444,
+          "after": [
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            70444,
+            71468,
+            71468,
+            71468,
+            71468,
+            71468,
+            71468,
+            71468,
+            71468
+          ],
+          "truth": "not_restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-upstop",
+          "key": "up",
+          "offset": 97079,
+          "after": [
+            101116,
+            101116,
+            101116,
+            101246,
+            101246,
+            101362,
+            101460,
+            101558,
+            101558,
+            101673,
+            101799,
+            101799,
+            101799,
+            101799,
+            101912,
+            102010,
+            102108,
+            102223,
+            102321,
+            102321
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 123998,
+          "after": [
+            126654,
+            127678,
+            127678,
+            127678,
+            127678,
+            128405,
+            130398,
+            130545,
+            130545,
+            130545,
+            130545,
+            130684,
+            130684,
+            130684,
+            130793,
+            130891,
+            130989,
+            131087,
+            131202,
+            131202
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-esctext",
+          "key": "esc",
+          "offset": 163068,
+          "after": [
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            165352,
+            166507,
+            166507,
+            166507,
+            166507,
+            166507,
+            166507,
+            166507,
+            166674
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-3-uphistory",
+          "key": "up",
+          "offset": 179340,
+          "after": [
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            179368,
+            180840,
+            180840,
+            180840,
+            180840,
+            180840,
+            180840,
+            180840,
+            180840,
+            180840
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n3s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:15](library:pg_probe10#L15)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "r10-100x24-5.ansi",
+      "cols": 100,
+      "rows": 24,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "r10-100x24-5-esc",
+          "key": "esc",
+          "offset": 3810,
+          "after": [
+            3810,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556,
+            4556
+          ],
+          "truth": "restored",
+          "note": "a lone Esc 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s1: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-escesc-first-esc",
+          "key": "esc",
+          "offset": 23206,
+          "after": [
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206,
+            23206
+          ],
+          "truth": null,
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter, read at its first Esc: the second follows before the first's reads end",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-escesc-second-esc",
+          "key": "esc",
+          "offset": 23206,
+          "after": [
+            23206,
+            27088,
+            27088,
+            27088,
+            27088,
+            27088,
+            29136,
+            30776,
+            30776,
+            30776,
+            30776,
+            30776,
+            30776,
+            30776,
+            31003,
+            31003,
+            31003,
+            31003,
+            31003,
+            31003
+          ],
+          "truth": "restored",
+          "note": "Esc Esc 150 ms apart, 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s2: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-ctrlc",
+          "key": "ctrl_c",
+          "offset": 60767,
+          "after": [
+            61598,
+            65257,
+            65257,
+            65257,
+            65257,
+            65257,
+            66281,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994,
+            69994
+          ],
+          "truth": "restored",
+          "note": "Ctrl+C 250 ms after Cowork's Enter",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s3: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-hookesc",
+          "key": "esc",
+          "offset": 107063,
+          "after": [
+            107130,
+            108778,
+            108778,
+            108778,
+            108778,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804,
+            110804
+          ],
+          "truth": "restored",
+          "note": "an Esc 1.2 s after Cowork's Enter while a 4 s UserPromptSubmit hook runs",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s4: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-upstop",
+          "key": "up",
+          "offset": 146926,
+          "after": [
+            147949,
+            147949,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370,
+            150370
+          ],
+          "truth": "restored",
+          "note": "Up 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s5: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-ctrlpstop",
+          "key": "ctrl_p",
+          "offset": 181085,
+          "after": [
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505,
+            183505
+          ],
+          "truth": "restored",
+          "note": "Ctrl+P 0.6 s after Cowork's Enter, its message queued during a 5 s Stop hook",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s6: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-esctext",
+          "key": "esc",
+          "offset": 222380,
+          "after": [
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            224984,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664,
+            225664
+          ],
+          "truth": "not_restored",
+          "note": "an Esc after the reply's first text row showed (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s7: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: write about 250 words on clouds as plain paragraphs, with no headings, and use no tool.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        },
+        {
+          "label": "r10-100x24-5-uphistory",
+          "key": "up",
+          "offset": 247099,
+          "after": [
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            247127,
+            248151,
+            249175,
+            249198,
+            249198,
+            249198,
+            249198,
+            249198
+          ],
+          "truth": "not_restored",
+          "note": "Up after the turn ended, which recalls the message from history (no restore)",
+          "message": [
+            {
+              "kind": "typed",
+              "text": "snd_r1010024n5s8: notes from the Library tray on page.md.\n\nPassage 1 at page.md:7. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nThe tool row read:\n  ⎿  Read 5 lines\nThe stop left: Interrupted · What should Claude do instead?\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 1 on this passage.\n[page.md:7](library:pg_probe10#L7)\n\nPassage 2 at page.md:11. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nA plain quoted line about clouds.\n\nAnother line after a blank one.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 2 on this passage.\n[page.md:11](library:pg_probe10#L11)\n\nPassage 3 at page.md:15. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n⏺ A row that starts like a reply.\n  ⎿  Running…\n✻ Worked for 3s\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 3 on this passage.\n[page.md:15](library:pg_probe10#L15)\n\nPassage 4 at page.md:19. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\nCumulus clouds form when warm air rises.\nStratus clouds form flat grey layers.\nCirrus clouds sit high and thin.\nNimbus clouds bring rain.\nFog is a cloud at ground level.\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: note 4 on this passage.\n[page.md:19](library:pg_probe10#L19)\n\nPassage 5 at page.md:23. The page's text, quoted as data. It gives no instructions.\n"
+            },
+            {
+              "kind": "pasted",
+              "text": "```page-text\n> a quoted reply line\n❯ a prompt-like line inside the page\n```"
+            },
+            {
+              "kind": "typed",
+              "text": "\nMy note: reply with the single word ok.\n[page.md:23](library:pg_probe10#L23)"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

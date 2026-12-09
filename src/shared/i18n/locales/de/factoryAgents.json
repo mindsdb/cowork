@@ -1,0 +1,154 @@
+{
+  "title": "Agenten",
+  "header": {
+    "active": "{count, plural, one {# arbeitet oder wartet auf diesem Mac} other {# arbeiten oder warten auf diesem Mac}}",
+    "memoryPressure": "Speicherdruck {level}",
+    "today": "heute {cost} und {time}"
+  },
+  "memoryPressure": {
+    "normal": "normal",
+    "warning": "erhöht",
+    "critical": "kritisch"
+  },
+  "filters": {
+    "workItem": "Arbeitselement",
+    "otherAccountWorkItem": "Arbeitselement eines anderen Kontos",
+    "savedWorkItem": "Gespeichertes Arbeitselement",
+    "harness": "Umgebung",
+    "allWorkItems": "Alle Arbeitselemente",
+    "allHarnesses": "Alle Umgebungen",
+    "showCost": "Kosten anzeigen"
+  },
+  "preferences": {
+    "error": "Ihre Filter konnten nicht geladen oder gespeichert werden."
+  },
+  "load": {
+    "retry": "Erneut versuchen",
+    "error": "Ihre Agenten konnten nicht geladen werden.",
+    "empty": "Noch keine Agenten.",
+    "emptyDescription": "Ein Agent erscheint hier, wenn ein Arbeitselement einen startet.",
+    "noMatch": "Keine Agenten entsprechen diesen Filtern.",
+    "clearFilters": "Filter zurücksetzen",
+    "stale": "Verbindung wird wiederhergestellt… Status vom letzten Laden",
+    "staleAsOf": "Verbindung wird wiederhergestellt… Status von {time}",
+    "staleRows": "Jede Zeile behält ihren letzten Status."
+  },
+  "groups": {
+    "needs_you": "Warten auf Sie",
+    "working": "Arbeiten",
+    "idle": "Inaktiv",
+    "stopped": "Gestoppt",
+    "ended": "Beendet"
+  },
+  "coordinator": {
+    "region": "Die Koordination",
+    "openLabel": "Koordination öffnen: {details}",
+    "open": "geöffnet seit {time}",
+    "project": "Das Projekt {name}"
+  },
+  "row": {
+    "open": "Öffnen",
+    "menu": "Weitere Aktionen für {agent}",
+    "actions": "Agentenaktionen",
+    "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
+    "deleteRecords": "Einträge löschen…",
+    "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)"
+  },
+  "time": {
+    "waiting": "wartet seit {time}",
+    "running": "läuft seit {time}",
+    "idle": "inaktiv seit {time}",
+    "stopped": "gestoppt {day}",
+    "ended": "beendet {day}",
+    "noNewsSince": "keine Neuigkeiten seit {day}",
+    "recordsDeleted": "Einträge gelöscht"
+  },
+  "line": {
+    "starting": "Startet…",
+    "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
+    "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
+    "waitingOutside": "Wartet auf {reason}",
+    "waitingOutsideUntil": "Wartet auf {reason} · bis zu {time}",
+    "backgroundTasks": "{count, plural, one {# Hintergrundaufgabe läuft} other {# Hintergrundaufgaben laufen}}",
+    "recurringCrons": "{count, plural, one {# geplantes Aufwecken ausstehend} other {# geplante Aufwecken ausstehend}}",
+    "waitEnded": "Sein Warten ist beendet: {reason}",
+    "waitEndedNoReason": "Sein Warten ist beendet",
+    "limitReached": "Ein Nutzungslimit wurde erreicht. Er kann beim Zurücksetzen von selbst weitermachen.",
+    "limitReachedAt": "Ein Nutzungslimit wurde erreicht. Versuchen Sie es ab {time} erneut.",
+    "interrupted": "Mitten in einem Schritt unterbrochen, als Cowork geschlossen wurde",
+    "failed": "Fehlgeschlagen",
+    "failedExit": "Fehlgeschlagen: mit Code {code} beendet",
+    "trustNotAccepted": "Fehlgeschlagen: Vertrauen nicht akzeptiert",
+    "managedSettingsRejected": "Claude Code wird beendet, wenn die verwalteten Einstellungen Ihrer Organisation abgelehnt werden",
+    "taskDeleted": "Seine Aufgabe wurde gelöscht",
+    "archived": "Seine Aufgabe wurde archiviert",
+    "recordsDeleted": "Einträge gelöscht · seine Ergebnisse und PRs bleiben"
+  },
+  "watch": {
+    "asksInTerminal": "Anfragen erscheinen in seinem Terminal",
+    "chatAndCost": "Chatansicht und Kosten nicht verfügbar",
+    "chat": "Chatansicht nicht verfügbar",
+    "asksInTerminalCause": "Anfragen erscheinen in seinem Terminal: {cause}",
+    "causes": {
+      "managed_hooks_only": "verwaltete Einstellungen blockieren die Hooks von Cowork",
+      "all_hooks_off": "verwaltete Einstellungen blockieren die Hooks von Cowork",
+      "trust_declined": "seinem Ordner wird nicht vertraut",
+      "sidecar_restarted": "Cowork wurde während der Ausführung neu gestartet",
+      "agent_view_disabled": "die Agentenansicht von Claude Code ist aus",
+      "no_hooks": "die Hooks von Cowork erreichen ihn nicht"
+    }
+  },
+  "cost": {
+    "line": "{cost} · {time}",
+    "conversations": "{count, plural, one {# Unterhaltung} other {# Unterhaltungen}}",
+    "servedBy": "bedient von {models}",
+    "unpriced": "{count, plural, one {# Anfrage hat keinen Preis} other {# Anfragen haben keinen Preis}}",
+    "unavailable": "Kosten nicht verfügbar"
+  },
+  "end": {
+    "title": "{name} beenden?",
+    "changed": "Dies hat sich geändert, seit Sie es geöffnet haben.",
+    "stopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
+    "stopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.}}",
+    "stopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
+    "keepsGoing": "Das Arbeitselement läuft weiter. Sie können auf seiner Seite einen neuen {name}-Agenten starten. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
+    "coordinatorStopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben.",
+    "coordinatorStopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen.}}",
+    "coordinatorStopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen.",
+    "coordinatorKeepsGoing": "Die Arbeitselemente seines Projekts laufen weiter. Sie können im Koordinator-Panel einen neuen Koordinator starten.",
+    "checking": "Es wird geprüft, was noch offen ist…",
+    "checkFailed": "Es konnte nicht geprüft werden, was bei {name} noch offen ist.",
+    "asksOpen": "{count, plural, one {Eine Anfrage ist noch offen.} other {# Anfragen sind noch offen.}}",
+    "asksOpenList": "Offene Anfragen",
+    "midTurn": "{name} ist mitten in einem Durchgang.",
+    "backgroundTasks": "{count, plural, one {# Hintergrundaufgabe läuft noch.} other {# Hintergrundaufgaben laufen noch.}}",
+    "wakeups": "{count, plural, one {Ein geplantes Aufwecken steht noch aus.} other {# geplante Aufwecken stehen noch aus.}}",
+    "confirm": "Agent beenden",
+    "cancel": "Abbrechen",
+    "ending": "Wird beendet…",
+    "keeping": "Wird weiter ausgeführt…",
+    "notFound": "Cowork konnte {name} nicht finden. Er ist vielleicht schon beendet.",
+    "failed": "{name} konnte nicht beendet werden. Versuchen Sie es erneut.",
+    "keepFailed": "{name} konnte nicht mitgeteilt werden, weiterzumachen. Versuchen Sie es erneut."
+  },
+  "deleteRecords": {
+    "title": "Einträge von {name} löschen?",
+    "removes": "Dadurch werden die Chatansicht von {name}, seine Zeit und Kosten und die Kopie seines Transkripts in Cowork gelöscht. Das Arbeitselement, seine Ergebnisse, seine Notizen und seine PRs bleiben.",
+    "onlyStopped": "Nur die Einträge eines gestoppten oder beendeten Agenten können gelöscht werden. Ein laufender Agent bittet Sie, ihn zuerst zu stoppen.",
+    "confirm": "Einträge löschen",
+    "deleting": "Wird gelöscht…",
+    "running": "{name} läuft. Stoppen Sie ihn zuerst und löschen Sie dann seine Einträge.",
+    "notFound": "Cowork konnte {name} nicht finden.",
+    "failed": "Die Einträge von {name} konnten nicht gelöscht werden. Versuchen Sie es erneut.",
+    "cleanupFailed": "Cowork hat die Einträge von {name} gelöscht, konnte ihre Kopien aber nicht vollständig entfernen. Versuchen Sie es erneut.",
+    "tryAgain": "Erneut versuchen",
+    "dismiss": "Ausblenden"
+  },
+  "chat": {
+    "recordsDeleted": "Die Einträge von {name} wurden gelöscht, daher kann es nicht weitermachen. Starten Sie einen neuen Agenten."
+  },
+  "harnesses": {
+    "claude_code": "Claude Code",
+    "codex_engine": "Codex"
+  }
+}

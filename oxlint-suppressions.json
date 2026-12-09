@@ -198,14 +198,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": {
-    "jsx-a11y/click-events-have-key-events": {
-      "count": 3
-    },
-    "jsx-a11y/no-static-element-interactions": {
-      "count": 3
-    }
-  },
   "src/renderer/cowork/components/artifact/publish/AccessChooser.jsx": {
     "jsx-a11y/no-autofocus": {
       "count": 1

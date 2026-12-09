@@ -66,7 +66,7 @@ function CodeBlockPre({ overflowCue, source, children }) {
    Copy button (handled by a delegated listener in MarkdownContent), and a
    syntax-highlighted body. Also what a chart or diagram block shows under
    "Show source". */
-function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
+function CodeBlockCard({ highlighted, raw, overflowCue = false, dataLine }) {
   const { t } = useTranslation('chat');
   // No-language fences render via the plaintext fallback; suppress the
   // label so the header reads as a bare Copy affordance instead of a
@@ -74,7 +74,7 @@ function CodeBlockCard({ highlighted, raw, overflowCue = false }) {
   // for the same reason.
   const isPlaintext = highlighted.language === 'plaintext';
   return (
-    <div className="anton-code-block" data-language={highlighted.language}>
+    <div className="anton-code-block" data-language={highlighted.language} data-line={dataLine}>
       <div className="anton-code-block-header">
         <span className="anton-code-block-lang">{isPlaintext ? '' : highlighted.language}</span>
         <button
@@ -371,7 +371,7 @@ export function MarkdownCode(props) {
   // and a syntax-highlighted body. MarkdownContent strips the outer
   // <pre> for fenced children so the <div> wrapper stays valid HTML.
   if ((lang || isBlock) && highlighted) {
-    return <CodeBlockCard highlighted={highlighted} raw={text.replace(/\n$/, '')} overflowCue={overflowCue} />;
+    return <CodeBlockCard highlighted={highlighted} raw={text.replace(/\n$/, '')} overflowCue={overflowCue} dataLine={props?.dataLine} />;
   }
 
   // Inline code (single backticks) — kept visually distinct from fenced

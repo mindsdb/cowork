@@ -1,0 +1,15 @@
+{
+  "view": {
+    "back": "Configuración del proyecto",
+    "kind": "Habilidad",
+    "source": "{skill} · de la biblioteca de Habilidades",
+    "readOnly": "Aquí es de solo lectura. Edítala en la biblioteca de Habilidades de Cowork, donde están sus versiones.",
+    "edit": "Editar en la biblioteca de Habilidades",
+    "whatItDoes": "Qué hace",
+    "noInstructions": "Esta habilidad no tiene instrucciones.",
+    "loading": "Cargando la habilidad…",
+    "notFound": "La biblioteca de Habilidades no tiene ninguna habilidad llamada {skill}.",
+    "loadFailed": "No se pudo cargar la biblioteca de Habilidades.",
+    "retry": "Reintentar"
+  }
+}

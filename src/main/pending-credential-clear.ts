@@ -48,8 +48,9 @@ const SERVER_IGNORES_FILE = '.server-ignores-pending-credentials';
 // them, one store root per line, kept until the next server answers.
 const UNCONFIRMED_CLEARS_FILE = '.pending-credential-clear-unconfirmed';
 
-/** An account root and every organization store under it. */
-function accountStores(accountRoot: string): string[] {
+/** An account root and every organization store under it, quarantine buckets
+ *  included. pending-records-delete.ts marks the same stores. */
+export function accountStores(accountRoot: string): string[] {
   return [
     accountRoot,
     ...listOrgSegments(accountRoot).map((segment) => path.join(accountRoot, ORGS_DIR, segment)),

@@ -1,4 +1,4 @@
-// A comment sent to the agent from the inbox, as a message for the artifact's
+// A comment sent to the agent from the Comments panel, as a message for the artifact's
 // "Ask for a change" bar (ENG-4383): where the comment sits, then the thread,
 // words only; the thread's images go with the message as attachments
 // (lib/commentImages). The bar's request is capped at 4,000 characters

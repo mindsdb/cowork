@@ -1,0 +1,566 @@
+/*
+ * The tray beside a Library page: the Notes tab with its Send footer, the
+ * Sent tab, and the Tray button in the page's header that counts them.
+ */
+import { ChevronDown, Inbox } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
+import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
+import Collapsible from '../../components/ui/Collapsible';
+import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
+import { dayLabel, duration } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { useNow } from '../inbox/useNow';
+import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { StaleBar } from '../StaleBar';
+import { fileName, isOpenSend, quoteContext, writerSession, type TrayCount, type TrayRecipient, type TrayRowAnswer } from './trayModel';
+import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
+import { clockTime } from './versionLabels';
+import './tray.css';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+interface TrayButtonProps {
+  count: TrayCount;
+  open: boolean;
+  onClick: () => void;
+  buttonRef?: Ref<HTMLButtonElement>;
+}
+
+/* "Tray 3" while the page has notes, "Tray 4" for its open sends when it
+   has none, else "Tray" alone. */
+export function TrayButton({ count, open, onClick, buttonRef }: TrayButtonProps) {
+  const { t } = useTranslation('factory');
+  const label = count.kind === 'notes' ? t('tray.buttonNotes', { count: count.count })
+    : count.kind === 'sent' ? t('tray.buttonSent', { count: count.count }) : undefined;
+  return <Button ref={buttonRef} size="sm" variant={open ? 'tinted' : 'default'} aria-pressed={open} aria-label={label}
+    onClick={onClick}>
+    <span className="inline-flex items-center gap-1.5">
+      <Inbox size={14} strokeWidth={1.8} aria-hidden="true" />
+      {t('tray.button')}
+      {count.kind !== 'none' && <span className="library-tray-pill">{count.count}</span>}
+    </span>
+  </Button>;
+}
+
+interface TrayPanelProps {
+  tray: LibraryTray;
+  /* The page's path, whose file name each row's file:line names. */
+  path: string;
+  onClose: () => void;
+}
+
+/* Where focus goes once an action took away the control that had it: the
+   target, once `ready` says the tray shows the change. */
+interface FocusLater {
+  ready: () => boolean;
+  target: () => HTMLElement | null;
+}
+
+/* Moves focus for the tray's own actions. A Send, Remove, Resolve or Back
+   to tray removes or moves the control it was pressed on, so focus would
+   fall to the page's body. It moves only while focus is still in the tray
+   or already fell, so it never pulls focus from where the user went
+   meanwhile. */
+function useTrayFocus(aside: RefObject<HTMLElement | null>) {
+  const later = useRef<FocusLater | null>(null);
+  const inTray = () => {
+    const active = document.activeElement;
+    return !active || active === document.body || Boolean(aside.current?.contains(active));
+  };
+  const move = ({ target }: FocusLater) => {
+    if (inTray()) target()?.focus();
+  };
+  useLayoutEffect(() => {
+    const pending = later.current;
+    if (!pending || !pending.ready()) return;
+    later.current = null;
+    move(pending);
+  });
+  const find = (selector: string, matches: (element: HTMLElement) => boolean = () => true) =>
+    Array.from(aside.current?.querySelectorAll<HTMLElement>(selector) ?? []).find(matches) ?? null;
+  return {
+    find,
+    /* Moves focus to `target` once `ready` holds, now or after a later render. */
+    when: (pending: FocusLater) => {
+      if (pending.ready()) move(pending);
+      else later.current = pending;
+    },
+  };
+}
+
+export type TrayFocus = ReturnType<typeof useTrayFocus>;
+
+const sentTabOf = (focus: TrayFocus) => focus.find('[data-tray-tab="sent"]');
+const notesTabOf = (focus: TrayFocus) => focus.find('[data-tray-tab="notes"]');
+
+export function TrayPanel({ tray, path, onClose }: TrayPanelProps) {
+  const { t } = useTranslation('factory');
+  const titleId = useId();
+  const aside = useRef<HTMLElement>(null);
+  const focus = useTrayFocus(aside);
+  /* A send from the tray: a typed one moves the notes to the Sent tab, and
+     focus goes with them. */
+  async function send(sendAnyway = false) {
+    const outcome = await tray.send(sendAnyway);
+    if (outcome?.kind === 'typed') focus.when({ ready: () => true, target: () => sentTabOf(focus) });
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (!acceptsFactoryShortcut(event.nativeEvent)) return;
+    const command = event.metaKey || event.ctrlKey;
+    if (event.key === ']' && !command && !event.altKey) {
+      event.preventDefault();
+      onClose();
+    } else if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
+      event.preventDefault();
+      if (tray.tab === 'notes') void send();
+    }
+  }
+  return <aside ref={aside} aria-labelledby={titleId} data-tray=""
+    className="library-tray flex h-full w-[400px] shrink-0 flex-col gap-2.5 overflow-hidden border-0 border-l border-solid border-line bg-[color:color-mix(in_srgb,var(--surface)_50%,var(--bg))] px-4 py-3.5">
+    {/* The tray's keys bubble to this wrapper, which only catches them. */}
+    <div role="presentation" className="contents" onKeyDown={onKeyDown}>
+      <h2 id={titleId} className="m-0 font-body text-[15px] font-semibold text-ink">{t('tray.title')}</h2>
+      {tray.failure && <p role="alert" className="m-0 font-body text-[12.5px] font-medium text-danger">{t('tray.failures.' + tray.failure)}</p>}
+      <Tabs value={tray.tab} onValueChange={value => tray.setTab(value as TrayTab)} className="flex min-h-0 flex-1 flex-col">
+        <TabList className="library-tray-tabs" aria-label={t('tray.title')}>
+          <Tab value="notes" data-tray-tab="notes">{t('tray.notesTab')} <b>{tray.noteCount}</b></Tab>
+          <Tab value="sent" data-tray-tab="sent">{t('tray.sentTab')} <b>{tray.openSendCount}</b></Tab>
+        </TabList>
+        <TabPanel value="notes" className="flex min-h-0 flex-1 flex-col gap-2.5 pt-2.5">
+          <NotesTab tray={tray} path={path} focus={focus} />
+          <SendFooter tray={tray} writer={tray.recipient} onSend={send} />
+        </TabPanel>
+        <TabPanel value="sent" className="flex min-h-0 flex-1 flex-col gap-2.5 pt-2.5">
+          <SentTab tray={tray} focus={focus} />
+        </TabPanel>
+      </Tabs>
+    </div>
+  </aside>;
+}
+
+function Placeholder({ label }: { label: string }) {
+  return <div className="grid gap-[7px]">
+    <span role="status" className="sr-only">{label}</span>
+    {['w-[92%]', 'w-3/4', 'w-[92%]'].map((width, row) => <span key={row} aria-hidden="true" data-testid="tray-placeholder"
+      className={`h-[9px] ${width} rounded-[5px] bg-surface-3 animate-pulse`} />)}
+  </div>;
+}
+
+function LoadFailed({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useTranslation('factory');
+  return <div role="alert" className="grid justify-items-start gap-2">
+    <span className="font-body text-[12.5px] font-medium text-danger">{message}</span>
+    <Button size="sm" onClick={retry}>{t('tray.retry')}</Button>
+  </div>;
+}
+
+function Empty({ title, body, focusable = false }: { title: string; body: string; focusable?: boolean }) {
+  return <div className="grid gap-1 font-body">
+    <p className="m-0 text-[13px] font-medium text-ink" tabIndex={focusable ? -1 : undefined}
+      data-count-line={focusable ? '' : undefined}>{title}</p>
+    <p className="m-0 text-[12.5px] text-ink-3">{body}</p>
+  </div>;
+}
+
+function NotesTab({ tray, path, focus }: { tray: LibraryTray; path: string; focus: TrayFocus }) {
+  const { t } = useTranslation('factory');
+  const { rows, loadedAt, failed, reload } = tray.notes;
+  if (failed) return <LoadFailed message={t('tray.loadError')} retry={reload} />;
+  if (!rows) return <Placeholder label={t('tray.loading')} />;
+  /* Remove takes its row away, so focus goes to the next row's Remove, or
+     to the count line when no row follows. */
+  async function remove(noteId: string, next: string | null) {
+    if (!await tray.remove(noteId)) return;
+    const row = (id: string) => (element: HTMLElement) => element.dataset.noteId === id;
+    focus.when({
+      ready: () => !focus.find('[data-note-id]', row(noteId)),
+      target: () => (next ? focus.find('[data-note-id]', row(next))?.querySelector<HTMLElement>('[data-remove]') : null)
+        ?? focus.find('[data-count-line]'),
+    });
+  }
+  return <>
+    {!tray.connected && loadedAt !== null && <StaleBar>{t('tray.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>}
+    {rows.length === 0 ? <Empty title={t('tray.emptyTitle')} body={t('tray.emptyBody')} focusable /> : <>
+      <p className="m-0 font-body text-[12.5px] text-ink-3" tabIndex={-1} data-count-line="">{t('tray.countLine', { count: rows.length })}</p>
+      <ol className="m-0 grid min-h-0 list-none gap-2 overflow-y-auto p-0">
+        {rows.map((note, index) => <NoteRow key={note.note_id} note={note} number={index + 1} tray={tray} file={fileName(path)}
+          onRemove={() => remove(note.note_id, rows[index + 1]?.note_id ?? null)} />)}
+      </ol>
+    </>}
+  </>;
+}
+
+interface NoteRowProps {
+  note: TrayNote;
+  number: number;
+  tray: LibraryTray;
+  file: string;
+  onRemove: () => void;
+}
+
+function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
+  const { t } = useTranslation('factory');
+  const placed = tray.placement(note.note_id);
+  const { before, after, cutBefore, cutAfter } = quoteContext(note.anchor, placed);
+  const quote = note.anchor.end_quote === null ? note.anchor.quote : `${note.anchor.quote}…${note.anchor.end_quote}`;
+  const line = placed && (placed.outcome === 'found' || placed.outcome === 'moved') ? placed.line : note.anchor.block_line;
+  const held = tray.isStale(note.note_id) ? 'stale'
+    : placed?.outcome === 'changed' || placed?.outcome === 'removed' ? placed.outcome : null;
+  return <li className="library-tray-row" data-note-id={note.note_id} data-held={held ?? undefined}>
+    <span aria-hidden="true" className="library-tray-number">{number}</span>
+    <div className="grid min-w-0 gap-1">
+      <p className="m-0 break-words font-body text-[12.5px] text-ink-2">
+        {cutBefore && '…'}{before}<strong className="font-semibold text-ink">{quote}</strong>{after}{cutAfter && '…'}
+      </p>
+      <p className="m-0 font-mono text-[11.5px] text-ink-3">{file}:{line}</p>
+      {note.note && <p className="m-0 whitespace-pre-wrap break-words font-body text-[12.5px] text-warning-text">{note.note}</p>}
+      {held && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.held.' + held)}</p>}
+      <div className="library-tray-actions">
+        <button type="button" data-remove="" disabled={!tray.connected || tray.busy.has(note.note_id)}
+          aria-label={t('tray.removeLabel', { number })} onClick={onRemove}>{t('tray.remove')}</button>
+      </div>
+    </div>
+  </li>;
+}
+
+/* The words for a send that desktop main's screen check held, by what the
+   check saw in the writer's tab. A dialog and a menu take the same step. The
+   "esc again to clear" hint shows only over an input that holds text, so it
+   takes input_not_clear's own steps, as such an input does. Claude Code's
+   "running UserPromptSubmit hooks" row held the send before Cowork typed
+   anything, and a message a hook blocks comes back into the input when the
+   row clears, so its words wait for the hooks and then ask the user to send
+   or delete what came back. A screen that gave no answer in time says so
+   and asks for a send again in a moment, since the next read may answer. A
+   tab whose screen copy is missing or dropped, or whose terminal process
+   went away, stays so until the agent restarts, so its words ask for a
+   restart. */
+const SCREEN_WORDS: Readonly<Record<ScreenBlocker, string>> = {
+  dialog: 'tray.screen.menuOrDialog',
+  menu: 'tray.screen.menuOrDialog',
+  mode: 'tray.screen.mode',
+  insert_unseen: 'tray.screen.insertUnseen',
+  interrupting_enter: 'tray.screen.interruptingEnter',
+  unrecognized: 'tray.screen.unrecognized',
+  unread: 'tray.screen.unread',
+  esc_hint: 'tray.reasons.input_not_clear',
+  prompt_hooks: 'tray.screen.promptHooks',
+  no_mirror: 'tray.screen.noMirror',
+  mirror_dropped: 'tray.screen.mirrorDropped',
+  host_gone: 'tray.screen.hostGone',
+};
+
+/* The screen holds whose words empty the input, or restart the agent, which
+   empties it, so they still fit a send that may have left Cowork's words in
+   the input. */
+const CLEARS_LEFTOVER: ReadonlySet<ScreenBlocker> = new Set<ScreenBlocker>([
+  'mode', 'insert_unseen', 'interrupting_enter', 'no_mirror', 'mirror_dropped', 'host_gone',
+]);
+
+type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+/* The words for a send the sidecar held after it restarted, by what the
+   writer's Agents row shows, which the agent list keeps reading below full
+   watch. Any hook of the writer's brings its watch back to full, so each
+   names the step that brings one without typing into an ask or starting a
+   turn the user didn't mean: an answer to the open ask, the end of the
+   running turn, or, at an idle writer, a message once its tab shows it idle
+   with no dialog. The sidecar holds an idle writer's send only when its
+   screen doesn't read idle, as with a draft in the input, a dialog that
+   raised no hook, or a turn the agent list hasn't seen yet. A row in any
+   other state takes no_input_state's own words. */
+const RESTART_WORDS: Readonly<Partial<Record<TrayRowAnswer, string>>> = {
+  idle: 'tray.watch.restarted',
+  working: 'tray.watch.restartedWorking',
+  needs_you: 'tray.watch.restartedAsk',
+};
+
+/* RESTART_WORDS' key for the writer. An open ask that waits on the user,
+   which the Inbox snapshot lists while the row may still read working,
+   takes the words that say to answer it. */
+function restartWords(writer: Extract<TrayRecipient, { kind: 'writer' }>): string | undefined {
+  if (writer.openAsk) return RESTART_WORDS.needs_you;
+  return writer.row ? RESTART_WORDS[writer.row] : undefined;
+}
+
+/* The words a returned send shows, with the agent's name. A gone tab keeps
+   its own words, since nothing in it is left to clear. Otherwise, by the
+   first that applies:
+   - A send Cowork's Stop cut short says whether Cowork's words may still be
+     in the input, and asks for a message in the tab, since the key counter
+     holds every send after the stop key until a prompt goes in.
+   - A send whose typing stopped because the input didn't match what Cowork
+     had typed (otherWords) says so, and asks the user to copy their own
+     words before the steps that empty the input: the other words may be a
+     prompt of the user's that a hook blocked and Claude Code put back.
+   - A send that may have left Cowork's words in the input keeps the screen
+     check's words only when they empty the input, and else takes
+     input_not_clear's steps.
+   - A screen hold shows the screen check's words.
+   - no_input_state for a writer Cowork watches below full for a named cause
+     says the cause and its step, since it holds every send until the cause
+     ends: RESTART_WORDS for a sidecar restart, and for any other cause a
+     restart of the agent, which picks up a fixed hook setup. `tAgents` reads
+     the cause's words the Agents row shows.
+   - Any other send shows its reason's words. */
+function returnedText(t: Translate, tAgents: Translate, notice: Extract<TrayNotice, { kind: 'returned' }>, agent: string,
+  writer: TrayRecipient): string {
+  const vars = { agent };
+  if (notice.reason !== 'tab_gone') {
+    if (notice.stopped) return t(notice.leftover ? 'tray.stopped.leftover' : 'tray.stopped.cleared', vars);
+    if (notice.otherWords) return t('tray.screen.otherWords', vars);
+    if (notice.leftover) {
+      return t(notice.screen && CLEARS_LEFTOVER.has(notice.screen) ? SCREEN_WORDS[notice.screen] : 'tray.reasons.input_not_clear', vars);
+    }
+  }
+  if (notice.screen) return t(SCREEN_WORDS[notice.screen], vars);
+  const cause = writer.kind === 'writer' ? writer.watchCause : null;
+  if (notice.reason === 'no_input_state' && cause === 'sidecar_restarted' && writer.kind === 'writer') {
+    return t(restartWords(writer) ?? 'tray.reasons.no_input_state', vars);
+  }
+  if (notice.reason === 'no_input_state' && cause) return t('tray.watch.hooks', { agent, cause: tAgents('watch.causes.' + cause) });
+  return t('tray.reasons.' + notice.reason, vars);
+}
+
+/* The words a failed send shows. A page Cowork couldn't check fails the
+   same way on every send, so its words say why and ask for no send again. */
+function failedText(t: (key: string) => string, failure: TraySendFailure): string {
+  return t(failure === 'page_check_failed' ? 'tray.reasons.page_check_failed' : 'tray.reasons.failed');
+}
+
+/* The writer's line in the Send menu: who it is, then what Send does at its
+   state, as the sidecar decides it. A state that holds the send says why. */
+function writerLine(t: (key: string, vars?: Record<string, unknown>) => string,
+  writer: Extract<TrayRecipient, { kind: 'writer' }>): string {
+  return writer.item ? t('tray.writer.' + writer.state, { item: writer.item }) : t(`tray.writer.${writer.state}NoItem`);
+}
+
+function SendTo({ writer }: { writer: TrayRecipient }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  if (writer.kind === 'none') return <span className="font-body text-[12.5px] text-ink-3">{t('tray.writer.none')}</span>;
+  const close = () => setOpen(false);
+  return <div className="relative">
+    <button type="button" className="library-tray-picker" aria-haspopup="listbox" aria-expanded={open}
+      aria-controls={open ? listId : undefined} disabled={writer.kind === 'unsupported'} onClick={() => setOpen(!open)}>
+      {writer.name}<ChevronDown size={14} aria-hidden="true" />
+    </button>
+    {open && writer.kind === 'writer' && <div id={listId} role="listbox" aria-label={t('tray.sendTo')} className="library-tray-menu"
+      tabIndex={-1} onKeyDown={event => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        close();
+      }}>
+      <div role="option" aria-selected="true" tabIndex={0} className="library-tray-option" onClick={close}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); close(); } }}>
+        <span className="font-medium text-ink">{writer.name}</span>
+        <span className="text-[12px] text-ink-3">{writerLine(t, writer)}</span>
+      </div>
+    </div>}
+  </div>;
+}
+
+interface SendFooterProps {
+  tray: LibraryTray;
+  writer: TrayRecipient;
+  onSend: (sendAnyway?: boolean) => void;
+}
+
+function SendFooter({ tray, writer, onSend }: SendFooterProps) {
+  const { t } = useTranslation('factory');
+  const { t: tAgents } = useTranslation('factoryAgents');
+  const agent = (name: string | null) => name || (writer.kind !== 'none' ? writer.name : t('tray.writerFallback'));
+  const notice = tray.notice;
+  /* Send anyway answers only the send this window just made: a draft found
+     before a reload may be long gone, and input_not_clear never offers it.
+     Nor does a send that may have left Cowork's words in the input, since
+     Send anyway types after whatever the input holds. */
+  const anyway = notice?.kind === 'returned' && notice.reason === 'unsent_text' && notice.source === 'send' && !notice.leftover
+    && tray.connected;
+  return <div className="library-tray-footer">
+    {notice && <div role="status" className="grid justify-items-start gap-1.5 font-body text-[12.5px] text-warning-text">
+      <span>{notice.kind === 'failed' ? failedText(t, notice.failure)
+        : returnedText(t, tAgents, notice, agent(notice.agent), writer)}</span>
+      {anyway && <Button size="sm" disabled={tray.sending} onClick={() => onSend(true)}>{t('tray.sendAnyway')}</Button>}
+    </div>}
+    {writer.kind === 'unsupported' && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.writer.laterHarness')}</p>}
+    <div className="flex items-center gap-2">
+      <span className="font-body text-[12.5px] text-ink-3">{t('tray.sendTo')}</span>
+      <SendTo writer={writer} />
+      <span className="flex-1" />
+      {tray.connected
+        ? <Button size="sm" variant="primary" disabled={tray.sending || !tray.canSend || tray.sendable.length === 0}
+          onClick={() => onSend()}>
+          {t(tray.sending ? 'tray.sending' : 'tray.send')}
+          {!tray.sending && <span aria-hidden="true" className="ml-1.5 text-[11px] opacity-75">⌘↵</span>}
+        </Button>
+        : <span className="font-body text-[12.5px] text-ink-2">{t('tray.sendWaits')}</span>}
+    </div>
+  </div>;
+}
+
+/* The returns whose message Cowork typed and entered, with the words their
+   row in the Sent tab shows: the message came back into the input or its
+   turn stopped first (taken_back), a UserPromptSubmit hook of the user's
+   stopped it (stopped_by_hook), or the writer's launch ended or Cowork lost
+   track of the send (not_delivered), as when the sidecar's sweep returns a
+   send that stayed typed. The Sent tab may have listed such a send as typed
+   or queued, and the sends list holds no returned send but one the user
+   took back, so the Sent tab draws its row from the return the notes list
+   names. The not_delivered row says only what happened and that the notes
+   are back, since the Notes tab's words carry the step. The stopped_by_hook
+   row says all the Notes tab says: Claude Code keeps the stopped message in
+   the writer's conversation, so the writer may act on the notes, and a
+   second send may give them to it twice. A send the user took back keeps
+   its own row from the sends list (listsAsTakenBack). Any other reason held
+   the send before Cowork pressed Enter, so it gets no row. */
+const SENT_RETURNS: Readonly<Partial<Record<TrayReason, string>>> = {
+  taken_back: 'tray.reasons.taken_back',
+  stopped_by_hook: 'tray.sent.stoppedByHook',
+  not_delivered: 'tray.sent.notDelivered',
+};
+
+/* A send the user can resolve or take back to the tray: an open one that
+   desktop main is done with. The sidecar refuses Back to tray while the
+   send is `sending`. */
+function resolvable(send: TraySendRow): boolean {
+  return isOpenSend(send) && send.state !== 'sending';
+}
+
+function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
+  const { t } = useTranslation('factory');
+  const { rows, loadedAt, failed, reload } = tray.sends;
+  if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
+  if (!rows) return <Placeholder label={t('tray.sent.loading')} />;
+  const newestFirst = [...rows].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  /* A send the user took back keeps its place among the open ones, so its
+     row stays where the user pressed Back to tray. */
+  const listed = newestFirst.filter(send => tray.listsAsOpen(send) || tray.listsAsTakenBack(send));
+  const actionable = (send: TraySendRow) => resolvable(send) && !tray.listsAsTakenBack(send);
+  const resolved = newestFirst.filter(send => send.state === 'resolved');
+  const returned = tray.listedReturn;
+  const returnedWords = returned ? SENT_RETURNS[returned.reason] : undefined;
+  /* Resolve folds its row under Resolved, so focus goes to the next open
+     send's Resolve, or to the Sent tab when none follows. */
+  async function resolve(sendId: string, next: string | null) {
+    if (!await tray.resolve(sendId)) return;
+    const row = (id: string) => (element: HTMLElement) => element.dataset.sendId === id;
+    focus.when({
+      ready: () => !focus.find('[data-open-sends] [data-send-id]', row(sendId)),
+      target: () => (next ? focus.find('[data-open-sends] [data-send-id]', row(next))?.querySelector<HTMLElement>('[data-resolve]') : null)
+        ?? sentTabOf(focus),
+    });
+  }
+  /* Back to tray shows the Notes tab, where the notes came back, and focus
+     goes to its tab. */
+  async function takeBack(sendId: string) {
+    if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesTabOf(focus) });
+  }
+  return <>
+    {!tray.connected && loadedAt !== null && <StaleBar>{t('tray.sent.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>}
+    {listed.length === 0 && resolved.length === 0 && !returnedWords
+      ? <Empty title={t('tray.sent.emptyTitle')} body={t('tray.sent.emptyBody')} />
+      : <div className="grid min-h-0 gap-2 overflow-y-auto">
+        {returned && returnedWords && <ul className="m-0 grid list-none gap-2 p-0">
+          <ReturnedRow returned={returned} words={returnedWords} />
+        </ul>}
+        {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
+          {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray}
+            onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
+            onTakeBack={() => takeBack(send.send_id)} />)}
+        </ul>}
+        {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.sent.resolved')}>
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {resolved.map(send => <SentRow key={send.send_id} send={send} tray={tray} />)}
+          </ul>
+        </Collapsible>}
+      </div>}
+  </>;
+}
+
+function sentAge(t: (key: string, vars?: Record<string, unknown>) => string, at: string, now: number): string {
+  const elapsed = Math.max(0, now - Date.parse(at));
+  if (elapsed < MINUTE) return t('tray.sent.justNow');
+  if (elapsed < HOUR) return t('tray.sent.minutesAgo', { count: Math.floor(elapsed / MINUTE) });
+  if (elapsed < DAY) return t('tray.sent.hoursAgo', { count: Math.floor(elapsed / HOUR) });
+  return dayLabel(at, now, currentLocale());
+}
+
+/* A Sent row's head, as E-Sends-Back's .sdi .t1 draws it: the writer's
+   name, the note count and the time on one line, centered and 8 px apart. */
+const ROW_HEAD = 'm-0 flex items-center gap-2 font-body text-[12px] text-ink-3';
+/* A Sent row's state line, as the board's .sdi .sx draws it: a flex line
+   in its state's tone. The cyan is the boards' cyan-300 on the dark theme
+   and the accent's dark shade on the light one, as the Library byline's
+   link draws it. */
+const STATE_LINE = 'm-0 flex items-center gap-1.5 font-body text-[12.5px]';
+const CYAN = 'text-accent-2 dark:text-cyan-300';
+const STATE_TONE: Partial<Record<TraySendRow['state'], string>> = {
+  typed: CYAN, next_step: CYAN, read: CYAN, answered: 'text-[color:var(--success)]', resolved: 'text-ink-3',
+};
+
+interface SentRowProps {
+  send: TraySendRow;
+  tray: LibraryTray;
+  /* Each open row's actions, which a Resolved row doesn't take. */
+  onResolve?: () => void;
+  onTakeBack?: () => void;
+}
+
+/* A send's row: who it went to, how many notes, when, and what the writer
+   did with it. An open send desktop main is done with offers Resolve, then
+   Back to tray, which wrap onto a second line when the row is too narrow.
+   A send the user took back says so, as its return in the Notes tab does,
+   offers neither, and draws the board's amber attention border (.sdi.att),
+   as a returned row does. */
+function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
+  const { t } = useTranslation('factory');
+  const { t: tInbox } = useTranslation('factoryInbox');
+  const now = useNow();
+  const snapshot = useInboxSnapshot();
+  const agent = send.agent_name;
+  const session = writerSession(snapshot, send.session_id);
+  const takenBack = tray.listsAsTakenBack(send);
+  const state = takenBack ? t('tray.reasons.taken_back_by_user', { agent })
+    : send.state === 'read' && session?.group === 'working'
+      ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
+      : t('tray.sent.states.' + send.state, { agent });
+  const tone = takenBack ? 'text-warning-text' : STATE_TONE[send.state] ?? 'text-ink-2';
+  const busy = tray.busy.has(send.send_id);
+  return <li className="library-tray-sent" data-send-id={send.send_id} data-taken-back={takenBack ? '' : undefined}
+    data-attention={takenBack ? '' : undefined}>
+    <p className={ROW_HEAD}>
+      <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
+      <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
+      <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
+    </p>
+    <p className={`${STATE_LINE} ${tone}`}>{state}</p>
+    {!takenBack && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
+      {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
+      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
+    </div>}
+  </li>;
+}
+
+/* The row of a send that came back with one of SENT_RETURNS: who it went
+   to, when it came back, and `words`, the key of its words there, with the
+   board's amber attention border. It offers no Resolve, since its notes are
+   in the tray again. */
+function ReturnedRow({ returned, words }: { returned: TrayReturned; words: string }) {
+  const { t } = useTranslation('factory');
+  const now = useNow();
+  const agent = returned.agent_name;
+  return <li className="library-tray-sent" data-send-id={returned.send_id} data-attention="">
+    <p className={ROW_HEAD}>
+      <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
+      <time dateTime={returned.returned_at} className="ml-auto shrink-0">{sentAge(t, returned.returned_at, now)}</time>
+    </p>
+    <p className={`${STATE_LINE} text-warning-text`}>{t(words, { agent })}</p>
+  </li>;
+}

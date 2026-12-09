@@ -1,0 +1,439 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
+import {
+  keptUpdatePage, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
+  type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
+} from '../../../../shared/factory-contract';
+import { factoryLaunch } from '../../../platform/host';
+import { useTranslation } from '../../../lib/i18n';
+// @ts-expect-error ProjectPicker.jsx has no declaration file.
+import ProjectPicker from '../../components/ProjectPicker';
+import Ico from '../../components/Icons';
+import Select from '../../components/ui/Select';
+import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { flowFor } from '../flow';
+import { HostedStartComposer } from './HostedStartComposer';
+import { readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
+import { useFirstStart } from './useFirstStart';
+import { useStartPrefill } from './useStartPrefill';
+import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
+import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
+
+interface ProjectChoice { id: string; name: string; display_name?: string | null }
+interface StartDraft {
+  projectId: string | null;
+  text: string;
+  kind: WorkKind | null;
+  pick: FactoryStartPick;
+  /** The opening against which the user edited the unsent pick. */
+  manualOpening?: ResolvedStartPrefill;
+  /** Only set when the user selects a harness in the Start box. */
+  selectedHarness?: StartHarness;
+  request: FactoryStartRequest | null;
+  receipt: FactoryStartReceipt | null;
+  editedOpening?: number;
+  /** The Library page whose "Update it with an agent" opened this draft. Only
+   *  that action sets it. The draft drops it when its text stops naming the
+   *  page or its project changes, and nothing typed brings it back. */
+  updatePageId?: string;
+}
+
+function freshDraft(projectId: string | null): StartDraft {
+  const pick = !factoryLaunch.supportsHostedClaude() && factoryLaunch.supportsEngine?.()
+    ? { ...DEFAULT_START_PICK, harness: 'codex_engine' as const } : DEFAULT_START_PICK;
+  return { projectId, text: '', kind: null, pick, request: null, receipt: null };
+}
+
+/* A standalone Start tab and the Welcome composer keep separate drafts. */
+function draftStorageKey(storeKey: string, standalone: boolean): string {
+  return (standalone ? 'factory.startTab.' : 'factory.startBox.') + storeKey;
+}
+
+/** What "Update it with an agent" puts in the Start box: the page's address as
+ *  the text, the page's project, and the page itself as the grant. */
+export interface PageUpdateSeed {
+  projectId: string;
+  text: string;
+  updatePageId: string;
+}
+
+/** How "Update it with an agent" opened the Start box. `unsaved` holds the
+ *  draft the seed made when the session's storage refused it: the box mounted
+ *  for this opening opens on that draft instead of the storage's. */
+export interface PageUpdateOpening {
+  seed: PageUpdateSeed;
+  unsaved: StartDraft | null;
+  /** Counts the window's openings, so each one mounts a new form, even in a
+   *  Start tab already on the page's project. */
+  number: number;
+}
+
+/* Each opening applies once, to the form mounted for it: a later mount of the
+   Start tab's box, after the tab closes or moves to the other pane, reads the
+   storage and leaves the focus where it is. */
+const shownOpenings = new WeakSet<PageUpdateOpening>();
+const takenFocusRequests = new WeakSet<StartFocusRequest>();
+let openings = 0;
+
+function seededDraft(seed: PageUpdateSeed): StartDraft {
+  return { ...freshDraft(seed.projectId), text: seed.text, updatePageId: seed.updatePageId };
+}
+
+/** A page grant lasts only while the text still holds the page's address. */
+function keepingPage(draft: StartDraft): StartDraft {
+  return { ...draft, updatePageId: keptUpdatePage(draft.text, draft.updatePageId) };
+}
+
+/** Saves the draft for the next Start box of its store, or forgets an empty
+ *  one. False when the session's storage refused. */
+function storeDraft(key: string, draft: StartDraft): boolean {
+  try {
+    if (!draft.text && !draft.kind && !draft.request && !draft.selectedHarness) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Puts the seed in the store's Start tab draft for the Start tab that mounts
+ * next, and answers how that tab's box opens. Unsent text stays after the page's
+ * address, and so do its picks when it is on the page's project. A draft that
+ * holds a request, or a receipt whose first agent holds no setup, is replaced:
+ * a work item its request created stays in the Inbox. A draft whose first
+ * agent holds a setup stays as it is, as Start another keeps it, and the
+ * answer is null. Nothing is sent: the user still picks a kind and clicks
+ * Start.
+ */
+export async function seedPageUpdateDraft(storeKey: string, seed: PageUpdateSeed): Promise<PageUpdateOpening | null> {
+  const key = draftStorageKey(storeKey, true);
+  const saved = readDraft(key, seed.projectId);
+  if (saved.receipt) {
+    // Desktop main knows whether it still owns a prepared setup.
+    try {
+      if (await factoryLaunch.heldSetup(saved.receipt.proposal_ask_id)) return null;
+    } catch {
+      return null;
+    }
+  }
+  const typed = !saved.request && !saved.receipt && saved.text.trim() ? saved : null;
+  let text = seed.text;
+  if (typed) text = typed.text.includes(seed.text) ? typed.text : seed.text + '\n\n' + typed.text;
+  const kept = typed && typed.projectId === seed.projectId ? typed : seededDraft(seed);
+  const draft = keepingPage({ ...kept, text, updatePageId: seed.updatePageId });
+  return { seed, unsaved: storeDraft(key, draft) ? null : draft, number: ++openings };
+}
+
+/** The draft the storage refused, or the saved draft, or a fresh draft. */
+function readDraft(key: string, projectId: string | null, unsaved: StartDraft | null = null): StartDraft {
+  let stored: unknown = null;
+  try {
+    stored = JSON.parse(sessionStorage.getItem(key) || 'null');
+  } catch { /* Storage is optional in a restricted renderer. */ }
+  return (unsaved && checkedDraft(unsaved)) ?? checkedDraft(stored) ?? freshDraft(projectId);
+}
+
+/** The draft `value` holds, with what no longer holds dropped, or null when
+ *  it holds none. */
+function checkedDraft(value: unknown): StartDraft | null {
+  try {
+    const draft = value as StartDraft | null;
+    if (draft && (typeof draft.projectId === 'string' || draft.projectId === null) && typeof draft.text === 'string'
+      && (draft.kind === null || WORK_KINDS.includes(draft.kind)) && validPick(draft.pick)) {
+      const updatePageId = keptUpdatePage(draft.text, draft.updatePageId);
+      const request = draft.request;
+      const validRequest = request && typeof request.request_id === 'string' && request.request_id.length > 0 && request.project_id === draft.projectId
+        && request.text === draft.text && request.work_kind === draft.kind && validPick(request.pick)
+        && request.update_page_id === updatePageId;
+      const receipt = draft.receipt;
+      // Before opening snapshots existed, manual edits started from the
+      // selected harness default, even when they match today's kind row.
+      let manualOpening = validStartPrefill(draft.manualOpening) ? draft.manualOpening : undefined;
+      const legacyHarness = draft.pick.harness ?? 'claude_code';
+      if (!validRequest && !manualOpening && !samePick(draft.pick, { ...DEFAULT_START_PICK, harness: legacyHarness })) {
+        manualOpening = {
+          prefill_source: 'harness_default',
+          prefill: { ...DEFAULT_START_PICK, harness: legacyHarness, launch_mode: legacyHarness === 'claude_code' ? 'own_login' : null, mode: 'manual' },
+        };
+      }
+      return {
+        ...draft,
+        updatePageId,
+        manualOpening,
+        selectedHarness: draft.selectedHarness === 'claude_code' || draft.selectedHarness === 'codex_engine'
+          ? draft.selectedHarness : draft.pick.harness,
+        request: validRequest ? request : null,
+        editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
+        receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
+          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0
+          && Number.isSafeInteger(receipt.number) && receipt.number > 0 ? receipt : null,
+      };
+    }
+  } catch { /* A saved draft can hold any JSON. */ }
+  return null;
+}
+
+export interface FactoryStartBoxProps extends StartCatalog {
+  projects: readonly ProjectChoice[];
+  initialProjectId?: string | null;
+  storeKey: string;
+  /** A standalone Start tab and the Welcome composer can both stay mounted. */
+  standalone?: boolean;
+  onOpenSkills?: () => void;
+  onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
+  /** Inside a page that gives its own heading and column, as Factory's Welcome tab does. */
+  embedded?: boolean;
+  /** Set on the Start tab "Update it with an agent" opened: its box opens with
+   *  the caret in the text, after the page's address. */
+  pageUpdate?: PageUpdateOpening | null;
+  /** A new object each time Start work (⌘N) opens or focuses this tab: the box
+   *  takes it once and moves the caret into its text. */
+  focusRequest?: StartFocusRequest | null;
+}
+
+export type StartFocusRequest = object;
+
+export function FactoryStartBox(props: FactoryStartBoxProps) {
+  return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
+}
+
+function StartDraftForm({
+  projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, embedded = false, standalone = false,
+  pageUpdate = null, focusRequest = null,
+}: FactoryStartBoxProps) {
+  const { t } = useTranslation('factory');
+  const { t: writer } = useTranslation('factoryLibrary');
+  const storageKey = draftStorageKey(storeKey, standalone);
+  const [draft, setDraft] = useState(() => readDraft(
+    storageKey, initialProjectId, pageUpdate && !shownOpenings.has(pageUpdate) ? pageUpdate.unsaved : null,
+  ));
+  const current = useRef(draft);
+  const interaction = useRef(0);
+  useLayoutEffect(() => () => { interaction.current++; }, []);
+  const description = useRef<HTMLTextAreaElement>(null);
+  /* The menu that opened the Start tab has closed, and the tab can sit in the
+     other pane, so focus moves to the text, after the page's address. */
+  useLayoutEffect(() => {
+    const text = description.current;
+    if (!pageUpdate || !text || shownOpenings.has(pageUpdate)) return;
+    shownOpenings.add(pageUpdate);
+    const address = text.value.indexOf(pageUpdate.seed.text);
+    const caret = address < 0 ? text.value.length : address + pageUpdate.seed.text.length;
+    text.focus();
+    text.setSelectionRange(caret, caret);
+  }, [pageUpdate]);
+  useLayoutEffect(() => {
+    const text = description.current;
+    if (!focusRequest || !text || takenFocusRequests.has(focusRequest)) return;
+    takenFocusRequests.add(focusRequest);
+    text.focus();
+  }, [focusRequest]);
+  const [generation, setGeneration] = useState(0);
+  const [ambiguousRequest, setAmbiguousRequest] = useState<string | null>(draft.request && !draft.receipt ? draft.request.request_id : null);
+  const [finishedReceipt, setFinishedReceipt] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const recovery = useFirstStart(draft.receipt?.id ?? null, refresh);
+  const opening = recovery?.record?.ask_id === draft.receipt?.proposal_ask_id ? recovery?.record : null;
+  const shownKind = opening?.work_kind ?? draft.kind;
+  const editedCurrentOpening = opening?.state === 'open' && draft.editedOpening === opening.opened_seq;
+  const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
+  const claude = factoryLaunch.supportsHostedClaude();
+  const engine = factoryLaunch.supportsEngine?.() === true;
+  const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
+  const harness = claude && engine ? draft.selectedHarness : engine ? 'codex_engine' : 'claude_code';
+  const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
+  const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
+  const draftOpening = manualOpening ?? resolution.opening;
+  const shownSource = opening ? opening.opening?.prefill_source
+    : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
+  let shownPick: FactoryStartPick = harness === 'codex_engine' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
+  if (draft.request && !draft.receipt) shownPick = draft.request.pick;
+  else if (opening && !editedCurrentOpening) shownPick = opening.pick;
+  else if (draft.request || manualOpening) shownPick = draft.pick;
+  else if (draftOpening) {
+    const { harness: resolvedHarness, model, effort, ultracode } = draftOpening.prefill;
+    shownPick = { ...(resolvedHarness === 'codex_engine' && { harness: resolvedHarness }), model, effort, ultracode };
+  }
+  function save(changed: StartDraft) {
+    const next = keepingPage(changed);
+    current.current = next;
+    setDraft(next);
+    // When the storage refuses, the in-memory draft still handles repeated clicks.
+    storeDraft(storageKey, next);
+  }
+  function resetDraft(projectId: string | null) {
+    save(freshDraft(projectId));
+    setGeneration(value => value + 1);
+  }
+  async function startAnother() {
+    const before = current.current;
+    const attempt = ++interaction.current;
+    if (before.receipt) {
+      // A different view might have resumed the opening since the last read.
+      // Desktop main knows whether it still owns a prepared setup.
+      try {
+        if (await factoryLaunch.heldSetup(before.receipt.proposal_ask_id)) {
+          if (attempt === interaction.current) setRefresh(value => value + 1);
+          return;
+        }
+      } catch {
+        if (attempt === interaction.current) setRefresh(value => value + 1);
+        return;
+      }
+    }
+    if (attempt === interaction.current && current.current === before) resetDraft(before.projectId);
+  }
+
+  function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>) {
+    const before = current.current;
+    if (!before.request) {
+      const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
+      const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
+      if (projectChanged || (kindChanged && !(before.kind === null && before.manualOpening))) {
+        const replacingContext = (projectChanged && before.projectId !== null) || (kindChanged && before.kind !== null);
+        save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined,
+          selectedHarness: replacingContext ? undefined : before.selectedHarness,
+          updatePageId: projectChanged ? undefined : before.updatePageId });
+      } else if (changes.pick && (changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')) {
+        const selectedHarness = changes.pick.harness ?? 'claude_code';
+        if (available(selectedHarness)) save({ ...before, pick: DEFAULT_START_PICK, manualOpening: undefined, selectedHarness });
+      } else if (changes.pick && draftOpening) {
+        save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening });
+      } else {
+        save({ ...before, ...changes });
+      }
+    } else if (changes.pick && opening?.state === 'open') {
+      save({ ...before, pick: changes.pick, editedOpening: opening.opened_seq });
+    }
+  }
+
+  function started(agent: FactoryAgentInfo) {
+    const intent = current.current;
+    if (!intent.receipt || intent.receipt.id !== agent.workItemId) return;
+    resetDraft(intent.projectId);
+    onStarted?.(intent.receipt.id, agent);
+  }
+
+  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[]) {
+    interaction.current++;
+    const latest = current.current;
+    const projectId = latest.projectId ?? initialProjectId;
+    if (!latest.kind || !projectId || !latest.text.trim()) throw new StartRequestError(t('startBox.createFailed'));
+    if (!latest.request && !draftOpening) throw new StartRequestError(t('startBox.prefillUnavailable'));
+    const request = latest.request ?? {
+      request_id: crypto.randomUUID(), project_id: projectId, text: latest.text, work_kind: latest.kind,
+      pick, opening: draftOpening, memory_level,
+      ...(latest.updatePageId !== undefined && { update_page_id: latest.updatePageId }),
+    };
+    let receipt = latest.receipt;
+    if (!receipt) {
+      if (!latest.request) save({ ...latest, projectId, pick, request });
+      try {
+        receipt = await createStartWorkItem(request, signal);
+      } catch (error) {
+        // Only a definitive refusal releases this submission for editing. A lost
+        // success reply must replay precisely the same request, including its ID.
+        // A refusal of the page would refuse every retry that names it, so the
+        // draft drops the page.
+        if (!signal.aborted) {
+          if (!latest.request && error instanceof StartCreateRefused) save(error.refusal ? { ...latest, updatePageId: undefined } : latest);
+          else setAmbiguousRequest(request.request_id);
+        }
+        throw error;
+      }
+      signal.throwIfAborted();
+      save({ ...current.current, receipt });
+      // An ambiguous request can have been accepted and reopened elsewhere.
+      // Render that opening before a new click authorizes it, even with identical picks.
+      if (latest.request) throw new StartRequestError(t('startBox.proposalChanged'));
+    }
+    try {
+      const actual = await readFirstStart(receipt.id, signal);
+      signal.throwIfAborted();
+      if (!actual || actual.ask_id !== receipt.proposal_ask_id || actual.work_kind !== shownKind
+        || (opening ? actual.opened_seq !== opening.opened_seq : !actual.original_opening)) {
+        throw new StartRequestError(t('startBox.proposalChanged'));
+      }
+      if (actual.state === 'open') {
+        if (!opening || opening.state !== 'open' || action) throw new StartRequestError(t('startBox.proposalChanged'));
+        await postFirstStartAnswer(receipt.id, actual.ask_id, {
+          decision: 'start', opened_seq: actual.opened_seq, pick, memory_level,
+        }, signal);
+      } else if (!samePick(actual.pick, pick) || opening?.state === 'open') {
+        // A different view may have answered since this form was drawn. Show
+        // its durable selection first and require a new click on those picks.
+        throw new StartRequestError(t('startBox.proposalChanged'));
+      }
+      signal.throwIfAborted();
+      const result = await factoryLaunch.launch(actual.ask_id, action, {
+        expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
+        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }),
+      });
+      if (!signal.aborted) {
+        if (result.ok) started(result.agent);
+        else if (result.refusal.code === 'go_refused' && result.refusal.go === 'go_used') setFinishedReceipt(actual.ask_id);
+      }
+      return result;
+    } finally {
+      if (!signal.aborted) setRefresh(value => value + 1);
+    }
+  }
+
+  const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
+    : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
+      && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
+  const flow = shownKind ? flowFor(shownKind) : [];
+  const summary = shownKind && <div className="factory-start__flow">
+    {shownSource && <p className="m-0">{t('startBox.prefillSource.' + shownSource)}</p>}
+    {resolution.failed && <p role="alert">{t('startBox.prefillUnavailable')}{' '}
+      <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
+    <p className="m-0">{t('startBox.flows.' + shownKind)}</p>
+    <div className="factory-start__chips">{flow.map((agent, index) => <span className="inline-flex items-center gap-1.5" key={agent}>
+      {index > 0 && <span className="factory-start__arrow" aria-hidden="true">→</span>}
+      <span className="factory-start__chip">{writer('writers.' + agent)}</span>
+    </span>)}</div>
+  </div>;
+
+  const Frame = embedded ? 'div' : 'main';
+  return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
+    {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
+    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))}
+      models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
+      ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
+      freezeContext={Boolean(draft.request)}
+      freezePick={Boolean(draft.request) && opening?.state !== 'open'}
+      waitingForPrefill={!draft.request && !draftOpening}
+      savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
+      heldRefusal={recovery?.held} onPendingConfirmed={started}
+      failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
+      onNewDraft={canStartAnother ? startAnother : undefined}
+      contextPills={<>
+        <ProjectPicker projects={projects} project={project} onChange={(next: ProjectChoice | null) => edit({ projectId: next?.id ?? null })} />
+        <Select variant="pill" size="sm" showLabel={false} value={shownKind ?? ''} placeholder={t('startBox.kind')}
+          ariaLabel={t('startBox.kind')} menuMinWidth={onOpenSkills ? 'min(380px, calc(100vw - 24px))' : 200} menuLabel={t('startBox.kind')} onValueChange={value => {
+            if (value === 'edit-in-skills') return onOpenSkills?.();
+            const kind = WORK_KINDS.find(entry => entry === value);
+            if (kind) edit({ kind });
+          }} options={[
+            ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind) })),
+            ...(onOpenSkills ? [
+              { separator: true },
+              {
+                value: 'edit-in-skills',
+                icon: <span className="inline-flex text-accent">{Ico.cube(14)}</span>,
+                label: <span className="text-accent">{t('startBox.editInSkills')}</span>,
+                meta: t('startBox.forThisProject'),
+              },
+            ] : []),
+          ]} />
+      </>}>
+      <textarea ref={description} className="factory-start__text"
+        aria-label={t('startBox.description')} placeholder={t('startBox.placeholder')} value={draft.text}
+        onChange={event => edit({ text: event.target.value })} />
+    </HostedStartComposer>
+    {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
+      <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
+  </Frame>;
+}

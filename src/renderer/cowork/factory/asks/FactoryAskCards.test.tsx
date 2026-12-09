@@ -1,0 +1,972 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FactoryAskCards } from './FactoryAskCards';
+import { factoryLaunch } from '../../../platform/host';
+import { ENGINE_WITHDRAWALS } from '../../../../shared/factory-contract';
+import { type AskOption, type FactoryAsk } from './types';
+import { AskAnswerRefused } from './useFactoryAsks';
+import * as factoryRead from '../factoryRead';
+import english from '../../../../shared/i18n/locales/en/factory.json';
+
+const base: FactoryAsk = {
+  ask_id: 'first', kind: 'permission', project_id: 'demo', session_id: 'start-12', agent_name: 'Start work',
+  work_item_id: '12', summary: 'Create probe-1.txt?', opened_at: '2026-12-01T09:30:00Z',
+  state: 'open', grant: { type: 'command', command: 'touch probe-1.txt', paths: [], hosts: [], remember: null },
+  questions: [], secret: false, answerable_in: ['inbox', 'tab'], expires_at: null, decision: null,
+  sent_at: null, refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
+};
+/* Options as a Factory MCP question carries them: labels with no description. */
+const choices = (...labels: string[]): AskOption[] => labels.map(label => ({ label, description: null }));
+const onAnswer = vi.fn(async () => {});
+const onOpenTerminal = vi.fn();
+const list = (asks: FactoryAsk[]) => <FactoryAskCards asks={asks} workItemTitle={() => 'Add retry to sync job'}
+  onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+
+/* A card's question as its text reads: jsdom's accessible name adds a space
+   after inline code that the text doesn't have. */
+const question = (text: string) => (_: string, element: Element | null) => element?.tagName === 'H3' && element.textContent === text;
+
+afterEach(() => { vi.restoreAllMocks(); vi.clearAllMocks(); vi.useRealTimers(); });
+
+describe('Factory ask cards', () => {
+  it('reads conflict files only for a visible, nonsecret agent question and keeps its choices usable if the read fails', async () => {
+    const read = vi.spyOn(factoryRead, 'readFactoryRoute').mockRejectedValue(new Error('unavailable'));
+    const question: FactoryAsk = { ...base, kind: 'question', grant: null, files: ['source.ts'], summary: 'Which side?',
+      questions: [{ text: 'Which side?', options: choices('left', 'right'), multi_select: false, is_other: true }] };
+    const view = render(list([question]));
+    view.rerender(list([{ ...question, source: 'mcp', expiry_effect: 'no_answer', secret: true }]));
+    view.rerender(list([{ ...question, source: 'mcp', expiry_effect: 'no_answer', files: [] }]));
+    expect(read).not.toHaveBeenCalled();
+    view.rerender(list([{ ...question, source: 'mcp', expiry_effect: 'no_answer' }]));
+    expect(await screen.findByText('No conflict hunks available.')).toBeVisible();
+    expect(screen.getAllByText('Which side?')).toHaveLength(1);
+    const questionGroup = screen.getByRole('group', { name: 'Which side?' });
+    expect(within(questionGroup).getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+    within(questionGroup).getByRole('button', { name: 'left' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(question.ask_id, { answers: [{ index: 0, values: ['left'], text: null }] });
+  });
+
+  it('keeps every recorded filename visible and retries a partial response', async () => {
+    const first = { path: 'source.ts', repository: 'app', hunks: '', incomplete: true };
+    vi.spyOn(factoryRead, 'readFactoryRoute')
+      .mockResolvedValueOnce({ kind: 'body', body: { files: [first] } })
+      .mockResolvedValueOnce({ kind: 'body', body: { files: [first, { path: 'other.ts', repository: 'app', hunks: 'both edits' }] } });
+    render(list([{ ...base, kind: 'question', files: ['source.ts', 'other.ts', 'source.ts'], source: 'mcp', expiry_effect: 'no_answer',
+      questions: [{ text: 'Which side?', options: [], multi_select: false, is_other: true }] }]));
+    expect(screen.getAllByText('source.ts')).toHaveLength(1);
+    expect(screen.getByText('other.ts')).toBeVisible();
+    expect(await screen.findByText('The conflict preview is incomplete.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('both edits')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('discards a late hunk read after switching asks and keeps text out of an expired card', async () => {
+    let finish!: (result: factoryRead.FactoryRead) => void;
+    const read = vi.spyOn(factoryRead, 'readFactoryRoute')
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ kind: 'body', body: { files: [{ repository: 'second', path: 'other.ts', hunks: 'second hunk' }] } });
+    const question: FactoryAsk = { ...base, kind: 'question', grant: null, files: ['source.ts'], source: 'mcp', expiry_effect: 'no_answer',
+      questions: [{ text: 'Which side?', options: choices('left', 'right'), multi_select: false, is_other: true }] };
+    const onOpenAgent = vi.fn();
+    function card(ask: FactoryAsk) {
+      return <FactoryAskCards asks={[ask]} onOpenAgent={onOpenAgent} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+    }
+    const view = render(card(question));
+    expect(read).toHaveBeenCalledOnce();
+    const signal = read.mock.calls[0][1];
+    const second = { ...question, ask_id: 'second', files: ['other.ts'] };
+    view.rerender(card(second));
+    expect(await screen.findByText('second hunk')).toBeVisible();
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish({ kind: 'body', body: { files: [{ repository: 'first', path: 'source.ts', hunks: 'stale hunk' }] } }));
+    expect(screen.queryByText('stale hunk')).toBeNull();
+    view.rerender(card({ ...second, harness: 'codex_engine', state: 'expired', expires_at: '2026-12-01T09:40:00Z' }));
+    expect(screen.getByText(/^Expired at /)).toBeVisible();
+    expect(screen.queryByText('second hunk')).toBeNull();
+    expect(screen.getByRole('article', { name: 'Start work · Question' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: second.summary })).toBeVisible();
+    expect(screen.queryByText(/When time runs out/)).toBeNull();
+    expect(document.querySelector('time')?.dateTime).toBe('2026-12-01T09:40:00Z');
+    expect(screen.queryByRole('button', { name: 'left' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith(second.session_id, second.project_id);
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it('shows the last launch failure on a reopened next-agent ask', () => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'spawn_failed' }]));
+    expect(screen.getByRole('alert')).toHaveTextContent("Claude Code didn't start");
+  });
+
+  it('says the Code Project’s permission mode changed on an engine go the sidecar reopened', () => {
+    render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'permission_changed' }]));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "didn't start: the Code Project's permission mode changed after this card showed it.");
+  });
+
+  it('shares one ask across views, keeps focus, and reserves permission shortcuts for the active card', async () => {
+    const view = render(<input aria-label="Draft" />);
+    const draft = screen.getByRole('textbox');
+    draft.focus();
+    view.rerender(<><input aria-label="Draft" />{list([base])}</>);
+    expect(draft).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Start work needs you');
+    expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: true })).toBeVisible();
+    expect(screen.queryByText(/time left/i)).not.toBeInTheDocument();
+    const tray = screen.getByRole('region', { name: 'Start work · Permission' });
+    fireEvent.keyDown(tray, { key: 'Enter' });
+    fireEvent.keyDown(tray, { key: 'Escape' });
+    expect(onAnswer).not.toHaveBeenCalled();
+    /* A folded card keeps its gray line and its question, and nothing else. */
+    expect(screen.getByText(question('Run touch probe-1.txt?'))).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).not.toBeInTheDocument();
+    const reopen = screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false });
+    expect(reopen).toHaveFocus();
+    await userEvent.click(reopen);
+    await act(() => fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', metaKey: true }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'allow_once', rule: null });
+  });
+
+  it('shows all pending decisions oldest first before earlier receipts', () => {
+    const command = (value: string) => ({ ...base.grant!, command: value });
+    const receipt = { ...base, state: 'answered_in_tab' as const, grant: command('echo finished') };
+    const older = { ...base, ask_id: 'open-a', opened_seq: 2, opened_at: '2026-12-01T10:00:00Z', grant: command('echo A') };
+    const newer = { ...older, ask_id: 'open-b', opened_seq: 3, grant: command('echo B') };
+    render(list([receipt, newer, older]));
+    expect(screen.getAllByRole('button', { name: 'Allow once' })).toHaveLength(2);
+    expect(screen.getAllByRole('article').map(card => within(card).getByRole('heading').textContent))
+      .toEqual(['Run echo A?', 'Run echo B?', 'Run echo finished?']);
+  });
+
+  it('queues by opened time, preserves per-session blocking across views, and folds repeated asks', () => {
+    const second = { ...base, ask_id: 'second', grant: { ...base.grant!, command: 'touch probe-2.txt' }, opened_at: '2026-12-01T09:31:00Z', queue_blocked: true };
+    const view = render(list([second, base]));
+    const [old, queued] = screen.getAllByRole('article');
+    expect(within(old).getByText(question('Run touch probe-1.txt?'))).toBeVisible();
+    expect(within(queued).getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    view.rerender(list([second]));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    const onOpenAgent = vi.fn();
+    view.rerender(<FactoryAskCards asks={[second, base].map(ask => ({ ...ask, repeatedly_asking: true }))}
+      onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />);
+    expect(screen.getByRole('heading', { name: 'Start work is asking repeatedly' })).toBeVisible();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText(question('Run touch probe-1.txt?'))).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledWith('start-12', 'demo');
+  });
+
+  it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const view = render(list([base]));
+    expect(screen.queryByRole('button', { name: 'Stop now' })).not.toBeInTheDocument();
+    view.rerender(list([{ ...base, repeatedly_asking: true }]));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop now' }));
+    expect(stop).toHaveBeenCalledExactlyOnceWith(base.session_id, false, false);
+    expect(screen.getByText('Stop requested')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it('keeps the stop available to retry after a refusal and disables it on a disconnected projection', async () => {
+    const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('IPC unavailable'));
+    const repeated = { ...base, repeatedly_asking: true };
+    const view = render(list([repeated]));
+    const button = screen.getByRole('button', { name: 'Stop now' });
+    await userEvent.click(button);
+    expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
+    await userEvent.click(button);
+    expect(stop).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Stop requested')).not.toBeInTheDocument();
+    view.rerender(list([{ ...repeated, disconnected: true }]));
+    expect(button).toBeDisabled();
+  });
+
+  it('shows the refusal in every card frame and keeps terminal, sent and closed cards inert', () => {
+    const refused = { ...base, kind: 'plan_review' as const, refused_at: base.opened_at };
+    const frame = () => list([refused]);
+    const view = render(<>{frame()}{frame()}{frame()}</>);
+    expect(screen.getAllByText('Start work needs you')).toHaveLength(1);
+    expect(screen.getAllByText('An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.')).toHaveLength(3);
+    /* An open ask's gray line names no state. */
+    expect(screen.getAllByRole('button', { name: 'Start work · Add retry to sync job' })).toHaveLength(3);
+    view.rerender(list([{ ...base, sent_at: base.opened_at }]));
+    expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job · Sent' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    view.rerender(list([{ ...base, answerable_in: ['tab'] }]));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    view.rerender(list([{ ...base, state: 'withdrawn', withdrawal_reason: 'Cowork restarted' }]));
+    expect(screen.getByText(/· Cowork restarted$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+  });
+
+  /* The kinds that put a work item under Needs you lead a repeated agent's
+     fold; the request to end, which joined them, has its own test beside its card. */
+  it.each([
+    ['permission', true], ['question', true], ['plan_review', true], ['next_agent', true], ['sign_off', true],
+    ['reaches_people', true], ['rule_proposal', false], ['work_item_change', false], ['memory_change', false],
+  ] as const)('folds a repeated agent onto an older %s ask when it waits on the user (%s)', (kind, waits) => {
+    const older = { ...base, ask_id: 'older', kind, summary: 'Older card', grant: { ...base.grant!, command: 'touch older.txt' },
+      opened_at: '2026-12-01T09:29:00Z', repeatedly_asking: true };
+    render(list([older, { ...base, repeatedly_asking: true }]));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    const olderQuestion = kind === 'permission' ? 'Run touch older.txt?' : 'Older card';
+    expect(screen.getByText(question(waits ? olderQuestion : 'Run touch probe-1.txt?'))).toBeVisible();
+  });
+
+  it('keeps repeated sessions with the same id in different projects separate', () => {
+    render(list([
+      { ...base, repeatedly_asking: true },
+      { ...base, ask_id: 'another-ask', project_id: 'another-project', repeatedly_asking: true },
+    ]));
+    expect(screen.getAllByText('Start work is asking repeatedly')).toHaveLength(2);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
+  it('announces the deadline once at about a minute and keeps the countdown out of the live region', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    render(list([{ ...base, expires_at: '2026-12-01T09:31:02Z' }]));
+    expect(screen.getByRole('status')).toHaveTextContent('Start work needs you');
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('status')).toHaveTextContent('About a minute remains for Start work · Permission');
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole('status')).toHaveTextContent('About a minute remains for Start work · Permission');
+    expect(screen.getByText(/Time left: 59/)).toBeVisible();
+  });
+
+  it('sends indexed multi-select and free-text answers; secret questions offer no answer box', async () => {
+    const question: FactoryAsk = { ...base, kind: 'question', grant: null, questions: [
+      { text: 'Choose branches', multi_select: true, is_other: true, options: choices('first', 'second') },
+      { text: 'Add a note', multi_select: false, is_other: true, options: [] },
+    ] };
+    const view = render(list([question]));
+    for (const option of screen.getAllByRole('checkbox')) await userEvent.click(option);
+    await userEvent.type(screen.getAllByRole('textbox')[1], 'Keep the retry.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { answers: [
+      { index: 0, values: ['first', 'second'], text: null }, { index: 1, values: [], text: 'Keep the retry.' },
+    ] });
+    view.rerender(list([{ ...question, secret: true }]));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).not.toBeInTheDocument();
+  });
+
+  it('requires a separate confirmation of the exact proposed rule', async () => {
+    render(list([{ ...base, grant: { ...base.grant!, command: 'git status', remember: 'Bash(git status)' } }]));
+    await userEvent.click(screen.getByRole('button', { name: 'Allow and remember' }));
+    expect(screen.getByText('Bash(git status)')).toBeVisible();
+    expect(onAnswer).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm this rule' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { decision: 'allow_rule', rule: 'Bash(git status)' });
+  });
+
+  it("names a lone question once, in the card's heading, and keeps the legend for screen readers", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    const view = render(list([{ ...base, kind: 'question', grant: null, summary: 'Which branch?',
+      questions: [{ text: 'Which branch?', multi_select: false, is_other: true, options: choices('main', 'staging') }] }]));
+    expect(screen.getByRole('heading', { name: 'Which branch?' })).toBeVisible();
+    const group = screen.getByRole('group', { name: 'Which branch?' });
+    expect(group.querySelector('legend')).toHaveClass('sr-only');
+    expect(group).toHaveClass('code-question');
+    expect(within(group).getByRole('textbox', { name: 'Your answer' })).toHaveClass('field-textarea');
+    /* An open card shows no time; the side bar's row says how long it has waited. */
+    expect(view.container.querySelector('time')).toBeNull();
+    view.rerender(list([{ ...base, kind: 'question', grant: null, summary: 'Two questions',
+      questions: [{ text: 'Which branch?', multi_select: false, is_other: true, options: choices('main', 'staging') }] }]));
+    expect(screen.getByRole('group', { name: 'Which branch?' }).querySelector('legend')).not.toHaveClass('sr-only');
+  });
+
+  it('answers a single-choice question with one selection', async () => {
+    render(list([{ ...base, kind: 'question', grant: null,
+      questions: [{ text: 'Which branch?', multi_select: false, is_other: true, options: choices('main', 'staging') }] }]));
+    await userEvent.click(screen.getByRole('radio', { name: 'staging' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(base.ask_id, { answers: [{ index: 0, values: ['staging'], text: null }] });
+  });
+});
+
+describe('shared ask outcomes and controls', () => {
+  const question: FactoryAsk = { ...base, kind: 'question', grant: null,
+    questions: [{ text: 'Which branch?', options: choices('main', 'release'), multi_select: false, is_other: true }] };
+
+  it('uses the confirmed decision in every view and discards private drafts', async () => {
+    const copies = (ask: FactoryAsk) => <>{list([ask])}{list([ask])}</>;
+    const view = render(copies(question));
+    await userEvent.type(screen.getAllByRole('textbox')[0], 'unsubmitted draft');
+    view.rerender(copies({ ...question, state: 'answered', decision: 'release' }));
+    expect(screen.getAllByText('release')).toHaveLength(2);
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('unsubmitted draft')).not.toBeInTheDocument();
+    view.rerender(copies({ ...question, state: 'answered', decision: null }));
+    expect(screen.getAllByText(/· Answered$/)).toHaveLength(2);
+    expect(screen.queryByText('release')).not.toBeInTheDocument();
+    view.rerender(copies({ ...base, state: 'answered', decision: 'deny' }));
+    expect(screen.getAllByText(/· Denied by you$/)).toHaveLength(2);
+    view.rerender(copies({ ...base, state: 'answered', decision: 'allow_rule' }));
+    expect(screen.getAllByText(/· Rule approved by you$/)).toHaveLength(2);
+  });
+
+  it('preserves a focused draft and prioritizes the waiting ask when the rate fold changes', async () => {
+    const rows = (repeatedly_asking: boolean) => [
+      { ...base, kind: 'rule_proposal' as const, ask_id: 'rule', opened_at: '2026-12-01T09:29:00Z', repeatedly_asking },
+      { ...question, repeatedly_asking },
+    ];
+    const view = render(list(rows(false)));
+    const draft = screen.getByRole('textbox');
+    await userEvent.type(draft, 'Keep the rename');
+    view.rerender(list(rows(true)));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(draft).toHaveFocus();
+    expect(draft).toHaveValue('Keep the rename');
+    view.rerender(list(rows(false)));
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(draft).toHaveFocus();
+    expect(draft).toHaveValue('Keep the rename');
+  });
+
+  it('gives Claude permissions a direct Terminal action and requires grant details for Allow', async () => {
+    const ask = { ...base, harness: 'claude_code' as const };
+    const view = render(list([ask]));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledWith('start-12', 'demo');
+    view.rerender(list([{ ...ask, grant: null }]));
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    const grant = { type: 'network', command: null, hosts: ['  '], paths: [], remember: null };
+    view.rerender(list([{ ...ask, grant }]));
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    view.rerender(list([{ ...ask, grant: { ...grant, type: 'command', command: 'read [redacted]' } }]));
+    expect(screen.queryByRole('button', { name: 'Allow once' })).not.toBeInTheDocument();
+    view.rerender(list([{ ...ask, grant: { ...grant, hosts: ['example.org'] } }]));
+    expect(screen.getByText('example.org')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    view.rerender(list([{ ...ask, grant: { ...grant, type: 'mcp_tool', tool_name: 'read_page', hosts: ['example.org'] } }]));
+    expect(screen.getByText('read_page')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+  });
+
+  it('says Claude Code still asks in its Terminal above Open Terminal while the ignored allow stays open', () => {
+    /* The shape the sidecar sends: tab_only_in_transaction (cowork-server's
+       cowork/factory/ask_broker.py) leaves the ask open for its Terminal alone
+       and clears its sent_at. */
+    const ignored: FactoryAsk = { ...base, harness: 'claude_code', sent_at: null, answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    const view = render(list([ignored]));
+    const line = screen.getByText('Claude Code still asks in its Terminal.');
+    const open = screen.getByRole('button', { name: 'Open Terminal' });
+    expect(line.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('Sent')).toBeNull();
+    view.rerender(list([{ ...ignored, terminal_reason: null }]));
+    expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    view.rerender(list([{ ...ignored, state: 'answered_in_tab' }]));
+    expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+  });
+
+  it('removes the pending refusal when a plan closes and shows the known withdrawal reason', () => {
+    const refused = { ...base, kind: 'plan_review' as const, refused_at: base.opened_at };
+    const view = render(list([refused]));
+    expect(screen.getByRole('note')).toHaveTextContent('still waits for you');
+    view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Agent interrupted' }]));
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.getByText(/· Agent interrupted$/)).toBeVisible();
+    view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Answer source unconfirmed' }]));
+    expect(screen.getByText(/· Couldn’t confirm which answer took effect$/)).toBeVisible();
+    view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Conversation ended' }]));
+    expect(screen.getByText(/· Conversation ended$/)).toBeVisible();
+    view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Unknown reason' }]));
+    expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
+  });
+
+  it('disables a decision at its deadline and describes what timeout does', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const ask = { ...base, expires_at: '2026-12-01T09:30:01Z', expiry_effect: 'deny' as const };
+    const view = render(list([ask]));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/· Time is up$/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('region'), { key: 'Enter', metaKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    view.rerender(list([{ ...ask, expires_at: null, state: 'expired' }]));
+    expect(screen.getByText(/· Expired$/)).toBeVisible();
+    expect(screen.getByText('When time runs out, the engine denies this request.')).toBeVisible();
+  });
+
+  it('omits unresolved display names, includes a neutral announcement and holds decisions while reconnecting', () => {
+    render(<FactoryAskCards asks={[{ ...base, agent_name: null, repeatedly_asking: true, disconnected: true }]}
+      onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    expect(screen.getByText('An agent is asking repeatedly')).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('An ask needs your answer');
+    expect(screen.queryByText('12')).not.toBeInTheDocument();
+    expect(screen.queryByText(/start-12/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(screen.getByText('Reconnecting to Cowork…')).toBeVisible();
+  });
+
+  it('groups radios per question and per mounted card when navigating with arrows and Tab', async () => {
+    const ask = { ...question, questions: [...question.questions, { text: 'Why?', options: [], multi_select: false, is_other: true }] };
+    render(<>{list([ask])}{list([ask])}</>);
+    const [first, second] = screen.getAllByRole('article');
+    const main = within(first).getByRole('radio', { name: 'main' });
+    const release = within(first).getByRole('radio', { name: 'release' });
+    expect(main.getAttribute('name')).toBeTruthy();
+    expect(main.getAttribute('name')).toEqual(release.getAttribute('name'));
+    expect(within(second).getByRole('radio', { name: 'release' }).getAttribute('name')).not.toEqual(main.getAttribute('name'));
+    main.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(release).toHaveFocus();
+    expect(release).toBeChecked();
+    expect(within(second).getByRole('radio', { name: 'release' })).not.toBeChecked();
+    await userEvent.tab();
+    expect(within(first).getAllByRole('textbox')[0]).toHaveFocus();
+  });
+
+  it('remembers opening and minute announcements across view changes, separately for each store', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const ask = { ...base, expires_at: '2026-12-01T09:31:02Z', announcementState: { opened: false, minute: false } };
+    const view = render(list([ask]));
+    expect(screen.getByRole('status')).toHaveTextContent('Start work needs you');
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('status')).toHaveTextContent('About a minute remains');
+    view.rerender(list([]));
+    view.rerender(list([{ ...ask }]));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    view.rerender(list([]));
+    view.rerender(list([{ ...ask, expires_at: null, announcementState: { opened: false, minute: false } }]));
+    expect(screen.getByRole('status')).toHaveTextContent('Start work needs you');
+  });
+});
+
+describe('Codex · MindsHub engine asks', () => {
+  /* As the sidecar's snapshot carries it: cowork-server's engine_asks.py
+     names the tool "command" only on the opening event, and prepare_opening
+     copies a tool name into an mcp_tool or other grant only. The rule is here
+     to show the card never offers one; the sidecar writes none. */
+  const engine: FactoryAsk = { ...base, source: 'engine', harness: 'codex_engine', summary: 'Run curl?', expiry_effect: 'deny',
+    grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: 'curl -sI' } };
+  const engineQuestion: FactoryAsk = { ...engine, kind: 'question', grant: null, expiry_effect: 'no_answer', summary: 'Before I plan',
+    questions: [{ text: 'Which parser?', options: choices('peg', 'lalr'), multi_select: false, is_other: false }] };
+  function cards(asks: FactoryAsk[], onOpenAgent = vi.fn()) {
+    return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
+  }
+
+  it('offers Allow once and Deny on a command, never a rule, and ends allowed once by you', async () => {
+    const view = render(cards([{ ...engine, expires_at: new Date(Date.now() + 3_600_000).toISOString() }]));
+    expect(screen.getByText('curl -sI https://example.com')).toBeVisible();
+    expect(screen.getByText(/Time left: 60 min/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Allow and remember' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once', rule: null });
+    view.rerender(cards([{ ...engine, sent_at: base.opened_at }]));
+    expect(screen.getByText(/· Sent$/)).toBeVisible();
+    view.rerender(cards([{ ...engine, state: 'answered', decision: 'allow_once' }]));
+    expect(screen.getByText(/· Allowed once by you$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  it('sends a tab-only permission and a secret question to the agent’s Chat, never its terminal', async () => {
+    const onOpenAgent = vi.fn();
+    const fileChange = { ...engine, grant: { type: 'file_write', command: null, paths: [], hosts: [], remember: null }, answerable_in: ['tab' as const] };
+    const view = render(cards([fileChange], onOpenAgent));
+    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+    view.rerender(cards([{ ...engineQuestion, secret: true, answerable_in: ['tab'] }], onOpenAgent));
+    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'peg' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open the agent' })).toBeVisible();
+    expect(onOpenTerminal).not.toHaveBeenCalled();
+    view.rerender(cards([{ ...engineQuestion, secret: true, source: 'mcp' }], onOpenAgent));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+  });
+
+  it('asks up to three questions in one card and offers typed text only where the engine takes it', async () => {
+    const questions = [
+      { text: 'Which parser?', options: choices('peg', 'lalr'), multi_select: false, is_other: false },
+      { text: 'Which tests?', options: choices('unit', 'e2e'), multi_select: false, is_other: true },
+      { text: 'Anything else?', options: [], multi_select: false, is_other: false },
+    ];
+    render(cards([{ ...engineQuestion, questions }]));
+    const [parser, tests, other] = questions.map(({ text }) => screen.getByRole('group', { name: text }));
+    expect(within(parser).queryByRole('textbox')).toBeNull();
+    expect(within(tests).getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+    expect(screen.queryByRole('radio')).toBeNull();
+    await userEvent.click(within(parser).getByRole('button', { name: 'peg' }));
+    await userEvent.click(within(parser).getByRole('button', { name: 'lalr' }));
+    await userEvent.click(within(tests).getByRole('button', { name: 'unit' }));
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(within(parser).getByRole('button', { name: 'lalr' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(parser).getByRole('button', { name: 'peg' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.type(within(other).getByRole('textbox', { name: 'Your answer' }), 'Keep the cache');
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { answers: [
+      { index: 0, values: ['lalr'], text: null }, { index: 1, values: ['unit'], text: null },
+      { index: 2, values: [], text: 'Keep the cache' },
+    ] });
+  });
+
+  it('offers no typed answer on an MCP question whose options are all the asker takes', () => {
+    const question = { ...engineQuestion, source: 'mcp' as const, questions: [{ ...engineQuestion.questions[0], text: 'Which side?' }] };
+    const view = render(cards([question]));
+    expect(screen.getByRole('button', { name: 'peg' })).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    view.rerender(cards([{ ...question, questions: [{ ...question.questions[0], is_other: true }] }]));
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+  });
+
+  it('reads an expired approval as the engine’s own deny at the close’s time, and an expired question as expired', async () => {
+    const closedAt = '2026-12-01T10:29:30Z';
+    const expired = { ...engine, state: 'expired' as const, expires_at: '2026-12-01T10:30:00Z' };
+    const onOpenAgent = vi.fn();
+    const view = render(cards([{ ...expired, closed_at: closedAt }], onOpenAgent));
+    expect(screen.getByRole('heading', { name: 'Codex asked to run curl -sI https://example.com' })).toBeVisible();
+    expect(screen.getByText('curl -sI https://example.com').tagName).toBe('CODE');
+    const line = document.querySelector('time[datetime="' + closedAt + '"]');
+    expect(line?.textContent).toMatch(/^Expired at .+ · the engine denied it on its own$/);
+    expect(screen.queryByText(/When time runs out/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+    view.rerender(cards([expired]));
+    expect(document.querySelector('time[datetime="' + expired.expires_at + '"]')?.textContent).toMatch(/denied it on its own$/);
+    view.rerender(cards([{ ...engineQuestion, state: 'expired', closed_at: closedAt }]));
+    expect(screen.getByRole('heading', { name: 'Before I plan' })).toBeVisible();
+    expect(document.querySelector('time[datetime="' + closedAt + '"]')?.textContent).toMatch(/^Expired at /);
+    expect(screen.queryByText(/denied it on its own/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'lalr' })).toBeNull();
+  });
+
+  it('grays a card the agent’s Chat answered and names each withdrawal without live buttons', () => {
+    const view = render(cards([{ ...engine, state: 'answered_in_tab' }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    /* The last three reasons are the ones cowork-server's
+       cowork/factory/engine_asks.py writes, which its test_engine_asks.py pins. */
+    for (const [ask, reason, label] of [
+      [engine, 'Agent interrupted', 'Agent interrupted'],
+      [engine, 'Cowork restarted', 'Cowork restarted'],
+      [engine, 'Agent withdrew the request', 'The engine withdrew the request'],
+      [engine, 'Approval could not start', 'Cowork couldn’t start the approval'],
+      [engineQuestion, 'Agent withdrew the question', 'The engine canceled the question'],
+    ] as const) {
+      view.rerender(cards([{ ...ask, state: 'withdrawn', withdrawal_reason: reason }]));
+      expect(screen.getByText(new RegExp(`· ${label}$`))).toBeVisible();
+      expect(screen.queryAllByRole('button').map(button => button.textContent)).toEqual([expect.stringMatching(new RegExp(`^${ask.agent_name} · .*${label}$`))]);
+    }
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar writes for an engine ask, in its own words', reason => {
+    render(cards([{ ...engine, state: 'withdrawn', withdrawal_reason: reason }]));
+    const status = screen.getByRole('article').querySelector('.factory-ask__line')?.textContent?.split(' · ').at(-1);
+    expect(status).not.toBe(english.asks.states.withdrawn);
+    expect(Object.values(english.asks.states)).toContain(status);
+  });
+
+  it('names a command of several lines by its first line on the expired row', () => {
+    const command = 'npm ci\nnpm test -- --coverage';
+    render(cards([{ ...engine, state: 'expired', expires_at: '2026-12-01T10:30:00Z', grant: { ...engine.grant!, command } }]));
+    expect(screen.getByRole('heading', { name: 'Codex asked to run npm ci …' })).toBeVisible();
+    expect(screen.getByText('npm ci').tagName).toBe('CODE');
+    expect(screen.queryByText(/--coverage/)).toBeNull();
+  });
+
+  it('shows an engine option’s description under its label, as the option’s description, and answers with the label', async () => {
+    const described = 'Parses in one pass, with no tables';
+    const question = { ...engineQuestion.questions[0], options: [{ label: 'peg', description: described }, { label: 'lalr', description: null }] };
+    const view = render(cards([{ ...engineQuestion, questions: [question] }]));
+    const peg = screen.getByRole('button', { name: 'peg' });
+    expect(within(peg).getByText(described)).toBeVisible();
+    expect(peg).toHaveAccessibleDescription(described);
+    expect(screen.getByRole('button', { name: 'lalr' })).not.toHaveAccessibleDescription();
+    await userEvent.click(peg);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { answers: [{ index: 0, values: ['peg'], text: null }] });
+    /* A question that takes several options lists them as checkboxes. */
+    view.rerender(cards([{ ...engineQuestion, ask_id: 'many', questions: [{ ...question, multi_select: true }] }]));
+    expect(screen.getByRole('checkbox', { name: 'peg' })).toHaveAccessibleDescription(described);
+    expect(screen.getByRole('checkbox', { name: 'lalr' })).not.toHaveAccessibleDescription();
+  });
+
+  it('shows a single question once, as the card’s heading, and both texts when the summary differs', async () => {
+    const view = render(cards([{ ...engineQuestion, summary: 'Which parser?' }]));
+    expect(screen.getAllByText('Which parser?')).toHaveLength(1);
+    const pick = within(screen.getByRole('group', { name: 'Which parser?' })).getByRole('button', { name: 'lalr' });
+    expect(pick).not.toHaveAttribute('aria-pressed');
+    await userEvent.click(pick);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { answers: [{ index: 0, values: ['lalr'], text: null }] });
+    view.rerender(cards([engineQuestion]));
+    expect(screen.getByRole('heading', { name: 'Before I plan' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Which parser?' })).toBeVisible();
+    expect(screen.getByText('Which parser?')).toBeVisible();
+    /* The sidecar names a question set by its first question. */
+    const tests = { text: 'Which tests?', options: choices('unit', 'e2e'), multi_select: false, is_other: false };
+    view.rerender(cards([{ ...engineQuestion, ask_id: 'set', summary: 'Which parser?', questions: [engineQuestion.questions[0], tests] }]));
+    expect(screen.getAllByText('Which parser?')).toHaveLength(1);
+    expect(screen.getByRole('group', { name: 'Which parser?' })).toBeVisible();
+    expect(screen.getByRole('group', { name: 'Which tests?' })).toBeVisible();
+  });
+
+  it('keeps an engine ask answerable past its deadline, which the engine owns, while another ask’s time is up', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const expires_at = '2026-12-01T09:30:02Z';
+    const other = { ...base, ask_id: 'other', session_id: 'other-12', summary: 'Create probe-2.txt?', expires_at, expiry_effect: 'deny' as const };
+    render(cards([{ ...engine, expires_at }, other]));
+    act(() => vi.advanceTimersByTime(5_000));
+    const engineCard = screen.getByText(question('Run curl -sI https://example.com?')).closest('article')!;
+    const otherCard = screen.getByText(question(`Run ${other.grant!.command}?`)).closest('article')!;
+    expect(within(engineCard).queryByText(/Time is up/)).toBeNull();
+    expect(within(engineCard).queryByText(/Time left/)).toBeNull();
+    /* An open ask's gray line names no state. */
+    expect(within(engineCard).getByRole('button', { name: 'Start work' })).toBeVisible();
+    expect(within(engineCard).getByRole('button', { name: 'Deny' })).toBeEnabled();
+    expect(within(otherCard).getByText(/· Time is up$/)).toBeVisible();
+    expect(within(otherCard).getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    await act(async () => { fireEvent.click(within(engineCard).getByRole('button', { name: 'Allow once' })); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(engine.ask_id, { decision: 'allow_once', rule: null });
+  });
+
+  it('reads moved_on as the agent’s own answer, says so, and drops the engine’s deadline until its record closes the ask', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    /* As the store keeps it, one opening history across snapshots. The
+       broker's own timeout puts the deadline an hour out. */
+    const opening = { ...engine, expires_at: '2026-12-01T10:30:00Z', announcementState: { opened: false, minute: false } };
+    const view = render(cards([opening]));
+    /* As useFactoryAsks does, the store shows its moved_on mark before the
+       refusal reaches the card. */
+    onAnswer.mockImplementationOnce(async () => {
+      view.rerender(cards([{ ...opening, movedOn: true }]));
+      throw new AskAnswerRefused(409, null, 'moved_on');
+    });
+    expect(screen.getByText('Time left: 60 min')).toBeVisible();
+    expect(screen.getByText('When time runs out, the engine denies this request.')).toBeVisible();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Allow once' })); });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Agent reports it moved on');
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    expect(screen.queryByText(/When time runs out/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeDisabled();
+    /* The snapshot after the refusal still holds the ask open with no answer,
+       and the store keeps its mark. */
+    view.rerender(cards([{ ...opening, movedOn: true }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeDisabled();
+    /* No last-minute warning for a deadline the engine no longer counts. */
+    vi.setSystemTime(new Date('2026-12-01T10:29:05Z'));
+    act(() => vi.advanceTimersByTime(1_000));
+    expect(screen.getByRole('status')).toHaveTextContent('Agent reports it moved on');
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    view.rerender(cards([{ ...opening, state: 'answered_in_tab' }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+    expect(onAnswer).toHaveBeenCalledOnce();
+  });
+
+  it('reads hold_lost as no failure and leaves the card to the snapshot, which sends it to the agent’s Chat', async () => {
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, 'hold_lost'));
+    const onOpenAgent = vi.fn();
+    const view = render(cards([engine], onOpenAgent));
+    await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Agent reports it moved on')).toBeNull();
+    view.rerender(cards([{ ...engine, answerable_in: ['tab'] }], onOpenAgent));
+    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Answer this in the tab');
+    expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+  });
+
+  it('says the agent stopped waiting when hold_lost withdraws an ask, whichever arrives first', async () => {
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, 'hold_lost'));
+    const view = render(list([base]));
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    view.rerender(list([{ ...base, state: 'withdrawn', withdrawal_reason: 'Hold lost' }]));
+    expect(screen.getByText(/· The agent stopped waiting$/)).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('The agent stopped waiting');
+    view.unmount();
+    let refuse!: (error: AskAnswerRefused) => void;
+    onAnswer.mockImplementationOnce(() => new Promise<void>((_, reject) => { refuse = reject; }));
+    const later = render(list([{ ...base, ask_id: 'second' }]));
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    later.rerender(list([{ ...base, ask_id: 'second', state: 'withdrawn', withdrawal_reason: 'Hold lost' }]));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    await act(async () => refuse(new AskAnswerRefused(409, null, 'hold_lost')));
+    expect(screen.getByRole('status')).toHaveTextContent('The agent stopped waiting');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the failure alert and the buttons for any other failure, such as a 500', async () => {
+    onAnswer.mockRejectedValueOnce(new Error('500'));
+    render(cards([engine]));
+    await userEvent.click(screen.getByRole('button', { name: 'Allow once' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Cowork could not send your answer.');
+    expect(screen.queryByText('Agent reports it moved on')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+  });
+});
+
+it('sends the user’s note only from sign-off and shows no Start on a final summary', async () => {
+  const signoff: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16,
+    handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } };
+  const view = render(list([signoff]));
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  expect(screen.getByRole('textbox', { name: 'Note for the next run' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  const note = screen.getByRole('textbox', { name: 'Note for the next run' });
+  fireEvent.change(note, { target: { value: '😀'.repeat(4_001) } });
+  expect(screen.getByRole('alert')).toHaveTextContent('4,000');
+  expect(screen.getByRole('button', { name: 'Send back' })).toBeDisabled();
+  fireEvent.change(note, { target: { value: '😀'.repeat(4_000) } });
+  expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
+  fireEvent.change(note, { target: { value: 'Fix the parser test.' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Fix the parser test.' });
+  view.rerender(list([{ ...signoff, kind: 'next_agent', opened_seq: 17, summary: 'Answer written.',
+    handoff: { kind: 'final', flow_agent: 'answer', report_written: true } }]));
+  expect(screen.getByRole('heading', { name: 'Answer written.' })).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Answer: Answer written.');
+  expect(screen.getByRole('button', { name: 'Answer · Add retry to sync job', expanded: true })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+});
+
+it('offers Rerun and a separate Start confirmation after an agent exits', async () => {
+  const ended: FactoryAsk = { ...base, grant: null, kind: 'next_agent', opened_seq: 20, summary: 'Build ended without a hand-off.',
+    handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+    proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: '', proposed_by_session_id: null, proposed_by_name: null } };
+  const view = render(list([ended]));
+  await userEvent.click(screen.getByRole('button', { name: 'Rerun' }));
+  expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20 });
+  const article = screen.getByRole('article');
+  article.focus();
+  await act(async () => { fireEvent.keyDown(article, { key: 'Enter', metaKey: true }); });
+  expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20 });
+  view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
+  expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Rerun' })).toBeEnabled();
+  expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: true }));
+  expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
+});
+
+it('approves the exact Build plan after showing the parts under review', async () => {
+  const plan: FactoryAsk = { ...base, kind: 'plan_review', grant: null, opened_seq: 21,
+    handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, plan: 'Proposed rollout',
+    parts: [{ label: 'Parser', behavior: 'Parse the new syntax.', repository_ids: ['parser'], low_hours: 1, high_hours: 3 }] };
+  const view = render(list([plan]));
+  expect(screen.getByText('Proposed rollout')).toBeVisible();
+  expect(screen.getByText('Parse the new syntax.')).toBeVisible();
+  expect(screen.getByText('1–3 hours')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 21 });
+  view.rerender(list([{ ...plan, handoff: null, opened_seq: 22 }]));
+  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+});
+
+describe('the one-box card', () => {
+  const card = () => screen.getByRole('article');
+  const heading = () => within(card()).getAllByRole('heading').at(-1)!;
+
+  it.each<[string, Partial<NonNullable<FactoryAsk['grant']>>, string, string[]]>([
+    ['a command', { type: 'command', command: 'make deploy' }, 'Run make deploy?', ['make deploy']],
+    ['a file write', { type: 'file_write', command: null, paths: ['/repo/a.ts', '/repo/b.ts'] }, 'Write to /repo/a.ts and /repo/b.ts?', ['/repo/a.ts', '/repo/b.ts']],
+    ['a host', { type: 'network', command: null, hosts: ['api.example.org'] }, 'Reach api.example.org?', ['api.example.org']],
+    ['an MCP tool', { type: 'mcp_tool', command: null, tool_name: 'mcp__docs__read', hosts: ['docs.example.org'] },
+      'Use mcp__docs__read on docs.example.org?', ['mcp__docs__read', 'docs.example.org']],
+    ['a read', { type: 'other', command: null, tool_name: 'Read', paths: ['/repo/README.md'] }, 'Use Read on /repo/README.md?', ['Read', '/repo/README.md']],
+  ])('asks about %s in its question, each value as code, with no separate block', (_, fields, text, codes) => {
+    render(list([{ ...base, harness: 'claude_code', summary: 'Bash', grant: { ...base.grant!, ...fields } }]));
+    expect(heading()).toHaveTextContent(text);
+    expect(Array.from(heading().querySelectorAll('code'), code => code.textContent)).toEqual(codes);
+    expect(card().querySelector('pre')).toBeNull();
+    expect(screen.queryByText('Bash')).toBeNull();
+  });
+
+  it('shows a long command whole', () => {
+    const command = 'pnpm test --filter ' + 'sync-job-'.repeat(220) + 'end';
+    render(list([{ ...base, grant: { ...base.grant!, command } }]));
+    expect(heading().querySelector('code')).toHaveTextContent(command, { normalizeWhitespace: false });
+  });
+
+  it('keeps the summary when a grant names nothing to ask about', () => {
+    render(list([{ ...base, summary: 'Use a tool?', grant: { type: 'other', command: null, tool_name: null, paths: [], hosts: [], remember: null } }]));
+    expect(heading()).toHaveTextContent('Use a tool?');
+  });
+
+  it('starts with one gray line, shows no time, and ends that line with any state but Open', () => {
+    const view = render(list([{ ...base, harness: 'claude_code' }]));
+    const line = within(card()).getAllByRole('button')[0];
+    expect(line).toHaveClass('factory-ask__line');
+    expect(line).toHaveTextContent(/^Start work · Add retry to sync job$/);
+    expect(card().querySelector('time')).toBeNull();
+    view.rerender(list([{ ...base, state: 'answered', decision: 'allow_once' }]));
+    expect(within(card()).getAllByRole('button')[0]).toHaveTextContent(/^Start work · Add retry to sync job · Allowed once by you$/);
+  });
+
+  it('puts Open Terminal in the row of buttons, after the text', () => {
+    render(list([{ ...base, harness: 'claude_code' }]));
+    const terminal = screen.getByRole('button', { name: 'Open Terminal' });
+    expect(terminal).not.toHaveClass('factory-ask__link');
+    const tray = screen.getByRole('region');
+    expect(terminal.parentElement).toBe(tray);
+    const body = tray.querySelector('.factory-ask__body')!;
+    const actions = tray.querySelector('.code-decision-tray__actions')!;
+    expect(body.compareDocumentPosition(terminal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(terminal.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("a finding's question card", () => {
+  const pageQuestion: FactoryAsk = {
+    ...base, ask_id: 'pq_1', kind: 'question', grant: null, session_id: 'build-12', agent_name: 'build-12',
+    summary: 'Ship the retry and the log line together?', answerable_in: ['inbox'],
+    questions: [{ text: 'Ship the retry and the log line together?', options: [], multi_select: false, is_other: true }],
+    page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan',
+  };
+  const onOpenPage = vi.fn();
+  /* The amber card's source line opens the part under the question, which folds. */
+  const SOURCE_LINE = 'h3 + .factory-ask__rest > p:first-child';
+  const cards = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+    onOpenPage={onOpenPage} agentRow={() => ({ name: 'build-12', flow_agent: 'build' })} />;
+
+  it('names its finding and writer, takes free text alone, and sends it with Answer', async () => {
+    render(cards(pageQuestion));
+    expect(screen.getByText('From the finding Release plan · Needs your word · Build asks')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Ship the retry and the log line together?' })).toBeVisible();
+    expect(screen.queryByRole('radio')).toBeNull();
+    const answer = screen.getByRole('button', { name: 'Answer' });
+    expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
+    const box = screen.getByRole('textbox', { name: 'Your answer' });
+    expect(box).toHaveAttribute('placeholder', 'Your answer');
+    expect(box).toHaveAttribute('rows', '1');
+    expect(answer).toBeDisabled();
+    await userEvent.type(box, '   ');
+    expect(answer).toBeDisabled();
+    fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await userEvent.clear(box);
+    await userEvent.type(box, 'Both together');
+    await userEvent.click(answer);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
+  });
+
+  it.each([['⌘↵', { metaKey: true }], ['Ctrl+Enter', { ctrlKey: true }]])('sends the answer with %s', async (_name, keys) => {
+    render(cards(pageQuestion));
+    const box = screen.getByRole('textbox', { name: 'Your answer' });
+    await userEvent.type(box, 'Both together');
+    await act(async () => { fireEvent.keyDown(box, { key: 'Enter', ...keys }); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('pq_1', { answers: [{ index: 0, values: [], text: 'Both together' }] });
+  });
+
+  it("opens the finding at its item's line while open, and reads the answer back on one line once answered", async () => {
+    const view = render(cards(pageQuestion));
+    await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'demo', line: 9 }, false);
+    view.rerender(cards({ ...pageQuestion, state: 'answered', answer_text: 'Both together.' }));
+    expect(view.container.querySelector('article p')).toHaveTextContent(
+      /^Answered · Ship the retry and the log line together\? You: Both together\. Written back to the finding\.$/);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open the finding' })).toBeNull();
+    view.rerender(cards({ ...pageQuestion, state: 'withdrawn', withdrawal_reason: 'answered on the page' }));
+    expect(screen.getByText(/· Withdrawn · answered on the page$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open the finding' })).toBeNull();
+    expect(screen.queryByText(/Written back/)).toBeNull();
+    view.rerender(cards({ ...pageQuestion, state: 'withdrawn', withdrawal_reason: 'The page moved to the Trash' }));
+    expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
+  });
+
+  it("cuts a long page title in the source line, after the question, and gives assistive tech the full title", () => {
+    const title = 'Login flake: the cookie parser throws on an empty Set-Cookie header';
+    const { container } = render(cards({ ...pageQuestion, page_title: title }));
+    const shown = screen.getByText('From the finding Login flake: the cookie parser throws… · Needs your word · Build asks');
+    expect(shown).toHaveAttribute('aria-hidden', 'true');
+    const source = container.querySelector(SOURCE_LINE);
+    expect(source).toBe(shown.parentElement);
+    expect(source).toHaveAttribute('title', title);
+    expect(source?.querySelector('.sr-only')).toHaveTextContent(`From the finding ${title} · Needs your word · Build asks`);
+  });
+
+  it("leaves the title out of an opening's source line until the snapshot names it, and reads an empty title as untitled", () => {
+    const { container, rerender } = render(cards({ ...pageQuestion, page_title: undefined }));
+    expect(container.querySelector(SOURCE_LINE)).toHaveTextContent(/^Needs your word · Build asks$/);
+    expect(screen.queryByText(/Untitled/)).toBeNull();
+    rerender(cards({ ...pageQuestion, page_title: '' }));
+    expect(container.querySelector(SOURCE_LINE)).toHaveTextContent(/^From the finding Untitled · Needs your word · Build asks$/);
+  });
+
+  it.each([
+    ['Ship it?', 'You: Ship it? Written back to the finding.'],
+    ['Not yet!', 'You: Not yet! Written back to the finding.'],
+    ['Maybe…', 'You: Maybe… Written back to the finding.'],
+    ['まだ？', 'You: まだ？ Written back to the finding.'],
+    ['はい！', 'You: はい！ Written back to the finding.'],
+    ['Nightly only.', 'You: Nightly only. Written back to the finding.'],
+  ])('adds no full stop after an answer that ends its own sentence (%s)', (answer, line) => {
+    const { container } = render(cards({ ...pageQuestion, state: 'answered', answer_text: answer }));
+    expect(container.querySelector('article p')).toHaveTextContent(`Answered · Ship the retry and the log line together? ${line}`);
+  });
+
+  it.each([
+    ['page_file_not_text', 'Cowork can’t write to this finding’s file. Open the finding to check it.'],
+    ['page_file_link', 'Cowork can’t write to this finding’s file. Open the finding to check it.'],
+    ['ask_closed', 'This question is already closed.'],
+    ['older_ask_open', 'Cowork could not send your answer.'],
+  ])('says why the sidecar refused the answer (%s), and keeps the box focused and its text', async (reason, message) => {
+    let refuse!: (cause: unknown) => void;
+    onAnswer.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    render(cards(pageQuestion));
+    const box = screen.getByRole('textbox', { name: 'Your answer' });
+    await userEvent.type(box, 'Both together');
+    act(() => { fireEvent.keyDown(box, { key: 'Enter', metaKey: true }); });
+    /* While it sends, the box keeps focus and takes no edits, and Answer waits. */
+    expect(box).toBeEnabled();
+    expect(box).toHaveAttribute('readonly');
+    expect(box).toHaveAttribute('aria-busy', 'true');
+    expect(box).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled();
+    await act(async () => { refuse(new AskAnswerRefused(409, null, null, reason)); });
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue('Both together');
+    expect(box).not.toHaveAttribute('readonly');
+    expect(box).not.toHaveAttribute('aria-busy');
+  });
+
+  it('keeps a question without a page as it was', () => {
+    render(cards({ ...pageQuestion, page_id: null, line: null, item_key: null, page_title: null, expiry_effect: 'no_answer', source: 'mcp',
+      questions: [{ text: 'Ship the retry and the log line together?', options: [{ label: 'Yes', description: null }, { label: 'No', description: null }],
+        multi_select: false, is_other: true }] }));
+    expect(screen.queryByText(/From the finding/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open the finding' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Send answer' })).toBeVisible();
+  });
+});

@@ -1,0 +1,636 @@
+/*
+ * The Inbox's rules over one `GET /api/v1/factory/state` snapshot: which side
+ * bar group each work item falls in, the order inside each group and each
+ * Work items tab, and how long an entry has been where it is. Everything here
+ * is pure, so the views and their tests share one source of each rule.
+ *
+ * The snapshot's `work_items`, `open_asks` and `sessions` come from one read
+ * at one `as_of_seq` (cowork-server's cowork/factory/snapshot.py), so the
+ * groups never mix an ask from one moment with a work item from another.
+ */
+import {
+  ASK_TERMINAL_REASONS, askSource, parseAskAgentFolder, parseAskPermission, parseAskProposal, RULE_KINDS, type AskOption, type AskQuestion,
+  type FactoryAsk, type FactoryAskSnapshot,
+} from '../asks/types';
+import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import type { WorkItem } from '../workItems';
+import { progressOf, type ProgressLine } from './progress';
+
+/* The seven ask kinds that put a work item under Needs you. An agent's own
+   request to end (`session_close`) counts, so its work item waits on the
+   user, while the agent's row stays where the sidecar puts it: SessionRow's
+   group counts only the asks in _WAITING_ASKS (cowork-server's
+   cowork/factory/session_state.py), never that request. A rule card
+   (`rule_proposal`), an outside-edit card (`memory_change`) and the
+   coordinator's change card (`work_item_change`) block nothing. */
+export const BLOCKING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'session_close',
+]);
+
+/* The literals a SessionRow carries, as cowork-server's
+   cowork/factory/session_state.py publishes them: StateGroup, AgentHarness,
+   WatchCause, WatchCode and LineCode. SessionRow.state is the shared
+   contract's SESSION_STATES. */
+export const AGENT_GROUPS = ['needs_you', 'working', 'idle', 'stopped', 'ended'] as const;
+export type AgentGroup = typeof AGENT_GROUPS[number];
+
+/* The harnesses a launch makes an agent row for; the Agents list's harness
+   filter offers these. */
+export const AGENT_HARNESSES = ['claude_code', 'codex_engine'] as const;
+export type AgentHarness = typeof AGENT_HARNESSES[number];
+
+export function isAgentHarness(value: unknown): value is AgentHarness {
+  return (AGENT_HARNESSES as readonly unknown[]).includes(value);
+}
+
+/* Why Cowork watches an agent below full. */
+export const WATCH_CAUSES = [
+  'trust_declined', 'sidecar_restarted', 'managed_hooks_only', 'all_hooks_off', 'agent_view_disabled', 'no_hooks',
+] as const;
+export type WatchCause = typeof WATCH_CAUSES[number];
+
+/* What Cowork can't see of an agent below full watch. */
+export const WATCH_CODES = ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'] as const;
+export type WatchCode = typeof WATCH_CODES[number];
+
+/* The row's own line, with SessionRow.line_args. */
+export const LINE_CODES = [
+  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
+  'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
+  'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
+  'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
+] as const;
+export type LineCode = typeof LINE_CODES[number];
+
+export interface AgentPick {
+  harness?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  ultracode?: boolean | null;
+  mode?: string | null;
+  launch_mode?: string | null;
+}
+
+/* The values a row's state line names: SessionRow.line_args. */
+export interface LineArgs {
+  exit_code: number | null;
+  background_tasks: number;
+  recurring_crons: number;
+  reason: string | null;
+  until: string | null;
+}
+
+/* An agent as the snapshot's `sessions` part carries it (SessionRow). The
+   Inbox and the Agents list read the same row. A sidecar older than a field
+   leaves it at its default, and a harness, state, watch cause or line code
+   that a newer sidecar adds reads as null. */
+export interface InboxAgent {
+  session_id: string;
+  project_id: string;
+  work_item_id: string | null;
+  /* The launch's handle, such as build-12. */
+  name: string;
+  harness: AgentHarness | 'codex_tab' | 'anton' | null;
+  flow_agent: string;
+  pick: AgentPick | null;
+  conversation_count: number;
+  background_tasks: number;
+  recurring_crons: number;
+  permission_mode: string | null;
+  state: SessionState | null;
+  state_since: string;
+  last_signal_at: string | null;
+  /* When the latest launch began; null before the first launch. */
+  launched_at: string | null;
+  watch_level: string;
+  watch_cause: WatchCause | null;
+  line_code: LineCode | null;
+  line_args: LineArgs;
+  action_code: string | null;
+  group: AgentGroup;
+  watch_codes: WatchCode[];
+  watch_action_code: 'open_terminal' | null;
+  /* The user deleted this agent's records (SessionRow.records_deleted in
+     cowork-server's session_state.py). Its next launch clears it, and so
+     does a turn the user opens for a Claude Code agent; Code refuses an
+     engine agent's turn (ENGINE_RECORDS_DELETED). A row whose state still
+     runs can carry it only in a store no process serves again, a quarantine
+     bucket or the store of an organization the person left: when a start
+     applies that store's records marker, each engine agent whose records it
+     deleted loses its Code task whatever its state, and its row gets the
+     flag in whatever state it holds. */
+  records_deleted: boolean;
+}
+
+/* One agent's cost over all its conversations, in integer micro-USD
+   (SessionCost in cowork-server's snapshot). */
+export interface SessionCost {
+  session_id: string;
+  usd_priced: number;
+  unpriced_requests: number;
+  usd_list: number | null;
+  working_seconds: number;
+  served_by: string[];
+  cost_unavailable: boolean;
+}
+
+/* The signed-in owner's totals since the sidecar's local midnight. */
+export interface TodayTotals {
+  since: string;
+  usd_priced: number;
+  unpriced_requests: number;
+  working_seconds: number;
+}
+
+/* A work item as the snapshot carries it: the record, plus the seq of its
+   last event that changes its Inbox entry (SnapshotWorkItem.changed_seq). */
+export interface InboxWorkItem extends WorkItem {
+  changed_seq: number;
+}
+
+export interface InboxSnapshot extends FactoryAskSnapshot {
+  sessions: InboxAgent[];
+  work_items: InboxWorkItem[];
+  session_costs: SessionCost[];
+  /* null from a sidecar that sends no `today` part. */
+  today: TodayTotals | null;
+}
+
+export type SideBarGroup = 'needs_you' | 'in_progress' | 'idle' | 'todos';
+export const SIDE_BAR_GROUPS: readonly SideBarGroup[] = ['needs_you', 'in_progress', 'idle', 'todos'];
+
+/* Where an entry stands: a side bar group while it is open, or how it closed. */
+export type EntryStanding = SideBarGroup | 'done' | 'dropped' | 'combined';
+
+export interface InboxEntry {
+  item: InboxWorkItem;
+  standing: EntryStanding;
+  /* Its open asks of the kinds in BLOCKING_ASK_KINDS, oldest first. */
+  asks: FactoryAsk[];
+  /* Every agent on it, in the order they joined. */
+  agents: InboxAgent[];
+  ruleCount: number;
+  /* ISO time the entry entered its standing: the oldest ask's opening, the
+     running agents' earliest start, the newest agent change, or its creation. */
+  since: string;
+  /* In progress with every running agent waiting on a prompt in its terminal,
+     such as a trust prompt, which opens no ask. */
+  waitsInTerminal: boolean;
+  /* The bar and the label's agent, step and parts count. */
+  progress: ProgressLine;
+}
+
+export type WorkItemsTab = 'open' | 'done' | 'dropped' | 'all';
+export const WORK_ITEMS_TABS: readonly WorkItemsTab[] = ['open', 'done', 'dropped', 'all'];
+
+/* An agent counts as running while its state is in the reducer's working or
+   needs-you group: starting, working, stopping, at a usage limit, or waiting
+   on a prompt in its terminal. Idle, waiting outside, stopped and ended
+   agents don't run. */
+export function agentRuns(agent: InboxAgent): boolean {
+  return agent.group === 'working' || agent.group === 'needs_you';
+}
+
+function list(value: unknown): unknown[] {
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value;
+}
+
+function stamp(value: unknown): string {
+  if (!Number.isFinite(Date.parse(text(value)))) throw new MalformedBody();
+  return value as string;
+}
+
+/* A non-negative safe integer, such as a seq or a count. */
+export function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new MalformedBody();
+  return value;
+}
+
+function stringFields(row: Record<string, unknown>, keys: string[]): void {
+  for (const key of keys) {
+    if (typeof row[key] !== 'string') throw new MalformedBody();
+  }
+}
+
+function workItem(value: unknown): InboxWorkItem {
+  const row = record(value);
+  text(row.id);
+  text(row.state);
+  text(row.item_type);
+  stringFields(row, ['title', 'project_id', 'mode']);
+  if (row.origin != null) optionalText(record(row.origin).url);
+  count(row.number);
+  count(row.priority);
+  stamp(row.created_at);
+  stamp(row.updated_at);
+  for (const key of ['flow_step', 'agent_step', 'work_kind', 'branch', 'due', 'notes_page_id']) {
+    optionalText(row[key]);
+  }
+  texts(row.session_ids);
+  texts(row.combined_from);
+  for (const source of list(row.sources)) stringFields(record(source), ['ref', 'url']);
+  for (const repo of list(row.repositories)) stringFields(record(repo), ['repo', 'base_branch']);
+  for (const part of list(row.parts)) {
+    const fields = record(part);
+    stringFields(fields, ['label', 'behavior', 'state']);
+    optionalText(fields.ticket_ref);
+  }
+  for (const pr of list(row.prs)) {
+    const fields = record(pr);
+    stringFields(fields, ['repo', 'state', 'ci']);
+    count(fields.number);
+  }
+  /* A sidecar from before `changed_seq` still lists its items; they then order
+     by number alone. */
+  const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
+  return { ...(row as unknown as WorkItem), changed_seq: changed };
+}
+
+function number(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new MalformedBody();
+  return value;
+}
+
+/* A field an older sidecar doesn't send reads as its default; one that is
+   there with the wrong type is a malformed snapshot. */
+function optionalNumber(value: unknown, fallback: number): number {
+  return value === undefined || value === null ? fallback : number(value);
+}
+
+function optionalText(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new MalformedBody();
+  return value;
+}
+
+function optionalStamp(value: unknown): string | null {
+  return value === undefined || value === null ? null : stamp(value);
+}
+
+function texts(value: unknown): string[] {
+  return list(value).map(item => {
+    if (typeof item !== 'string') throw new MalformedBody();
+    return item;
+  });
+}
+
+function lineArgs(value: unknown): LineArgs {
+  const args = value === undefined || value === null ? {} : record(value);
+  return {
+    exit_code: args.exit_code === undefined || args.exit_code === null ? null : number(args.exit_code),
+    background_tasks: optionalNumber(args.background_tasks, 0),
+    recurring_crons: optionalNumber(args.recurring_crons, 0),
+    reason: optionalText(args.reason),
+    until: optionalStamp(args.until),
+  };
+}
+
+/* A literal a newer sidecar adds reads as null, so the row shows what it knows. */
+function known<T extends string>(values: readonly T[], value: string | null): T | null {
+  return value !== null && (values as readonly string[]).includes(value) ? value as T : null;
+}
+
+/* A code a newer sidecar adds is left out, so the row shows what it knows. */
+function watchCodes(value: unknown): WatchCode[] {
+  if (value === undefined || value === null) return [];
+  return texts(value).filter((code): code is WatchCode => (WATCH_CODES as readonly string[]).includes(code));
+}
+
+function agent(value: unknown): InboxAgent {
+  const row = record(value);
+  const pick = row.pick == null ? null : record(row.pick);
+  if (pick) {
+    optionalText(pick.model);
+    optionalText(pick.effort);
+  }
+  return {
+    session_id: text(row.session_id),
+    project_id: optionalText(row.project_id) ?? '',
+    work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
+    name: text(row.name),
+    harness: isAgentHarness(row.harness) || row.harness === 'anton' || row.harness === 'codex_tab' ? row.harness : null,
+    flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
+    pick: pick as AgentPick | null,
+    conversation_count: optionalNumber(row.conversation_count, 0),
+    background_tasks: optionalNumber(row.background_tasks, 0),
+    recurring_crons: optionalNumber(row.recurring_crons, 0),
+    permission_mode: optionalText(row.permission_mode),
+    state: known(SESSION_STATES, text(row.state)),
+    state_since: stamp(row.state_since),
+    last_signal_at: optionalStamp(row.last_signal_at),
+    launched_at: optionalStamp(row.launched_at),
+    watch_level: optionalText(row.watch_level) ?? '',
+    watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
+    line_code: known(LINE_CODES, optionalText(row.line_code)),
+    line_args: lineArgs(row.line_args),
+    action_code: optionalText(row.action_code),
+    group: oneOf(AGENT_GROUPS, row.group),
+    watch_codes: watchCodes(row.watch_codes),
+    watch_action_code: row.watch_action_code === 'open_terminal' ? 'open_terminal' : null,
+    records_deleted: row.records_deleted === true,
+  };
+}
+
+function sessionCost(value: unknown): SessionCost {
+  const row = record(value);
+  if (typeof row.cost_unavailable !== 'boolean') throw new MalformedBody();
+  return {
+    session_id: text(row.session_id),
+    usd_priced: number(row.usd_priced),
+    unpriced_requests: number(row.unpriced_requests),
+    usd_list: row.usd_list === null ? null : number(row.usd_list),
+    working_seconds: number(row.working_seconds),
+    served_by: texts(row.served_by),
+    cost_unavailable: row.cost_unavailable,
+  };
+}
+
+function todayTotals(value: unknown): TodayTotals {
+  const row = record(value);
+  return {
+    since: stamp(row.since),
+    usd_priced: number(row.usd_priced),
+    unpriced_requests: number(row.unpriced_requests),
+    working_seconds: number(row.working_seconds),
+  };
+}
+
+function boolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new MalformedBody();
+  return value;
+}
+
+/* An option's label, and the Codex engine's description of it, which is null
+   for a Factory MCP question. */
+function askOption(value: unknown): AskOption {
+  const { label, description } = record(value);
+  if (typeof label !== 'string' || (description !== null && typeof description !== 'string')) throw new MalformedBody();
+  return { label, description };
+}
+
+function askQuestion(value: unknown): AskQuestion {
+  const row = record(value);
+  if (typeof row.text !== 'string') throw new MalformedBody();
+  return {
+    text: row.text,
+    options: list(row.options).map(askOption),
+    multi_select: boolean(row.multi_select),
+    is_other: boolean(row.is_other),
+  };
+}
+
+function ask(value: unknown): FactoryAsk {
+  const row = record(value);
+  text(row.ask_id);
+  text(row.kind);
+  stamp(row.opened_at);
+  stringFields(row, ['summary', 'project_id', 'state']);
+  texts(row.answerable_in);
+  const questions = list(row.questions).map(askQuestion);
+  if (row.kind === 'rule_proposal' && row.rules !== undefined) {
+    if (row.rule_publication_pending !== undefined && typeof row.rule_publication_pending !== 'boolean') throw new MalformedBody();
+    for (const item of list(row.rules)) {
+      const rule = record(item);
+      text(rule.text);
+      oneOf(['profile', 'rules', 'lessons'], rule.slot);
+      oneOf(['project', 'global'], rule.scope);
+      if (rule.decision != null) oneOf(['save', 'edit', 'drop'], rule.decision);
+      if (rule.replaces_kind != null) oneOf(RULE_KINDS, rule.replaces_kind);
+      if (rule.rule_kind != null) oneOf(RULE_KINDS, rule.rule_kind);
+      for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
+      if (rule.quote_at != null) stamp(rule.quote_at);
+    }
+  }
+  if (row.answered_at != null) stamp(row.answered_at);
+  if (row.closed_at != null) stamp(row.closed_at);
+  if (row.grant != null) {
+    const grant = record(row.grant);
+    stringFields(grant, ['type']);
+    for (const key of ['command', 'tool_name', 'remember']) optionalText(grant[key]);
+    texts(grant.paths);
+    texts(grant.hosts);
+  }
+  const terminalReason = known(ASK_TERMINAL_REASONS, optionalText(row.terminal_reason));
+  /* A page question's card names its page and opens it at the item's line, counted from 1. */
+  for (const key of ['page_id', 'item_key', 'page_title']) optionalText(row[key]);
+  if (row.line != null && count(row.line) === 0) throw new MalformedBody();
+  /* The producer decides which card renders the ask. A sidecar from before
+     `source` names none, and a newer one may name a producer this build
+     doesn't know, so neither the MCP question card nor the engine card
+     claims it. */
+  return {
+    ...(row as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    agent_folder: parseAskAgentFolder(row.agent_folder),
+    terminal_reason: terminalReason,
+    source: askSource(row.source),
+  };
+}
+
+/**
+ * The parts of a snapshot body the Inbox and the Agents list read, from the
+ * window's one read. A sidecar from before `work_items`, `session_costs` or
+ * `today` answers no such part, which reads as no work items, no costs and no
+ * totals. A part that is there but has the wrong shape throws MalformedBody,
+ * so a contract drift shows as a load error, never as an empty Inbox.
+ */
+export function parseInboxSnapshot(body: unknown): InboxSnapshot {
+  const snapshot = record(body);
+  return {
+    epoch: count(snapshot.epoch),
+    as_of_seq: count(snapshot.as_of_seq),
+    open_asks: snapshot.open_asks === undefined ? [] : list(snapshot.open_asks).map(ask),
+    recent_expired_asks: snapshot.recent_expired_asks === undefined ? [] : list(snapshot.recent_expired_asks).map(ask),
+    recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
+    sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
+    work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),
+    session_costs: snapshot.session_costs === undefined ? [] : list(snapshot.session_costs).map(sessionCost),
+    today: snapshot.today === undefined || snapshot.today === null ? null : todayTotals(snapshot.today),
+  };
+}
+
+function time(value: string): number {
+  return Date.parse(value);
+}
+
+export function compareAsks(a: FactoryAsk, b: FactoryAsk): number {
+  return time(a.opened_at) - time(b.opened_at) || (a.opened_seq ?? 0) - (b.opened_seq ?? 0);
+}
+
+export function workItemStanding(item: Pick<InboxWorkItem, 'state' | 'item_type'>, needsYou: boolean, running: boolean): EntryStanding {
+  if (item.state === 'done' || item.state === 'dropped' || item.state === 'combined') return item.state;
+  if (needsYou) return 'needs_you';
+  if (item.state === 'draft' || item.item_type === 'todo') return 'todos';
+  return running ? 'in_progress' : 'idle';
+}
+
+function earliest(stamps: string[]): string {
+  return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
+}
+
+function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[], agents: InboxAgent[]): string {
+  if (standing === 'needs_you') return asks[0].opened_at;
+  if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
+  if (standing === 'idle') {
+    /* The last agent to stop: an edit to the item's own fields isn't activity. */
+    if (agents.length === 0) return item.updated_at;
+    return agents.map(a => a.state_since).reduce((a, b) => (time(a) >= time(b) ? a : b));
+  }
+  if (standing === 'todos') return item.created_at;
+  return item.updated_at;
+}
+
+export function askWorkItemId(ask: FactoryAsk, agent: InboxAgent | undefined) {
+  return ask.work_item_id ?? agent?.work_item_id;
+}
+
+/**
+ * One entry per work item, never one per agent. An ask counts toward the
+ * work item it names, or else toward its agent's work item; an ask whose
+ * agent belongs to no work item, such as a Code mode task's, makes no entry.
+ */
+export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
+  const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
+  const agentsByItem = new Map<string, InboxAgent[]>();
+  for (const agent of snapshot.sessions) {
+    if (!agent.work_item_id) continue;
+    const agents = agentsByItem.get(agent.work_item_id);
+    if (agents) agents.push(agent);
+    else agentsByItem.set(agent.work_item_id, [agent]);
+  }
+  const ruleCounts = new Map<string, number>();
+  const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
+  const asksByItem = new Map<string, FactoryAsk[]>();
+  for (const open of snapshot.open_asks) {
+    if (open.state !== 'open') continue;
+    const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
+    if (!itemId) continue;
+    if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
+      ruleCounts.set(itemId, (ruleCounts.get(itemId) ?? 0) + (open.rules?.length ?? 0));
+    }
+    if (!BLOCKING_ASK_KINDS.has(open.kind)) continue;
+    const asks = asksByItem.get(itemId);
+    if (asks) asks.push(open);
+    else asksByItem.set(itemId, [open]);
+  }
+  return snapshot.work_items.map(item => {
+    const asks = (asksByItem.get(item.id) ?? []).sort(compareAsks);
+    const joined = new Set(item.session_ids);
+    const agents = [
+      ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
+      ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
+    ];
+    const standing = workItemStanding(item, asks.length > 0, agents.some(agentRuns));
+    const waitsInTerminal = standing === 'in_progress' && agents.filter(agentRuns).every(a => a.group === 'needs_you');
+    return {
+      item, standing, asks, agents, since: sinceOf(standing, item, asks, agents), waitsInTerminal,
+      progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
+    };
+  });
+}
+
+/* Urgent (1), High, Medium, Low, then No priority (0). */
+function priorityRank(priority: number): number {
+  return priority === 0 ? 5 : priority;
+}
+
+/* "Priority, then due": priority, then due date with none last, then number. */
+export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
+  const byPriority = priorityRank(a.item.priority) - priorityRank(b.item.priority);
+  if (byPriority) return byPriority;
+  const aDue = a.item.due, bDue = b.item.due;
+  if (aDue !== bDue) {
+    if (aDue === null) return 1;
+    if (bDue === null) return -1;
+    return aDue < bDue ? -1 : 1;
+  }
+  return a.item.number - b.item.number;
+}
+
+/* Most recently changed first. */
+function compareChanged(a: InboxEntry, b: InboxEntry): number {
+  return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
+}
+
+/* Oldest ask first. */
+function compareOldestAsk(a: InboxEntry, b: InboxEntry): number {
+  return compareAsks(a.asks[0], b.asks[0]) || a.item.number - b.item.number;
+}
+
+const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {
+  needs_you: compareOldestAsk,
+  in_progress: compareChanged,
+  idle: compareChanged,
+  todos: comparePriorityThenDue,
+};
+
+/* The side bar's four groups, each in its own order. Closed entries leave. */
+export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, InboxEntry[]> {
+  const groups: Record<SideBarGroup, InboxEntry[]> = { needs_you: [], in_progress: [], idle: [], todos: [] };
+  for (const entry of entries) {
+    if (entry.standing in groups) groups[entry.standing as SideBarGroup].push(entry);
+  }
+  for (const group of SIDE_BAR_GROUPS) groups[group].sort(GROUP_ORDER[group]);
+  return groups;
+}
+
+export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
+  if (tab === 'all') return true;
+  if (tab === 'done') return entry.standing === 'done';
+  if (tab === 'dropped') return entry.standing === 'dropped' || entry.standing === 'combined';
+  return SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
+}
+
+/* Every work item under each Work items tab, in "Priority, then due" order. */
+export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, InboxEntry[]> {
+  const sorted = [...entries].sort(comparePriorityThenDue);
+  return {
+    open: sorted.filter(e => inWorkItemsTab(e, 'open')),
+    done: sorted.filter(e => inWorkItemsTab(e, 'done')),
+    dropped: sorted.filter(e => inWorkItemsTab(e, 'dropped')),
+    all: sorted,
+  };
+}
+
+/* What a row shows, so the hold can count the rows a change would move or
+   rewrite. Time labels are left out: they tick on their own. So is the
+   progress line, which a held row takes from the latest snapshot in place
+   (withLatestProgress). */
+export function entrySignature(entry: InboxEntry): string {
+  const { item } = entry;
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, item.title, item.priority, item.due,
+    item.work_kind, item.changed_seq, entry.waitsInTerminal]);
+}
+
+/* Held rows keep their place, group and time, and take each work item's
+   progress line from the latest snapshot, so a step report or a segment's
+   new state shows at once and moves no row. */
+export function withLatestProgress(shown: InboxEntry[], latest: InboxEntry[]): InboxEntry[] {
+  const progress = new Map(latest.map(entry => [entry.item.id, entry.progress]));
+  return shown.map(entry => {
+    const next = progress.get(entry.item.id);
+    return next ? { ...entry, progress: next } : entry;
+  });
+}
+
+function isOpen(entry: InboxEntry | undefined): boolean {
+  return entry !== undefined && SIDE_BAR_GROUPS.includes(entry.standing as SideBarGroup);
+}
+
+/* How many open entries differ between what a held list shows and the latest
+   snapshot: changed, added, gone or closed. A change to an entry that was
+   closed before and after moves no row the side bar shows. */
+export function countUpdates(shown: InboxEntry[], latest: InboxEntry[]): number {
+  const before = new Map(shown.map(e => [e.item.id, e]));
+  let changed = 0;
+  for (const entry of latest) {
+    const previous = before.get(entry.item.id);
+    before.delete(entry.item.id);
+    if (!isOpen(previous) && !isOpen(entry)) continue;
+    if (!previous || entrySignature(previous) !== entrySignature(entry)) changed++;
+  }
+  for (const gone of before.values()) if (isOpen(gone)) changed++;
+  return changed;
+}

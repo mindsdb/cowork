@@ -1,0 +1,145 @@
+.factory-agent {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  color: var(--ink);
+  font: 400 13px/1.45 var(--font-sans);
+}
+
+.factory-agent__lines {
+  padding: 8px 16px;
+  color: var(--ink-2, var(--ink));
+  font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace);
+}
+
+.factory-agent__lines p {
+  margin: 0;
+}
+
+.factory-agent__setup pre {
+  max-height: 8rem;
+  overflow: auto;
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.factory-agent__top-line {
+  color: var(--ink);
+}
+
+.factory-agent__terminal {
+  flex: 1 1 auto;
+  min-height: 0;
+  background: var(--surface-0);
+}
+
+/* The fit measures the screen's whole box and takes off only xterm's own
+   padding, so the padding sits on xterm's element, and the last row stays
+   inside the box. */
+.factory-agent__terminal .xterm {
+  padding: 4px 8px 8px;
+}
+
+.factory-engine-chat .code-composer-dock {
+  position: static;
+}
+
+.factory-engine-chat .code-timeline {
+  padding-bottom: 12px;
+}
+
+.factory-agent-tab__header,
+.factory-agent-tab__steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 20px;
+}
+
+.factory-agent-tab__header {
+  padding-top: 12px;
+  padding-bottom: 8px;
+}
+
+.factory-agent-tab__title {
+  margin: 0 4px 0 0;
+  font: 600 22px/1.3 var(--font-display, var(--font-sans));
+}
+
+.factory-agent-tab__position {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.factory-agent-tab__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* Resume's refusal line, beside Resume before End agent. */
+.factory-agent-tab__resume-failed {
+  color: var(--danger-text, var(--danger));
+  font-size: 12px;
+}
+
+.factory-agent-tab__mode,
+.factory-agent-tab__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  color: var(--ink-2);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.factory-agent-tab__mode {
+  background: var(--surface-2);
+}
+
+.factory-agent-tab__steps {
+  list-style: none;
+  gap: 5px;
+  padding-top: 2px;
+  padding-bottom: 10px;
+}
+
+.factory-agent-tab__steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink-4);
+}
+
+.factory-agent-tab__step[data-complete] {
+  color: var(--ink-3);
+}
+
+.factory-agent-tab__step svg {
+  color: var(--accent);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step {
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
+.factory-agent-tab__steps [aria-current="step"] .factory-agent-tab__step::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.factory-agent-tab__sections { padding-inline: 20px; }
+.factory-agent-tab__empty { margin: 4px 20px; }

@@ -1,0 +1,9 @@
+/* Delete all records… is the F-Records board's .bdx, which is 30px tall with
+   12px of padding at each side. Only its size differs from .btn.sm: its color,
+   border, corners and shadow are the danger button's, as the canvas's
+   cowork-buttons.css draws them, and its 12.5px label is .btn.sm's. The extra
+   class outranks .btn.sm. */
+.btn.sm.factory-records__delete {
+  height: 30px;
+  padding: 0 12px;
+}

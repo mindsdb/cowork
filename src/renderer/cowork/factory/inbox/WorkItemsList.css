@@ -1,0 +1,116 @@
+.factory-work-items {
+  box-sizing: border-box;
+  container-type: inline-size;
+  padding: max(32px, var(--titlebar-safe-top, 0px)) clamp(12px, 3.5%, 40px) 0;
+}
+.factory-work-heading {
+  margin: 0 0 14px;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -.01em;
+}
+.factory-work-items .factory-work-tabs {
+  flex-wrap: wrap;
+  gap: 4px;
+  border: 0;
+  margin-bottom: 14px;
+}
+.factory-work-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  padding: 0 12px;
+  min-height: 30px;
+  font-size: 13px;
+}
+.factory-work-tabs [role="tab"][aria-selected="true"] { background: var(--surface-3); }
+/* The list starts under one line, which stays when the selection line hides. */
+.factory-work-table { border-top: 1px solid var(--line); }
+.factory-work-select { border-bottom: 1px solid var(--surface-2); padding: 8px 6px; }
+.factory-work-select > div { display: flex; gap: 10px; }
+
+.factory-work-rows { padding: 0; margin: 0; list-style: none; }
+.factory-work-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) 120px 200px 80px 140px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 6px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--surface-2);
+  color: var(--ink-3);
+  font-size: 12px;
+}
+/* The checkbox column shows only while rows are selected. */
+.factory-work-table[data-selecting] .factory-work-row {
+  grid-template-columns: 16px 18px minmax(0, 1fr) 120px 200px 80px 140px;
+}
+.factory-work-row[data-selected] {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.factory-work-row:focus, .factory-work-title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.factory-work-items [role="checkbox"] { border-color: var(--border-strong); background: transparent; }
+.factory-work-items [role="checkbox"]:is([aria-checked="true"], [aria-checked="mixed"]) {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #04202a;
+}
+.factory-work-items [role="checkbox"] svg { width: 11px; height: 11px; stroke-width: 3; }
+
+.factory-work-title {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.factory-work-kind, .factory-work-step { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.factory-work-due { color: var(--ink-2); }
+.factory-work-due[data-today] { color: var(--warning-text); }
+.factory-work-state { text-align: end; }
+.factory-work-state[data-running]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--state-running);
+  vertical-align: middle;
+}
+
+@container (max-width: 680px) {
+  .factory-work-row {
+    grid-template-columns: 18px minmax(0, 1fr) auto;
+    grid-template-areas: "priority title state" ". kind due" ". step due";
+    gap: 3px 8px;
+  }
+  .factory-work-table[data-selecting] .factory-work-row {
+    grid-template-columns: 16px 18px minmax(0, 1fr) auto;
+    grid-template-areas: "check priority title state" ". . kind due" ". . step due";
+  }
+  .factory-work-row [role="checkbox"] { grid-area: check; }
+  .factory-work-priority { grid-area: priority; }
+  .factory-work-title-group { grid-area: title; }
+  .factory-work-kind { grid-area: kind; }
+  .factory-work-step { grid-area: step; }
+  .factory-work-due { grid-area: due; text-align: end; }
+  .factory-work-state { grid-area: state; max-width: 16ch; }
+}

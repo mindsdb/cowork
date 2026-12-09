@@ -5,6 +5,7 @@
     "groups": {
       "General": "Allgemein",
       "Code": "Code",
+      "Factory": "Factory",
       "App": "App",
       "System": "System"
     },
@@ -19,7 +20,14 @@
       "updates": "Updates",
       "backend": "Backend",
       "usage": "Nutzung",
-      "account": "Konto"
+      "account": "Konto",
+      "factoryNotifications": "Mitteilungen",
+      "factoryTerminal": "Terminal",
+      "factoryRecords": "Einträge",
+      "factoryWork": "Arbeit",
+      "factoryProjects": "Projekte",
+      "factoryHealth": "Zustand",
+      "factoryKinds": "Arbeitsarten"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "Copilot",
       "copilotHint": "{agent} schlägt Aktualisierungen vor, die Sie bestätigen.",
       "off": "Aus",
-      "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses."
+      "offHint": "Keine Aktualisierungen des Langzeitgedächtnisses.",
+      "factoryAutopilotHint": "Autopilot legt vorgeschlagene Regeln und Lektionen zur Prüfung vor.",
+      "factoryCopilotHint": "Copilot bittet dich, jede vorgeschlagene Speicheränderung zu prüfen."
     },
     "episodic": {
       "title": "Episodisches Gedächtnis",
@@ -526,5 +536,21 @@
     "agentHelp": "Sprechen Sie über die Anruftaste mit {agent}. Aus blendet die Anruftasten aus und beendet einen laufenden Anruf.",
     "voiceTitle": "Stimme",
     "voiceHelp": "Wählen Sie eine aus, um sie zu hören. {agent} sagt in jeder neuen Stimme einen kurzen Satz."
+  },
+  "factoryWork": {
+    "title": "Arbeit",
+    "unavailable": "Diese Cowork-Version bietet noch keine Einstellung für das Branch-Präfix.",
+    "branches": {
+      "title": "Branches und Agenten",
+      "prefix": {
+        "label": "Branch-Präfix",
+        "description": "Der Branch jedes Agenten beginnt damit, gefolgt vom Ticket und dem Titel.",
+        "invalid": "Git kann das nicht als Branch-Präfix verwenden.",
+        "readFailed": "Das Branch-Präfix konnte nicht gelesen werden.",
+        "retry": "Erneut versuchen",
+        "saveFailed": "Das Branch-Präfix konnte nicht gespeichert werden. Versuche es erneut.",
+        "saved": "Gespeichert"
+      }
+    }
   }
 }

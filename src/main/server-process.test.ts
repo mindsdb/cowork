@@ -17,6 +17,16 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { BeforeSendResponse } from 'electron';
+import { installHookShim } from './factory/hook-shim';
+import { installWarmHookShim } from './factory/hook-relay';
+import { listenToClaudeHooks } from './factory/hook-taps';
+import { terminalInputCounter } from './factory/redirects';
+import * as accountData from './account-data';
+import { factorySessionAccountId } from './token-store';
+
+vi.mock('./token-store', () => ({ factorySessionAccountId: vi.fn(() => null) }));
+vi.mock('./factory/hook-shim', () => ({ installHookShim: vi.fn() }));
+vi.mock('./factory/hook-relay', () => ({ installWarmHookShim: vi.fn() }));
 
 /** The window session's connection drop (B5), called before credentials go out. */
 const electronState = vi.hoisted(() => ({ closeAllConnections: vi.fn(async () => {}) }));
@@ -89,6 +99,23 @@ vi.mock('./uv-paths', () => ({
 vi.mock('./credential-provisioning', () => ({
   loadBundledServerCredentials: vi.fn().mockResolvedValue({}),
 }));
+/* The factory start guard works on real files, and fs is automocked here, so
+   the guard is mocked as a whole. These tests pin only what the start hands it
+   and when; restore-guard.test.ts runs it on real files. */
+const FACTORY_START = vi.hoisted(() => ({
+  databasePath: '/tmp/cowork-test-home/cowork.db',
+  startedAtMs: 0,
+  pendingCredentialClear: false,
+  pendingRecordsDelete: { kind: 'none' as const },
+  unfinishedRestore: false,
+}));
+vi.mock('./factory/restore-guard', () => ({
+  UNFINISHED_RESTORE_ERROR: 'a cut-off restore could not be finished',
+  prepareFactoryStart: vi.fn(async () => FACTORY_START),
+  settleFailedFactoryStart: vi.fn(async () => {}),
+  settleStartedFactoryStart: vi.fn(async () => {}),
+  clearFactoryStartState: vi.fn(),
+}));
 /** What the operating system answers about processes and ports. The
  *  lookups run for real in server-os.test.ts and against real processes in
  *  server-process.real-listeners.test.ts; here each test sets the answer. */
@@ -144,6 +171,8 @@ import {
   resolveServerPort,
   stopServer,
   setServerStartedHook,
+  setServerExitHook,
+  setServerStoreMoveHook,
   ensureSidecarOnCurrentAccountRoot,
   sidecarIsOnCurrentStores,
   getRunningSidecarOrgId,
@@ -156,16 +185,20 @@ import {
   SERVER_STOP_CEILING_MS,
   forceReapServer,
   untilServerStartSettles,
+  factoryEditScope, canEditFactoryStore, restoreFactoryOwnerAfterRefresh,
   acceptMigrationBackup,
   restoreMigrationBackupAfterStop,
+  noOtherServerLeft,
 } from './server-process';
 import { cleanUpMigrationBackup, finishInterruptedRestore, restoreMigrationBackup } from './migration-backup';
 import { credentialClearState } from './pending-credential-clear';
 import { NON_PROD_POSTHOG_KEY } from './analytics-env';
+import { clearFactoryStartState, prepareFactoryStart, settleFailedFactoryStart, settleStartedFactoryStart } from './factory/restore-guard';
+import { FACTORY_NEWER_REFUSAL, PROCESS_QUARANTINE_BUCKET_ENV } from '../shared/factory-contract';
 import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
-import { HANDOFF_PROTOCOL, WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { HANDOFF_PROTOCOL, SERVER_REFUSAL_PREFIX, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import * as serverOs from './server-os';
 import { serverRecordFile } from './server-record';
 import * as crypto from 'crypto';
@@ -427,6 +460,93 @@ afterEach(() => {
   setPlatform(originalPlatform);
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+/*
+ * The exit hook app.ts uses to start the sidecar again while hosted agents
+ * run. It runs for a sidecar that came up and then died on its own, and never
+ * for a stop, a forced reap, or a start that failed.
+ */
+describe('the sidecar exit hook', () => {
+  afterEach(() => {
+    setServerExitHook(null);
+  });
+
+  function healthyChild() {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    return child;
+  }
+
+  it('runs once when the running sidecar exits on its own, after the exit is recorded', async () => {
+    const seen: boolean[] = [];
+    const hook = vi.fn(() => { seen.push(isServerRunning()); });
+    setServerExitHook(hook);
+    const child = healthyChild();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    child.exitCode = 1;
+    child.emit('exit', null, 'SIGKILL');
+
+    expect(hook).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([false]);
+  });
+
+  it('does not run for a stop', async () => {
+    const hook = vi.fn();
+    setServerExitHook(hook);
+    healthyChild();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    await stopServer();
+
+    expect(getServerDiagnostics().lastStopIntentional).toBe(true);
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('does not run for a forced reap', async () => {
+    const hook = vi.fn();
+    setServerExitHook(hook);
+    healthyChild();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    await forceReapServer();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(isServerRunning()).toBe(false);
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('does not run for a child that dies during its start', async () => {
+    const hook = vi.fn();
+    setServerExitHook(hook);
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { child.exitCode = 1; child.emit('exit', 1); }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(false);
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('keeps recording the exit when the hook throws', async () => {
+    setServerExitHook(() => { throw new Error('hook failed'); });
+    const child = healthyChild();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    child.exitCode = 1;
+    expect(() => child.emit('exit', 1, null)).not.toThrow();
+
+    expect(isServerRunning()).toBe(false);
+    expect(getServerDiagnostics().lastStopIntentional).toBe(false);
+  });
 });
 
 describe('startServer failure diagnostics', () => {
@@ -885,6 +1005,65 @@ describe('dev-mode uv resolution', () => {
     vi.mocked(fs.existsSync).mockImplementation((p) => String(p).endsWith('pyproject.toml'));
   }
 
+  it('installs the account hook shim, starts its relay when healthy, and closes it with that sidecar', async () => {
+    enterDevMode();
+    setPlatform('darwin');
+    envState.kind = 'dev';
+    accountState.dataRoot = '/tmp/cowork-test-home/accounts/second';
+    const child = makeChild();
+    const stop = vi.fn(async () => {});
+    vi.mocked(installWarmHookShim).mockResolvedValueOnce({ socketPath: '/tmp/fixture-relay', stop });
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    try {
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      expect(installWarmHookShim).toHaveBeenCalledTimes(1);
+      /* The relay's tap tells the shared counter of a dialog a hook opened. */
+      const tap = vi.mocked(installWarmHookShim).mock.calls[0][1]!;
+      const mark = terminalInputCounter().inputMark();
+      /* And every hook listener, as the launcher's restore watch. */
+      const listener = vi.fn();
+      const unlisten = listenToClaudeHooks(listener);
+      const hook = {
+        event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolCall: null, agentId: null,
+        startedAt: 0, promptHead: null,
+      };
+      tap('relay-session', hook);
+      unlisten();
+      expect(terminalInputCounter().keysSince('relay-session', mark)).toBe(true);
+      expect(listener).toHaveBeenCalledExactlyOnceWith('relay-session', hook);
+      terminalInputCounter().forget('relay-session');
+      child.emit('exit', 0, null);
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      envState.kind = 'prod';
+    }
+  });
+
+  it('keeps the installed cold hook command when the optional relay cannot bind', async () => {
+    enterDevMode();
+    setPlatform('darwin');
+    envState.kind = 'dev';
+    const child = makeChild();
+    vi.mocked(installWarmHookShim).mockRejectedValueOnce(new Error('socket unavailable'));
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    try {
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
+      expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      child.emit('exit', 0, null);
+    } finally {
+      envState.kind = 'prod';
+    }
+  });
+
   it('spawns `uv run` with the resolveUv-resolved binary (PATH-only uv included)', async () => {
     enterDevMode();
     uvState.resolveUv = '/custom/tools/uv';
@@ -928,6 +1107,88 @@ describe('dev-mode uv resolution', () => {
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('uv not found');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+    expect(prepareFactoryStart).not.toHaveBeenCalled();
+  });
+});
+
+describe('the factory start guard hooks', () => {
+  it('prepares the factory start with the spawn environment, before the spawn', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    const spawnEnv = (vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions).env;
+    expect(prepareFactoryStart).toHaveBeenCalledOnce();
+    expect(vi.mocked(prepareFactoryStart).mock.calls[0][0]).toBe(spawnEnv);
+    expect(vi.mocked(prepareFactoryStart).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(cp.spawn).mock.invocationCallOrder[0]);
+  });
+
+  it("hands an early exit's output to settleFailedFactoryStart, once the child has exited", async () => {
+    const refusal = `${SERVER_REFUSAL_PREFIX}${FACTORY_NEWER_REFUSAL}: 4af18a03 (revision 0044).\n`;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => {
+        child.stderr.emit('data', Buffer.from(refusal));
+        child.exitCode = 1;
+        child.emit('exit', 1);
+      }, 0);
+      return child as never;
+    }) as never);
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(result.ok).toBe(false);
+    expect(settleFailedFactoryStart).toHaveBeenCalledOnce();
+    expect(settleFailedFactoryStart).toHaveBeenCalledWith(FACTORY_START, expect.objectContaining({
+      output: expect.stringContaining(refusal.trimEnd()),
+      exitMessage: getServerDiagnostics().lastError,
+      sidecarExited: true,
+    }));
+    expect(settleStartedFactoryStart).not.toHaveBeenCalled();
+  });
+
+  it('settles a healthy start once, and never as a failure', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+
+    expect(settleStartedFactoryStart).toHaveBeenCalledExactlyOnceWith(FACTORY_START);
+    expect(settleFailedFactoryStart).not.toHaveBeenCalled();
+    await stopServer();
+  });
+
+  it('never spawns over a cut-off restore it could not finish', async () => {
+    vi.mocked(prepareFactoryStart).mockResolvedValueOnce({ ...FACTORY_START, unfinishedRestore: true });
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('a cut-off restore could not be finished');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+  });
+
+  it('clears the published factory failure when the installed server is missing', async () => {
+    /* The packaged binary does not exist. */
+    vi.mocked(fs.existsSync).mockImplementation(() => false);
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result.reason).toContain('not installed');
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
+    expect(prepareFactoryStart).not.toHaveBeenCalled();
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 });
@@ -1152,6 +1413,8 @@ describe('the port across starts', () => {
     expect(restart.port).toBe(first.port);
     expect(restart.reason).toContain('this window reaches the backend on that port');
     expect(cp.spawn).not.toHaveBeenCalled();
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
   });
 
   it('fails a development start, without spawning or moving, while another process holds the fixed port', async () => {
@@ -1583,6 +1846,44 @@ describe('the sidecar account root', () => {
     expect(handoffOf(second).window_proof).not.toBe(handoffOf(first).window_proof);
   });
 
+  it('ends the hosted agents once, keeping their rows, before it stops the sidecar it moves to another root', async () => {
+    /* A sign-in to another account moves the sidecar here, before
+       commitMindsSignIn sees the move, so the stop has to run here too. */
+    accountState.root = null;
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    const runningAtStop: boolean[] = [];
+    const hook = vi.fn(async () => { runningAtStop.push(isServerRunning()); });
+    setServerStoreMoveHook(hook);
+    try {
+      await ensureSidecarOnCurrentAccountRoot();
+      expect(hook).not.toHaveBeenCalled();
+
+      accountState.root = 'accounts/second-account';
+      spawnHealthy();
+      await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+      expect(hook).toHaveBeenCalledOnce();
+      expect(runningAtStop).toEqual([true]);
+    } finally {
+      setServerStoreMoveHook(null);
+    }
+  });
+
+  it('moves the sidecar even when the hook that ends the hosted agents fails', async () => {
+    accountState.root = null;
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    setServerStoreMoveHook(async () => { throw new Error('stop failed'); });
+    try {
+      accountState.root = 'accounts/second-account';
+      const moved = spawnHealthy();
+      await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+      expect(getServerAuthToken()).toBe(handoffOf(moved).auth_token);
+    } finally {
+      setServerStoreMoveHook(null);
+    }
+  });
+
   it('leaves a running sidecar and its token alone when the root has not moved', async () => {
     accountState.root = 'accounts/second-account';
     const child = spawnHealthy();
@@ -1647,6 +1948,26 @@ describe('the sidecar organization stores', () => {
   const spawnedEnv = (): Record<string, string> =>
     (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
 
+  it('names this process’s quarantine bucket to every sidecar it spawns, in place of an inherited value', async () => {
+    const bucket = path.basename(accountData.accountDataHome('/tmp/cowork-test-home', { kind: 'unresolved' }));
+    expect(bucket).toMatch(/^_unresolved-[0-9a-f]{8}$/);
+    vi.stubEnv(PROCESS_QUARANTINE_BUCKET_ENV, '_unresolved-inherited');
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv()[PROCESS_QUARANTINE_BUCKET_ENV]).toBe(bucket);
+
+      await stopServer();
+      accountState.orgStoreRoot = '/root/orgs/org-b';
+      accountState.orgEnv = { DATABASE_URI: 'sqlite:////root/orgs/org-b/cowork.db' };
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv()[PROCESS_QUARANTINE_BUCKET_ENV]).toBe(bucket);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('hands the organization store overrides to the spawned sidecar', async () => {
     accountState.orgStoreRoot = '/root/orgs/org-b';
     accountState.orgEnv = {
@@ -1658,6 +1979,105 @@ describe('the sidecar organization stores', () => {
 
     expect(spawnedEnv().DATABASE_URI).toBe('sqlite:////root/orgs/org-b/cowork.db');
     expect(spawnedEnv().COWORK_CODING_DIR).toBe('/root/orgs/org-b/coding');
+  });
+
+  it.each([
+    ['sign-in', { kind: 'unknown' }, '', { kind: 'signed-in', accountId: 'owner-a' }, 'owner-a'],
+    ['switch', { kind: 'signed-in', accountId: 'owner-a' }, 'owner-a', { kind: 'signed-in', accountId: 'owner-b' }, 'owner-b'],
+    ['sign-out', { kind: 'signed-in', accountId: 'owner-b' }, 'owner-b', { kind: 'signed-out', lastAccountId: 'owner-b' }, ''],
+  ] as const)('restarts on %s on the same store and replaces the inherited Factory owner', async (_change, from, before, to, after) => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue(from);
+    vi.stubEnv('COWORK_FACTORY_OWNER_USER_ID', 'inherited-owner');
+    try {
+      vi.mocked(factorySessionAccountId).mockReturnValue(before || null);
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe(before);
+      const initialScope = factoryEditScope();
+
+      readAccount.mockReturnValue(to);
+      vi.mocked(factorySessionAccountId).mockReturnValue(after || null);
+      if (initialScope) expect(canEditFactoryStore(initialScope)).toBe(false);
+      expect(sidecarIsOnCurrentStores()).toBe(false);
+      spawnHealthy();
+      expect(await ensureSidecarOnCurrentAccountRoot()).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe(after);
+      expect(sidecarIsOnCurrentStores()).toBe(true);
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.each([null, 'other-account'])('keeps the remembered store with no matching login (%s)', async (sessionId) => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      vi.mocked(factorySessionAccountId).mockReturnValue(sessionId);
+      spawnHealthy();
+      expect((await startServer({ port: PORT })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      expect(factoryEditScope()).toBeNull();
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
+  });
+
+  it('leaves the Factory owner empty when the signed-in account cannot be resolved', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'unresolved' });
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+    } finally {
+      readAccount.mockRestore();
+    }
+  });
+
+  it('binds an unidentified launch after refresh and keeps a queued edit in its original organization', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      spawnHealthy();
+      expect((await startServer({ port: PORT })).ok).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const original = { owner: 'owner', orgId: null, storeRoot: accountState.dataRoot };
+      expect(factoryEditScope()).toEqual(original);
+      accountState.orgStoreRoot = '/root/orgs/org-b';
+      spawnHealthy();
+      await restoreFactoryOwnerAfterRefresh();
+      const destination = { owner: 'owner', orgId: 'org-b', storeRoot: accountState.orgStoreRoot };
+      expect(canEditFactoryStore(destination)).toBe(true);
+      expect(canEditFactoryStore(original)).toBe(false);
+      expect(canEditFactoryStore({ ...destination, orgId: 'previous-org' })).toBe(false);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('owner');
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
+  });
+
+  it('recovers a login that refreshes while the unidentified sidecar is starting', async () => {
+    const readAccount = vi.spyOn(accountData, 'readActiveAccount').mockReturnValue({ kind: 'signed-in', accountId: 'owner' });
+    try {
+      const child = makeChild();
+      vi.mocked(cp.spawn).mockReturnValueOnce(child as never);
+      const starting = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+      await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalled());
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('');
+      vi.mocked(factorySessionAccountId).mockReturnValue('owner');
+      const restored = restoreFactoryOwnerAfterRefresh();
+      spawnHealthy();
+      healthUp = true;
+      expect((await starting).ok).toBe(true);
+      await restored;
+      expect(canEditFactoryStore({ owner: 'owner', orgId: null, storeRoot: accountState.dataRoot })).toBe(true);
+      expect(spawnedEnv().COWORK_FACTORY_OWNER_USER_ID).toBe('owner');
+    } finally {
+      readAccount.mockRestore();
+      vi.mocked(factorySessionAccountId).mockReturnValue(null);
+    }
   });
 
   it('remembers the organization it was started on, not a later record', async () => {
@@ -2142,6 +2562,8 @@ describe('a store with a pending credential clear', () => {
     expect(cp.spawn).not.toHaveBeenCalled();
     expect(getServerDiagnostics().lastErrorKind).toBe('credential-clear');
     expect(getServerDiagnostics().portHolderPid).toBe(777);
+    /* An earlier start's factory screen doesn't describe this failure. */
+    expect(clearFactoryStartState).toHaveBeenCalledOnce();
   });
 
   it('names a start that died on a failed credential clear', async () => {
@@ -2460,6 +2882,27 @@ describe('app secret handoff', () => {
     }
   });
 
+  it("keeps a factory dev run's desktop main values out of the server environment, and passes UV_NO_SYNC to uv", async () => {
+    vi.stubEnv('COWORK_DEV_HOME', '/tmp/factory-home');
+    vi.stubEnv('COWORK_SERVER_DIR', '/tmp/cowork-server');
+    vi.stubEnv('MINDS_API_HOST', 'https://api.mindshub.ai');
+    vi.stubEnv('UV_NO_SYNC', '1');
+    try {
+      spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      const opts = vi.mocked(cp.spawn).mock.calls[0][2] as cp.SpawnOptions;
+      expect(opts.env).not.toHaveProperty('COWORK_DEV_HOME');
+      expect(opts.env).not.toHaveProperty('COWORK_SERVER_DIR');
+      expect(opts.env).not.toHaveProperty('MINDS_API_HOST');
+      // `uv run cowork-server` needs it; the server drops it at launch.
+      expect(opts.env).toHaveProperty('UV_NO_SYNC', '1');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sends the stop's shutdown checkpoint with the launch's token and proof, and drops both after it", async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
@@ -2686,6 +3129,10 @@ describe("the window's requests to the server across a start and an exit", () =>
       serverPort: () => PORT,
       token: getServerAuthToken,
       windowProof: getWindowProof,
+      factoryEditScope,
+      factoryLaunchDocumentScope: () => null,
+      libraryDocumentScope: () => null,
+      canEditFactoryStore,
       mainWindow: () => ({ id: 1, mainFrame: { frameTreeNodeId: 7 } }),
       viteDevPort: null,
       viteProxyPort: null,
@@ -2884,6 +3331,7 @@ describe('the pre-migration backup around a start', () => {
     expect(spawn).toEqual({
       databasePath: DB,
       credentialClearAtSpawn: { markerPath: path.join(path.dirname(DB), '.pending-credential-clear'), marked: false, markSequence: 0 },
+      recordsDeleteAtSpawn: { kind: 'none' },
       copyAtSpawn: null,
     });
     expect(moment).toBe('start-failed');
@@ -2939,6 +3387,51 @@ describe('the pre-migration backup around a start', () => {
     await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
     expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+  });
+
+  it('proves for Delete all that no server but the sidecar is left, until a recorded server is left unchecked', async () => {
+    await expect(noOtherServerLeft()).resolves.toBe(true);
+
+    leaveUncheckedServer();
+
+    await expect(noOtherServerLeft()).resolves.toBe(false);
+  });
+
+  it('proves for Delete all only once a Windows tree kill has finished', async () => {
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => child) as never);
+    let finishTaskkill: () => void = () => {};
+    vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], _opts: unknown, cb: (e: Error | null, o: string, s: string) => void) => {
+      execCalls.push({ cmd, args });
+      if (cmd === 'taskkill') {
+        // The launcher exits at once; its python goes only when taskkill ends.
+        child.exitCode = 0;
+        setTimeout(() => child.emit('exit', 0), 0);
+        finishTaskkill = () => cb(null, '', '');
+      } else {
+        setTimeout(() => cb(null, '\r\nActive Connections\r\n\r\n  Proto  Local Address          Foreign Address        State           PID\r\n', ''), 0);
+      }
+      return {} as never;
+    }) as never);
+    const start = startServer({ port: PORT, readyTimeoutMs: 0 });
+    await vi.waitFor(() => expect(execCalls.some((c) => c.cmd === 'taskkill')).toBe(true));
+
+    let proven: boolean | null = null;
+    let provenBeforeTaskkillEnded: boolean | null;
+    try {
+      const proof = noOtherServerLeft().then((answer) => { proven = answer; });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      provenBeforeTaskkillEnded = proven;
+      finishTaskkill();
+      await proof;
+    } finally {
+      finishTaskkill();
+      await start;
+    }
+
+    expect(provenBeforeTaskkillEnded).toBeNull();
+    expect(proven).toBe(true);
   });
 
   it('restores after a start that answered /health but failed the app-secret proof', async () => {

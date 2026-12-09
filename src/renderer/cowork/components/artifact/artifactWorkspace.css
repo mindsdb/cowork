@@ -82,9 +82,9 @@
 .artifact-review-stage.has-mode-pill { background: var(--surface-2); }
 .artifact-review-stage.has-mode-pill > .artifact-viewer-canvas { height: calc(100% - 28px); box-shadow: 0 1px 0 var(--line); }
 .artifact-mode-surface[hidden] { display: none; }
-/* The one side panel (ViewerSidePanel, ENG-4455): Live edit, the comments
-   inbox or Stats, docked beside the stage. It slides in with the first and
-   out with the last; switching between them fades the new content in. */
+/* ViewerSidePanel holds Live edit, Comments, or Stats beside the stage.
+   It slides in when opened and out when closed. Switching between panels
+   fades in the new content. */
 .artifact-side-panel {
   position: relative;
   z-index: 30;
@@ -118,7 +118,7 @@
 .artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
 .artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
-/* An inbox's counter: comments still to review, on the icon's corner. */
+/* The counter on the Comments icon shows comments still to review. */
 .artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .artifact-mode-rail .artifact-feedback-badge { animation: none; } }
@@ -348,7 +348,7 @@
   .artifact-compare-grid { grid-template-columns: 1fr; overflow: auto; }
   .artifact-compare-grid section { min-height: 300px; }
   .artifact-compare-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
-  /* The side panel covers the stage, as the inbox always did here; Live
+  /* The side panel covers the stage, as the Comments panel always did here; Live
      edit's sits under the canvas instead, so the page stays editable. */
   .artifact-side-panel { position: absolute; inset: 0; width: 100%; height: 100%; border-left: 0; }
   .artifact-viewer-body:has(.artifact-side-panel[data-mode="source"]) { flex-direction: column; }
@@ -379,7 +379,7 @@
 }
 
 /* Quick edit bar (ENG-4227): sits under Preview where the review composer
-   sits in the inbox, with its thread growing upward to a short scroll. */
+   sits in the Comments panel, with its thread growing upward to a short scroll. */
 .artifact-quick-edit { position: relative; z-index: 30; flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--surface); }
 /* The thread floats over the artifact, above the input, instead of taking
    height from it (ENG-4455). Open while the bar has the pointer or the focus,
@@ -500,7 +500,7 @@
 .artifact-quick-edit-queued { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 4px 4px 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface-2); font: 12.5px/1.4 var(--font-body); color: var(--ink-3); }
 .artifact-quick-edit-queued-tag { flex: none; font-weight: 600; font-size: 11px; color: var(--ink-4); text-transform: uppercase; letter-spacing: .03em; }
 .artifact-quick-edit-queued-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-/* Editing your own comment right in its inbox card (ENG-4383). */
+/* Editing your own comment from its thread card. */
 .artifact-inline-comment-edit { width: 100%; resize: none; overflow-y: auto; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 8px; outline: 0; padding: 6px 8px; color: var(--ink); background: var(--surface); font: 14px/20px var(--font-body); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
 
 /* The header's "Unshared changes" as a button (ENG-4595): the badge itself,

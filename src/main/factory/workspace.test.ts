@@ -1,0 +1,112 @@
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { BrowserWindow } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IPC } from '../../shared/ipc-channels';
+import { bindWorkspaceClose, registerWorkspaceIpc, WorkspaceStore } from './workspace';
+
+const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
+vi.mock('electron', () => ({
+  ipcMain: { handle: (key: string, handler: (...args: unknown[]) => unknown) => handlers.set(key, handler) },
+}));
+
+let root: string;
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), 'factory-workspace-'));
+  handlers.clear();
+});
+afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+const tab = (id: string) => ({ key: 'page:' + id, history: [{ kind: 'page', id, title: 'Do not store titles' }], index: 0 });
+const left = tab('findings');
+const right = tab('plan');
+const layout = {
+  panes: [{ tabs: [left], active: left.key }, { tabs: [right], active: right.key }],
+  splitFraction: 0.4, activePane: 1, recent: [right.key, left.key],
+};
+
+describe('the saved workspace', () => {
+  it('round-trips both panes and active tabs, and separates stores in the account file', () => {
+    let orgId: string | null = null;
+    const store = new WorkspaceStore(() => ({ root, orgId }));
+    const first = store.read();
+    expect(first.layout).toBeNull();
+    store.save(first.scope, layout);
+    orgId = 'new-org';
+    expect(() => store.save(first.scope, layout)).toThrow('changed account');
+    const second = store.read();
+    expect(second.layout).toBeNull();
+    store.save(second.scope, { ...layout, activePane: 0, splitFraction: .6 });
+    orgId = null;
+    const relaunch = new WorkspaceStore(() => ({ root, orgId }));
+    expect(relaunch.read().layout).toMatchObject({ activePane: 1, splitFraction: .4, recent: [right.key, left.key] });
+    expect(relaunch.read().layout?.panes.map(pane => pane.active)).toEqual([left.key, right.key]);
+    expect(readFileSync(path.join(root, 'factory-workspace.json'), 'utf8')).not.toContain('Do not store titles');
+    expect(() => relaunch.save(first.scope, layout)).toThrow('changed account');
+  });
+
+  it('preserves the last good file on invalid input or an unreadable file', () => {
+    const store = new WorkspaceStore(() => ({ root, orgId: null }));
+    const { scope } = store.read();
+    store.save(scope, layout);
+    const file = path.join(root, 'factory-workspace.json');
+    const saved = readFileSync(file, 'utf8');
+    for (const wrong of [
+      { ...layout, activePane: 2 },
+      { ...layout, panes: [...layout.panes, layout.panes[0]] },
+      { ...layout, panes: [layout.panes[0], layout.panes[0]] },
+      { ...layout, recent: ['gone'] },
+      { ...layout, panes: [{ tabs: [{ ...left, key: right.key }], active: right.key }] },
+      { ...layout, panes: [{ tabs: [{ ...left, index: 3 }], active: left.key }] },
+    ]) expect(() => store.save(scope, wrong)).toThrow();
+    expect(readFileSync(file, 'utf8')).toBe(saved);
+    writeFileSync(file, '{"version":2}');
+    expect(() => store.save(scope, layout)).toThrow();
+    expect(() => store.read()).toThrow();
+    expect(readFileSync(file, 'utf8')).toBe('{"version":2}');
+  });
+
+  it('refuses callers outside the current top frame and refreshes leases on every read', () => {
+    const mainFrame = {};
+    const window = { isDestroyed: () => false, webContents: { mainFrame } } as unknown as BrowserWindow;
+    const captureClose = vi.fn();
+    registerWorkspaceIpc(() => window, () => ({ root, orgId: null }), captureClose);
+    const ipc = (channel: string, senderFrame: unknown, ...args: unknown[]) => handlers.get(channel)!({ senderFrame }, ...args);
+    const first = ipc(IPC.FACTORY_WORKSPACE_READ, mainFrame) as { scope: string };
+    const second = ipc(IPC.FACTORY_WORKSPACE_READ, mainFrame) as { scope: string };
+    expect(() => ipc(IPC.FACTORY_WORKSPACE_SAVE, mainFrame, first.scope, layout)).toThrow('changed account');
+    for (const frame of [null, {}]) {
+      expect(() => ipc(IPC.FACTORY_WORKSPACE_READ, frame)).toThrow('refused');
+      expect(() => ipc(IPC.FACTORY_WORKSPACE_SAVE, frame, second.scope, layout)).toThrow('refused');
+      expect(() => ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, frame, true)).toThrow('refused');
+    }
+    expect(captureClose).not.toHaveBeenCalled();
+    ipc(IPC.FACTORY_WORKSPACE_CAPTURE_CLOSE, mainFrame, true);
+    expect(captureClose).toHaveBeenCalledWith(true);
+  });
+});
+
+it('claims native Cmd+W once per press while Factory is active and releases it on navigation', () => {
+  const webContents = Object.assign(new EventEmitter(), { send: vi.fn() });
+  const setActive = bindWorkspaceClose({ webContents } as unknown as BrowserWindow, 'darwin');
+  function key(overrides: object = {}) {
+    const event = { preventDefault: vi.fn() };
+    webContents.emit('before-input-event', event, { type: 'keyDown', key: 'w', meta: true, ...overrides });
+    return event.preventDefault.mock.calls.length;
+  }
+  expect(key()).toBe(0);
+  setActive(true);
+  expect(key()).toBe(1);
+  for (const free of [{ key: 'n' }, { meta: false }, { shift: true }, { alt: true }, { control: true }, { isComposing: true }]) {
+    expect(key(free)).toBe(0);
+  }
+  expect(key({ isAutoRepeat: true })).toBe(1);
+  expect(key({ type: 'keyUp' })).toBe(1);
+  expect(webContents.send.mock.calls).toEqual([[IPC.FACTORY_WORKSPACE_CLOSE_TAB]]);
+  setActive(false);
+  expect(key()).toBe(0);
+  setActive(true);
+  webContents.emit('did-navigate');
+  expect(key()).toBe(0);
+});

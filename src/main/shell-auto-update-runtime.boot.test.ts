@@ -63,6 +63,10 @@ vi.mock('./server-process', () => ({
   startServer: async () => { env.serverRunning = true; env.serverStarts += 1; return { ok: true }; },
 }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: async () => 0 }));
+// The boot install never asks, so no terminal tab is counted here. The mock
+// keeps the real terminal wiring, and the Factory launch graph it loads, out
+// of the import.
+vi.mock('./factory/user-terminal-wiring', () => ({ countUserTerminalJobs: async () => 0 }));
 vi.mock('./shell-auto-updater', async (importActual) => {
   const actual = await importActual<typeof import('./shell-auto-updater')>();
   return { ...actual, createDefaultElectronUpdaterAdapter: () => env.adapter };

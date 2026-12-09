@@ -6,8 +6,9 @@ import { diagnostic } from '../shared/diagnostics';
  * migration that is pending, and at no other start. This module puts that copy
  * back when the start that took it fails, or when the updater rejects the build
  * it started, so the previous build meets a database it can open. It deletes
- * the copy once a start is accepted, and at sign-out. The decisions are pure
- * functions in update-logic.ts (decideMigrationRestore, decideMigrationCleanup,
+ * the copy once a start is accepted, at sign-out, and when a records delete
+ * covers the store. The decisions are pure functions in update-logic.ts
+ * (decideMigrationRestore, decideMigrationCleanup,
  * restoreRewritesCredentialClear); this module reads the facts they need and
  * does the file work.
  *
@@ -15,7 +16,9 @@ import { diagnostic } from '../shared/diagnostics';
  * another copy, and it is crash-safe:
  *   1. It writes the store's pending credential clear marker again when the
  *      store had one at spawn or a sign-out marked it since, so a restore never
- *      brings back keys the user signed out of.
+ *      brings back keys the user signed out of. It writes the store's records
+ *      delete marker again, with the body it had, when the store had one at
+ *      spawn, so a restore never brings back records Delete all deleted.
  *   2. It writes `<db>.pre-migration.restoring`, a small JSON record of the
  *      copy's identity, and flushes it and the folder. That file says a
  *      restore is owed.
@@ -105,6 +108,17 @@ export interface CredentialClearState {
 
 export type CredentialClearLookup = (storeRoot: string) => CredentialClearState;
 
+/** A store's pending records delete, as pending-records-delete.ts reads it
+ *  (recordsDeleteState): no marker, the marker and its body, or a marker that
+ *  is there but could not be read. That module imports this one, so the
+ *  lookup is passed in, as the credential clear's is. */
+export type RecordsDeleteState =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'pending'; readonly markerPath: string; readonly body: string }
+  | { readonly kind: 'unreadable'; readonly markerPath: string };
+
+export type RecordsDeleteLookup = (storeRoot: string) => RecordsDeleteState;
+
 /** The database a spawn gives the server, and what a restore of it must put
  *  back beside it. */
 export interface MigrationTarget {
@@ -112,6 +126,10 @@ export interface MigrationTarget {
   readonly databasePath: string;
   /** The store's pending credential clear as it stood at spawn. */
   readonly credentialClearAtSpawn: CredentialClearState;
+  /** The store's records delete marker as it stood at spawn. The server
+   *  consumes it after it copies the database, so the copy still holds the
+   *  records it deleted. */
+  readonly recordsDeleteAtSpawn: RecordsDeleteState;
 }
 
 /** A target together with the copy that was there when its server was spawned. */
@@ -153,15 +171,18 @@ export function databasePathFromSpawnEnv(env: NodeJS.ProcessEnv): string | null 
 /**
  * The restore target of a spawn, read from the environment it passes the
  * server. `credentialClearOf` is pending-credential-clear's
- * credentialClearState.
+ * credentialClearState, and `recordsDeleteOf` is pending-records-delete's
+ * recordsDeleteState.
  */
 export function migrationTargetFromEnv(
   env: NodeJS.ProcessEnv,
   credentialClearOf: CredentialClearLookup,
+  recordsDeleteOf: RecordsDeleteLookup,
 ): MigrationTarget | null {
   const databasePath = databasePathFromSpawnEnv(env);
   if (!databasePath) return null;
-  return { databasePath, credentialClearAtSpawn: credentialClearOf(path.dirname(databasePath)) };
+  const store = path.dirname(databasePath);
+  return { databasePath, credentialClearAtSpawn: credentialClearOf(store), recordsDeleteAtSpawn: recordsDeleteOf(store) };
 }
 
 /** Why a restore the database needed did not happen. A refusal wrote nothing,
@@ -280,14 +301,61 @@ function restoreFailed(reason: MigrationRestoreFailure, error?: unknown): Migrat
   return error === undefined ? { status: 'failed', reason } : { status: 'failed', reason, error: errorText(error) };
 }
 
-/* An empty file, flushed to disk, with owner-only permissions. */
-async function writeDurableEmptyFile(file: string): Promise<void> {
-  const handle = await fsp.open(file, fs.constants.O_WRONLY | fs.constants.O_CREAT | OPEN_NO_FOLLOW, 0o600);
+/** The temp file writeDurableMarker writes a marker's body to before the
+ *  rename. */
+export function markerTempPath(file: string): string {
+  return `${file}.tmp`;
+}
+
+/**
+ * Write a marker file whole, owner-only, and flush it to disk. The body goes
+ * to a new temp file beside the marker, never through a link, which is
+ * flushed and then renamed over the marker, so a reader finds no marker or the
+ * whole body. The folder is flushed after the rename, so a crash or power loss
+ * can't drop the marker once this resolves. A restore writes its markers again
+ * with it, and pending-records-delete.ts writes the records marker and its
+ * list of unmarked stores with it.
+ *
+ * The temp file has one name per marker, and a temp a crash left there goes
+ * before the new one is created, so none outlives the next write. Every
+ * caller writes under the server lifecycle lock, so no two writes of one
+ * marker run at once. The rename and the cleanup retry a transient Windows
+ * lock, as an antivirus scan of the fresh temp file holds.
+ */
+export async function writeDurableMarker(file: string, body: string): Promise<void> {
+  const temp = markerTempPath(file);
   try {
-    await handle.sync();
-  } finally {
-    await handle.close();
+    await retryOnTransientLock(() => fs.rmSync(temp, { force: true }), RESTORE_LOCK_RETRY);
+    const handle = await fsp.open(temp, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | OPEN_NO_FOLLOW, 0o600);
+    try {
+      await handle.writeFile(body);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await retryOnTransientLock(() => fs.renameSync(temp, file), RESTORE_LOCK_RETRY);
+  } catch (error) {
+    try {
+      await retryOnTransientLock(() => fs.rmSync(temp, { force: true }), RESTORE_LOCK_RETRY);
+    } catch (cleanupError) {
+      diagnostic('main.migration-backup', 'WARNING', 'migration_backup_could_not_remove_a_marker_temp_file', cleanupError);
+    }
+    throw error;
   }
+  await flushDirectory(path.dirname(file));
+}
+
+/**
+ * Remove a file writeDurableMarker wrote, and flush its folder, so a crash or
+ * power loss can't bring it back once this resolves. A file that is already
+ * gone counts as removed. The removal retries a transient Windows lock, as
+ * writeDurableMarker's rename does, since an antivirus scan can still hold a
+ * file written a moment before. pending-records-delete.ts removes a covered
+ * records marker and the emptied list of unmarked stores with it.
+ */
+export async function removeDurably(file: string): Promise<void> {
+  await retryOnTransientLock(() => fs.rmSync(file, { force: true }), RESTORE_LOCK_RETRY);
+  await flushDirectory(path.dirname(file));
 }
 
 /* A restore intent this restore created but could not finish writing, as on a
@@ -335,13 +403,21 @@ async function flushDirectory(dir: string): Promise<void> {
   }
 }
 
+/* A marker step 1 writes again: its path and the body it had. `body` is null
+   for a records marker that was there at spawn but could not be read, which
+   step 1 cannot write back, so the restore stops there. */
+interface MarkerRewrite {
+  readonly path: string;
+  readonly body: string | null;
+}
+
 /* Carry out a restore decision: the steps the header comment numbers, from
-   the one the decision starts at. `marker` is the marker step 1 writes again,
-   or null. */
+   the one the decision starts at. `markers` are the markers step 1 writes
+   again. */
 async function carryOut(
   databasePath: string,
   decision: MigrationRestoreDecision,
-  marker: string | null,
+  markers: readonly MarkerRewrite[],
 ): Promise<MigrationRestoreResult> {
   if (decision.action === 'keep') return { status: 'not-needed', reason: decision.reason };
   if (decision.action === 'refuse') return restoreFailed(decision.reason);
@@ -350,7 +426,10 @@ async function carryOut(
   let step: 'marker' | 'intent' | 'side-files' | 'replace' | 'intent-removal' = 'marker';
   try {
     if (decision.action === 'restore' || decision.action === 'owe-restore') {
-      if (marker) await writeDurableEmptyFile(marker);
+      for (const marker of markers) {
+        if (marker.body === null) throw new Error('the records delete marker at spawn could not be read');
+        await writeDurableMarker(marker.path, marker.body);
+      }
       step = 'intent';
       await writeRestoreIntent(intentPath, decision.copy);
       await flushDirectory(folder);
@@ -395,7 +474,7 @@ export async function finishInterruptedRestore(
     return restoreFailed('inspect', error);
   }
   const serverStopped = facts.intent.kind !== 'missing' && (await proveServerStopped());
-  return carryOut(databasePath, decideMigrationRestore({ ...facts, moment: { kind: 'before-spawn', serverStopped } }), null);
+  return carryOut(databasePath, decideMigrationRestore({ ...facts, moment: { kind: 'before-spawn', serverStopped } }), []);
 }
 
 /**
@@ -415,8 +494,11 @@ export function migrationSpawnOf(target: MigrationTarget): MigrationSpawn | null
   }
 }
 
-/* The marker a restore after this spawn writes again, or null. */
-function markerToRewrite(spawn: MigrationTarget, credentialClearOf: CredentialClearLookup): string | null {
+/* The markers a restore after this spawn writes again. Delete all never marks
+   the store a server is running or starting on (pending-records-delete.ts),
+   so only a records marker that was there at spawn is written again. */
+function markersToRewrite(spawn: MigrationTarget, credentialClearOf: CredentialClearLookup): MarkerRewrite[] {
+  const markers: MarkerRewrite[] = [];
   const atSpawn = spawn.credentialClearAtSpawn;
   const now = credentialClearOf(path.dirname(spawn.databasePath));
   const rewrite = restoreRewritesCredentialClear({
@@ -424,7 +506,11 @@ function markerToRewrite(spawn: MigrationTarget, credentialClearOf: CredentialCl
     markSequenceAtSpawn: atSpawn.markSequence,
     markSequenceNow: now.markSequence,
   });
-  return rewrite ? atSpawn.markerPath : null;
+  if (rewrite) markers.push({ path: atSpawn.markerPath, body: '' });
+  const records = spawn.recordsDeleteAtSpawn;
+  if (records.kind === 'pending') markers.push({ path: records.markerPath, body: records.body });
+  if (records.kind === 'unreadable') markers.push({ path: records.markerPath, body: null });
+  return markers;
 }
 
 /**
@@ -447,7 +533,7 @@ export async function restoreMigrationBackup(
     return restoreFailed('inspect', error);
   }
   const decision = decideMigrationRestore({ ...facts, moment: { kind: moment, copyAtSpawn: spawn.copyAtSpawn, serverStopped } });
-  return carryOut(spawn.databasePath, decision, markerToRewrite(spawn, credentialClearOf));
+  return carryOut(spawn.databasePath, decision, markersToRewrite(spawn, credentialClearOf));
 }
 
 /**
@@ -473,4 +559,10 @@ export function cleanUpMigrationBackup(databasePath: string, moment: MigrationCl
  *  keys the sign-out clears does not survive it. Never throws. */
 export function discardMigrationBackupAtSignOut(storeRoot: string): MigrationCleanupResult {
   return cleanUpMigrationBackup(path.join(storeRoot, STORE_DATABASE_FILE), { kind: 'signed-out' });
+}
+
+/** Delete the backup beside a database whose records a delete removed or is
+ *  about to remove, so a copy of them does not survive it. Never throws. */
+export function discardMigrationBackupAfterRecordsDelete(databasePath: string): MigrationCleanupResult {
+  return cleanUpMigrationBackup(databasePath, { kind: 'records-deleted' });
 }

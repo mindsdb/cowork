@@ -35,6 +35,8 @@ export type CoworkSkill = {
   declarative?: string;
   enabled?: boolean;
   isBuiltin?: boolean;
+  /** Present for instruction sets reserved for Factory agents. */
+  factoryOnly?: boolean;
   /**
    * True for a skill its creator shares with everyone. With a change
    * capability false it is someone else's skill and the page says so beside

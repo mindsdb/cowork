@@ -1,0 +1,142 @@
+/*
+ * The words an Inbox row and a work item's page show for an entry: its agent
+ * and step, how long it has been where it is, and the names of its fields'
+ * values. Each takes the `factoryInbox` translator, so every string passes
+ * through the locale catalogs.
+ */
+import { formatList } from '../../../lib/i18n';
+import type { InboxAgent, InboxEntry } from './inboxModel';
+import type { ProgressSegment } from './progress';
+
+export type Translate = (key: string, vars?: Record<string, unknown>) => string;
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/* "2 min", "3 h" or "4 d" since `since`. */
+export function duration(t: Translate, since: string, now: number): string {
+  const elapsed = Math.max(0, now - Date.parse(since));
+  if (elapsed < HOUR) return t('time.minutes', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });
+  if (elapsed < DAY) return t('time.hours', { count: Math.floor(elapsed / HOUR) });
+  return t('time.days', { count: Math.floor(elapsed / DAY) });
+}
+
+/* "42 min", "2 h" or "2 h 5 min" for a span of `seconds`, such as an agent's
+   working time. */
+export function hoursAndMinutes(t: Translate, seconds: number): string {
+  const minutes = Math.floor(Math.max(0, seconds) / 60);
+  const hours = Math.floor(minutes / 60);
+  if (hours === 0) return t('time.minutes', { count: minutes });
+  return minutes % 60 === 0 ? t('time.hours', { count: hours }) : t('time.hoursMinutes', { hours, minutes: minutes % 60 });
+}
+
+/* The time today, the weekday within the past week, else the date. */
+export function dayLabel(at: string, now: number, locale: string): string {
+  const when = new Date(at);
+  const today = new Date(now);
+  if (when.toDateString() === today.toDateString()) {
+    return when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  }
+  if (now - when.getTime() < 6 * DAY) return when.toLocaleDateString(locale, { weekday: 'short' });
+  return when.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+}
+
+/* The local calendar date of `now`, as a due date is written: "2026-12-04". */
+export function calendarDate(now: number): string {
+  const day = new Date(now);
+  return [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0')].join('-');
+}
+
+/* A due date ("2026-12-04") looking forward: "today", the weekday within the
+   next six days, else the month and day. A past date reads its month and day. */
+export function dueDayLabel(t: Translate, due: string, now: number, locale: string): string {
+  const [year, month, day] = due.split('-').map(Number);
+  const [nowYear, nowMonth, nowDay] = calendarDate(now).split('-').map(Number);
+  // Whole calendar days, counted in UTC so a clock change between them can't shift the count.
+  const daysAhead = Math.round((Date.UTC(year, month - 1, day) - Date.UTC(nowYear, nowMonth - 1, nowDay)) / DAY);
+  if (daysAhead === 0) return t('row.dueToday');
+  const date = new Date(year, month - 1, day);
+  if (daysAhead > 0 && daysAhead <= 6) return date.toLocaleDateString(locale, { weekday: 'short' });
+  return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+}
+
+/* A step an agent reported that the catalog doesn't name yet, as words:
+   "find_cause" reads "Find cause". */
+function stepWords(step: string): string {
+  return step.charAt(0).toUpperCase() + step.slice(1).replaceAll('_', ' ');
+}
+
+/* "Build · Plan" from the work item's flow_step and agent_step, or null
+   when it has neither. */
+export function stepLabel(t: Translate, entry: InboxEntry): string | null {
+  const { agent, step } = entry.progress;
+  const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];
+  const shown = parts.filter((part): part is string => Boolean(part));
+  return shown.length ? shown.join(' · ') : null;
+}
+
+/* A row's label: the agent and its step, then Build's parts count, as
+   "Build · Code · 1 of 3 parts done", or "1 failed" in place of the count
+   while a part has failed. */
+export function progressLabel(t: Translate, entry: InboxEntry): string | null {
+  const { parts } = entry.progress;
+  const count = parts && (parts.failed > 0
+    ? t('progress.partsFailed', { count: parts.failed })
+    : t('fields.partsDone', { done: parts.done, total: parts.total }));
+  return [stepLabel(t, entry), count].filter(Boolean).join(' · ') || null;
+}
+
+/* The bar's name for screen readers and its tooltip, in the shared states'
+   words: "Start work done, Build waits on you, Review next". */
+export function barLabel(t: Translate, segments: readonly ProgressSegment[]): string {
+  return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
+}
+
+/* The side bar row's time: "waiting 2 min", "running 31 min", "waiting in
+   its terminal 3 min", "Idle since Mon" or "added Mon". */
+export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
+  switch (entry.standing) {
+    case 'needs_you': return t('row.waiting', { time: duration(t, entry.since, now) });
+    case 'in_progress': return t(entry.waitsInTerminal ? 'row.waitingInTerminal' : 'row.running',
+      { time: duration(t, entry.since, now) });
+    case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
+    case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
+    default: return null;
+  }
+}
+
+/* The Work items row's state: "Needs you · 2 min", "In progress · 49 min",
+   "Idle since Mon", "added Mon", "Done", "Dropped" or "Combined". */
+export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
+  switch (entry.standing) {
+    case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
+    case 'in_progress': return t(entry.waitsInTerminal ? 'state.inProgressWaitingFor' : 'state.inProgressFor',
+      { time: duration(t, entry.since, now) });
+    case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
+    case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
+    default: return t('state.' + entry.standing);
+  }
+}
+
+/* The kind a Work items row shows: the kind of work, a to-do's included. */
+export function kindLabel(t: Translate, entry: InboxEntry): string | null {
+  return entry.item.work_kind ? t('workKinds.' + entry.item.work_kind) : null;
+}
+
+/* Urgent, High, Medium or Low; null for No priority. */
+export function priorityLabel(t: Translate, priority: number): string | null {
+  return priority === 0 ? null : t('priority.' + priority);
+}
+
+/* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
+   effort use the names Factory health and the model picker show; the model
+   is its own product name. */
+export function agentLine(t: Translate, agent: InboxAgent): string {
+  const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;
+  const effort = agent.pick?.effort ? t('effort.levels.' + agent.pick.effort, { ns: 'models', defaultValue: agent.pick.effort }) : null;
+  const parts = [agent.name, harness, agent.pick?.model, effort,
+    agent.pick?.ultracode ? t('fields.ultracode') : null,
+    agent.state ? t('agentStates.' + agent.state) : null];
+  return parts.filter(Boolean).join(' · ');
+}

@@ -5,6 +5,7 @@
     "groups": {
       "General": "Generali",
       "Code": "Codice",
+      "Factory": "Factory",
       "App": "App",
       "System": "Sistema"
     },
@@ -19,7 +20,14 @@
       "updates": "Aggiornamenti",
       "backend": "Backend",
       "usage": "Utilizzo",
-      "account": "Account"
+      "account": "Account",
+      "factoryNotifications": "Notifiche",
+      "factoryTerminal": "Terminale",
+      "factoryRecords": "Record",
+      "factoryWork": "Lavoro",
+      "factoryProjects": "Progetti",
+      "factoryHealth": "Stato",
+      "factoryKinds": "Tipi di lavoro"
     }
   },
   "header": {
@@ -362,7 +370,9 @@
       "copilot": "Con conferma",
       "copilotHint": "{agent} propone aggiornamenti della memoria che confermi tu.",
       "off": "Disattivata",
-      "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine."
+      "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine.",
+      "factoryAutopilotHint": "Autopilot attende la tua conferma per le regole e le lezioni proposte.",
+      "factoryCopilotHint": "Copilot ti chiede di esaminare ogni modifica proposta alla memoria."
     },
     "episodic": {
       "title": "Memoria episodica",
@@ -526,5 +536,21 @@
     "agentHelp": "Parla con {agent} dal pulsante di chiamata. Disattivo nasconde i pulsanti di chiamata e termina la chiamata in corso.",
     "voiceTitle": "Voce",
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce."
+  },
+  "factoryWork": {
+    "title": "Lavoro",
+    "unavailable": "Questa versione di Cowork non include ancora le impostazioni per il prefisso dei branch.",
+    "branches": {
+      "title": "Branch e agenti",
+      "prefix": {
+        "label": "Prefisso del branch",
+        "description": "Il branch di ogni agente inizia con questo, seguito dal ticket e dal titolo.",
+        "invalid": "Git non può usare questo come prefisso del branch.",
+        "readFailed": "Impossibile leggere il prefisso del branch.",
+        "retry": "Riprova",
+        "saveFailed": "Impossibile salvare il prefisso del branch. Riprova.",
+        "saved": "Salvato"
+      }
+    }
   }
 }

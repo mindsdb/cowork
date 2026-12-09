@@ -1,0 +1,470 @@
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AGENT_VIEW_PATH, type AgentViewRequest } from '../../shared/factory-contract';
+import {
+  boundedWaitingFor, createAgentList, parseAgentList, runClaudeAgents, type AgentListRun, type ClaudeProcess,
+} from './agent-list';
+import { TAB_ENV_ADDED } from './launch-env';
+
+const HOME = '/Users/me';
+const WORK_CONFIG = '/Users/me/.claude-work';
+const CREDENTIAL = 'sk-ant-api03-planted-credential';
+/* 2026-12-06T09:29:00.000Z, a minute before each test's clock starts. */
+const SPAWNED_AT = Date.UTC(2026, 11, 6, 9, 29);
+
+function claude(n: number, env: Record<string, string> = {}): ClaudeProcess {
+  return {
+    sessionId: `3b2f6a9e-1c44-4d5e-9e8a-${String(n).padStart(12, '0')}`, launchSeq: 40 + n, pid: 4240 + n,
+    spawnedAt: SPAWNED_AT + n * 1_000, claudePath: '/Users/me/.local/bin/claude',
+    env: { HOME, PATH: '/usr/bin', ANTHROPIC_API_KEY: CREDENTIAL, ...TAB_ENV_ADDED, ...env },
+  };
+}
+
+interface ListedRow { pid: number; status: string; waitingFor?: unknown; name?: string; sessionId?: string }
+
+/* What `claude agents --json` prints for one agent. */
+function printed(row: ListedRow) {
+  return { cwd: '/Users/me/wt', kind: 'interactive', startedAt: '2026-12-06T09:00:00.000Z', sessionId: 'conversation', name: 'start-work-12', ...row };
+}
+
+function harness(initial: ClaudeProcess[] = []) {
+  let processes = initial;
+  let elsewhere = false;
+  let current = true;
+  let connected = true;
+  const rows = new Map<number, ListedRow>(initial.map(p => [p.pid, { pid: p.pid, status: 'busy' }]));
+  const runs: { at: number; claudePath: string; env: Readonly<Record<string, string>> }[] = [];
+  const outputs = new Map<string, () => Promise<AgentListRun>>();
+  const posts: AgentViewRequest[] = [];
+  const inits: RequestInit[] = [];
+  let answer = (body: AgentViewRequest): Response => Response.json({
+    sessions: body.sessions.filter(s => s.row).map(s => ({ session_id: s.session_id, turn_index: 1, harness_session_id: 'conversation' })),
+  });
+  const run = vi.fn(async (claudePath: string, env: Readonly<Record<string, string>>): Promise<AgentListRun> => {
+    runs.push({ at: Date.now(), claudePath, env });
+    const custom = outputs.get(env.CLAUDE_CONFIG_DIR ?? 'default');
+    if (custom) return custom();
+    return { ok: true, stdout: JSON.stringify([...rows.values()].map(printed)) };
+  });
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    expect(new URL(String(input)).pathname).toBe(AGENT_VIEW_PATH);
+    const body = JSON.parse(String(init?.body)) as AgentViewRequest;
+    posts.push(body);
+    inits.push(init ?? {});
+    return answer(body);
+  });
+  const list = createAgentList({
+    processes: () => (elsewhere ? [] : processes),
+    running: () => processes.length > 0,
+    run,
+    connect: () => (connected ? { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer bearer-1' }, current: () => current } : null),
+    fetch,
+    homeDir: HOME,
+  });
+  return {
+    list, run, runs, posts, inits, fetch, rows,
+    spawn(...more: ClaudeProcess[]) {
+      processes = [...processes, ...more];
+      for (const p of more) rows.set(p.pid, { pid: p.pid, status: 'busy' });
+      list.update();
+    },
+    exit(...gone: ClaudeProcess[]) {
+      processes = processes.filter(p => !gone.includes(p));
+      list.update();
+    },
+    otherScope(value: boolean) { elsewhere = value; },
+    output(folder: string, result: () => Promise<AgentListRun>) { outputs.set(folder, result); },
+    answer(next: (body: AgentViewRequest) => Response) { answer = next; },
+    disconnect() { connected = false; },
+    staleConnection() { current = false; },
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-06T09:30:00.000Z'));
+});
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+describe('the agent-list poll', () => {
+  it('runs once per config folder every 5 s while a Claude Code process runs', async () => {
+    const own = claude(1);
+    const ownAgain = claude(2, { CLAUDE_CONFIG_DIR: '/Users/me/.claude/' });
+    const work = claude(3, { CLAUDE_CONFIG_DIR: WORK_CONFIG });
+    const h = harness();
+    h.spawn(own, ownAgain, work);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(h.run).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.runs.map(r => r.env.CLAUDE_CONFIG_DIR ?? 'default')).toEqual(['/Users/me/.claude/', WORK_CONFIG]);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.runs).toHaveLength(10);
+    const ticks = [...new Set(h.runs.map(r => r.at))];
+    expect(ticks).toHaveLength(5);
+    for (const [index, at] of ticks.slice(1).entries()) {
+      expect(Math.abs(at - ticks[index] - 5_000)).toBeLessThanOrEqual(1_000);
+    }
+    expect(h.posts).toHaveLength(5);
+    expect(h.posts[0].sessions.map(s => s.session_id)).toEqual([own.sessionId, ownAgain.sessionId, work.sessionId]);
+  });
+
+  it('never starts a second run for a folder while its run is in flight', async () => {
+    const own = claude(1);
+    const work = claude(2, { CLAUDE_CONFIG_DIR: WORK_CONFIG });
+    const h = harness();
+    let finish!: (run: AgentListRun) => void;
+    h.output(WORK_CONFIG, () => new Promise(done => { finish = done; }));
+    h.spawn(own, work);
+    await vi.advanceTimersByTimeAsync(20_000);
+    const folders = () => h.runs.map(r => r.env.CLAUDE_CONFIG_DIR ?? 'default');
+    expect(folders().filter(f => f === WORK_CONFIG)).toHaveLength(1);
+    expect(folders().filter(f => f === 'default')).toHaveLength(4);
+    expect(h.posts.map(post => post.sessions.map(s => s.session_id))).toEqual([[own.sessionId], [own.sessionId], [own.sessionId]]);
+    finish({ ok: true, stdout: '[]' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.posts).toHaveLength(4);
+    expect(await h.list.read(own.sessionId)).toMatchObject({ seq: 4 });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(folders().filter(f => f === WORK_CONFIG)).toHaveLength(2);
+  });
+
+  it('runs zero times with no process, and stops after the last one exits', async () => {
+    const h = harness();
+    h.list.update();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.run).not.toHaveBeenCalled();
+    expect(h.fetch).not.toHaveBeenCalled();
+    const agent = claude(1);
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.run).toHaveBeenCalledOnce();
+    h.exit(agent);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('runs nothing while the only running processes belong to another store', async () => {
+    const h = harness();
+    h.spawn(claude(1));
+    h.otherScope(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(h.run).not.toHaveBeenCalled();
+    h.otherScope(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.run).toHaveBeenCalledOnce();
+  });
+
+  it('matches a row to its process by pid alone', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.rows.clear();
+    h.rows.set(9999, { pid: 9999, status: 'idle', sessionId: agent.sessionId, name: 'start-work-12' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions).toEqual([{
+      session_id: agent.sessionId, launch_seq: 41, pid: 4241, spawned_at: '2026-12-06T09:29:01.000Z', row: null,
+    }]);
+    expect(await h.list.read(agent.sessionId)).toBeNull();
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'busy' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions[0].row).toEqual({ status: 'busy', waiting_for: null });
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ status: 'busy', turnIndex: 1, harnessSessionId: 'conversation' });
+  });
+
+  it('runs with the tab environment minus the agent-view switch, and sends the sidecar no environment', async () => {
+    const agent = claude(1, { CLAUDE_CONFIG_DIR: WORK_CONFIG });
+    expect(agent.env.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBe('1');
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const [run] = h.runs;
+    expect(run.claudePath).toBe('/Users/me/.local/bin/claude');
+    expect(run.env).not.toHaveProperty('CLAUDE_CODE_DISABLE_AGENT_VIEW');
+    expect(run.env).toMatchObject({ CLAUDE_CONFIG_DIR: WORK_CONFIG, HOME, ANTHROPIC_API_KEY: CREDENTIAL });
+    expect(agent.env.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBe('1');
+    expect(JSON.stringify(h.posts)).not.toContain(CREDENTIAL);
+    expect(h.inits[0]).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'Bearer bearer-1', 'Content-Type': 'application/json' } });
+  });
+
+  it.each([
+    ['fails', async (): Promise<AgentListRun> => ({ ok: false, reason: 'exit' })],
+    ['throws', async (): Promise<AgentListRun> => { throw new Error('spawn EACCES'); }],
+    ['prints no JSON', async (): Promise<AgentListRun> => ({ ok: true, stdout: 'Usage: claude agents' })],
+    ['prints an object', async (): Promise<AgentListRun> => ({ ok: true, stdout: '{"agents":[]}' })],
+  ])('leaves out the sessions of a folder whose run %s, and keeps their last read', async (_case, failure) => {
+    const own = claude(1);
+    const work = claude(2, { CLAUDE_CONFIG_DIR: WORK_CONFIG });
+    const h = harness();
+    h.spawn(own, work);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const before = await h.list.read(work.sessionId);
+    expect(before).toMatchObject({ status: 'busy' });
+    h.output(WORK_CONFIG, failure);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions.map(s => s.session_id)).toEqual([own.sessionId]);
+    expect(await h.list.read(work.sessionId)).toEqual(before);
+    h.output('default', failure);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts).toHaveLength(2);
+  });
+
+  it('posts nothing for a process whose only row it cannot read, and keeps its last read', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const before = await h.list.read(agent.sessionId);
+    expect(before).toMatchObject({ seq: 1, status: 'busy' });
+    for (const row of [{ pid: agent.pid, status: 'starting' }, { pid: agent.pid, status: 'idle', waitingFor: 7 }]) {
+      h.output('default', async () => ({ ok: true, stdout: JSON.stringify([printed(row)]) }));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(h.posts).toHaveLength(1);
+      expect(await h.list.read(agent.sessionId)).toEqual(before);
+    }
+    const other = claude(2);
+    h.spawn(other);
+    h.output('default', async () => ({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'starting' })]) }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions).toEqual([expect.objectContaining({ session_id: other.sessionId, row: null })]);
+    h.output('default', async () => ({ ok: true, stdout: JSON.stringify([
+      printed({ pid: agent.pid, status: 'starting' }), printed({ pid: agent.pid, status: 'idle' }),
+    ]) }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[2].sessions[0]).toMatchObject({ session_id: agent.sessionId, row: { status: 'idle', waiting_for: null } });
+  });
+
+  it('logs a folder\u2019s failed run once, with its reason code alone, and again only after one of its runs succeeds', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const logged = () => warn.mock.calls.map(call => JSON.parse(String(call[0])) as Record<string, unknown>)
+      .filter(line => line.logger === 'main.factory.agent-list' && line.event === 'factory_agent_list_run_failed');
+    const own = claude(1);
+    const work = claude(2, { CLAUDE_CONFIG_DIR: WORK_CONFIG });
+    const h = harness();
+    h.spawn(own, work);
+    h.output(WORK_CONFIG, async () => ({ ok: true, stdout: `Usage: claude agents ${CREDENTIAL}` }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(logged().map(line => line.reason)).toEqual(['not_json']);
+    h.output(WORK_CONFIG, async () => ({ ok: false, reason: 'timeout' }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(logged()).toHaveLength(1);
+    h.output(WORK_CONFIG, async () => ({ ok: true, stdout: '[]' }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.output(WORK_CONFIG, async () => ({ ok: false, reason: 'timeout' }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    h.output('default', async () => { throw new Error(`spawn ${CREDENTIAL}`); });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(logged().map(line => line.reason)).toEqual(['not_json', 'timeout', 'other']);
+    const raw = warn.mock.calls.map(call => String(call[0])).join('\n');
+    for (const secret of [CREDENTIAL, 'Usage', WORK_CONFIG]) expect(raw).not.toContain(secret);
+    warn.mockRestore();
+  });
+
+  it('reads waiting as busy with what it waits for', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'permission prompt' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions[0].row).toEqual({ status: 'waiting', waiting_for: 'permission prompt' });
+    expect(await h.list.read(agent.sessionId)).toEqual({
+      seq: 1, at: '2026-12-06T09:30:05.000Z', turnIndex: 1, harnessSessionId: 'conversation', status: 'busy', waitingFor: 'permission prompt',
+    });
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[1].sessions[0].row).toEqual({ status: 'waiting', waiting_for: null });
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ seq: 2, status: 'busy', waitingFor: 'waiting' });
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'idle' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ seq: 3, status: 'idle', waitingFor: null });
+  });
+
+  it('cuts a long waitingFor to 200 code units without leaving half a pair', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'waiting', waitingFor: 'a'.repeat(199) + '😀 and more' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions[0].row?.waiting_for).toBe('a'.repeat(199));
+    expect(boundedWaitingFor('ok \ud83d then')).toBe('ok � then');
+    expect(boundedWaitingFor('😀'.repeat(150))).toBe('😀'.repeat(100));
+  });
+
+  it('keeps the good rows, names the pids of rows it cannot read, and skips elements with no pid', () => {
+    const list = parseAgentList(JSON.stringify([
+      printed({ pid: 4241, status: 'busy' }),
+      printed({ pid: 4242, status: 'running' }),
+      printed({ pid: 4243, status: 'idle', waitingFor: 7 }),
+      { ...printed({ pid: 0, status: 'idle' }) },
+      { status: 'idle' },
+      'agent',
+      printed({ pid: 4244, status: 'waiting', waitingFor: '  ' }),
+    ]));
+    expect(list?.rows).toEqual([{ pid: 4241, status: 'busy', waitingFor: null }, { pid: 4244, status: 'waiting', waitingFor: null }]);
+    expect(list?.unreadablePids).toEqual(new Set([4242, 4243]));
+    expect(parseAgentList('')).toBeNull();
+    expect(parseAgentList('null')).toBeNull();
+  });
+
+  it.each([
+    ['a 404 from an older sidecar', () => new Response('Not Found', { status: 404 })],
+    ['a turn index that is not a number', () => Response.json({ sessions: [{ session_id: claude(1).sessionId, turn_index: '1', harness_session_id: 'conversation' }] })],
+    ['an answer without the session', () => Response.json({ sessions: [] })],
+    ['an answer that names the session twice', () => {
+      const turn = { session_id: claude(1).sessionId, turn_index: 1, harness_session_id: 'conversation' };
+      return Response.json({ sessions: [turn, turn] });
+    }],
+    ['an answer that is not JSON', () => new Response('<html>', { status: 200 })],
+  ])('reads %s as no row', async (_case, reply) => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ seq: 1, status: 'busy' });
+    h.answer(reply);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts).toHaveLength(2);
+    expect(await h.list.read(agent.sessionId)).toBeNull();
+  });
+
+  it('drops an answer once the sidecar it went to is no longer current', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.answer(body => {
+      h.staleConnection();
+      return Response.json({ sessions: [{ session_id: body.sessions[0].session_id, turn_index: 1, harness_session_id: 'conversation' }] });
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts).toHaveLength(1);
+    expect(await h.list.read(agent.sessionId)).toBeNull();
+  });
+
+  it('lists at most 256 sessions in one post', async () => {
+    const many = Array.from({ length: 300 }, (_, index) => claude(index + 1));
+    const h = harness();
+    h.spawn(...many);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.posts[0].sessions).toHaveLength(256);
+  });
+
+  it('starts a poll on a fresh read and answers from it without waiting for the timer', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    h.rows.set(agent.pid, { pid: agent.pid, status: 'idle' });
+    const fresh = h.list.read(agent.sessionId, true);
+    let answered: unknown = 'pending';
+    void fresh.then(read => { answered = read; });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toMatchObject({ seq: 2, status: 'idle', at: '2026-12-06T09:30:05.000Z' });
+    expect(h.runs).toHaveLength(2);
+    expect(h.posts).toHaveLength(2);
+  });
+
+  it('answers a fresh read only from a poll that starts after the call, so a run in flight waits for the next poll', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    let finish!: (run: AgentListRun) => void;
+    h.output('default', () => new Promise(done => { finish = done; }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    const fresh = h.list.read(agent.sessionId, true);
+    let answered: unknown = 'pending';
+    void fresh.then(read => { answered = read; });
+    finish({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'busy' })]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answered).toBe('pending');
+    expect(h.runs).toHaveLength(2);
+    h.output('default', async () => ({ ok: true, stdout: JSON.stringify([printed({ pid: agent.pid, status: 'idle' })]) }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(answered).toMatchObject({ seq: 4, status: 'idle', at: '2026-12-06T09:30:15.000Z' });
+  });
+
+  it('gives a fresh read null after 12 s without a poll of its folder, and at once for a session that does not run', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    h.output('default', async () => ({ ok: false, reason: 'timeout' }));
+    const fresh = h.list.read(agent.sessionId, true);
+    let answered: unknown = 'pending';
+    void fresh.then(read => { answered = read; });
+    await vi.advanceTimersByTimeAsync(11_999);
+    expect(answered).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(answered).toBeNull();
+    await expect(h.list.read(claude(2).sessionId, true)).resolves.toBeNull();
+  });
+
+  it('gives a read older than 15 s as no read', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ status: 'busy' });
+    h.disconnect();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ status: 'busy' });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await h.list.read(agent.sessionId)).toBeNull();
+  });
+
+  it('forgets every read and answers waiting fresh reads with null when it stops', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const fresh = h.list.read(agent.sessionId, true);
+    h.list.stop();
+    await expect(fresh).resolves.toBeNull();
+    expect(await h.list.read(agent.sessionId)).toBeNull();
+    await vi.advanceTimersByTimeAsync(30_000);
+    /* The fresh read's own run started before the stop; its post never goes. */
+    expect(h.run).toHaveBeenCalledTimes(2);
+    expect(h.posts).toHaveLength(1);
+  });
+
+  it('polls at once on a kick', async () => {
+    const agent = claude(1);
+    const h = harness();
+    h.spawn(agent);
+    await h.list.kick();
+    expect(h.run).toHaveBeenCalledOnce();
+    expect(await h.list.read(agent.sessionId)).toMatchObject({ seq: 1, status: 'busy' });
+  });
+});
+
+describe('a run of claude agents --json', () => {
+  let dir: string;
+  beforeEach(async () => {
+    vi.useRealTimers();
+    dir = await mkdtemp(join(tmpdir(), 'agent-list-run-'));
+  });
+  afterEach(async () => { await rm(dir, { recursive: true, force: true }); });
+
+  async function claudeScript(name: string, body: string): Promise<string> {
+    const path = join(dir, name);
+    await writeFile(path, `#!/bin/sh\n${body}\n`);
+    await chmod(path, 0o755);
+    return path;
+  }
+
+  const env = { PATH: '/usr/bin:/bin' };
+
+  it.skipIf(process.platform === 'win32')('names a missing binary and a non-zero exit, and passes a good run\u2019s output', async () => {
+    expect(await runClaudeAgents(join(dir, 'claude'), env)).toEqual({ ok: false, reason: 'missing' });
+    expect(await runClaudeAgents(await claudeScript('exits', 'echo "unknown command: agents" >&2; exit 2'), env)).toEqual({ ok: false, reason: 'exit' });
+    expect(await runClaudeAgents(await claudeScript('lists', 'echo "[]"'), env)).toEqual({ ok: true, stdout: '[]\n' });
+  });
+
+  it.skipIf(process.platform === 'win32')('names a run its 4 s timeout killed', async () => {
+    expect(await runClaudeAgents(await claudeScript('hangs', 'exec sleep 30'), env)).toEqual({ ok: false, reason: 'timeout' });
+  }, 10_000);
+});

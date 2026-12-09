@@ -20,13 +20,15 @@ export default function RestartConfirmHost() {
   useEffect(() => subscribeRestartConfirmation(setPending), []);
   if (!pending) return null;
 
-  const copy = restartConfirmationCopy(pending.runningTasks, sharedTranslator('app'));
+  const copy = restartConfirmationCopy(pending, sharedTranslator('app'));
   const cancel = () => pending.resolve(false);
   return (
     <Modal open size="sm" layer="system" labelledBy="restart-confirm-title" onClose={cancel}>
       <ModalHeader id="restart-confirm-title" title={copy.title} onClose={cancel} />
       <ModalBody>
-        <p className="s-body" style={{ margin: 0 }}>{copy.body}</p>
+        {copy.body.map((paragraph, index) => (
+          <p key={paragraph} className="s-body" style={{ margin: index === 0 ? 0 : '12px 0 0' }}>{paragraph}</p>
+        ))}
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={cancel}>{copy.cancelLabel}</Button>}>
         <Button variant="primary" onClick={() => pending.resolve(true)}>{copy.confirmLabel}</Button>

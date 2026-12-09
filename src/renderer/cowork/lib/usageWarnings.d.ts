@@ -50,3 +50,10 @@ export function deriveComposerWarning(
   usage: unknown,
   options?: { providerType?: string | null; model?: string | { id?: string } | null; coveredByTier?: string | null },
 ): ComposerWarning | null;
+
+/** "$8.42", "$0.00", "-$0.25". Always two decimals so amounts line up. */
+export function formatUsd(value: number): string;
+
+/** A reset on the viewer's clock: "2:15 PM", or "Sep 15, 2:15 PM" on another
+ *  local day. Null for an instant already past or one that doesn't parse. */
+export function formatResetTime(iso: string | null | undefined, now?: Date): string | null;

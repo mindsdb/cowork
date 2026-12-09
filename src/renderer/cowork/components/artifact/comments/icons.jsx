@@ -1,4 +1,4 @@
-// Figma-exact icon set for the comments chrome (toolbar + inbox panel),
+// Figma-exact icon set for the comments chrome (toolbar and panel),
 // lifted 1:1 from the published-viewer redesign (ENG-472) so the in-app
 // chrome renders the same glyphs: 16px grid, 1px stroke (1.5px where the
 // design says so). Feature-local on purpose — these are not the app-wide
@@ -7,12 +7,6 @@
 export const CommentIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M8 2.5C11.0376 2.5 13.5 4.96243 13.5 8C13.5 11.0376 11.0376 13.5 8 13.5H4.40039C3.35105 13.5 2.5 12.649 2.5 11.5996V8L2.50684 7.7168C2.65422 4.81084 5.05741 2.5 8 2.5Z" stroke="currentColor" />
-  </svg>
-);
-
-export const InboxIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <path d="M2 8H5C5.41967 8 5.81486 8.1976 6.06667 8.53333L6.26667 8.8C6.51847 9.13573 6.91367 9.33333 7.33333 9.33333H8.66667C9.08633 9.33333 9.48153 9.13573 9.73333 8.8L9.93333 8.53333C10.1851 8.1976 10.5803 8 11 8H14M14.491 7.6926L12.3839 4.00515C12.1465 3.58971 11.7047 3.33333 11.2263 3.33333H4.77377C4.29529 3.33333 3.85349 3.58971 3.61611 4.00515L1.50901 7.6926C1.39389 7.894 1.33333 8.12207 1.33333 8.35407V11.3333C1.33333 12.0697 1.93029 12.6667 2.66667 12.6667H13.3333C14.0697 12.6667 14.6667 12.0697 14.6667 11.3333V8.35407C14.6667 8.12207 14.6061 7.894 14.491 7.6926Z" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 

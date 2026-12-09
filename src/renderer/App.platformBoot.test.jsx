@@ -23,6 +23,7 @@ vi.mock('./platform/host', () => ({ host: {
   getShellSupport: async () => null,
   watchUpdateState: () => () => {},
   accountOwnershipPending: async () => null,
+  factoryStart: { getState: async () => null, onStateChange: () => () => {}, showServerLog: async () => {}, quit: async () => {} },
 } }));
 vi.mock('./lib/orgMode', () => ({ setOrgMode: mocks.setOrgMode }));
 vi.mock('./lib/draftLinks', () => ({ setDraftLinks: mocks.setDraftLinks }));
@@ -47,6 +48,7 @@ vi.mock('./pages/arcade/OnboardingScreen', () => ({ default: () => <div>Provider
 vi.mock('./pages/arcade/SetupScreen', () => ({ default: () => <div>Installer</div> }));
 vi.mock('./CoworkApp', () => ({ default: () => <div>Workspace ready</div> }));
 vi.mock('./RestartConfirmHost', () => ({ default: () => null }));
+vi.mock('./QuitConfirmHost', () => ({ default: () => null }));
 vi.mock('./cowork/components/AccountOwnershipModal', () => ({ default: () => null }));
 vi.mock('./WelcomeLoading', () => ({ WelcomeLoading: () => <div>Loading</div>, applyArcadePreset: vi.fn() }));
 vi.mock('./cowork/components/ui/OrbitMorph', () => ({ default: () => null }));

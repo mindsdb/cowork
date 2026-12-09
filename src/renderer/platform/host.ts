@@ -1,3 +1,4 @@
+import type { LibraryFileAction, LibraryFileProblem } from '../../shared/library-attachment';
 import { diagnostic } from '../../shared/diagnostics';
 // Host platform abstraction for the cowork SPA.
 //
@@ -17,6 +18,12 @@ import { diagnostic } from '../../shared/diagnostics';
 import type { MindsOrg } from '../../shared/minds-orgs';
 import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
+import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
+import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
+import type { FactoryHealthBridge } from '../../shared/factory-cli';
+import type { FactoryRecordsBridge } from '../../shared/factory-records';
+import type { UserTerminalBridge } from '../../shared/user-terminal';
+import type { CodeFolderPickOptions } from '../../shared/code-folder-pick';
 import type { ServerStartErrorKind } from '../../shared/server-status';
 import type { UpdateCheckSummary } from '../../shared/update-types';
 import type { UpdatePhaseEntry } from '../../shared/update-journal-types';
@@ -45,6 +52,9 @@ import {
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
+import { factoryLaunchHost } from './factory-launch';
+import { factoryTrayHost } from './factory-tray';
+import { factoryStartHost } from './factory-start';
 import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
 import {
@@ -375,6 +385,14 @@ export async function openPath(path: string): Promise<{ ok: boolean; reason?: st
   return { ok: false, reason: 'unsupported' };
 }
 
+export const supportsLibraryAttachmentActions = isElectron && bridge.supportsLibraryAttachmentActions === true
+  && typeof bridge.actOnLibraryAttachment === 'function';
+
+export async function actOnLibraryAttachment(id: string, action: LibraryFileAction): Promise<LibraryFileProblem | null> {
+  if (isElectron && typeof bridge.actOnLibraryAttachment === 'function') return bridge.actOnLibraryAttachment(id, action);
+  return 'actionFailed';
+}
+
 export async function showItemInFolder(path: string): Promise<{ ok: boolean; reason?: string }> {
   if (isElectron && typeof bridge.showItemInFolder === 'function') {
     return bridge.showItemInFolder(path);
@@ -382,14 +400,15 @@ export async function showItemInFolder(path: string): Promise<{ ok: boolean; rea
   return { ok: false, reason: 'unsupported' };
 }
 
-export async function pickCodeFolder(): Promise<{
+/* A shell older than the options ignores them and shows its plain dialog. */
+export async function pickCodeFolder(options?: CodeFolderPickOptions): Promise<{
   ok: boolean;
   path?: string;
   cancelled?: boolean;
   reason?: string;
 }> {
   if (isElectron && typeof bridge.pickCodeFolder === 'function') {
-    return bridge.pickCodeFolder();
+    return bridge.pickCodeFolder(options);
   }
   return { ok: false, reason: 'Folder selection is available in the desktop app.' };
 }
@@ -403,16 +422,109 @@ export async function detectClaudeCode(): Promise<{ installed: boolean; path: st
   return { installed: false, path: null };
 }
 
+/* A desktop shell from before the delete check and the own-sign-in relaunch
+   has no inspectCodingTask. Its main still relaunches a task on MindsHub and
+   removes a worktree without checking for links, so the renderer never calls
+   its relaunch or removal. The UI updates over the air with no floor on the
+   shell's version, so a newer UI routinely runs on such a shell. */
+function codingTasksNeedNewerShell(): boolean {
+  return isElectron && typeof bridge.inspectCodingTask !== 'function';
+}
+
+/* Electron wraps an error a main handler throws as "Error invoking remote
+   method '<channel>': Error: <message>", and the channel says nothing the
+   user can act on. */
+function ipcErrorMessage(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+}
+
+/* Why main won't use a task's folder: a link on the way, a missing project
+   folder, a path that isn't a folder, a task id that isn't a plain folder
+   name, or a project path that isn't absolute. Mirrors TaskFolderRefusal in
+   src/main/coding-workspace.ts; the renderer translates each one. */
+export type CodingTaskFolderRefusal = 'link' | 'missingProject' | 'notAFolder' | 'badTaskId' | 'badProjectPath';
+
+/* What the task view says after a relaunch starts: it resumed the saved
+   conversation, or started a new one because none was found or the task has
+   no worktree. Mirrors RelaunchNotice in src/main/coding-terminal.ts. */
+export type CodingRelaunchNotice = 'resumed' | 'new-no-transcript' | 'new-project-folder';
+export type CodingLaunchMode = 'own_login' | 'mindshub';
+/* How a running session reached its model. Mirrors CodingTerminalMode in
+   src/main/coding-terminal.ts: 'mindshub_revoked' says its MindsHub token was
+   revoked, and 'mindshub_restarted' says Cowork's local service restarted
+   since the launch. */
+export type CodingTerminalMode = CodingLaunchMode | 'mindshub_revoked' | 'mindshub_restarted';
+/* Mirrors GrantState in src/main/coding-anthropic.ts. 'wrong_org' says
+   the active organization is not the one auth's entitlement names, and
+   'wrong_key_org' says the saved MindsHub API key belongs to another
+   organization. */
+export type MindsHubGrant = { state: 'allowed' | 'wrong_org' | 'wrong_key_org' | 'hidden' | 'retrying' };
+
+export async function getMindsHubGrant(): Promise<MindsHubGrant> {
+  if (isElectron && typeof bridge.getMindsHubGrant === 'function') return bridge.getMindsHubGrant();
+  return { state: 'hidden' };
+}
+
+export async function getCodingTerminalMode(taskId: string): Promise<CodingTerminalMode | null> {
+  if (isElectron && typeof bridge.getCodingTerminalMode === 'function') return bridge.getCodingTerminalMode(taskId);
+  return null;
+}
+
+/* Why a relaunch didn't start, beyond a refused folder: no claude found, a
+   Claude Code too old to resume, an unreadable record of session ids, a
+   start that timed out, a terminal process that exited, was stopped or
+   reported an error, or a relaunch main couldn't prepare. 'updateDesktop'
+   comes only from this file, on an older desktop shell, and 'unsupported'
+   only on the web. */
+export type CodingStartFailure =
+  | CodingTaskFolderRefusal
+  | 'updateDesktop'
+  | 'unsupported'
+  | 'oldClaudeCode'
+  | 'notInstalled'
+  | 'recordUnreadable'
+  | 'timedOut'
+  | 'hostExited'
+  | 'stopped'
+  | 'managedLogin'
+  | 'mintFailed'
+  | 'missingModel'
+  | 'prepareFailed'
+  | 'hostError';
+
+/* Mirrors StartResult in src/main/coding-terminal.ts. The renderer words a
+   known code itself and shows `reason`, main's English, only without one. */
+export type CodingTerminalStart =
+  | { readonly ok: true; readonly notice?: CodingRelaunchNotice; readonly mode?: CodingLaunchMode }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly code?: CodingStartFailure;
+      readonly path?: string;
+      /* Raw text no app string can translate, such as an OS error message,
+         shown after the app's own sentence. */
+      readonly detail?: string;
+      /* With 'oldClaudeCode': the installed version and the oldest that works. */
+      readonly version?: string;
+      readonly minimum?: string;
+    };
+
 export async function startCodingTerminal(
   taskId: string,
-  opts: { projectPath: string; message: string; model: string },
+  opts: { projectPath: string; projectId?: string | null; mode?: CodingLaunchMode; model?: string },
   cols: number,
   rows: number,
-): Promise<{ ok: boolean; reason?: string }> {
-  if (isElectron && typeof bridge.startCodingTerminal === 'function') {
-    return bridge.startCodingTerminal(taskId, opts, cols, rows);
+): Promise<CodingTerminalStart> {
+  if (!isElectron) return { ok: false, reason: 'unsupported', code: 'unsupported' };
+  if (codingTasksNeedNewerShell() || typeof bridge.startCodingTerminal !== 'function') {
+    return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
-  return { ok: false, reason: 'unsupported' };
+  // An own-sign-in-only shell ignores the requested mode.
+  if (opts.mode === 'mindshub' && typeof bridge.getMindsHubGrant !== 'function') {
+    return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
+  }
+  return bridge.startCodingTerminal(taskId, opts, cols, rows);
 }
 
 export function sendCodingTerminalInput(taskId: string, data: string): void {
@@ -434,18 +546,134 @@ export async function isCodingTerminalRunning(taskId: string): Promise<boolean> 
   return false;
 }
 
-export function killCodingTerminal(taskId: string): void {
+export async function killCodingTerminal(taskId: string): Promise<void> {
   if (isElectron && typeof bridge.killCodingTerminal === 'function') {
-    bridge.killCodingTerminal(taskId);
+    await bridge.killCodingTerminal(taskId);
   }
 }
 
-/** Stops a Claude-Code task's PTY (if running) and removes its git worktree
- *  and branch under `<projectPath>/.claude_tasks/<taskId>/` — call when the
- *  task itself is deleted. */
-export async function removeCodingTask(taskId: string, projectPath: string): Promise<void> {
-  if (isElectron && typeof bridge.removeCodingTask === 'function') {
-    await bridge.removeCodingTask(taskId, projectPath);
+export interface CodingUnheldCommit {
+  readonly sha: string;
+  readonly subject: string;
+}
+
+/* What deleting a Claude Code task would lose, from its worktree under
+   `<projectPath>/.claude-mindshub/tasks/<taskId>/` and its branch. Mirrors
+   TaskWork in src/main/coding-workspace.ts. */
+export interface CodingTaskWork {
+  /* The worktree folder a delete removes, or null when the task has none. */
+  readonly worktree: string | null;
+  /* 'claude/<taskId>' when that branch exists, else null. */
+  readonly branch: string | null;
+  /* Every path git status reports in the worktree. */
+  readonly uncommitted: readonly string[];
+  /* Every ignored entry in the worktree, a folder as one entry. */
+  readonly ignored: readonly string[];
+  /* At most 20, newest first, to show. */
+  readonly unheldCommits: readonly CodingUnheldCommit[];
+  readonly unheldCommitCount: number;
+  /* The full sha of every unheld commit, which main compares to find the
+     commits that appeared after the user confirmed. */
+  readonly unheldShas: readonly string[];
+  /* The worktree's HEAD sha, or null without a worktree. */
+  readonly head: string | null;
+  /* The branch's tip sha, or null when it doesn't exist. */
+  readonly branchTip: string | null;
+}
+
+/* Mirrors TaskWorkCheck in src/main/coding-workspace.ts: a folder git doesn't
+   treat as a worktree, or a git call that failed, with git's own words in
+   `detail`. 'updateDesktop' comes only from this file, on an older desktop
+   shell. */
+export type CodingTaskWorkCheck =
+  | { readonly ok: true; readonly work: CodingTaskWork }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly code?: CodingTaskFolderRefusal | 'notAWorktree' | 'gitFailed' | 'updateDesktop';
+      readonly path?: string;
+      readonly detail?: string;
+    };
+
+/* Mirrors RemoveTaskResult in src/main/coding-terminal.ts. 'newWork' kept the
+   worktree and branch because work appeared after the user confirmed. The
+   'worktree' step kept both, and names them when main knows them; the
+   'branch' step removed the worktree and kept the branch, with
+   'branchHasUnheldCommits' when the branch alone holds `count` commits.
+   'updateDesktop' comes only from this file, on an older desktop shell. */
+export type CodingRemoveTaskResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly step: 'newWork'; readonly newWork: CodingTaskWork }
+  | {
+      readonly ok: false;
+      readonly step: 'worktree';
+      readonly reason: string;
+      readonly code?: CodingTaskFolderRefusal | 'notAWorktree' | 'stillRunning' | 'gitFailed';
+      readonly path?: string;
+      readonly detail?: string;
+      readonly worktree?: string | null;
+      readonly branch?: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly step: 'branch';
+      readonly reason: string;
+      readonly code?: 'gitFailed' | 'branchHasUnheldCommits';
+      readonly branch: string;
+      readonly count?: number;
+      readonly detail?: string;
+    }
+  | { readonly ok: false; readonly step: 'updateDesktop' };
+
+const NO_TASK_WORK: CodingTaskWorkCheck = {
+  ok: true,
+  work: {
+    worktree: null,
+    branch: null,
+    uncommitted: [],
+    ignored: [],
+    unheldCommits: [],
+    unheldCommitCount: 0,
+    unheldShas: [],
+    head: null,
+    branchTip: null,
+  },
+};
+
+/* The web has no worktrees, so it has nothing to lose. An older desktop shell
+   can't check, and says so rather than answer "nothing to lose".
+   `alsoDeleting` names the other tasks of the same delete: their branches go
+   too, so main doesn't count a commit they hold as kept. */
+export async function inspectCodingTask(
+  taskId: string,
+  projectPath: string,
+  alsoDeleting: readonly string[] = [],
+): Promise<CodingTaskWorkCheck> {
+  if (!isElectron) return NO_TASK_WORK;
+  if (codingTasksNeedNewerShell()) return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
+  return bridge.inspectCodingTask(taskId, projectPath, alsoDeleting);
+}
+
+/* Stops a Claude Code task's session and removes its worktree and branch.
+   Call only after the task's conversation is deleted. `confirmed` is the work
+   the delete prompt named, which main compares with the worktree once the
+   session stops, or null when the user deleted under a failed check.
+   `alsoDeleting` is the list the prompt's check used. An older desktop shell
+   removes nothing, and the answer says so. Never throws. */
+export async function removeCodingTask(
+  taskId: string,
+  projectPath: string,
+  confirmed: CodingTaskWork | null,
+  alsoDeleting: readonly string[] = [],
+): Promise<CodingRemoveTaskResult> {
+  if (!isElectron) return { ok: true };
+  if (codingTasksNeedNewerShell() || typeof bridge.removeCodingTask !== 'function') {
+    return { ok: false, step: 'updateDesktop' };
+  }
+  try {
+    return await bridge.removeCodingTask(taskId, projectPath, confirmed, alsoDeleting);
+  } catch (err) {
+    return { ok: false, step: 'worktree', reason: ipcErrorMessage(err) };
   }
 }
 
@@ -625,6 +853,23 @@ export async function restartServer(): Promise<void> {
   // Web deployments don't need a restart — the server reads .env on
   // each request in that context.
 }
+
+export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
+export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
+export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
+
+/* Desktop layout storage and native tab-close events, when supported by the shell. */
+export const factoryWorkspace: FactoryWorkspaceBridge | null = (isElectron ? bridge.factoryWorkspace : undefined) ?? null;
+export const factoryNotifications: FactoryNotificationBridge | null = (isElectron ? bridge.factoryNotifications : undefined) ?? null;
+export const factoryHealth: FactoryHealthBridge | null = (isElectron ? bridge.factoryHealth : undefined) ?? null;
+/* Settings › Factory › Records' Delete all and pending list, and the Agents
+   list's word that a row's delete removed an agent's records, or null where
+   no shell answers them: the web build, tests, and an older shell. */
+export const factoryRecords: FactoryRecordsBridge | null = (isElectron ? bridge.factoryRecords : undefined) ?? null;
+
+/* The user's own terminal tabs, or null where no shell runs them: the web
+   build, tests, an older shell, and any Mac without Apple silicon. */
+export const userTerminal: UserTerminalBridge | null = (isElectron ? bridge.userTerminal : undefined) ?? null;
 
 export interface InstallStatus {
   antonInstalled: boolean;
@@ -2131,8 +2376,13 @@ export type { MindsOrg } from '../../shared/minds-orgs';
 export interface MindsOrgList {
   orgs: MindsOrg[];
   activeOrgId: string | null;
-  /** False only when a web network read did not settle and is worth retrying. */
+  /** False only when a read did not settle and is worth retrying: a web
+   *  network read, or a refused desktop call. */
   reachable?: boolean;
+  /** False only when desktop main's read of the person's memberships failed,
+   *  so `orgs` holds only the organizations the token names, and a later read
+   *  is worth trying. */
+  complete?: boolean;
 }
 
 type SettledMindsOrgSwitch = {
@@ -2167,15 +2417,18 @@ export async function mindshubListOrgs(): Promise<MindsOrgList> {
         return {
           orgs: Array.isArray(result?.orgs) ? result.orgs : [],
           activeOrgId: result?.activeOrgId ?? null,
+          ...(result?.complete === false ? { complete: false } : {}),
         };
       } catch (error) {
         /**
          * The resting shape, not a throw. Every caller treats "no organizations"
          * as the state before the read lands, and the one on the onboarding path
          * has no error branch to fall into — a rejection there strands sign-in on
-         * the validating screen with nothing on it.
+         * the validating screen with nothing on it. It says the read didn't
+         * settle, so useMindsOrgs tries again.
          */
         diagnostic("renderer.platform.host", "WARNING", "host_could_not_read_the_mindshub_organizations", '[host] could not read the MindsHub organizations', error);
+        return { ...NO_ORGS, reachable: false };
       }
     }
     return NO_ORGS;
@@ -2469,13 +2722,18 @@ export const host = {
   openPendingTab,
   openPath,
   showItemInFolder,
+  actOnLibraryAttachment,
+  supportsLibraryAttachmentActions,
   pickCodeFolder,
   detectClaudeCode,
   startCodingTerminal,
+  getMindsHubGrant,
+  getCodingTerminalMode,
   sendCodingTerminalInput,
   resizeCodingTerminal,
   isCodingTerminalRunning,
   killCodingTerminal,
+  inspectCodingTask,
   removeCodingTask,
   onCodingTerminalData,
   onCodingTerminalExit,
@@ -2486,6 +2744,14 @@ export const host = {
   readSettings,
   saveSettings,
   restartServer,
+  factoryStart,
+  factoryHealth,
+  factoryRecords,
+  factoryNotifications,
+  factoryWorkspace,
+  factoryLaunch,
+  factoryTray,
+  userTerminal,
   checkInstall,
   checkConfigured,
   awaitBootReady,

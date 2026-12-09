@@ -184,6 +184,38 @@ describe('coding API boundary', () => {
     });
   });
 
+  it("shows the first message of a refused body's error list, without pydantic's prefix", async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: [
+        { type: 'value_error', loc: ['body', 'parent_path'], msg: 'Value error, Choose a folder on this computer.', input: 'relative' },
+        { type: 'missing', loc: ['body', 'id'], msg: 'Field required', input: {} },
+      ] }),
+    })));
+    await expect(codingApi.cloneResource({ id: 'api-1', source_url: 'https://github.com/acme/api.git', parent_path: 'relative' })).rejects.toMatchObject({
+      message: 'Choose a folder on this computer.',
+      status: 422,
+    });
+
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: [{ type: 'missing', loc: ['body', 'id'] }] }),
+    })));
+    await expect(codingApi.cloneResource({ id: '', source_url: '', parent_path: '' })).rejects.toThrow('Coding request failed (422)');
+  });
+
+  it('stops a running clone by its request id', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ stopped: true }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(codingApi.stopClone('api/1 2')).resolves.toEqual({ stopped: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://127.0.0.1:26866/api/v1/coding/project-resources/clone/api%2F1%202/stop',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
   it('carries the error code the server names in a header', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: false,

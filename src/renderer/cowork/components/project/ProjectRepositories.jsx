@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from '../../../lib/i18n';
+import { codingApi } from '../../code/api';
+import { parseCommandLine } from '../../code/commandLine';
+import { applyCommandDrafts, ProjectResourcesEditor, resourceLocation } from '../../code/ProjectResourcesEditor';
+import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
+import { ProjectConnections } from '../../factory/projects/ProjectConnections';
+import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
+import { RailCard } from '../rail/RailCard';
+import { Alert, Button } from '../ui';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
+import { rowsMissingBranch } from './repositoryRules';
+
+const COMMAND_PHASES = ['setup', 'validate', 'run'];
+
+// The first command field that doesn't parse, such as an unclosed quote, with
+// its row, so Save names the row and sends nothing.
+function unparsedCommand(resources, drafts) {
+  for (const resource of resources) {
+    for (const phase of COMMAND_PHASES) {
+      const value = drafts[`${resource.id}:${phase}`];
+      if (!value?.trim()) continue;
+      try {
+        parseCommandLine(value);
+      } catch (reason) {
+        return { resource, message: reason instanceof Error ? reason.message : String(reason) };
+      }
+    }
+  }
+  return null;
+}
+
+export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, suspended = false }) {
+  const { t } = useTranslation('code');
+  const { t: tFactory } = useTranslation('factory');
+  const [resourceProject, setResourceProject] = useState(null);
+  const resources = resourceProject?.resources;
+  const [computers, setComputers] = useState([]);
+  const [draft, setDraft] = useState(null);
+  const [draftRevision, setDraftRevision] = useState(null);
+  const [settingsConflict, setSettingsConflict] = useState(false);
+  const [commands, setCommands] = useState({});
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [cloning, setCloning] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const [resourcesRevision, setResourcesRevision] = useState(-1);
+  const [connectionsSaving, setConnectionsSaving] = useState(false);
+  /* The shared read of the sidecar's Factory API version. Its refresh reads
+     a failed answer again; a refusal from the Connections card's write, or
+     its own Try again, reads even a kept version again, since the sidecar may
+     have restarted into other code. */
+  const { result: factoryVersion, refresh: retryProbe } = useFactoryVersion();
+  const probeFailed = factoryVersion?.kind === 'failed';
+  const supportsConnections = factoryVersion?.kind === 'version' && Number(factoryVersion.version) >= 2;
+  const editing = draft !== null;
+
+  useEffect(() => {
+    if (!editing) return;
+    let active = true;
+    codingApi.computers().then((page) => {
+      if (active) setComputers(page.items);
+    }).catch(() => {
+      // The recorded computer ID still identifies the folder while the inventory is unavailable.
+      if (active) setComputers([]);
+    });
+    return () => { active = false; };
+  }, [editing]);
+
+  useEffect(() => {
+    const refresh = () => setRevision((value) => value + 1);
+    window.addEventListener('anton:projects-changed', refresh);
+    return () => window.removeEventListener('anton:projects-changed', refresh);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    codingApi.project(project.id).then((result) => {
+      if (active) {
+        setResourceProject(result);
+        setResourcesRevision(revision);
+        setLoadError('');
+      }
+    }).catch((reason) => {
+      if (active) setLoadError(reason.message || t('projects.loadFailed'));
+    });
+    return () => { active = false; };
+  }, [project.id, revision, t]);
+
+  const startDraft = (snapshot) => {
+    setDraft(snapshot.resources);
+    setDraftRevision(snapshot.settings_revision);
+    setCommands({});
+    setSettingsConflict(false);
+    setError('');
+  };
+  const close = () => { setDraft(null); setError(''); };
+  const missingBranch = draft ? rowsMissingBranch(draft) : [];
+  const save = async () => {
+    const unparsed = unparsedCommand(draft, commands);
+    if (unparsed) {
+      setError(tFactory('repositories.dialog.commandError', { name: unparsed.resource.name, message: unparsed.message }));
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await codingApi.updateProject(project.id, {
+        resources: applyCommandDrafts(draft, commands),
+        ...(draftRevision ? { expected_settings_revision: draftRevision } : {}),
+      });
+      setResourceProject(result);
+      window.dispatchEvent(new Event('anton:projects-changed'));
+      close();
+    } catch (reason) {
+      if (draftRevision && reason.status === 409) {
+        setSettingsConflict(true);
+        setError(tFactory('repositories.dialog.settingsChanged'));
+        setRevision((value) => value + 1);
+      } else setError(reason.message || t('projectSettings.errors.save'));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const reloadDraft = async () => {
+    setSaving(true);
+    try {
+      const latest = await codingApi.project(project.id);
+      setResourceProject(latest);
+      startDraft(latest);
+    } catch (reason) {
+      setError(reason.message || t('projects.loadFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (<>
+    <RailCard title={t('projectMerge.repositories')} defaultOpen>
+      <div className="flex flex-col items-start gap-2">
+        <span className="text-sm text-ink-3 break-all">
+          {project.capabilities?.directoryIsExternal ? project.path : t('projectMerge.noFolder')}
+        </span>
+        {resources?.length > 0 && <ul className="m-0 flex w-full list-none flex-col gap-2 p-0">
+          {resources.map((resource) => {
+            const location = resourceLocation(resource);
+            return <li key={resource.id} className="min-w-0 text-sm text-ink-2">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="break-all font-medium">{resource.name}</span>
+                {resource.default_branch && <code className="text-xs text-ink-3">{resource.default_branch}</code>}
+              </div>
+              {location !== resource.name && <code className="block break-all text-xs text-ink-3">{location}</code>}
+            </li>;
+          })}
+        </ul>}
+        {loadError && <Alert variant="danger">{loadError}</Alert>}
+        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => startDraft(resourceProject)}>{t('projectSettings.title')}</Button>}
+        {loadError && <Button size="sm" variant="subtle" onClick={() => {
+          setLoadError(''); setRevision((value) => value + 1);
+        }}>{t('repositoryPicker.tryAgain')}</Button>}
+      </div>
+      {draft && !suspended && <Modal open onClose={close} labelledBy="project-repositories-title" size="md" dismissible={!saving && !cloning}>
+        <ModalHeader id="project-repositories-title" title={t('projectSettings.title')} onClose={close} />
+        <ModalBody>
+          <ProjectResourcesEditor
+            title={t('projectMerge.repositories')}
+            resources={draft} connections={connections} computers={computers} availability={[]}
+            savedResourceCount={resources.length}
+            commandDrafts={commands} disabled={saving}
+            onChange={setDraft}
+            onCommandChange={(id, phase, value) => setCommands((current) => ({ ...current, [`${id}:${phase}`]: value }))}
+            onError={setError}
+            checkout={{ updateResources: (change) => setDraft((current) => current && change(current)) }}
+            baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
+            onBusyChange={setCloning}
+          />
+          {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} />}
+          {missingBranch.length > 0 && (
+            <p className="text-sm text-ink-3" role="status">
+              {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}
+            </p>
+          )}
+          {error && <Alert variant="danger">{error}</Alert>}
+          {settingsConflict && <Button size="sm" onClick={reloadDraft} disabled={saving}>{t('repositoryDrawer.refresh')}</Button>}
+        </ModalBody>
+        <ModalFooter cancel={<Button variant="subtle" onClick={close} disabled={saving || cloning}>{t('projectSettings.cancel')}</Button>}>
+          <Button variant="primary" onClick={save} disabled={saving || cloning || settingsConflict || missingBranch.length > 0}>{t('projectSettings.save')}</Button>
+        </ModalFooter>
+      </Modal>}
+    </RailCard>
+    {(probeFailed || (supportsConnections && resources)) && (
+      <RailCard title={tFactory('connections.title')} defaultOpen keepMounted>
+        {probeFailed && <div className="grid gap-2">
+          <Alert variant="danger">{tFactory('connections.loadFailed')}</Alert>
+          <Button size="sm" onClick={retryProbe}>{t('repositoryPicker.tryAgain')}</Button>
+        </div>}
+        {supportsConnections && resources && <ProjectConnections projectId={project.id} inventory={connections} resources={resources}
+          revision={revision} conditionalWrites={Number(factoryVersion.version) >= 3}
+          onRetryVersion={rereadFactoryVersion} onSavingChange={setConnectionsSaving} onOpenApps={onNavigateToConnectors} />}
+      </RailCard>
+    )}
+  </>);
+}

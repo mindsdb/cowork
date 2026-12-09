@@ -36,6 +36,29 @@ describe('collection/PageHeader', () => {
     expect(screen.getByRole('button', { name: 'Run now' })).toBeInTheDocument();
   });
 
+  it('trail with a title puts the kicker on its own row between the trail and the h1, outside the heading', () => {
+    render(
+      <PageHeader
+        crumbs={[{ label: 'Library', onClick: () => {} }]}
+        title="Login flake"
+        kicker={<span>Finding</span>}
+      />,
+    );
+    const kicker = screen.getByText('Finding');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Login flake' });
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(heading).not.toContainElement(kicker);
+    expect(nav).not.toContainElement(kicker);
+    expect(nav.compareDocumentPosition(kicker) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(kicker.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('trail with a title and no kicker draws no kicker row', () => {
+    const { container } = render(<PageHeader crumbs={[{ label: 'Library' }]} title="Login flake" />);
+    const header = container.querySelector('header');
+    expect(header?.children).toHaveLength(2);
+  });
+
   it('back shape renders a "← label" link that invokes onBack', () => {
     const onBack = vi.fn();
     render(<PageHeader onBack={onBack} backLabel="Skills" current="My skill" />);

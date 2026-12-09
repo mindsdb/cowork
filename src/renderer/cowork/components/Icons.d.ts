@@ -47,6 +47,7 @@ declare const Ico: {
   play: IconRenderer;
   phone: IconRenderer;
   reload: IconRenderer;
+  robot: IconRenderer;
   send: IconRenderer;
   settings: IconRenderer;
   slider: IconRenderer;

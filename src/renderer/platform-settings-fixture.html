@@ -16,12 +16,35 @@
   <body>
     <div id="root"></div>
     <script>
+      // ?records opens Settings › Factory › Records on a desktop shell's bridge:
+      // a signed-in account in MindsDB and Personal, the stores that still
+      // hold the records marker (none; ?records=personal Personal's;
+      // ?records=other Personal's and one Settings can't name), and terminal
+      // tabs, so the Factory group lists Terminal before Records.
+      const records = new URLSearchParams(location.search).get('records');
+      if (records !== null) {
+        const part = (value) => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+        const orgIds = records === 'personal' ? ['org-personal'] : records === 'other' ? ['org-personal', null] : [];
+        window.antontron = {
+          getAccessToken: async () => `${part({ alg: 'none' })}.${part({ sub: 'fixture-user', name: 'Alex Morgan' })}.x`,
+          mindshubListOrgs: async () => ({
+            orgs: [{ id: 'org-mindsdb', name: 'MindsDB' }, { id: 'org-personal', name: 'Personal' }],
+            activeOrgId: 'org-mindsdb',
+          }),
+          factoryRecords: { deleteAll: async () => ({ ok: true }), pending: async () => ({ orgIds }) },
+          userTerminal: {
+            list: async () => null, restoredCount: async () => null, settings: async () => null,
+            setAvailable: () => {}, onData: () => () => {}, onChanged: () => () => {}, onToggle: () => () => {},
+          },
+        };
+      }
       // This development-only entry never contacts an API or opens an external page.
       window.fetch = async (input) => {
         const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
         const payload = path.includes('/skills') ? { skills: [] }
           : path.includes('/health') ? { status: 'ok' }
           : path.includes('/validate') ? { config_ready: true }
+          : records !== null && path.endsWith('/factory/version') ? { factory_api_version: 7 }
           : {};
         return new Response(JSON.stringify(payload), { headers: { 'Content-Type': 'application/json' } });
       };

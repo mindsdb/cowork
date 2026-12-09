@@ -1,6 +1,6 @@
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
@@ -25,7 +25,13 @@ import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/disp
 import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
+import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
+import { FactoryTabContent } from './factory/workspace/FactoryTabContent';
+import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
+import { FactoryStartBox } from './factory/start/FactoryStartBox';
+import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { ConfirmModal } from './components/ConfirmModal';
+import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
@@ -59,12 +65,17 @@ import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
 import CodeView from './code/CodeView';
+import { codingApi } from './code/api';
+import { UnifiedProjectsContext } from './code/UnifiedProjectsContext';
+import { useUnifiedProjectsAvailable } from './code/useUnifiedProjectsAvailable';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
 import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
+import { FactoryProjectSettingsProvider } from './factory/projectSettings/FactoryProjectSettings';
+import { requestSkillsLibrarySkill } from './factory/skills/skillsLibraryRequest';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
-import SearchModal from './components/SearchModal';
+import { WorkspaceSearchModal } from './factory/search/WorkspaceSearchModal';
 import { projectLabel } from './lib/projectLabel';
 import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
@@ -104,6 +115,16 @@ import { useNotionPagePicker } from './hooks/useNotionPagePicker';
 import NotionPagePickerModal from './components/NotionPagePickerModal';
 import { useAccountUser } from './hooks/useAccountUser';
 import { LiveAppAvailabilityWatcher } from './hooks/useLiveAppAvailability';
+import { useLibraryRequests } from './factory/library/libraryRequests';
+import { useFactoryVersion } from './factory/useFactoryVersion';
+import { FactoryWorkspace } from './factory/workspace/FactoryWorkspace';
+import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/FactorySideBar';
+import { FactoryRail } from './factory/workspace/FactoryRail';
+import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
+import { factoryCountsOf, hasCount } from './factory/workspace/counts';
+import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
+import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -137,7 +158,7 @@ import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
 import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchProjectsStrict, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -229,6 +250,10 @@ import { forgetLegacyBrowserPrefs, setBrowserSettingSaver, syncBrowserPrefs } fr
 import { reportTurnEnd, TURN_STOPPED, waitForTurnEnd } from './lib/voice/turnEnds';
 import { SharedArtifactPreview } from './components/artifact/SharedArtifactPreview';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { UserTerminalDock } from './terminal/UserTerminalPanel';
+import { projectOnScreen } from './terminal/projectOnScreen';
+import { TEXT_SLOT, withTextSlot } from './lib/textSlot';
+import { terminalAvailable, useTerminalPanel } from './terminal/panelState';
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -243,12 +268,10 @@ const CONNECT_FOLLOWUPS = [
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
 
-/* A translated sentence with one value shown in bold. The value goes in as a
-   marker, so each language keeps its own word order around it. */
-const BOLD_MARK = '\u0000';
+/* A translated sentence with one value shown in bold, wherever the
+   language puts it. */
 function withBold(key, name, value) {
-  const [before, after = ''] = tApp(key, { [name]: BOLD_MARK }).split(BOLD_MARK);
-  return <>{before}<strong>{value}</strong>{after}</>;
+  return withTextSlot(tApp(key, { [name]: TEXT_SLOT }), <strong>{value}</strong>);
 }
 
 // Print a version/build banner to the browser console on startup so
@@ -738,6 +761,11 @@ function RoutedArtifactsView(props) {
   </>;
 }
 
+
+async function loadLibraryProjects(signal) {
+  return (await fetchProjectsStrict(signal)).filter(canRunProject);
+}
+
 function AppCore() {
   const { t: tSettings } = useTranslation('settings');
   // Seed from the read-through cache of the last settings fetch, not a literal
@@ -1077,6 +1105,7 @@ function AppCore() {
   // null = no section selected: the mobile master-detail shows its section
   // list; desktop (no list) falls back to 'agent' where it's read.
   const [settingsSection, setSettingsSection] = useState(null);
+  const [kindsEntry, setKindsEntry] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
   const [customMcpOpen, setCustomMcpOpen] = useState(false);
@@ -1089,6 +1118,10 @@ function AppCore() {
   // Ids awaiting the delete confirm: one from a row's menu, several from a
   // list's selection (ENG-4937). Empty = no modal.
   const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
+  /* The work each saved Claude Code task in the pending delete would lose:
+     { key, checks: { [taskId]: check } }, where key names the pending ids and
+     a check is null while main inspects that task's worktree. */
+  const [pendingDeleteWork, setPendingDeleteWork] = useState(null);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
   // What deleting it does with other people's work in it (ENG-4943).
@@ -2353,6 +2386,10 @@ function AppCore() {
       // doc, Cmd+B bolds and Cmd+K adds a link.
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
+      // The Factory panel owns B and N in capture. Its terminal and dialogs
+      // may deliberately leave a chord to the focused control.
+      if (routeRef.current === 'factory' && (key === 'b' || key === 'n'
+        || factoryTerminalOwnsControl(e) || dialogOwnsFactoryKeys(e.target))) return;
       if (key === 'b') {
         // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
@@ -2423,9 +2460,13 @@ function AppCore() {
     window.gravityField?.setActive?.(visible);
   }, [appearanceSettings.showDots]);
 
-  // Cowork and Code are peer workspaces, not routes within one another.
+  // The factory version route's answer is kept once known, so a later failed
+  // read does not take Factory away.
+  const { result: factoryVersion, refresh: refreshFactoryVersion } = useFactoryVersion();
+  const factoryAvailable = factoryVersion?.kind === 'version';
+  // Cowork, Code and Factory are peer workspaces, not routes within one another.
   // Keeping this separate from the Cowork route means each surface remains
-  // mounted while the other is visible: drafts, scroll position, selected
+  // mounted while another is visible: drafts, scroll position, selected
   // tasks, and live streams survive an instant workspace switch.
   const [workspaceMode, setWorkspaceMode] = useState(() => (
     codeFixtureActive
@@ -2435,9 +2476,13 @@ function AppCore() {
   // Rendering and keyboard routing use the effective mode, so turning the
   // preference off cannot leave a single-frame Code remnant while React runs
   // the transition effect below.
+  const factory = useFactoryWorkspace({ codeModeEnabled, factoryAvailable, setWorkspaceMode });
+  const factoryModeEnabled = factory.enabled;
   const effectiveWorkspaceMode = codeModeEnabled && workspaceMode === 'code'
     ? 'code'
-    : 'cowork';
+    : factoryModeEnabled && workspaceMode === 'factory'
+      ? 'factory'
+      : 'cowork';
   // Keyed on the effective mode so every entry point reports the switch, and a
   // Code preference that is off never records a visit. The tracker keeps only
   // the first per launch.
@@ -2451,19 +2496,28 @@ function AppCore() {
   // keep it alive so later Cowork/Code switches preserve in-progress state.
   const [codeWorkspaceMounted, setCodeWorkspaceMounted] = useState(() => codeFixtureActive);
   const changeWorkspace = useCallback((next) => {
-    if (next !== 'cowork' && next !== 'code') return;
+    if (next !== 'cowork' && next !== 'code' && next !== 'factory') return;
     if (next === 'code' && !codeModeEnabled) return;
+    if (next === 'factory' && !factoryModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
+    if (next === 'factory') factory.mount();
     // The words typed so far cross the switch (lib/modeSwitchDraft): into
     // Code's box, or back into New task's when it holds none of its own.
-    if (next === 'code' && workspaceMode !== 'code') carryToCode(getDraft('new'));
+    // Coming from Factory carries nothing, so Code's own draft stays.
+    if (next === 'code' && workspaceMode === 'cowork') carryToCode(getDraft('new'));
     if (next === 'cowork' && workspaceMode === 'code') {
       const carried = codeDraftText();
       if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
     }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
+  }, [codeModeEnabled, factoryModeEnabled, factory.mount, sidebarPopout, workspaceMode]);
+  // The workspace the user was in before Factory, so Factory's Library opens
+  // on the project of the task they came from.
+  // Kept as state, so the Terminal can read Factory's source project while
+  // the window draws.
+  const [leftForFactory, setLeftForFactory] = useState('cowork');
+  if (effectiveWorkspaceMode !== 'factory' && leftForFactory !== effectiveWorkspaceMode) setLeftForFactory(effectiveWorkspaceMode);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2542,7 +2596,7 @@ function AppCore() {
   const [route, setRoute] = useState(initialNav.route); // home | task | projects | scheduled | schedule-detail | artifacts | channels | customize
   // Keep a ref of the live route so the keydown listener (bound
   // once on mount) can read it without a re-bind on every nav.
-  routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
+  routeRef.current = effectiveWorkspaceMode === 'cowork' ? route : effectiveWorkspaceMode;
   // The Use Case Gallery column beside Home.
   // The mode switch's own state (ENG-4923): Compare reached from it is New
   // task with two models (ENG-5106); Code chosen from it on the web offers
@@ -2566,7 +2620,7 @@ function AppCore() {
   // with content; the home stage keeps the full ambient motion.
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    const denseWorkspace = effectiveWorkspaceMode === 'code' || route !== 'home';
+    const denseWorkspace = effectiveWorkspaceMode !== 'cowork' || route !== 'home';
     document.body.classList.toggle('gf-quiet', denseWorkspace);
     // The field is decorative, so dense work surfaces update it at a much
     // lower frequency. Its slow drift remains visible without competing with
@@ -2646,6 +2700,18 @@ function AppCore() {
   }, [health.status]);
 
   const toastManager = useToastManager();
+  const desktopProjects = host.isElectron && !orgMode && (health.status === 'ok' || codeFixtureActive);
+  const unifiedProjects = useUnifiedProjectsAvailable(desktopProjects);
+  useEffect(() => {
+    if (!unifiedProjects) return;
+    void codingApi.consumeProjectImportNotice().then(({ count }) => {
+      if (count > 0) toastManagerRef.current?.add({
+        title: i18n.t('projectMerge.notice', { ns: 'code', count }),
+        type: 'success',
+        timeout: 0,
+      });
+    }).catch(() => { /* The one-time notice may already have been consumed. */ });
+  }, [unifiedProjects]);
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
   const {
     updateState,
@@ -3923,11 +3989,6 @@ function AppCore() {
     },
   });
 
-  // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
-  // Cowork new-task closure (which captures fresh setRoute/setTasks).
-  useEffect(() => {
-    newTaskRef.current = effectiveWorkspaceMode === 'code' ? openNewCodingTask : newTask;
-  }, [effectiveWorkspaceMode, newTask, openNewCodingTask]);
 
   const clearActive = useCallback(() => {
     setTasks((prev) => prev.map((t) => t.status === 'active' ? { ...t, status: 'idle' } : t));
@@ -3950,6 +4011,33 @@ function AppCore() {
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  const libraryRequests = useLibraryRequests(codeSkillScopeKey);
+  const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
+  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+    view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
+    navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
+    scope: codeSkillScopeKey, enabled: factoryModeEnabled, mounted: factory.mounted, active: factoryKeysActive,
+    bringToFront: () => { setSettingsOpen(false); changeWorkspace('factory'); },
+    dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
+    revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
+  });
+  const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
+  const [coordinatorEntry, setCoordinatorEntry] = useState(null);
+  const [startUpdate, setStartUpdate] = useState(null);
+  // A new object each time Start work (⌘N) runs, so the Start tab's box takes the caret once.
+  const [startFocus, setStartFocus] = useState(null);
+  // In Factory the Terminal draws in the workspace's slot below its tabs and split.
+  const { shown: terminalShown } = useTerminalPanel();
+  const [terminalSlot, setTerminalSlot] = useState(null);
+  const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
+  const coordinatorOpen = coordinatorEntry?.store === codeSkillScopeKey;
+  const coordinatorProject = (coordinatorOpen ? runnableProjects.find(project => project.id === coordinatorEntry.id) : null)
+    ?? findDefaultProject(runnableProjects);
+  // The shell may mount before the sidecar. A successful health check retries
+  // its shared availability probe if the first request failed during startup.
+  useEffect(() => {
+    if (health.status === 'ok') refreshFactoryVersion();
+  }, [health, codeSkillScopeKey, refreshFactoryVersion]);
 
   // undefined (never a real accountId or the null of "signed out") so the
   // very first render always runs the check below at least once.
@@ -4212,9 +4300,34 @@ function AppCore() {
   // list — hence the isMobile-gated null. Single home for this rule so the
   // call sites don't each re-spell it.
   const openSettings = (section = null) => {
+    setKindsEntry(null);
     if (section) setSettingsSection(section);
     else if (isMobile) setSettingsSection(null);
     setSettingsOpen(true);
+  };
+
+  const openProjectKinds = useCallback((projectId) => {
+    setKindsEntry({ store: codeSkillScopeKey, projectId });
+    setSettingsSection('factoryKinds');
+    setSettingsOpen(true);
+  }, [codeSkillScopeKey]);
+  const projectMergeContext = useMemo(() => ({
+    enabled: unifiedProjects, connections: connectors, accountScope: codeSkillScopeKey,
+    onOpenProjectKinds: factoryAvailable ? openProjectKinds : undefined,
+    projectSettingsSuspended: settingsOpen || effectiveWorkspaceMode !== 'cowork',
+  }), [unifiedProjects, connectors, codeSkillScopeKey, factoryAvailable, openProjectKinds, settingsOpen, effectiveWorkspaceMode]);
+  const changeSettingsSection = (section) => {
+    setKindsEntry(null);
+    setSettingsSection(section);
+  };
+
+  /* Settings' Factory → Projects opens a project's page the way the other
+     project links do, in Cowork, and closes Settings on the way out. */
+  const openFactoryProject = (project) => {
+    setSettingsOpen(false);
+    setWorkspaceMode('cowork');
+    if (project) setSelectedProject(project);
+    setRoute('projects');
   };
 
   // A link into Settings (?settings=appearance&section=branding, captured in
@@ -4256,6 +4369,91 @@ function AppCore() {
     // Flip route state; the URL bridge mirrors it and the route element's
     // enterRoute() (re)fetches that view's data.
     setRoute(key);
+  };
+  // The project of the place the user came to Factory from: the open work
+  // item's, else the Code task's or the Cowork task's, else Cowork's project.
+  const factorySourceProjectId = () => {
+    const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
+    if (itemProject) return itemProject;
+    if (workspaceTabs.route?.kind === 'agent') {
+      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspaceTabs.route.id);
+      const workItemId = workspaceItems.receipts.get(workspaceTabs.route.id)?.workItemId;
+      const project = session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id;
+      if (project) return project;
+    }
+    if (workspaceTabs.route?.projectId && workspaceTabs.route.kind !== 'library' && workspaceTabs.route.kind !== 'start') return workspaceTabs.route.projectId;
+    if (leftForFactory === 'code') {
+      return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
+    }
+    if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
+    return selectedProject?.id;
+  };
+  // The project on screen, where New terminal opens (projectOnScreen).
+  const factoryProjectIdOnScreen = effectiveWorkspaceMode === 'factory' ? factorySourceProjectId() ?? null : null;
+  const codeSessionOnScreen = effectiveWorkspaceMode === 'code' && !codeNewTask && !codeManagementRoute
+    ? codingSessions.find((session) => session.id === activeCodingSessionId) ?? null
+    : null;
+  const terminalProject = useMemo(() => projectOnScreen({
+    mode: effectiveWorkspaceMode,
+    codeSession: codeSessionOnScreen,
+    factoryProjectId: factoryProjectIdOnScreen,
+    taskProject: route === 'task' && currentTask ? currentTaskProject : null,
+    projects: runnableProjects,
+    selected: runnableSelectedProject,
+  }), [effectiveWorkspaceMode, codeSessionOnScreen, factoryProjectIdOnScreen, route, currentTask, currentTaskProject, runnableProjects, runnableSelectedProject]);
+  const startFactoryWork = () => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    setStartFocus({});
+    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+  };
+  // "Update it with an agent" opens the Start tab on the page's project, and
+  // only that tab's box gets the opening.
+  usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
+    setStartUpdate({ store: codeSkillScopeKey, opening });
+    workspaceTabs.open({ kind: 'start', projectId });
+  });
+  // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
+  // Cowork new-task closure (which captures fresh setRoute/setTasks).
+  useEffect(() => {
+    newTaskRef.current = effectiveWorkspaceMode === 'code'
+      ? openNewCodingTask
+      : effectiveWorkspaceMode === 'factory' ? startFactoryWork : newTask;
+  });
+  // Factory's side bar opens its views in Factory's own pane, never through
+  // navigate(), which would return the window to Cowork.
+  const openFactoryView = (view) => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    if (view === 'inbox') factoryInbox.showList();
+    else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
+  };
+  // Factory's Coordinator row opens the coordinator's panel beside the page,
+  // on the project of the place the user came from, or closes it.
+  const toggleFactoryCoordinator = () => {
+    if (sidebarPopout) setNavPopoutOpen(false);
+    setCoordinatorEntry(coordinatorOpen ? null : { store: codeSkillScopeKey, id: factorySourceProjectId() ?? null });
+  };
+  // Whether the panel can show this project, as coordinatorProject finds it.
+  const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
+  /* The Agents list's Open on a coordinator's row opens the panel on that
+     coordinator's project. A project the panel can't show opens nothing, so
+     the panel never falls back to the default project's coordinator. */
+  const openFactoryCoordinator = (sessionId) => {
+    const row = factoryInbox.load.snapshot?.sessions.find((session) => session.session_id === sessionId);
+    if (!row || !canRunProjectId(row.project_id)) return;
+    setCoordinatorEntry({ store: codeSkillScopeKey, id: row.project_id });
+  };
+  /* Factory's Project settings sends its Connections and Skills buttons to
+     Cowork's own Connect Apps and Data and Skills pages, closing Settings on
+     the way as openFactoryProject does. A skill's read-only view names the
+     skill, and the Skills page opens on it. */
+  const openFactoryConnectors = () => {
+    setSettingsOpen(false);
+    navigate('customize');
+  };
+  const openFactorySkills = (label) => {
+    setSettingsOpen(false);
+    requestSkillsLibrarySkill(label);
+    navigate('skills');
   };
 
 
@@ -6515,28 +6713,68 @@ function AppCore() {
     }
   };
 
+  /* The other tasks of the same delete. Their branches go too, so main
+     doesn't count a commit only they hold as kept, in the prompt's check or
+     in the removal's second check. */
+  const alsoDeletingWith = (ids, taskId) => ids.filter((id) => id !== taskId);
+
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
   // Takes one id or a list of them (a list's selection); either way the
   // person confirms once.
-  const handleDeleteTask = (taskIdOrIds) => {
+  const handleDeleteTask = async (taskIdOrIds) => {
     const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
     if (!ids.length) return;
     diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
     setPendingDeleteTaskIds(ids);
+    setPendingDeleteWork(null);
+    /* A saved Claude Code task may hold uncommitted changes or unmerged
+       commits in its worktree, which removing the worktree and its branch
+       would lose, so the prompt waits for main's check of each such task and
+       names the work. */
+    const codingTasks = ids
+      .map((id) => tasks.find((t) => t.id === id))
+      .filter((task) => task?.harness === 'claude-code' && task?.projectPath);
+    if (!codingTasks.length) return;
+    const key = ids.join('\n');
+    setPendingDeleteWork({ key, checks: Object.fromEntries(codingTasks.map((task) => [task.id, null])) });
+    await Promise.all(codingTasks.map(async (task) => {
+      let check;
+      try {
+        check = await host.inspectCodingTask(task.id, task.projectPath, alsoDeletingWith(ids, task.id));
+      } catch (e) {
+        check = { ok: false, reason: e?.message || String(e) };
+      }
+      setPendingDeleteWork((prev) => (prev?.key === key ? { key, checks: { ...prev.checks, [task.id]: check } } : prev));
+    }));
   };
-  const performDeleteTask = async (taskId) => {
+  /* Removes a deleted Claude Code task's worktree and branch. It runs only
+     after the conversation's delete succeeded, so a refused delete brings the
+     task back with its work where it was, and its session keeps running. Main
+     stops the session first and compares the worktree with the work the
+     prompt named in `check`. When anything new appeared, main keeps the
+     worktree and branch. Each step that stopped the removal gets its own
+     warning, naming where the worktree and branch stay. */
+  const removeCodingTaskFolder = async (taskId, projectPath, check, alsoDeleting) => {
+    let result;
+    try {
+      result = await host.removeCodingTask(taskId, projectPath, confirmedTaskWork(check), alsoDeleting);
+    } catch (e) {
+      result = { ok: false, step: 'worktree', reason: e?.message || String(e) };
+    }
+    if (result?.ok !== false) return;
+    // The name main's taskBranchName gives the branch, for a warning nothing else names it in.
+    toastManager.add({ type: 'warning', timeout: 0, ...removalWarning(tApp, result, check, `claude/${taskId}`) });
+  };
+  /* `confirmedCheck` is the check the delete prompt showed for this task,
+     undefined for a task that isn't a saved Claude Code task, and
+     `alsoDeleting` the other tasks of the same delete, as its check had them. */
+  const performDeleteTask = async (taskId, confirmedCheck, alsoDeleting = []) => {
     if (!taskId) return;
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
-    // Fire-and-forget: stop the PTY (if still running) and remove its git
-    // worktree/branch under <project>/.claude_tasks/<taskId>/ so deleted
-    // tasks don't leave orphaned directories behind. A no-op on web/for
-    // non-claude-code tasks (host.removeCodingTask itself no-ops there).
-    if (task?.harness === 'claude-code' && task?.projectPath) {
-      host.removeCodingTask(taskId, task.projectPath).catch(() => {});
-    }
+    const codingProjectPath = task?.harness === 'claude-code' && task?.projectPath ? task.projectPath : null;
     deletedTaskIdsRef.current.add(taskId);
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     // Its unsent reply draft has nowhere to go back to.
@@ -6558,10 +6796,13 @@ function AppCore() {
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
       return;
     }
+    let deleted = false;
     try {
       await deleteConversation(taskId);
+      deleted = true;
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_server_delete_ok", '[performDeleteTask] server delete ok');
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
@@ -6622,8 +6863,15 @@ function AppCore() {
         description: e?.message,
       });
     }
+    if (deleted && codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
     fetchPins().then((data) => setPins(data.pins || [])).catch(() => {});
   };
+  /* The delete prompt's note for each saved Claude Code task in the pending
+     delete that has something to show. Empty while the checks belong to an
+     earlier pending delete, so the prompt passes no note at all. */
+  const pendingDeleteNotes = pendingDeleteWork?.key === pendingDeleteTaskIds.join('\n')
+    ? Object.entries(pendingDeleteWork.checks).filter(([, check]) => hasTaskWorkNote(check))
+    : [];
 
   // Pending delete-turn confirm payload — null when no modal is open.
   // The user clicked the trash on the turn's anchor row (the assistant
@@ -7485,6 +7733,13 @@ function AppCore() {
   // Model Router isn't a real catalog model — Composer.jsx injects its own
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
+  const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
+  const factorySettingsModelMeta = {
+    ...modelMeta,
+    engineCatalog: {
+      defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
+    },
+  };
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
     : models;
@@ -7568,6 +7823,12 @@ function AppCore() {
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
+    // Factory's strip and the switch to Factory change workspace only, so the
+    // user lands back on the Cowork task or Code session they left.
+    if (next === 'factory' || (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code'))) {
+      changeWorkspace(next);
+      return;
+    }
     if (next === 'code') {
       if (codeOffered) { setCodeOfferOpen(true); return; }
       changeWorkspace('code');
@@ -7580,6 +7841,29 @@ function AppCore() {
     setHomeCompare(next === 'compare');
     navigate('home');
   };
+  const factoryRouteKind = workspaceTabs.route?.kind;
+  const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
+  const factoryCounts = factoryCountsOf(factoryInbox);
+  const factorySideBar = {
+    view: factorySidebarView,
+    views: { inbox: true, agents: true, library: true },
+    counts: factoryCounts,
+    onOpen: openFactoryView,
+    rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list' },
+    onStartWork: startFactoryWork,
+    onOpenCoordinator: coordinatorOpen || coordinatorProject ? toggleFactoryCoordinator : undefined,
+    coordinatorOpen,
+    groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
+      active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
+      visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
+      notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT} />,
+  };
+  const startProps = (projectId, sourceTab, pageUpdate = null, focusRequest = null) => ({
+    embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
+    models: factoryModels, modelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
+  });
+  const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
   // going to both sides (Drive and Notion picks stay with New task).
   const startComparisonFromHome = async ({ text, sides }) => {
@@ -7605,8 +7889,10 @@ function AppCore() {
     <WorkspaceModeSwitch
       iconOnly
       withCompare={showCompare}
+      withFactory={codeSwitchable && factoryModeEnabled}
+      factoryDot={hasCount(factoryCounts.openAsks)}
       codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
+      value={effectiveWorkspaceMode !== 'cowork' ? effectiveWorkspaceMode : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
       onChange={switchToMode}
     />
   ) : null;
@@ -7728,7 +8014,7 @@ function AppCore() {
           projectsCount={projects.length}
           artifactsCount={artifacts.length}
           connectorsCount={connectors.length}
-          activeRoute={effectiveWorkspaceMode === 'code'
+          activeRoute={effectiveWorkspaceMode !== 'cowork'
             ? null
             : (route === 'task' ? null : (route === 'schedule-detail' ? 'scheduled' : route))}
           activeWorkspace={effectiveWorkspaceMode}
@@ -7749,6 +8035,11 @@ function AppCore() {
           agentLabel={agentLabel}
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
+          factoryBody={<FactorySideBar {...factorySideBar} />}
+          factoryFooterNotice={factoryInbox.load.stale || factoryInbox.load.failed || !serverOnline ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
+          factoryRail={<FactoryRail {...factorySideBar} />}
+          showFactory={factoryModeEnabled}
+          factoryDot={hasCount(factoryCounts.openAsks)}
           onWorkspaceChange={changeWorkspace}
           onSelectTask={selectTask}
           onNewTask={newTask}
@@ -7765,6 +8056,7 @@ function AppCore() {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
+          terminalToggle={terminalAvailable(factoryAvailable, host.userTerminal)}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
             : (sidebarCanCollapse ? () => setSidebarCollapsed((c) => !c) : undefined)}
@@ -8345,6 +8637,10 @@ function AppCore() {
         )}
         </div>
 
+        {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
+          navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
+          pageVisible={factorySidebarView === 'inbox'} />}
+
         {codeModeEnabled && codeWorkspaceMounted && (
           <div
             className="workspace-mode-panel"
@@ -8353,6 +8649,7 @@ function AppCore() {
           >
             <CodeView
               active={effectiveWorkspaceMode === 'code'}
+              settingsOpen={settingsOpen}
               account={codeAccountUser}
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
@@ -8376,12 +8673,46 @@ function AppCore() {
               onOpenProjects={openCodingProjects}
               onOpenTasks={openCodingTasks}
               onOpenSkills={openCodingSkills}
+              onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
               onOpenNewTask={openNewCodingTask}
               onConnectMindsHub={!ssoConnected && host.isElectron ? handleSsoSignIn : undefined}
               onSessionsChange={setCodingSessions}
               onSelectionChange={changeCodingSelection}
               onAttentionSelect={selectCodingSession}
               taskActions={codeTaskActions}
+            />
+          </div>
+        )}
+
+        {factoryModeEnabled && factory.mounted && (
+          <div
+            className="workspace-mode-panel"
+            hidden={effectiveWorkspaceMode !== 'factory'}
+            aria-hidden={effectiveWorkspaceMode !== 'factory'}
+          >
+            {factoryRestore.failed && <div role="alert">
+              {i18n.t('workspace.layoutUnavailable', { ns: 'factory' })}
+              <Button size="sm" onClick={factoryRestore.retry}>{i18n.t('load.retry', { ns: 'factoryInbox' })}</Button>
+            </div>}
+            <FactoryWorkspace tabs={workspaceTabs} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
+              shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
+              onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
+              startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
+              renderRoute={(location, context) => <FactoryTabContent route={location} context={context} keysActive={factoryKeysActive}
+                inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
+                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={modelMeta}
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,
+                  location.kind === 'start' ? startFocus : null)}
+                onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
+                receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
+                onOpenMemories={() => navigate('memory')} />}
+              coordinator={coordinatorOpen && coordinatorProject ? (
+                <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
+                  onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
+                  onOpenPage={(page, otherPane) => workspaceTabs.open({ ...page, kind: 'page' }, { otherPane })}
+                  models={factoryModels} modelMeta={modelMeta} />
+              ) : null}
+              terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
           </div>
         )}
@@ -8417,7 +8748,7 @@ function AppCore() {
               appearanceAnchor={appearanceAnchor}
               onAppearanceAnchorShown={clearAppearanceAnchor}
               section={settingsSection}
-              onSectionChange={setSettingsSection}
+              onSectionChange={changeSettingsSection}
               serverOnline={serverOnline}
               serverBusy={serverBusy}
               serverBusyKind={serverBusyKind}
@@ -8428,6 +8759,13 @@ function AppCore() {
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
               updateState={updateState}
               onUpdateAction={handleUpdateAction}
+              factoryAccountKey={codeSkillScopeKey}
+              factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
+              factoryModels={factoryModels}
+              factoryModelMeta={factorySettingsModelMeta}
+              onOpenFactorySkills={() => openFactorySkills()}
+              factoryProjects={projects}
+              onOpenFactoryProject={openFactoryProject}
             />
           </Modal>
         ) : (
@@ -8479,7 +8817,7 @@ function AppCore() {
                 appearanceAnchor={appearanceAnchor}
                 onAppearanceAnchorShown={clearAppearanceAnchor}
                 section={settingsSection || 'agent'}
-                onSectionChange={setSettingsSection}
+                onSectionChange={changeSettingsSection}
                 serverOnline={serverOnline}
                 serverBusy={serverBusy}
                 serverBusyKind={serverBusyKind}
@@ -8490,6 +8828,13 @@ function AppCore() {
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
                 updateState={updateState}
                 onUpdateAction={handleUpdateAction}
+                factoryAccountKey={codeSkillScopeKey}
+                factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
+                factoryModels={factoryModels}
+                factoryModelMeta={factorySettingsModelMeta}
+                onOpenFactorySkills={() => openFactorySkills()}
+                factoryProjects={projects}
+                onOpenFactoryProject={openFactoryProject}
               />
             </ModalBody>
           </Modal>
@@ -8499,13 +8844,15 @@ function AppCore() {
             the canonical surface for connector management (route
             'customize'). UtilitiesView only carries memory / skills /
             publish now. */}
+        <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
+          slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
-      <SearchModal
+      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openTab={workspaceTabs.open}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSearch={searchCowork}
         onSelect={handleSearchSelect}
-        recents={searchOpen ? searchRecents(tasks, projects) : undefined}
+        recents={searchOpen && effectiveWorkspaceMode !== 'factory' ? searchRecents(tasks, projects) : undefined}
       />
 
       {sharePointModals}
@@ -8619,16 +8966,30 @@ function AppCore() {
         open={pendingDeleteTaskIds.length > 0}
         title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
         message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
+        note={pendingDeleteNotes.length > 0 ? (
+          <div className="grid gap-3">
+            {pendingDeleteNotes.map(([id, check]) => (
+              <div key={id} className="grid gap-1">
+                {pendingDeleteTaskIds.length > 1 && <div className="font-medium">{tasks.find((t) => t.id === id)?.title}</div>}
+                <DeleteTaskWork check={check} />
+              </div>
+            ))}
+          </div>
+        ) : null}
         confirmLabel={tApp('common.delete')}
         cancelLabel={tApp('common.keep')}
         destructive
-        onClose={() => setPendingDeleteTaskIds([])}
+        confirmDisabled={pendingDeleteWork?.key === pendingDeleteTaskIds.join('\n') && Object.values(pendingDeleteWork.checks).some((check) => check === null)}
+        onClose={() => { setPendingDeleteTaskIds([]); setPendingDeleteWork(null); }}
         onConfirm={async () => {
           const ids = pendingDeleteTaskIds;
+          // Each removal compares the worktree with the work this prompt named for that task.
+          const checks = pendingDeleteWork?.key === ids.join('\n') ? pendingDeleteWork.checks : {};
           setPendingDeleteTaskIds([]);
+          setPendingDeleteWork(null);
           // Each delete keeps its own recovery: a refused one puts its row
           // back and says so, without holding up the others.
-          await Promise.allSettled(ids.map((id) => performDeleteTask(id)));
+          await Promise.allSettled(ids.map((id) => performDeleteTask(id, checks[id], alsoDeletingWith(ids, id))));
         }}
       />
 
@@ -8814,9 +9175,24 @@ function AppCore() {
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
           <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
-            <CoworkProvider value={coworkValue}>
-              <CoworkRouterProvider router={routerRef.current} />
-            </CoworkProvider>
+            <UnifiedProjectsContext.Provider value={projectMergeContext}>
+              <CoworkProvider value={coworkValue}>
+                <FactoryProjectSettingsProvider
+                  suspended={settingsOpen || effectiveWorkspaceMode !== 'factory'}
+                  connections={connectors}
+                  defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
+                  defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+                  models={mindsModels}
+                  modelMeta={modelMeta}
+                  skillScopeKey={codeSkillScopeKey}
+                  onOpenConnectors={openFactoryConnectors}
+                  onOpenSkills={openFactorySkills}
+                  onOpenProjectKinds={factoryAvailable ? openProjectKinds : undefined}
+                >
+                  <CoworkRouterProvider router={routerRef.current} />
+                </FactoryProjectSettingsProvider>
+              </CoworkProvider>
+            </UnifiedProjectsContext.Provider>
           </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>

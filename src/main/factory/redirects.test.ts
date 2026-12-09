@@ -1,0 +1,1896 @@
+import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+
+vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
+
+import { promptDigest } from '../../shared/claude-submit-text';
+import { clearServerCredentials, publishServerCredentials } from '../server-auth';
+import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import type { ScreenSnapshot } from './claude-screen';
+import type { ClaudeHookSeen } from './cowork-hook';
+import {
+  countTerminalInput,
+  createRedirectCounter,
+  forgetTerminalInput,
+  mayTakeBack,
+  type NotClearCause,
+  type PromptContext,
+  type PromptInput,
+  type RecentPrompt,
+  type RedirectCounterDeps,
+  type RedirectResult,
+  type TakeBackKey,
+} from './redirects';
+
+interface RecordedCall {
+  readonly url: string;
+  readonly method: string;
+  /* Header names as Headers reads them, in lower case. */
+  readonly headers: Record<string, string>;
+  readonly body: string;
+}
+
+const NOW = new Date('2026-12-03T15:04:05.678Z');
+const ESC = '\x1b';
+const UP = '\x1b[A';
+const DOWN = '\x1b[B';
+const LEFT = '\x1b[D';
+const keys = (text: string): string[] => [...text];
+const paste = (text: string): string => `\x1b[200~${text}\x1b[201~`;
+const RECORDED: RedirectResult = { kind: 'recorded' };
+const MARKER = 'zebrafjord';
+
+/* A hook as the relay's tap hands it on, the writer's own, with no source,
+   reason, via or tool unless the test names one. */
+function hookSeen(event: string, notificationType: string | null = null, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
+  return { event, notificationType, source: null, reason: null, via: null, toolName: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null, ...more };
+}
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function harness(answer: (call: RecordedCall) => Response = () => jsonResponse(200, { recorded: true }), now: () => Date = () => NOW) {
+  const calls: RecordedCall[] = [];
+  const deps: RedirectCounterDeps = {
+    fetch: async (input, init) => {
+      const call: RecordedCall = {
+        url: String(input),
+        method: init?.method ?? 'GET',
+        headers: Object.fromEntries(new Headers(init?.headers).entries()),
+        body: typeof init?.body === 'string' ? init.body : '',
+      };
+      calls.push(call);
+      return answer(call);
+    },
+    origin: () => 'http://127.0.0.1:26866',
+    headers: () => ({ Authorization: 'Bearer token', 'X-Cowork-Window-Proof': 'proof' }),
+    now,
+    timeoutMs: 1_000,
+  };
+  const counter = createRedirectCounter(deps);
+  /* Feeds the user's chunks one input call each, and gathers every result. */
+  async function typeChunks(sessionId: string, ...chunks: string[]): Promise<RedirectResult[]> {
+    const results: RedirectResult[] = [];
+    for (const chunk of chunks) results.push(...await counter.input(sessionId, chunk, { typedByCowork: false }));
+    return results;
+  }
+  return { calls, counter, typeChunks };
+}
+
+describe('what counts as a redirect', () => {
+  it.each<[string, string[]]>([
+    ['a typed line, then Enter', ['fix the failing test\r']],
+    ['a line typed across several chunks', ['fi', 'x the ', 'test', '\r']],
+    ['pasted text, then Enter', ['\x1b[200~use the staging database\x1b[201~', '\r']],
+    ['a paste whose markers are split across chunks', ['\x1b[20', '0~pasted words\x1b[2', '01~', '\r']],
+    ['blanks before the text', ['   go on\r']],
+    ['a slash typed, removed, then text', ['/', '\x7f', 'go on\r']],
+    ['text, then the Esc key that stops the agent, then Enter', ['try the other branch', '\x1b', '\r']],
+    ['a line that goes on after Alt+Enter, then Enter', ['first part\x1b\rsecond part', '\r']],
+    ['text left after one backspace', ['ab\x7f', '\r']],
+    ['a line that goes on after a backslash and Enter, then Enter', ['first part\\\r', 'second part\r']],
+    ['a backslash removed with backspace, then Enter', ['the path\\\x7f\r']],
+    ['Up on a blank line, which recalls a prompt, then Enter', ['\x1b[A', '\r']],
+    ['Up twice and Down once, which still recalls a prompt, then Enter', ['\x1b[A', '\x1b[A', '\x1b[B', '\r']],
+  ])('posts once for %s', async (_name, chunks) => {
+    const { calls, typeChunks } = harness();
+    expect(await typeChunks('s1', ...chunks)).toEqual([RECORDED]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('posts twice for two Enters in one chunk', async () => {
+    const { calls, typeChunks } = harness();
+    expect(await typeChunks('s1', 'one\rtwo\r')).toEqual([RECORDED, RECORDED]);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("keeps each session's line apart", async () => {
+    const { calls, typeChunks } = harness();
+    expect(await typeChunks('s1', 'half a line')).toEqual([]);
+    expect(await typeChunks('s2', '\r')).toEqual([]);
+    expect(calls).toHaveLength(0);
+
+    expect(await typeChunks('s2', 'text in s2')).toEqual([]);
+    expect(await typeChunks('s1', '\r')).toEqual([RECORDED]);
+    expect(calls.map((call) => call.url)).toEqual(['http://127.0.0.1:26866/api/v1/factory/sessions/s1/redirects']);
+  });
+});
+
+describe('what does not count', () => {
+  it.each<[string, string[]]>([
+    ['Enter alone', ['\r']],
+    ['blanks, then Enter', ['   ', '\r']],
+    ['cursor keys other than Up and Down, then Enter', ['\x1b[C\x1b[D\x1bOC\x1b[1;5A\x1b[H', '\r']],
+    ['text cleared with a double Esc, then Enter', ['draft words', '\x1b', '\x1b', '\r']],
+    ['text, then Alt+Enter as its own chunk', ['draft words', '\x1b\r']],
+    ['text cleared with Ctrl-U, then Enter', ['draft words\x15', '\r']],
+    ['text cleared with Ctrl-C, then Enter', ['draft words\x03\r']],
+    ['text backspaced to empty, then Enter', ['abc', '\x7f\x7f\x08', '\r']],
+    ['other control characters, then Enter', ['\x01\x02\x05\t\n\x17', '\r']],
+    ['a slash command', ['/model opus\r']],
+    ['a slash command after blanks', ['  /clear\r']],
+    ['a \\r inside a bracketed paste', ['\x1b[200~first line\rsecond line\x1b[201~']],
+    ['a CSI sequence split inside its parameters', ['\x1b[1;', '5A', '\r']],
+    ['Alt+Enter, which adds a new line inside the prompt', ['add a test\x1b\r']],
+    ['a backslash, then Enter, which adds a new line inside the prompt', ['add a test\\', '\r']],
+  ])('posts nothing for %s', async (_name, chunks) => {
+    const { calls, typeChunks } = harness();
+    expect(await typeChunks('s1', ...chunks)).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('never posts for what Cowork typed, and a \\r in it ends the line', async () => {
+    const { calls, counter, typeChunks } = harness();
+    expect(await counter.input('s1', 'start line\r', { typedByCowork: true })).toEqual([]);
+    expect(calls).toHaveLength(0);
+
+    expect(await counter.input('s1', 'words from Cowork', { typedByCowork: true })).toEqual([]);
+    expect(await typeChunks('s1', '\r')).toEqual([]);
+
+    expect(await typeChunks('s1', 'half a user line')).toEqual([]);
+    expect(await counter.input('s1', 'hello\r', { typedByCowork: true })).toEqual([]);
+    expect(await typeChunks('s1', '\r')).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps the user's line when Cowork's data holds no \\r", async () => {
+    const { calls, counter, typeChunks } = harness();
+    expect(await typeChunks('s1', 'my line')).toEqual([]);
+    expect(await counter.input('s1', 'x', { typedByCowork: true })).toEqual([]);
+    expect(await typeChunks('s1', '\r')).toEqual([RECORDED]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("forget drops the session's line", async () => {
+    const { calls, counter, typeChunks } = harness();
+    expect(await typeChunks('s1', 'some text')).toEqual([]);
+    counter.forget('s1');
+    expect(await typeChunks('s1', '\r')).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+/* One step of what reaches the counter: the user's chunk, words or Enter a
+   tray send typed, a stop key Cowork pressed, a hook of the writer's, the
+   pty's answer that it never took Cowork's Enter, a prompt the Enter just
+   before submitted, or time passing. Each step but a prompt or a pause comes
+   STEP_MS after the one before. A prompt's hook reaches the sidecar HOOK_MS
+   after the step before it, or `lateMs` when the step says, and Claude Code
+   queued the prompt only when the step says so. A Stop, StopFailure or
+   Interrupt hook ends the turn, which drains each queued prompt before it.
+   A hook is the writer's own unless it names an agent. A `cols` step sets
+   the terminal's width, as the launcher does at each resize. A `shows` step
+   draws the rows above the input box that the screen at each later key
+   shows; with none, the key's screen read gives nothing. */
+type PromptStep =
+  | string
+  | { readonly cowork: string }
+  | { readonly stopKey: string }
+  | {
+    readonly hook: string; readonly notification?: string; readonly tool?: string; readonly call?: string; readonly source?: string;
+    readonly reason?: string; readonly via?: string; readonly agent?: string;
+  }
+  | { readonly shows: readonly string[] }
+  | { readonly refused: true }
+  | { readonly cols: number }
+  | { readonly prompt: string; readonly queued?: boolean; readonly lateMs?: number }
+  | { readonly wait: number };
+
+const STEP_MS = 100;
+/* How long after its Enter a prompt's hook reaches the sidecar. */
+const HOOK_MS = 40;
+const PROMPT_CONTEXT: PromptContext = {
+  askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], permissionMode: null, screenIdleClear: false,
+};
+const ASKED: Partial<PromptContext> = { askedSincePrompt: true };
+const VIM: Partial<PromptContext> = { editorMode: 'vim' };
+const BYPASS: Partial<PromptContext> = { permissionMode: 'bypassPermissions' };
+const REFUSED = { refused: true } as const;
+const TURN_ENDS = new Set(['Stop', 'StopFailure', 'Interrupt']);
+/* A permission dialog for a tool a key answers, and the ones that ask more
+   than one question. */
+const ASK_BASH = { hook: 'PermissionRequest', tool: 'Bash' } as const;
+const ASK_QUESTIONS = { hook: 'PermissionRequest', tool: 'AskUserQuestion' } as const;
+const ASK_PLAN = { hook: 'PermissionRequest', tool: 'ExitPlanMode' } as const;
+const POST_TOOL = { hook: 'PostToolUse' } as const;
+/* The screen at a key: a tool row after the latest prompt, its reply's
+   first lines, or its spinner and nothing else. */
+const TOOL_ROWS = { shows: ['❯ go on', '', '⏺ Bash(ls)', '  ⎿  README.md', ''] } as const;
+const REPLY_ROWS = { shows: ['❯ use pnpm', '', '⏺ Switching the scripts to pnpm.', ''] } as const;
+const SPINNER_ONLY = { shows: ['❯ use pnpm', '', '✻ Whirlpooling…', '  ⎿  Tip: Use /btw to ask a side question', ''] } as const;
+const STOP = { hook: 'Stop' } as const;
+/* The tap saw the writer's turn end, so the writer is idle. */
+const IDLE = STOP;
+/* The writer's turn starts: its prompt's UserPromptSubmit reaches the tap. */
+const TURN = { hook: 'UserPromptSubmit' } as const;
+/* Claude Code's report that the user's Esc or Ctrl+C stopped the turn. */
+const INTERRUPT = { hook: 'Interrupt', source: 'user', reason: 'stop', via: 'terminal' } as const;
+
+/* Plays the steps through a counter and reads the prompt with the context,
+   whose recent prompts are the steps' prompts, newest first. */
+async function promptAfter(steps: readonly PromptStep[], context: Partial<PromptContext> = {}): Promise<PromptInput> {
+  let now = NOW.getTime();
+  const { calls, counter } = harness(undefined, () => new Date(now));
+  let prompts: RecentPrompt[] = [];
+  let shown: ScreenSnapshot | null = null;
+  const keyScreen = () => Promise.resolve(shown);
+  for (const step of steps) {
+    if (typeof step !== 'string' && 'shows' in step) {
+      shown = transcriptScreen(step.shows);
+      continue;
+    }
+    if (typeof step !== 'string' && 'prompt' in step) {
+      const at = new Date(now + (step.lateMs ?? HOOK_MS));
+      prompts.unshift({ at, digest: promptDigest(step.prompt), queued: step.queued ?? false, drainedAt: null });
+      continue;
+    }
+    if (typeof step !== 'string' && 'wait' in step) {
+      now += step.wait;
+      continue;
+    }
+    if (typeof step !== 'string' && 'cols' in step) {
+      counter.resize('s1', step.cols);
+      continue;
+    }
+    now += STEP_MS;
+    if (typeof step === 'string') await counter.input('s1', step, { typedByCowork: false, keyScreen: keyScreen() });
+    else if ('cowork' in step) await counter.input('s1', step.cowork, { typedByCowork: true });
+    else if ('stopKey' in step) await counter.input('s1', step.stopKey, { typedByCowork: true, asKey: true, keyScreen: keyScreen() });
+    else if ('hook' in step) {
+      counter.claudeHook('s1', hookSeen(step.hook, step.notification ?? null, {
+        source: step.source ?? null, reason: step.reason ?? null, via: step.via ?? null, toolName: step.tool ?? null,
+        toolCall: step.call ?? null, agentId: step.agent ?? null,
+      }));
+      if (TURN_ENDS.has(step.hook)) {
+        prompts = prompts.map((prompt) => (prompt.queued && prompt.drainedAt === null && prompt.at.getTime() <= now
+          ? { ...prompt, drainedAt: new Date(now) } : prompt));
+      }
+    } else counter.coworkEnterRefused('s1');
+  }
+  const read: PromptContext = { ...PROMPT_CONTEXT, ...context, recentPrompts: [...prompts, ...(context.recentPrompts ?? [])] };
+  expect(counter.promptInput('s2', read)).toEqual({ kind: 'clear' });
+  /* Reading the prompt never posts. */
+  const before = calls.length;
+  const input = counter.promptInput('s1', read);
+  expect(calls).toHaveLength(before);
+  return input;
+}
+
+describe('what the prompt holds for a tray send', () => {
+  it.each<[string, PromptStep[], Partial<PromptContext>?]>([
+    ['typed words', ['draft words']],
+    ['a paste', [paste('page text')]],
+    ['two lines with Ctrl+J', ['first', '\n', 'second']],
+    ['a line ending in \\, then Enter, which adds a new line', ['line one\\', '\r']],
+    ['blanks, then Enter, which sends nothing', ['   ', '\r']],
+    ['a digit, then more words', ['1', 'now fix it']],
+    ['Left on an empty line, then words', [LEFT, 'fix it']],
+    ['two digits in one chunk', ['12'], ASKED],
+    ['a lone digit with no ask since the prompt', ['2']],
+    ['a digit joined with a focus report, with no ask since the prompt', ['\x1b[I1']],
+    ['a digit typed into a dialog the writer answered in the window', [{ hook: 'PermissionRequest' }, '1', { hook: 'PostToolUse' }]],
+    ['a digit onto words', ['fix ', '1'], ASKED],
+    ['words Ctrl+C may have left', ['draft', '\x03']],
+    ['words and Ctrl+C in one chunk', ['draft\x03']],
+    ['words Ctrl+C may have left, then part backspaced', ['draft', '\x03', '\x7f\x7f']],
+    ['words Ctrl+C may have left, then more words', ['draft', '\x03', 'more']],
+    ['words, Ctrl+L, which only redraws the screen', ['draft', '\x0c']],
+    ['a / typed and backspaced, then words', ['/', '\x7f', 'fix it']],
+    ['words after a / command, then a prompt the writer reported', ['/review\r', 'go on\r', { prompt: 'go on' }, 'draft']],
+    ["the user's words after Cowork's Enter", [{ cowork: 'fix the intro' }, { cowork: '\r' }, 'also']],
+    ['Enter on words while a dialog was open, which answered it', ['draft', { hook: 'PermissionRequest' }, '\r', { hook: 'PostToolUse' }]],
+    ['a lone Esc on words, which only interrupts', ['abc', ESC]],
+    ['two Escs on words more than 1 s apart', ['abc', ESC, { wait: 901 }, ESC]],
+    ['a lone Esc closing an @ mention\'s suggestions', ['check @src/ma', ESC]],
+  ])('is a draft: %s', async (_name, steps, context) => {
+    expect(await promptAfter(steps, context)).toEqual({ kind: 'draft' });
+  });
+
+  it.each<[string, PromptStep[], NotClearCause, Partial<PromptContext>?]>([
+    ['a paste still open', ['\x1b[200~page te'], 'paste_open'],
+    ['a dialog a PermissionRequest hook opened', [{ hook: 'PermissionRequest' }], 'dialog'],
+    ['a dialog an Elicitation hook opened', ['draft', { hook: 'Elicitation' }], 'dialog'],
+    ['a permission notification', [{ hook: 'Notification', notification: 'permission_prompt' }], 'dialog'],
+    ['an elicitation notification', [{ hook: 'Notification', notification: 'elicitation_dialog' }], 'dialog'],
+    ['an elicitation URL notification', [{ hook: 'Notification', notification: 'elicitation_url_dialog' }], 'dialog'],
+    ['a dialog with a digit typed, before its closing hook', [{ hook: 'PermissionRequest' }, '1'], 'dialog', ASKED],
+    ['a ! line not yet sent', ['!git status'], 'command'],
+    ['a lone !, which turns on shell mode', ['!'], 'command'],
+    ['a ! line backspaced past its !, its shell mode unseen', ['!ls', '\x7f\x7f\x7f'], 'command'],
+    ['a ! line emptied with Ctrl+W', ['!ls', '\x17'], 'command'],
+    ['a pasted ! line', [paste('!npm test')], 'command'],
+    ['a ! line sent', ['!git status\r'], 'command'],
+    ['a ! typed after words Ctrl+C may have left', ['draft', '\x03', '!ls'], 'command'],
+    ['a / command not yet sent', ['/review'], 'command'],
+    ['a / command Ctrl+C interrupted', ['/review', '\x03'], 'command'],
+    ['a / line whose first word is a path', ['/Users/me/notes.md is wrong'], 'command'],
+    ['a / line after blanks', ['  /.env check'], 'command'],
+    ['/model sent, its picker open', ['/model\r'], 'command'],
+    ['/model sent across chunks', [...keys('/model'), '\r'], 'command'],
+    ['/model closed with Esc', ['/model\r', '\x1b'], 'command'],
+    ['/clear misspelled', ['/claer\r'], 'command'],
+    ['/clear with words after it', ['/clear now\r'], 'command'],
+    ['/clear with a cursor key inside', ['/cle', LEFT, 'ar\r'], 'command'],
+    ['/clear pasted', [paste('/clear'), '\r'], 'command'],
+    ['/clear typed after words Ctrl+C may have left', ['draft', '\x03', '/clear\r'], 'command'],
+    ['/model, with a prompt the writer reported before its Enter', ['/model\r'], 'command',
+      { recentPrompts: [{ at: NOW, digest: promptDigest('/model'), queued: false, drainedAt: null }] }],
+    ['a / line sent, whose run never confirms', ['/review\r', { prompt: '/review' }], 'command'],
+    ['/model, then an Enter whose text only an earlier prompt had', ['/model\r', 'go on\r'], 'command',
+      { recentPrompts: [{ at: NOW, digest: promptDigest('go on'), queued: false, drainedAt: null }] }],
+    ['a prompt Up recalled', [UP], 'recalled'],
+    ['a prompt Ctrl+P recalled', ['\x10'], 'recalled'],
+    ['a history entry Ctrl+N put over words', ['draft', '\x0e'], 'recalled'],
+    ["a dialog's selection moved with Down", [DOWN, '3'], 'recalled', ASKED],
+    ['Ctrl+R history search', ['\x12', 'dep'], 'recalled'],
+    ['a draft Ctrl+U cleared, then Ctrl+_ undid it', ['draft', '\x15', '\x1f'], 'recalled'],
+    ['a recalled line sent', [UP, '\r'], 'recalled'],
+    ['queued messages Up took back', ['use pnpm\r', UP], 'taken_back'],
+    ['Tab', ['fix', '\t'], 'menu'],
+    ['Esc Esc on an empty line, the rewind list open', ['\x1b', '\x1b'], 'menu'],
+    ['Esc Esc in one chunk on an empty line', ['\x1b\x1b'], 'menu'],
+    ['Esc Esc on the line a submit emptied, 5 s on', ['fix it\r', { prompt: 'fix it' }, { wait: 5_000 }, '\x1b', '\x1b'], 'menu'],
+    ["a stop Esc after the user's Esc on an empty line", ['\x1b', { stopKey: '\x1b' }], 'esc'],
+    ['words Ctrl+C may have left, then Esc Esc', ['draft', '\x03', '\x1b', '\x1b'], 'menu'],
+    ['Enter on a line whose last word holds @', ['check @src/ma', '\r'], 'menu'],
+    ["an Esc closing an @ mention's suggestions, then Esc Esc", ['check @src/ma', '\x1b', '\x1b', '\x1b'], 'menu'],
+    ['a lone stop Esc', ['draft', { stopKey: '\x1b' }], 'esc'],
+    ['words a stop Ctrl+C may have left', ['draft', { stopKey: '\x03' }], 'esc'],
+    ['Ctrl+C on an empty line', ['\x03'], 'interrupt'],
+    ['Ctrl+C twice on words', ['draft', '\x03', '\x03'], 'interrupt'],
+    ['words Ctrl+C may have left, then a blank and Enter', ['draft', '\x03', ' ', '\r'], 'interrupt'],
+    ['Esc Esc on words while the last submit may still be queued', ['use pnpm\r', 'draft', '\x1b', '\x1b'], 'taken_back'],
+    ['Ctrl+C on words while the last submit may still be queued', ['use pnpm\r', 'draft', '\x03'], 'taken_back'],
+    ["Ctrl+C on words while Cowork's submit may still be queued", [{ cowork: 'fix' }, { cowork: '\r' }, 'draft', '\x03'], 'taken_back'],
+    ['Ctrl+S on words', ['draft', '\x13'], 'stash'],
+    ['Ctrl+S on an empty line, which may bring a line back', ['\x13'], 'stash'],
+    ['Ctrl+S, then a prompt, after which the stash comes back', ['draft', '\x13', 'go on\r', { prompt: 'go on' }], 'stash'],
+    ['Ctrl+S, a prompt, then a prompt that sent the stash with more', ['draft', '\x13', 'go on\r', { prompt: 'go on' }, 'more\r', { prompt: 'draftmore' }], 'stash'],
+    ['Ctrl+W', ['fix the', '\x17'], 'edit'],
+    ['Ctrl+Y', ['fix', '\x19'], 'edit'],
+    ['Ctrl+Backspace', ['fix the', '\x08'], 'edit'],
+    ['the Delete key', ['fix', '\x1b[3~'], 'edit'],
+    ['Left', ['fix', LEFT], 'edit'],
+    ['Right', ['fix', '\x1b[C'], 'edit'],
+    ['End', ['fix', '\x1b[F'], 'edit'],
+    ['Left on words Ctrl+C may have left', ['draft', '\x03', LEFT], 'edit'],
+    ['Left on an empty line, then words, then Left', [LEFT, 'fix', LEFT], 'edit'],
+    ['Ctrl+Left on an empty line', ['\x1b[1;5D'], 'edit'],
+    ['Home', ['fix', '\x1b[H'], 'edit'],
+    ['an SS3 Home', ['fix', '\x1bOH'], 'edit'],
+    ['Alt+B', ['fix', '\x1bb'], 'edit'],
+    ['Alt+Enter', ['fix', '\x1b\r'], 'edit'],
+    ['Alt+Backspace', ['fix it', '\x1b\x7f'], 'edit'],
+    ['an Alt key whose introducer ends the chunk', ['fix', '\x1b['], 'edit'],
+    ['Ctrl+A', ['fix', '\x01'], 'edit'],
+    ['Backspace into a paste', [paste('page text'), '\x7f'], 'edit'],
+    ['Ctrl+U into a paste', [paste('page\ntext'), '\x15'], 'edit'],
+    /* Claude Code 2.1.337's Ctrl+U deletes one wrapped row: a live run at 120
+       columns took four presses to clear a draft of four rows. */
+    ['Ctrl+U on a line wider than the box at 120 columns', ['x'.repeat(111), '\x15'], 'edit'],
+    ['Ctrl+U on a last line wider than the box, under a narrow one', ['fix', '\n', 'x'.repeat(111), '\x15'], 'edit'],
+    ['Ctrl+U on a line of wide characters wider than the box', ['漢'.repeat(56), '\x15'], 'edit'],
+    ['Ctrl+U on a line wider than the box after a resize to 40 columns', [{ cols: 40 }, 'x'.repeat(31), '\x15'], 'edit'],
+    ["Backspace into Cowork's paste", [{ cowork: paste('page') }, '\x7f'], 'edit'],
+    ["Cowork's words a stopped send left", [{ cowork: 'fix the intro' }], 'cowork_words'],
+    ["Cowork's pasted words a stopped send left", [{ cowork: paste('page') }], 'cowork_words'],
+    ["Cowork's words with the user's after them", [{ cowork: 'fix the intro' }, 'and more'], 'cowork_words'],
+    ["Cowork's words, one Backspace", [{ cowork: 'fix the intro' }, '\x7f'], 'cowork_words'],
+    ["Cowork's two lines, Ctrl+U on the second", [{ cowork: 'fix\nthe intro' }, '\x15'], 'cowork_words'],
+    ["Cowork's two lines, Cowork's own Ctrl+U on the second", [{ cowork: 'fix\nthe intro' }, { cowork: '\x15' }], 'cowork_words'],
+    /* The counter can't follow what the stop's Esc did, so the next send
+       holds until a submit, whatever the box shows. */
+    ["Cowork's words its stop key cut short, then Cowork's own Ctrl+U", [{ cowork: 'fix the intro' }, { stopKey: '\x1b' }, { cowork: '\x15' }], 'esc'],
+    ["Cowork's words with the user's, all backspaced but one", [{ cowork: 'ab' }, 'cd', '\x7f\x7f\x7f'], 'cowork_words'],
+    ["Cowork's words a Ctrl+C may have left", [{ cowork: 'fix' }, '\x03'], 'cowork_words'],
+    ["Cowork's Enter the pty never took", [{ cowork: 'fix the intro' }, { cowork: '\r' }, REFUSED], 'cowork_words'],
+    ["Cowork's Enter the pty never took, then Ctrl+U", [{ cowork: 'fix the intro' }, { cowork: '\r' }, REFUSED, '\x15'], 'cowork_words'],
+    ["Cowork's two lines whose Enter the pty never took, then one Ctrl+U", [{ cowork: 'fix\nthe intro' }, { cowork: '\r' }, REFUSED, '\x15'], 'cowork_words'],
+    ["Cowork's Enter the pty never took, then the user's Enter", [{ cowork: 'fix' }, { cowork: '\r' }, REFUSED, '\r'], 'cowork_words'],
+    ["Cowork's Enter after the user's key", [{ cowork: 'fix' }, 'x', { cowork: '\r' }], 'cowork_words'],
+    ['vim mode, Esc since the submit', ['fix it\r', { prompt: 'fix it' }, '\x1b'], 'vim_keys', VIM],
+    ['vim mode, a stop key since the submit', ['fix it\r', { prompt: 'fix it' }, { stopKey: '\x1b' }], 'vim_keys', VIM],
+    ['vim mode, Ctrl+L since the submit', ['fix it\r', { prompt: 'fix it' }, '\x0c'], 'vim_keys', VIM],
+    ['vim mode, a submit the writer never reported', ['fix it\r'], 'vim_keys', VIM],
+    ['an editor mode the config did not say, a key', ['x'], 'vim_keys', { editorMode: 'unknown' }],
+  ])('is not clear: %s', async (_name, steps, cause, context) => {
+    expect(await promptAfter(steps, context)).toEqual({ kind: 'not_clear', cause });
+  });
+
+  it.each<[string, PromptStep[], Partial<PromptContext>?]>([
+    ['nothing typed', []],
+    ['a line sent with Enter', ['fix it', '\r']],
+    ['a line sent, its prompt reported', ['fix it\r', { prompt: 'fix it' }]],
+    ['a paste sent', [paste('the failing test output'), '\r']],
+    ['words cleared with Esc Esc at idle', [IDLE, 'draft', '\x1b', '\x1b']],
+    ['words cleared with Esc Esc in one chunk at idle', [IDLE, 'draft', '\x1b\x1b']],
+    ['a paste cleared with Esc Esc at idle', [IDLE, paste('a long draft'), '\x1b', '\x1b']],
+    ['words cleared with Ctrl+U', ['draft', '\x15']],
+    ['two lines cleared with Ctrl+U three times', ['fix', '\n', 'it', '\x15', '\x15', '\x15']],
+    ['a line as wide as the box at 120 columns cleared with Ctrl+U', ['x'.repeat(110), '\x15']],
+    ['a line of wide characters as wide as the box cleared with Ctrl+U', ['漢'.repeat(55), '\x15']],
+    ['a line as wide as the box at 40 columns cleared with Ctrl+U', [{ cols: 40 }, 'x'.repeat(30), '\x15']],
+    ['a wide line over a narrow one, both cleared with Ctrl+U at 200 columns', [{ cols: 200 }, 'x'.repeat(150), '\n', 'it', '\x15', '\x15', '\x15']],
+    ['/clear sent', ['/clear', '\r']],
+    ['/clear typed one key per chunk, then Enter', [...keys('/clear'), '\r']],
+    ['/clear sent after blanks', ['  /clear\r']],
+    ['/clear with a typo backspaced', ['/clr', '\x7f', 'ear\r']],
+    ['/compact sent', ['/compact\r']],
+    ['/compact sent with its focus', ['/compact keep the test notes\r']],
+    ['a / typed and backspaced', ['/', '\x7f']],
+    ['a lone Esc on an empty line, which only interrupts', [ESC]],
+    ['/clear after a lone Esc', [ESC, '/clear\r']],
+    ['a dialog answered with a lone digit', [{ hook: 'PermissionRequest' }, '2', { hook: 'PostToolUse' }], ASKED],
+    ['a dialog answered with a digit joined with a focus report', ['\x1b[I1'], ASKED],
+    ['a dialog answered with a digit before a focus report', ['1\x1b[O'], ASKED],
+    ['focus reports', ['\x1b[I', '\x1b[O', '\x1b[12;40R']],
+    ['a dialog its PostToolUse closed', [{ hook: 'PermissionRequest' }, { hook: 'PostToolUse' }]],
+    ['a dialog its PostToolUseFailure closed', [{ hook: 'PermissionRequest' }, { hook: 'PostToolUseFailure' }]],
+    ['a dialog its Stop closed', [{ hook: 'Elicitation' }, { hook: 'Stop' }]],
+    ['a dialog its StopFailure closed', [{ hook: 'PermissionRequest' }, { hook: 'StopFailure' }]],
+    ["a dialog the UserPromptSubmit of a prompt the user typed 2 s after it opened closed", [
+      { hook: 'PermissionRequest' }, { wait: 1_900 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ]],
+    ['a dialog its SessionEnd closed', [{ hook: 'PermissionRequest' }, { hook: 'SessionEnd' }]],
+    ['a notification of another type', [{ hook: 'Notification', notification: 'idle_prompt' }]],
+    ['Enter on an empty line while a dialog was open', [{ hook: 'PermissionRequest' }, '\r', { hook: 'PostToolUse' }]],
+    ['words Ctrl+C may have left, then Enter', ['draft', '\x03', '\r']],
+    ['words Ctrl+C may have left, then Ctrl+U', ['draft', '\x03', '\x15']],
+    ['words Ctrl+C may have left, then backspaced to an empty line', ['draft', '\x03', '\x7f'.repeat(5)]],
+    ['Ctrl+L on an empty line', ['\x0c']],
+    ['Left, Right, Home and End on an empty line', [LEFT, '\x1b[C', '\x1b[H', '\x1b[F', '\x1bOD']],
+    ['a line sent, then Left and Right', ['fix it\r', LEFT, '\x1b[C']],
+    ['Esc Esc on words after a submit the writer reported and its turn ended', ['use pnpm\r', { prompt: 'use pnpm' }, STOP, 'draft', '\x1b', '\x1b']],
+    ['Ctrl+C and Ctrl+U on words after a submit the writer reported', ['use pnpm\r', { prompt: 'use pnpm' }, 'draft', '\x03', '\x15']],
+    ["Cowork's words, then Cowork's Enter", [{ cowork: 'fix the intro' }, { cowork: '\r' }]],
+    ["Cowork's words backspaced away", [{ cowork: 'fix the intro' }, '\x7f'.repeat(13)]],
+    ["Cowork's words cleared with Ctrl+U", [{ cowork: 'fix the intro' }, '\x15']],
+    ["Cowork's words cleared with Cowork's own Ctrl+U", [{ cowork: 'fix the intro' }, { cowork: '\x15' }]],
+    ["Cowork's two lines cleared with Cowork's own Ctrl+U three times", [{ cowork: 'fix\nthe intro' }, { cowork: '\x15' }, { cowork: '\x15' }, { cowork: '\x15' }]],
+    ["Cowork's two lines cleared with Ctrl+U three times", [{ cowork: 'fix\nthe intro' }, '\x15', '\x15', '\x15']],
+    ["Cowork's words sent with the user's Enter", [{ cowork: 'fix the intro' }, '\r']],
+    ["a draft sent with Cowork's words after it", ['also', { cowork: 'fix the intro' }, { cowork: '\r' }]],
+    ["Cowork's Enter the pty never took, whose prompt the writer reported", [{ cowork: 'fix the intro' }, { cowork: '\r' }, REFUSED, { prompt: 'fix the intro' }]],
+    ["Cowork's Enter the pty never took, then the user's prompt", [{ cowork: 'fix' }, { cowork: '\r' }, REFUSED, 'go on\r', { prompt: 'go on' }]],
+    ['/model, a pick with Enter, then a prompt the writer reported', ['/model\r', '\r', 'go on\r', { prompt: 'go on' }]],
+    ['a recalled line sent, then a prompt the writer reported', [UP, '\r', 'go on\r', { prompt: 'go on' }]],
+    ['a prompt the writer reported, typed with a typo backspaced', ['/model\r', 'go onn', '\x7f', '\r', { prompt: 'go on' }]],
+    ['a prompt the writer reported, typed over two lines', [UP, 'go', '\n', 'on\r', { prompt: 'go\non' }]],
+    ['a prompt the writer reported, as it submits blanks and hidden characters', [UP, '  go​ on \r', { prompt: 'go on' }]],
+    ['Enter on an @ mention whose prompt the writer reported', ['check @src/main.ts', '\r', { prompt: 'check @src/main.ts' }]],
+    ['Ctrl+S, a prompt, then a prompt the writer reported', ['draft', '\x13', 'go on\r', { prompt: 'go on' }, '\x15', 'next\r', { prompt: 'next' }]],
+    ['vim mode, nothing typed', [], VIM],
+    ['vim mode, a submit the writer reported', ['fix it\r', { prompt: 'fix it' }], VIM],
+    ["vim mode, Cowork's Enter last", ['x', { cowork: 'go' }, { cowork: '\r' }], VIM],
+  ])('is clear: %s', async (_name, steps, context) => {
+    expect(await promptAfter(steps, context)).toEqual({ kind: 'clear' });
+  });
+
+  /* Claude Code 2.1.337 takes `?` on an empty input for the shortcuts help, and
+     a dialog takes a digit, so neither may reach the line. */
+  it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
+    ['? alone, then /model and Enter', ['?', '/model', '\r'], { kind: 'not_clear', cause: 'command' }],
+    ['? alone, then /model typed one key per chunk', ['?', ...keys('/model'), '\r'], { kind: 'not_clear', cause: 'command' }],
+    ['? alone, then ! and ls', ['?', '!', 'ls'], { kind: 'not_clear', cause: 'command' }],
+    ['a lone digit with no hook seen, then /model and Enter', ['1', '/model\r'], { kind: 'not_clear', cause: 'command' }],
+    ['two lone digits, then /model', ['1', '2', '/model'], { kind: 'not_clear', cause: 'command' }],
+    ['a lone digit, blanks, then /model', ['1', ' /model'], { kind: 'not_clear', cause: 'command' }],
+    ['words backspaced away, then ? alone and /config', ['x', '\x7f', '?', '/config\r'], { kind: 'not_clear', cause: 'command' }],
+    ['a dialog answered with 1, then /model and Enter', [{ hook: 'PermissionRequest' }, '1', { hook: 'PostToolUse' }, '/model', '\r'], { kind: 'not_clear', cause: 'command' }],
+    ['a dialog answered with 2, then ! and ls', [{ hook: 'PermissionRequest' }, '2', { hook: 'PostToolUse' }, '!', 'ls'], { kind: 'not_clear', cause: 'command' }],
+    ['words Ctrl+C may have left, then a lone digit and /model', ['draft', '\x03', '1', '/model'], { kind: 'not_clear', cause: 'command' }],
+    ['? alone, then Esc Esc', ['?', ESC, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['?/model in one chunk, which Claude Code inserts, then Enter', ['?/model\r'], { kind: 'clear' }],
+    ['? alone, then words', ['?', 'what changed'], { kind: 'draft' }],
+    ['? alone, with an ask since the prompt', ['?'], { kind: 'draft' }, ASKED],
+    ['a lone digit onto words that end in /', ['x/y', '\x7f', '1'], { kind: 'draft' }],
+    ['a lone digit onto a pasted /', [paste('x/'), '1'], { kind: 'draft' }],
+    ['a lone digit after a typo backspaced, with an ask since the prompt', ['fixx', '\x7f', '1'], { kind: 'draft' }, ASKED],
+    ['a lone digit, then words, with an ask since the prompt', ['1', 'now fix it'], { kind: 'draft' }, ASKED],
+    ['a lone digit after words Ctrl+C may have left, with an ask since the prompt', ['draft', '\x03', '1'], { kind: 'draft' }, ASKED],
+  ])('reads a key Claude Code may not insert: %s', async (_name, steps, input, context) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
+  /* While a hook says a dialog is open, a digit, Enter or Esc alone answers it,
+     and any other key may have gone to it. */
+  it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
+    ['a letter typed into a dialog', [{ hook: 'PermissionRequest' }, 'x', { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'dialog' }],
+    ['a digit and a letter in one chunk', [{ hook: 'PermissionRequest' }, '1x', { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'dialog' }],
+    ["Down on a dialog's selection, then a digit", [{ hook: 'PermissionRequest' }, DOWN, '3', { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['Enter joined with words in a dialog', [{ hook: 'PermissionRequest' }, 'ok\r', { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'dialog' }],
+    ['a paste into a dialog', [{ hook: 'PermissionRequest' }, paste('only in tests'), { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'dialog' }],
+    ['Esc answering a dialog after a submit no prompt confirms', ['use pnpm\r', { hook: 'PermissionRequest' }, ESC, { hook: 'PostToolUse' }], { kind: 'not_clear', cause: 'taken_back' }],
+    /* An Esc that answers a dialog takes no queued prompt back: Claude Code
+       2.1.337 sends the prompt to the model right after. */
+    ['Esc answering a dialog while a queued prompt waits', [
+      'use pnpm\r', { prompt: 'use pnpm', queued: true }, ASK_BASH, ESC, { hook: 'Interrupt', source: 'user', reason: 'permission_denied', via: 'terminal' },
+    ], { kind: 'clear' }],
+    ['Esc answering a dialog while a queued prompt waits, then Stop', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, { hook: 'PermissionRequest' }, ESC, STOP], { kind: 'clear' }],
+    ['Esc Esc on words while a dialog was open, the first Esc its answer', ['draft', { hook: 'PermissionRequest' }, ESC, ESC, POST_TOOL], { kind: 'draft' }],
+    ['a teammate permission notification', [{ hook: 'Notification', notification: 'worker_permission_prompt' }], { kind: 'not_clear', cause: 'dialog' }],
+    ['Esc answering a dialog on words', ['draft', { hook: 'PermissionRequest' }, ESC, { hook: 'PostToolUse' }], { kind: 'draft' }],
+    ['a digit answering a dialog on words', ['draft', { hook: 'PermissionRequest' }, '1', { hook: 'PostToolUse' }], { kind: 'draft' }, ASKED],
+    ['a digit answering a dialog after a \\, then Enter, which adds a new line', ['draft\\', { hook: 'PermissionRequest' }, '1', { hook: 'PostToolUse' }, '\r'], { kind: 'draft' }],
+    ['Enter answering a dialog on an empty line, then a digit for the next', [{ hook: 'PermissionRequest' }, '\r', { hook: 'PermissionRequest' }, '2', { hook: 'PostToolUse' }], { kind: 'clear' }, ASKED],
+    ["a teammate permission ask answered with 1, then the lead's own PostToolUse", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, '1', { hook: 'PostToolUse' },
+    ], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ["a teammate permission ask answered with 1, then the lead's idle notification", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, '1', { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'clear' }, ASKED],
+  ])('reads a key while a dialog is open: %s', async (_name, steps, input, context) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
+  /* Claude Code's Backspace takes a whole grapheme. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['a thumbs up with a skin tone, Backspace, then /model', ['\u{1F44D}\u{1F3FD}', '\x7f', '/model\r'], { kind: 'not_clear', cause: 'edit' }],
+    ['a flag, Backspace, then !', ['\u{1F1FA}\u{1F1F8}', '\x7f', '!'], { kind: 'not_clear', cause: 'edit' }],
+    ['e and a combining acute, Backspace, then /config', ['é', '\x7f', '/config\r'], { kind: 'not_clear', cause: 'edit' }],
+    ['a family emoji joined with ZWJ, Backspace, then a ! line', ['\u{1F468}‍\u{1F469}‍\u{1F467}', '\x7f', '!rm -rf build'], { kind: 'not_clear', cause: 'edit' }],
+    ["a keycap 1, Backspace, on Cowork's words", [{ cowork: 'fix 1️⃣' }, '\x7f'], { kind: 'not_clear', cause: 'edit' }],
+    ['a one-code-point emoji backspaced', ['\u{1F41B}', '\x7f'], { kind: 'clear' }],
+    ['a one-code-point emoji backspaced, then words', ['fix \u{1F41B}', '\x7f', 'it'], { kind: 'draft' }],
+    ['a run whose last cluster Backspace took, which a prompt confirms', ['/model\r', 'go on\u{1F44D}\u{1F3FD}', '\x7f', '\r', { prompt: 'go on' }], { kind: 'clear' }],
+  ])('reads Backspace by grapheme: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* A stop key Cowork pressed reads as `esc`, and never pairs with the user's
+     Esc. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ["Cowork's words, then Esc Esc, which may open the rewind list", [{ cowork: 'fix the intro' }, ESC, ESC], { kind: 'not_clear', cause: 'cowork_words' }],
+    ["Cowork's words after blanks, then Esc Esc", ['  ', { cowork: 'fix the intro' }, ESC, ESC], { kind: 'not_clear', cause: 'cowork_words' }],
+    ["a stop Esc on held words, then the user's Esc", [{ cowork: 'fix' }, { stopKey: ESC }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ["the user's Esc on held words, then a stop Esc", [{ cowork: 'fix' }, ESC, { stopKey: ESC }], { kind: 'not_clear', cause: 'esc' }],
+    ["words, a stop Esc, then the user's Esc", ['also', { stopKey: ESC }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ["words, the user's Esc, then a stop Esc", ['also check', ESC, { stopKey: ESC }], { kind: 'not_clear', cause: 'esc' }],
+    ["the user's words and Cowork's, then Esc Esc at idle", [IDLE, 'also', { cowork: 'fix the intro' }, ESC, ESC], { kind: 'clear' }],
+    ["the user's words and Cowork's, then Esc Esc with no turn end seen", ['also', { cowork: 'fix the intro' }, ESC, ESC], { kind: 'not_clear', cause: 'esc' }],
+  ])('reads a stop key and Esc Esc on held words: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* A submit whose prompt Claude Code queued under a running turn comes back
+     with Up or Ctrl+P until the queue drains, judged by the key's own time
+     against the drain plus TRAY_DRAIN_MARGIN_SECONDS. Esc and Ctrl+C take no
+     queued prompt back: Claude Code 2.1.337 stops the turn and submits the
+     queue at once. A submit no recent prompt confirms holds at any of them. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['Esc 5 s after a queued prompt', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, { wait: 5_000 }, ESC], { kind: 'clear' }],
+    ['Esc Esc on words after a queued prompt, the turn running', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, 'draft', ESC, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['Ctrl+C on words after a queued prompt', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, 'draft', '\x03'], { kind: 'draft' }],
+    ['Up after a queued prompt', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, UP], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Ctrl+P after a queued prompt', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, '\x10'], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc after a submit no prompt confirms yet', ['use pnpm\r', ESC], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc Esc on words after a submit no prompt confirms yet', ['use pnpm\r', 'draft', ESC, ESC], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Ctrl+C on words after a submit no prompt confirms yet', ['use pnpm\r', 'draft', '\x03'], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Ctrl+C on words after Cowork's submit no prompt confirms yet", [{ cowork: 'fix' }, { cowork: '\r' }, 'draft', '\x03'], { kind: 'not_clear', cause: 'taken_back' }],
+    ['a queued prompt, Esc 5 s on, then the turn ends', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, { wait: 5_000 }, ESC, INTERRUPT], { kind: 'clear' }],
+    ['a queued prompt, Up, then the turn ends', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, UP, STOP], { kind: 'not_clear', cause: 'taken_back' }],
+    ['a queued prompt, Ctrl+C on words, then the turn ends', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, 'draft', '\x03', INTERRUPT], { kind: 'draft' }],
+    ['a queued prompt, Esc Esc on words, then a StopFailure', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, 'draft', ESC, ESC, { hook: 'StopFailure' }], { kind: 'not_clear', cause: 'esc' }],
+    ['a queued prompt, the turn ends, then Esc', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, STOP, ESC], { kind: 'clear' }],
+    ['a queued prompt, the turn ends, then Esc Esc on words', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, STOP, 'draft', ESC, ESC], { kind: 'clear' }],
+    ['a queued prompt, the turn ends, then Ctrl+C on words', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, STOP, 'draft', '\x03'], { kind: 'draft' }],
+    ['a queued prompt, the turn ends, then Up 2 s later', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, STOP, { wait: 1_900 }, UP], { kind: 'not_clear', cause: 'recalled' }],
+    ['a queued prompt, the turn ends, then Up within 2 s', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, STOP, { wait: 1_899 }, UP], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Esc 5 s after Cowork's queued prompt", [
+      { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro', queued: true }, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+    ["Up after Cowork's queued prompt", [{ cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro', queued: true }, UP], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Cowork's mid-turn send, the user's Esc 5 s on, then the turn ends", [
+      { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro', queued: true }, { wait: 5_000 }, ESC, INTERRUPT,
+    ], { kind: 'clear' }],
+    ["Cowork's mid-turn send, the turn ends, then the user's Esc", [
+      { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro', queued: true }, STOP, ESC,
+    ], { kind: 'clear' }],
+    ["a late prompt for the Enter before Cowork's, then /config", [
+      'go on\r', { prompt: 'go on', lateMs: 1_000 }, { cowork: 'fix' }, { cowork: '\r' }, '/config\r', 'go on\r',
+    ], { kind: 'not_clear', cause: 'command' }],
+    ['Esc 5 s after a prompt Claude Code ran at once', ['use pnpm\r', { prompt: 'use pnpm' }, { wait: 5_000 }, ESC], { kind: 'clear' }],
+    ['Up after a prompt Claude Code ran at once', ['use pnpm\r', { prompt: 'use pnpm' }, UP], { kind: 'not_clear', cause: 'recalled' }],
+    ["Esc 5 s after Cowork's prompt Claude Code ran at once", [
+      { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro' }, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+    ["Esc right after Cowork's prompt, before any hook of the writer's reached the tap", [
+      { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro' }, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Cowork's prompt after the Enter before it, then /config and a prompt", [
+      'go on\r', { prompt: 'go on' }, { cowork: 'fix' }, { cowork: '\r' }, { prompt: 'fix' }, '/config\r', 'go on\r', { prompt: 'go on' },
+    ], { kind: 'clear' }],
+  ])('reads a queued prompt: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* Shift+Tab (chat:cycleMode) and Ctrl+T (app:toggleTodos) leave the input as
+     it is, and Ctrl+O (app:toggleTranscript) opens a view keys may go to. In
+     a launch with bypassPermissions, Shift+Tab may open Claude Code's
+     hookless "Switch to bypass permissions?" dialog. */
+  it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
+    ['Shift+Tab on an empty line', ['\x1b[Z'], { kind: 'clear' }],
+    ['Shift+Tab twice, then words cleared with Ctrl+U', ['\x1b[Z', '\x1b[Z', 'draft', '\x15'], { kind: 'clear' }],
+    ['Ctrl+T on an empty line', ['\x14'], { kind: 'clear' }],
+    ['Shift+Tab on words', ['fix it', '\x1b[Z'], { kind: 'draft' }],
+    ['Ctrl+T on words, then a submit', ['fix it', '\x14', '\r'], { kind: 'clear' }],
+    ['Shift+Tab on an @ mention', ['check @src/ma', '\x1b[Z'], { kind: 'not_clear', cause: 'menu' }],
+    ['Ctrl+T on an @ mention', ['check @src/ma', '\x14'], { kind: 'not_clear', cause: 'menu' }],
+    ['Shift+Tab on a / line', ['/mod', '\x1b[Z'], { kind: 'not_clear', cause: 'command' }],
+    ['Ctrl+O', ['\x0f'], { kind: 'not_clear', cause: 'edit' }],
+    ['Shift+Tab on an empty line in a bypassPermissions launch', ['\x1b[Z'], { kind: 'not_clear', cause: 'menu' }, BYPASS],
+    ['Shift+Tab on words in a bypassPermissions launch', ['fix it', '\x1b[Z'], { kind: 'not_clear', cause: 'menu' }, BYPASS],
+    ['Shift+Tab in a bypassPermissions launch, then a prompt the writer reported', ['\x1b[Z', 'go on\r', { prompt: 'go on' }], { kind: 'clear' }, BYPASS],
+    ['Ctrl+T on an empty line in a bypassPermissions launch', ['\x14'], { kind: 'clear' }, BYPASS],
+    ['Shift+Tab on an empty line in an acceptEdits launch', ['\x1b[Z'], { kind: 'clear' }, { permissionMode: 'acceptEdits' }],
+    ['Shift+Tab on an empty line in a plan launch', ['\x1b[Z'], { kind: 'clear' }, { permissionMode: 'plan' }],
+    ['Shift+Tab, then words and a prompt the writer reported', ['/model\r', 'go', '\x1b[Z', ' on\r', { prompt: 'go on' }], { kind: 'clear' }],
+    ['Ctrl+T, then words and a prompt the writer reported', ['/model\r', 'go', '\x14', ' on\r', { prompt: 'go on' }], { kind: 'clear' }],
+  ])('reads a mode or view key: %s', async (_name, steps, input, context) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
+  /* Claude Code 2.1.337 reads a second Esc within 800 ms as Esc Esc. The
+     counter reads two of the user's Escs less than DOUBLE_ESC_MS apart as Esc
+     Esc, two more than SINGLE_ESC_MS apart as two lone Escs, and a pair in
+     between as either: a menu on an empty line, and `esc` on a line with
+     text, since Esc Esc may have cleared it or the rewind list may be open. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['Esc, 600 ms, Esc on an empty line', [ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, 450 ms, Esc on an empty line', [ESC, { wait: 350 }, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, 1 s, Esc on an empty line', [ESC, { wait: 900 }, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, just over 1 s, Esc on an empty line', [ESC, { wait: 901 }, ESC], { kind: 'clear' }],
+    ['? alone, Esc, 600 ms, Esc', ['?', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['words, Esc, 600 ms, Esc', ['draft', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 600 ms, Esc, then !', ['draft', ESC, { wait: 500 }, ESC, '!'], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 600 ms, Esc, then /model and Enter', ['draft', ESC, { wait: 500 }, ESC, '/model\r'], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 600 ms, Esc, then a prompt the writer reported', ['draft', ESC, { wait: 500 }, ESC, 'go on\r', { prompt: 'go on' }], { kind: 'clear' }],
+    ['words, Esc, just under 400 ms, Esc at idle', [IDLE, 'draft', ESC, { wait: 299 }, ESC], { kind: 'clear' }],
+    ['words, Esc, 400 ms, Esc at idle', [IDLE, 'draft', ESC, { wait: 300 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 600 ms, Esc at idle', [IDLE, 'draft', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 1 s, Esc at idle', [IDLE, 'draft', ESC, { wait: 900 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, just under 400 ms, Esc with no turn end seen', ['draft', ESC, { wait: 299 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 400 ms, Esc', ['draft', ESC, { wait: 300 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, 1 s, Esc', ['draft', ESC, { wait: 900 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['words, Esc, just over 1 s, Esc', ['draft', ESC, { wait: 901 }, ESC], { kind: 'draft' }],
+    ['a queued prompt, then Esc, 600 ms, Esc on words', ['use pnpm\r', { prompt: 'use pnpm', queued: true }, 'draft', ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+  ])('reads two Escs by the time between them: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* The writer's turn, as its hooks reach the tap. Claude Code 2.1.337's
+     first Esc while a turn runs stops it and is consumed, so a draft stays,
+     and fires Interrupt in place of Stop. A lone Esc on an empty line that
+     stops a turn that has shown nothing puts its prompt back in the input.
+     Its rewind helper counts every Esc on an empty idle line whatever keys
+     come between, and its draft helper pairs only Escs with no key between. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['a draft, Esc, 200 ms, Esc while the writer works', [TURN, 'also update the docs', ESC, { wait: 100 }, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['a draft, Esc, its Interrupt, Esc while the writer works', [TURN, 'also update the docs', ESC, INTERRUPT, ESC], { kind: 'draft' }],
+    ['a draft, Esc, its Interrupt, then Esc Esc, which clears the draft', [TURN, 'also update the docs', ESC, INTERRUPT, ESC, ESC], { kind: 'clear' }],
+    ['a draft, Esc Esc at idle', [IDLE, 'also update the docs', ESC, ESC], { kind: 'clear' }],
+    ['a draft, Esc Esc after a UserPromptSubmit that came at idle', [IDLE, 'draft', TURN, ESC, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['a draft, Esc at idle, a turn starts, then Esc 200 ms after the first, with no Interrupt yet', [IDLE, 'draft', ESC, TURN, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['a draft, Esc Esc after the turn ended', [TURN, POST_TOOL, STOP, 'draft', ESC, ESC], { kind: 'clear' }],
+    ['a draft, Esc Esc after a StopFailure', [TURN, { hook: 'StopFailure' }, 'draft', ESC, ESC], { kind: 'clear' }],
+    ["a draft, Esc Esc after a subagent's Stop", [TURN, { hook: 'Stop', agent: 'a1' }, 'draft', ESC, ESC], { kind: 'not_clear', cause: 'esc' }],
+    ['Esc, x, Backspace, Esc on an empty line at idle', [IDLE, ESC, 'x', '\x7f', ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, Shift+Tab, Esc on an empty line at idle', [IDLE, ESC, '\x1b[Z', ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, Ctrl+L, Esc on an empty line at idle', [IDLE, ESC, '\x0c', ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, Left, Esc on an empty line at idle', [IDLE, ESC, LEFT, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, x, Esc, which lands on words', [IDLE, ESC, 'x', ESC], { kind: 'draft' }],
+    ['words, Esc, a letter, Esc at idle', [IDLE, 'abc', ESC, 'd', ESC], { kind: 'draft' }],
+    ['words, Esc, Ctrl+L, Esc at idle', [IDLE, 'abc', ESC, '\x0c', ESC], { kind: 'draft' }],
+    ['words, Esc, Ctrl+U, Esc at idle', [IDLE, 'abc', ESC, '\x15', ESC], { kind: 'clear' }],
+    ['Esc, a dialog answered with Esc, Esc on an empty line at idle', [IDLE, ESC, ASK_BASH, ESC, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ['Esc, 600 ms, Esc on an empty line while the writer works, its Interrupt between', [TURN, POST_TOOL, TOOL_ROWS, ESC, INTERRUPT, { wait: 400 }, ESC], { kind: 'clear' }],
+    ['Esc, 900 ms, Esc on an empty line while the writer works, its Interrupt between', [TURN, POST_TOOL, TOOL_ROWS, ESC, INTERRUPT, { wait: 700 }, ESC], { kind: 'clear' }],
+    ['Esc, 600 ms, Esc on an empty line while the writer works, with no Interrupt', [TURN, POST_TOOL, TOOL_ROWS, ESC, { wait: 500 }, ESC], { kind: 'not_clear', cause: 'menu' }],
+    ["Esc, 600 ms, Esc on an empty line, with a system's Interrupt between", [
+      TURN, POST_TOOL, TOOL_ROWS, ESC, { hook: 'Interrupt', source: 'system', reason: 'other' }, { wait: 400 }, ESC,
+    ], { kind: 'not_clear', cause: 'menu' }],
+    ["Esc, 600 ms, Esc on an empty line, with a system's Interrupt for a stop between", [
+      TURN, POST_TOOL, TOOL_ROWS, ESC, { hook: 'Interrupt', source: 'system', reason: 'stop', via: 'terminal' }, { wait: 400 }, ESC,
+    ], { kind: 'not_clear', cause: 'menu' }],
+    ["Esc, 600 ms, Esc on an empty line, with the user's Interrupt for another reason between", [
+      TURN, POST_TOOL, TOOL_ROWS, ESC, { hook: 'Interrupt', source: 'user', reason: 'other', via: 'terminal' }, { wait: 400 }, ESC,
+    ], { kind: 'not_clear', cause: 'menu' }],
+    ['words, Esc at idle, a turn starts, Esc and its Interrupt, then Esc: the Interrupt claims the Esc that stopped the turn', [
+      IDLE, 'draft', ESC, TURN, ESC, INTERRUPT, ESC,
+    ], { kind: 'draft' }],
+    ['words, Esc, 1.3 s, Esc and its Interrupt, then Esc: the Interrupt claims only a key less than 1 s before it', [
+      TURN, POST_TOOL, 'draft', ESC, { wait: 1_200 }, ESC, INTERRUPT, ESC,
+    ], { kind: 'draft' }],
+    ["Esc, 600 ms, Esc on an empty line, with a client's Interrupt between", [
+      TURN, POST_TOOL, TOOL_ROWS, ESC, { hook: 'Interrupt', source: 'user', reason: 'stop', via: 'client' }, { wait: 400 }, ESC,
+    ], { kind: 'not_clear', cause: 'menu' }],
+    ['a Bash ask denied with Esc, its Interrupt, Esc 600 ms later, then PostToolUseFailure', [
+      ASK_BASH, ESC, { hook: 'Interrupt', source: 'user', reason: 'permission_denied', via: 'terminal' }, { wait: 400 }, ESC, { hook: 'PostToolUseFailure' },
+    ], { kind: 'clear' }],
+    ['a queued prompt folded at a tool step, then Esc 2 s later', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, POST_TOOL, TOOL_ROWS, { wait: 2_000 }, ESC, INTERRUPT,
+    ], { kind: 'clear' }],
+    ['Esc right after a prompt, before its turn showed anything', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, ESC], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc after a prompt whose turn ran a tool', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, POST_TOOL, TOOL_ROWS, ESC], { kind: 'clear' }],
+    /* D13: Claude Code 2.1.337 put the prompt back at an Esc 50 to 300 ms
+       after Enter in 8 live runs of 8, its prompt's hook before the Esc in
+       some and after it in others. */
+    ["Esc right after a prompt at idle, before its prompt's hook reached the tap", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, ESC, TURN, INTERRUPT,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Esc 4.9 s after a prompt at idle whose hook never reached the tap", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_800 }, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ["Esc 5 s after a prompt at idle whose hook never reached the tap", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, { wait: 4_900 }, ESC,
+    ], { kind: 'clear' }],
+    ["words and Esc Esc right after a prompt at idle, before its hook: the first Esc stops the turn", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, 'draft', ESC, ESC,
+    ], { kind: 'not_clear', cause: 'esc' }],
+    /* The screen at the Esc says whether the turn showed something: a tool
+       row or a streamed reply's first lines, which no hook reports. */
+    ['Esc after a prompt whose turn shows a tool row', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, TOOL_ROWS, ESC], { kind: 'clear' }],
+    ["Esc after a prompt whose reply shows its first lines", [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, REPLY_ROWS, ESC], { kind: 'clear' }],
+    ['Esc after a prompt whose turn shows only its spinner', [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, SPINNER_ONLY, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    /* A turn that ran a tool shows its row, yet a screen that couldn't be
+       read says nothing, so the Esc holds the next send. */
+    ["Esc after a prompt whose turn ran a tool, at a screen that couldn't be read", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, POST_TOOL, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc after a prompt whose rows scrolled off under its tool rows', [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, POST_TOOL, { shows: ['     README.md', '⏺ Bash(ls docs)', '  ⎿  intro.md', ''] }, ESC,
+    ], { kind: 'clear' }],
+    /* No PostToolBatch hook reports a batch of denied calls, so the queue
+       reads as the turn the end starts, which holds the send. */
+    ['a queued prompt Claude Code folded at a batch of denied calls, the turn ends, then Esc', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, { hook: 'PostToolUseFailure' }, STOP, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ["a queued prompt the turn end ran as its own turn, which shows only its spinner, then Esc", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, STOP, SPINNER_ONLY, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ["a queued prompt the turn end ran as its own turn, whose reply shows, then Esc", [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, STOP, REPLY_ROWS, ESC,
+    ], { kind: 'clear' }],
+    ["Esc after a prompt whose turn only a subagent's tool step came in", [
+      IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, { hook: 'PostToolUse', agent: 'a1' }, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc on words right after a prompt', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, 'draft', ESC], { kind: 'draft' }],
+    ["Esc right after Cowork's prompt at idle", [IDLE, { cowork: 'fix the intro' }, { cowork: '\r' }, { prompt: 'fix the intro' }, TURN, ESC], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Esc on a queued prompt while the turn before it works', [TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, ESC], { kind: 'clear' }],
+    ['Esc on a queued prompt, its Interrupt, then Esc on the turn the queue started', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, ESC, INTERRUPT, { wait: 1_000 }, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ['a queued prompt the turn end ran as its own turn, then Esc', [TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, STOP, ESC], { kind: 'not_clear', cause: 'taken_back' }],
+    ['a queued prompt the StopFailure ran as its own turn, then Esc', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, { hook: 'StopFailure' }, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ['a queued prompt folded at a tool step, the turn ends, then Esc', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, POST_TOOL, STOP, ESC,
+    ], { kind: 'clear' }],
+    ['a queued prompt folded at a failed tool step, the turn ends, then Esc', [
+      TURN, 'use pnpm\r', { prompt: 'use pnpm', queued: true }, TURN, { hook: 'PostToolUseFailure' }, STOP, ESC,
+    ], { kind: 'not_clear', cause: 'taken_back' }],
+    ['Ctrl+C on an empty line right after a prompt', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, '\x03'], { kind: 'not_clear', cause: 'interrupt' }],
+    ['a permission dialog of the turn, answered, then Esc', [IDLE, 'use pnpm\r', { prompt: 'use pnpm' }, TURN, ASK_BASH, TOOL_ROWS, '\r', ESC], { kind: 'clear' }],
+  ])("reads Esc against the writer's turn: %s", async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* The digit that answers a dialog leaves the run an Enter's digest reads,
+     so the next prompt the user types confirms. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['a Bash ask allowed with 1, a prompt after its tool ran, then Esc 5 s later', [
+      ASK_BASH, '1', POST_TOOL, TOOL_ROWS, 'run the tests', '\r', { prompt: 'run the tests' }, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+    ['a Bash ask allowed with Enter, a prompt after its tool ran, then Esc 5 s later', [
+      ASK_BASH, '\r', POST_TOOL, TOOL_ROWS, 'run the tests', '\r', { prompt: 'run the tests' }, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+    ['a Bash ask allowed with 1, a prompt typed while its tool runs, then Stop and Esc', [
+      ASK_BASH, '1', 'run the tests', '\r', { prompt: 'run the tests', queued: true }, POST_TOOL, STOP, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+    ['a Bash ask allowed with 1, a prompt typed while its tool runs, then Up after the drain', [
+      ASK_BASH, '1', 'run the tests', '\r', { prompt: 'run the tests', queued: true }, POST_TOOL, STOP, { wait: 5_000 }, UP,
+    ], { kind: 'not_clear', cause: 'recalled' }],
+    ['a lone digit with no dialog open, then words and a prompt that holds the digit', [
+      IDLE, '/model\r', '1', 'go on\r', { prompt: '1go on' }, { wait: 5_000 }, ESC,
+    ], { kind: 'clear' }],
+  ])('reads the prompt after a digit answered a dialog: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* Stacked asks, and keys that come with others in their chunk. */
+  it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
+    ['a Bash ask and an AskUserQuestion, 1, 1, then words', [ASK_BASH, ASK_QUESTIONS, '1', '1', 'go'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['an AskUserQuestion and a Bash ask, 1, then words', [ASK_QUESTIONS, ASK_BASH, '1', 'go'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['a Bash ask, then 1 and Enter in one chunk', [ASK_BASH, '1\r'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['a dialog open 5 s, a second one, then a prompt the user typed 100 ms later', [
+      { hook: 'PermissionRequest' }, { wait: 5_000 }, { hook: 'PermissionRequest' }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['/model, words, Ctrl+L, words, then a prompt the writer reported', ['/model\r', 'go', '\x0c', ' on\r', { prompt: 'go on' }], { kind: 'clear' }],
+  ])('reads keys the round-5 survivors named: %s', async (_name, steps, input, context) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
+  /* A PermissionRequest for a tool other than AskUserQuestion or ExitPlanMode
+     closes at the lone digit, Enter or Esc that answers it, and later keys go
+     to the prompt while the tool runs. Every other dialog stays open until a
+     hook closes it. */
+  it.each<[string, PromptStep[], PromptInput, Partial<PromptContext>?]>([
+    ['allowed with 1, then a draft while the tool runs', [ASK_BASH, '1', 'draft'], { kind: 'draft' }, ASKED],
+    ['allowed with 1, then a draft, then the tool ends', [ASK_BASH, '1', 'draft', POST_TOOL], { kind: 'draft' }, ASKED],
+    ['allowed with 1, then a draft cleared while the tool runs', [ASK_BASH, '1', 'draft', '\x15'], { kind: 'clear' }, ASKED],
+    ['allowed with 1, then nothing while the tool runs', [ASK_BASH, '1'], { kind: 'clear' }, ASKED],
+    ['allowed with Enter, then a draft while the tool runs', [ASK_BASH, '\r', 'draft'], { kind: 'draft' }],
+    ['denied with Esc, then a draft', [ASK_BASH, ESC, 'draft'], { kind: 'draft' }],
+    ['allowed with 1, then /model and Enter', [ASK_BASH, '1', '/model\r'], { kind: 'not_clear', cause: 'command' }, ASKED],
+    ['allowed with 1, then /model, Enter, and the tool ends', [ASK_BASH, '1', '/model\r', POST_TOOL], { kind: 'not_clear', cause: 'command' }, ASKED],
+    ['allowed with 1, then ! and ls', [ASK_BASH, '1', '!ls'], { kind: 'not_clear', cause: 'command' }, ASKED],
+    ['allowed with 1, then Up', [ASK_BASH, '1', UP], { kind: 'not_clear', cause: 'recalled' }, ASKED],
+    ['a letter into the dialog before any answer', [ASK_BASH, 'x', '1'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['two asks open, one answered, then a letter', [ASK_BASH, { hook: 'PermissionRequest', tool: 'Edit' }, '1', 'x'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['two asks open, both answered, then a draft', [ASK_BASH, { hook: 'PermissionRequest', tool: 'Edit' }, '1', '1', 'draft'], { kind: 'draft' }, ASKED],
+    ['a permission notification reminding of the ask, then 1 and a draft', [ASK_BASH, { hook: 'Notification', notification: 'permission_prompt' }, '1', 'draft'], { kind: 'draft' }, ASKED],
+    ['a permission notification alone, then 1 and a draft', [{ hook: 'Notification', notification: 'permission_prompt' }, '1', 'draft'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['an ask with no tool named, then 1 and a draft', [{ hook: 'PermissionRequest' }, '1', 'draft'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['AskUserQuestion with two questions, the first answered', [ASK_QUESTIONS, '1'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['AskUserQuestion with two questions, both answered, then a letter', [ASK_QUESTIONS, '1', '2', 'x'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    /* Claude Code 2.1.337 draws the dialog seconds after its hook and puts
+       the keys typed before that in the prompt, so each digit may sit there. */
+    ['AskUserQuestion answered, then its PostToolUse', [ASK_QUESTIONS, '1', '2', POST_TOOL], { kind: 'draft' }, ASKED],
+    ['AskUserQuestion with one question answered, then its PostToolUse', [ASK_QUESTIONS, '1', POST_TOOL], { kind: 'clear' }, ASKED],
+    ['ExitPlanMode answered with 1, then words', [ASK_PLAN, '1', 'go'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+    ['an Elicitation answered with Enter, then words', [{ hook: 'Elicitation' }, '\r', 'go'], { kind: 'not_clear', cause: 'dialog' }],
+    ['a teammate permission ask answered with 1, then words', [{ hook: 'Notification', notification: 'worker_permission_prompt' }, '1', 'go'], { kind: 'not_clear', cause: 'dialog' }, ASKED],
+  ])('reads keys after a permission dialog: %s', async (_name, steps, input, context) => {
+    expect(await promptAfter(steps, context)).toEqual(input);
+  });
+
+  /* A key alone in its chunk answers a dialog; with another key it may have
+     gone to the dialog in another way. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['two Enters in one chunk', [{ hook: 'PermissionRequest' }, '\r\r', POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ['Enter and a letter in one chunk', [{ hook: 'PermissionRequest' }, '\rx', POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ['Esc and a letter in one chunk', [{ hook: 'PermissionRequest' }, '\x1b\x1bx', POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ['Esc Esc in one chunk', [{ hook: 'PermissionRequest' }, '\x1b\x1b', POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ['Esc, then Esc and a focus report, in one chunk', [{ hook: 'PermissionRequest' }, '\x1b\x1b[I', POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ['Enter joined with a focus report', [{ hook: 'PermissionRequest' }, '\r\x1b[I', POST_TOOL], { kind: 'clear' }],
+    ['Esc joined with a focus report', [{ hook: 'PermissionRequest' }, '\x1b[O\x1b', POST_TOOL], { kind: 'clear' }],
+  ])('reads a dialog key by whether it came alone: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  /* Claude Code runs UserPromptSubmit for the submit before a dialog, and for
+     a task notification or a /loop fire with the same payload as the user's,
+     so it closes the writer's own dialog only after an Enter the user typed
+     at least DIALOG_PROMPT_GRACE_SECONDS after the dialog opened. A
+     teammate's permission ask from its own pane closes at the lead's
+     idle_prompt notification at least that long after it opened, and a
+     dialog a hook that names an agent opened closes only at that agent's
+     hooks. */
+  it.each<[string, PromptStep[], PromptInput]>([
+    ['a UserPromptSubmit 100 ms after the dialog opened', [{ hook: 'PermissionRequest' }, { hook: 'UserPromptSubmit' }], { kind: 'not_clear', cause: 'dialog' }],
+    ['a UserPromptSubmit 5 s after the dialog opened with no Enter typed, as a task notification sends', [
+      { hook: 'PermissionRequest' }, { wait: 5_000 }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['a UserPromptSubmit after an Enter typed just under 2 s after the dialog opened', [
+      { hook: 'PermissionRequest' }, { wait: 1_799 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['a UserPromptSubmit 5 s after the dialog opened, after an Enter typed before it', [
+      'go on\r', { prompt: 'go on' }, { hook: 'PermissionRequest' }, { wait: 5_000 }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a subagent's UserPromptSubmit after the user's Enter", [
+      { hook: 'PermissionRequest' }, { wait: 5_000 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit', agent: 'a1' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["the user's prompt 5 s after a reminder of an open ask", [
+      { hook: 'PermissionRequest' }, { wait: 5_000 }, { hook: 'Notification', notification: 'permission_prompt' }, 'go on\r', { prompt: 'go on' },
+      { hook: 'UserPromptSubmit' },
+    ], { kind: 'clear' }],
+    ["a teammate's permission ask, then the lead's idle notification a minute later", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'clear' }],
+    ["a teammate's permission ask, then the lead's idle notification 100 ms later", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a teammate's permission ask, then the lead's idle notification just under 2 s later", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 1_799 }, { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a teammate's permission ask, then a draft and the lead's idle notification", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' }, 'draft',
+    ], { kind: 'draft' }],
+    ["a teammate's permission ask, then the lead's PostToolUse, Stop and Interrupt", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, POST_TOOL, STOP, INTERRUPT,
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['a PermissionRequest, then an idle notification', [{ hook: 'PermissionRequest' }, { wait: 60_000 }, { hook: 'Notification', notification: 'idle_prompt' }], { kind: 'not_clear', cause: 'dialog' }],
+    ["an idle notification before a teammate's permission ask", [
+      { hook: 'Notification', notification: 'idle_prompt' }, { hook: 'Notification', notification: 'worker_permission_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a teammate's ask, a PermissionRequest, then an idle notification", [
+      { hook: 'Notification', notification: 'worker_permission_prompt' }, { wait: 60_000 }, { hook: 'PermissionRequest' },
+      { hook: 'Notification', notification: 'idle_prompt' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    /* Claude Code 2.1.337 draws an AskUserQuestion about 2.6 s after its
+       PermissionRequest, and a prompt typed before that came before it. */
+    ['an AskUserQuestion, then a prompt the user typed 2.2 s later', [
+      ASK_QUESTIONS, { wait: 2_100 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ['an AskUserQuestion, a prompt typed 2.2 s later, then its PostToolUse', [
+      ASK_QUESTIONS, { wait: 2_100 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' }, POST_TOOL,
+    ], { kind: 'clear' }],
+    ['an AskUserQuestion answered, a Bash ask, then a prompt the user typed 3 s later', [
+      ASK_QUESTIONS, POST_TOOL, ASK_BASH, { wait: 2_900 }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'clear' }],
+    /* The grace runs from the latest dialog that opened. */
+    ['a dialog closed, another opened, then the user typed a prompt 100 ms later', [
+      { hook: 'PermissionRequest' }, POST_TOOL, { wait: 5_000 }, { hook: 'PermissionRequest' }, 'go on\r', { prompt: 'go on' }, { hook: 'UserPromptSubmit' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a teammate's ask in the writer's process, then the writer's PostToolUse", [
+      { hook: 'PermissionRequest', agent: 't1' }, POST_TOOL, { hook: 'PostToolUseFailure' }, STOP,
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["a teammate's ask in the writer's process, then its own PostToolUse", [{ hook: 'PermissionRequest', agent: 't1' }, { hook: 'PostToolUse', agent: 't1' }], { kind: 'clear' }],
+    ["a subagent's ask, then its SubagentStop", [{ hook: 'PermissionRequest', agent: 'a1' }, { hook: 'SubagentStop', agent: 'a1' }], { kind: 'clear' }],
+    ["a subagent's ask and the writer's, then the writer's PostToolUse", [
+      { hook: 'PermissionRequest', agent: 'a1' }, { hook: 'PermissionRequest' }, POST_TOOL,
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["the writer's ask, then the user's Esc and its Interrupt", [
+      { hook: 'PermissionRequest' }, ESC, { hook: 'Interrupt', source: 'user', reason: 'permission_denied', via: 'terminal' },
+    ], { kind: 'clear' }],
+    /* A tool's report names its call by its tool and input, as the
+       PermissionRequest that asked for it does. */
+    ["the writer's ask, then its own call's PostToolUse", [{ hook: 'PermissionRequest', call: 'c1' }, { hook: 'PostToolUse', call: 'c1' }], { kind: 'clear' }],
+    ["the writer's ask, then its own call's PostToolUseFailure", [
+      { hook: 'PermissionRequest', call: 'c1' }, { hook: 'PostToolUseFailure', call: 'c1' },
+    ], { kind: 'clear' }],
+    ["the writer's ask, then a sibling tool's PostToolUse", [{ hook: 'PermissionRequest', call: 'c1' }, { hook: 'PostToolUse', call: 'c2' }], { kind: 'not_clear', cause: 'dialog' }],
+    ["the writer's ask, then a sibling tool's PostToolUseFailure", [
+      { hook: 'PermissionRequest', call: 'c1' }, { hook: 'PostToolUseFailure', call: 'c2' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["the writer's ask, then a PostToolUse that names no call", [{ hook: 'PermissionRequest', call: 'c1' }, POST_TOOL], { kind: 'not_clear', cause: 'dialog' }],
+    ["the writer's two parallel asks, then the first one's PostToolUse", [
+      { hook: 'PermissionRequest', call: 'c1' }, { hook: 'PermissionRequest', call: 'c2' }, { hook: 'PostToolUse', call: 'c1' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["the writer's two parallel asks, then each one's report", [
+      { hook: 'PermissionRequest', call: 'c1' }, { hook: 'PermissionRequest', call: 'c2' }, { hook: 'PostToolUse', call: 'c2' },
+      { hook: 'PostToolUseFailure', call: 'c1' },
+    ], { kind: 'clear' }],
+    ["the writer's two parallel asks, then its Stop", [
+      { hook: 'PermissionRequest', call: 'c1' }, { hook: 'PermissionRequest', call: 'c2' }, STOP,
+    ], { kind: 'clear' }],
+    ["a teammate's ask in the writer's process, then the writer's PostToolUse of the same call", [
+      { hook: 'PermissionRequest', agent: 't1', call: 'c1' }, { hook: 'PostToolUse', call: 'c1' },
+    ], { kind: 'not_clear', cause: 'dialog' }],
+    ["an Elicitation, which names no call, then the writer's PostToolUse", [{ hook: 'Elicitation' }, { hook: 'PostToolUse', call: 'c2' }], { kind: 'clear' }],
+    ["a teammate's ask in the writer's process and the writer's, then SessionEnd", [
+      { hook: 'PermissionRequest', agent: 't1' }, { hook: 'Notification', notification: 'worker_permission_prompt' }, { hook: 'PermissionRequest' },
+      { hook: 'SessionEnd' },
+    ], { kind: 'clear' }],
+  ])('reads which hook closes a dialog: %s', async (_name, steps, input) => {
+    expect(await promptAfter(steps)).toEqual(input);
+  });
+
+  it('reads Up TRAY_DRAIN_MARGIN_SECONDS after the drain as after it', async () => {
+    /* The Enter comes STEP_MS after NOW and Up STEP_MS after it. */
+    const steps: PromptStep[] = ['use pnpm\r', UP];
+    const drainedAt = (ms: number): Partial<PromptContext> => ({
+      recentPrompts: [{
+        at: new Date(NOW.getTime() + STEP_MS + HOOK_MS), digest: promptDigest('use pnpm'), queued: true, drainedAt: new Date(NOW.getTime() + ms),
+      }],
+    });
+    expect(await promptAfter(steps, drainedAt(2 * STEP_MS - 2_000))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    expect(await promptAfter(steps, drainedAt(2 * STEP_MS - 1_999))).toEqual({ kind: 'not_clear', cause: 'taken_back' });
+  });
+
+  it('pairs each recent prompt with one Enter, in order', async () => {
+    const steps: PromptStep[] = ['/model\r', 'go on\r', 'go on\r', { prompt: 'go on' }, STOP, 'draft', '\x1b', '\x1b'];
+    expect(await promptAfter(steps)).toEqual({ kind: 'not_clear', cause: 'taken_back' });
+    expect(await promptAfter([...steps.slice(0, 4), { prompt: 'go on' }, ...steps.slice(4)])).toEqual({ kind: 'clear' });
+  });
+
+  it('reads the latest confirmed Enter as the clean point', async () => {
+    expect(await promptAfter(['/model\r', 'go on\r', { prompt: 'go on' }, UP, 'more\r'])).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    expect(await promptAfter(['/model\r', 'go on\r', { prompt: 'go on' }, UP, 'more\r', { prompt: 'more' }])).toEqual({ kind: 'clear' });
+  });
+
+  it('reads the log past its bound as not clear until a confirmed submit', async () => {
+    expect(await promptAfter(['\x0c'.repeat(5_000)])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    expect(await promptAfter(['\x0c'.repeat(5_000), 'go on\r'])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    expect(await promptAfter(['\x0c'.repeat(5_000), 'go on\r', { prompt: 'go on' }])).toEqual({ kind: 'clear' });
+    expect(await promptAfter([paste('x'.repeat(1_100_000))])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    expect(await promptAfter(['draft', '\x0c'.repeat(4_000)])).toEqual({ kind: 'draft' });
+  });
+
+  it("reads a writer factory-m0 froze as not clear until a confirmed submit, and keeps its take-back watches", async () => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    const onKey = vi.fn<(key: TakeBackKey) => void>();
+    counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    const mark = counter.inputMark();
+    await typeChunks('s1', 'x');
+    counter.pause('s1');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    await typeChunks('s1', UP);
+    expect(kindsOf(onKey)).toEqual(['other', 'up']);
+    now = new Date(NOW.getTime() + 1_000);
+    await typeChunks('s1', '\x15\x15go on\r');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
+    const confirmed = { ...PROMPT_CONTEXT, recentPrompts: [{ at: new Date(NOW.getTime() + 1_040), digest: promptDigest('go on'), queued: false, drainedAt: null }] };
+    expect(counter.promptInput('s1', confirmed)).toEqual({ kind: 'clear' });
+  });
+
+  it("reads a thawed writer's pause as clear once the send's screen shows the box clear under an idle turn, and nothing else", async () => {
+    const { counter, typeChunks } = harness();
+    const thawed = { ...PROMPT_CONTEXT, screenIdleClear: true };
+    counter.pause('s1');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
+    expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'clear' });
+    /* Keys after the pause still count, whatever the screen read. */
+    await typeChunks('s1', 'draft');
+    expect(counter.promptInput('s1', thawed)).toEqual({ kind: 'draft' });
+    await typeChunks('s1', '\x15');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
+    /* A second freeze holds again until a screen read clears it. */
+    counter.pause('s1');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
+  });
+
+  it('keeps the keys that reached the pty before the pause standing when the screen reads the box clear', async () => {
+    const { counter, typeChunks } = harness();
+    await typeChunks('s1', 'draft');
+    counter.pause('s1');
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, screenIdleClear: true })).toEqual({ kind: 'draft' });
+  });
+
+  it('forgets the session at forget', async () => {
+    const { counter, typeChunks } = harness();
+    await typeChunks('s1', 'draft');
+    counter.claudeHook('s1', hookSeen('PermissionRequest'));
+    counter.forget('s1');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'clear' });
+  });
+
+  it("keeps counting the user's lines while the prompt is not clear", async () => {
+    const { calls, counter, typeChunks } = harness();
+    expect(await typeChunks('s1', '/model\r', 'go on\r')).toEqual([RECORDED]);
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'command' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("never posts for Cowork's words, which only the prompt check reads", async () => {
+    const { calls, counter, typeChunks } = harness();
+    expect(await typeChunks('s1', 'draft', '\x03', '\r')).toEqual([]);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    expect(await typeChunks('s1', '\r')).toEqual([]);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('counts the draft a stop Ctrl+C left in the prompt when the user sends it', async () => {
+    const { calls, counter, typeChunks } = harness();
+    await typeChunks('s1', 'try the other branch');
+    await counter.input('s1', '\x03', { typedByCowork: true, asKey: true });
+    expect(await typeChunks('s1', '\r')).toEqual([RECORDED]);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("marks only Cowork's latest Enter as one the pty never took", async () => {
+    const { counter, typeChunks } = harness();
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', 'also');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'draft' });
+    counter.coworkEnterRefused('s1');
+    await typeChunks('s1', '\x7f\x7f\x7f\x7f');
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'cowork_words' });
+    counter.coworkEnterRefused('s2');
+    expect(counter.promptInput('s2', PROMPT_CONTEXT)).toEqual({ kind: 'clear' });
+  });
+
+  it("reads only the session's own hooks", async () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PermissionRequest'));
+    expect(counter.promptInput('s2', PROMPT_CONTEXT)).toEqual({ kind: 'clear' });
+    counter.claudeHook('s2', hookSeen('PostToolUse'));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'dialog' });
+  });
+});
+
+/* The kinds of the keys a take-back watch got, in order. */
+function kindsOf(onKey: MockInstance<(key: TakeBackKey) => void>): TakeBackKey['kind'][] {
+  return onKey.mock.calls.map(([key]) => key.kind);
+}
+
+describe("the user's take-back keys", () => {
+  /* A counter whose clock the test sets, with a watch on s1 that Cowork's
+     Enter opened. */
+  async function armed() {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    const onKey = vi.fn<(key: TakeBackKey) => void>();
+    const unwatch = counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    return { counter, typeChunks, onKey, unwatch, setNow: (at: Date) => { now = at; } };
+  }
+
+  /* TerminalView passes on the arrow keys xterm makes of a wheel over a
+     program in the alternate buffer, several in one chunk. */
+  it.each<[string, string]>([
+    ['Up', `${UP}${UP}${UP}`],
+    ['Up in application mode', '\x1bOA\x1bOA'],
+  ])("calls the watch with up for each %s a wheel's chunk holds after Cowork's Enter", async (_name, chunk) => {
+    const { typeChunks, onKey } = await armed();
+    await typeChunks('s1', chunk);
+    expect(kindsOf(onKey)).toEqual(chunk.startsWith(UP) ? ['up', 'up', 'up'] : ['up', 'up']);
+  });
+
+  /* Up and Ctrl+P take back what Claude Code still queues, so either counts
+     whatever the turn, and the sidecar judges it against the queue's drain. */
+  it.each<[string, string]>([
+    ['Up', UP],
+    ['Ctrl+P', '\x10'],
+  ])("calls the watch with up, and the key's time, at each %s after Cowork's Enter", async (_name, chunk) => {
+    const { typeChunks, onKey, setNow } = await armed();
+    const at = new Date('2026-12-03T15:04:09.000Z');
+    setNow(at);
+    await typeChunks('s1', chunk);
+    expect(onKey).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ at, kind: 'up' }));
+    await typeChunks('s1', UP, '\x10');
+    expect(kindsOf(onKey)).toEqual(['up', 'up', 'up']);
+  });
+
+  /* Claude Code 2.1.337 puts the prompt of a turn that has shown nothing yet
+     back in an empty input when Esc or Ctrl+C stops it, and submits what its
+     queue holds rather than taking it back. */
+  it.each<[string, string | { readonly stopKey: string }, TakeBackKey['kind'][]]>([
+    ['Esc', ESC, ['stop']],
+    ['Esc Esc in one chunk', '\x1b\x1b', ['stop', 'stop']],
+    ['Ctrl+C', '\x03', ['stop']],
+    ["Cowork's stop Esc", { stopKey: ESC }, ['stop']],
+    ["Cowork's stop Ctrl+C", { stopKey: '\x03' }, ['stop']],
+  ])('calls the watch with stop at %s on an empty line that stops a turn Cowork\'s prompt started and that showed nothing yet', async (_name, key, kinds) => {
+    const { counter, typeChunks, onKey } = await armed();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    if (typeof key === 'string') await typeChunks('s1', key);
+    else await counter.input('s1', key.stopKey, { typedByCowork: true, asKey: true });
+    expect(kindsOf(onKey)).toEqual(kinds);
+  });
+
+  /* The hooks can't tell a turn that showed a reply from one that showed
+     nothing, so the watch gets the screen right before the key, which the
+     sender reads (tray-send.ts's takeBackEvidence). */
+  it.each<[string, PromptStep[]]>([
+    ['after a tool step of the turn', [{ hook: 'UserPromptSubmit' }, POST_TOOL, ESC]],
+    ["after a subagent's prompt", [{ hook: 'UserPromptSubmit' }, POST_TOOL, { hook: 'UserPromptSubmit', agent: 'a1' }, ESC]],
+  ])('calls the watch at Esc %s with the screen at the key', async (_name, steps) => {
+    const { counter, onKey } = await armed();
+    const shown = transcriptScreen(TOOL_ROWS.shows);
+    for (const step of steps) {
+      if (typeof step === 'string') await counter.input('s1', step, { typedByCowork: false, keyScreen: Promise.resolve(shown) });
+      else if ('hook' in step) counter.claudeHook('s1', hookSeen(step.hook, null, { agentId: step.agent ?? null }));
+    }
+    expect(onKey).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: 'stop' }));
+    await expect(onKey.mock.calls[0][0].screen).resolves.toBe(shown);
+  });
+
+  it.each<[string, PromptStep[]]>([
+    ['after a permission dialog of the turn that a digit answered', [{ hook: 'UserPromptSubmit' }, ASK_BASH, '1', ESC]],
+    ["while Cowork's prompt waits in the queue under the user's turn", [{ hook: 'UserPromptSubmit' }, { hook: 'UserPromptSubmit' }, ESC]],
+    ['once the turn ended', [{ hook: 'UserPromptSubmit' }, STOP, ESC]],
+    ['once an Interrupt ended the turn', [{ hook: 'UserPromptSubmit' }, { hook: 'Interrupt' }, ESC]],
+    ['on words', [{ hook: 'UserPromptSubmit' }, 'draft', ESC]],
+    ['Ctrl+C on words', [{ hook: 'UserPromptSubmit' }, 'draft', '\x03']],
+  ])('calls the watch with other, never stop, at Esc %s', async (_name, steps) => {
+    const { counter, typeChunks, onKey } = await armed();
+    for (const step of steps) {
+      if (typeof step === 'string') await typeChunks('s1', step);
+      else if ('hook' in step) counter.claudeHook('s1', hookSeen(step.hook, null, { agentId: step.agent ?? null }));
+    }
+    expect(kindsOf(onKey)).toEqual(steps.filter((step) => typeof step === 'string').map(() => 'other'));
+  });
+
+  /* D13: Claude Code 2.1.337 put the prompt back at an Esc 50 to 300 ms
+     after Enter in 8 live runs of 8, before or after its prompt's hook. */
+  it.each<[string, string | { readonly stopKey: string }]>([
+    ['Esc', ESC],
+    ['Ctrl+C', '\x03'],
+    ["Cowork's stop Esc", { stopKey: ESC }],
+  ])("calls the watch, with the key's time, at %s after Cowork's Enter at idle and before the prompt's hook", async (_name, key) => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    counter.claudeHook('s1', hookSeen('Stop'));
+    const onKey = vi.fn();
+    counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    now = new Date(NOW.getTime() + 60);
+    if (typeof key === 'string') await typeChunks('s1', key);
+    else await counter.input('s1', key.stopKey, { typedByCowork: true, asKey: true });
+    expect(onKey).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ at: now, kind: 'stop' }));
+  });
+
+  it.each<[string, number, PromptStep[]]>([
+    ['5 s after the Enter', 5_000, []],
+    ['once a turn end came', 0, [{ hook: 'Stop' }]],
+  ])("calls the watch with other at Esc after Cowork's Enter at idle %s", async (_name, waitMs, steps) => {
+    let now = NOW;
+    const { counter, typeChunks } = harness(undefined, () => now);
+    counter.claudeHook('s1', hookSeen('Stop'));
+    const onKey = vi.fn<(key: TakeBackKey) => void>();
+    counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    for (const step of steps) if (typeof step !== 'string' && 'hook' in step) counter.claudeHook('s1', hookSeen(step.hook));
+    now = new Date(NOW.getTime() + waitMs);
+    await typeChunks('s1', ESC);
+    expect(kindsOf(onKey)).toEqual(['other']);
+  });
+
+  /* Claude Code queued the prompt under the turn that runs, which only the
+     screen's queued row shows before the prompt's own hook comes. */
+  it("calls the watch at Esc after Cowork's Enter under the turn that runs, with the screen that shows the prompt queued", async () => {
+    const { counter, typeChunks } = harness();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    counter.claudeHook('s1', hookSeen('PostToolUse'));
+    const onKey = vi.fn();
+    counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    const shown = transcriptScreen(['❯ go on', '', '⏺ Bash(ls)', '  ⎿  README.md', '', '❯ fix the intro', '  ⎿  Queued · ctrl+x ctrl+s to send now']);
+    await counter.input('s1', ESC, { typedByCowork: false, keyScreen: Promise.resolve(shown) });
+    expect(onKey).toHaveBeenCalledOnce();
+    await expect(onKey.mock.calls[0][0].screen).resolves.toBe(shown);
+    await typeChunks('s1', ESC);
+    /* The first Esc ran the queue as a turn of its own, which the second may
+       stop before it shows anything. */
+    expect(onKey.mock.calls.map(([key]) => key.kind)).toEqual(['stop', 'stop']);
+  });
+
+  it("calls the watch at a drained prompt's stop: the queue drains into a turn of its own at the turn end", async () => {
+    const { counter, typeChunks, onKey } = await armed();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    counter.claudeHook('s1', hookSeen('Stop'));
+    await typeChunks('s1', ESC);
+    expect(onKey).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, string]>([
+    ['a letter', 'x'],
+    ['Enter', '\r'],
+    ['Down', DOWN],
+    ['Left', LEFT],
+    ['Alt+B', '\x1bb'],
+    ['Shift+Tab', '\x1b[Z'],
+    ['Ctrl+T', '\x14'],
+    ['Tab', '\t'],
+    ['a paste', paste('page text')],
+  ])('calls the watch with other at %s', async (_name, chunk) => {
+    const { counter, typeChunks, onKey } = await armed();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    await typeChunks('s1', chunk);
+    expect(kindsOf(onKey)).toEqual(['other']);
+    await expect(onKey.mock.calls[0][0].screen).resolves.toBeNull();
+  });
+
+  /* A terminal's own reports hold no key, so they never move the box. */
+  it.each<[string, string]>([
+    ['a focus report', '\x1b[I'],
+    ['a cursor position report', '\x1b[12;40R'],
+  ])('never calls the watch at %s', async (_name, chunk) => {
+    const { counter, typeChunks, onKey } = await armed();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    await typeChunks('s1', chunk);
+    expect(onKey).not.toHaveBeenCalled();
+  });
+
+  it("never calls the watch at Cowork's own data", async () => {
+    const { counter, onKey } = await armed();
+    counter.claudeHook('s1', hookSeen('UserPromptSubmit'));
+    await counter.input('s1', paste('page'), { typedByCowork: true });
+    await counter.input('s1', '\x1b', { typedByCowork: true });
+    await counter.input('s1', '\x10', { typedByCowork: true });
+    expect(onKey).not.toHaveBeenCalled();
+  });
+
+  it("waits for Cowork's Enter, so the user's Up or Enter before it never counts", async () => {
+    const { counter, typeChunks } = harness();
+    const onKey = vi.fn();
+    counter.watchTakeBack('s1', onKey);
+    await typeChunks('s1', UP, 'go on\r', UP);
+    await counter.input('s1', 'fix', { typedByCowork: true });
+    await typeChunks('s1', UP);
+    expect(onKey).not.toHaveBeenCalled();
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', UP);
+    expect(onKey).toHaveBeenCalledOnce();
+  });
+
+  /* The sender reads the box after each key, so a key that puts the
+     message back after an earlier key's reads ended still shows. */
+  it('calls the watch at every key from Cowork\'s Enter on, whatever Enters came since', async () => {
+    const { counter, typeChunks, onKey } = await armed();
+    await typeChunks('s1', UP, UP, '\r', 'go on\r', '\x10');
+    expect(kindsOf(onKey)).toEqual(['up', 'up', 'other', 'other', 'up']);
+    await counter.input('s1', 'more', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', UP);
+    expect(kindsOf(onKey)).toEqual(['up', 'up', 'other', 'other', 'up', 'up']);
+  });
+
+  it('reads the keys a chunk holds in their order, and a chunk with keys of no take-back kind once as other', async () => {
+    const { typeChunks, onKey } = await armed();
+    await typeChunks('s1', `x\r${UP}`, `${UP}x\r${UP}`, 'xy\r');
+    expect(kindsOf(onKey)).toEqual(['up', 'up', 'up', 'other']);
+  });
+
+  /* A stop key past the prompt's hook wait on a turn no hook started may
+     still have put the message back, which the sender's box reads find. */
+  it("calls the watch with other at Cowork's stop key that stops nothing it can follow", async () => {
+    let now = NOW;
+    const { counter } = harness(undefined, () => now);
+    const onKey = vi.fn<(key: TakeBackKey) => void>();
+    counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    now = new Date(NOW.getTime() + 5_000);
+    await counter.input('s1', ESC, { typedByCowork: true, asKey: true });
+    expect(kindsOf(onKey)).toEqual(['other']);
+  });
+
+  it("calls each armed watch of the session, and reads only the session's own keys", async () => {
+    const { counter, typeChunks, onKey } = await armed();
+    const second = vi.fn();
+    counter.watchTakeBack('s1', second);
+    const other = vi.fn();
+    counter.watchTakeBack('s2', other);
+    await counter.input('s2', '\r', { typedByCowork: true });
+    await counter.input('s1', 'more', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', UP);
+    expect(onKey).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it('keeps the 20 newest watches of a session', async () => {
+    const { counter, typeChunks } = harness();
+    const watches = Array.from({ length: 21 }, () => vi.fn());
+    for (const onKey of watches) counter.watchTakeBack('s1', onKey);
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', UP);
+    expect(watches[0]).not.toHaveBeenCalled();
+    for (const onKey of watches.slice(1)) expect(onKey).toHaveBeenCalledOnce();
+  });
+
+  it('calls no watch the sender dropped, the session forgot, or the session ended', async () => {
+    const { counter, typeChunks, onKey, unwatch } = await armed();
+    unwatch();
+    await typeChunks('s1', UP);
+    expect(onKey).not.toHaveBeenCalled();
+    const kept = vi.fn();
+    counter.watchTakeBack('s1', kept);
+    await counter.input('s1', '\r', { typedByCowork: true });
+    counter.forget('s1');
+    await typeChunks('s1', UP);
+    expect(kept).not.toHaveBeenCalled();
+    const ended = vi.fn();
+    counter.watchTakeBack('s1', ended);
+    await counter.input('s1', '\r', { typedByCowork: true });
+    counter.claudeHook('s1', hookSeen('SessionEnd'));
+    await typeChunks('s1', UP);
+    expect(ended).not.toHaveBeenCalled();
+  });
+});
+
+describe("the window's held Enter", () => {
+  it("is held from the attest's start until the user's Enter reaches the pty, or 1.7 s", async () => {
+    let now = NOW.getTime();
+    const { counter, typeChunks } = harness(undefined, () => new Date(now));
+    expect(counter.submitHeld('s1')).toBe(false);
+    counter.submitAttesting('s1');
+    expect(counter.submitHeld('s1')).toBe(true);
+    expect(counter.submitHeld('s2')).toBe(false);
+    await typeChunks('s1', 'more words', UP);
+    expect(counter.submitHeld('s1')).toBe(true);
+    await typeChunks('s1', '\r');
+    expect(counter.submitHeld('s1')).toBe(false);
+    counter.submitAttesting('s1');
+    now += 1_699;
+    expect(counter.submitHeld('s1')).toBe(true);
+    now += 1;
+    expect(counter.submitHeld('s1')).toBe(false);
+    counter.submitAttesting('s1');
+    counter.forget('s1');
+    expect(counter.submitHeld('s1')).toBe(false);
+  });
+
+  it("isn't released by Cowork's own Enter", async () => {
+    const { counter } = harness();
+    counter.submitAttesting('s1');
+    await counter.input('s1', 'fix\r', { typedByCowork: true });
+    await counter.input('s1', '\r', { typedByCowork: true, asKey: true });
+    expect(counter.submitHeld('s1')).toBe(true);
+  });
+});
+
+describe('a chunk that may take a message back', () => {
+  it.each<[string, string, boolean]>([
+    ['Up', UP, true],
+    ['Up in application mode', '\x1bOA', true],
+    ["a wheel's Ups", `${UP}${UP}${UP}`, true],
+    ["a wheel's Ups in application mode", '\x1bOA\x1bOA', true],
+    ['a wheel report with mouse reporting on', '\x1b[<64;10;5M', false],
+    ['Ctrl+P', '\x10', true],
+    ['Ctrl+C', '\x03', true],
+    ['a lone Esc', ESC, true],
+    ['Esc Esc', '\x1b\x1b', true],
+    ['words then Esc', 'abc\x1b', true],
+    ['Down', DOWN, false],
+    ['Left', LEFT, false],
+    ['Alt+B', '\x1bb', false],
+    ['a focus report', '\x1b[I', false],
+    ['a paste', paste('page text'), false],
+    ['a letter', 'x', false],
+  ])('%s: %s', (_name, chunk, takes) => {
+    expect(mayTakeBack(chunk)).toBe(takes);
+  });
+});
+
+describe('keys since a mark', () => {
+  it.each<[string, string]>([
+    ['a letter', 'a'],
+    ['Enter', '\r'],
+    ['the Esc key', '\x1b'],
+    ['Esc Esc in one chunk', '\x1b\x1b'],
+    ['an arrow', '\x1b[A'],
+    ['an SS3 arrow', '\x1bOA'],
+    ['Alt+B', '\x1bb'],
+    ['Ctrl+C', '\x03'],
+    ['Tab', '\t'],
+    ['a paste', '\x1b[200~text\x1b[201~'],
+    ['Shift+Tab', '\x1b[Z'],
+    ['Ctrl+T', '\x14'],
+    ['a function key', '\x1b[15~'],
+  ])('counts %s', async (_name, chunk) => {
+    const { counter, typeChunks } = harness();
+    await typeChunks('s1', 'earlier');
+    const mark = counter.inputMark();
+    expect(counter.keysSince('s1', mark)).toBe(false);
+    await typeChunks('s1', chunk);
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    expect(counter.keysSince('s2', mark)).toBe(false);
+  });
+
+  it.each<[string, string]>([
+    ['focus in', '\x1b[I'],
+    ['focus out', '\x1b[O'],
+    ['a cursor position report', '\x1b[12;40R'],
+    ['primary device attributes', '\x1b[?62;22c'],
+    ['secondary device attributes', '\x1b[>0;276;0c'],
+    ['a mode report', '\x1b[?2004;1$y'],
+    ['a window size report', '\x1b[8;50;120t'],
+    ['an SGR mouse report', '\x1b[<0;10;5M'],
+    ['an OSC color reply', '\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\'],
+    ['an OSC reply ended by BEL', '\x1b]10;rgb:ffff/ffff/ffff\x07'],
+    ['a DCS reply', '\x1bP1$r0m\x1b\\'],
+  ])('leaves out %s', async (_name, chunk) => {
+    const { counter, typeChunks } = harness();
+    const mark = counter.inputMark();
+    await typeChunks('s1', chunk);
+    expect(counter.keysSince('s1', mark)).toBe(false);
+  });
+
+  it('counts a stop key Cowork pressed for the user', async () => {
+    const { calls, counter } = harness();
+    const mark = counter.inputMark();
+    expect(await counter.input('s1', '\x03', { typedByCowork: true, asKey: true })).toEqual([]);
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    expect(counter.keysSince('s2', mark)).toBe(false);
+    expect(calls).toHaveLength(0);
+  });
+
+  /* A send whose typing a key stopped tells Cowork's Stop from the user's
+     key by it (tray-send.ts). */
+  it("says Cowork's stop key went in since a mark, and never for the user's keys or Cowork's other writes", async () => {
+    const { counter, typeChunks } = harness();
+    const mark = counter.inputMark();
+    await typeChunks('s1', ESC, '\x03');
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', '\x15', { typedByCowork: true });
+    expect(counter.stopKeysSince('s1', mark)).toBe(false);
+    await counter.input('s1', ESC, { typedByCowork: true, asKey: true });
+    expect(counter.stopKeysSince('s1', mark)).toBe(true);
+    expect(counter.stopKeysSince('s2', mark)).toBe(false);
+    expect(counter.stopKeysSince('s1', counter.inputMark())).toBe(false);
+    counter.forget('s1');
+    expect(counter.stopKeysSince('s1', mark)).toBe(false);
+  });
+
+  it.each<[string, string, string | null]>([
+    ['a PermissionRequest hook', 'PermissionRequest', null],
+    ['an Elicitation hook', 'Elicitation', null],
+    ['a permission notification', 'Notification', 'permission_prompt'],
+    ['an elicitation notification', 'Notification', 'elicitation_dialog'],
+    ['an elicitation URL notification', 'Notification', 'elicitation_url_dialog'],
+    ["a teammate's permission notification", 'Notification', 'worker_permission_prompt'],
+  ])('counts a dialog %s opened', (_name, event, notificationType) => {
+    const { counter } = harness();
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen(event, notificationType));
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    expect(counter.keysSince('s2', mark)).toBe(false);
+  });
+
+  it.each<[string, string, string | null]>([
+    ['a hook that closes a dialog', 'PostToolUse', null],
+    ['a notification of another type', 'Notification', 'idle_prompt'],
+    ['a notification with no type', 'Notification', null],
+    ['a prompt hook', 'UserPromptSubmit', null],
+  ])('leaves out %s', (_name, event, notificationType) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', hookSeen('PermissionRequest'));
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen(event, notificationType));
+    expect(counter.keysSince('s1', mark)).toBe(false);
+  });
+
+  it("never counts Cowork's own chunks", async () => {
+    const { counter } = harness();
+    const mark = counter.inputMark();
+    for (const chunk of ['fix it', '\x1b[200~page\x1b[201~', '\x1b', '\r']) {
+      await counter.input('s1', chunk, { typedByCowork: true });
+    }
+    expect(counter.keysSince('s1', mark)).toBe(false);
+    expect(counter.inputMark()).toBe(mark);
+  });
+
+  it("keeps a key after the mark when Cowork's Enter starts the line afresh", async () => {
+    const { counter, typeChunks } = harness();
+    const mark = counter.inputMark();
+    await typeChunks('s1', 'x');
+    await counter.input('s1', '\r', { typedByCowork: true });
+    expect(counter.keysSince('s1', mark)).toBe(true);
+  });
+
+  it('reads a key before the mark as no key since', async () => {
+    const { counter, typeChunks } = harness();
+    await typeChunks('s1', 'x');
+    const mark = counter.inputMark();
+    await counter.input('s1', '\r', { typedByCowork: true });
+    await typeChunks('s1', '\x1b[I');
+    expect(counter.keysSince('s1', mark)).toBe(false);
+  });
+});
+
+describe('privacy', () => {
+  it('sends only the time, under the single key at, never the typed or pasted text', async () => {
+    const { calls, typeChunks } = harness();
+    const results = await typeChunks(
+      's1',
+      `please ${MARKER} the parser\r`,
+      `\x1b[200~${MARKER} in a paste\x1b[201~`,
+      '\r',
+    );
+    expect(results).toEqual([RECORDED, RECORDED]);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.url).not.toContain(MARKER);
+      expect(JSON.stringify(call.headers)).not.toContain(MARKER);
+      expect(call.body).not.toContain(MARKER);
+      expect(Object.keys(JSON.parse(call.body))).toEqual(['at']);
+      expect(JSON.parse(call.body)).toEqual({ at: '2026-12-03T15:04:05.678Z' });
+    }
+  });
+});
+
+describe('transport', () => {
+  it('posts JSON with the headers from deps', async () => {
+    const { calls, typeChunks } = harness();
+    await typeChunks('s1', 'go\r');
+    expect(calls[0]).toEqual({
+      url: 'http://127.0.0.1:26866/api/v1/factory/sessions/s1/redirects',
+      method: 'POST',
+      headers: { authorization: 'Bearer token', 'x-cowork-window-proof': 'proof', 'content-type': 'application/json' },
+      body: '{"at":"2026-12-03T15:04:05.678Z"}',
+    });
+  });
+
+  it('encodes the session id in the path', async () => {
+    const { calls, typeChunks } = harness();
+    await typeChunks('team/s 1', 'go\r');
+    expect(calls[0].url).toBe('http://127.0.0.1:26866/api/v1/factory/sessions/team%2Fs%201/redirects');
+  });
+
+  it('answers not_recorded when the server drops the redirect', async () => {
+    const { typeChunks } = harness(() => jsonResponse(200, { recorded: false }));
+    expect(await typeChunks('s1', 'go\r')).toEqual([{ kind: 'not_recorded' }]);
+  });
+
+  it('answers failed for a rejected fetch, without throwing', async () => {
+    const { typeChunks } = harness(() => { throw new TypeError('fetch failed'); });
+    await expect(typeChunks('s1', 'go\r')).resolves.toEqual([{ kind: 'failed', status: 0, reason: 'server_unreachable' }]);
+  });
+
+  it('answers server_error for a 500, without throwing', async () => {
+    const { typeChunks } = harness(() => jsonResponse(500, { detail: 'boom' }));
+    await expect(typeChunks('s1', 'go\r')).resolves.toEqual([{ kind: 'failed', status: 500, reason: 'server_error' }]);
+  });
+
+  it('answers refused for a 403, without throwing', async () => {
+    const { typeChunks } = harness(() => jsonResponse(403, { detail: 'window_proof_required' }));
+    await expect(typeChunks('s1', 'go\r')).resolves.toEqual([{ kind: 'failed', status: 403, reason: 'refused' }]);
+  });
+
+  it('answers failed for an answer it cannot read', async () => {
+    const { typeChunks } = harness(() => new Response('not json', { status: 200 }));
+    await expect(typeChunks('s1', 'go\r')).resolves.toEqual([{ kind: 'failed', status: 200, reason: 'unexpected_answer' }]);
+  });
+
+  it('skips the post when no launch has published credentials', async () => {
+    const calls: string[] = [];
+    const counter = createRedirectCounter({
+      fetch: async (input) => { calls.push(String(input)); return jsonResponse(200, { recorded: true }); },
+      origin: () => 'http://127.0.0.1:26866',
+      headers: () => ({}),
+      now: () => NOW,
+      timeoutMs: 1_000,
+    });
+    expect(await counter.input('s1', 'go\r', { typedByCowork: false }))
+      .toEqual([{ kind: 'failed', status: 0, reason: 'no_credentials' }]);
+    expect(calls).toEqual([]);
+  });
+
+  it('gives up on a post that outlasts the timeout', async () => {
+    const counter = createRedirectCounter({
+      /* Answers only when the post's signal aborts, as a hung sidecar does. */
+      fetch: (_input, init) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+      }),
+      origin: () => 'http://127.0.0.1:26866',
+      headers: () => ({ Authorization: 'Bearer token' }),
+      now: () => NOW,
+      timeoutMs: 20,
+    });
+    expect(await counter.input('s1', 'go\r', { typedByCowork: false }))
+      .toEqual([{ kind: 'failed', status: 0, reason: 'server_unreachable' }]);
+  });
+});
+
+describe('diagnostics', () => {
+  let warn: MockInstance<typeof console.warn>;
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  /* The JSON records diagnostic() wrote, one per failed post. */
+  function records(): Record<string, unknown>[] {
+    return warn.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+  }
+
+  it.each<[string, () => Response, string, number | undefined]>([
+    ['a 403', () => jsonResponse(403, { detail: 'window_proof_required' }), 'factory_redirect_refused', 403],
+    ['a 500', () => jsonResponse(500, { detail: 'boom' }), 'factory_redirect_server_error', 500],
+    ['an unreadable answer', () => new Response('not json', { status: 200 }), 'factory_redirect_answer_unreadable', undefined],
+    ['a rejected fetch', () => { throw new TypeError('fetch failed'); }, 'factory_redirect_server_unreachable', undefined],
+  ])('writes one record for %s, with no typed text', async (_name, answer, event, status) => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { typeChunks } = harness(answer);
+    await typeChunks('s1', `please ${MARKER} the parser\r`);
+    expect(records()).toHaveLength(1);
+    expect(records()[0]).toMatchObject({ logger: 'main.factory.redirects', log_level: 'WARNING', event });
+    expect(records()[0].status_code).toBe(status);
+    expect(JSON.stringify(records())).not.toContain(MARKER);
+  });
+
+  it('writes one record for a post skipped without credentials', async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const counter = createRedirectCounter({
+      fetch: async () => jsonResponse(200, { recorded: true }),
+      origin: () => 'http://127.0.0.1:26866',
+      headers: () => ({}),
+      now: () => NOW,
+      timeoutMs: 1_000,
+    });
+    await counter.input('s1', `${MARKER}\r`, { typedByCowork: false });
+    expect(records().map((record) => record.event)).toEqual(['factory_redirect_not_sent_without_credentials']);
+    expect(JSON.stringify(records())).not.toContain(MARKER);
+  });
+});
+
+describe('countTerminalInput and forgetTerminalInput', () => {
+  afterEach(() => {
+    clearServerCredentials();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("posts to the server's origin with the launch's bearer token and window proof", async () => {
+    publishServerCredentials({ authToken: 'launch-token', windowProof: 'launch-proof' });
+    const fetchStub = vi.fn<typeof fetch>(async () => jsonResponse(200, { recorded: true }));
+    vi.stubGlobal('fetch', fetchStub);
+    expect(await countTerminalInput('module-1', 'check the logs\r', { typedByCowork: false })).toEqual([RECORDED]);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchStub.mock.calls[0];
+    expect(url).toBe('http://127.0.0.1:26866/api/v1/factory/sessions/module-1/redirects');
+    expect(Object.fromEntries(new Headers(init?.headers).entries())).toEqual({
+      authorization: 'Bearer launch-token',
+      'x-cowork-window-proof': 'launch-proof',
+      'content-type': 'application/json',
+    });
+  });
+
+  it("drops a session's line on forgetTerminalInput", async () => {
+    const fetchStub = vi.fn<typeof fetch>(async () => jsonResponse(200, { recorded: true }));
+    vi.stubGlobal('fetch', fetchStub);
+    expect(await countTerminalInput('module-2', 'some text', { typedByCowork: false })).toEqual([]);
+    forgetTerminalInput('module-2');
+    expect(await countTerminalInput('module-2', '\r', { typedByCowork: false })).toEqual([]);
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  it('answers failed when fetch throws at once, without throwing', async () => {
+    publishServerCredentials({ authToken: 'launch-token', windowProof: 'launch-proof' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    /* tests/setup-env.ts makes fetch throw synchronously unless a test stubs it. */
+    await expect(countTerminalInput('module-3', 'go\r', { typedByCowork: false }))
+      .resolves.toEqual([{ kind: 'failed', status: 0, reason: 'server_unreachable' }]);
+  });
+});
+
+/*
+ * The both-ways replay: realistic key sequences a user sends to a Claude Code
+ * tab, one chunk per key or paste as xterm.js hands them to main, with what a
+ * correct counter posts.
+ * - count: the user sent the agent a line while it worked. One post, which the
+ *   sidecar records.
+ * - free: nothing reached the agent as a message. No post.
+ * - ask_open: the Enter answers a permission or plan menu. The counter can't
+ *   tell a menu from the prompt and posts, and the sidecar answers
+ *   not_recorded because an ask is open (cowork-server's add_redirect in
+ *   cowork/factory/records.py).
+ * A case that sends more than one line names its posts. Cases from C27 and F30
+ * on join keys into one chunk, as the renderer does while a write is in
+ * flight, or follow Claude Code's queue, stash and kill keys.
+ */
+type ReplayChunk = string | { readonly cowork: string };
+
+interface ReplayCase {
+  readonly id: string;
+  readonly kind: 'count' | 'free' | 'ask_open';
+  readonly note: string;
+  readonly chunks: readonly ReplayChunk[];
+  /* How many posts the case makes, when not the kind's one or none. */
+  readonly posts?: number;
+}
+
+
+const REPLAY: readonly ReplayCase[] = [
+  { id: 'C1', kind: 'count', note: 'a typed line, one key per chunk', chunks: [...keys('use the other test file'), '\r'] },
+  { id: 'C2', kind: 'count', note: 'a typo fixed with Backspace', chunks: [...keys('use teh'), '\x7f', '\x7f', '\x7f', ...keys('the file'), '\r'] },
+  { id: 'C3', kind: 'count', note: 'a one-line bracketed paste, then Enter', chunks: [paste('fix the flaky login test'), '\r'] },
+  { id: 'C4', kind: 'count', note: 'a three-line bracketed paste, then Enter', chunks: [paste('a\nb\nc'), '\r'] },
+  { id: 'C5', kind: 'count', note: 'Esc to interrupt, then a typed line', chunks: [ESC, ...keys('stop, use pnpm'), '\r'] },
+  { id: 'C6', kind: 'count', note: 'Alt+Enter adds a new line inside the prompt', chunks: [...keys('first'), '\x1b\r', ...keys('second'), '\r'] },
+  { id: 'C7', kind: 'count', note: 'a backslash, then Enter, continues the prompt', chunks: [...keys('first\\'), '\r', ...keys('second'), '\r'] },
+  { id: 'C8', kind: 'count', note: 'a Left arrow edit in the middle', chunks: [...keys('helo'), LEFT, 'l', '\r'] },
+  { id: 'C9', kind: 'count', note: 'Up recalls the last prompt, Enter sends it', chunks: [UP, '\r'] },
+  { id: 'C10', kind: 'count', note: 'Tab completes a file mention', chunks: [...keys('look at @src/ma'), '\t', '\r'] },
+  { id: 'C11', kind: 'count', note: 'an emoji in the line', chunks: [...keys('fix 🐛 now'), '\r'] },
+  { id: 'C12', kind: 'count', note: 'Ctrl-A to the line start, then more text', chunks: [...keys('tests'), '\x01', ...keys('run '), '\r'] },
+  { id: 'C13', kind: 'count', note: 'a digit on a permission menu, then a typed line', chunks: ['1', ...keys('now fix the import'), '\r'] },
+  { id: 'C14', kind: 'count', note: 'one Esc while working keeps the typed text', chunks: [...keys('abc'), ESC, '\r'] },
+  { id: 'C15', kind: 'count', note: 'Esc, then a line that starts with O', chunks: [ESC, ...keys('OK go on'), '\r'] },
+  { id: 'C16', kind: 'count', note: 'a, Alt+Enter, Backspace removes the new line, Enter', chunks: ['a', '\x1b\r', '\x7f', '\r'] },
+  { id: 'C17', kind: 'count', note: 'Alt+Shift+P (ESC P), then a typed line', chunks: ['\x1bP', ...keys('go on'), '\r'] },
+  { id: 'C18', kind: 'count', note: 'Alt+[ (ESC [), then a typed line', chunks: ['\x1b[', ...keys('go on'), '\r'] },
+  { id: 'C19', kind: 'count', note: 'Alt+Shift+O (ESC O), then a typed line', chunks: ['\x1bO', ...keys('go on'), '\r'] },
+  { id: 'C20', kind: 'count', note: 'a, Ctrl+J, Backspace removes the new line, Enter', chunks: ['a', '\n', '\x7f', '\r'] },
+  { id: 'C21', kind: 'count', note: 'Ctrl-W removes the last word only', chunks: [...keys('one two'), '\x17', '\r'] },
+  { id: 'C22', kind: 'count', note: 'a # line is a prompt', chunks: [...keys('# use pnpm here'), '\r'] },
+  { id: 'C23', kind: 'count', note: 'Esc, a key, Esc is no double Esc', chunks: [...keys('abc'), ESC, 'd', ESC, '\r'] },
+  { id: 'C24', kind: 'count', note: 'Up recalls a prompt, then typed text', chunks: [UP, ...keys(' and the docs'), '\r'] },
+  { id: 'C25', kind: 'count', note: 'an OSC reply ended by BEL, then a typed line', chunks: ['\x1b]10;rgb:ffff/ffff/ffff\x07', ...keys('go on'), '\r'] },
+  { id: 'C26', kind: 'count', note: 'SS3 Up (application cursor keys) recalls a prompt', chunks: ['\x1bOA', '\r'] },
+  { id: 'C27', kind: 'count', note: 'a prompt that starts with a path', chunks: [...keys('/var/log/app.log shows 500s'), '\r'] },
+  { id: 'C28', kind: 'count', note: 'a / then punctuation is a prompt', chunks: [...keys('/-- is a Lean comment'), '\r'] },
+  { id: 'C29', kind: 'count', note: 'Ctrl+S stashes a draft, a line is sent, Ctrl+S restores the draft, Enter', chunks: [...keys('long draft'), '\x13', ...keys('use pnpm'), '\r', '\x13', '\r'], posts: 2 },
+  { id: 'C30', kind: 'count', note: 'Ctrl-U removes only the last line of a two-line paste', chunks: [paste('line one\nline two'), '\x15', '\r'] },
+  { id: 'C31', kind: 'count', note: 'Ctrl-U, then Ctrl-Y puts the line back', chunks: [...keys('use pnpm'), '\x15', '\x19', '\r'] },
+  { id: 'C32', kind: 'count', note: 'Esc and a line that starts with P, joined in one chunk', chunks: ['\x1bPlease use pnpm\r'] },
+  { id: 'C33', kind: 'count', note: 'Esc and a line joined in one chunk, then /clear is held', chunks: ['\x1bPgo on\r', ...keys('/clear'), '\r'] },
+  { id: 'C34', kind: 'count', note: 'a recalled prompt, typed text, Ctrl-W removes only the typed word', chunks: [UP, ...keys(' now'), '\x17', '\r'] },
+  { id: 'C35', kind: 'count', note: 'a sent line, then a different line typed and sent', chunks: [...keys('use pnpm'), '\r', ...keys('and yarn'), '\r'], posts: 2 },
+
+  { id: 'F1', kind: 'free', note: 'Enter alone on an empty prompt', chunks: ['\r'] },
+  { id: 'F2', kind: 'free', note: '/model', chunks: [...keys('/model'), '\r'] },
+  { id: 'F3', kind: 'free', note: '/clear', chunks: [...keys('/clear'), '\r'] },
+  { id: 'F4', kind: 'free', note: 'a permission menu answered with Enter', chunks: ['\r'] },
+  { id: 'F8', kind: 'free', note: 'typed, Ctrl-U, Enter', chunks: [...keys('abc'), '\x15', '\r'] },
+  { id: 'F9', kind: 'free', note: 'typed, Ctrl-C, Enter', chunks: [...keys('abc'), '\x03', '\r'] },
+  { id: 'F10', kind: 'free', note: 'two words removed with Option+Backspace (ESC DEL)', chunks: [...keys('hello world'), '\x1b\x7f', '\x1b\x7f', '\r'] },
+  { id: 'F11', kind: 'free', note: 'typed, Ctrl-W deletes the word, Enter', chunks: [...keys('abc'), '\x17', '\r'] },
+  { id: 'F12', kind: 'free', note: 'Cowork types the start line', chunks: [{ cowork: 'start work on ENG-1\r' }] },
+  { id: 'F13', kind: 'free', note: 'Cowork pre-fills, the user presses Enter', chunks: [{ cowork: 'continue from the note' }, '\r'] },
+  { id: 'F14', kind: 'free', note: 'typed, a double Esc clears it, Enter', chunks: [...keys('abc'), ESC, ESC, '\r'] },
+  { id: 'F15', kind: 'free', note: 'a ! shell line, held to the turn end', chunks: [...keys('!git status'), '\r'] },
+  { id: 'F17', kind: 'free', note: 'typed, Ctrl+Backspace (BS) deletes the word, Enter', chunks: [...keys('abc'), '\b', '\r'] },
+  { id: 'F18', kind: 'free', note: 'an OSC 11 theme reply, then /clear', chunks: ['\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\', ...keys('/clear'), '\r'] },
+  { id: 'F19', kind: 'free', note: 'Option+Left (ESC b) on an empty prompt, Enter', chunks: ['\x1bb', '\r'] },
+  { id: 'F20', kind: 'free', note: 'typed, Option+Right (ESC f), Backspace to empty, Enter', chunks: [...keys('ab'), '\x1bf', '\x7f', '\x7f', '\r'] },
+  { id: 'F21', kind: 'free', note: 'an OSC reply split across two chunks, then /clear', chunks: ['\x1b]11;rgb:1e1e/', '1e1e/1e1e\x1b\\', ...keys('/clear'), '\r'] },
+  { id: 'F22', kind: 'free', note: 'Up recalls a prompt, Ctrl-U clears it, Enter', chunks: [UP, '\x15', '\r'] },
+  { id: 'F23', kind: 'free', note: 'Ctrl+J alone, then Enter', chunks: ['\n', '\r'] },
+  { id: 'F24', kind: 'free', note: 'a ! line after leading blanks', chunks: [...keys('  !ls'), '\r'] },
+  { id: 'F25', kind: 'free', note: 'two Ctrl-W across several blank runs empty the line', chunks: [...keys('one  two   '), '\x17', '\x17', '\r'] },
+  { id: 'F26', kind: 'free', note: 'a DCS reply (DECRQSS), then /model', chunks: ['\x1bP1$r0m\x1b\\', ...keys('/model'), '\r'] },
+  { id: 'F27', kind: 'free', note: 'typed, Ctrl+Alt+Backspace (ESC BS), Enter', chunks: [...keys('abc'), '\x1b\b', '\r'] },
+  { id: 'F28', kind: 'free', note: 'a backslash and Enter on an empty prompt, then Enter', chunks: ['\\', '\r', '\r'] },
+  { id: 'F29', kind: 'free', note: 'a recalled prompt cleared with a double Esc, Enter', chunks: [UP, ESC, ESC, '\r'] },
+  { id: 'F6', kind: 'free', note: 'Down on a blank line moves to the panel below the prompt, Enter', chunks: [DOWN, '\r'] },
+  { id: 'F30', kind: 'free', note: 'Up then Down back to the empty draft, Enter', chunks: [UP, DOWN, '\r'] },
+  { id: 'F31', kind: 'free', note: 'a menu takes a digit, then /btw', chunks: ['1', ...keys('/btw what changed?'), '\r'] },
+  { id: 'F32', kind: 'free', note: 'Ctrl+S stashes a draft, then a ! line', chunks: [...keys('long draft'), '\x13', ...keys('!git status'), '\r'] },
+  { id: 'F33', kind: 'free', note: 'a typed draft, Esc Esc joined in one chunk, Enter', chunks: [...keys('abc'), '\x1b\x1b', '\r'] },
+  { id: 'F34', kind: 'free', note: 'Ctrl-U on a recalled prompt with typed text, Enter', chunks: [UP, ...keys(' now'), '\x15', '\r'] },
+  { id: 'F35', kind: 'free', note: '/add-dir with a path in its second word', chunks: [...keys('/add-dir src/lib'), '\r'] },
+  { id: 'F36', kind: 'free', note: 'Ctrl-U, Ctrl-Y puts back /model', chunks: [...keys('/model'), '\x15', '\x19', '\r'] },
+
+  { id: 'F5', kind: 'ask_open', note: 'a permission menu answered with 1, the next menu with Enter', chunks: ['1', '\r'] },
+  { id: 'F7', kind: 'ask_open', note: 'a plan menu answered with 2, the next ask with Enter', chunks: ['2', '\r'] },
+  { id: 'F16', kind: 'ask_open', note: 'Tab amends a permission answer, a comment, Enter', chunks: ['\t', ...keys('only in tests/'), '\r'] },
+];
+
+describe('the both-ways replay', () => {
+  it.each(REPLAY.map((replay) => [`${replay.id} ${replay.kind}: ${replay.note}`, replay] as const))(
+    '%s',
+    async (_name, replay) => {
+      const { calls, counter } = harness();
+      for (const chunk of replay.chunks) {
+        if (typeof chunk === 'string') await counter.input('s1', chunk, { typedByCowork: false });
+        else await counter.input('s1', chunk.cowork, { typedByCowork: true });
+      }
+      expect(calls).toHaveLength(replay.posts ?? (replay.kind === 'free' ? 0 : 1));
+    },
+  );
+
+  it('posts once for a queued line taken back with Up and sent again', async () => {
+    const { calls, typeChunks } = harness();
+    await typeChunks('s1', ...keys('use pnpm'), '\r', UP, ...keys(' and yarn'), '\r');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('posts nothing for a queued ! line taken back with Up and sent again', async () => {
+    const { calls, typeChunks } = harness();
+    await typeChunks('s1', ...keys('!npm test'), '\r', UP, '\r');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('keeps every id once', () => {
+    const ids = REPLAY.map((replay) => replay.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

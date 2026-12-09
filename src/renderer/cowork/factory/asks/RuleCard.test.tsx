@@ -1,0 +1,124 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, expect, it, vi } from 'vitest';
+import { authFetch } from '../../api';
+import { ask, minutesAgo } from '../inbox/inboxFixtures';
+import { RuleCard } from './RuleCard';
+import type { RuleItem } from './types';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+afterEach(() => { vi.resetAllMocks(); });
+
+const rule: RuleItem = {
+  slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project',
+  quote: 'cap retries at three', quote_turn_id: 'turn-5', quote_at: minutesAgo(12),
+  replaces: 'Retry indefinitely.', learned_by_anton: false,
+};
+const card = ask('rule/1', { kind: 'rule_proposal', agent_name: 'Build', messages_unchecked: true,
+  rules: [rule, { ...rule, scope: 'global', text: 'Skip retries for writes.', replaces: null, rule_kind: 'never' }] });
+const props = () => ({ ask: card, agentName: 'Build', agentEnded: true, onAnswer: vi.fn(), onUndo: vi.fn(), onOpenMemories: vi.fn() });
+
+it('edits one rule and drops the deselected one while preserving the original quote', async () => {
+  const view = props();
+  const user = userEvent.setup();
+  render(<RuleCard {...view} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 2 rules' })).toBeVisible();
+  expect(screen.getByText('Build has ended. You can still review these rules.')).toBeVisible();
+  expect(screen.getByText('Messages from your other agents arrive unchecked here.')).toBeVisible();
+  expect(screen.getByText('Retry indefinitely', { selector: 'del' })).toBeVisible();
+  expect(screen.getByText('Use a retry limit', { selector: 'ins' })).toBeVisible();
+  expect(screen.getAllByText('New Claude, Codex and Anton agents will follow this.')).toHaveLength(2);
+  await user.click(screen.getByRole('button', { name: 'Edit rules in Memories' }));
+  expect(view.onOpenMemories).toHaveBeenCalledOnce();
+  await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  await user.clear(screen.getByRole('textbox', { name: 'Rule text' }));
+  await user.type(screen.getByRole('textbox', { name: 'Rule text' }), 'Limit retries to three.');
+  expect(screen.getByRole('checkbox', { name: 'Limit retries to three.' })).toBeChecked();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Rule kind' }), 'when');
+  expect(screen.getAllByText(rule.quote!)).toHaveLength(2);
+  await user.click(screen.getByRole('checkbox', { name: 'Skip retries for writes.' }));
+  await user.click(screen.getByRole('button', { name: 'Save selected' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [
+    { index: 0, decision: 'save', text: 'Limit retries to three.', rule_kind: 'when' },
+    { index: 1, decision: 'drop' },
+  ] });
+});
+
+it('drops every item and never marks engine cards unchecked', async () => {
+  const view = props();
+  render(<RuleCard {...view} ask={{ ...card, harness: 'codex_engine', messages_unchecked: false }} />);
+  expect(screen.queryByText(/arrive unchecked/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Drop all' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [{ index: 0, decision: 'drop' }, { index: 1, decision: 'drop' }] });
+});
+
+it('opens the exact quoted turn from the sidecar, including after the agent ends', async () => {
+  vi.mocked(authFetch).mockResolvedValue(new Response(JSON.stringify({
+    turn_id: 'turn-5', prompt: '🍎 cap retries at three; cap retries at three.', at: rule.quote_at,
+    quote_start: 24, quote_end: 44,
+  })));
+  render(<RuleCard {...props()} />);
+  await userEvent.click(screen.getAllByRole('button', { name: /You, to Build/ })[0]);
+  const source = await screen.findByRole('dialog', { name: 'You, to Build' });
+  expect(await within(source).findByText(rule.quote!, { selector: 'mark' })).toBeVisible();
+  expect(source.querySelector('mark')?.previousSibling?.textContent).toBe('🍎 cap retries at three; ');
+  expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/~cnVsZS8x/rules/0/source?id_encoding=base64url',
+    expect.objectContaining({ signal: expect.any(AbortSignal) }));
+});
+
+it('offers Undo for an authoritative save today and removes it after success or a previous calendar day', async () => {
+  const view = props();
+  const saved = { ...card, rules: [{ ...rule, text: 'Stop after three tries.', decision: 'edit' as const }], state: 'answered' as const, answered_at: new Date().toISOString(), undoAvailable: true };
+  const tree = render(<RuleCard {...view} ask={saved} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Undo · Stop after three tries. (This project)' }));
+  expect(view.onUndo).toHaveBeenCalledWith(card.ask_id);
+  expect(screen.queryByRole('button', { name: 'Undo · Stop after three tries. (This project)' })).toBeNull();
+  tree.unmount();
+  render(<RuleCard {...view} ask={{ ...saved, answered_at: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString() }} />);
+  expect(screen.queryByRole('button', { name: 'Undo · Stop after three tries. (This project)' })).toBeNull();
+});
+
+it('holds duplicate clicks until a decision settles and keeps a refused card reviewable', async () => {
+  let refuse!: () => void;
+  const view = props();
+  view.onAnswer.mockReturnValue(new Promise((_resolve, reject) => { refuse = () => reject(new Error('409')); }));
+  render(<RuleCard {...view} />);
+  const save = screen.getByRole('button', { name: 'Save selected' });
+  await userEvent.click(save);
+  expect(save).toBeDisabled();
+  await act(async () => refuse());
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(save).toBeEnabled();
+});
+
+it('keeps an oversized edit visible and explains why Memory must be on before saving', async () => {
+  const view = props();
+  view.onAnswer.mockRejectedValue(new Error('memory_off'));
+  render(<RuleCard {...view} />);
+  await userEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  const input = screen.getByRole('textbox', { name: 'Rule text' });
+  fireEvent.change(input, { target: { value: '🍎'.repeat(2049) } });
+  const save = screen.getByRole('button', { name: 'Save selected' });
+  expect(input).toBeInvalid();
+  expect(save).toBeDisabled();
+  fireEvent.change(input, { target: { value: '🍎'.repeat(2048) } });
+  await userEvent.click(save);
+  expect(screen.getByRole('alert')).toHaveTextContent('Memory is off.');
+  expect(input).toHaveValue('🍎'.repeat(2048));
+});
+
+it('retries the staged decision without resubmitting editable choices', async () => {
+  const view = props();
+  render(<RuleCard {...view} ask={{ ...card, rule_publication_pending: true,
+    rules: [{ ...rule, decision: 'edit', text: 'Stop after three tries.' }] }} />);
+  expect(screen.getByText('Stop after three tries. (This project)')).toBeVisible();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { retry: true });
+});
+
+it('marks the old and new kinds when a replacement keeps the same wording', () => {
+  render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...rule, rule_kind: 'never', replaces: rule.text, replaces_kind: 'always' }] }} />);
+  expect(screen.getByText('Never', { selector: 'ins' })).toBeVisible();
+  expect(screen.getByText('Always', { selector: 'del' })).toBeVisible();
+});

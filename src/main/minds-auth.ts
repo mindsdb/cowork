@@ -1,6 +1,6 @@
 import { diagnostic } from '../shared/diagnostics';
 import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired, flushTokenStore } from './token-store';
-import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot } from './server-process';
+import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot, restoreFactoryOwnerAfterRefresh, runServerStoreMoveHook } from './server-process';
 import { checkInstallStatus } from './installer';
 import { claimDefaultRoot, writeActiveOrgSync } from './account-data';
 import { accountIdFromToken, activeOrgClaim, decodeJwtPayload, orgIdFromClaim } from './jwt';
@@ -111,7 +111,7 @@ export type TokenRefreshResult =
   | { status: 'handoff_pending'; token: string }
   | { status: 'transient' };
 
-// Refresh tokens only — no env writes, no server restart. Used during
+// Refresh the session without changing its provider settings. Used during
 // onboarding (e.g. after Stripe checkout, when we re-check roles), from
 // the boot path, and on demand when the renderer asks for the access
 // token.
@@ -363,6 +363,7 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
       return { status: 'superseded' };
     }
     scheduleRefreshAt(expiresAt);
+    void restoreFactoryOwnerAfterRefresh();
     if (!handedOff) {
       // Only a sidecar that exists can refuse. Boot refreshes tokens before it
       // starts one (index.ts), so an unconditional warn-and-retry here fired on
@@ -526,38 +527,62 @@ async function getCurrentActiveOrg(accessToken: string): Promise<OrgRef | null> 
   }
 }
 
-async function listUserOrgs(accessToken: string, userId: string): Promise<OrgRef[]> {
+/* The person's organizations from Keycloak's membership listing. Phase Two's
+   `UserResource.listUserOrgs` (keycloak-orgs, `GET
+   /realms/{realm}/users/{userId}/orgs`) takes no paging parameters and
+   answers every membership in one list, so one read holds them all.
+   `complete` is false when the listing failed or timed out, or answered a
+   body that holds no list; `orgs` is then empty. */
+interface UserOrgsListing {
+  readonly orgs: readonly OrgRef[];
+  readonly complete: boolean;
+}
+
+const UNREAD_USER_ORGS: UserOrgsListing = { orgs: [], complete: false };
+
+async function listUserOrgs(accessToken: string, userId: string): Promise<UserOrgsListing> {
   try {
     const res = await timedFetch(
-      `${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/users/${encodeURIComponent(userId)}/orgs?first=0&max=100`,
+      `${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/users/${encodeURIComponent(userId)}/orgs`,
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
-    if (!res.ok) return [];
-    const body = await res.json() as unknown;
-    const raw = Array.isArray(body) ? body : Array.isArray((body as any)?.results) ? (body as any).results : [];
+    if (!res.ok) return UNREAD_USER_ORGS;
+    const body: unknown = await res.json();
+    const results = typeof body === 'object' && body !== null ? (body as { readonly results?: unknown }).results : undefined;
+    const raw = Array.isArray(body) ? body : Array.isArray(results) ? results : null;
+    if (raw === null) return UNREAD_USER_ORGS;
     // Some endpoints wrap each entry as { organization: {...} }; flatten.
-    return raw
-      .map((e: any) => normalizeOrgRef(e, 'user-orgs-endpoint'))
-      .filter((e: OrgRef | null): e is OrgRef => Boolean(e));
+    const orgs = raw
+      .map((entry: unknown) => normalizeOrgRef(entry, 'user-orgs-endpoint'))
+      .filter((org): org is OrgRef => org !== null);
+    return { orgs, complete: true };
   } catch {
-    return [];
+    return UNREAD_USER_ORGS;
   }
+}
+
+/* The organizations a token and Keycloak name for a person. `listed` is false
+   when the membership listing may have missed some of them (UserOrgsListing's
+   `complete`). */
+interface OrgCandidates {
+  readonly orgs: OrgRef[];
+  readonly listed: boolean;
 }
 
 async function listOrgCandidates(
   accessToken: string,
   userId: string,
   payload: Record<string, unknown> | null,
-): Promise<OrgRef[]> {
+): Promise<OrgCandidates> {
   const candidates: OrgRef[] = [];
   const seen = new Set<string>();
 
   pushUniqueOrg(candidates, seen, getActiveOrgFromPayload(payload));
   pushUniqueOrg(candidates, seen, await getCurrentActiveOrg(accessToken));
 
-  const orgs = await listUserOrgs(accessToken, userId);
-  for (const org of orgs) pushUniqueOrg(candidates, seen, org);
-  return candidates;
+  const listing = await listUserOrgs(accessToken, userId);
+  for (const org of listing.orgs) pushUniqueOrg(candidates, seen, org);
+  return { orgs: candidates, listed: listing.complete };
 }
 
 async function switchActiveOrg(accessToken: string, orgId: string): Promise<boolean> {
@@ -681,7 +706,7 @@ export async function ensureActiveOrg(
     return { token: hasClaim ? accessToken : null };
   }
 
-  let candidates = await listOrgCandidates(accessToken, userId, payload);
+  let candidates = (await listOrgCandidates(accessToken, userId, payload)).orgs;
   // Brand-new accounts (ENG-917): the personal org is provisioned
   // asynchronously (Keycloak REGISTER webhook → auth-service job), so a
   // user who verifies their email within seconds can land here before it
@@ -691,7 +716,7 @@ export async function ensureActiveOrg(
   // that organization, so it never waits here either.
   for (let i = 0; candidates.length === 0 && i < ORG_BOOTSTRAP_RETRIES; i++) {
     await new Promise((r) => setTimeout(r, ORG_BOOTSTRAP_RETRY_DELAY_MS));
-    candidates = await listOrgCandidates(accessToken, userId, payload);
+    candidates = (await listOrgCandidates(accessToken, userId, payload)).orgs;
   }
   if (candidates.length === 0) {
     return { token: hasClaim ? accessToken : null };
@@ -1130,8 +1155,8 @@ async function doSelectEntitledOrg(
   //   - `state.json` holds ONE `mindsOrganization` slot, so an automatic write
   //     on an ordinary sign-in replaces whatever is in it — including a
   //     different account's deliberate pick, which that person never gets back.
-  //   - `listUserOrgs` folds a failed read, a timeout and a genuinely empty
-  //     membership into the same `[]`, so a Keycloak blip is enough to land
+  //   - the candidate list folds a failed read, a timeout and a genuinely
+  //     empty membership into the same `[]`, so a Keycloak blip is enough to land
   //     somewhere else and have it recorded as though it were settled.
   //   - a row this build writes is read by an older one after a rollback, which
   //     has no provenance flag and treats every row as somebody's choice.
@@ -1516,6 +1541,12 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
   if ((isServerRunning() || isServerStarting()) && !sidecarIsOnCurrentStores()) {
     diagnostic("main.minds-auth", "INFO", "minds_auth_account_data_root_changed_restarting_the_sidecar", '[minds-auth] account data root changed — restarting the sidecar');
     dataRootChanged = true;
+    /* The hosted agents end as a quit ends them and keep their rows, as
+       ensureSidecarOnCurrentAccountRoot ends them on its move. The account
+       record already names the new account, so the launcher holds their exit
+       receipts and replays them at the previous account's next sign-in
+       rather than sending them to the sidecar stopped below. */
+    await runServerStoreMoveHook();
     await stopServer();
     await startServer();
   } else if (!isServerRunning() && !isServerStarting()) {
@@ -1815,7 +1846,11 @@ async function restoreActiveOrg(token: string, orgId: string | null): Promise<bo
   return false;
 }
 
-/** Every organization the signed-in person belongs to, company ones first. */
+/** Every organization the signed-in person belongs to, company ones first.
+ *  `complete` is false when Keycloak's membership listing failed or answered
+ *  no list (listUserOrgs), so the list holds only the organizations the
+ *  token and the active-organization read name, and a later read may find
+ *  the rest. */
 export async function listMindsOrgs(): Promise<MindsOrgList> {
   const token = await freshAccessToken();
   if (!token) return { orgs: [], activeOrgId: null };
@@ -1824,8 +1859,9 @@ export async function listMindsOrgs(): Promise<MindsOrgList> {
   if (!userId) return { orgs: [], activeOrgId: null };
   const candidates = await listOrgCandidates(token, userId, payload);
   return {
-    orgs: rankMindsOrgs(candidates.map((org) => toMindsOrg(org, userId))),
+    orgs: rankMindsOrgs(candidates.orgs.map((org) => toMindsOrg(org, userId))),
     activeOrgId: getActiveOrgFromPayload(payload)?.id ?? null,
+    ...(candidates.listed ? {} : { complete: false }),
   };
 }
 
@@ -1842,6 +1878,26 @@ export interface SwitchMindsOrgResult {
   reloadRequired?: boolean;
   /** Drop organization-scoped local state as part of that reload. */
   clearTenantState?: boolean;
+}
+
+/* The organization switch's hosted-agent steps, set from app.ts, as
+   sign-out takes its stop (SignOutDeps in sign-out.ts). */
+export interface OrgSwitchAgentSteps {
+  /* Stops every hosted agent as a quit does, keeping its row. */
+  readonly stopKeepingRows: () => Promise<void>;
+  /* Asks for a new restore pass. It never rejects. */
+  readonly restoreAgain: () => Promise<void>;
+}
+
+let orgSwitchAgentSteps: OrgSwitchAgentSteps | null = null;
+
+export function setOrgSwitchAgentSteps(steps: OrgSwitchAgentSteps | null): void {
+  orgSwitchAgentSteps = steps;
+}
+
+/* Whether a switch under way has stopped the hosted agents yet. */
+interface OrgSwitchProgress {
+  agentsStopped: boolean;
 }
 
 /**
@@ -1864,7 +1920,14 @@ export async function switchMindsOrg(targetOrgId: string): Promise<SwitchMindsOr
   let release: () => void = () => {};
   _orgSwitchInFlight = new Promise<void>((resolve) => { release = resolve; });
   try {
-    return await doSwitchMindsOrg(targetOrgId);
+    const progress: OrgSwitchProgress = { agentsStopped: false };
+    const result = await doSwitchMindsOrg(targetOrgId, progress);
+    /* A switch that fails after the hosted agents stopped can leave the same
+       sidecar running, whose started hook never runs again to restore them.
+       One that fails before the stop leaves them running, and a pass then
+       would relaunch the agents a boot restore failed on. */
+    if (!result.ok && progress.agentsStopped) void orgSwitchAgentSteps?.restoreAgain();
+    return result;
   } finally {
     _orgSwitchInFlight = null;
     release();
@@ -1885,7 +1948,7 @@ function rollbackActiveOrg(orgId: string | null): boolean {
   }
 }
 
-async function doSwitchMindsOrg(targetOrgId: string): Promise<SwitchMindsOrgResult> {
+async function doSwitchMindsOrg(targetOrgId: string, progress: OrgSwitchProgress): Promise<SwitchMindsOrgResult> {
   const token = await freshAccessToken();
   if (!token) return { ok: false, activeOrgId: null, orgs: [], error: 'Sign in to change organization.' };
 
@@ -1894,7 +1957,7 @@ async function doSwitchMindsOrg(targetOrgId: string): Promise<SwitchMindsOrgResu
   if (!userId) return { ok: false, activeOrgId: null, orgs: [], error: 'Could not read the signed-in account.' };
 
   const sourceOrgId = getActiveOrgFromPayload(payload)?.id ?? null;
-  const candidates = await listOrgCandidates(token, userId, payload);
+  const candidates = (await listOrgCandidates(token, userId, payload)).orgs;
   const orgs = rankMindsOrgs(candidates.map((org) => toMindsOrg(org, userId)));
 
   // Membership is decided here against what Keycloak says this person belongs
@@ -1952,6 +2015,12 @@ async function doSwitchMindsOrg(targetOrgId: string): Promise<SwitchMindsOrgResu
     };
   }
 
+  /* The hosted agents end as a quit ends them and keep their rows, so a
+     switch back to the organization being left brings them back. This runs
+     before the refresh below rewrites the organization record, while the
+     agents' store and sidecar are still current. */
+  progress.agentsStopped = true;
+  await orgSwitchAgentSteps?.stopKeepingRows();
   const switched = await refreshAfterOrgSwitch();
   if (!switched) {
     // The switch landed on Keycloak even though this token did not follow it,

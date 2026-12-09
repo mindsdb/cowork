@@ -2,6 +2,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 import { useState, useEffect, useRef } from 'react';
 import { host } from '../../platform/host';
 import { createProject, fetchProjects } from '../api';
+import { useFactoryStartFailure } from '../factory/useFactoryStartFailure';
 import { findDefaultProject } from '../lib/sharedResourceAccess';
 
 // One-shot, session-scoped boot decisions, keyed off the server coming
@@ -32,15 +33,16 @@ export function useBootDecisions({
   // Watchdog — if the local backend never comes online, pop the help
   // modal so the user has logs / restart available. Once.
   const bootWatchdogFiredRef = useRef(false);
+  const factoryStartFailure = useFactoryStartFailure();
   useEffect(() => {
-    if (serverOnline) return undefined;
+    if (serverOnline || factoryStartFailure) return undefined;
     if (bootWatchdogFiredRef.current) return undefined;
     const t = setTimeout(() => {
       bootWatchdogFiredRef.current = true;
       setServerHelpOpen(true);
     }, 12_000);
     return () => clearTimeout(t);
-  }, [serverOnline, setServerHelpOpen]);
+  }, [serverOnline, factoryStartFailure, setServerHelpOpen]);
 
   // Config redirect — server is up but config_ready is explicitly
   // false → take the user to Settings so they can finish setup.

@@ -1,0 +1,162 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const api = vi.hoisted(() => ({ authFetch: vi.fn() }));
+vi.mock('../../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: api.authFetch }));
+
+import { FactoryWorkPane } from './FactoryWorkPane';
+
+const URL = 'http://127.0.0.1:26866/api/v1/factory/branch-prefix';
+const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body }) as unknown as Response;
+
+/* Answers each GET with `read` and each PUT through `write`, and records the
+   bodies the PUTs sent. */
+function sidecar(read: () => Response, write: (prefix: string) => Response = (prefix) => json({ branch_prefix: prefix.replace(/^\/+|\/+$/g, '') })) {
+  const puts: unknown[] = [];
+  api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url !== URL) throw new Error(`unexpected ${url}`);
+    if (init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as { branch_prefix: string };
+      puts.push(body);
+      return write(body.branch_prefix);
+    }
+    return read();
+  });
+  return puts;
+}
+
+async function field() {
+  return screen.findByRole('textbox', { name: 'Branch prefix' });
+}
+
+beforeEach(() => {
+  api.authFetch.mockReset();
+});
+
+describe('Settings › Factory › Work', () => {
+  it('shows the prefix the sidecar filled from the GitHub login, under Branches and agents', async () => {
+    sidecar(() => json({ branch_prefix: 'jdoe' }));
+    render(<FactoryWorkPane />);
+    expect(await field()).toHaveValue('jdoe');
+    expect(screen.getByRole('region', { name: 'Branches and agents' })).toBeInTheDocument();
+    expect(screen.getByText('Each agent’s branch starts with this, then the ticket and the title.')).toBeInTheDocument();
+  });
+
+  it('shows an empty field for a prefix never filled, and saves nothing on a blur that changed nothing', async () => {
+    const puts = sidecar(() => json({ branch_prefix: null }));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    expect(input).toHaveValue('');
+    fireEvent.blur(input);
+    expect(puts).toEqual([]);
+  });
+
+  it('saves a trimmed prefix with a PUT and shows the one the sidecar stored', async () => {
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: '  jd/  ' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(input).toHaveValue('jd'));
+    expect(puts).toEqual([{ branch_prefix: 'jd/' }]);
+    expect(api.authFetch).toHaveBeenCalledWith(URL, expect.objectContaining({ method: 'PUT' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+  });
+
+  it('shows Git’s refusal of a prefix and keeps what the user typed', async () => {
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }), () => json({ error: 'invalid_branch_prefix' }, 422));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: 'jd..x' } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Git can’t use this as a branch prefix.');
+    expect(input).toHaveValue('jd..x');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(puts).toEqual([{ branch_prefix: 'jd..x' }]);
+  });
+
+  it('clears the prefix to "", which the sidecar never fills again', async () => {
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: '' }]));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved');
+    expect(input).toHaveValue('');
+  });
+
+  it('says when a save failed', async () => {
+    sidecar(() => json({ branch_prefix: 'jdoe' }), () => json({ detail: 'boom' }, 500));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: 'jd' } });
+    fireEvent.blur(input);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save the branch prefix. Try again.');
+  });
+
+  it('keeps a newer edit typed while a save ran', async () => {
+    let answer!: (response: Response) => void;
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }), () => new Promise<Response>(resolve => { answer = resolve; }) as unknown as Response);
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: 'jd' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: 'jd' }]));
+    fireEvent.change(input, { target: { value: 'jd-new' } });
+    await act(async () => { answer(json({ branch_prefix: 'jd' })); });
+    expect(input).toHaveValue('jd-new');
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.blur(input);
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: 'jd' }, { branch_prefix: 'jd-new' }]));
+  });
+
+  it('saves once more after the running save when a blur arrives during it', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }), () => new Promise<Response>(resolve => { answers.push(resolve); }) as unknown as Response);
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: 'jd' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: 'jd' }]));
+    fireEvent.change(input, { target: { value: 'jd-new' } });
+    fireEvent.blur(input);
+    expect(puts).toHaveLength(1);
+    await act(async () => { answers[0](json({ branch_prefix: 'jd' })); });
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: 'jd' }, { branch_prefix: 'jd-new' }]));
+    await act(async () => { answers[1](json({ branch_prefix: 'jd-new' })); });
+    expect(input).toHaveValue('jd-new');
+    expect(await screen.findByRole('status')).toBeInTheDocument();
+  });
+
+  it('saves nothing on a blur after a save stored what the field holds', async () => {
+    const puts = sidecar(() => json({ branch_prefix: 'jdoe' }));
+    render(<FactoryWorkPane />);
+    const input = await field();
+    fireEvent.change(input, { target: { value: 'jd' } });
+    fireEvent.blur(input);
+    await waitFor(() => expect(puts).toEqual([{ branch_prefix: 'jd' }]));
+    await screen.findByRole('status');
+    fireEvent.blur(input);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(puts).toHaveLength(1);
+  });
+
+  it('names the unavailable branch settings when the sidecar predates that route', async () => {
+    sidecar(() => json({ detail: 'Not Found' }, 404));
+    render(<FactoryWorkPane />);
+    expect(await screen.findByRole('note')).toHaveTextContent('This version of Cowork doesn’t have branch prefix settings yet.');
+    expect(screen.getByRole('region', { name: 'Work' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Branch prefix' })).toBeNull();
+  });
+
+  it('says when the read failed, and reads again on Try again', async () => {
+    let answer = json({ detail: 'starting' }, 503);
+    sidecar(() => answer);
+    render(<FactoryWorkPane />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t read the branch prefix.');
+    answer = json({ branch_prefix: 'jdoe' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await field()).toHaveValue('jdoe');
+  });
+});

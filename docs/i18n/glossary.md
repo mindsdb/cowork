@@ -29,6 +29,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Default | Predeterminado | Padrão | |
 | Agent | Agente | Agente | |
 | Coding agent | Agente de código | Agente de código | |
+| Records (an agent's) | Registros | Registros | An agent's chat view, time and cost, and transcript copy (Delete records) |
 | Task | Tarea | Tarefa | |
 | Project | Proyecto | Projeto | |
 | Scheduled (tasks) | Programadas | Agendadas | |
@@ -94,6 +95,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Custom | カスタム |
 | Default | デフォルト |
 | Agent | エージェント |
+| Records (an agent's) | 記録 |
 | Task | タスク |
 | Project | プロジェクト |
 | Artifact | アーティファクト |
@@ -156,6 +158,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Sprache / Wie im System |
 | Default / Custom | Standard / Benutzerdefiniert |
 | Agent / Task / Project | Agent / Aufgabe / Projekt |
+| Records (an agent's) | Einträge |
 | Artifact / Live app | Artefakt / Live-App |
 | Skill / Connector / Connection / Data source | Skill / Connector / Verbindung / Datenquelle |
 | Workspace / Organization | Arbeitsbereich / Organisation |
@@ -199,6 +202,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Langue / Comme le système |
 | Default / Custom | Par défaut / Personnalisé |
 | Agent / Task / Project | Agent / Tâche / Projet |
+| Records (an agent's) | Enregistrements |
 | Artifact / Live app | Artefact / Application en direct |
 | Skill / Connector / Connection / Data source | Compétence / Connecteur / Connexion / Source de données |
 | Workspace / Organization | Espace de travail / Organisation |
@@ -242,6 +246,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | 언어 / 시스템 설정 따르기 |
 | Default / Custom | 기본값 / 사용자 지정 |
 | Agent / Task / Project | 에이전트 / 작업 / 프로젝트 |
+| Records (an agent's) | 기록 |
 | Artifact / Live app | 아티팩트 / 라이브 앱 |
 | Skill / Connector / Connection / Data source | 스킬 / 커넥터 / 연결 / 데이터 소스 |
 | Workspace / Organization | 워크스페이스 / 조직 |
@@ -285,6 +290,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | Lingua / Come il sistema |
 | Default / Custom | Predefinito / Personalizzato |
 | Agent / Task / Project | Agente / Attività / Progetto |
+| Records (an agent's) | Record |
 | Artifact / Live app | Artefatto / App live |
 | Skill / Connector / Connection / Data source | Competenza / Connettore / Connessione / Origine dati |
 | Workspace / Organization | Area di lavoro / Organizzazione |
@@ -328,6 +334,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Language / Match system | 语言 / 跟随系统 |
 | Default / Custom | 默认 / 自定义 |
 | Agent / Task / Project | 智能体 / 任务 / 项目 |
+| Records (an agent's) | 记录 |
 | Artifact / Live app | 产物 / 实时应用 |
 | Skill / Connector / Connection / Data source | 技能 / 连接器 / 连接 / 数据源 |
 | Workspace / Organization | 工作区 / 组织 |

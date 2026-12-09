@@ -65,7 +65,7 @@
 // since the footer is plain content, not a selectable item (see
 // ui/Combobox.jsx's `footer` slot docs).
 //
-// Option shape: { value, label, disabled?, locked?, restricted?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
+// Option shape: { value, label, triggerLabel?, disabled?, locked?, restricted?, budgetReached?, title?, tag?, note?, maker?, provider?, pin? }.
 //   - `provider`: MindsHub's serving-vendor field (the ENG-1111 backend
 //     contract), which decides the section.
 //   - `maker`: explicit maker key, trusted over inference when present. It is
@@ -703,14 +703,15 @@ export function ModelSelect({
       filter={(item, query, contains) => !!item?.pin || contains(item?.label ?? '', query) || contains(item?.value ?? '', query)}
       renderValue={(selected) => (
         <>
-          {selected && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
+          {/* An option with its own trigger name stands for no model yet, so it draws no maker. */}
+          {selected && !selected.triggerLabel && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
             {/* Per-segment width glides (see AnimatedWidthText): a model
                 switch animates only the name segment — an unchanged effort
                 suffix rides along instead of jittering — and an effort
                 change animates (and fades) only the suffix. */}
             {selected
-              ? <AnimatedWidthText text={selected.label} />
+              ? <AnimatedWidthText text={selected.triggerLabel ?? selected.label} />
               : placeholder}
             {selected && showEffortOnTrigger && (
               <span className="text-ink-3"> · <AnimatedWidthText text={effortLabel(t, resolvedEffort)} fadeOnChange /></span>

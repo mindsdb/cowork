@@ -1,0 +1,199 @@
+import { describe, expect, it, vi } from 'vitest';
+import { LAUNCH_CHECK_CODES, type LaunchCheck } from '../../shared/factory-launch-checks';
+import type { ClaudeVersionRead } from './claude-cli';
+import { runLaunchPreflight, shellStartupFile, type LaunchPreflightDeps } from './launch-checks';
+import type { LoginShellRead } from './login-shell-env';
+
+const HOME = '/Users/me/.cowork-factory/accounts/acct';
+const USER_KEY = 'sk-ant-api03-users-own-export';
+
+function goodRead(env: Record<string, string> = {}): LoginShellRead {
+  return { ok: true, shell: '/bin/zsh', env: { PATH: '/Users/me/.local/bin:/usr/bin', ANTHROPIC_API_KEY: USER_KEY, ...env } };
+}
+
+interface Harness {
+  readonly deps: LaunchPreflightDeps;
+  readonly readShell: ReturnType<typeof vi.fn>;
+  readonly readVersion: ReturnType<typeof vi.fn>;
+  readonly reinstall: ReturnType<typeof vi.fn>;
+}
+
+function harness(options: {
+  reads?: LoginShellRead[];
+  /* PATH values that hold `claude`. */
+  claudeOn?: string[];
+  version?: ClaudeVersionRead;
+  healthy?: boolean;
+  installed?: string[];
+  reinstall?: () => void;
+} = {}): Harness {
+  const reads = [...(options.reads ?? [goodRead()])];
+  const readShell = vi.fn(async () => reads.length > 1 ? reads.shift()! : reads[0]);
+  const claudeOn = options.claudeOn ?? ['/Users/me/.local/bin:/usr/bin'];
+  const current: ClaudeVersionRead = { ok: true, version: '2.1.337' };
+  const readVersion = vi.fn(async (): Promise<ClaudeVersionRead> => options.version ?? current);
+  const installed = new Set(options.installed ?? ['cowork-hook', 'cowork-mcp']);
+  const reinstall = vi.fn(options.reinstall ?? (() => { installed.add('cowork-hook'); }));
+  return {
+    readShell,
+    readVersion,
+    reinstall,
+    deps: {
+      coworkHome: HOME,
+      sidecarHealthy: () => options.healthy ?? true,
+      readShell,
+      envOptions: { parentEnv: { PATH: '/usr/bin', ANTHROPIC_BASE_URL: 'http://127.0.0.1:26866/api/v1/factory/inference' }, localBin: '/Users/me/.local/bin' },
+      findClaude: (env) => claudeOn.includes(env.PATH) ? `${env.PATH.split(':')[0]}/claude` : null,
+      readVersion,
+      helperInstalled: (file) => installed.has(file.slice(`${HOME}/bin/`.length)),
+      repairMcpShim: async () => installed.has('cowork-mcp'),
+      reinstallHookShim: reinstall,
+    },
+  };
+}
+
+function codes(checks: readonly LaunchCheck[]): string[] {
+  return checks.map((check) => check.code);
+}
+
+describe('runLaunchPreflight', () => {
+  it('passes with no line on a current Claude Code, a healthy sidecar and both helpers, and keeps the version for harness_version', async () => {
+    const { deps, readVersion } = harness();
+    const preflight = await runLaunchPreflight(deps);
+    expect(preflight.checks).toEqual([]);
+    expect(preflight.harnessVersion).toBe('2.1.337');
+    expect(preflight.launch?.claudePath).toBe('/Users/me/.local/bin/claude');
+    expect(preflight.launch?.tabEnv.env.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBe('1');
+    expect(readVersion).toHaveBeenCalledWith('/Users/me/.local/bin/claude', preflight.launch?.tabEnv.env);
+  });
+
+  it('reads the shell again, fresh, when a good read has no claude, and launches on the fresh PATH', async () => {
+    const { deps, readShell } = harness({
+      reads: [goodRead({ PATH: '/usr/bin' }), goodRead({ PATH: '/opt/claude/bin:/usr/bin' })],
+      claudeOn: ['/opt/claude/bin:/usr/bin'],
+    });
+    const preflight = await runLaunchPreflight(deps);
+    expect(readShell.mock.calls).toEqual([[{}], [{ fresh: true }]]);
+    expect(codes(preflight.checks)).toEqual([]);
+    expect(preflight.launch?.claudePath).toBe('/opt/claude/bin/claude');
+  });
+
+  it("refuses with cli_missing when the fresh read has no claude either, and runs no version read", async () => {
+    const { deps, readVersion } = harness({ claudeOn: [] });
+    const preflight = await runLaunchPreflight(deps);
+    expect(preflight.checks).toContainEqual({ code: 'cli_missing', level: 'refusal' });
+    expect(preflight.launch).toBeNull();
+    expect(preflight.harnessVersion).toBeNull();
+    expect(readVersion).not.toHaveBeenCalled();
+  });
+
+  it("doesn't read again after a failed read, which was already fresh, and warns with the shell file, exit code and stderr", async () => {
+    const failed: LoginShellRead = { ok: false, reason: 'shell_failed', shell: '/bin/zsh', detail: '1', stderr: '/Users/me/.zshrc:12: command not found: nvm_use\n' };
+    const { deps, readShell } = harness({ reads: [failed], claudeOn: ['/Users/me/.local/bin:/usr/bin'] });
+    const preflight = await runLaunchPreflight(deps);
+    expect(readShell).toHaveBeenCalledTimes(1);
+    expect(preflight.checks).toEqual([{
+      code: 'shell_read_failed',
+      level: 'warning',
+      detail: { reason: 'shell_failed', shell: '/bin/zsh', shellFile: '~/.zshrc', exit: '1', stderr: '~/.zshrc:12' },
+    }]);
+    expect(preflight.launch?.tabEnv.env.PATH).toBe('/Users/me/.local/bin:/usr/bin');
+    expect(preflight.launch?.tabEnv.env.ANTHROPIC_BASE_URL).toBeUndefined();
+  });
+
+  it('warns below 2.1.337 that asks are answered in the terminal, and below 2.1.310 too', async () => {
+    const below310 = await runLaunchPreflight(harness({ version: { ok: true, version: '2.1.300' } }).deps);
+    expect(below310.checks).toEqual([
+      { code: 'claude_below_2_1_337', level: 'warning', detail: { version: '2.1.300' } },
+      { code: 'claude_below_2_1_310', level: 'warning', detail: { version: '2.1.300' } },
+    ]);
+    const below337 = await runLaunchPreflight(harness({ version: { ok: true, version: '2.1.336' } }).deps);
+    expect(codes(below337.checks)).toEqual(['claude_below_2_1_337']);
+    const current = await runLaunchPreflight(harness({ version: { ok: true, version: '2.1.337' } }).deps);
+    expect(current.checks).toEqual([]);
+  });
+
+  it('says it could not read the version, rather than calling the CLI old, and records no version', async () => {
+    const preflight = await runLaunchPreflight(harness({ version: { ok: false, reason: 'timed_out', detail: 'SIGKILL' } }).deps);
+    expect(preflight.checks).toEqual([{ code: 'claude_version_unread', level: 'warning', detail: { reason: 'timed_out' } }]);
+    expect(preflight.harnessVersion).toBeNull();
+    expect(preflight.launch).not.toBeNull();
+  });
+
+  it('waits for an unhealthy sidecar', async () => {
+    const preflight = await runLaunchPreflight(harness({ healthy: false }).deps);
+    expect(preflight.checks).toEqual([{ code: 'sidecar_waiting', level: 'wait' }]);
+  });
+
+  it('warns when the login shell exports CLAUDE_CODE_EFFORT_LEVEL, and not for an empty value or another spelling', async () => {
+    const exported = await runLaunchPreflight(harness({ reads: [goodRead({ CLAUDE_CODE_EFFORT_LEVEL: 'high' })] }).deps);
+    expect(exported.checks).toEqual([{ code: 'effort_env_exported', level: 'warning' }]);
+    const empty = await runLaunchPreflight(harness({ reads: [goodRead({ CLAUDE_CODE_EFFORT_LEVEL: ' ' })] }).deps);
+    expect(empty.checks).toEqual([]);
+    const lowercase = await runLaunchPreflight(harness({ reads: [goodRead({ claude_code_effort_level: 'high' })] }).deps);
+    expect(lowercase.checks).toEqual([]);
+  });
+
+  describe('the helpers in <cowork home>/bin', () => {
+    it('reinstalls a missing cowork-hook in the account home and shows no line once it is back', async () => {
+      const { deps, reinstall } = harness({ installed: ['cowork-mcp'] });
+      const preflight = await runLaunchPreflight(deps);
+      expect(reinstall).toHaveBeenCalledWith(HOME);
+      expect(preflight.checks).toEqual([]);
+    });
+
+    it("warns when cowork-hook can't be reinstalled", async () => {
+      const { deps } = harness({ installed: ['cowork-mcp'], reinstall: () => { throw new Error('Factory helper directory must be owned by the current user'); } });
+      const preflight = await runLaunchPreflight(deps);
+      expect(preflight.checks).toEqual([{ code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-hook'] } }]);
+    });
+
+    it('uses the result of a successful sidecar repair before showing the helpers warning', async () => {
+      const { deps } = harness({ installed: ['cowork-hook'] });
+      const repairMcpShim = vi.fn(async () => true);
+      expect((await runLaunchPreflight({ ...deps, repairMcpShim })).checks).toEqual([]);
+      expect(repairMcpShim).toHaveBeenCalledOnce();
+    });
+
+    it("reports cowork-mcp when the sidecar could not repair it", async () => {
+      const { deps, reinstall } = harness({ installed: ['cowork-hook'] });
+      const preflight = await runLaunchPreflight(deps);
+      expect(reinstall).not.toHaveBeenCalled();
+      expect(preflight.checks).toEqual([{ code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-mcp'] } }]);
+    });
+  });
+
+  it("sends the window no value from the tab's environment, only a recognized shell diagnostic", async () => {
+    const failed: LoginShellRead = { ok: false, reason: 'timed_out', shell: '/bin/zsh', detail: 'SIGKILL', stderr: 'private startup fixture output\n' };
+    const parentEnv = { PATH: '/usr/bin', MY_TOKEN: 'ghp_fixture_parent_secret', CLAUDE_CODE_EFFORT_LEVEL: 'max' };
+    const { deps } = harness({ reads: [failed], claudeOn: ['/Users/me/.local/bin:/usr/bin'], healthy: false, installed: [], version: { ok: true, version: '2.1.300' } });
+    const preflight = await runLaunchPreflight({ ...deps, envOptions: { parentEnv, localBin: '/Users/me/.local/bin' } });
+    expect(preflight.launch?.tabEnv.env.MY_TOKEN).toBe('ghp_fixture_parent_secret');
+    const sent = JSON.stringify(preflight.checks);
+    expect(sent).not.toContain('ghp_fixture_parent_secret');
+    expect(sent).not.toContain('max');
+    expect(sent).not.toContain('private startup fixture output');
+  });
+
+  it('emits only listed codes, with each code at its one level', async () => {
+    const failed: LoginShellRead = { ok: false, reason: 'shell_failed', shell: '/bin/zsh', detail: '1', stderr: null };
+    const everything = await runLaunchPreflight(harness({
+      reads: [failed], claudeOn: [], healthy: false, installed: [], reinstall: () => { throw new Error('no'); },
+    }).deps);
+    const levels = new Map(everything.checks.map((check) => [check.code, check.level]));
+    expect([...levels.keys()].every((code) => (LAUNCH_CHECK_CODES as readonly string[]).includes(code))).toBe(true);
+    expect(Object.fromEntries(levels)).toEqual({
+      cli_missing: 'refusal', sidecar_waiting: 'wait', shell_read_failed: 'warning', shim_missing: 'warning',
+    });
+  });
+});
+
+describe('shellStartupFile', () => {
+  it('names the file each shell reads, and none for a shell it does not know', () => {
+    expect(shellStartupFile('/bin/zsh')).toBe('~/.zshrc');
+    expect(shellStartupFile('/opt/homebrew/bin/bash')).toBe('~/.bash_profile');
+    expect(shellStartupFile('/opt/homebrew/bin/fish')).toBe('~/.config/fish/config.fish');
+    expect(shellStartupFile('/bin/sh')).toBe('~/.profile');
+    expect(shellStartupFile('/opt/homebrew/bin/nu')).toBeNull();
+  });
+});
