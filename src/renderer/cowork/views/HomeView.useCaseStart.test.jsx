@@ -851,6 +851,16 @@ describe('Home and the gallery with starts', () => {
       expect(props.onSend).not.toHaveBeenCalled();
     });
 
+    it('goes once a file is attached to the box', async () => {
+      const props = baseProps();
+      const view = render(<HomeWithGallery props={props} linkStart="improve" />);
+      await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(screen.getByText(LINE)).toBeInTheDocument();
+      view.rerender(<HomeWithGallery props={{ ...props, attachments: [{ id: 'a1', name: 'q3.pptx', kind: 'file' }] }} linkStart="improve" />);
+      expect(screen.queryByText(LINE)).toBeNull();
+      expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+    });
+
     it('reads in the person\'s language', async () => {
       await act(async () => { await changeLocale('es'); });
       try {

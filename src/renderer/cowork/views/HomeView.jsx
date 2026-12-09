@@ -499,7 +499,9 @@ export default function HomeView({
   }, [startUsedUp, onReleaseUseCaseStart]);
   // Asks the box for focus: a start's way out to another start.
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
-  const startFallback = boxStart?.fallback && onPickUseCaseStart ? fallbackLine(useCaseStartMode, boxStart) : null;
+  // Once a file is in the box the person has their material, so the way out goes.
+  const startFallback = boxStart?.fallback && onPickUseCaseStart && !attachments?.length
+    ? fallbackLine(useCaseStartMode, boxStart) : null;
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
