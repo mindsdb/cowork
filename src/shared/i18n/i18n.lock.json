@@ -44677,69 +44677,69 @@
   },
   "chat:chatView.usageAlert.windowOnWallet": {
     "de": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "db5df1b4c47c"
     },
     "es": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "a27dfab98daa"
     },
     "fr": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "3e8b224f728f"
     },
     "it": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "616111452e84"
     },
     "ja": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "7b63bc02e378"
     },
     "ko": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "880828033ed8"
     },
     "pt-BR": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "b6e2b70c0fcc"
     },
     "zh-CN": {
-      "from": "85e7f77ca551",
+      "from": "c0c47cf0f32b",
       "text": "83ccefdb197b"
     }
   },
   "chat:chatView.usageAlert.windowOnWalletIfOn": {
     "de": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "d3b9903e5e90"
     },
     "es": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "4b79b9d1dbe9"
     },
     "fr": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "2d1940b3ca40"
     },
     "it": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "83796e844ee0"
     },
     "ja": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "edee50df1112"
     },
     "ko": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "f66b13241052"
     },
     "pt-BR": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "7251c16fd72f"
     },
     "zh-CN": {
-      "from": "6ed9a363f034",
+      "from": "bbe37b536686",
       "text": "59d049fe0a03"
     }
   },
@@ -144671,137 +144671,137 @@
   },
   "projects:messages.usage.window.lowThenWallet": {
     "de": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "663a169a7841"
     },
     "es": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "fd979adef00b"
     },
     "fr": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "ee2a428ee5d3"
     },
     "it": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "2400641feb49"
     },
     "ja": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "9219ccb57cd8"
     },
     "ko": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "8a2b96ea03b6"
     },
     "pt-BR": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "a3036b3bdbec"
     },
     "zh-CN": {
-      "from": "cb3d6b4992a9",
+      "from": "f668ca29fa2d",
       "text": "acada3e1c95b"
     }
   },
   "projects:messages.usage.window.lowThenWalletIfOn": {
     "de": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "630eb9911156"
     },
     "es": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "4a65c4af9466"
     },
     "fr": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "bcf38bcbd76c"
     },
     "it": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "d58b9046c3fe"
     },
     "ja": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "49fec7e1898b"
     },
     "ko": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "9464c5e57e34"
     },
     "pt-BR": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "a5da0343bd5c"
     },
     "zh-CN": {
-      "from": "cdc1fe3a63ee",
+      "from": "110de829dd7b",
       "text": "25e473286183"
     }
   },
   "projects:messages.usage.window.lowThenWalletWithTime": {
     "de": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "6859bdfec6fb"
     },
     "es": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "352fdf5d310e"
     },
     "fr": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "10a3c709f506"
     },
     "it": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "0b9a2fc54870"
     },
     "ja": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "5a795331a8a7"
     },
     "ko": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "7f7a148239b9"
     },
     "pt-BR": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "67149da2fe0b"
     },
     "zh-CN": {
-      "from": "f70fd724b71c",
+      "from": "ee7798ffdaca",
       "text": "379b4585cae3"
     }
   },
   "projects:messages.usage.window.lowThenWalletWithTimeIfOn": {
     "de": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "ef1b25f77f1d"
     },
     "es": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "ac91fe7f41f6"
     },
     "fr": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "869e14908933"
     },
     "it": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "ba6f7aad20cc"
     },
     "ja": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "6972be3bad02"
     },
     "ko": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "54262c1d2c74"
     },
     "pt-BR": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "86c17cbc2ef6"
     },
     "zh-CN": {
-      "from": "167a7741dc8e",
+      "from": "345f4b99bc19",
       "text": "e37c58a1c0f2"
     }
   },
@@ -144841,137 +144841,137 @@
   },
   "projects:messages.usage.window.onWallet": {
     "de": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "a762741b7543"
     },
     "es": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "290fe9d25c81"
     },
     "fr": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "d2e001dcab74"
     },
     "it": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "a6256fb626e3"
     },
     "ja": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "8c370dfed87f"
     },
     "ko": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "6a4ae518292c"
     },
     "pt-BR": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "3943efb19c06"
     },
     "zh-CN": {
-      "from": "f2e654fdc870",
+      "from": "e60629695f41",
       "text": "db262043141b"
     }
   },
   "projects:messages.usage.window.onWalletIfOn": {
     "de": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "ccd7bed4d1c9"
     },
     "es": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "85851cda758f"
     },
     "fr": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "b8a6e26ec0ac"
     },
     "it": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "cfd01cd954c9"
     },
     "ja": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "12cc0a0a7bba"
     },
     "ko": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "1203ed7ae147"
     },
     "pt-BR": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "b885eef26993"
     },
     "zh-CN": {
-      "from": "0079579229ba",
+      "from": "ce632d93bc3b",
       "text": "983521836b47"
     }
   },
   "projects:messages.usage.window.onWalletWithTime": {
     "de": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "f095a6d6083f"
     },
     "es": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "20430067500a"
     },
     "fr": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "e4ee88092c00"
     },
     "it": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "d7abe0c08266"
     },
     "ja": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "4d46b8629f64"
     },
     "ko": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "17e9319ba973"
     },
     "pt-BR": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "a2429a14fc75"
     },
     "zh-CN": {
-      "from": "0c6077d42750",
+      "from": "f6ab804c1352",
       "text": "7a05f7103b66"
     }
   },
   "projects:messages.usage.window.onWalletWithTimeIfOn": {
     "de": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "1fcb7dcc0ee6"
     },
     "es": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "b61685e9ba0b"
     },
     "fr": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "b48487a0f4e0"
     },
     "it": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "bd3ad305245a"
     },
     "ja": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "f8091b3513ed"
     },
     "ko": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "97213d63d695"
     },
     "pt-BR": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "b9c24eb2896c"
     },
     "zh-CN": {
-      "from": "862909138250",
+      "from": "4988a46703fe",
       "text": "b386f889abdd"
     }
   },

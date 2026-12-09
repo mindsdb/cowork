@@ -969,7 +969,7 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
     expect(w.title).toBe('Weekly limit used up');
-    expect(w.body).toMatch(/Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
+    expect(w.body).toMatch(/Tasks continue from your balance at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -992,8 +992,8 @@ describe('deriveComposerWarning on a plan', () => {
     it('on: says the wallet carries on, as before the setting existed', () => {
       const w = deriveComposerWarning(read(100, true, SHORT));
       expect(w.kind).toBe('window_on_wallet');
-      expect(w.body).toMatch(/^Continuing from your wallet at API rates until more is available at /);
-      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your wallet at API rates until more/);
+      expect(w.body).toMatch(/^Continuing from your balance at API rates until more is available at /);
+      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your balance at API rates until more/);
     });
 
     it('off: a full window pauses even with a full wallet, and offers the setting instead of funds', () => {

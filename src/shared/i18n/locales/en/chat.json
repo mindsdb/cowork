@@ -147,8 +147,8 @@
       "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
       "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
       "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your wallet at API rates",
-      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your wallet pays at API rates if balance use is on in Billing"
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your balance at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your balance pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",

@@ -109,8 +109,8 @@ describe('ChatView usage notices', () => {
       { kind: 'window_exhausted', window: '7d', onWallet: true, walletIfOn: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
       { kind: 'window_exhausted', window: '5h', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
     ])} />);
-    expect(screen.getByText('Weekly limit used up · your wallet pays at API rates if balance use is on in Billing')).toBeInTheDocument();
-    expect(screen.getByText('Session limit used up · now using your wallet at API rates')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit used up · your balance pays at API rates if balance use is on in Billing')).toBeInTheDocument();
+    expect(screen.getByText('Session limit used up · now using your balance at API rates')).toBeInTheDocument();
   });
 
   it('inside the mobile app, shows a plan window running low or pausing the task, but not one that put the task on the wallet', () => {
@@ -139,7 +139,7 @@ describe('ChatView usage notices', () => {
     ])} />);
     expect(screen.getByText('18% of your weekly limit left')).toBeInTheDocument();
     expect(screen.getByText('Session limit used up')).toBeInTheDocument();
-    expect(screen.getByText('Weekly limit used up · now using your wallet at API rates')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit used up · now using your balance at API rates')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/allowance/i);
   });
 
