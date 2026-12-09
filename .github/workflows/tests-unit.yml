@@ -183,6 +183,8 @@ jobs:
       OPENAI_API_KEY: ''
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -192,8 +194,11 @@ jobs:
           command: npm ci
       - name: Verify PR test reuse decisions
         run: python3 -m unittest discover -s scripts -p test_ci_pr_evidence.py
-      - name: Typecheck (main + renderer)
+      - name: Typecheck (main, renderer, tests, and renderer JS against its baseline)
+        env:
+          CHECKJS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: npm run typecheck
+      - run: node --test scripts/check-js-types.test.mjs
       - name: Published macOS setup smoke contract
         run: npm run test:macos-setup-contract
       - name: Published Windows setup smoke contract
