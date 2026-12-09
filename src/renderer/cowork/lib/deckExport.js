@@ -57,9 +57,6 @@ export function deckCopyPrompt(artifact, format) {
 
 const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]{20,})/;
 
-/** Server and client clocks differ: a file made this long before the click still counts. */
-const CLOCK_SLACK_MS = 2 * 60_000;
-
 /**
  * How a copy the viewer asked for is going, read from its own chat: the turn
  * after the prompt's newest copy (`before` copies of it were already in the
@@ -72,17 +69,16 @@ const CLOCK_SLACK_MS = 2 * 60_000;
  * `running` marks a pending copy whose prompt is in the chat and whose turn
  * hasn't ended.
  *
- * A .pptx the turn shows from before `since` (ms, the click) belongs to an
- * earlier copy with the same prompt, read when the chat wasn't loaded yet, so
- * that turn is not this copy's and the copy stays pending.
+ * The turn read may be an earlier copy's with the same prompt, when the chat
+ * wasn't loaded at the click: the caller accepts an ending only after it has
+ * seen this copy's turn `running`, which a finished turn never is.
  *
- * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, completedAt?: number, data?: { ext?: string } }> }> | null | undefined} messages
+ * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, data?: { ext?: string } }> }> | null | undefined} messages
  * @param {string} prompt
  * @param {number} before
- * @param {number} [since]
  * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', running?: boolean, card?: object, slidesUrl?: string }}
  */
-export function deckCopyOutcome(messages, prompt, before, since = 0) {
+export function deckCopyOutcome(messages, prompt, before) {
   const list = Array.isArray(messages) ? messages : [];
   let seen = 0;
   let start = -1;
@@ -94,7 +90,6 @@ export function deckCopyOutcome(messages, prompt, before, since = 0) {
   });
   if (start < 0) return { status: 'pending' };
   let card = null;
-  let older = false;
   let failed = false;
   let replied = false;
   let slidesUrl = '';
@@ -109,14 +104,10 @@ export function deckCopyOutcome(messages, prompt, before, since = 0) {
     }
     for (const step of message?.steps || []) {
       const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
-      if (step?.badge !== 'Artifact' || ext !== 'pptx') continue;
-      const made = Number(step?.completedAt);
-      if (since && Number.isFinite(made) && made < since - CLOCK_SLACK_MS) older = true;
-      else card = step.data;
+      if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
     }
   }
   if (!replied && !failed) return { status: 'pending', running: true };
-  if (older && !card) return { status: 'pending' };
   const link = slidesUrl ? { slidesUrl } : {};
   if (card) return { status: 'ready', card, ...link };
   return { status: failed ? 'failed' : 'done', ...link };
