@@ -71,7 +71,7 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Usage: Weekly limit · 15% left/ })).toBeInTheDocument();
   });
 
-  it('opens the panel with both limits and the balance, and Manage usage leads to Settings', async () => {
+  it('opens the panel with both limits and the balance, and Manage leads to Settings', async () => {
     const onManage = renderRail(plusRead(30, 85, 3.2));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Your Plus plan')).toBeInTheDocument();
@@ -80,7 +80,7 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByText(/counts your last 5 hours of use, the weekly limit your last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('$3.20')).toBeInTheDocument();
     expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith(expect.objectContaining({ tier: 'plus', from: 'rail', balancePays: false }));
-    await userEvent.click(screen.getByRole('button', { name: 'Manage usage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }));
     expect(onManage).toHaveBeenCalledTimes(1);
     expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'plus');
   });
@@ -113,7 +113,7 @@ describe('UsageGaugeRail', () => {
   it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
     renderRail(plusRead(30, 85));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade' }));
     expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('usage_panel', 'pro', 'plus');
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('upgrade')).toBe('pro');
   });
@@ -123,7 +123,7 @@ describe('UsageGaugeRail', () => {
     renderRail(plusRead(100, 40));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
   it("names the organization's balance in the tooltip for a member, as the panel does", async () => {
@@ -319,15 +319,15 @@ describe('UsageGauge with balance use off (ENG-4707)', () => {
     return { ...r, isBillingOwner: true, plan: { ...r.plan, useBalanceBeyondPlan: false } };
   };
 
-  it('says the limit is used up, not that the balance pays, and leads with Turn on balance use', async () => {
+  it('says the limit is used up, not that the balance pays, and leads with Use balance', async () => {
     renderRail(offRead(100, 9.8));
     const trigger = screen.getByRole('button', { name: /^Usage:/ });
     expect(trigger.getAttribute('aria-label')).not.toMatch(/Paying from your balance/);
     await userEvent.click(trigger);
     expect(await screen.findByText(/^Tasks pause until/)).toBeInTheDocument();
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons.indexOf('Turn on balance use')).toBeLessThan(buttons.indexOf('Upgrade to Pro'));
-    await userEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expect(buttons.indexOf('Use balance')).toBeLessThan(buttons.indexOf('Upgrade'));
+    await userEvent.click(screen.getByRole('button', { name: 'Use balance' }));
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
   });
@@ -337,10 +337,10 @@ describe('UsageGauge with balance use off (ENG-4707)', () => {
     expect(screen.getByRole('button', { name: /Usage: Balance use is off\. This model isn't in your plan/ })).toBeInTheDocument();
   });
 
-  it('offers no Turn on balance use while the balance can pay', async () => {
+  it('offers no Use balance while the balance can pay', async () => {
     renderRail(plusRead(100, 40, 9.8));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    await screen.findByRole('button', { name: 'Manage usage' });
-    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
+    await screen.findByRole('button', { name: 'Manage' });
+    expect(screen.queryByRole('button', { name: 'Use balance' })).toBeNull();
   });
 });

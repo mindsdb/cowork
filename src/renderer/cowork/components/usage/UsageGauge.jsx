@@ -231,7 +231,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       )}
       <div className="px-4 py-3 flex gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
         {offerBalanceUse && (
-          <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.turnOnBalanceUse')}</Button>
+          <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.useBalance')}</Button>
         )}
         {offerTier && (
           <Button size="sm" variant="subtle" onClick={buy}>{t('usageGauge.upgrade', { tier: offerTier })}</Button>
