@@ -82,7 +82,7 @@ export async function copyRich({ text, html }) {
     if (typeof ClipboardItem === 'function' && typeof navigator !== 'undefined' && navigator.clipboard?.write) {
       await navigator.clipboard.write([new ClipboardItem({
         'text/plain': new Blob([text], { type: 'text/plain' }),
-        'text/html': new Blob([html || ''], { type: 'text/html' }),
+        'text/html': new Blob([html], { type: 'text/html' }),
       })]);
       return true;
     }
@@ -97,7 +97,7 @@ export async function copyRich({ text, html }) {
       // Before any page `copy` handler, which would put the selection back.
       e.stopImmediatePropagation();
       e.clipboardData.setData('text/plain', text);
-      if (html) e.clipboardData.setData('text/html', html);
+      e.clipboardData.setData('text/html', html);
       wrote = true;
     };
     window.addEventListener('copy', fill, true);

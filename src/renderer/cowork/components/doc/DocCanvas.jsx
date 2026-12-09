@@ -121,10 +121,8 @@ export default function DocCanvas({
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
   /** "Copy as Markdown" over the selection the bar was raised for; the live one when it is still in the page. */
   const copySelection = () => {
-    const sel = window.getSelection();
-    const live = sel?.rangeCount && !sel.isCollapsed && blocksRoot.current?.contains(sel.getRangeAt(0).commonAncestorContainer);
-    const range = live ? sel.getRangeAt(0) : toolbar?.range;
-    const picked = range && blocksRoot.current ? selectionBlocks(blocksRoot.current, range, blocks) : [];
+    const range = selectionPick(blocksRoot.current)?.range ?? toolbar.range;
+    const picked = selectionBlocks(blocksRoot.current, range, blocks);
     if (picked.length) onCopyBlocks(tab.id, picked);
   };
   const turnInto = (b, spec, text) => run([{ op: 'update', id: b.id, set: turnIntoSet(b, spec, text) }]);
@@ -511,7 +509,7 @@ export default function DocCanvas({
                     askAgent: onAskAgent && (() => setAskFor({
                       rect: blockEl(b.id)?.getBoundingClientRect(), blockIds: [b.id], quote: blockPlainText(b).slice(0, 600), mode: 'edit',
                     })),
-                    copy: onCopyBlocks && (() => onCopyBlocks(tab.id, blockCopy(blocksRoot.current, b.id, blocks))),
+                    copy: onCopyBlocks && (() => onCopyBlocks(tab.id, blockCopy(blocksRoot.current, b))),
                   }) : NO_ITEMS}
                 />
               )}

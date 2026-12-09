@@ -404,27 +404,24 @@ export default function DocPane({
       setExporting(false);
     }
   };
-  const copyMarkdown = async () => {
+  // `write` fetches and copies through the shared helpers, not navigator.clipboard
+  // alone: the app refuses the clipboard permission, and the fetch spends the
+  // click's activation.
+  const copyWith = async (write, failKey) => {
     try {
-      const md = await fetchDocMarkdown(projectRef, artifactId);
-      // The shared helper, not navigator.clipboard alone: the app refuses the
-      // clipboard permission, and the click's activation is spent by the fetch.
-      if (!await copyText(md)) throw new Error(t('export.copyDocFailed'));
-      setNotice({ tone: 'info', text: t('export.copied') });
+      const wrote = await write();
+      setNotice(wrote ? { tone: 'info', text: t('export.copied') } : { tone: 'warn', text: t(failKey) });
     } catch (e) {
       setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
     }
   };
+  const copyMarkdown = () => copyWith(
+    async () => copyText(await fetchDocMarkdown(projectRef, artifactId)), 'export.copyDocFailed');
   /** "Copy as Markdown" on blocks of tab `tabId`: the server writes them, Markdown and HTML both. */
-  const copyBlocks = async (tabId, blocks) => {
-    try {
-      const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks });
-      if (!await copyRich({ text: markdown, html })) throw new Error(t('export.copyFailed'));
-      setNotice({ tone: 'info', text: t('export.copied') });
-    } catch (e) {
-      setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
-    }
-  };
+  const copyBlocks = (tabId, blocks) => copyWith(async () => {
+    const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks });
+    return copyRich({ text: markdown, html });
+  }, 'export.copyFailed');
   useEffect(() => {
     if (!notice) return undefined;
     const t = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2600);

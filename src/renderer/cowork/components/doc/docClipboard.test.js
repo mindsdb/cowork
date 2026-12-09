@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { blockCopy, selectionBlocks } from './docClipboard';
 
 const blocks = [
-  { id: 'b_1', type: 'paragraph', text: 'Alpha **beta** gamma', v: 3, by: 'user' },
+  { id: 'b_1', type: 'paragraph', text: 'Alpha **beta** gamma' },
   { id: 'b_2', type: 'heading', level: 2, text: 'Plan' },
   { id: 'b_3', type: 'table', columns: [], rows: [] },
   { id: 'b_4', type: 'callout', tone: 'info', title: 'Note', text: 'Body' },
@@ -21,12 +21,6 @@ function page() {
   return document.getElementById('root');
 }
 const leaf = (id, field = 'text') => document.querySelector(`[data-block-id="${id}"] [data-doc-leaf="${field}"]`);
-const textOf = (el) => {
-  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  const nodes = [];
-  while (walk.nextNode()) nodes.push(walk.currentNode);
-  return nodes;
-};
 function range([a, ao], [b, bo]) {
   const r = document.createRange();
   r.setStart(a, ao);
@@ -40,7 +34,7 @@ describe('selectionBlocks', () => {
   it('cuts the edge blocks to the selection, keeps their type and inline Markdown, and takes other blocks whole', () => {
     const root = page();
     // From "beta" in the paragraph to "Bo" in the callout's body.
-    const r = range([textOf(leaf('b_1'))[0], 6], [textOf(leaf('b_4'))[0], 2]);
+    const r = range([leaf('b_1').firstChild, 6], [leaf('b_4').firstChild, 2]);
     expect(selectionBlocks(root, r, blocks)).toEqual([
       { id: 'b_1', type: 'paragraph', text: '**beta** gamma' },
       { id: 'b_2', type: 'heading', level: 2, text: 'Plan' },
@@ -51,7 +45,7 @@ describe('selectionBlocks', () => {
 
   it("empties a callout's field the selection leaves out", () => {
     const root = page();
-    const r = range([textOf(leaf('b_4'))[0], 1], [textOf(leaf('b_5'))[0], 2]);
+    const r = range([leaf('b_4').firstChild, 1], [leaf('b_5').firstChild, 2]);
     expect(selectionBlocks(root, r, blocks)).toEqual([
       { id: 'b_4', type: 'callout', tone: 'info', title: '', text: 'ody' },
       { id: 'b_5', type: 'bullet', text: 'It' },
@@ -60,7 +54,7 @@ describe('selectionBlocks', () => {
 
   it('leaves out a text block the selection only touches, holding none of its words', () => {
     const root = page();
-    const r = range([textOf(leaf('b_2'))[0], 0], [textOf(leaf('b_4', 'title'))[0], 0]);
+    const r = range([leaf('b_2').firstChild, 0], [leaf('b_4', 'title').firstChild, 0]);
     expect(selectionBlocks(root, r, blocks).map((b) => b.id)).toEqual(['b_2', 'b_3']);
   });
 
@@ -78,12 +72,12 @@ describe('blockCopy', () => {
 
   it('copies the whole block as the page shows it', () => {
     const root = page();
-    expect(blockCopy(root, 'b_4', blocks)).toEqual([{ id: 'b_4', type: 'callout', tone: 'info', title: 'Note', text: 'Body' }]);
+    expect(blockCopy(root, blocks[3])).toEqual([{ id: 'b_4', type: 'callout', tone: 'info', title: 'Note', text: 'Body' }]);
   });
 
   it('still copies an empty text block', () => {
     const root = page();
     leaf('b_2').textContent = '';
-    expect(blockCopy(root, 'b_2', blocks)).toEqual([{ id: 'b_2', type: 'heading', level: 2, text: '' }]);
+    expect(blockCopy(root, blocks[1])).toEqual([{ id: 'b_2', type: 'heading', level: 2, text: '' }]);
   });
 });
