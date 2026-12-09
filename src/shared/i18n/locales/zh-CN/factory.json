@@ -104,6 +104,7 @@
   },
   "handoff": {
     "approvePlan": "批准计划",
+    "approvePlanQuestion": "批准{agent}的计划？",
     "estimate": "{low} 至 {high} 小时",
     "noteLimit": "请输入不超过 4,000 个字符。",
     "openWorkItem": "打开工作项",
@@ -306,6 +307,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "planRevised": "计划已修订",
       "notStarted": "未启动",
       "workItemChanged": "未启动：工作项已更改",
       "workItemClosed": "未启动：工作项已关闭",

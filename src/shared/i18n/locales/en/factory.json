@@ -104,6 +104,7 @@
   },
   "handoff": {
     "approvePlan": "Approve plan",
+    "approvePlanQuestion": "Approve {agent}’s plan?",
     "estimate": "{low}–{high} hours",
     "noteLimit": "Use 4,000 characters or fewer.",
     "openWorkItem": "Open work item",
@@ -306,6 +307,7 @@
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
+      "planRevised": "Plan revised",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",

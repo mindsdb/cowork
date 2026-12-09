@@ -283,7 +283,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         <Tab value="messages">{t('agent.messages')}</Tab>
       </TabList>
       {cards && <div className="mx-4 max-h-[45%] overflow-y-auto">
-        <FactoryAskCards retainStarts asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards retainStarts inAgentView asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

@@ -104,6 +104,7 @@
   },
   "handoff": {
     "approvePlan": "Approva piano",
+    "approvePlanQuestion": "Approvare il piano di {agent}?",
     "estimate": "{low}–{high} ore",
     "noteLimit": "Usa al massimo 4.000 caratteri.",
     "openWorkItem": "Apri elemento di lavoro",
@@ -306,6 +307,7 @@
       "engineWithdrew": "Il motore ha ritirato la richiesta",
       "engineFailed": "Cowork non è riuscito ad avviare l’approvazione",
       "questionCanceled": "Il motore ha annullato la domanda",
+      "planRevised": "Piano rivisto",
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",

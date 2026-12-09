@@ -9,7 +9,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isPageQuestion, type FactoryAsk } from './types';
 
-export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage'> {
+export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView'> {
   asks: FactoryAsk[];
   retainStarts?: boolean;
   onOpenWorkItem?: (id: string) => void;
@@ -47,7 +47,7 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
 }
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
-export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, onOpenWorkItem }: FactoryAskCardsProps) {
+export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, onOpenWorkItem }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const reveal = useCallback((node: HTMLDivElement | null) => {
     node?.scrollIntoView?.({ block: 'nearest' });
@@ -124,7 +124,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce}
         agent={sessionId ? agentRow?.(sessionId, ask.project_id) : undefined} />
-        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, onOpenPage, onStarted, announce, models, modelMeta }} onAnswer={retainStarts ? answer : onAnswer}
+        : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onOpenPage, onStarted, announce, models, modelMeta }} onAnswer={retainStarts ? answer : onAnswer}
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
           recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}

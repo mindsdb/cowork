@@ -15,6 +15,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import { openFactoryAgentPage } from '../agent/agentPage';
+import { writesCode } from '../../../../shared/factory-worktree';
 import './ask-cards.css';
 
 export interface AskCardProps extends StartCatalog {
@@ -30,6 +31,8 @@ export interface AskCardProps extends StartCatalog {
   onOutcome?: (result: LaunchResult) => void;
   onOpenTerminal: (sessionId: string, projectId: string) => void;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
+  /** Set by the agent's own views, where the card offers no Open the agent beside its buttons. */
+  inAgentView?: boolean;
   /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
   onOpenPage?: OpenLibraryTab;
   /** Only the visible view announces when the same ask appears in several tabs. */
@@ -158,6 +161,9 @@ const withdrawalLabels = new Map([
   ['Agent withdrew the request', 'engineWithdrew'],
   ['Approval could not start', 'engineFailed'],
   ['Agent withdrew the question', 'questionCanceled'],
+  /* The sidecar withdraws a writer's open Plan ask when the writer reports a
+     revised plan (cowork-server's _plan_submission, cowork/factory/handoffs.py). */
+  ['Plan revised', 'planRevised'],
 ]);
 
 /* Why the card's answer didn't go through, by the message each shows. The
@@ -208,6 +214,21 @@ function shortTitle(title: string): string {
   return (space > 0 ? cut.slice(0, space) : cut).replace(/[\s,;:·-]+$/u, '') + '\u2026';
 }
 
+/* A Plan ask the sidecar opened for an agent's plan (cowork-server's
+   _plan_submission, cowork/factory/handoffs.py). */
+function sidecarPlanAsk(ask: FactoryAsk) {
+  return ask.source === 'sidecar' && ask.kind === 'plan_review' && ask.handoff?.kind === 'plan';
+}
+
+/* The Plan asks the sidecar takes Approve plan on: the ones it opened itself,
+   for a Build plan with parts, and for any plan a Codex · MindsHub writer
+   reports, split or not (cowork-server's cowork/factory/handoff_answers.py _decide). */
+export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk['handoff']>) {
+  return sidecarPlanAsk(ask) && (
+    (handoff.flow_agent === 'build' && Boolean(ask.parts?.length))
+    || (ask.harness === 'codex_engine' && writesCode(handoff.flow_agent)));
+}
+
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
   if (ask.state === 'answered' && ask.kind === 'permission') {
@@ -254,7 +275,7 @@ function optionNaming(id: string, option: AskOption) {
   return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
 }
 
-export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta }: AskCardProps) {
+export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta }: AskCardProps) {
   const { t } = useTranslation('factory');
   const [folded, setFolded] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -435,7 +456,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq }) };
-    } else if (handoff.kind === 'plan' && handoff.flow_agent === 'build' && ask.kind === 'plan_review' && ask.parts?.length) {
+    } else if (approvablePlan(ask, handoff)) {
       actions.primary = { label: t('handoff.approvePlan'), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'ended') {
@@ -446,7 +467,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     } else if (handoff.kind === 'sign_off') {
       actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'sign_off', opened_seq: openedSeq }) };
-      if (['build', 'debug', 'review'].includes(handoff.flow_agent)) {
+      if (writesCode(handoff.flow_agent)) {
         sendsBack = true;
         actions.secondary = { label: t('handoff.sendBack'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
@@ -507,12 +528,22 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
     status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
   const grantHeading = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
+  /* A plan card asks the question Approve plan answers, and shows the plan
+     under it with its line breaks: the plan as the agent wrote it, or the
+     summary when the ask carries no plan. */
+  const planShown = handoff?.kind === 'plan' && ask.kind === 'plan_review' && !tabOnly && !ask.secret;
+  const planText = ask.plan || summary;
+  const heading = grantHeading || (planShown
+    ? t('handoff.approvePlanQuestion', { agent: t('writers.' + handoff.flow_agent, { ns: 'factoryLibrary' }) }) : summary);
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
   const showTerminal = !engine && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
-  /* An engine ask the Inbox can't answer goes to the agent's Chat in Factory. */
-  const showAgent = engine && sessionId && open && tabOnly;
+  /* An engine ask the Inbox can't answer goes to the agent's Chat in Factory,
+     and so does a Codex · MindsHub agent's plan, since its Chat holds the
+     plan turn in full. The agent's own views leave the button off. */
+  const codexPlan = sidecarPlanAsk(ask) && ask.harness === 'codex_engine';
+  const showAgent = !inAgentView && sessionId && open && ((engine && tabOnly) || codexPlan);
   const expiredAt = engine && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
   const cardIdentity = {
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
@@ -561,8 +592,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
           <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
             className="factory-ask__line">{line}</button>
           {next && <h3 className="code-decision-tray__question factory-ask__next">{t('handoff.startNext', { agent: t('writers.' + next.flow_agent, { ns: 'factoryLibrary' }) })}</h3>}
-          {grantHeading ? <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{grantHeading}</h3>
-            : summary && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{summary}</h3>}
+          {heading && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{heading}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
@@ -582,13 +612,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
                 }} />}
             {open && next && !proposal && <p role="note">{t('startBox.approvedPickUnavailable')}</p>}
             {handoff && handoff.kind !== 'plan' && !handoff.report_written && <p>{t('handoff.noReport')}</p>}
-            {handoff?.kind === 'plan' && ask.kind === 'plan_review' && !tabOnly && !ask.secret && <>
-              {ask.plan && ask.plan !== summary && <p>{ask.plan}</p>}
-              <ol className="list-decimal pl-5">{ask.parts?.map((part, index) => <li key={index}>
+            {planShown && <>
+              {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
+              {ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>
                 <strong>{part.label}</strong><p>{part.behavior}</p>
                 <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
                 {part.repository_ids.length > 0 && <p>{part.repository_ids.join(', ')}</p>}
-              </li>)}</ol>
+              </li>)}</ol> : null}
             </>}
             {editingNote && sendsBack && <>
               <label className="factory-ask__question">{t('handoff.note')}
