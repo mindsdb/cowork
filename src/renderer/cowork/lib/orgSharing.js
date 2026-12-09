@@ -10,7 +10,9 @@
  * and their readers and builders live in lib/sharingContract.
  */
 
-import { isIdOrganizationName, organizationLabel } from '../../../shared/minds-orgs';
+import {
+  isGeneratedPersonalOrgName, isIdOrganizationName, organizationLabel, orgDisplayName, personalOrgName,
+} from '../../../shared/minds-orgs';
 import { canUseSharedResource } from './sharedResourceAccess';
 import {
   MINDSHUB_ERROR_CODE,
@@ -84,10 +86,20 @@ export function claimOrgName(accountUser, brandingOrgName = null) {
   if (!org) return null;
   const branded = (typeof brandingOrgName === 'string' && brandingOrgName.trim()) || null;
   if (accountUser.orgIsPersonal) {
-    return branded ? organizationLabel({ isPersonal: true, name: accountUser.orgId ?? '', displayName: branded }) : org;
+    return branded ? organizationLabel({ isPersonal: true, name: personalOrgName(accountUser.sub), displayName: branded }) : org;
   }
   if (!isIdOrganizationName(org)) return org;
   return branded;
+}
+
+/** The active membership's chosen name wins. A generated personal label can
+ * come from a partial membership row, so consult branding before showing it. */
+export function activeOrganizationLabel(activeOrg, accountUser, brandingOrgName, t) {
+  if (!activeOrg) return orgDisplayName(claimOrgName(accountUser, brandingOrgName), t);
+  if (brandingOrgName && activeOrg.isPersonal && isGeneratedPersonalOrgName(activeOrg)) {
+    return organizationLabel({ ...activeOrg, displayName: brandingOrgName.trim() }, t);
+  }
+  return organizationLabel(activeOrg, t);
 }
 
 /** Whether cowork-server couldn't ask MindsHub for the caller's permissions,

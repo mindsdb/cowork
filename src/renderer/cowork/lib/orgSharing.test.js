@@ -111,6 +111,10 @@ describe('the organization the token claim names', () => {
     expect(claimOrgName(own, 'TosterORG')).toBe('TosterORG');
   });
 
+  it('shows Personal when branding returns the generated personal slug', () => {
+    expect(claimOrgName({ ...own, sub: 'user-1' }, 'personal_user-1')).toBe('Personal');
+  });
+
   it('reads Personal for a personal organization with a generated name, or none yet', () => {
     expect(claimOrgName(own)).toBe('Personal');
     expect(claimOrgName(own, '  ')).toBe('Personal');
