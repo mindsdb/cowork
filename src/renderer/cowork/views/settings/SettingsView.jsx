@@ -909,7 +909,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
     <nav
       role="navigation"
       aria-label={t('nav.ariaLabel')}
-      className="w-[180px] shrink-0 border-r border-y-0 border-l-0 border-solid border-line py-5 px-2.5 flex flex-col gap-0.5"
+      className="scroll-clean w-[180px] shrink-0 min-h-0 overflow-y-auto border-r border-y-0 border-l-0 border-solid border-line py-5 px-2.5 flex flex-col gap-0.5"
     >
       <div className="section-label pt-0 px-2.5 pb-1.5">{t('nav.title')}</div>
       {items.map((item, index) => {
