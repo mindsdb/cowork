@@ -1481,6 +1481,34 @@ The copy can't stand in for everything. On macOS it no longer carries MindsDB's 
 
 ## CI/CD
 
+### Unit tests
+
+`npm test` runs the Vitest suite in one run, and `npm run test:coverage` adds coverage. CI splits the same suite into five shards. Each `unit-shard` job runs `npm run test:shard -- --shard=<n>/5` on every core of its runner and writes a blob report that holds the shard's results and its raw V8 coverage. The `test` job then checks that every test file `vitest list` names ran in exactly one shard, once per project. It runs `npm run test:merge`, which merges the shards' results into one JUnit report and converts their coverage as a single run would, so the thresholds in `vitest.config.ts` judge the whole suite. The `typecheck` job runs the typecheck and the script checks once for all shards. Each shard restores Vitest's results cache, so the files that took longest last time start first.
+
+[`tests/shard-sequencer.mjs`](tests/shard-sequencer.mjs) splits the files by the seconds in [`tests/unit-durations.json`](tests/unit-durations.json), longest first, onto the shard with the least time so far. A file with no recorded time counts as a median file, so a new test file runs without a refresh. Refresh the times when one shard runs much longer than the others, for example after a long test file lands. Download the `unit-test-results` artifact, the merged JUnit report, from a few recent green runs, and pass the reports to the refresher:
+
+```sh
+gh run download <run-id> -R mindsdb/cowork -n unit-test-results -D unit-times/<run-id>
+npm run test:durations -- unit-times/*/vitest-results.xml
+```
+
+It keeps the median time of each file that still exists. Commit the rewritten `tests/unit-durations.json`.
+
+A shard hands on raw V8 counts rather than an Istanbul map, because merging the shards' maps loses covered places that one run reports. [`tests/shard-coverage.mjs`](tests/shard-coverage.mjs) explains why. To check a merged result against one run at the same commit, compare the two `coverage/coverage-final.json` files place by place, and the two JUnit reports case by case:
+
+```sh
+node scripts/coverage-parity.mjs <one-run>/coverage-final.json <merged>/coverage-final.json
+node scripts/unit-shards.mjs compare-junit <one-run>/vitest-results.xml <merged>/vitest-results.xml
+```
+
+A few tests cover slightly different code from one run to the next, so two single runs can differ by a handful of places too. To run shards locally:
+
+```sh
+npm run test:shard -- --shard=1/2 --reporter=blob --outputFile.blob=unit-shard/blob/blob-1.json
+npm run test:shard -- --shard=2/2 --reporter=blob --outputFile.blob=unit-shard/blob/blob-2.json
+npm run test:merge
+```
+
 ### Test runners
 
 The macOS job runs the quarantine attribute and case-insensitive path tests, checks the native preview sandbox, and builds a fixed CalVer shell for the ten OTA lifecycle tests. The job checks the reported case outcomes so a skipped native assertion fails the job. Linux runs the real Electron quit test with `xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts` after `npm ci` and `npx install-electron --no`.
@@ -1498,7 +1526,7 @@ bash run-device-tests.sh
 
 Open **PR tests** for the result on the PR's merge revision. On an ordinary PR, a label change reuses the newest test result for the same merge revision: an earlier revision run, or an earlier label run that ran its tests fresh. A newer failed or canceled result blocks reuse, and a failed or canceled deploy or installer job does not void a passing test result. If the newest result is still running, CI waits up to 25 minutes for it before running fresh tests. The check for label events runs the verifier from the base branch, so a change to the verifier applies after it merges. New commits cancel superseded revision tests, including a label run's fresh tests. A label run on a revision that a newer commit already replaced skips its fresh tests, and its **PR tests** stays red. Forks run their own tests.
 
-On a `staging` to `main` PR in this repository, CI can use matching staging results for three jobs: the main `test` job, the Windows signing contracts, and the locked-server installer. The `test` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those three results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
+On a `staging` to `main` PR in this repository, CI can use matching staging results for the unit jobs (`typecheck`, the five `unit-shard` jobs and `test`), the Windows signing contracts, and the locked-server installer. The `typecheck` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and the shard bookkeeping tests. The shards and `test` cover Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
 
 A push or an installer label change rebuilds every macOS or Linux platform whose label the PR carries and revokes an outstanding Windows signing approval. Other labels leave installer builds running. A new commit cancels the image build and scan that an earlier commit started. A re-run of an earlier commit's run waits for the current image build and scan instead of canceling them. A new commit does not cancel a label run's build. That build finishes, and its deploy then skips because the head moved. PR environment deploys run one at a time per PR. A deploy that has started can finish, and each queued deploy checks the live PR head, the `deploy` label, and the pin labels before it updates the environment. Adding `redeploy` to a PR that carries `deploy` rebuilds the current revision and redeploys its PR environment. Removing `redeploy` starts no build or deploy, so remove it before adding it again. [PR pipeline](.github/workflows/dev-build-deploy.yml)
 
