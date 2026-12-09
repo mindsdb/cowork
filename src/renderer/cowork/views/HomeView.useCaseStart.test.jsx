@@ -85,6 +85,30 @@ describe('HomeView with a use case start', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's knock something off your list");
   });
 
+  it('a start picked during the intro does not change the words being typed, and shows once it is over', async () => {
+    const GREETING = "Let's knock something off your list";
+    const seen = [];
+    const record = () => {
+      const text = document.querySelector('h1')?.textContent ?? '';
+      if (seen[seen.length - 1] !== text) seen.push(text);
+    };
+    const observer = new MutationObserver(record);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    try {
+      const home = renderHome({ skipIntro: false });
+      await waitFor(() => expect(document.querySelector('h1')?.textContent.length).toBeGreaterThan(3), { timeout: 8000 });
+      home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'make' });
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's make your presentation"), { timeout: 8000 });
+      record();
+    } finally {
+      observer.disconnect();
+    }
+    const typed = seen.filter((text) => text !== "Let's make your presentation");
+    expect(typed.every((text) => GREETING.startsWith(text))).toBe(true);
+    expect(typed).toContain(GREETING);
+    expect(seen[seen.length - 1]).toBe("Let's make your presentation");
+  }, 15000);
+
   it('Improve my deck puts an attach area for the deck first, and the file goes to the box\'s attachments', async () => {
     const home = renderHome();
     home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });

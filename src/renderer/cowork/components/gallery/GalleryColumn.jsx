@@ -151,7 +151,7 @@ function Example({ entry, openExternal }) {
   );
 }
 
-function Detail({ entry, position, total, query, onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
+function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
@@ -183,7 +183,7 @@ function Detail({ entry, position, total, query, onBack, onStep, crumb, onStart,
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-3">
         <nav aria-label={t('gallery.breadcrumb')} className="-ml-1.5 flex items-center min-w-0">
-          <Crumb label={t('gallery.title')} onClick={onBack} />
+          <Crumb label={t('gallery.title')} onClick={onGallery} />
           <CrumbSep />
           <Crumb label={crumb.label} onClick={crumb.onClick} />
         </nav>
@@ -327,7 +327,7 @@ export default function GalleryColumn({
   const useCase = mode ? TASK_MODES.find((m) => m.id === mode) ?? null : null;
   const modeLabel = useCase ? nameOfUseCase(useCase) || null : null;
   const backToUseCases = () => {
-    update({ mode: null, category: ALL_CATEGORIES });
+    update({ mode: null, category: ALL_CATEGORIES, openId: null, openedFrom: null });
     onClearMode?.();
     setFocusSearchAfterBack((n) => n + 1);
   };
@@ -410,6 +410,9 @@ export default function GalleryColumn({
           total={steps.length}
           query={view?.searching ? query.trim() : ''}
           onBack={() => leave()}
+          // On a use case the gallery crumb is the way back to the gallery's
+          // list, as "Use cases" is.
+          onGallery={modeLabel ? backToUseCases : undefined}
           onStep={step}
           crumb={modeLabel
             // On a use case the crumb is the use case, so it goes back to every

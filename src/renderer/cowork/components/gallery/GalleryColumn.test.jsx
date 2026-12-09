@@ -574,6 +574,29 @@ describe('GalleryColumn on a use case', () => {
     expect(section('Or start from a prompt')).not.toBeNull();
   });
 
+  it('the gallery crumb in an example of the use case goes to the list of use cases and tells Home', async () => {
+    const onClearMode = vi.fn();
+    render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
+    const user = userEvent.setup();
+    await user.click(within(section('See one finished')).getByRole('button', { name: /bank statement/ }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Use Case Gallery' }));
+    expect(onClearMode).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('use-case-header')).toBeNull();
+    expect(screen.queryByRole('button', { name: /All examples/ })).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Use Case Gallery' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveFocus();
+  });
+
+  it('"All examples" in an example of the use case goes back to the use case', async () => {
+    const onClearMode = vi.fn();
+    render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
+    const user = userEvent.setup();
+    await user.click(within(section('See one finished')).getByRole('button', { name: /bank statement/ }));
+    await user.click(screen.getByRole('button', { name: /All examples/ }));
+    expect(onClearMode).not.toHaveBeenCalled();
+    expect(screen.getByRole('heading', { level: 2, name: 'Spreadsheet' })).toBeInTheDocument();
+  });
+
   it('"Use cases" goes back to every use case and tells Home', async () => {
     const onClearMode = vi.fn();
     render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);

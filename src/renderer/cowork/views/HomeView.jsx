@@ -152,17 +152,23 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase]);
 
+  // The text the intro types, fixed when typing starts, so a heading that
+  // changes meanwhile does not switch words mid-type; it shows once the
+  // intro is over.
+  const [typing, setTyping] = useState(null);
+  if (phase === 'typing' && typing === null) setTyping(greeting || greetingFallback());
+  const typingText = typing ?? '';
+
   // 'typing' — per-char timer + tail pause + advance to 'settling'.
   useEffect(() => {
     if (phase !== 'typing') return undefined;
-    const target = greeting || greetingFallback();
-    if (typedCount >= target.length) {
+    if (typedCount >= typingText.length) {
       const t = setTimeout(() => setPhase('settling'), TYPE_TAIL_MS);
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => setTypedCount((n) => n + 1), TYPE_PER_CHAR_MS);
     return () => clearTimeout(t);
-  }, [phase, typedCount, greeting]);
+  }, [phase, typedCount, typingText]);
 
   useEffect(() => {
     if (phase !== 'typing') setTypedCount(0);
@@ -175,7 +181,7 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase]);
 
-  return { phase, typedCount };
+  return { phase, typedCount, typingText };
 }
 
 
@@ -682,7 +688,7 @@ export default function HomeView({
   // A start in the box names what the person is doing in Home's heading;
   // without one, the greeting.
   const headingText = boxStart?.heading || greetingText;
-  const { phase, typedCount } = useBootPhase({
+  const { phase, typedCount, typingText } = useBootPhase({
     serverOnline, configReady,
     greeting: headingText,
     skipIntro,
@@ -770,7 +776,7 @@ export default function HomeView({
   // 'typing'; full opacity during settling/idle.
   const showText = phase === 'typing' || phase === 'settling' || phase === 'idle';
   const typedText = (phase === 'typing')
-    ? headingText.slice(0, typedCount)
+    ? typingText.slice(0, typedCount)
     : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : headingText);
 
   // Composer fades in during 'settling' and stays for 'idle'.
