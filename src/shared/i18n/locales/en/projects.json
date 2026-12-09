@@ -75,7 +75,8 @@
         "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
         "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until more is available at {time}.",
         "lowThenPause": "After that, tasks pause until more is available.",
-        "lowThenPauseWithTime": "After that, tasks pause until {time}."
+        "lowThenPauseWithTime": "After that, tasks pause until {time}.",
+        "rolling": "{window, select, 7d {Each use stops counting 7 days after it happens, so there's no fixed reset day.} other {Each use stops counting 5 hours after it happens.}}"
       },
       "resetsAt": "More available at {time}."
     },

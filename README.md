@@ -148,6 +148,14 @@ npm run dev:web
 
 In dev mode the server runs from source (`uv run cowork-server`), so local Python edits are picked up immediately.
 
+#### Lint and accessibility
+
+`npm run lint` runs ESLint on the application, scripts, Playwright suites, test helpers, and release smoke tests. It also runs the recommended JSX accessibility rules on the renderer with Oxlint. The CI lint job compares the suppression count for each file and rule with the PR base. After fixing an existing violation, run `npm run lint:prune` and include the updated baselines in the same change.
+
+The repository picker browser fixture scans the rendered controls with axe after loading the repository list and opening the URL field. Run `npx playwright test -c playwright.repository-picker.config.ts --grep accessibility` to check those states locally.
+
+Axe also scans the artifact card with a disabled action and its reason, an open figure-source popover, the Scheduled page with Run and the menu at rest, the empty Live Artifacts page, and the artifact viewer with a live preview open. Each spec's case has `accessibility` in its name, so the same `--grep` runs it with that fixture's config. The Tasks, collection, compare, and modal fixtures measure layout or timing and run no scan. The Tasks, collection, and compare fixtures build on parts of the collection kit: its page header, search, sort, rows, and row actions. The Scheduled page renders each of those parts, so its scan covers them. The modal fixture's dialog closes as soon as it opens, so it has no open state to scan.
+
 #### Environment variables
 
 Copy `.env.example` to `.env` and fill in any optional tokens (e.g. `VITE_POSTHOG_MINDSHUB_MAIN_PROJECT_TOKEN` for analytics). Vite auto-loads `.env` at build/dev time. The `.env` file is gitignored.
@@ -1318,9 +1326,9 @@ The single source of truth for the app version is [`package.json`](package.json)
 - Push `v*` tags directly — same protection applies.
 - Edit `"version"` in `package.json` outside a dedicated bump PR — keep version bumps small and reviewable.
 
-Anything under [`.github/`](.github/) is owned by `@mindsdb/devops` via [CODEOWNERS](.github/CODEOWNERS). PRs touching workflows require their review.
+A PR that changes anything under [`.github/`](.github/) needs an approval from `@mindsdb/infrastructure`. An organization ruleset requires it on `staging` and `main`.
 
-For hotfixes or out-of-band releases, coordinate with `@mindsdb/devops` to bypass the tag ruleset. The prod upload job still verifies `package.json` version matches the release tag.
+For hotfixes or out-of-band releases, coordinate with `@mindsdb/infrastructure` to bypass the tag ruleset. The prod upload job still verifies `package.json` version matches the release tag.
 
 ### Building locally
 
@@ -1473,9 +1481,30 @@ The copy can't stand in for everything. On macOS it no longer carries MindsDB's 
 
 ## CI/CD
 
-> Relevant for maintainers shipping desktop releases.
+### Test runners
+
+The macOS job runs the quarantine attribute and case-insensitive path tests, checks the native preview sandbox, and builds a fixed CalVer shell for the ten OTA lifecycle tests. The job checks the reported case outcomes so a skipped native assertion fails the job. Linux runs the real Electron quit test with `xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts` after `npm ci` and `npx install-electron --no`.
+
+The inline artifact browser fixtures load the HTML injector from a pinned public cowork-server checkout. Locally, set `COWORK_SERVER_SOURCE` to that checkout before running `npm run test:fixtures`, or put it at `../cowork-server`. The injector uses Python 3 and the server's own preview shim and PDF helpers. All three fixture variants require it. The pin is the `ref` of the `browser-fixtures` job's server checkout in `.github/workflows/tests-unit.yml`. Bump it whenever a path in that checkout's sparse list changes on cowork-server's `staging` branch, such as `cowork/services/preview_shim.*`, `cowork/services/comments_layer.py`, or `cowork/services/pdf_viewer/`.
+
+PRs that change mobile files run the session tests on a fresh Android emulator with networking disabled. Mobile smoke builds the staging shell and verifies both APK package IDs before installing the isolated `.sessiontest` app. The restart test saves its session in one process and restores it after a force-stop. To run the same checks on a disposable offline emulator, point `ANDROID_HOME` to your SDK, sync Android with `COWORK_ENV=staging npx cap sync android` in `mobile`, then run these commands from `mobile/android`.
+
+```sh
+./gradlew -PcoworkTestApplicationId :app:assembleDebug :app:assembleDebugAndroidTest
+bash run-device-tests.sh
+```
+
+### What the PR test result covers
+
+Open **PR tests** for the result on the PR's merge revision. On an ordinary PR, a label change reuses the newest test result for the same merge revision: an earlier revision run, or an earlier label run that ran its tests fresh. A newer failed or canceled result blocks reuse, and a failed or canceled deploy or installer job does not void a passing test result. If the newest result is still running, CI waits up to 25 minutes for it before running fresh tests. The check for label events runs the verifier from the base branch, so a change to the verifier applies after it merges. New commits cancel superseded revision tests, including a label run's fresh tests. A label run on a revision that a newer commit already replaced skips its fresh tests, and its **PR tests** stays red. Forks run their own tests.
+
+On a `staging` to `main` PR in this repository, CI can use matching staging results for three jobs: the main `test` job, the Windows signing contracts, and the locked-server installer. The `test` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those three results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
+
+A push or an installer label change rebuilds every macOS or Linux platform whose label the PR carries and revokes an outstanding Windows signing approval. Other labels leave installer builds running. A new commit cancels the image build and scan that an earlier commit started. A re-run of an earlier commit's run waits for the current image build and scan instead of canceling them. A new commit does not cancel a label run's build. That build finishes, and its deploy then skips because the head moved. PR environment deploys run one at a time per PR. A deploy that has started can finish, and each queued deploy checks the live PR head, the `deploy` label, and the pin labels before it updates the environment. Adding `redeploy` to a PR that carries `deploy` rebuilds the current revision and redeploys its PR environment. Removing `redeploy` starts no build or deploy, so remove it before adding it again. [PR pipeline](.github/workflows/dev-build-deploy.yml)
 
 ### Installer build flow
+
+> Relevant for maintainers shipping desktop releases.
 
 Installers are built on GitHub-hosted runners (required for Apple notarization and SSL.com signing) and uploaded to S3 from a GitHub-hosted runner too.
 
@@ -1643,7 +1672,7 @@ Windows CI prepares the unpacked app and verifies its release fuses before handi
 Two environments run the signing job. Each holds `WINDOWS_SIGNER_REVISION` and needs the four secrets `WINDOWS_EV_USERNAME`, `WINDOWS_EV_PASSWORD`, `WINDOWS_EV_CREDENTIAL_ID`, and `WINDOWS_EV_TOTP_SECRET`. Neither holds them yet, so the signing step reads the repository secrets `SSL_USERNAME`, `SSL_PASSWORD`, `SSL_CREDENTIAL_ID`, and `SSL_TOTP_SECRET` instead, and every workflow in the repository can read those. The step falls back one value at a time, so set all four in an environment before its next run. Once both environments hold them, remove the fallback and delete the six repository secrets: those four, `SSL_ORDER_REF`, and `WIN_CERT_SHA1`.
 
 - `windows-signing` signs Stable and prod builds without waiting. Its deployment branch rule admits only `staging` and `main`. `main` takes changes through a pull request with one approval. `staging` takes pull requests without a required approval outside `.github/` and the other infrastructure paths, so a Stable build signs whatever merges to `staging`.
-- `windows-signing-preview` signs PR previews after its required reviewer approves the run. The job signs the pull request merged into its base branch. Approve only when the run's commit is the pull request's current head and its base is `staging`. A push or a label change while the run waits cancels it. To sign a later push, remove `signed-windows-ev` from the pull request and apply it again.
+- `windows-signing-preview` signs PR previews after its required reviewer approves the run. The job signs the pull request merged into its base branch. Approve only when the run's commit is the pull request's current head and its base is `staging`. A push or an installer label change while the run waits cancels it. To sign a later push, remove `signed-windows-ev` from the pull request and apply it again.
 
 Move `WINDOWS_SIGNER_REVISION` in both environments to a reviewed commit when a change alters what the signer runs or enforces. That covers the signing and naming scripts and what they import, and the update feed and publisher policy in `src/shared/shell-update-feed.ts` and `src/shared/windows-publisher.json`. It also covers the channel identities and Windows icons, the installer settings in `electron-builder.yml`, and the package name and the Electron and electron-builder versions in `package.json` and `package-lock.json`. Until the pin moves, the signer keeps using the tools and settings at the pinned commit.
 

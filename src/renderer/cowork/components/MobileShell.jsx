@@ -89,6 +89,17 @@ function ListRow({ primary, secondary, onClick, badge }) {
   );
 }
 
+/** Whether `el` takes typed text, so focusing it brings up the keyboard. */
+export function isTextEntry(el) {
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  const noKeyboard = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+  return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
+}
+
 export default function MobileShell({
   route,
   currentTask,
@@ -138,10 +149,25 @@ export default function MobileShell({
   const { loggingOut, waitNote, logout } = useLogout();
   const [openSection, setOpenSection] = useState(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  // Whether a text field in the page has focus, so the keyboard is up.
+  const [typing, setTyping] = useState(false);
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
   useEffect(() => { setFabMenuOpen(false); }, [route]);
+
+  // The round button tucks away while the person types (ENG-5288): the
+  // keyboard shrinks the screen and the button, pinned bottom-right, lands on
+  // the composer's Send. A call is still one tap away in the top bar.
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
+    return () => {
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
+    };
+  }, []);
 
   // Close FAB menu on Escape (keyboard users + iPad with kb).
   useEffect(() => {
@@ -228,7 +254,8 @@ export default function MobileShell({
   //                   tasks, not by an explicit "+ artifact" action.
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
-  const showFab = !['task', 'settings', 'artifacts'].includes(route);
+  // Also hidden while typing (see `typing`).
+  const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;

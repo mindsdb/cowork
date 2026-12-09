@@ -606,6 +606,8 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
   const upgrade = upgradeTier ? [upgradeAction(upgradeTier)] : [];
   const offer = (actions) => (sells ? actions : []);
   const resets = (time) => (time ? tr('resetsAt', { time }) : '');
+  // Limits roll rather than reset on a day, which is why the time above varies.
+  const withRolling = (body, vars) => [body, tr('window.rolling', vars)].filter(Boolean).join(' ');
   if (exhausted) {
     const time = formatResetTime(exhausted.resetsAt);
     const vars = { window: windowName(exhausted.window), time: time || '' };
@@ -615,9 +617,9 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
         tone: 'warning',
         dismissKey: `window_on_wallet:${exhausted.window}`,
         title: tr('window.usedUpTitle', vars),
-        body: sells
+        body: withRolling(sells
           ? (time ? tr('window.onWalletWithTime', vars) : tr('window.onWallet', vars))
-          : resets(time),
+          : resets(time), vars),
         actions: offer([USAGE_ACTIONS.viewUsage, ...upgrade]),
       };
     }
@@ -625,7 +627,7 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
       kind: 'window_exhausted',
       tone: 'danger',
       title: tr('window.usedUpTitle', vars),
-      body: time ? trBilling('window.pausedWithTime', vars) : trBilling('window.paused', vars),
+      body: withRolling(time ? trBilling('window.pausedWithTime', vars) : trBilling('window.paused', vars), vars),
       actions: offer([USAGE_ACTIONS.addFunds, ...upgrade]),
     };
   }
@@ -643,7 +645,7 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
       // Stepped like the free allowance: closing it at 80% asks again at 90%.
       dismissKey: `window_low:${warning.window}:${windowWarnStep(warning.percentUsed)}`,
       title: tr('window.lowTitle', vars),
-      body,
+      body: withRolling(body, vars),
       actions: offer([USAGE_ACTIONS.viewUsage, ...upgrade]),
     };
   }

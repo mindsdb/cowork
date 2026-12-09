@@ -75,7 +75,8 @@
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
         "lowThenPause": "Dopo, le attività vanno in pausa finché non ci sarà altro disponibile.",
-        "lowThenPauseWithTime": "Dopo, le attività vanno in pausa fino alle {time}."
+        "lowThenPauseWithTime": "Dopo, le attività vanno in pausa fino alle {time}.",
+        "rolling": "{window, select, 7d {Ogni utilizzo smette di contare dopo 7 giorni, quindi non c'è un giorno fisso di azzeramento.} other {Ogni utilizzo smette di contare dopo 5 ore.}}"
       },
       "resetsAt": "Altro disponibile alle {time}."
     },
