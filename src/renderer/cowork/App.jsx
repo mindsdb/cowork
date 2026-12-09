@@ -825,7 +825,7 @@ function AppCore() {
   const tasksRef = useRef(tasks);
   // The transcript warm-up is worth doing once a session, not once per
   // refreshData: refreshData re-fires the moment serverOnline flips false->true
-  // — a flip its own fetchHealth causes on every desktop cold start — and again
+  // — a flip every desktop cold start makes once the backend is up — and again
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
@@ -2679,15 +2679,17 @@ function AppCore() {
   // model's (or account's) default effort" — never re-synced from
   // settings, same rationale as selectedModel just above.
   const [selectedEffort, setSelectedEffort] = useState('');
-  // Local cowork-server lifecycle — online/busy state, start & stop, and the
-  // first-paint seed-and-poll — lives in useServerControl. It re-fetches
-  // through refreshDataRef after a manual start (refreshData writes
-  // serverOnline via setServerOnline, so it's wired in by ref just below).
+  // Local cowork-server lifecycle — online/busy state, start & stop, main's
+  // pushed state and the first-paint seed-and-poll — lives in useServerControl.
+  // It re-fetches through refreshDataRef after a manual start (refreshData
+  // writes serverOnline via setServerOnline where main pushes no state, so
+  // it's wired in by ref just below).
   const refreshDataRef = useRef(null);
   const {
     serverOnline, serverStatusKnown, setServerOnline,
-    serverBusy, setServerBusy,
-    serverBusyKind, setServerBusyKind,
+    serverBusy,
+    serverBusyKind,
+    serverRestarting,
     handleServerStart, handleServerStop,
   } = useServerControl({ refreshDataRef });
 
@@ -2765,7 +2767,10 @@ function AppCore() {
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      // Where main pushes the sidecar's state, that state alone says whether
+      // the backend runs: /health answers offline on any timeout, and a slow
+      // answer from a live backend must not read as a dead one.
+      if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
@@ -2879,6 +2884,7 @@ function AppCore() {
   // config-redirect, default-project bootstrap) live in useBootDecisions.
   const bootIntroDone = useBootDecisions({
     serverOnline,
+    serverBusy,
     health,
     route,
     projects,
@@ -2914,7 +2920,8 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      // Main's pushed state, where there is one, says whether the backend runs.
+      if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
   }, []);
@@ -4628,7 +4635,8 @@ function AppCore() {
     try {
       const fresh = await fetchHealth();
       if (fresh && typeof fresh === 'object') {
-        setServerOnline(fresh.status === 'ok');
+        // Main's pushed state, where there is one, says whether the backend runs.
+        if (!host.pushesServerState) setServerOnline(fresh.status === 'ok');
         // fetchHealth resolves offline on a timeout or network failure. It
         // has no readiness answer, so preserve the last config we received.
         if (fresh.status === 'offline') return health?.config_ready !== false;
@@ -8142,34 +8150,19 @@ function AppCore() {
           onArtifactTipDismiss={handleArtifactTipDismiss}
           onShowServerHelp={() => openSettings('backend')}
           onToggleServer={async () => {
-            if (serverBusy) return;
+            // A restart stays clickable, so a click ends a crash loop.
+            if (serverBusy && !serverRestarting) return;
             // Decide intent from main's actual state, not renderer state.
-            // Treat "running OR mid-start" as up so a click during boot
-            // stops the in-flight start instead of double-spawning python.
-            let actuallyRunning = serverOnline;
-            let actuallyStarting = false;
+            // Treat "running OR mid-start OR restarting" as up so a click
+            // during boot stops the in-flight start instead of double-spawning
+            // python, and a click during a restart stops it.
+            let actuallyUp = serverOnline || serverRestarting;
             try {
               const info = await host.serverInfo();
-              if (info) {
-                if (typeof info.running === 'boolean') actuallyRunning = info.running;
-                if (typeof info.starting === 'boolean') actuallyStarting = info.starting;
-              }
+              if (info) actuallyUp = info.running || info.starting || info.restarting;
             } catch {}
-            const isUp = actuallyRunning || actuallyStarting;
-            const goingUp = !isUp;
-            setServerBusyKind(goingUp ? 'starting' : 'stopping');
-            setServerBusy(true);
-            try {
-              const result = goingUp
-                ? await host.serverStart()
-                : await host.serverStop();
-              if (result) {
-                setServerOnline(!!result.running);
-                if (result.running) setTimeout(refreshData, 400);
-              }
-            } catch {} finally {
-              setServerBusy(false);
-            }
+            if (actuallyUp) await handleServerStop();
+            else await handleServerStart();
           }}
         />
       </div>
@@ -8785,6 +8778,7 @@ function AppCore() {
               serverOnline={serverOnline}
               serverBusy={serverBusy}
               serverBusyKind={serverBusyKind}
+              serverRestarting={serverRestarting}
               onStartServer={handleServerStart}
               onStopServer={handleServerStop}
               isSsoConnected={ssoConnected}
@@ -8854,6 +8848,7 @@ function AppCore() {
                 serverOnline={serverOnline}
                 serverBusy={serverBusy}
                 serverBusyKind={serverBusyKind}
+                serverRestarting={serverRestarting}
                 onStartServer={handleServerStart}
                 onStopServer={handleServerStop}
                 isSsoConnected={ssoConnected}
@@ -8970,6 +8965,7 @@ function AppCore() {
         serverOnline={serverOnline}
         serverBusy={serverBusy}
         serverBusyKind={serverBusyKind}
+        serverRestarting={serverRestarting}
         agentLabel={agentLabel}
         onStart={handleServerStart}
         onStop={handleServerStop}

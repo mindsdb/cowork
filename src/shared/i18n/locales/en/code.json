@@ -1364,6 +1364,7 @@
   },
   "api": {
     "serviceStartFailed": "The local Code service could not start.",
+    "serviceStopped": "You stopped the local backend. Click \"Start backend\" in Settings › Backend to bring it back up.",
     "requestFailed": "Coding request failed ({status})",
     "outdatedBackend": "This desktop build is connected to an older backend that does not support Code Mode. Restart the app with the matching cowork-server build."
   },

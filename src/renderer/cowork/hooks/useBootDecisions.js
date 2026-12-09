@@ -15,6 +15,7 @@ import { findDefaultProject } from '../lib/sharedResourceAccess';
 // later "new task" click doesn't replay the "app is starting" cue.
 export function useBootDecisions({
   serverOnline,
+  serverBusy = false,
   health,
   route,
   projects,
@@ -31,18 +32,22 @@ export function useBootDecisions({
   }, [serverOnline, bootIntroDone]);
 
   // Watchdog — if the local backend never comes online, pop the help
-  // modal so the user has logs / restart available. Once.
+  // modal so the user has logs / restart available. Once, and only at boot:
+  // once the backend has been online (`bootIntroDone`), the status pill
+  // reports a later crash and main restarts the backend, so a modal would
+  // cover a recovery already under way. It also waits while main reports a
+  // start, a restart or a stop, and counts the full 12 s again once that ends.
   const bootWatchdogFiredRef = useRef(false);
   const factoryStartFailure = useFactoryStartFailure();
   useEffect(() => {
-    if (serverOnline || factoryStartFailure) return undefined;
+    if (serverOnline || bootIntroDone || serverBusy || factoryStartFailure) return undefined;
     if (bootWatchdogFiredRef.current) return undefined;
     const t = setTimeout(() => {
       bootWatchdogFiredRef.current = true;
       setServerHelpOpen(true);
     }, 12_000);
     return () => clearTimeout(t);
-  }, [serverOnline, factoryStartFailure, setServerHelpOpen]);
+  }, [serverOnline, bootIntroDone, serverBusy, factoryStartFailure, setServerHelpOpen]);
 
   // Config redirect — server is up but config_ready is explicitly
   // false → take the user to Settings so they can finish setup.

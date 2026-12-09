@@ -30,16 +30,23 @@ export default function ServerOfflineHelpModal({
   serverOnline = false,
   serverBusy = false,
   serverBusyKind = 'starting',
+  // The busy state is main restarting a backend that exited unasked. Stop and
+  // Restart stay usable then, so the person can end the loop.
+  serverRestarting = false,
   agentLabel,
 }) {
   const { t } = useTranslation('shell');
+  const { t: tApp } = useTranslation('app');
   const [diag, setDiag] = useState(null);
   const agent = agentLabel || 'Anton';
   const [busy, setBusy] = useState(false);
 
   // Pull diagnostics fresh on each open — the recentLog only grows
   // while the python process is running, so we want the latest tail
-  // every time the user clicks the icon.
+  // every time the user clicks the icon. While open, pull them again
+  // whenever the backend goes up, goes down or starts a transition, so
+  // the panel follows a crash and the restarts after it. A failed
+  // re-read keeps the last answer on screen.
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -48,18 +55,24 @@ export default function ServerOfflineHelpModal({
         const data = await host.serverDiagnostics();
         if (!cancelled) setDiag(data || null);
       } catch {
-        if (!cancelled) setDiag(null);
+        // Keep the last answer on screen.
       }
     })();
     return () => { cancelled = true; };
-  }, [open]);
+  }, [open, serverOnline, serverBusy]);
 
   // Esc + backdrop dismissal are handled by <Modal>.
 
   const error = diag?.lastError;
-  // Scrubbed: this is raw sidecar output and it is about to be on screen.
-  // Memoised because the scrub walks the whole 32KB tail on every render.
+  // The current run's tail, and, while that is empty, the output of the last
+  // backend that exited unasked, which the restarts after it keep. The crash
+  // shows under its own label and time, so its output never reads as a later
+  // failure's log. Scrubbed:
+  // this is raw sidecar output and it is about to be on screen. Memoised
+  // because the scrub walks the whole 32KB tail on every render.
   const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
+  const crash = diag?.lastCrash ?? null;
+  const crashLog = useMemo(() => scrubLog(crash?.log).trim(), [crash?.log]);
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
   const startedAt = diag?.lastStartAt
@@ -106,6 +119,8 @@ export default function ServerOfflineHelpModal({
     && diag?.lastStopIntentional === true
     ? 'stopped'
     : 'failed';
+  // Busy blocks the controls, except a restart's: Stop ends it.
+  const controlsBlocked = serverBusy && !serverRestarting;
   const HEADER = {
     online:   {
       title:    t('serverHelp.online.title', { agent }),
@@ -273,6 +288,12 @@ export default function ServerOfflineHelpModal({
             <div className="section-label mb-[6px]">{t('serverHelp.recentLog')}</div>
             <pre className="m-0 py-[10px] px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
           </div>
+          {!log && crash && crashLog && (
+            <div>
+              <div className="section-label mb-[6px]">{tApp('serverStatus.crashLog', { time: new Date(crash.at).toLocaleTimeString() })}</div>
+              <pre className="m-0 py-[10px] px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{crashLog}</pre>
+            </div>
+          )}
 
           {/* What actually happened + what to do about it. Driven by the
               failure kind, so the panel never asks for a log in the state
@@ -293,7 +314,8 @@ export default function ServerOfflineHelpModal({
                 * online   → [Stop] [Restart]   (Restart = stop + start)
                 * offline  → [Start]
               All disabled while a transition is in flight so we
-              don't fire concurrent toggles into the main process.
+              don't fire concurrent toggles into the main process,
+              except main's automatic restart, which Stop ends.
               Falls back to a single legacy button when only the
               old `onRetry` API was provided. */}
           {(onStart || onStop) ? (
@@ -301,7 +323,7 @@ export default function ServerOfflineHelpModal({
               {state !== 'offline' && (
                 <Button
                   onClick={handleStop}
-                  disabled={busy || serverBusy || !onStop}
+                  disabled={busy || controlsBlocked || !onStop}
                 >
                   {(busy && serverBusyKind === 'stopping') ? t('serverHelp.actions.stopping') : t('serverHelp.actions.stop')}
                 </Button>
@@ -309,7 +331,7 @@ export default function ServerOfflineHelpModal({
               <Button
                 variant="primary"
                 onClick={state === 'offline' ? handleStart : handleRestart}
-                disabled={busy || serverBusy || (state === 'offline' ? !onStart : !(onStart && onStop))}
+                disabled={busy || controlsBlocked || (state === 'offline' ? !onStart : !(onStart && onStop))}
               >
                 {busy
                   ? (state === 'offline' ? t('serverHelp.actions.starting') : t('serverHelp.actions.restarting'))

@@ -1364,6 +1364,7 @@
   },
   "api": {
     "serviceStartFailed": "Impossibile avviare il servizio Code locale.",
+    "serviceStopped": "Hai arrestato il backend locale. Fai clic su «Avvia backend» in Impostazioni › Backend per riavviarlo.",
     "requestFailed": "Richiesta di codice non riuscita ({status})",
     "outdatedBackend": "Questa build desktop è collegata a un backend meno recente che non supporta la modalità codice. Riavvia l’app con la build di cowork-server corrispondente."
   },

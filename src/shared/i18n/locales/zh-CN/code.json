@@ -1364,6 +1364,7 @@
   },
   "api": {
     "serviceStartFailed": "无法启动本地代码模式服务。",
+    "serviceStopped": "你已停止本地后端。在“设置 › 后端”中点击“启动后端”即可重新启动。",
     "requestFailed": "编程请求失败（{status}）",
     "outdatedBackend": "此桌面版本连接的后端版本较旧，不支持代码模式。请使用匹配的 cowork-server 版本重启应用。"
   },

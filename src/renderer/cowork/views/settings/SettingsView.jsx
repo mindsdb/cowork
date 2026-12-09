@@ -959,6 +959,7 @@ export default function SettingsView({
   serverOnline = false,
   serverBusy = false,
   serverBusyKind = 'starting',
+  serverRestarting = false,
   onStartServer,
   onStopServer,
   section = 'agent',
@@ -3091,6 +3092,7 @@ export default function SettingsView({
       serverOnline={serverOnline}
       serverBusy={serverBusy}
       serverBusyKind={serverBusyKind}
+      serverRestarting={serverRestarting}
       onStartServer={onStartServer}
       onStopServer={onStopServer}
     />
