@@ -166,7 +166,8 @@
       "addFunds": "Aggiungi fondi",
       "setUpAutoTopUp": "Configura ricarica automatica",
       "manageAutoTopUp": "Gestisci ricarica automatica",
-      "updatePaymentMethod": "Aggiorna metodo di pagamento"
+      "updatePaymentMethod": "Aggiorna metodo di pagamento",
+      "turnOnBalanceUse": "Attiva uso del saldo"
     },
     "free": {
       "title": "Quota gratuita",
@@ -239,6 +240,8 @@
       "windowPaused": "{window, select, 7d {In pausa · In attesa del limite settimanale} other {In pausa · In attesa del limite di sessione}}",
       "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di sessione rimanente}}",
       "afterCap": "Quando raggiungi un limite, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
+      "afterCapIfOn": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile, a meno che tu non abbia attivato l'uso del saldo in Fatturazione, che le fa continuare a tariffe API.",
+      "afterCapBalanceOff": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile. Attiva l'uso del saldo in Fatturazione per farle continuare a tariffe API.",
       "refresh": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
       "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
       "manage": "Gestisci"

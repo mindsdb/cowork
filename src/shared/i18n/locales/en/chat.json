@@ -129,6 +129,12 @@
       "windowPaused": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until more is available. Add funds to keep going.",
       "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}.",
       "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available.",
+      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOff": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
       "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
       "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
       "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your wallet at API rates"
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your wallet at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your wallet pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",
@@ -172,7 +179,9 @@
       "topUpBalance": "Top up balance",
       "needsCreditsBodyMobile": "You don't have enough credits for this model.",
       "notInTierTitle": "{model} isn't in your plan",
-      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates."
+      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
     },
     "overloaded": {
       "theModelProvider": "The model provider",

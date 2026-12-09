@@ -44,6 +44,8 @@ export interface ModelPickerOption {
   budgetReached?: boolean;
   /** The plan does not cover this model; ModelSelect adds "Upgrade". */
   tierLocked?: boolean;
+  /** Locked because a plan window is spent. */
+  windowLocked?: boolean;
   /** The paid tier that covers a tier-locked model, when known. */
   requiredTier?: 'plus' | 'pro';
   /** The cheapest plan covering this model, when known. */

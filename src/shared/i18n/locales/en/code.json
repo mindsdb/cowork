@@ -1422,7 +1422,8 @@
     "viewBudgets": "View budgets",
     "allowWrites": "Allow edits",
     "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
-    "viewUsage": "View usage"
+    "viewUsage": "View usage",
+    "turnOnBalanceUse": "Turn on balance use"
   },
   "composerNotices": {
     "thisModel": "This model",
@@ -1449,6 +1450,18 @@
     "windowExhausted": {
       "title": "Your plan limit is used up",
       "body": "Add credits to continue now, or wait until more is available, then continue in this task."
+    },
+    "windowBalanceOff": {
+      "title": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "body": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyUntil": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} isn't in your plan",
+      "body": "Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "bodyFunds": "Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
     },
     "freeAirPaused": {
       "title": "Free models are paused",

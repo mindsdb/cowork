@@ -259,7 +259,10 @@
     "addFunds": "Add funds →",
     "slowDown": "{sentence} This isn't a credits problem.",
     "budgetReached": "A budget is used up. {detail}",
-    "viewBudgetsArrow": "View budgets →"
+    "viewBudgetsArrow": "View budgets →",
+    "planLimit": "Plan limit reached.",
+    "planLimitFunds": "Plan limit reached, and your balance is empty.",
+    "turnOnBalanceUse": "Turn on balance use →"
   },
   "providers": {
     "title": "LLM Providers",
@@ -335,6 +338,14 @@
     "modelNeedsCredits": "{model} needs credits. {link} to use it.",
     "modelNeedsCreditsNoLink": "{model} needs credits.",
     "topUpBalance": "Top up your balance",
+    "modelPausedBalanceOff": "{model} is paused until {time}. {link} to keep using it.",
+    "modelPausedBalanceOffNoTime": "{model} is paused until your plan allowance resets. {link} to keep using it.",
+    "modelNotInPlanBalanceOff": "{model} isn't in your plan. {link} to use it from your balance.",
+    "modelPausedBalanceOffFunds": "{model} is paused until {time}, and your balance is empty. {link} and {funds} to keep using it.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} is paused until your plan allowance resets, and your balance is empty. {link} and {funds} to keep using it.",
+    "modelNotInPlanBalanceOffFunds": "{model} isn't in your plan, and your balance is empty. {link} and {funds} to use it from your balance.",
+    "turnOnBalanceUse": "Turn on balance use",
+    "addFundsInline": "add funds",
     "modelBudgetReached": "{model} can't run because a budget covering it is used up.",
     "viewBudgets": "View budgets",
     "imageModelNeedsMindsHub": "Image generation runs on MindsHub. Add it under LLM Providers to choose an image model.",

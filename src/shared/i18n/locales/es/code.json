@@ -1422,7 +1422,8 @@
     "viewBudgets": "Ver presupuestos",
     "allowWrites": "Permitir ediciones",
     "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
-    "viewUsage": "Ver uso"
+    "viewUsage": "Ver uso",
+    "turnOnBalanceUse": "Activar uso del saldo"
   },
   "composerNotices": {
     "thisModel": "Este modelo",
@@ -1449,6 +1450,18 @@
     "windowExhausted": {
       "title": "Agotaste el límite de tu plan",
       "body": "Agrega créditos para continuar ahora o espera a que haya más disponible, y luego continúa en esta tarea."
+    },
+    "windowBalanceOff": {
+      "title": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}",
+      "body": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyUntil": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyFunds": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "bodyUntilFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} no está en tu plan",
+      "body": "Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
+      "bodyFunds": "Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
     },
     "freeAirPaused": {
       "title": "Los modelos gratuitos están en pausa",

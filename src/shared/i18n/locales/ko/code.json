@@ -1422,7 +1422,8 @@
     "viewBudgets": "예산 보기",
     "allowWrites": "편집 허용",
     "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
-    "viewUsage": "사용량 보기"
+    "viewUsage": "사용량 보기",
+    "turnOnBalanceUse": "잔액 사용 켜기"
   },
   "composerNotices": {
     "thisModel": "이 모델",
@@ -1449,6 +1450,18 @@
     "windowExhausted": {
       "title": "플랜 한도를 모두 사용했습니다",
       "body": "지금 계속하려면 크레딧을 추가하거나, 더 사용할 수 있을 때까지 기다린 후 이 작업을 계속하세요."
+    },
+    "windowBalanceOff": {
+      "title": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다",
+      "body": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "bodyUntil": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "bodyFunds": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "bodyUntilFunds": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model}은(는) 플랜에 포함되지 않습니다",
+      "body": "업그레이드하거나 결제에서 잔액 사용을 켜면 API 요금으로 사용할 수 있습니다.",
+      "bodyFunds": "업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다."
     },
     "freeAirPaused": {
       "title": "무료 모델이 일시 중지되었습니다",

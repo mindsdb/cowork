@@ -1422,7 +1422,8 @@
     "viewBudgets": "予算を表示",
     "allowWrites": "編集を許可",
     "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
-    "viewUsage": "使用量を表示"
+    "viewUsage": "使用量を表示",
+    "turnOnBalanceUse": "残高の利用をオンにする"
   },
   "composerNotices": {
     "thisModel": "このモデル",
@@ -1449,6 +1450,18 @@
     "windowExhausted": {
       "title": "プランの上限に達しました",
       "body": "今すぐ続けるにはクレジットを追加してください。またはさらに利用可能になるのを待ってから、このタスクを続けてください。"
+    },
+    "windowBalanceOff": {
+      "title": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました",
+      "body": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "bodyUntil": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "bodyFunds": "さらに利用可能になるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "bodyUntilFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。"
+    },
+    "notInTierBalanceOff": {
+      "title": "{model}はプランに含まれていません",
+      "body": "アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
+      "bodyFunds": "アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。"
     },
     "freeAirPaused": {
       "title": "無料モデルは一時停止中です",

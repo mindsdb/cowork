@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CodingEvent, CodingSession } from './api';
 import { ComposerLip } from './ComposerLip';
 import { accountFailure, failureNotice, messageNotice, pickNotice, recoveryNotice, usageNotice, writesNotice } from './composerNotices';
+import { formatResetTime } from '../lib/usageWarnings';
 
 
 function session(overrides: Partial<CodingSession> = {}): CodingSession {
@@ -144,6 +145,93 @@ describe('ComposerLip', () => {
     await user.click(screen.getByRole('button', { name: 'More options' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Choose another model' }));
     expect(onChooseModel).toHaveBeenCalledOnce();
+  });
+
+  describe('with balance use beyond the plan off (ENG-4707)', () => {
+    const offFailure = (code: string, extra: Record<string, unknown> = {}) => {
+      const event = failure(code, 'upstream 429');
+      return { ...event, data: { ...event.data, balance_use: 'off', ...extra } };
+    };
+    const renderOff = (code: string, extra: Record<string, unknown> = {}, walletEmpty = false) => {
+      const handlers = { onChooseModel: vi.fn(), onAddCredits: vi.fn(), onUpgrade: vi.fn(), onTurnOnBalanceUse: vi.fn() };
+      const notice = failureNotice(accountFailure(session(), undefined, offFailure(code, extra)), 'GPT 5.6 Sol', undefined, walletEmpty);
+      if (!notice) throw new Error(`no notice for ${code}`);
+      render(<ComposerLip notice={notice} {...handlers} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+      return { notice, ...handlers };
+    };
+
+    it('points a spent window at the Billing setting instead of credits', () => {
+      const { notice, onTurnOnBalanceUse, onAddCredits } = renderOff('window_allowance_exhausted', { window: '5h' });
+      expect(notice.billingTrigger).toBe('balance_use_off');
+      expect(screen.getByText("You've used your session limit.")).toBeInTheDocument();
+      expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+      expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
+      expect(onAddCredits).not.toHaveBeenCalled();
+      // Choose model and the detail share the overflow menu.
+      expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+    });
+
+    it('says when the window frees up once the stop carries reset_at', () => {
+      const resetAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+      renderOff('window_allowance_exhausted', { window: '7d', reset_at: resetAt });
+      expect(screen.getByText("You've used your weekly limit.")).toBeInTheDocument();
+      expect(screen.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`)).toBeInTheDocument();
+    });
+
+    it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
+      const { onAddCredits, onTurnOnBalanceUse } = renderOff('window_allowance_exhausted', { window: '5h' }, true);
+      expect(screen.getByText('Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+      expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+      expect(onAddCredits).toHaveBeenCalledWith('window_allowance_exhausted');
+    });
+
+    it('with an empty wallet, a model outside the plan shows balance use and Add credits', () => {
+      const { onAddCredits } = renderOff('model_not_in_tier', { required_tier: 'pro' }, true);
+      expect(screen.getByText('Upgrade, or turn on balance use and add funds in Billing to use it at API rates.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Upgrade|Get Plus/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+      expect(onAddCredits).toHaveBeenCalledWith('model_not_in_tier');
+    });
+
+    it('names the plan when the stop carries no window', () => {
+      renderOff('window_allowance_exhausted');
+      expect(screen.getByText("You've used your plan limit.")).toBeInTheDocument();
+    });
+
+    it('leads a model outside the plan with balance use and no upgrade, as with the setting on', () => {
+      const { onTurnOnBalanceUse } = renderOff('model_not_in_tier', { required_tier: 'pro' });
+      expect(screen.getByText("GPT 5.6 Sol isn't in your plan.")).toBeInTheDocument();
+      expect(screen.getByText('Upgrade, or turn on balance use in Billing to use it at API rates.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Upgrade|Get Plus/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+      expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    });
+
+    it('offers only balance use when no plan can be bought', () => {
+      const { onTurnOnBalanceUse } = renderOff('model_not_in_tier');
+      expect(screen.queryByRole('button', { name: /Upgrade|Get Plus/ })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+      expect(onTurnOnBalanceUse).toHaveBeenCalledOnce();
+    });
+
+    it('carries a usage warning\'s balance-use action onto the lip', () => {
+      const notice = usageNotice({ kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', actions: [{ key: 'turnOnBalanceUse' }] });
+      expect(notice).toMatchObject({ turnOnBalanceUse: true, billingTrigger: 'balance_use_off' });
+      expect(notice?.addCredits).toBeUndefined();
+    });
+
+    it('keeps the credits notice when the flag is anything but off', () => {
+      const event = failure('window_allowance_exhausted', 'upstream 429');
+      const notice = failureNotice(accountFailure(session(), undefined, { ...event, data: { ...event.data, balance_use: 'on' } }), 'GPT');
+      expect(notice).toMatchObject({ addCredits: true, billingTrigger: 'window_allowance_exhausted' });
+      expect(notice?.turnOnBalanceUse).toBeUndefined();
+    });
   });
 
   it('names a spent budget, opens Budgets, offers a model change for MindsHub Air, and never credits', async () => {

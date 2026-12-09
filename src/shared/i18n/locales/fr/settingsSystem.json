@@ -166,7 +166,8 @@
       "addFunds": "Ajouter des fonds",
       "setUpAutoTopUp": "Configurer la recharge automatique",
       "manageAutoTopUp": "Gérer la recharge automatique",
-      "updatePaymentMethod": "Mettre à jour le moyen de paiement"
+      "updatePaymentMethod": "Mettre à jour le moyen de paiement",
+      "turnOnBalanceUse": "Activer l’utilisation du solde"
     },
     "free": {
       "title": "Quota gratuit",
@@ -239,6 +240,8 @@
       "windowPaused": "{window, select, 7d {En pause · En attente de la limite hebdomadaire} other {En pause · En attente de la limite de session}}",
       "windowMeterLabel": "{window, select, 7d {Limite hebdomadaire restante} other {Limite de session restante}}",
       "afterCap": "Lorsque vous atteignez une limite, les tâches continuent sur votre solde au tarif API, ou se mettent en pause jusqu'à ce que plus soit disponible.",
+      "afterCapIfOn": "Lorsque vous atteignez une limite, les tâches se mettent en pause jusqu'à ce que plus soit disponible, sauf si vous avez activé l'utilisation du solde dans Facturation, qui les poursuit au tarif API.",
+      "afterCapBalanceOff": "Lorsque vous atteignez une limite, les tâches se mettent en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde dans Facturation pour les poursuivre au tarif API.",
       "refresh": "{windows, select, 5h {La limite de session compte votre utilisation des 5 dernières heures. Elle ne se réinitialise pas à jour fixe.} 7d {La limite hebdomadaire compte votre utilisation des 7 derniers jours. Elle ne se réinitialise pas à jour fixe.} other {La limite de session compte votre utilisation des 5 dernières heures, la limite hebdomadaire celle des 7 derniers jours. Aucune ne se réinitialise à jour fixe.}}",
       "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
       "manage": "Gérer"

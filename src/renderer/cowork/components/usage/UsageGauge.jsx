@@ -8,8 +8,10 @@ import { Button, Meter, Tooltip } from '../ui';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { deriveUsageGauge, GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
 import { shownWindows } from '../../lib/subscriptionPlan';
-import { formatPercentShort, formatUsd } from '../../lib/usageWarnings';
-import { trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
+import { formatPercentShort, formatUsd, USAGE_ACTIONS, usageActionUrl } from '../../lib/usageWarnings';
+import { trackBillingOpened, trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
+import { useConsoleLink } from '../../hooks/useConsoleLink';
+import { host } from '../../../platform/host';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { offersBilling } from '../../lib/billingLinks';
@@ -58,7 +60,7 @@ function useGaugeCopy() {
     if (gauge.state === 'error') return { title: t('usageGauge.error.title'), sub: '' };
     // Nothing can pay for the next task: say so, never "paying from your balance".
     if (gauge.willStop && (gauge.reason === 'outside_plan' || gauge.reason === 'no_allowance')) {
-      return { title: t('usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
+      return { title: t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
     }
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
@@ -174,6 +176,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   // team organization's billing owner can add them.
   const billingOwner = useHubUsageContext()?.usage?.isBillingOwner === true;
   const offerTier = upgrade.tier && upgrade.canOffer(upgrade.tier) ? upgrade.tier : null;
+  const consoleLink = useConsoleLink();
 
   let source;
   if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
@@ -192,6 +195,12 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   const buy = () => {
     trackUsagePanelAction('upgrade', gauge.tier);
     upgrade.open(offerTier, 'usage_panel');
+  };
+  // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
+  const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
+  const turnOnBalanceUse = () => {
+    trackBillingOpened('balance_use_off');
+    host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner: billingOwner })));
   };
 
   return (
@@ -213,7 +222,8 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
-          {t('usageGauge.askOwner')}
+          {/* With balance use off, money alone won't help: the owner has to turn it on (ENG-4707). */}
+          {t(!gauge.balanceUseOff ? 'usageGauge.askOwner' : gauge.balance?.empty ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')}
         </div>
       )}
       {gauge.balance && copy.showsMoney && (
@@ -224,11 +234,14 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           </span>
         </div>
       )}
-      <div className="px-4 py-3 flex gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
+      <div className="px-4 py-3 flex flex-wrap gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
+        {offerBalanceUse && (
+          <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.useBalance')}</Button>
+        )}
         {offerTier && (
           <Button size="sm" variant="subtle" onClick={buy}>{t('usageGauge.upgrade', { tier: offerTier })}</Button>
         )}
-        <Button size="sm" variant={offerTier ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
+        <Button size="sm" variant={offerTier || offerBalanceUse ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
       </div>
     </div>
   );

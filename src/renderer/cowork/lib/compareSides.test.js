@@ -336,6 +336,34 @@ describe('credit failures', () => {
     });
     expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: [] })).toBeNull();
   });
+
+  describe('a plan stop with balance use off (ENG-4707)', () => {
+    const off = (code) => turnsOf([user('p'), { role: 'error', code, balanceUse: 'off' }]);
+    const free = { continued: false, busy: false };
+
+    it('reads as the plan limit, not running out of credits', () => {
+      expect(off('window_allowance_exhausted').at(-1).balanceUse).toBe('off');
+      expect(sideStatus(off('model_not_in_tier')).label).toBe('Plan limit reached');
+      expect(unjudgeableReason(off('window_allowance_exhausted'), turnsOf([user('p'), reply()]), { a: 'Kimi', b: 'Qwen' }))
+        .toBe("Kimi hit your plan's limit before finishing, so this turn can't be judged.");
+    });
+
+    it('points the blocked composer at the setting only when every stopped side hit it', () => {
+      const names = { a: 'Kimi', b: 'Qwen' };
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'] })).toEqual({
+        message: "Both models stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        canSwitch: false,
+        action: 'turnOnBalanceUse',
+      });
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['a', 'b'], balanceOff: ['a'] }).action).toBe('addFunds');
+      expect(composerBlock('both', { a: free, b: free }, names, { outOfCredits: ['b'], balanceOff: ['b'], walletEmpty: true })).toEqual({
+        message: "Qwen stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
+        canSwitch: false,
+        action: 'turnOnBalanceUse',
+        addFunds: true,
+      });
+    });
+  });
 });
 
 describe('silentFor', () => {

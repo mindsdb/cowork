@@ -259,7 +259,10 @@
     "addFunds": "充值 →",
     "slowDown": "{sentence}这不是积分问题。",
     "budgetReached": "预算已用完。{detail}",
-    "viewBudgetsArrow": "查看预算 →"
+    "viewBudgetsArrow": "查看预算 →",
+    "planLimit": "已达套餐上限。",
+    "planLimitFunds": "已达套餐上限，且你的余额已用完。",
+    "turnOnBalanceUse": "开启余额使用 →"
   },
   "providers": {
     "title": "LLM 服务商",
@@ -335,6 +338,14 @@
     "modelNeedsCredits": "{model} 需要积分。{link}后即可使用。",
     "modelNeedsCreditsNoLink": "{model} 需要积分。",
     "topUpBalance": "充值余额",
+    "modelPausedBalanceOff": "{model} 已暂停，{time} 恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐额度重置后恢复。{link}即可继续使用。",
+    "modelNotInPlanBalanceOff": "{model} 不在你的套餐内。{link}即可用余额使用。",
+    "modelPausedBalanceOffFunds": "{model} 已暂停，{time} 恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelNotInPlanBalanceOffFunds": "{model} 不在你的套餐内，且你的余额为空。{link}并{funds}即可用余额使用。",
+    "turnOnBalanceUse": "开启余额使用",
+    "addFundsInline": "充值",
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",
     "viewBudgets": "查看预算",
     "imageModelNeedsMindsHub": "图像生成在 MindsHub 上运行。请在 LLM 服务商中添加 MindsHub 以选择图像模型。",

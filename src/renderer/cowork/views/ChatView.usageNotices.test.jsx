@@ -104,6 +104,15 @@ describe('ChatView usage notices', () => {
     }
   });
 
+  it('says the wallet pays only if balance use is on when the setting is unknown (ENG-4707)', () => {
+    render(<ChatView task={task([
+      { kind: 'window_exhausted', window: '7d', onWallet: true, walletIfOn: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
+      { kind: 'window_exhausted', window: '5h', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
+    ])} />);
+    expect(screen.getByText('Weekly limit used up · your wallet pays at API rates if balance use is on in Billing')).toBeInTheDocument();
+    expect(screen.getByText('Session limit used up · now using your wallet at API rates')).toBeInTheDocument();
+  });
+
   it('inside the mobile app, shows a plan window running low or pausing the task, but not one that put the task on the wallet', () => {
     hostMock.host.isMobileShell = true;
     try {
