@@ -141,6 +141,9 @@ describe('an empty MindsHub model list', () => {
   }, 15_000);
 
   it('on a desktop signed in to MindsHub, reads as loading and retries on a click', async () => {
+    // Nothing here waits on a retry, and the pill's focus does not survive the
+    // fake clock, so this test runs on the real one.
+    vi.useRealTimers();
     spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'minds_cloud' });
     const user = userEvent.setup();
     await openHome(user);
@@ -149,8 +152,8 @@ describe('an empty MindsHub model list', () => {
     expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
     await user.click(pill);
-    // A click within 5 s of a timed retry waits for the refresher's throttle window.
-    await wait(5_000);
+    // A click within 5 s of a timed retry waits for the refresher's throttle
+    // window, which runs on the wall clock: hence the longer find.
     const picker = await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 6_000 });
     // The click forces only the MindsHub listing, never a custom endpoint's as well.
     expect(retries('minds').length).toBeGreaterThan(0);
