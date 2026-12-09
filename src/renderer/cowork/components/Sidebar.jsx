@@ -534,9 +534,9 @@ export default function Sidebar({
           title: baseTitle,
           subtitle: t.subtitle,
           updatedAt: t.updatedAt,
-          // Orphan schedules (no project) resolve to "general" —
+          // A run with no project resolves to "general" —
           // matches the server's _run_schedule fallback.
-          projectName: sched?.project || t.projectName || 'general',
+          projectName: t.projectName || 'general',
           // Marker fields the click handler / row renderer key off:
           _scheduleGroup: { scheduleId: sid, runs: 1, baseTitle },
         };
