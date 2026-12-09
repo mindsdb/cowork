@@ -57,6 +57,19 @@ describe('deckCopyOutcome', () => {
     expect(out.card).toMatchObject({ slug: 'deck-.PPTX', title: 'Retro' });
   });
 
+  it('carries the Google Slides link from the reply, rebuilt from its id', () => {
+    const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345';
+    const said = { role: 'assistant', content: `Here it is: https://docs.google.com/presentation/d/${id}/edit?usp=drivesdk&x=<b>` };
+    const out = deckCopyOutcome([user(prompt), reply(made('pptx')), said], prompt, 0);
+    expect(out).toMatchObject({ status: 'ready', slidesUrl: `https://docs.google.com/presentation/d/${id}/edit` });
+  });
+
+  it('offers no link for any other address in the reply', () => {
+    const said = { role: 'assistant', content: 'See https://docs.google.com.evil.example/presentation/d/1AbCdEfGhIjKlMnOpQrStUvWxYz and https://evil.example/?https://docs.google.com/presentation/d/x' };
+    const out = deckCopyOutcome([user(prompt), said], prompt, 0);
+    expect(out).toEqual({ status: 'done' });
+  });
+
   it('reads only the turn after the newest copy of the prompt', () => {
     const messages = [user(prompt), reply(made('pptx')), user(prompt), { role: 'error', content: 'boom' }];
     expect(deckCopyOutcome(messages, prompt, 1)).toEqual({ status: 'failed' });

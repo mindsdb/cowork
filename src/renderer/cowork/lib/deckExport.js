@@ -55,19 +55,22 @@ export function deckCopyPrompt(artifact, format) {
   return `Make an editable PowerPoint (.pptx) copy of the web presentation ${deck}: ${copy}`;
 }
 
+const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]{20,})/;
+
 /**
  * How a copy the viewer asked for ended, read from the chat once its turn is
  * over: the messages after the prompt's newest copy (`before` copies of it
  * were already in the chat). `ready` carries the new PowerPoint's card, the
  * last .pptx the turn produced; `failed` is a turn that ended on an error;
- * `done` is a turn that ended with no .pptx to offer (Google Slides, whose
- * link is in the chat, or an answer instead of a file). `pending` means the
- * prompt isn't in the chat yet.
+ * `done` is a turn that ended with no .pptx to offer (an answer instead of a
+ * file). `slidesUrl` is the Google Slides file the turn's replies link to,
+ * rebuilt from its id, so only a docs.google.com presentation is ever
+ * offered. `pending` means the prompt isn't in the chat yet.
  *
  * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, data?: { ext?: string } }> }> | null | undefined} messages
  * @param {string} prompt
  * @param {number} before
- * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', card?: object }}
+ * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', card?: object, slidesUrl?: string }}
  */
 export function deckCopyOutcome(messages, prompt, before) {
   const list = Array.isArray(messages) ? messages : [];
@@ -82,14 +85,20 @@ export function deckCopyOutcome(messages, prompt, before) {
   if (start < 0) return { status: 'pending' };
   let card = null;
   let failed = false;
+  let slidesUrl = '';
   for (const message of list.slice(start + 1)) {
     if (message?.role === 'user') break;
     if (message?.role === 'error') failed = true;
+    if (message?.role === 'assistant') {
+      const id = SLIDES_LINK.exec(textOf(message))?.[1];
+      if (id) slidesUrl = `https://docs.google.com/presentation/d/${id}/edit`;
+    }
     for (const step of message?.steps || []) {
       const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
       if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
     }
   }
-  if (card) return { status: 'ready', card };
-  return { status: failed ? 'failed' : 'done' };
+  const link = slidesUrl ? { slidesUrl } : {};
+  if (card) return { status: 'ready', card, ...link };
+  return { status: failed ? 'failed' : 'done', ...link };
 }

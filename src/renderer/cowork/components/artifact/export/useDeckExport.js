@@ -32,7 +32,7 @@ const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
  * @typedef {{ deckId: string, format: string, prompt: string, before: number, sawLive: boolean, ended?: boolean }} DeckCopy
- * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, retry?: string, connectDrive?: boolean }} DeckNotice
+ * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, slidesUrl?: string, retry?: string, connectDrive?: boolean }} DeckNotice
  */
 
 /**
@@ -115,8 +115,16 @@ export function useDeckExport({
   const finished = (done) => {
     const outcome = deckCopyOutcome(chatMessages, done.prompt, done.before);
     if (outcome.status === 'pending') return null;
+    if (done.format === 'google-slides' && outcome.slidesUrl) {
+      return {
+        deckId: done.deckId, tone: 'info', text: tr('readyGoogleSlides'),
+        slidesUrl: outcome.slidesUrl, download: outcome.card,
+      };
+    }
     if (outcome.status === 'ready') {
-      const text = tr(done.format === 'google-slides' ? 'readyGoogleSlides' : 'readyPptx');
+      // Google Slides that ended without a link: Drive wasn't reached, and the
+      // skill delivered the PowerPoint instead.
+      const text = tr(done.format === 'google-slides' ? 'slidesNotMade' : 'readyPptx');
       return { deckId: done.deckId, tone: 'info', text, download: outcome.card };
     }
     if (outcome.status === 'failed') {
@@ -142,11 +150,16 @@ export function useDeckExport({
     }
   };
 
-  /** A ready copy's Download, from the notice's data; none for other notices. */
+  /** A ready copy's Open in Google Slides and Download, from the notice's data. */
   const actionsOf = (shown) => {
+    const actions = [];
+    if (shown?.slidesUrl) {
+      const url = shown.slidesUrl;
+      actions.push({ label: tr('openGoogleSlides'), primary: true, onClick: () => { void host.openExternal(url); } });
+    }
     if (shown?.download) {
       const card = shown.download;
-      return [{
+      actions.push({
         label: tr('download'),
         onClick: () => {
           setNotice(null);
@@ -154,9 +167,9 @@ export function useDeckExport({
             if (!saved) setNotice({ deckId: shown.deckId, tone: 'error', text: tr('notSaved') });
           });
         },
-      }];
+      });
     }
-    return [];
+    return actions;
   };
 
   // The chat's turn starting and ending, read as it renders: a copy runs
@@ -176,7 +189,7 @@ export function useDeckExport({
   }
 
   useEffect(() => {
-    if (!noticeState || noticeState.download || noticeState.retry || noticeState.connectDrive) return undefined;
+    if (!noticeState || noticeState.download || noticeState.slidesUrl || noticeState.retry || noticeState.connectDrive) return undefined;
     const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
     return () => window.clearTimeout(timer);
   }, [noticeState]);
