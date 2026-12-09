@@ -33,6 +33,8 @@ jobs:
     needs: [run-unit-tests]
     permissions:
       contents: read
+      id-token: write # the build's ECR role, assumed over OIDC
+      statuses: write # the argocd/staging/cowork-frontend commit status the Argo CD deploy sets
     uses: ./.github/workflows/build-deploy.yml
     with:
       build-environment: staging
@@ -43,6 +45,7 @@ jobs:
     permissions:
       contents: read
       actions: read # nested setup-failure notification
+      id-token: write # the installer upload's AWS role, assumed over OIDC
     uses: ./.github/workflows/build-installers.yml
     with:
       # stable -> the PyPI rc stream, following cowork-server's publish-staging

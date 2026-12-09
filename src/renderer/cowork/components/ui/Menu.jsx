@@ -103,12 +103,40 @@ const itemVariants = cva(
 // free of any app-icon dependency.
 const CHEVRON_RIGHT = <Icon of={ChevronRight} size={12} />;
 
+// A fly-out's root. In anchored mode Base UI has no Menu.Trigger to hang the
+// menu tree on, so it can't tell the parent popup belongs to the fly-out's
+// tree. When the pointer leaves the submenu row for the fly-out, the parent
+// popup takes focus back, and the fly-out reads that as focus leaving the menu
+// and closes before the pointer arrives (ENG-5055: the account menu's
+// Language list). Anchored menus close themselves (outside press, Escape, a
+// pick), so a fly-out there ignores focus-out and keeps every other close.
+function SubmenuRoot({ anchored, children }) {
+  const [open, setOpen] = useState(false);
+  if (!anchored) return <BaseMenu.SubmenuRoot>{children}</BaseMenu.SubmenuRoot>;
+  return (
+    <BaseMenu.SubmenuRoot
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && submenuFocusOutIgnored(details?.reason)) return;
+        setOpen(next);
+      }}
+    >
+      {children}
+    </BaseMenu.SubmenuRoot>
+  );
+}
+
+/** Whether an anchored menu's fly-out stays open through this close reason. */
+export function submenuFocusOutIgnored(reason) {
+  return reason === 'focus-out';
+}
+
 // Maps the item array to Base UI nodes. Recursive so `submenu` items
 // nest cleanly. `z` rises by one per level so deeper fly-outs always
 // stack above their parent popup. `onActivate` fires after a leaf
 // item's own onClick — anchored mode passes its `onClose` here so a
 // pick reliably dismisses even though Base UI isn't driving the close.
-function renderItems(items, z, onActivate) {
+function renderItems(items, z, onActivate, anchored = false) {
   return items.filter(Boolean).map((it, i) => {
     const key = it.id || it.key || it.label || i;
 
@@ -128,7 +156,7 @@ function renderItems(items, z, onActivate) {
 
     if (Array.isArray(it.submenu)) {
       return (
-        <BaseMenu.SubmenuRoot key={key}>
+        <SubmenuRoot key={key} anchored={anchored}>
           <BaseMenu.SubmenuTrigger
             className={itemVariants({ danger: it.danger })}
             disabled={it.disabled}
@@ -143,11 +171,11 @@ function renderItems(items, z, onActivate) {
           <BaseMenu.Portal>
             <BaseMenu.Positioner side="right" align="start" sideOffset={4} style={{ zIndex: z + 1 }}>
               <BaseMenu.Popup className={MENU_POPUP_CLASSES}>
-                {renderItems(it.submenu, z + 1, onActivate)}
+                {renderItems(it.submenu, z + 1, onActivate, anchored)}
               </BaseMenu.Popup>
             </BaseMenu.Positioner>
           </BaseMenu.Portal>
-        </BaseMenu.SubmenuRoot>
+        </SubmenuRoot>
       );
     }
 
@@ -293,7 +321,7 @@ export function Menu({
               aria-label={ariaLabel}
               style={{ '--cw-menu-w': `${width}px` }}
             >
-              {renderItems(items, zIndex, anchoredMode ? onClose : undefined)}
+              {renderItems(items, zIndex, anchoredMode ? onClose : undefined, anchoredMode)}
             </BaseMenu.Popup>
           </BaseMenu.Positioner>
         </BaseMenu.Portal>

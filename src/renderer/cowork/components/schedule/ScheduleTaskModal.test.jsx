@@ -59,12 +59,51 @@ describe('ScheduleTaskModal — what, then when', () => {
     expect(options).toEqual({ runOnce: false });
   });
 
-  it('offers a day of the week only for weekly', async () => {
-    renderModal();
-    expect(screen.queryByRole('combobox', { name: 'Day of the week' })).toBeNull();
+  it('offers days of the week only for weekly, and sends the chosen ones', async () => {
+    const { onSubmit } = renderModal();
+    prompt('weekly report');
+    expect(screen.queryByRole('group', { name: 'Days of the week' })).toBeNull();
     await pick('How often', 'Every week');
-    await pick('Day of the week', 'Monday');
-    expect(screen.getByText(/^Every Monday at/)).toBeInTheDocument();
+    const days = screen.getByRole('group', { name: 'Days of the week' });
+    // Today's weekday starts on; turn every day off, then pick Mon and Thu.
+    for (const button of days.querySelectorAll('button[aria-pressed="true"]')) fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+    expect(await screen.findByText(/Pick at least one day of the week/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Thursday' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Monday' }));
+    expect(screen.getByText(/^Every Monday and Thursday at/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const [payload] = onSubmit.mock.calls[0];
+    expect(payload).toMatchObject({ cadence: 'weekly', recurrence: { days: ['mon', 'thu'] } });
+    expect([1, 4]).toContain(new Date(payload.next_run_at).getUTCDay());
+  });
+
+  it('sends a monthly weekday of the month', async () => {
+    const { onSubmit } = renderModal();
+    prompt('month-end close');
+    await pick('How often', 'Every month');
+    await pick('Which day of the month', 'Last');
+    await pick('Day of the week', 'Friday');
+    expect(screen.getByText(/^Every month on the last Friday at/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const [payload] = onSubmit.mock.calls[0];
+    expect(payload).toMatchObject({ cadence: 'monthly', recurrence: { week: -1, weekday: 'fri' } });
+    const first = new Date(payload.next_run_at);
+    expect(first.getUTCDay()).toBe(5);
+    expect(first.getUTCDate() + 7).toBeGreaterThan(new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate());
+  });
+
+  it('opens a saved monthly task on its day of the month', async () => {
+    renderModal({
+      task: {
+        id: 's1', title: 'Rent', prompt: 'pay rent', cadence: 'monthly', timezone: 'UTC',
+        nextRunAt: '2030-01-01T09:00:00Z', recurrence: { monthDay: 1 },
+      },
+    });
+    expect(screen.getByText(/^Every month on day 1 at 9:00/)).toBeInTheDocument();
   });
 
   it('refuses a one-off time that has passed', async () => {
@@ -191,5 +230,113 @@ describe('ScheduleTaskModal — model', () => {
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('claude-retired');
     await pick('Model', /Account default/);
     expect((await submitted(onSubmit, /Save changes/i)).model).toBe('default');
+  });
+});
+
+describe('ScheduleTaskModal — connections', () => {
+  const CONNECTORS = [
+    { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' },
+    { engine: 'hubspot', name: 'CRM' },
+  ];
+  const submitted = async (onSubmit, button = /^Schedule$/) => {
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    return onSubmit.mock.calls[0][0];
+  };
+
+  const openList = () => userEvent.setup().click(screen.getByRole('button', { name: 'Change' }));
+
+  it('sums up the connections until asked to change them', async () => {
+    renderModal({ connectors: CONNECTORS });
+    expect(screen.getByText('All 2 connections')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Gmail/ })).not.toBeInTheDocument();
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Hubspot/ }));
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+  });
+
+  it('uses the singular when the only connection is disabled', async () => {
+    renderModal({ connectors: [CONNECTORS[0]] });
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Gmail/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('0 of 1 connection')).toBeInTheDocument();
+  });
+
+  it('uses every connection unless one is left out', async () => {
+    const { onSubmit } = renderModal({ connectors: CONNECTORS });
+    prompt('send the digest');
+    await openList();
+    expect(screen.getByRole('checkbox', { name: /Gmail/ })).toBeChecked();
+    expect((await submitted(onSubmit)).disabled_connections).toEqual([]);
+  });
+
+  it('sends the connections left out', async () => {
+    const { onSubmit } = renderModal({ connectors: CONNECTORS });
+    prompt('send the digest');
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Hubspot/ }));
+    expect((await submitted(onSubmit)).disabled_connections).toEqual([{ engine: 'hubspot', name: 'CRM' }]);
+  });
+
+  it('starts an edit from the task’s left-out connections, and can give one back', async () => {
+    const task = { id: 's1', prompt: 'digest', cadence: 'daily', disabledConnections: [{ engine: 'gmail', name: 'Work mail' }] };
+    const { onSubmit } = renderModal({ connectors: CONNECTORS, task });
+    expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
+    await openList();
+    const mail = screen.getByRole('checkbox', { name: /Gmail/ });
+    expect(mail).not.toBeChecked();
+    await userEvent.setup().click(mail);
+    expect((await submitted(onSubmit, /Save changes/i)).disabled_connections).toEqual([]);
+  });
+
+  it('shows no connections field without any connections', () => {
+    renderModal();
+    expect(screen.queryByText('Connections')).not.toBeInTheDocument();
+  });
+
+  it('keeps a renamed datasource excluded when editing', async () => {
+    const task = {
+      id: 's1', prompt: 'digest', cadence: 'daily',
+      disabledConnections: [{ engine: 'postgres', name: 'Primary', datasource_id: 12 }],
+    };
+    const { onSubmit } = renderModal({
+      task, connectors: [{ engine: 'postgres', name: 'Renamed', datasourceId: 12 }],
+    });
+    await openList();
+    expect(screen.getByRole('checkbox', { name: /Renamed/ })).not.toBeChecked();
+    expect((await submitted(onSubmit, /Save changes/i)).disabled_connections).toEqual(task.disabledConnections);
+  });
+});
+
+describe('ScheduleTaskModal — started from a chat', () => {
+  it('opens with the prompt filled in and the chat’s project picked, and saves it as a new schedule', async () => {
+    const { onSubmit } = renderModal({ initial: { prompt: 'Find open grants for my NGO' }, defaultProjectPath: '/work/metrics' });
+    expect(screen.getByLabelText(/What should Anton do/)).toHaveValue('Find open grants for my NGO');
+    fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const [payload, id] = onSubmit.mock.calls[0];
+    expect(payload).toMatchObject({ prompt: 'Find open grants for my NGO', project_id: 'proj-metrics' });
+    expect(id).toBeNull();
+  });
+
+  it('opens empty without a starting prompt', () => {
+    renderModal({ initial: null });
+    expect(screen.getByLabelText(/What should Anton do/)).toHaveValue('');
+  });
+});
+
+describe('ScheduleTaskModal — while a save is out', () => {
+  it('disables both ways to submit and says it is saving', () => {
+    const { onSubmit } = renderModal({ initial: { prompt: 'Find open grants for my NGO' }, busy: true });
+    const saving = screen.getByRole('button', { name: 'Saving…' });
+    const runOnce = screen.getByRole('button', { name: 'Save and run once' });
+    expect(saving).toBeDisabled();
+    expect(runOnce).toBeDisabled();
+    fireEvent.click(saving);
+    fireEvent.click(runOnce);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

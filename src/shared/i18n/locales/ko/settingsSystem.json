@@ -60,12 +60,15 @@
         "availableHint": "업데이트를 다운로드할 수 있습니다.",
         "workingHint": "{product}이(가) 업데이트를 준비하는 동안 계속 작업할 수 있습니다.",
         "download": "업데이트 다운로드",
-        "retry": "다시 시도"
+        "retry": "다시 시도",
+        "readyHintWith": "다운로드한 업데이트 설치를 마치려면 {product}을(를) 다시 시작하세요({changes}).",
+        "checkFailedPassive": "마지막 앱 업데이트 확인에 실패했습니다{hasMessage, select, yes {({message})} other {}}. 자동으로 다시 시도합니다."
       },
       "newAppVersion": "새 앱 버전 {version}",
       "downloadAgain": "다시 다운로드",
       "downloadInstaller": "설치 프로그램 다운로드",
-      "applyFailed": "업데이트를 적용하지 못했습니다. 다시 시도하세요."
+      "applyFailed": "업데이트를 적용하지 못했습니다. 다시 시도하세요.",
+      "applyFailedRetry": "업데이트를 적용하지 못했습니다. 다시 시도하여 다시 시작하세요."
     }
   },
   "backend": {
@@ -142,6 +145,16 @@
     "cancel": "취소",
     "signingOut": "로그아웃하는 중…",
     "signOut": "로그아웃",
+    "delete": {
+      "title": "계정 삭제",
+      "subtitle": "MindsHub 계정의 영구 삭제를 요청합니다.",
+      "button": "계정 삭제",
+      "confirmTitle": "MindsHub 계정을 삭제할까요?",
+      "confirmBody": "지원팀이 요청을 확인하고 30일 이내에 계정과 개인 데이터 삭제를 진행합니다. 계정, 결제 및 고객 지원과 관련된 일부 기록은 보관될 수 있습니다. 다른 구성원이 있는 조직의 소유자라면 지원팀이 먼저 소유권 이전을 도와드립니다. 남은 구성원은 조직과 공유 데이터를 계속 이용할 수 있습니다. 삭제는 되돌릴 수 없습니다.",
+      "sending": "보내는 중…",
+      "requested": "요청일: {requestedOn}. 삭제 예정일: {deleteBy}.",
+      "error": "요청을 확인하지 못했습니다. 다시 요청해도 안전합니다."
+    },
     "web": {
       "title": "MindsHub에서 관리",
       "body": "웹 버전에서는 MindsHub에서 계정을 관리합니다."
@@ -156,17 +169,16 @@
       "updatePaymentMethod": "결제 수단 업데이트"
     },
     "free": {
-      "title": "Air 무료 제공량",
-      "badge": "MindsHub Air 전용",
-      "resetsAt": "{time}에 초기화",
+      "title": "무료 제공량",
+      "badge": "무료 모델 전용",
+      "resetsAt": "{time}에 더 사용 가능",
       "unlimited": "이 계정은 무제한입니다.",
-      "used": "제공량의 {percent} 사용함",
-      "left": "{percent} 남음",
-      "meterLabel": "사용한 Air 무료 제공량",
-      "usedUpUntil": "모두 사용했습니다. {time}에 다시 채워질 때까지 MindsHub Air 사용료가 잔액에서 청구됩니다.",
-      "usedUp": "모두 사용했습니다. 다시 채워질 때까지 MindsHub Air 사용료가 잔액에서 청구됩니다.",
-      "afterUntil": "그 이후에는 {time}에 다시 채워질 때까지 MindsHub Air가 잔액을 사용합니다.",
-      "after": "그 이후에는 MindsHub Air가 잔액을 사용합니다."
+      "leftOfAllowance": "제공량 {percent} 남음",
+      "meterLabel": "남은 무료 제공량",
+      "usedUpUntil": "모두 사용했습니다. {time}에 더 사용할 수 있을 때까지 무료 모델은 잔액을 사용합니다.",
+      "usedUp": "모두 사용했습니다. 더 사용할 수 있을 때까지 무료 모델은 잔액을 사용합니다.",
+      "afterUntil": "그 후에는 {time}에 더 사용할 수 있을 때까지 무료 모델이 잔액을 사용합니다.",
+      "after": "그 이후에는 무료 모델이 잔액을 사용합니다."
     },
     "autoTopUp": {
       "off": "자동 충전이 꺼져 있습니다. 잔액이 부족해도 작업이 계속 실행되도록 켜 두세요.",
@@ -192,7 +204,7 @@
     "balance": {
       "title": "잔액",
       "empty": "잔액이 없습니다. 잔액을 충전하기 전까지 유료 모델을 실행할 수 없습니다.",
-      "usedBy": "유료 모델에 사용되며, 무료 토큰을 모두 쓰면 MindsHub Air에도 사용됩니다.",
+      "usedBy": "유료 모델에 사용되며, 무료 토큰을 모두 쓰면 무료 모델에도 사용됩니다.",
       "spentRange": "크레딧 사용({start}~{end})",
       "spentDate": "크레딧 사용({date})",
       "spentThisPeriod": "이번 기간 크레딧 사용",
@@ -201,7 +213,7 @@
     },
     "signIn": {
       "title": "사용량을 보려면 로그인하세요",
-      "body": "MindsHub에 로그인하면 Air 무료 제공량과 잔액이 여기에 표시됩니다.",
+      "body": "MindsHub에 로그인하면 무료 제공량과 잔액이 여기에 표시됩니다.",
       "goToAccount": "계정으로 이동"
     },
     "loading": "사용량 불러오는 중…",
@@ -211,6 +223,25 @@
       "tryAgain": "다시 시도",
       "bodyMobile": "MindsHub가 응답하지 않았습니다."
     },
-    "empty": "이 계정에는 아직 표시할 사용량이 없습니다."
+    "empty": "이 계정에는 아직 표시할 사용량이 없습니다.",
+    "plan": {
+      "title": "{tier, select, plus {Plus 플랜} pro {Pro 플랜} other {플랜}}",
+      "renewsOn": "{date}에 갱신",
+      "endsOn": "{date}에 종료",
+      "ending": "종료 예정",
+      "pastDue": "결제 실패",
+      "pastDueBody": "플랜을 갱신하지 못했습니다. 플랜을 유지하려면 관리에서 카드를 업데이트하세요.",
+      "windowName": "{window, select, 7d {주간 한도} other {세션 한도}}",
+      "windowLeft": "{percent} 남음",
+      "windowLeftMore": "{percent} 남음 · {time}에 더 사용 가능",
+      "windowUsedUp": "모두 사용함",
+      "windowUsedUpMore": "모두 사용함 · {time}에 더 사용 가능",
+      "windowPaused": "{window, select, 7d {일시 중지됨 · 주간 한도가 회복되기를 기다리는 중} other {일시 중지됨 · 세션 한도가 회복되기를 기다리는 중}}",
+      "windowMeterLabel": "{window, select, 7d {남은 주간 한도} other {남은 세션 한도}}",
+      "afterCap": "한도에 도달하면 작업은 API 요금으로 잔액에서 계속되거나, 더 사용할 수 있을 때까지 일시 중지됩니다.",
+      "refresh": "{windows, select, 5h {세션 한도는 최근 5시간 동안의 사용량을 계산합니다. 정해진 요일에 초기화되지 않습니다.} 7d {주간 한도는 최근 7일 동안의 사용량을 계산합니다. 정해진 요일에 초기화되지 않습니다.} other {세션 한도는 최근 5시간, 주간 한도는 최근 7일 동안의 사용량을 계산합니다. 정해진 요일에 초기화되지 않습니다.}}",
+      "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
+      "manage": "관리"
+    }
   }
 }

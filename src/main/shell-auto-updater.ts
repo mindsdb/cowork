@@ -5,6 +5,7 @@ import {
   type ProgressInfo,
   type UpdateInfo,
 } from 'electron-updater';
+import type { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor';
 import {
   transitionShellUpdate,
   type ShellInstallSource,
@@ -17,13 +18,19 @@ import {
 import { compareUpdaterSemVer } from '../shared/version';
 
 /** A check that has not answered in this long is abandoned so the next
- *  scheduled check can run. electron-updater's feed request carries a 60s
- *  socket idle timeout (builder-util-runtime httpExecutor), so a check cannot
- *  hang forever: it settles with an `error`. What this guards is a check that
- *  settled WITHOUT emitting the event that moves the phase on, which would
- *  otherwise block every later CHECK_REQUESTED for the rest of the process.
- *  The limit sits well above the library's own timeout so the two never race. */
+ *  scheduled check can run. The adapter bounds the feed request itself
+ *  (CHECK_TIMEOUT_MS); what this guards is a check that settled WITHOUT
+ *  emitting the event that moves the phase on, which would otherwise block
+ *  every later CHECK_REQUESTED for the rest of the process. The limit sits well
+ *  above the adapter's timeout so the two never race. */
 export const CHECK_STALL_MS = 10 * 60 * 1000;
+/** How long the adapter waits on electron-updater's feed check. The library
+ *  arms its 60s request timeout on the request's `socket` event, which
+ *  Electron's `net` requests never emit, so a request that stalls (across a
+ *  sleep or a network change, say) never settles. The library then hands that
+ *  same pending promise to every later check, so without this bound the shell
+ *  stops checking until relaunch. */
+export const CHECK_TIMEOUT_MS = 60 * 1000;
 /** A download with no progress event in this long is abandoned the same way,
  *  and the in-flight download is cancelled in the updater (see
  *  `ShellUpdaterAdapter.cancelDownload`). The next check finds the update again
@@ -51,6 +58,8 @@ export interface ShellUpdaterAdapter {
    *  the controller alone would leave the next download call reusing the hung
    *  one. Cancelling settles it (CancellationError) and frees that slot. */
   cancelDownload?(): void;
+  /** Disarm a deferred macOS quit if the launch window closes. */
+  cancelPendingInstall?(): void;
   quitAndInstall(): void;
 }
 
@@ -124,10 +133,21 @@ export interface ShellAutoUpdater {
   disable(reason: string): void;
 }
 
+/** The macOS administrator prompt for replacing the app was declined. */
+export const AUTHORIZATION_DECLINED = 'install-authorization-declined';
+
 function defaultClassifyError(error: Error): { code: string; recoverable: boolean } {
   const text = `${error.name} ${error.message}`.toLowerCase();
   const rawCode = (error as { code?: unknown }).code;
   const code = typeof rawCode === 'string' ? rawCode.toUpperCase() : '';
+
+  // Squirrel.Mac asks for an administrator when the user cannot write to the
+  // installed app, and Electron passes the OSStatus through as a number:
+  // errAuthorizationCanceled (-60006) means the prompt was declined. The
+  // banner names it so the user knows to approve it next time.
+  if (rawCode === -60006 || text.includes('-60006')) {
+    return { code: AUTHORIZATION_DECLINED, recoverable: true };
+  }
 
   // Integrity failures are terminal — a refused artifact is refused again, so
   // Retry can't help and the UI must offer manual Download instead.
@@ -210,6 +230,7 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
     const pending = pendingLaunch;
     if (!pending) return;
     pendingLaunch = null;
+    if (!launched) options.adapter.cancelPendingInstall?.();
     clearTimeout(pending.timer);
     pending.resolve(launched);
   };
@@ -261,7 +282,9 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
     // or a completed download (clearFailureLatch), so a genuinely new outage or a
     // materially different failure code still reports.
     const isNewEpisode = classified.code !== failureEpisode;
-    if (flight?.refresh) {
+    if (failedAt.phase === 'ready-to-install' && classified.code === AUTHORIZATION_DECLINED) {
+      dispatch({ type: 'STAGING_FAILED', code: classified.code, message: normalized.message });
+    } else if (flight?.refresh) {
       // A background refresh owns nothing the user can lose: whatever went
       // wrong on the feed, the artifact downloaded earlier is still on disk and
       // still installable. End the refresh and leave the phase exactly where it
@@ -337,8 +360,8 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
   //
   // A check still genuinely in flight is not duplicated: electron-updater
   // returns its one pending check promise to every caller until it settles, so
-  // the fresh check() below simply adopts that promise, and the library's own
-  // request timeout settles it (CHECK_STALL_MS sits far above that timeout).
+  // the fresh check() below simply adopts that promise, and the adapter's
+  // CHECK_TIMEOUT_MS settles it (CHECK_STALL_MS sits far above that timeout).
   // An `installing` phase has its own way out: launchInstall's window re-arms
   // it and lets the runtime restore the sidecar, so it is not handled here.
   const releaseStalled = () => {
@@ -458,7 +481,7 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
       // untyped `error` could be its fault or the installer's. The check's
       // own promise tells them apart: a failed check also rejects it (and
       // fail() reports that), while an installer fault leaves it to resolve.
-      // So decide when the check settles, which its socket timeout bounds
+      // So decide when the check settles, which the feed request timeout bounds
       // well inside the launch window: a refresh fault keeps the install
       // frozen for the quit signal, an installer fault aborts at once.
       const flight = checkToken;
@@ -468,11 +491,20 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
       });
       return;
     }
-    // A late error with no flight open while an install is armed can only
-    // come from an operation the stall guard already abandoned (a refresh,
-    // say). The artifact on disk is untouched, so failing the armed install
-    // would take a working Restart away for nothing; drop it.
-    if (!checkToken && !downloadToken && snapshot.phase === 'ready-to-install') return;
+    // MacUpdater publishes DOWNLOAD_COMPLETE before its native updater stages
+    // the zip. A declined prompt belongs to that armed install even when a
+    // background feed check is underway or the download promise has settled.
+    if (snapshot.phase === 'ready-to-install') {
+      const normalized = error instanceof Error ? error : new Error(String(error));
+      const classified = classifyError(normalized);
+      if (classified.code === AUTHORIZATION_DECLINED) {
+        fail(normalized, null, classified);
+        return;
+      }
+      // Other late errors from an abandoned check or download leave the armed
+      // install alone. Only attribute them to a flight while one is open.
+      if (!checkToken && !downloadToken) return;
+    }
     fail(error, checkToken ?? downloadToken);
   });
   options.adapter.onQuitForUpdate(() => settleLaunch(true));
@@ -553,14 +585,78 @@ export interface DownloadCancellation {
   cancel(): void;
 }
 
+/** The slice of Electron's native (Squirrel.Mac) autoUpdater the adapter drives. */
+export interface NativeMacUpdater {
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  checkForUpdates(): void;
+}
+
+function defaultNativeMacUpdater(): NativeMacUpdater | null {
+  if (process.platform !== 'darwin') return null;
+  const electron = require('electron') as typeof import('electron');
+  return electron.autoUpdater ?? null;
+}
+
 /** Adapt electron-updater's EventEmitter API without leaking it into tests.
  *
- *  `createToken` exists for tests; production mints electron-updater's own
- *  CancellationToken. */
+ *  `createToken` and `native` exist for tests; production mints electron-
+ *  updater's own CancellationToken and uses Electron's autoUpdater on macOS. */
 export function adaptElectronUpdater(
   updater: AppUpdater,
   createToken: () => DownloadCancellation = () => new CancellationToken(),
+  native: NativeMacUpdater | null = defaultNativeMacUpdater(),
+  checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): ShellUpdaterAdapter {
+  // GenericProvider reads feed metadata with request(); artifact downloads use
+  // separate executor methods. Cancelling here aborts the request (including
+  // redirects) and lets AppUpdater settle its own check before callers retry.
+  // The executor is an instance property omitted from AppUpdater's public types.
+  const { httpExecutor } = updater as unknown as { httpExecutor: ElectronHttpExecutor };
+  const request = httpExecutor.request.bind(httpExecutor);
+  httpExecutor.request = async (options, parent, data) => {
+    const token = new CancellationToken(parent);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      token.cancel();
+    }, checkTimeoutMs);
+    timer.unref?.();
+    try {
+      return await request(options, token, data);
+    } catch (error) {
+      if (timedOut) throw new Error(`shell update check timed out after ${checkTimeoutMs}ms`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      token.dispose();
+    }
+  };
+
+  // On macOS electron-updater only downloads the zip; Squirrel.Mac then
+  // fetches it over a loopback proxy and stages it, and only a staged update
+  // can be installed. In auto mode that staging starts right after the
+  // download, once. If it fails (the admin prompt for an app the user cannot
+  // write to was declined, say), MacUpdater.quitAndInstall() just waits for a
+  // staging that never comes, so every Restart times out until relaunch. Track
+  // Squirrel's own state so a Restart can start staging again.
+  let squirrelStaged = false;
+  let squirrelStaging = false;
+  let quitWhenStaged = false;
+  native?.on('checking-for-update', () => { squirrelStaging = true; squirrelStaged = false; });
+  native?.on('update-downloaded', () => {
+    squirrelStaging = false;
+    squirrelStaged = true;
+    if (!quitWhenStaged) return;
+    quitWhenStaged = false;
+    // MacUpdater's own listener has already marked the bundle staged.
+    try {
+      updater.quitAndInstall();
+    } catch (error) {
+      updater.emit('error', error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+  native?.on('update-not-available', () => { squirrelStaging = false; });
+  native?.on('error', () => { squirrelStaging = false; quitWhenStaged = false; });
   // electron-updater's check emits `update-available` BEFORE it creates the
   // token it returns in the check result (AppUpdater.doCheckForUpdates), and
   // the controller starts the automatic download from that event. So the
@@ -606,7 +702,20 @@ export function adaptElectronUpdater(
       activeDownloadToken?.cancel();
       activeDownloadToken = null;
     },
-    quitAndInstall: () => updater.quitAndInstall(),
+    cancelPendingInstall: () => { quitWhenStaged = false; },
+    quitAndInstall: () => {
+      if (!native || squirrelStaged) {
+        updater.quitAndInstall();
+        return;
+      }
+      // Calling MacUpdater before staging installs a quit listener that survives
+      // an aborted launch, in either mode. Keep the intent here until staging
+      // succeeds. MacUpdater set the feed URL when the download finished, so
+      // starting staging here also covers manual mode, where it never starts
+      // on its own.
+      quitWhenStaged = true;
+      if (!squirrelStaging) native.checkForUpdates();
+    },
   };
 }
 

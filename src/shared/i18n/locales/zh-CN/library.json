@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "由 {name} 创建",
-    "lastModifiedBy": "最后由 {name} 修改"
+    "lastModifiedBy": "最后由 {name} 修改",
+    "createdByYou": "由你创建",
+    "lastModifiedByYou": "最后由你修改"
   },
   "share": {
     "shared": "已分享",
@@ -348,8 +350,16 @@
       "busy": "正在重置…"
     },
     "empty": "未找到记忆条目。",
-    "selectHint": "选择一个记忆条目以查看详情。",
-    "active": "· 生效中"
+    "selectHint": "在左侧选择一项即可查看。",
+    "active": "· 生效中",
+    "emptyHelp": {
+      "title": "还没有记住任何内容",
+      "body": "在你工作时，{product} 会记下一些笔记，帮助它下次做得更好：",
+      "profile": "个人资料：你是谁，以及你喜欢怎样工作。",
+      "rules": "规则：一定要做或绝不能做的事。",
+      "lessons": "经验：以前什么有效，什么无效。",
+      "howTo": "你不需要做任何设置。想现在教它点什么，只需在任意任务中说出来，例如：“记住我们的一周从周一开始。”它会显示在这里。"
+    }
   },
   "publish": {
     "title": "分享",
@@ -378,7 +388,8 @@
     "custom": "自定义",
     "legacy": "由旧版本保存。请断开后重新连接。",
     "activateLabel": "{action, select, view {查看} reconnect {重新连接} other {管理}} {title}：{subtitle}{hint}",
-    "removing": "正在移除…"
+    "removing": "正在移除…",
+    "settingsLabel": "{title} 的设置：{subtitle}"
   },
   "datasource": {
     "failed": "操作未成功。",
@@ -456,6 +467,8 @@
     },
     "buildCustom": "构建自定义连接器",
     "buildCustomDescription": "连接未列出的系统。Anton 会和你一起完成设置。",
+    "addMcpUrl": "通过 URL 添加 MCP 服务器",
+    "addMcpUrlDescription": "连接远程 MCP 服务器，并选择 Anton 可以使用哪些工具。",
     "loadFailed": "无法加载连接器",
     "title": "连接器目录",
     "searchPlaceholder": "搜索连接器 — gmail、postgres、slack…",
@@ -669,5 +682,96 @@
     "checkFields": "检查字段",
     "saving": "正在保存",
     "saveConnection": "保存连接"
+  },
+  "customMcp": {
+    "title": "添加 MCP 服务器",
+    "subtitle": "当服务器要求登录时，你会在它自己的登录页面上登录。",
+    "name": "名称",
+    "nameHelp": "此连接在 Anton 中显示的名称。",
+    "url": "服务器 URL",
+    "urlHelp": "服务器的 https 地址。",
+    "advanced": "高级",
+    "clientId": "客户端 ID",
+    "clientIdHelp": "仅适用于不会自行注册应用的服务器。",
+    "clientSecret": "客户端密钥",
+    "redirectUri": "需要在服务器上注册的重定向 URI：",
+    "connect": "连接",
+    "connecting": "正在连接…",
+    "continue": "继续",
+    "back": "返回",
+    "confirmHosts": "你的登录信息及其代码将发送到：",
+    "confirmHostsHelp": "只有在你信任这些地址时才继续。",
+    "connected": "{count, plural, =0 {已连接。服务器没有将任何工具标记为只读，因此所有工具都已关闭。} other {已连接。已开启 # 个只读工具。}}",
+    "toolsUnavailable": "已连接，但无法列出服务器的工具。在你开启之前，所有工具都保持关闭。",
+    "done": "完成",
+    "error": {
+      "invalidUrl": "此 URL 无法使用。请输入服务器的 https 地址。",
+      "notPublic": "此地址不在公共互联网上，因此 Anton 不会连接它。",
+      "unresolved": "无法解析服务器名称。请检查 URL。",
+      "proxyNetwork": "此网络只允许通过代理连接，而通过 URL 添加的 MCP 服务器无法使用代理。",
+      "needsClientId": "此服务器需要客户端 ID。请在“高级”中添加。",
+      "timeout": "服务器响应时间过长。请重试。",
+      "loginFailed": "登录未完成：{reason}",
+      "stoppedWaiting": "已停止等待登录。如果你已完成登录，服务器会显示在你的连接中。",
+      "unavailable": "目前无法使用通过 URL 添加的 MCP 服务器。请重启应用后重试。",
+      "keychain": "系统钥匙串不可用，因此无法安全地保存此连接。",
+      "serverChanged": "登录期间应用切换了账户或重新启动。请重试。",
+      "generic": "无法连接服务器：{reason}",
+      "invalidRequest": "该请求无效：{reason}",
+      "tokenRejected": "服务器不再接受此登录。请重新连接以再次登录。",
+      "unreachable": "无法访问服务器。请稍后重试。",
+      "notHandedOver": "应用尚未将设置交给此服务器。请重启应用后重试。",
+      "missing": "此连接已不存在。",
+      "unreadable": "暂时无法读取此连接的记录。请稍后重试。",
+      "port": "Anton 云端只通过标准 https 端口连接。请从 URL 中删除端口。",
+      "listingTooLarge": "此服务器的工具列表太大，无法读取。",
+      "unreadableResponse": "服务器返回了 Anton 无法读取的响应。请重试。",
+      "insecureLoginUrl": "服务器的登录页面不是 https 地址，因此未打开。",
+      "popupBlocked": "浏览器阻止了登录窗口，或窗口已被关闭。请允许此网站的弹出窗口，然后重试。",
+      "staleRevision": "工具列表已更改，已重新加载；请再次尝试开关。",
+      "refused": "此登录是在其他人的账户中完成的，因此未被使用。请重新添加服务器。",
+      "loginNotYours": "此登录链接由其他人发起，因此未被使用。只完成你自己发起的登录。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请切换回你添加服务器时所在的组织，然后重新添加。",
+      "expired": "此登录已过期或已被使用。请重新添加服务器。",
+      "moved": "服务器从另一个地址作出了响应。请检查 URL，包括它是否应以斜杠结尾。",
+      "tooManyTools": "你在所有 MCP 服务器中最多只能开启 {limit} 个工具。请先关闭一些。"
+    },
+    "detail": {
+      "server": "服务器",
+      "tools": "工具",
+      "toolsIntro": "Anton 只使用在这里开启的工具。服务器之后添加的工具在你开启之前保持关闭。",
+      "noTools": "此服务器没有列出任何工具。",
+      "toolSwitch": "允许 Anton 使用 {name}",
+      "reconnect": "重新连接",
+      "reconnected": "已重新连接。你的工具选择已保留。",
+      "disconnect": "断开连接",
+      "disconnectTitle": "断开 {name} 的连接？",
+      "disconnectMessage": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并从这台电脑上删除其设置。",
+      "disconnectMessageWeb": "Anton 将停止使用此服务器，在服务器允许时撤销其登录，并删除其设置。",
+      "stale": "无法刷新工具列表。这些是上次列出的工具，它们的开关仍然可用。",
+      "reasonReadOnlyRemoved": "已关闭：服务器不再将此工具标记为只读。",
+      "reasonSizeCeiling": "已关闭：你开启的工具已达到大小上限。",
+      "reasonDefinitionChanged": "已关闭：服务器更改了此工具的描述或输入。请查看后重新开启。",
+      "reasonCountCeiling": "已关闭：你在所有 MCP 服务器中最多只能开启 {limit} 个工具。",
+      "reasonUnusable": "Anton 无法使用此工具。"
+    },
+    "finish": {
+      "title": "MCP 服务器登录",
+      "working": "正在完成登录…",
+      "done": "已登录。你可以关闭此窗口。",
+      "close": "关闭窗口"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "连接器登录",
+      "working": "正在完成登录…",
+      "done": "已连接。你可以关闭此窗口。",
+      "notYours": "此登录链接由其他人发起，因此未连接任何内容。请只使用你自己在 Cowork 中发起的登录链接。",
+      "expired": "此登录链接已过期或已被使用。请在 Cowork 中重新连接。",
+      "wrongOrganization": "此登录是在另一个组织中发起的。请在 Cowork 中切换到该组织后重新连接。",
+      "failed": "无法完成登录。请在 Cowork 中重新连接。",
+      "close": "关闭窗口"
+    }
   }
 }

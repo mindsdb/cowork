@@ -7,6 +7,7 @@ import Select from '../components/ui/Select';
 import type { GitHubRepository } from './api';
 import { useGitHubRepositories } from './useGitHubRepositories';
 import { useTranslation } from '../../lib/i18n';
+import { publicAsset } from '../../lib/publicAsset';
 import './repository-picker.css';
 
 export function repositoryKey(value: string): string {
@@ -75,7 +76,7 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
   }}>
     <header className="code-repository-picker__header">
-      <strong><img src="logos/github.svg" alt="" /> {t('repositoryPicker.title')}</strong>
+      <strong><img src={publicAsset('logos/github.svg')} alt="" /> {t('repositoryPicker.title')}</strong>
       <Button icon size="sm" variant="subtle" aria-label={t('repositoryPicker.close')} disabled={disabled} onClick={onClose}>{Ico.close(14)}</Button>
     </header>
     {accounts.length > 1 && <Select value={account.name} onValueChange={(value) => { setChosenAccount(value); setQuery(''); }}

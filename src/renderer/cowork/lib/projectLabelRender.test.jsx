@@ -63,20 +63,6 @@ vi.mock('./skillsStore', async (importOriginal) => ({
 // mid-file would strip the implementations the async render paths depend on.)
 
 describe('ENG-1676 render coverage — components no other test mounts', () => {
-  it('RecentsModal shows the display name for a task grouped by slug', async () => {
-    const { default: RecentsModal } = await import('../components/RecentsModal');
-    render(
-      <RecentsModal
-        open
-        onClose={() => {}}
-        onSelect={() => {}}
-        projects={PROJECTS}
-        tasks={[{ id: 't1', title: 'A task', projectName: SLUG, updatedAt: Date.now() }]}
-      />
-    );
-    expectLabelNotSlug();
-  });
-
   it('TasksView shows the display name on a task row', async () => {
     const { default: TasksView } = await import('../views/TasksView');
     render(
@@ -92,7 +78,8 @@ describe('ENG-1676 render coverage — components no other test mounts', () => {
 
   it('ProjectsView shows the display name on the project card', async () => {
     const { default: ProjectsView } = await import('../views/ProjectsView');
-    render(<ProjectsView projects={PROJECTS} onSelectProject={() => {}} />);
+    // ProjectsView always mounts NewProjectModal, which calls useToastManager().
+    render(<ToastProvider><ProjectsView projects={PROJECTS} onSelectProject={() => {}} /></ToastProvider>);
     expectLabelNotSlug();
   });
 

@@ -21,14 +21,19 @@ import { act } from 'react';
 const rendered = {
   provider: false,
   providerInitOptions: null as unknown,
-  shellRoot: null as null | { shell: unknown; initOptions: unknown },
+  shellRoot: null as null | { shell: unknown; initOptions: unknown; session: unknown },
   handoffAtProvider: null as string | null,
   settingsAtAuth: null as string | null,
+  completionAtProvider: null as string | null,
   app: false,
+  finishPage: false,
   identityRequired: false,
   identityToken: null as string | null,
   identityReadyAtApp: false,
   iconAtApp: null as string | null,
+  visitToken: null as string | null,
+  visitNotedBeforePin: false,
+  visitNotedAtApp: false,
 };
 
 // Mirrors @react-keycloak/core's provider: LoadingComponent until init resolves.
@@ -53,6 +58,7 @@ vi.mock('@react-keycloak/web', () => ({
     rendered.providerInitOptions = initOptions;
     rendered.handoffAtProvider = window.sessionStorage.getItem('anton.consoleHandoff');
     rendered.settingsAtAuth = window.sessionStorage.getItem('anton.settingsDeepLink');
+    rendered.completionAtProvider = window.sessionStorage.getItem('anton.customMcpCompletion');
     if (!keycloakState.initialized && LoadingComponent) return LoadingComponent;
     onTokens?.({ token: 'initial-token' });
     return children ?? null;
@@ -63,15 +69,23 @@ vi.mock('./App', () => ({
   default: () => {
     rendered.app = true;
     rendered.identityReadyAtApp = rendered.identityToken === 'initial-token';
+    rendered.visitNotedAtApp = rendered.visitToken === 'initial-token';
     rendered.iconAtApp = document.querySelector('link[rel="icon"]')?.getAttribute('href') ?? null;
+    return null;
+  },
+}));
+
+vi.mock('./cowork/components/connector/CustomMcpFinishPage', () => ({
+  default: () => {
+    rendered.finishPage = true;
     return null;
   },
 }));
 
 // The app's root (ENG-4023) has its own tests; here only which root renders.
 vi.mock('./MobileShellRoot', () => ({
-  MobileShellRoot: ({ children, shell, initOptions }: { children?: unknown; shell: unknown; initOptions: unknown }) => {
-    rendered.shellRoot = { shell, initOptions };
+  MobileShellRoot: ({ children, shell, initOptions, session }: { children?: unknown; shell: unknown; initOptions: unknown; session: unknown }) => {
+    rendered.shellRoot = { shell, initOptions, session };
     rendered.settingsAtAuth = window.sessionStorage.getItem('anton.settingsDeepLink');
     return children ?? null;
   },
@@ -85,6 +99,17 @@ vi.mock('./cowork/lib/organizationCacheIdentity', () => ({
   },
 }));
 
+vi.mock('./cowork/lib/accountVisit', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./cowork/lib/accountVisit')>()),
+  noteAccountVisit: (token?: string) => {
+    // Pinning is what lets the app write the account's caches, which the
+    // visit reads as "has been here before". StrictMode renders the provider
+    // twice, so only the first token counts.
+    if (rendered.visitToken === null) rendered.visitNotedBeforePin = rendered.identityToken === null;
+    rendered.visitToken = token ?? null;
+  },
+}));
+
 vi.mock('./cowork/lib/organizationTransition', () => ({
   prepareForOrganizationReload: vi.fn(),
 }));
@@ -94,10 +119,14 @@ vi.mock('./cowork/lib/organizationTransition', () => ({
 // client. Same for the skin loader (localStorage) and the CSS side-effect
 // imports, which Vite handles in a real build but not here.
 // keycloak.ts builds the app's adapter only inside the app; null in a browser.
-const adapterState = vi.hoisted(() => ({ adapter: null as null | { login: () => void } }));
+const adapterState = vi.hoisted(() => ({
+  adapter: null as null | { login: () => void },
+  session: null as null | { restore: () => unknown; save: () => unknown; forget: () => unknown },
+}));
 vi.mock('./lib/keycloak', () => ({
   keycloak: { onAuthError: null },
   get mobileShellAdapter() { return adapterState.adapter; },
+  get mobileSession() { return adapterState.session; },
 }));
 vi.mock('./lib/skins', () => ({
   loadSkin: () => skinState.skin,
@@ -112,23 +141,28 @@ vi.mock('./cowork/styles/globals.css', () => ({}));
 vi.mock('./cowork/styles/skin-8bit.css', () => ({}));
 vi.mock('./styles.css', () => ({}));
 
-async function renderOnHost(hostname: string, search = '') {
+async function renderOnHost(hostname: string, search = '', pathname = '/', hash = '') {
   rendered.provider = false;
   rendered.providerInitOptions = null;
   rendered.shellRoot = null;
   rendered.handoffAtProvider = null;
   rendered.settingsAtAuth = null;
+  rendered.completionAtProvider = null;
   rendered.app = false;
+  rendered.finishPage = false;
   rendered.identityRequired = false;
   rendered.identityToken = null;
   rendered.identityReadyAtApp = false;
   rendered.iconAtApp = null;
+  rendered.visitToken = null;
+  rendered.visitNotedBeforePin = false;
+  rendered.visitNotedAtApp = false;
 
   // happy-dom's location is read-only; replace the descriptor for the case.
   Object.defineProperty(window, 'location', {
     configurable: true,
     writable: true,
-    value: { protocol: 'https:', host: hostname, hostname, pathname: '/', search },
+    value: { protocol: 'https:', host: hostname, hostname, pathname, search, hash },
   });
 
   const root = document.createElement('div');
@@ -321,10 +355,28 @@ describe('web-main console handoff', () => {
     expect(JSON.parse(r.settingsAtAuth ?? 'null')).toMatchObject({ page: 'branding', section: null });
   });
 
+  it("keeps a custom MCP sign-in's completion id past Keycloak and shows the finish page, not the app", async () => {
+    const id = 'A'.repeat(43);
+    const r = await renderOnHost('cowork.mindshub.ai', '', '/custom-mcp/finish', `#${id}`);
+
+    expect(r.provider).toBe(true);
+    expect(JSON.parse(r.completionAtProvider ?? 'null')).toMatchObject({ id });
+    expect(r.finishPage).toBe(true);
+    expect(r.app).toBe(false);
+  });
+
   it('saves nothing for an ordinary visit', async () => {
     const r = await renderOnHost('cowork.mindshub.ai');
 
     expect(r.handoffAtProvider).toBeNull();
+  });
+
+  it("notes the account's visit from its first token, before the account's caches can be written", async () => {
+    const r = await renderOnHost('cowork.mindshub.ai', '?from=console&placement=sign-in');
+
+    expect(r.visitToken).toBe('initial-token');
+    expect(r.visitNotedBeforePin).toBe(true);
+    expect(r.visitNotedAtApp).toBe(true);
   });
 });
 
@@ -397,15 +449,20 @@ describe('web-main inside the mobile app (ENG-4023)', () => {
 
   it('renders the app root, marks the page, and covers the viewport', async () => {
     setUserAgent(`${realUserAgent} MindsHubCowork-iOS/1.0.0`);
+    const session = { restore: () => null, save: () => {}, forget: () => {} };
     adapterState.adapter = { login: () => {} };
+    adapterState.session = session;
     const r = await renderOnHost('cowork.mindshub.ai');
     adapterState.adapter = null;
+    adapterState.session = null;
 
     expect(r.app).toBe(true);
     expect(r.provider).toBe(false);
     expect(r.shellRoot?.shell).toEqual({ platform: 'ios', version: '1.0.0' });
     // No login on load: the app's sign-in screen opens the sheet on a tap.
     expect(r.shellRoot?.initOptions).toStrictEqual({ onLoad: undefined, pkceMethod: 'S256', checkLoginIframe: false, adapter: expect.anything() });
+    // The saved session is handed to the shell root so it can restore it at launch.
+    expect(r.shellRoot?.session).toBe(session);
     expect(r.identityRequired).toBe(true);
     expect(document.documentElement.dataset.shell).toBe('ios');
     expect(document.querySelector('meta[name="viewport"]')?.getAttribute('content'))

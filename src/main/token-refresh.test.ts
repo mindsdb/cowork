@@ -15,10 +15,10 @@ import { getRefreshToken, setRefreshToken } from './keychain-service';
 import { parseAppIdFromClientId, refreshAccessTokenNow, startRefreshLoop, stopAllRefreshLoops } from './token-refresh';
 import { APP_SECRET_HEADER, clearAppSecret, newAppSecret, setServerTrust } from './app-secret';
 
-// A legacy server is running unless a test says otherwise.
+// A server that proved the secret is running unless a test says otherwise.
 beforeEach(() => {
   newAppSecret();
-  setServerTrust('legacy');
+  setServerTrust('protected');
 });
 
 describe('parseAppIdFromClientId', () => {
@@ -240,6 +240,32 @@ describe('tick — refresh outcomes', () => {
     await vi.waitFor(() => expect(patches).toEqual([{ status: 'needs_reconnect' }]));
     expect(tokenCalls).toHaveLength(1);
   });
+
+  it('marks needs_reconnect when Slack answers 200 with ok: false, invalid_refresh_token', async () => {
+    vi.mocked(getRefreshToken).mockResolvedValue('xoxe-1');
+    const { tokenCalls, patches } = mockServer([
+      () => new Response(JSON.stringify({ ok: false, error: 'invalid_refresh_token' }), { status: 200 }),
+    ]);
+
+    startRefreshLoop('slack', 'my-slack', 'ann@acme.com:T1', new Date().toISOString(), TOKEN_URL);
+
+    await vi.waitFor(() => expect(patches).toEqual([{ status: 'needs_reconnect' }]));
+    expect(tokenCalls).toHaveLength(1);
+    expect(vi.mocked(setRefreshToken)).not.toHaveBeenCalledWith('slack', expect.anything(), expect.anything());
+  });
+
+  it('keeps the connection on a transient Slack ok: false and stores nothing', async () => {
+    vi.mocked(getRefreshToken).mockResolvedValue('xoxe-1');
+    const { tokenCalls, patches } = mockServer([
+      () => new Response(JSON.stringify({ ok: false, error: 'ratelimited' }), { status: 200 }),
+    ]);
+
+    startRefreshLoop('slack', 'my-slack', 'ann@acme.com:T1', new Date().toISOString(), TOKEN_URL);
+
+    await vi.waitFor(() => expect(tokenCalls).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(patches).toEqual([]);
+  });
 });
 
 describe('app-held secrets on the refresh path', () => {
@@ -291,17 +317,6 @@ describe('app-held secrets on the refresh path', () => {
     await vi.waitFor(() => expect(patches).toHaveLength(1));
     expect(patches[0].headers[APP_SECRET_HEADER]).toBe(secret);
     expect(patches[0].body.access_token).toBe('at-2');
-  });
-
-  it('sends no app secret in legacy mode', async () => {
-    newAppSecret();
-    setServerTrust('legacy');
-    const { patches } = rotatingProvider();
-
-    startRefreshLoop('notion', 'my-notion', 'user@example.com:ws-1', new Date().toISOString(), TOKEN_URL);
-
-    await vi.waitFor(() => expect(patches).toHaveLength(1));
-    expect(Object.keys(patches[0].headers)).not.toContain(APP_SECRET_HEADER);
   });
 
   it('runs a forced refresh after an in-flight tick, never reusing a rotated refresh token', async () => {

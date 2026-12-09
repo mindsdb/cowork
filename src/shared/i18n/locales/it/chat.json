@@ -20,7 +20,9 @@
       "deleting": "Eliminazione…",
       "copyMessage": "Copia messaggio",
       "copyResponse": "Copia risposta",
-      "agentFallback": "Agente"
+      "agentFallback": "Agente",
+      "submittedData": "Dati inviati",
+      "plan": "Piano"
     },
     "incomplete": {
       "spendCeiling": "Interrotta in anticipo: l’attività ha raggiunto il budget di token.",
@@ -31,6 +33,7 @@
       "retryExhausted": "Interrotta in anticipo: l’attività continuava a non riuscire.",
       "questionUnanswered": "Interrotta in anticipo: una domanda è rimasta senza risposta.",
       "contentFilter": "Interrotta in anticipo: il filtro dei contenuti del modello ha bloccato una risposta.",
+      "userStopped": "Interrotta.",
       "fallback": "Interrotta prima del completamento."
     },
     "figureFile": {
@@ -71,7 +74,15 @@
       "thumbnailAlt": "Miniatura dell’artefatto",
       "deletedTitle": "Questo artefatto è stato eliminato",
       "liveArtifact": "artefatto live",
-      "deletedBadge": "Eliminato"
+      "deletedBadge": "Eliminato",
+      "share": "Condividi",
+      "shareTooltip": "Scegli chi può aprirlo",
+      "goToLatestTooltip": "Scorri all'ultima versione",
+      "openLink": "Apri link",
+      "openLinkTooltip": "Apri il link dell'artefatto in una nuova scheda",
+      "updatedSeeBelow": "È stato aggiornato. Vedi l'ultima versione qui sotto.",
+      "previewThisVersion": "Anteprima di questa versione",
+      "hideVersionPreview": "Nascondi questa versione"
     },
     "kinds": {
       "provider": "Provider",
@@ -89,15 +100,16 @@
       "taskStopped": "Attività interrotta",
       "providerLimitBody": "È stato raggiunto il limite di utilizzo del provider. Contatta l’amministratore prima di avviare un’altra attività.",
       "addFunds": "Aggiungi fondi",
+      "balanceEmptyAirOnPlan": "Il saldo è esaurito, quindi questo modello non può essere eseguito. La quota del tuo piano copre ancora MindsHub Air.",
       "switchToAir": "Passa a MindsHub Air",
       "balanceRanOut": "Il saldo si è esaurito prima del completamento dell’attività. Aggiungi fondi prima di avviarne un’altra.",
-      "balanceEmptyAirLeft": "Il saldo è esaurito, quindi questo modello non può essere eseguito. Su MindsHub Air hai ancora quota gratuita disponibile.",
+      "balanceEmptyAirLeft": "Il saldo è esaurito, quindi questo modello non può essere eseguito. MindsHub Air può ancora funzionare con la tua quota gratuita.",
       "providerUnavailableTitle": "Il provider è temporaneamente non disponibile",
       "providerPausedBody": "Il provider ha sospeso le richieste. Riprova più tardi o contatta l’amministratore.",
-      "freeAirPausedTitle": "MindsHub Air gratuito è sospeso",
+      "freeAirPausedTitle": "I modelli gratuiti sono sospesi",
       "connectProviderTitle": "Connetti un provider per iniziare a chattare",
       "providerSetupRequiredTitle": "È necessario configurare un provider",
-      "connectProviderBody": "Inizia con MindsHub e ottieni una quota gratuita su MindsHub Air, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API in Impostazioni.",
+      "connectProviderBody": "Inizia con MindsHub e ottieni una quota gratuita, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API in Impostazioni.",
       "providerSetupRequiredBody": "Chiedi all’operatore di configurare il provider del modello prima di avviare un’attività.",
       "startForFree": "Inizia gratis",
       "openSettings": "Apri Impostazioni",
@@ -107,17 +119,29 @@
       "tryAgainIn": "Riprova tra {seconds} s",
       "tryAgain": "Riprova",
       "adminSpendingLimitBody": "È stato raggiunto il limite di spesa impostato dall’amministratore. Contatta l’amministratore.",
-      "budgetUsedUpTitle": "Il budget della tua organizzazione è esaurito",
+      "budgetUsedUpTitle": "{scope, select, org {{period, select, day {Il budget giornaliero della tua organizzazione è esaurito} month {Il budget mensile della tua organizzazione è esaurito} year {Il budget annuale della tua organizzazione è esaurito} other {Il budget della tua organizzazione è esaurito}}} workspace {{period, select, day {Il budget giornaliero di quest’area di lavoro è esaurito} month {Il budget mensile di quest’area di lavoro è esaurito} year {Il budget annuale di quest’area di lavoro è esaurito} other {Il budget di quest’area di lavoro è esaurito}}} api_key {{period, select, day {Il budget giornaliero di questa chiave API è esaurito} month {Il budget mensile di questa chiave API è esaurito} year {Il budget annuale di questa chiave API è esaurito} other {Il budget di questa chiave API è esaurito}}} team {{period, select, day {Il budget giornaliero del tuo team è esaurito} month {Il budget mensile del tuo team è esaurito} year {Il budget annuale del tuo team è esaurito} other {Il budget del tuo team è esaurito}}} member {{period, select, day {Il tuo budget giornaliero è esaurito} month {Il tuo budget mensile è esaurito} year {Il tuo budget annuale è esaurito} other {Il tuo budget è esaurito}}} other {{period, select, day {Un budget giornaliero è esaurito} month {Un budget mensile è esaurito} year {Un budget annuale è esaurito} other {Un budget è esaurito}}}}",
       "viewBudgets": "Visualizza budget",
       "balanceRanOutMobile": "Il saldo si è esaurito prima del completamento dell’attività.",
       "autoTopUpFailedBodyMobile": "Non è stato possibile addebitare la tua carta.",
-      "connectProviderBodyMobile": "Collega il tuo provider in Impostazioni."
+      "connectProviderBodyMobile": "Collega il tuo provider in Impostazioni.",
+      "windowUsedUpTitle": "Quota del piano esaurita",
+      "windowPausedUntil": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}} e il tuo saldo è a zero. In pausa fino alle {time}. Aggiungi fondi per continuare.",
+      "windowPaused": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}} e il tuo saldo è a zero. In pausa fino al rinnovo. Aggiungi fondi per continuare.",
+      "windowPausedUntilMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino alle {time}.",
+      "windowPausedMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino al rinnovo.",
+      "planOffer": "{tier, select, pro {Oppure passa a Pro, che include questo modello, per una quota più ampia invece di pagare a consumo.} other {Oppure passa a Plus per una quota più ampia invece di pagare a consumo.}}",
+      "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare."
     },
     "usageAlert": {
-      "freeLow": "Quota gratuita di Air rimanente: {percent}",
-      "freeLowRefills": "Quota gratuita di Air rimanente: {percent} · si ricarica alle {time}",
-      "freeUsed": "Quota gratuita di Air esaurita · ora usi il tuo saldo",
-      "freeUsedUntil": "Quota gratuita di Air esaurita · usi il tuo saldo fino alle {time}"
+      "freeLow": "Quota gratuita rimanente: {percent}",
+      "freeLowRefills": "Quota gratuita: {percent} rimanente · altro disponibile alle {time}",
+      "freeUsed": "Quota gratuita esaurita · ora usi il tuo saldo",
+      "freeUsedUntil": "Quota gratuita esaurita · usi il tuo saldo fino alle {time}",
+      "windowLow": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+      "windowLowResets": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}} · altro disponibile alle {time}",
+      "windowUsed": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
+      "windowUsedUntil": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · in pausa fino alle {time}",
+      "windowOnWallet": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · usi il tuo saldo a tariffe API"
     },
     "reconnect": {
       "couldNotReconnect": "Impossibile riconnettersi. Prova a uscire e ad accedere di nuovo.",
@@ -146,7 +170,9 @@
       "needsCreditsBody": "Non hai crediti sufficienti per questo modello. Ricarica il saldo per usarlo.",
       "disabledBody": "Questo modello è disattivato per la tua area di lavoro. Scegline un altro in Impostazioni.",
       "topUpBalance": "Ricarica saldo",
-      "needsCreditsBodyMobile": "Non hai crediti sufficienti per questo modello."
+      "needsCreditsBodyMobile": "Non hai crediti sufficienti per questo modello.",
+      "notInTierTitle": "{model} non è incluso nel tuo piano",
+      "notInTierBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o aggiungi fondi per usarlo a tariffe API."
     },
     "overloaded": {
       "theModelProvider": "Il provider del modello",
@@ -226,7 +252,18 @@
         "notRead": "In coda: l’attività è terminata prima di poterlo leggere."
       }
     },
-    "reconnecting": "Tentativo di riconnessione"
+    "reconnecting": "Tentativo di riconnessione",
+    "reconnectIn": "Impossibile raggiungere l’attività. Nuovo tentativo tra {seconds, plural, one {# secondo} other {# secondi}}.",
+    "reconnectNow": "Riprova ora",
+    "nextSteps": {
+      "groupLabel": "Prossimi passi",
+      "ownData": "Farlo con i miei dati",
+      "anotherFile": "Fare lo stesso con un altro file",
+      "makePage": "Trasformarlo in una pagina",
+      "schedule": "Eseguirlo a intervalli regolari",
+      "scheduled": "“{title}” pianificata",
+      "scheduledDone": "Pianificato ✓"
+    }
   },
   "composer": {
     "placeholder": "Ciao capo, come posso aiutarti oggi?",
@@ -246,6 +283,11 @@
       "fixed": "Il modello è fisso per questa attività",
       "model": "Modello",
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
+      "loading": "Caricamento dei modelli",
+      "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
+      "unavailable": "Impossibile caricare i modelli",
+      "unavailableTitle": "Fai clic per riprovare oppure controlla il provider in Impostazioni.",
+      "loaded": "Modelli caricati",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"
@@ -262,11 +304,17 @@
     },
     "dropFiles": "Rilascia i file per allegarli",
     "addContext": "Aggiungi contesto",
+    "docOutput": {
+      "chip": "Documento",
+      "remove": "Output: documento. Rimuovi",
+      "title": "La risposta verrà scritta come documento. Fai clic per rimuovere."
+    },
     "menu": {
       "attachFiles": "Allega file o foto",
       "openingGoogleDrive": "Apertura di Google Drive…",
       "addFromGoogleDrive": "Aggiungi file da Google Drive",
       "addFromSharePoint": "Aggiungi file da SharePoint",
+      "writeAsDoc": "Scrivi come documento",
       "browserTitle": "{agent} può usare la modalità browser in questa attività. La disattivazione vale dal tuo prossimo messaggio.",
       "browser": "Browser",
       "browserOff": "Disattiva il browser per questa attività",
@@ -285,7 +333,11 @@
       "none": "Nessun progetto"
     },
     "chooseHarness": "Scegli ambiente di esecuzione",
-    "voiceCall": "Chiamata vocale"
+    "voiceCall": "Modalità vocale",
+    "dictation": {
+      "start": "Detta",
+      "stop": "Interrompi la dettatura"
+    }
   },
   "attachmentThumbnail": {
     "open": "Apri immagine",
@@ -472,7 +524,19 @@
       "missingType": "Tipo di grafico mancante",
       "unsupportedType": "Tipo di grafico non supportato: «{type}». Supportati: {supported}.",
       "invalidJson": "JSON non valido nella specifica del grafico",
-      "error": "ERRORE: {error}"
+      "error": "ERRORE: {error}",
+      "loading": "Disegno del grafico…",
+      "chartLabel": "Grafico",
+      "diagramLabel": "Diagramma",
+      "copyImage": "Copia come immagine",
+      "downloadPng": "Scarica PNG",
+      "showSource": "Mostra sorgente",
+      "hideSource": "Nascondi sorgente",
+      "tooLarge": "La specifica supera {limit} KB",
+      "tooManyDatasets": "Troppe serie di dati ({count}); il limite è {limit}",
+      "tooManyPoints": "Troppi punti dati ({count}); il limite è {limit}",
+      "tooManyNodes": "Troppi nodi ({count}); il limite è {limit}",
+      "emptyDiagram": "Il diagramma è vuoto"
     }
   },
   "taskModes": {
@@ -485,7 +549,8 @@
         "1": "Analizza il panorama competitivo e il posizionamento",
         "2": "Automatizza il report settimanale sullo stato del team",
         "3": "Valuta l’opportunità di mercato per il lancio di un prodotto",
-        "4": "Prepara l’aggiornamento di questa settimana partendo da quello della scorsa"
+        "4": "Prepara l’aggiornamento di questa settimana partendo da quello della scorsa",
+        "5": "Trasforma un report in una presentazione"
       }
     },
     "website": {
@@ -530,7 +595,8 @@
         "3": "Confronta i migliori VLM usando i dati di Hugging Face",
         "4": "Calcola l’IRR dei flussi di cassa di un investimento",
         "5": "Riordina il mio foglio di calcolo e creane un grafico",
-        "6": "Estrai i termini chiave di un contratto"
+        "6": "Estrai i termini chiave di un contratto",
+        "7": "Trasforma un estratto conto in un foglio di calcolo"
       }
     },
     "visualization": {
@@ -561,7 +627,10 @@
         "7": "Rivedi cosa ho in programma questa settimana",
         "8": "Fai ricerche su un potenziale cliente e prepara un primo contatto",
         "9": "Consigliami su una trattativa a partire dalla trascrizione di una chiamata",
-        "10": "Trasforma le note di una riunione in azioni da fare"
+        "10": "Trasforma le note di una riunione in azioni da fare",
+        "11": "Mappa la strategia go-to-market di un concorrente",
+        "12": "Crea una guida di studio dal materiale del corso",
+        "13": "Crea una lista di lead in ordine di priorità"
       }
     },
     "games": {
@@ -582,7 +651,11 @@
       "placeholder": "Scegli un esempio o descrivi la tua attività"
     },
     "samplePrompts": "Prompt di esempio",
-    "pillsAriaLabel": "Tipi di attività"
+    "pillsAriaLabel": "Tipi di attività",
+    "own-work": {
+      "chipLabel": "Il tuo lavoro",
+      "placeholder": "Incolla un testo o un link, oppure allega un file"
+    }
   },
   "taskRows": {
     "openProject": "Apri {project}",
@@ -594,7 +667,8 @@
     "delete": "Elimina",
     "scheduledTask": "Attività pianificata",
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
-    "openLatestRun": "Apri l’ultima esecuzione"
+    "openLatestRun": "Apri l’ultima esecuzione",
+    "select": "Seleziona {title}"
   },
   "taskList": {
     "title": "Attività",
@@ -717,10 +791,14 @@
     "phoneWorking": "Ci sto lavorando…",
     "phoneDone": "Fatto. Riduci per vedere la risposta.",
     "phoneMinimize": "Riduci",
+    "overlayQuestion": "{agent} ha una domanda in attesa nella chat.",
+    "overlayHandOver": "Tocca a te su {site}: {reason}.",
+    "overlayHandOverWatching": "Tocca a te su {site}: {reason}. {agent} riprende da solo quando è fatto.",
+    "overlayGoToQuestion": "Vai alla domanda",
     "talkTo": "Parla con {agent}"
   },
   "voiceCall": {
-    "dialogLabel": "Chiamata vocale con {agent}",
+    "dialogLabel": "Modalità vocale",
     "connecting": "Connessione…",
     "ending": "Chiusura…",
     "working": "Ci sto lavorando…",
@@ -742,7 +820,10 @@
     "allowMicrophone": "Consenti il microfono nel browser per avviare una chiamata vocale.",
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
-    "endedReason": "La chiamata è terminata ({reason})."
+    "endedReason": "La chiamata è terminata ({reason}).",
+    "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
+    "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
+    "addCredits": "Aggiungi crediti"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",
@@ -784,5 +865,50 @@
     "fallbackName": "immagine",
     "alt": "Immagine generata {name}",
     "notShown": "Impossibile mostrare {name}. Potrebbe essere stato spostato o eliminato."
+  },
+  "ownWork": {
+    "needsMaterial": "Ora aggiungi su cosa deve lavorare: allega un file, oppure incolla un testo o un link dopo l'attività.",
+    "waysLabel": "Modi per portare il tuo lavoro",
+    "attach": "Allega un file",
+    "orPaste": "oppure incolla un testo o un link nel riquadro sopra",
+    "jobsHeading": "Scegli un'attività, se vuoi",
+    "kindsLabel": "Tipo di lavoro",
+    "groups": {
+      "finance": "Finanza e amministrazione",
+      "sales": "Vendite e marketing",
+      "operations": "Operazioni",
+      "legal": "Contratti e ricerca"
+    },
+    "jobs": {
+      "finance": {
+        "0": "Trasforma questi estratti conto o fatture in un unico foglio di calcolo.",
+        "1": "Prepara il prossimo report mensile con questi numeri.",
+        "2": "Controlla questi estratti per trovare errori o voci insolite."
+      },
+      "sales": {
+        "0": "Ripulisci questo elenco clienti e segnala i duplicati.",
+        "1": "Confronta questi due listini prezzi e mostra cosa è cambiato.",
+        "2": "Scrivi email di follow-up a partire da questi appunti delle chiamate."
+      },
+      "operations": {
+        "0": "Trasforma questi appunti della riunione in decisioni e azioni da fare.",
+        "1": "Trasforma questi appunti in una sintesi di una pagina.",
+        "2": "Trasforma questo documento di processo in una checklist passo passo."
+      },
+      "legal": {
+        "0": "Riassumi i termini principali e i rischi di questo contratto.",
+        "1": "Riassumi questo report ed evidenzia i numeri che contano.",
+        "2": "Leggi questa pagina e dimmi cosa conta per noi."
+      }
+    }
+  },
+  "reportContent": {
+    "title": "Segnala contenuto",
+    "message": "Segnalare questo contenuto come pericoloso o offensivo? Il testo o il riferimento e gli identificativi del tuo account saranno inviati al team MindsHub per la verifica.",
+    "submit": "Invia segnalazione",
+    "sent": "Segnalazione ricevuta.",
+    "failed": "Impossibile inviare la segnalazione. Riprova.",
+    "rateLimited": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova più tardi.",
+    "retryAt": "Hai raggiunto il limite giornaliero di segnalazioni. Riprova il {when, date, short} alle {when, time, short}."
   }
 }

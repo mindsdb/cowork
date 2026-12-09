@@ -145,6 +145,7 @@ export function useCodeTaskActions({
         ...(input.repositorySetup ? { repository_setup: input.repositorySetup } : {}),
         computer_id: input.computerId,
         ...(input.workspaceMode ? { workspace_mode: input.workspaceMode } : {}),
+        ...(input.workspaceMode && input.workspaceModeIsDefault ? { workspace_mode_is_default: true } : {}),
         prompt: input.prompt,
         engine_id: input.engineId,
         model: input.model,
@@ -194,10 +195,9 @@ export function useCodeTaskActions({
     try {
       await codingApi.setArchived(session.id, archive);
       await reconcile(async () => {
-        const page = await codingApi.sessions(true);
-        onSessionsChangeRef.current(page.items);
+        const items = await loadSessions();
         if (archive) {
-          const next = page.items.find((item) => !item.archived && item.id !== session.id);
+          const next = items.find((item) => !item.archived && item.id !== session.id);
           onSelectionChangeRef.current(next?.id || null, !next);
         } else {
           onSelectionChangeRef.current(session.id, false);

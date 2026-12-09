@@ -21,12 +21,20 @@ import {
   uiServerCompatSkipReason,
   decideStartWait,
   startFailureMessage,
+  serverStartRefusal,
   shellUpdateIsNewer,
   shellDownloadUrl,
   shellAutoUpdateIsActive,
   shellManualNoticeIsFallback,
   summarizeUpdateCheck,
   decideBootShellInstall,
+  decideMigrationRestore,
+  decideMigrationCleanup,
+  restoreRewritesCredentialClear,
+  type FileIdentity,
+  type MigrationBackupFile,
+  type MigrationRestoreIntent,
+  type MigrationRestoreMoment,
 } from './update-logic';
 
 describe('compareVersions', () => {
@@ -355,6 +363,20 @@ describe('parseUiManifest', () => {
     expect(parseUiManifest(JSON.stringify({ ...valid, min_server_version: 123 }))).toBeNull();
     expect(parseUiManifest(JSON.stringify({ ...valid, min_server_version: '' }))).toBeNull();
     expect(parseUiManifest(JSON.stringify({ ...valid, minServerVersion: {} }))).toBeNull();
+  });
+
+  it('keeps the signed fields as raw strings for the verifier', () => {
+    expect(parseUiManifest(JSON.stringify({ ...valid, signed: 'c2lnbmVk', signature: 'c2ln' }))).toEqual({
+      ...valid,
+      signed: 'c2lnbmVk',
+      signature: 'c2ln',
+    });
+  });
+
+  it('drops a signed field that is not a non-empty string, without rejecting the manifest', () => {
+    // An older shell still reads the unsigned fields; the verifier then refuses the missing pair.
+    expect(parseUiManifest(JSON.stringify({ ...valid, signed: 7, signature: '' }))).toEqual(valid);
+    expect(parseUiManifest(JSON.stringify({ ...valid, signed: 'c2lnbmVk' }))).toEqual({ ...valid, signed: 'c2lnbmVk' });
   });
 });
 
@@ -707,6 +729,16 @@ describe('decideStartWait', () => {
   });
 });
 
+/* Lines cowork-server prints when it refuses a launch hand-off, word for word:
+   cowork/cli.py prints the refusal prefix before the message of the
+   LaunchHandoffError that read_handoff_from_stdin in cowork/app_secret.py
+   raises. Literals, since this repository cannot import the server's code. */
+const SERVER_REFUSALS = {
+  late: 'cowork-server: no launch hand-off arrived on stdin within 10 s',
+  missing: 'cowork-server: the launch hand-off on stdin has no auth_token',
+  malformed: 'cowork-server: the launch hand-off on stdin is not valid JSON',
+} as const;
+
 describe('startFailureMessage', () => {
   it('names a failed credential clear as the reason the start stopped', () => {
     expect(startFailureMessage({ kind: 'credential-clear', exitCode: 3, spawnError: null, elapsedMs: 2_000 }))
@@ -728,6 +760,12 @@ describe('startFailureMessage', () => {
       .toBe('The backend exited while starting up (code 1) after 3.4s.');
   });
 
+  it("adds the server's own refusal line to an exit", () => {
+    const refusal = SERVER_REFUSALS.late;
+    expect(startFailureMessage({ kind: 'exited', exitCode: 1, spawnError: null, elapsedMs: 10_400, refusal }))
+      .toBe(`The backend exited while starting up (code 1) after 10s. ${refusal}`);
+  });
+
   it('says so when the process died without an exit code', () => {
     expect(startFailureMessage({ kind: 'exited', exitCode: null, spawnError: null, elapsedMs: 15_000 }))
       .toBe('The backend exited while starting up (no exit code) after 15s.');
@@ -741,6 +779,23 @@ describe('startFailureMessage', () => {
   it('names an incompatible backend without blaming startup time', () => {
     expect(startFailureMessage({ kind: 'incompatible', exitCode: null, spawnError: null, elapsedMs: 250 }))
       .toBe('The backend is running, but it is too old for this version of MindsHub Cowork.');
+  });
+});
+
+describe('serverStartRefusal', () => {
+  it("finds cowork-server's refusal as the last line of the attempt's output", () => {
+    const output = `INFO: loading settings\r\n  ${SERVER_REFUSALS.missing}  \n`;
+    expect(serverStartRefusal(output)).toBe(SERVER_REFUSALS.missing);
+  });
+
+  it('takes the last refusal when there are several, even with output after it', () => {
+    const output = `${SERVER_REFUSALS.malformed}\n${SERVER_REFUSALS.late}\nuv: process exited with 1\n`;
+    expect(serverStartRefusal(output)).toBe(SERVER_REFUSALS.late);
+  });
+
+  it('is null when the attempt printed no refusal', () => {
+    expect(serverStartRefusal('Traceback (most recent call last):\nImportError: no module named x\n')).toBeNull();
+    expect(serverStartRefusal('')).toBeNull();
   });
 });
 
@@ -955,5 +1010,135 @@ describe('decideBootShellInstall (ENG-2764)', () => {
     expect(decideBootShellInstall({ ...stranded, priorAttemptTarget: '25.9.1' })).toBe(true);
     expect(decideBootShellInstall({ ...stranded, priorAttemptTarget: '' })).toBe(true);
     expect(decideBootShellInstall({ ...stranded, targetVersion: undefined, priorAttemptTarget: '25.9.2' })).toBe(true);
+  });
+});
+
+describe('decideMigrationRestore', () => {
+  const AT_SPAWN: FileIdentity = { ino: 41n, size: 8_192n, mtimeNs: 1_700_000_000_123_456_789n };
+  /* The server writes a new copy through a temp file and a rename, so it has a
+     new inode. */
+  const WRITTEN: FileIdentity = { ino: 77n, size: 8_192n, mtimeNs: 1_700_000_090_000_000_000n };
+  const owned = (identity: FileIdentity): MigrationBackupFile => ({ kind: 'regular-file', ownedByUser: true, identity });
+  const failed = (serverStopped = true, copyAtSpawn: FileIdentity | null = AT_SPAWN): MigrationRestoreMoment =>
+    ({ kind: 'start-failed', copyAtSpawn, serverStopped });
+  const rejected = (serverStopped = true, copyAtSpawn: FileIdentity | null = AT_SPAWN): MigrationRestoreMoment =>
+    ({ kind: 'update-rejected', copyAtSpawn, serverStopped });
+  const beforeSpawn = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'before-spawn', serverStopped });
+  const NO_INTENT: MigrationRestoreIntent = { kind: 'missing' };
+  const owes = (copy: FileIdentity): MigrationRestoreIntent => ({ kind: 'recorded', copy });
+  const decide = (
+    moment: MigrationRestoreMoment,
+    backup: MigrationBackupFile,
+    intent: MigrationRestoreIntent = NO_INTENT,
+    database: FileIdentity | null = null,
+  ) => decideMigrationRestore({ moment, backup, intent, database });
+
+  it('restores a copy this start wrote, after a failed start or a rejected build', () => {
+    expect(decide(failed(), owned(WRITTEN))).toEqual({ action: 'restore', copy: WRITTEN });
+    expect(decide(rejected(), owned(WRITTEN))).toEqual({ action: 'restore', copy: WRITTEN });
+    // No copy at the spawn: any copy now is this start's.
+    expect(decide(failed(true, null), owned(AT_SPAWN))).toEqual({ action: 'restore', copy: AT_SPAWN });
+  });
+
+  it('never restores the copy that was there at the spawn, whatever its time says', () => {
+    expect(decide(failed(), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
+    expect(decide(rejected(), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
+    // A leftover is not wanted, so an unconfirmed stop owes nothing.
+    expect(decide(failed(false), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
+  });
+
+  it('counts any change to the inode, the size or the time in nanoseconds as a new copy', () => {
+    for (const changed of [{ ino: 42n }, { size: 8_193n }, { mtimeNs: AT_SPAWN.mtimeNs + 1n }]) {
+      const copy = { ...AT_SPAWN, ...changed };
+      expect(decide(failed(), owned(copy))).toEqual({ action: 'restore', copy });
+    }
+  });
+
+  it('restores nothing that is missing, a link, or another account\'s file', () => {
+    expect(decide(failed(), { kind: 'missing' })).toEqual({ action: 'keep', reason: 'no-backup' });
+    expect(decide(failed(), { kind: 'not-regular-file' })).toEqual({ action: 'keep', reason: 'not-regular-file' });
+    expect(decide(failed(), { kind: 'regular-file', ownedByUser: false, identity: WRITTEN }))
+      .toEqual({ action: 'keep', reason: 'foreign-owner' });
+  });
+
+  it('owes a wanted restore while the server may still hold the database', () => {
+    expect(decide(failed(false), owned(WRITTEN))).toEqual({ action: 'owe-restore', copy: WRITTEN });
+    expect(decide(rejected(false), owned(WRITTEN))).toEqual({ action: 'owe-restore', copy: WRITTEN });
+  });
+
+  it('leaves a spawn alone when no restore is owed', () => {
+    expect(decide(beforeSpawn(), owned(WRITTEN))).toEqual({ action: 'keep', reason: 'no-restore-intent' });
+    expect(decide(beforeSpawn(false), owned(WRITTEN))).toEqual({ action: 'keep', reason: 'no-restore-intent' });
+  });
+
+  it('finishes an owed restore from the copy its intent recorded, whatever that copy\'s age', () => {
+    expect(decide(beforeSpawn(), owned(AT_SPAWN), owes(AT_SPAWN))).toEqual({ action: 'finish-restore' });
+    expect(decide(failed(), owned(AT_SPAWN), owes(AT_SPAWN))).toEqual({ action: 'finish-restore' });
+    expect(decide(rejected(), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'finish-restore' });
+  });
+
+  it('only drops the intent once the database carries the recorded copy\'s identity', () => {
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), WRITTEN)).toEqual({ action: 'drop-intent' });
+    // Dropping the intent writes nothing a server reads, so it needs no proof that one is gone.
+    expect(decide(beforeSpawn(false), { kind: 'missing' }, owes(WRITTEN), WRITTEN)).toEqual({ action: 'drop-intent' });
+  });
+
+  it('refuses to finish an owed restore while the server may still hold the database', () => {
+    expect(decide(beforeSpawn(false), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+    expect(decide(failed(false), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+  });
+
+  it('refuses to finish an owed restore when the files no longer match its intent', () => {
+    expect(decide(beforeSpawn(), owned(WRITTEN), { kind: 'unreadable' })).toEqual({ action: 'refuse', reason: 'intent-unreadable' });
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), null)).toEqual({ action: 'refuse', reason: 'backup-missing' });
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), { ...WRITTEN, mtimeNs: WRITTEN.mtimeNs + 1n }))
+      .toEqual({ action: 'refuse', reason: 'backup-missing' });
+    expect(decide(beforeSpawn(), { kind: 'not-regular-file' }, owes(WRITTEN)))
+      .toEqual({ action: 'refuse', reason: 'backup-not-regular-file' });
+    expect(decide(beforeSpawn(), { kind: 'regular-file', ownedByUser: false, identity: WRITTEN }, owes(WRITTEN)))
+      .toEqual({ action: 'refuse', reason: 'backup-foreign-owner' });
+    expect(decide(beforeSpawn(), owned(AT_SPAWN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'backup-changed' });
+  });
+});
+
+describe('restoreRewritesCredentialClear', () => {
+  it('writes the marker again when the store had one at spawn', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: true, markSequenceAtSpawn: 3, markSequenceNow: 3 })).toBe(true);
+  });
+
+  it('writes the marker again when a sign-out marked the store during the start', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: false, markSequenceAtSpawn: 0, markSequenceNow: 1 })).toBe(true);
+  });
+
+  it('writes no marker for a store nobody marked', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: false, markSequenceAtSpawn: 2, markSequenceNow: 2 })).toBe(false);
+  });
+});
+
+describe('decideMigrationCleanup', () => {
+  it('deletes the backup after a start nothing holds, an accepted update, and a sign-out', () => {
+    for (const moment of [
+      { kind: 'start-succeeded', held: false },
+      { kind: 'update-accepted' },
+      { kind: 'signed-out' },
+    ] as const) {
+      expect(decideMigrationCleanup({ moment, restoreIntentExists: false })).toEqual({ action: 'discard' });
+    }
+  });
+
+  it('keeps the backup the updater holds across its start of a new build', () => {
+    expect(decideMigrationCleanup({ moment: { kind: 'start-succeeded', held: true }, restoreIntentExists: false }))
+      .toEqual({ action: 'keep', reason: 'held' });
+  });
+
+  it('never deletes a backup an owed restore still needs', () => {
+    for (const moment of [
+      { kind: 'start-succeeded', held: false },
+      { kind: 'start-succeeded', held: true },
+      { kind: 'update-accepted' },
+      { kind: 'signed-out' },
+    ] as const) {
+      expect(decideMigrationCleanup({ moment, restoreIntentExists: true })).toEqual({ action: 'keep', reason: 'restore-intent' });
+    }
   });
 });

@@ -30,6 +30,8 @@ const {
 }));
 
 vi.mock('../../platform/host', () => ({
+  // Console links read the signed-in account (useConsoleLink).
+  getAccessToken: () => Promise.resolve(null),
   host: { pickCodeFolder, getPathForFile },
   onMindsHubCredentialChanged: (listener: () => void) => {
     credentialListeners.add(listener);
@@ -59,14 +61,14 @@ vi.mock('./api', () => ({
     projectComputers: vi.fn(async () => ({ items: [{
       schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
       last_seen_at: '2026-08-23T09:00:00Z',
-      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     initializeGit: vi.fn(),
     workspaceModes: vi.fn(async () => ({ supported: ['worktree'], default: 'worktree' })),
     computers: vi.fn(async () => ({ items: [{
       schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
       last_seen_at: '2026-08-23T09:00:00Z',
-      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     readSourceContext,
     updateProject,
@@ -197,7 +199,8 @@ describe('NewTaskPanel', () => {
     vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: ['in_place'], default: 'in_place',
       worktree_unavailable_reason: 'Initialize Git to use a Worktree', can_initialize_git: true });
     vi.mocked(codingApi.initializeGit).mockResolvedValue({ supported: ['in_place'], default: 'in_place',
-      worktree_unavailable_reason: 'Make a first commit to use a Worktree', can_initialize_git: false });
+      worktree_unavailable_reason: 'Make a first commit to use a Worktree', worktree_unavailable_code: 'no_commits',
+      can_initialize_git: false });
     const onCreate = vi.fn(async () => {});
     render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
       models={models} modelMeta={modelMeta} {...projectProps} selectedProjectId={null} onCreate={onCreate} />);
@@ -207,8 +210,9 @@ describe('NewTaskPanel', () => {
     expect(screen.queryByRole('combobox', { name: 'Where the task works' })).not.toBeInTheDocument();
     expect(codingApi.initializeGit).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Initialize Git' }));
-    expect(codingApi.initializeGit).toHaveBeenCalledWith('C:\\Users\\Ian & Team\\plain folder');
-    expect(await screen.findByText('Make a first commit to use a Worktree')).toBeInTheDocument();
+    expect(codingApi.initializeGit).toHaveBeenCalledWith('C:\\Users\\Ian & Team\\plain folder', undefined);
+    // The coded reason is worded by the UI, so it follows the app's language.
+    expect(await screen.findByText('This repository has no commits yet. Make a first commit to use a Worktree.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Initialize Git' })).not.toBeInTheDocument();
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Fix it');
     await user.click(screen.getByRole('button', { name: /start task/i }));
@@ -269,6 +273,53 @@ describe('NewTaskPanel', () => {
     await user.click(screen.getByRole('button', { name: /start task/i }));
     await waitFor(() => expect(onCreate).toHaveBeenCalled());
     expect(onCreate).toHaveBeenCalledWith(expect.not.objectContaining({ workspaceMode: expect.anything() }));
+  });
+
+  it.each([false, true])('initializes a project and submits the same prompt once (retry: %s)', async (retry) => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: [], default: null,
+      worktree_unavailable_reason: 'Initialize Git to use a Worktree', worktree_unavailable_code: 'not_a_repository',
+      worktree_unavailable_folder: 'MindsHub-analytics', can_initialize_git: true });
+    vi.mocked(codingApi.initializeGit).mockResolvedValue({ supported: ['worktree'], default: 'worktree' });
+    if (retry) vi.mocked(codingApi.initializeGit).mockRejectedValueOnce(new Error('Git is busy'));
+    const onCreate = vi.fn(async () => {});
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
+    const start = await screen.findByRole('button', { name: 'Initialize Git and start task' });
+    expect(start).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Create a README for this project');
+    await user.click(start);
+    if (retry) {
+      expect(await screen.findByText('Git is busy')).toBeInTheDocument();
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Coding task' })).toHaveValue('Create a README for this project');
+      await user.click(start);
+    }
+    expect(codingApi.initializeGit).toHaveBeenCalledWith(undefined, project.id);
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: project.id, prompt: 'Create a README for this project',
+    })));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending Git start when the user edits the prompt during setup', async () => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.workspaceModes).mockResolvedValue({
+      supported: [], default: null, worktree_unavailable_code: 'no_commits', can_initialize_git: true,
+    });
+    let complete!: (value: Awaited<ReturnType<typeof codingApi.initializeGit>>) => void;
+    vi.mocked(codingApi.initializeGit).mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+    const onCreate = vi.fn(async () => {});
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
+    const input = screen.getByRole('textbox', { name: 'Coding task' });
+    await user.type(input, 'First prompt');
+    await user.click(await screen.findByRole('button', { name: 'Initialize Git and start task' }));
+    await user.type(input, ' edited');
+    await act(async () => complete({ supported: ['worktree'], default: 'worktree' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start task' })).toBeEnabled());
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(input).toHaveValue('First prompt edited');
   });
 
   it('sends the only usable mode when the project default is unavailable', async () => {
@@ -506,7 +557,7 @@ describe('NewTaskPanel', () => {
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
   });
 
-  it('says the org budget stops a project default model, and never mentions credits', async () => {
+  it('says a spent budget stops a project default model, and never mentions credits', async () => {
     const user = userEvent.setup();
     const budgetProject = { ...project, default_model: 'fable' };
     render(
@@ -527,7 +578,7 @@ describe('NewTaskPanel', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
 
-    expect(await screen.findByText("Your organization's budget is used up. Choose an available model or ask an owner or admin to raise it.")).toBeInTheDocument();
+    expect(await screen.findByText("A budget covering this model is used up. Choose an available model or ask an administrator to raise it.")).toBeInTheDocument();
     expect(screen.queryByText('Add credits or choose an available model.')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
   });

@@ -25,6 +25,7 @@ import {
   IMAGE_MODEL_FALLBACK,
   showJevSwitch,
   showRouterRoleRow,
+  jevClassifySwitch,
   SETTINGS_KEY_MAP,
 } from './settingsTransform';
 
@@ -678,6 +679,46 @@ describe('mergeRecommendedModels', () => {
       });
       expect(merged.modelEnabled).toEqual(withReasons.modelEnabled);
       expect(merged.modelDisabledReasons).toEqual({ sonnet: 'model_restricted' });
+    });
+  });
+
+  /* cowork-server marks the MindsHub list `stored` when the listing failed
+     and it served the ids its last good listing stored. App retries while the
+     marker reads stored, so the marker has to follow the list it describes. */
+  describe('mindsCatalog moves with the MindsHub list', () => {
+    const STORED = { recommendedModels: { 'minds-cloud': ['sonnet', 'mindshub_air'] }, mindsCatalog: 'stored' };
+    const heldStored = { ...held, mindsCatalog: 'stored' };
+
+    it('takes "stored" from a response that served the stored list', () => {
+      const merged = mergeRecommendedModels(held, STORED);
+      expect(merged.mindsCatalog).toBe('stored');
+      expect(merged.recommendedModels['minds-cloud']).toEqual(['sonnet', 'mindshub_air']);
+    });
+
+    it('clears "stored" when a live list arrives, so the retries stop', () => {
+      const merged = mergeRecommendedModels(heldStored, {
+        recommendedModels: { 'minds-cloud': ['mindshub_air', 'sonnet'] },
+        mindsCatalog: 'live',
+      });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('reads a list from a server that sends no marker as live', () => {
+      const merged = mergeRecommendedModels(heldStored, { recommendedModels: { 'minds-cloud': ['sonnet'] } });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('keeps the held marker when the response carries no MindsHub list, since the held list stays', () => {
+      const empty = { recommendedModels: { 'minds-cloud': [], anthropic: ['claude-opus-5'] } };
+      expect(mergeRecommendedModels(heldStored, empty).mindsCatalog).toBe('stored');
+      expect(mergeRecommendedModels(heldStored, empty).recommendedModels['minds-cloud']).toEqual(held.recommendedModels['minds-cloud']);
+      expect(mergeRecommendedModels({ ...held, mindsCatalog: 'live' }, empty).mindsCatalog).toBe('live');
+      expect(mergeRecommendedModels({}, empty).mindsCatalog).toBe('live');
+    });
+
+    it('reads an unknown marker as live', () => {
+      const merged = mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'cached' });
+      expect(merged.mindsCatalog).toBe('live');
     });
   });
 });
@@ -1451,5 +1492,26 @@ describe('jev routing settings', () => {
     [null, 'minds-cloud', false], // older server: nothing to save
   ])('shows the Jev switch for routing %j with coding on %s: %s', (routing, coding, shown) => {
     expect(showJevSwitch(routing, coding)).toBe(shown);
+  });
+});
+
+describe('jev classification setting', () => {
+  it('reads and writes the switch under the server key', () => {
+    expect(transformSettingsRows([{ key: 'jev_classify_enabled', value: 'False' }]))
+      .toMatchObject({ jevClassifyEnabled: false });
+    expect(diffSettingsForWrite({ jevClassifyEnabled: false }, { jevClassifyEnabled: true }))
+      .toEqual({ jev_classify_enabled: 'false' });
+  });
+
+  it.each([
+    [{ jevClassifyEnabled: true }, 'minds-cloud', { shown: true, available: true, checked: true }],
+    [{ jevClassifyEnabled: false }, 'minds-cloud', { shown: true, available: true, checked: false }],
+    // Elsewhere the agent has no classify(): off and locked, whatever is stored.
+    [{ jevClassifyEnabled: true }, 'anthropic', { shown: true, available: false, checked: false }],
+    [{ jevClassifyEnabled: true }, 'openai-compatible', { shown: true, available: false, checked: false }],
+    // A server without the setting: nothing to save.
+    [{}, 'minds-cloud', { shown: false, available: true, checked: true }],
+  ])('for settings %j with coding on %s: %j', (settings, coding, state) => {
+    expect(jevClassifySwitch(settings, coding)).toEqual(state);
   });
 });

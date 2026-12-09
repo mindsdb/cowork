@@ -2,16 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
 
 // Regression guard for PR #528: the desktop renderer is built by several CI
 // workflows, and the OTA bundle (publish-ui.yml) drifted from the installers —
 // it dropped a VITE_* var, silently gutting the shipped bundle with no failure.
 //
-// Enforces PARITY: every workflow that bakes VITE_* vars into the renderer must
+// Enforces PARITY: every workflow that ships the desktop renderer must
 // bake the SAME set, so any drift fails (for any var). The contract list also
 // catches a var dropped from every build at once. Scoped to the desktop builds
 // by keying on step-`env:` injection; the web/Docker build passes build-args
-// via `build-push-ecr` (a different profile, tracked in ENG-1163).
+// via `build-image` (a different profile, tracked in ENG-1163).
 
 // The renderer build-var contract. Update deliberately when the renderer's
 // build-time inputs change; the parity check then enforces it everywhere.
@@ -34,12 +35,26 @@ const read = (file: string): string => readFileSync(path.join(WORKFLOWS_DIR, fil
 const injectedViteVars = (text: string): Set<string> =>
   new Set([...text.matchAll(/^[ \t]+(VITE_[A-Z0-9_]+):[ \t]+\S/gm)].map((m) => m[1]));
 
+const OTA_FIXTURE_WORKFLOW = 'document-preview.yml';
 const rendererBuilds = readdirSync(WORKFLOWS_DIR)
   .filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'))
+  .filter((file) => file !== OTA_FIXTURE_WORKFLOW)
   .map((file) => ({ file, vars: injectedViteVars(read(file)) }))
   .filter((w) => w.vars.size > 0);
 
 describe('renderer-build workflows carry the same VITE_ build vars (regression: PR #528)', () => {
+  it('builds the macOS OTA fixture with only a fixed CalVer override', () => {
+    const source = read(OTA_FIXTURE_WORKFLOW);
+    expect([...injectedViteVars(source)]).toEqual(['VITE_APP_VERSION']);
+
+    // The OTA cases compare their caches with the version baked into this test shell.
+    const workflow = yaml.load(source) as {
+      jobs: Record<string, { steps: { run?: string; env?: Record<string, string> }[] }>;
+    };
+    const builds = workflow.jobs['macos-native'].steps.filter((step) => step.run?.trim() === 'npm run build');
+    expect(builds.map((step) => step.env?.VITE_APP_VERSION)).toEqual([expect.stringMatching(/^\d+(?:\.\d+){4}$/)]);
+  });
+
   // Guards against detection silently emptying the list (vacuous parity pass).
   it('detects the desktop renderer-build workflows', () => {
     const detected = rendererBuilds.map((w) => w.file).sort();
