@@ -677,8 +677,8 @@
       "stoppedNoItem": "O agente que escreveu esta página · parado: suas notas ficam na bandeja",
       "no_input_state": "O agente de {item} que escreveu esta página · não pode receber entradas agora: suas notas ficam na bandeja",
       "no_input_stateNoItem": "O agente que escreveu esta página · não pode receber entradas agora: suas notas ficam na bandeja",
-      "tab_gone": "O agente de {item} que escreveu esta página · o terminal dele foi encerrado: suas notas ficam na bandeja",
-      "tab_goneNoItem": "O agente que escreveu esta página · o terminal dele foi encerrado: suas notas ficam na bandeja",
+      "tab_gone": "O agente de {item} que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
+      "tab_goneNoItem": "O agente que escreveu esta página · o terminal dele não existe mais: suas notas ficam na bandeja",
       "paused": "O agente de {item} que escreveu esta página · pausado sem a pasta da sua branch: suas notas ficam na bandeja",
       "pausedNoItem": "O agente que escreveu esta página · pausado sem a pasta da sua branch: suas notas ficam na bandeja",
       "restarted": "O agente de {item} que escreveu esta página · o Cowork reiniciou enquanto ele rodava: suas notas só entram se a aba dele o mostrar ocioso; senão, ficam na bandeja",
@@ -696,7 +696,7 @@
       "input_not_clear": "Não enviado: em {agent}, feche menus e diálogos, aperte Ctrl+U ao menos uma vez e até esvaziar a entrada, depois Backspace, e envie uma mensagem. No vim, após G e A, tudo no modo inserção. Depois reenvie as notas.",
       "stopped": "Não enviado: {agent} está parado",
       "no_input_state": "Não enviado: {agent} não pode receber entradas agora. Ele pode estar iniciando, parando, ocupado ou num limite de uso. Reenvie as notas quando ele estiver ocioso.",
-      "tab_gone": "Não enviado: o terminal de {agent} foi encerrado",
+      "tab_gone": "Não enviado: o terminal de {agent} não existe mais",
       "not_delivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Veja antes a aba dele, se estiver aberta, e reenvie as notas só se a mensagem não estiver lá.",
       "taken_back": "{agent} pode não ter lido a mensagem do Cowork: ela voltou para a entrada, ou o turno parou antes de {agent} agir. Suas notas estão de volta na bandeja.",
       "stale_passage": "Não enviado: a página mudou desde que você anotou alguns trechos. Confira as notas marcadas e envie de novo.",
@@ -707,7 +707,10 @@
       "writer_paused": "Não enviado: {agent} não recebe entradas até o Cowork confirmar que está com a pasta da sua branch. Na aba dele, clique em Retomar agente se aparecer ou aguarde a reconexão. Depois reenvie as notas.",
       "taken_back_by_user": "Você pegou estas notas de volta de {agent}. Se {agent} já leu a mensagem do Cowork, ele pode recebê-las duas vezes.",
       "stopped_by_hook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
-      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas."
+      "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Na aba Enviados das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
+      "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
+      "restarted": "O Cowork reiniciou antes de isto ser enviado.",
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."
     },
     "screen": {
       "menuOrDialog": "Não enviado: o Cowork viu um menu ou diálogo na aba de {agent}. Feche-o, pressione Ctrl+U até esvaziar a entrada e reenvie as notas. Se não houver nenhum, o Cowork ainda não consegue ler esta aba.",
@@ -750,7 +753,8 @@
         "read": "{agent} está trabalhando nas suas notas",
         "working": "{agent} está trabalhando nas suas notas · {time}",
         "answered": "Respondido",
-        "resolved": "Resolvido"
+        "resolved": "Resolvido",
+        "queued": "Na fila"
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
       "resolve": "Resolver",
@@ -770,6 +774,51 @@
       "note": "Nota"
     }
   },
+  "sendQueue": {
+    "heading": "Na fila para {agent}:",
+    "reasons": {
+      "needs_you": "Aguarda sua resposta em {agent}.",
+      "no_input_state": "Aguarda até {agent} poder receber texto.",
+      "stopped": "Aguarda até {agent} ser retomado.",
+      "writer_paused": "Aguarda enquanto o Factory pausa {agent}.",
+      "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto: Enviar mesmo assim, ou Copiar como Markdown.",
+      "input_not_clear": "A entrada de {agent} tem um menu, um comando ou um texto colado. Isto será digitado assim que ela ficar livre, ou Copiar como Markdown."
+    },
+    "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
+    "actions": {
+      "sendNow": "Enviar agora",
+      "sendAnyway": "Enviar mesmo assim",
+      "copyMarkdown": "Copiar como Markdown",
+      "edit": "Editar",
+      "remove": "Remover",
+      "save": "Salvar",
+      "cancel": "Cancelar"
+    },
+    "returned": {
+      "removed_by_user": "Removido da fila. Seu texto voltou para a caixa.",
+      "restarted": "O Cowork reiniciou antes de isto ser enviado.",
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado.",
+      "agent_ended": "{agent} foi encerrado antes de isto ser enviado."
+    },
+    "refusals": {
+      "command": "O Cowork não digita comandos. Digite-o no Terminal de {agent}.",
+      "empty": "Não há nada para enviar.",
+      "too_long": "É longo demais para o Cowork digitar em {agent}. Encurte e envie de novo.",
+      "no_agent": "{agent} não está rodando em uma aba do Cowork, então o Cowork não pode digitar lá.",
+      "not_queued": "Isto já saiu da fila."
+    },
+    "failures": {
+      "not_main_frame": "O Cowork só aceita isto da própria janela.",
+      "unavailable": "O Cowork não conseguiu alcançar a fila de {agent}. Tente de novo em instantes."
+    },
+    "copied": "Copiado como Markdown.",
+    "copyFailed": "Não foi possível copiar. Tente de novo.",
+    "notesUnread": "Não foi possível ler estas notas. Tente de novo em instantes.",
+    "lineLink": "Linha {line}",
+    "textLabel": "Texto na fila para {agent}",
+    "noteLabel": "Texto da nota {number}",
+    "itemNotes": "{count, plural, one {# nota} other {# notas}}"
+  },
   "coordinator": {
     "openSession": "Abrir a sessão dele",
     "close": "Fechar o painel",
@@ -786,7 +835,6 @@
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
     "checkRepositories": "Confira as configurações dos repositórios do projeto e tente novamente.",
     "placeholder": "Pergunte ao coordenador",
-    "sendOff": "Enviar está desativado nesta versão. Para falar com o coordenador, use Abrir a sessão dele.",
     "noMessages": "Ainda não há mensagens.",
     "started": "{agent} iniciado em {title}, após a sua aprovação",
     "messages": "Mensagens",

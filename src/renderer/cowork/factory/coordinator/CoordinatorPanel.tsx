@@ -5,17 +5,20 @@
  * its own asks, and Cowork's own composer with Claude Code's picks (boards
  * R6-A, D-CoordCards and ST-Panels).
  *
- * Send stays off: nothing in this build types into an agent's Terminal
- * (src/main/factory/launcher.ts types nothing into the pty), so the panel
- * sends nothing and points to the coordinator's own session instead.
+ * Send types the text into the coordinator's own tab through desktop main's
+ * send queue, which types it at once or queues it until the coordinator can
+ * take it. The panel lists what waits, and text that comes back from the
+ * queue, as by Remove, a restart or the coordinator's end, goes back into
+ * its box with a line that says why.
  */
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CirclePlay, Folder, X } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
@@ -24,6 +27,10 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
+import type { InboxSnapshot } from '../inbox/inboxModel';
+import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES } from '../queue/queueModel';
+import { SendQueueList } from '../queue/SendQueueList';
+import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
@@ -45,7 +52,24 @@ export interface CoordinatorPanelProps extends StartCatalog {
   onOpenPage?: OpenLibraryTab;
 }
 
-const neverSend = () => false;
+/* The line under the panel's box: what the last send came to, or why text
+   came back into the box. */
+type FootLine =
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly agent: string }
+  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
+  | { readonly kind: 'failed'; readonly failure: 'not_main_frame' | 'unavailable' }
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause; readonly agent: string };
+
+/* Whether text that came back to a coordinator's box belongs in this
+   panel's: it went to this coordinator, or to another of this project's,
+   as one that ended, or to one the Inbox no longer lists, whose text no
+   other panel would take. */
+function returnsHere(text: ReturnedText, sessionId: string | null, projectId: string, snapshot: InboxSnapshot | null): boolean {
+  if (text.sessionId === sessionId) return true;
+  if (snapshot === null) return false;
+  const session = snapshot.sessions.find(candidate => candidate.session_id === text.sessionId);
+  return session ? session.project_id === projectId : true;
+}
 
 /* The messages area's lines, oldest first. */
 type PanelLine =
@@ -81,7 +105,11 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   const { t: writer } = useTranslation('factoryLibrary');
   const view = useCoordinator(storeKey, projectId);
   /* The asks' stream also tells the panel when to read the coordinator again. */
-  const { asks, answer, error: streamDown } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  const { asks, answer, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  const queue = useSendQueueStore();
+  /* Text that came back from the queue, appended to the box's draft. */
+  const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
+  const [footLine, setFootLine] = useState<FootLine | null>(null);
   const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
   /* Whether the user's Claude Code takes Ultracode at any effort, as the
      start card's checks found; false until they answer. */
@@ -108,6 +136,58 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
+
+  /* Text that came back to a coordinator's box goes into this one's draft,
+     after what the user typed, with the line of the last to come: what the
+     store holds when the panel opens, and what comes later. The store's
+     record that a box took it keeps any box from taking it twice, and the
+     take itself changes the store, so the check skips the changes it
+     makes. */
+  useEffect(() => {
+    let live = true;
+    let checking = false;
+    const check = () => {
+      if (!live || checking) return;
+      const back = returnedTo(queue.getState(), 'dock').filter(text => returnsHere(text, sessionId, projectId, snapshot));
+      if (back.length === 0) return;
+      checking = true;
+      try {
+        for (const text of back) void queue.take(text.id);
+      } finally {
+        checking = false;
+      }
+      setPrefill(current => ({ text: back.map(text => text.text).join('\n'), bump: (current?.bump ?? 0) + 1, append: true }));
+      const last = back[back.length - 1];
+      setFootLine({ kind: 'returned', cause: last.cause, agent: last.agentName });
+    };
+    const stop = queue.subscribe(check);
+    void Promise.resolve().then(check);
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [queue, sessionId, projectId, snapshot]);
+
+  /* Send: the box empties once desktop main typed or queued the text. A
+     refusal or failure keeps the text in the box, with its line here, since
+     the Composer shows its own error only in its attach menu. */
+  async function send(text: string) {
+    if (!sessionId) return;
+    setFootLine(null);
+    let outcome: SendTypeOutcome;
+    try {
+      outcome = await queue.type({ sessionId, box: 'dock', text });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    if (outcome.kind === 'typed') {
+      setFootLine({ kind: 'typed', state: outcome.state, agent: outcome.agentName });
+    } else if (outcome.kind === 'refused' || outcome.kind === 'failed') {
+      setFootLine(outcome);
+      throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
+    }
+  }
+  const canSend = (text: string) => Boolean(sessionId) && !reconnecting && Boolean(text.trim());
 
   /* The start card and its Start unmount once the coordinator runs. */
   useLayoutEffect(() => {
@@ -239,16 +319,29 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       </>}
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
-      <Composer placeholder={t('coordinator.placeholder')} canSend={neverSend} hideMeta
+      <SendQueueList sessionId={sessionId} />
+      <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta
         draftKey={JSON.stringify(['factory-coordinator', storeKey, projectId])}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
           <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={flexibleUltracode}
             disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />
-      {session && <p role="note" className="m-0 text-xs text-ink-3">{t('coordinator.sendOff')}</p>}
+      {/* Mounted throughout, so a screen reader hears the line when it comes. */}
+      <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
+        {footLine && footText(t, footLine, agent)}
+      </p>
     </footer>
   </aside>;
+}
+
+function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {
+  switch (line.kind) {
+    case 'typed': return t('tray.sent.states.' + line.state, { agent: line.agent });
+    case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
+    case 'failed': return t(FAILURE_LINES[line.failure], { agent });
+    case 'returned': return t(RETURN_LINES[line.cause], { agent: line.agent });
+  }
 }
 
 /* The start card, or its lone Start after Not now, with what holds the start.

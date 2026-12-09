@@ -3,7 +3,9 @@
  * reader placed each note on the version it shows, who Send reaches, and the
  * actions the tray and the reader's keys take. A send goes through desktop
  * main (platform/host's factoryTray), which types it into the writer's
- * terminal.
+ * terminal, or queues it until the writer can take it. The actions on a
+ * queued send go to desktop main's queue through the window's send queue
+ * store.
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import {
@@ -17,9 +19,11 @@ import {
   type TraySendRow,
   type TraySendState,
 } from '../../../../shared/factory-contract';
+import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import type { InboxSnapshot } from '../inbox/inboxModel';
+import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import {
@@ -155,14 +159,16 @@ interface SendAnswer {
 }
 
 /* Whether the sends list shows the answer's send past the return the
-   answer names: in any state but `sending`, unless it is that same return.
+   answer names: in any state but `sending` or `queued`, unless it is that
+   same return. A send that waits in desktop main's queue may still come
+   back, as with `tab_gone`, so it hasn't moved on.
    The sends list holds a returned send while its notes are back in the tray
    (`list_sends` in cowork-server's cowork/factory/tray.py), so a send it
    holds `returned` for the answer's own reason hasn't moved on, and one
    returned for another reason, as by Back to tray, has. A list read before
    the answer can hold the send only as `sending`. */
 function movedOn(send: TraySendRow, notice: TrayNotice): boolean {
-  if (send.state === 'sending') return false;
+  if (send.state === 'sending' || send.state === 'queued') return false;
   return !(send.state === 'returned' && notice.kind === 'returned' && send.reason === notice.reason);
 }
 
@@ -171,7 +177,9 @@ function movedOn(send: TraySendRow, notice: TrayNotice): boolean {
    Otherwise the answer stands while one of its notes is in the tray. A
    failed send's notes may wait in a `sending` send until its sweep, so a
    failed answer also stands while the page has a `sending` send, or while
-   its sends haven't loaded. */
+   its sends haven't loaded. A `queued` send doesn't count: its notes wait in
+   desktop main's queue, which the Sent tab shows, and no sweep brings them
+   back. */
 function answerStands({ notice, sendId, noteIds }: SendAnswer, notes: readonly TrayNote[] | null,
   sends: readonly TraySendRow[] | null): boolean {
   if (notice === null) return false;
@@ -207,7 +215,9 @@ function saveKey(pageId: string, anchor: TrayAnchor, note: string | null): strin
    read (`_return_lost_sends` in cowork-server's cowork/factory/tray.py): one
    still `sending`, and one `typed` that no prompt holds. A prompt that holds a typed send moves it to
    `next_step` or `read` (`_read` in cowork/factory/tray_joins.py), so every
-   `typed` row is one no prompt holds yet. */
+   `typed` row is one no prompt holds yet. A `queued` send isn't swept: its
+   clock starts only once desktop main releases it and it moves to
+   `sending`. */
 const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending', 'typed']);
 /* The tray reads its lists again 1 s after a swept send is due. */
 const TRAY_SWEEP_RELOAD_MS = TRAY_SENDING_TIMEOUT_SECONDS * 1_000 + 1_000;
@@ -329,6 +339,9 @@ export interface LibraryTray {
   /* Back to tray: the send's notes come back to the tray, and the tray
      shows the Notes tab. */
   takeBack: (sendId: string) => Promise<boolean>;
+  /* An action on a queued send. Remove brings its notes back to the tray
+     with `removed_by_user`, and the tray shows the Notes tab. */
+  queueAct: (action: SendQueueAction) => Promise<SendQueueActionOutcome>;
   reader: ReaderTray;
 }
 
@@ -391,6 +404,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
      left the tray (cowork-server's create_note), so a save again after a
      send took the note makes a new one. */
   const pendingSaves = useRef(new Map<string, PendingSave>());
+  const queue = useSendQueueStore();
 
   const { reload: reloadNotes } = notesList;
   const { reload: reloadSends } = sendsList;
@@ -586,6 +600,36 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     }
   }
 
+  /* An action on a queued send, through desktop main's queue. Remove closes
+     the send for good with `removed_by_user` and brings its notes back to
+     the tray, so the tray marks both lists so before their reads answer, as
+     Back to tray does, drops the page's last answer, and shows the Notes
+     tab. Every outcome reads the sends again, since an edit, a typing or a
+     refusal for a send that left the queue changed what the list holds. */
+  async function queueAct(action: SendQueueAction): Promise<SendQueueActionOutcome> {
+    const forPage = pageId;
+    const row = sends.rows?.find(send => send.send_id === action.id);
+    const outcome = await queue.act(action);
+    if (signal().aborted) return outcome;
+    if (outcome.kind === 'removed' && row) {
+      const at = new Date().toISOString();
+      sendsList.change(forPage, rows => rows.map(send => send.send_id === action.id
+        ? { ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [], updated_at: at } : send));
+      notesList.change(forPage, list => ({
+        ...list, returned: { send_id: action.id, agent_name: row.agent_name, reason: 'removed_by_user', returned_at: at },
+      }));
+      setAnswers(map => {
+        const next = new Map(map);
+        next.delete(forPage);
+        return next;
+      });
+      update(forPage, { tab: 'notes' });
+      notesChanged(forPage);
+    }
+    if (stillShown(forPage)) sends.reload();
+    return outcome;
+  }
+
   async function send(sendAnyway = false): Promise<TraySendOutcome | null> {
     const forPage = pageId;
     if (!connected || !canSend || inFlight.current.has(forPage) || !placements || sendable.length === 0) return null;
@@ -704,6 +748,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     remove,
     resolve,
     takeBack,
+    queueAct,
     reader,
   };
 }

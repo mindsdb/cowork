@@ -3,7 +3,7 @@
  * Sent tab, and the Tray button in the page's header that counts them.
  */
 import { Inbox } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type Ref, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -17,8 +17,12 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { StaleBar } from '../StaleBar';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, ReasonLine, type QueueAct } from '../queue/QueuedItem';
+import { isHoldReason } from '../queue/queueModel';
+import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import { fileName, isOpenSend, quoteContext, writerSession, type TrayCount, type TrayRecipient, type TrayRowAnswer } from './trayModel';
 import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
+import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import './tray.css';
 
@@ -105,11 +109,11 @@ export function TrayPanel({ tray, path, onClose }: TrayPanelProps) {
   const titleId = useId();
   const aside = useRef<HTMLElement>(null);
   const focus = useTrayFocus(aside);
-  /* A send from the tray: a typed one moves the notes to the Sent tab, and
-     focus goes with them. */
+  /* A send from the tray: a typed or queued one moves the notes to the Sent
+     tab, and focus goes with them. */
   async function send(sendAnyway = false) {
     const outcome = await tray.send(sendAnyway);
-    if (outcome?.kind === 'typed') focus.when({ ready: () => true, target: () => sentTabOf(focus) });
+    if (outcome?.kind === 'typed' || outcome?.kind === 'queued') focus.when({ ready: () => true, target: () => sentTabOf(focus) });
   }
   /* ] takes Option, since German, Italian, Spanish and French Mac layouts
      type it with Option, and Chromium reports it as ']' with altKey set. */
@@ -445,9 +449,10 @@ function returnWords(tray: LibraryTray, send: TraySendRow): string | null {
 
 /* A send the user can resolve or take back to the tray: an open one that
    desktop main is done with. The sidecar refuses Back to tray while the
-   send is `sending`. */
+   send is `sending`, and a `queued` send offers the queue's actions in
+   their place. */
 function resolvable(send: TraySendRow): boolean {
-  return isOpenSend(send) && send.state !== 'sending';
+  return isOpenSend(send) && send.state !== 'sending' && send.state !== 'queued';
 }
 
 function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
@@ -483,6 +488,13 @@ function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
   async function takeBack(sendId: string) {
     if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesTabOf(focus) });
   }
+  /* Remove on a queued send shows the Notes tab, where its notes came back,
+     and focus goes to its tab, as after Back to tray. */
+  const queueAct: QueueAct = async action => {
+    const outcome = await tray.queueAct(action);
+    if (outcome.kind === 'removed') focus.when({ ready: () => true, target: () => notesTabOf(focus) });
+    return outcome;
+  };
   return <>
     {!tray.connected && loadedAt !== null && <StaleBar>{t('tray.sent.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>}
     {listed.length === 0 && resolved.length === 0 && !returnedWords
@@ -494,7 +506,7 @@ function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
         {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
           {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
-            onTakeBack={() => takeBack(send.send_id)} />)}
+            onTakeBack={() => takeBack(send.send_id)} onQueueAct={queueAct} />)}
         </ul>}
         {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.sent.resolved')}>
           <ul className="m-0 grid list-none gap-2 p-0">
@@ -532,15 +544,19 @@ interface SentRowProps {
   /* Each open row's actions, which a Resolved row doesn't take. */
   onResolve?: () => void;
   onTakeBack?: () => void;
+  /* The actions on a queued send, which only an open row takes. */
+  onQueueAct?: QueueAct;
 }
 
 /* A send's row: who it went to, how many notes, when, and what the writer
    did with it. An open send desktop main is done with offers Resolve, then
    Back to tray, which wrap onto a second line when the row is too narrow.
+   A queued send says why it waits and offers the queue's actions instead
+   (QueuedSend).
    A send that came back says why with its return's words (returnWords), as
    the Notes tab does, offers neither, and draws the board's amber attention
    border (.sdi.att). */
-function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
+function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
   const now = useNow();
@@ -562,11 +578,44 @@ function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
       <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`}>{state}</p>
+    {!returned && send.state === 'queued' && onQueueAct && <QueuedSend send={send} act={onQueueAct} />}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
+}
+
+/* A queued send's line and actions under its "Queued": why it waits, as
+   desktop main's queue says it, or the sends list while the queue's
+   snapshot doesn't hold it, then the actions its reason offers. Copy as
+   Markdown copies its notes with their quotes and line links, and Edit
+   opens a box for each note's own words under its quote. The sends list
+   holds a queued send's notes. */
+function QueuedSend({ send, act }: { send: TraySendRow; act: QueueAct }) {
+  const { t } = useTranslation('factory');
+  const { store, state } = useSendQueue();
+  const [editing, setEditing] = useState(false);
+  const item = findItem(state.snapshot, send.send_id);
+  const reason = item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
+  const agent = send.agent_name;
+  const hasNotes = send.notes.length > 0;
+  async function markdown(): Promise<string | null> {
+    return hasNotes ? trayMarkdown(send.page_id, send.notes, line => t('sendQueue.lineLink', { line })) : null;
+  }
+  function edit() {
+    if (hasNotes) setEditing(true);
+    else store.notice(send.send_id, { kind: 'notes_unread' });
+  }
+  return <>
+    {reason && <ReasonLine reason={reason} agent={agent} />}
+    {editing
+      ? <QueuedNotesEditor id={send.send_id} notes={send.notes} onDone={() => setEditing(false)} act={act} />
+      : <div className="flex flex-wrap gap-1.5">
+        <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} markdown={markdown} onEdit={edit} act={act} />
+      </div>}
+    <NoticeLine id={send.send_id} agent={agent} />
+  </>;
 }
 
 /* The row of a return the notes list names with one of SENT_RETURNS, for a
