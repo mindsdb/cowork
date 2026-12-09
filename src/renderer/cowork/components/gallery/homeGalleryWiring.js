@@ -1,6 +1,18 @@
 // How the app connects the Use Case Gallery to Home: what the gallery's hook
 // is told about the page, and the props Home gets from the gallery. Kept here
 // so the wiring is the same in the app and in the tests that check it.
+//
+// What the two sides keep true, through the render-time checks in HomeView
+// (seenUseCaseOpen, seenStartKey, seenStartPlaced) and useHomeGallery
+// (seenHome):
+// - Home's box and the gallery always name the same use case, so a start
+//   picked in the gallery is the one the box shows, and the gallery never
+//   offers starts for a use case the box no longer has.
+// - A send, or leaving Home (or Home being rebuilt), starts the gallery's
+//   place over: the box's use case doesn't survive either, so the gallery
+//   mustn't bring it back.
+// - "‹ Use cases" and the "Use Case Gallery" crumb clear only the use case
+//   (and its start): text the person typed in the box stays.
 
 /**
  * useHomeGallery's inputs from the app's page state.
