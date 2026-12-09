@@ -74,6 +74,12 @@ interface NumberPlace {
   ascenderTop: number;
   xTop: number;
   lineAbove: number;
+  /* 1 where the canvas measures glyph ink in whole pixels, else 0. Chromium
+     on Linux hints Inter and measures the hinted glyphs, at 2x as at 1x:
+     its 14 px H is 11 px tall there and 10.19 px on macOS, its 10 px digits
+     8 px and 7.28 px. The layout, the line's top and the number's lift, is
+     the same on both. */
+  inkStep: number;
 }
 
 function numberPlace(page: Page): Promise<NumberPlace> {
@@ -106,6 +112,7 @@ function numberPlace(page: Page): Promise<NumberPlace> {
       ascenderTop: baseline - ascenders,
       xTop: baseline - lowercase,
       lineAbove: line.top - (parseFloat(text.lineHeight) - line.height),
+      inkStep: [capitals, ascenders, lowercase, measured.actualBoundingBoxAscent].every(Number.isInteger) ? 1 : 0,
     };
   });
 }
@@ -121,17 +128,22 @@ type Clears = 'capitals' | 'lowercase';
    lists, quotes and table cells leave room for the digits above the
    capitals and ascenders. A heading's tighter leading doesn't, so there the
    digits end above its lowercase letters and dip into its capitals and
-   ascenders. */
+   ascenders. Where the canvas measures ink in whole pixels (inkStep), each
+   bound allows one more pixel. At the top, that pixel is the measure's
+   rounding: the line above's ink still ends 3 px or more above the digits.
+   At the bottom, it is ink Linux draws at 1x: the hinted digits' bottom
+   pixel row is the hinted capitals' and ascenders' top row, where on macOS
+   that row holds only the capital's 18% fringe. */
 function expectRaisedAtEnd(place: NumberPlace, clears: Clears) {
   const where = JSON.stringify(place);
   expect(Math.abs(place.left - place.lineEnd), where).toBeLessThanOrEqual(2);
   if (clears === 'capitals') {
-    expect(place.inkBottom, `cap top: ${where}`).toBeLessThanOrEqual(place.capTop + 0.5);
-    expect(place.inkBottom, `ascender top: ${where}`).toBeLessThanOrEqual(place.ascenderTop + 0.5);
+    expect(place.inkBottom, `cap top: ${where}`).toBeLessThanOrEqual(place.capTop + 0.5 + place.inkStep);
+    expect(place.inkBottom, `ascender top: ${where}`).toBeLessThanOrEqual(place.ascenderTop + 0.5 + place.inkStep);
   } else {
-    expect(place.inkBottom, where).toBeLessThanOrEqual(place.xTop);
+    expect(place.inkBottom, where).toBeLessThanOrEqual(place.xTop + place.inkStep);
   }
-  expect(place.inkTop, where).toBeGreaterThanOrEqual(place.lineAbove + 0.5);
+  expect(place.inkTop, where).toBeGreaterThanOrEqual(place.lineAbove + 0.5 - place.inkStep);
 }
 
 /* Selects the first run of `words` in the reader, which has focus, then highlights it with h. */
@@ -346,9 +358,10 @@ function watchCauses(locale: string): Record<string, string> {
   return (JSON.parse(readFileSync(file, 'utf8')) as { watch: { causes: Record<string, string> } }).watch.causes;
 }
 
-/* The lines an element's text takes in its own box, and in a box 95% as
-   wide, from the distinct tops of its line boxes. */
-function textLines(element: Element): { full: number; narrow: number } {
+/* The lines an element's text takes in its own box, and in a box `share`
+   percent as wide with the text set at its font's own advances, from the
+   distinct tops of its line boxes. */
+function textLines(element: Element, share: number): { full: number; narrow: number } {
   const box = element as HTMLElement;
   const lines = () => {
     const range = document.createRange();
@@ -356,9 +369,11 @@ function textLines(element: Element): { full: number; narrow: number } {
     return new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size;
   };
   const full = lines();
-  box.style.maxWidth = '95%';
+  box.style.maxWidth = `${share}%`;
+  box.style.textRendering = 'geometricPrecision';
   const narrow = lines();
   box.style.maxWidth = '';
+  box.style.textRendering = '';
   return { full, narrow };
 }
 
@@ -369,11 +384,25 @@ function textLines(element: Element): { full: number; narrow: number } {
    or fewer in every locale: in the Notes tab's footer, and taken_back,
    not_delivered, stopped_by_hook and taken_back_by_user on the send's row
    in the Sent tab. Each also fits in a box
-   95% as wide as the one it gets, so the bound holds for a font that sets
-   the text up to 5% wider than the one this spec ran with. The Latin text
-   is in the bundled Inter. The CJK text falls back to a system font, which
-   differs from one OS to another, and CI runs this spec on Linux. */
+   95% as wide as the one it gets, set at its font's own advances
+   (geometricPrecision), so the bound holds for a font or a platform that
+   sets the text up to 5% wider than those advances. Chromium on Linux, at
+   1x, rounds each glyph's advance to a whole pixel, which sets Inter up to
+   about 5% wider than its advances, by size and weight (a 12.5 px pangram:
+   277 px, against 265.5 px on macOS and with geometricPrecision on Linux). The full box measures
+   that rounded text, so CI's Linux run checks it as Linux users see it.
+   The Latin text is in the bundled Inter. The CJK text falls back to a
+   system font, which differs from one OS to another. On CI's Linux runner,
+   ja and ko fall back to WenQuanYi Zen Hei, a Chinese font, which needs a
+   97% box for ja's input_not_clear words and a 96% box for ko's leftover
+   stop words. Noto Sans CJK JP and KR, which Ubuntu and Fedora set those
+   locales in, fit both in the 95% box, as macOS's Hiragino Sans and Apple
+   SD Gothic Neo do, so on Linux Japanese and Korean words get a 97% box.
+   Chinese words keep the 95% box there: WenQuanYi Zen Hei is a Chinese
+   font, and they fit it. */
 const MAX_REASON_LINES = 4;
+/* Japanese and Korean words: kana or Hangul, which Chinese text has none of. */
+const KANA_OR_HANGUL = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const NOTICE_REASONS = TRAY_REASONS;
 /* Desktop main's failures with words of their own, and those words' key. */
 const FAILURES = [['unavailable', 'failed'], ['page_check_failed', 'page_check_failed']] as const;
@@ -404,9 +433,10 @@ const STOPS = ['cleared', 'leftover'] as const;
 async function fitsTheTray(element: Locator, words: string, what: string) {
   await expect(element).toHaveText(words);
   await element.page().evaluate(() => document.fonts.ready);
-  const { full, narrow } = await element.evaluate(textLines);
+  const share = process.platform === 'linux' && KANA_OR_HANGUL.test(words) ? 97 : 95;
+  const { full, narrow } = await element.evaluate(textLines, share);
   expect(full, what).toBeLessThanOrEqual(MAX_REASON_LINES);
-  expect(narrow, `${what}, 95% wide`).toBeLessThanOrEqual(MAX_REASON_LINES);
+  expect(narrow, `${what}, ${share}% wide`).toBeLessThanOrEqual(MAX_REASON_LINES);
 }
 
 async function openTray(page: Page, button: string): Promise<Locator> {
@@ -647,8 +677,9 @@ test('the kind chip, the byline link and a header that grows leave the toolbar, 
     el.prepend(spacer);
   });
   await grow();
-  await expect.poll(gap).toBeGreaterThanOrEqual(0);
-  expect(await gap()).toBeLessThanOrEqual(4);
+  /* Until the toolbar follows, at the next frame, it sits 42 px above the selection. */
+  await expect.poll(gap).toBeLessThanOrEqual(4);
+  expect(await gap()).toBeGreaterThanOrEqual(0);
 
   /* An open note box sits 8 px under its passage and follows it down with the words typed in it. */
   await reader.focus();
@@ -682,7 +713,7 @@ test('the kind chip, the byline link and a header that grows leave the toolbar, 
   await expect(reader.locator('.library-tray-mark-number')).toHaveText('1');
   expectRaisedAtEnd(await numberPlace(page), 'capitals');
   await grow();
-  await expect.poll(async () => { const place = await numberPlace(page); return place.inkTop - place.lineAbove; })
+  await expect.poll(async () => { const place = await numberPlace(page); return place.inkTop + place.inkStep - place.lineAbove; })
     .toBeGreaterThanOrEqual(0.5);
   expectRaisedAtEnd(await numberPlace(page), 'capitals');
 });

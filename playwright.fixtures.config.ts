@@ -16,6 +16,16 @@ const suites = browserFixtureConfigs(__dirname, ['fixtures']).filter(({ name }) 
 
 const webServers = (config: PlaywrightTestConfig) => [config.webServer ?? []].flat();
 
+/* Two servers on one port fail the whole run with "already used", so name the suites instead. */
+const ports = suites.flatMap(({ name, config }) => webServers(config).flatMap((server) => {
+  const port = server.port ?? (server.url ? Number(new URL(server.url).port) : undefined);
+  return port ? [{ name, port }] : [];
+}));
+for (const { port } of ports) {
+  const owners = ports.filter((other) => other.port === port).map((other) => other.name);
+  if (owners.length > 1) throw new Error(`Browser fixture suites ${owners.join(' and ')} share port ${port}; give each its own.`);
+}
+
 export default defineConfig({
   testDir: './e2e',
   // playwright.config.ts excludes the specs a fixture config claims.
