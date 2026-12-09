@@ -31,7 +31,7 @@ When the user invokes `/ota`, determine which action they want. **If unclear, de
 
 Steps:
 
-1. Read the config file and report the current `DEV_MODE` value. Explain what it means using the friendly names from the dev mode table below.
+1. Read only the `DEV_MODE` line of the config file (`grep -E '^DEV_MODE=' <config file>`) and report its value. Explain what it means using the friendly names from the dev mode table below.
 2. Fetch `https://mindsdb.github.io/antontron-releases/latest.json` and extract the published version, the release CalVer (e.g. `2.26.12.7.3` for tag `v2.26.12.7.3`). Check that it also carries `signed` and `signature`. A shell that verifies page updates ([cowork#1560](https://github.com/mindsdb/cowork/pull/1560) and later) takes no update from a manifest without them, so report a missing pair as "Unsigned: shells that verify page updates won't take it; older shells still will". A shell from before cowork#1560 checks no signature: it reads the unsigned `url` and `sha256`, which `publish-ui` keeps in `latest.json` for those shells, and takes the update whether or not the pair is there.
 3. Run `git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main` to get the latest release tag on main.
 4. Compare the published version against that tag without its `v`. Report whether they match.
@@ -77,11 +77,11 @@ Switch how the local app loads the renderer. There are three modes:
 
 Steps:
 
-1. If the user didn't specify a mode, show the current mode (read the config file) and present the three options with their descriptions. Ask which they'd like.
-2. Read the config file.
-3. If a `DEV_MODE=...` line exists, replace it with the new value. If switching to Production and no `DEV_MODE` line exists, no change is needed (it's the default).
-4. If no `DEV_MODE` line exists, append the new value.
-5. Write the file back, preserving all other lines.
+1. If the user didn't specify a mode, show the current mode (the `DEV_MODE` line only) and present the three options with their descriptions. Ask which they'd like.
+2. Look up the `DEV_MODE` line only, as in the status check.
+3. If a `DEV_MODE=...` line exists, change that line in place (`sed -i '' 's/^DEV_MODE=.*/DEV_MODE=<mode>/' <config file>`). If switching to Production and no `DEV_MODE` line exists, no change is needed (it's the default).
+4. If no `DEV_MODE` line exists, append it (`printf '\nDEV_MODE=<mode>\n' >> <config file>`).
+5. Leave every other line of the file untouched.
 6. Confirm the change and remind the user to **restart the app** for it to take effect.
 7. If setting to **Live**, remind them to run `npm run dev` first.
 8. If setting to **Production**, also clear the OTA cache (`rm -rf ~/Library/Application\ Support/anton/ui-cache/` on a prod build; other build kinds keep it in the Cowork home, e.g. `~/.cowork-dev/ui-cache/`) so the app downloads a fresh bundle on next launch.
@@ -107,6 +107,6 @@ Steps:
 ## Safety
 
 - Never modify source files (`src/main/ui-updater.ts`, etc.) through this skill -- operational management only.
-- Always read the config file before writing to avoid clobbering other settings.
+- The config file holds provider API keys. Never print, read whole, or rewrite it: read and change only the `DEV_MODE` line.
 - When modifying env vars, preserve all other lines including comments and blank lines.
 - The OTA cache (`ui-cache/`) only contains downloaded bundles that will be re-fetched -- safe to delete.
