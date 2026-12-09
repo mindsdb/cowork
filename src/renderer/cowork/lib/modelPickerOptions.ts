@@ -161,17 +161,6 @@ function firstRunnableModel(
   return null;
 }
 
-/**
- * What a send on Model Router will run, for the line under its pill: the
- * planning model and the effort the server applies to it ("GPT-6 Astra ·
- * Medium"). When that model can't run, the model that answers instead and
- * why ("MindsHub Air · GPT-6 Astra needs credits"), or, with nothing left
- * that can run, the model and why ("GPT-6 Astra · Needs credits"). So the
- * pill never shows a model as ready when it isn't. A custom id typed for
- * one's own provider shows as its id; on MindsHub, an id the availability
- * map doesn't list can't run, as the server treats it. Null when no planning
- * model is known or the catalog hasn't loaded.
- */
 /** Model Router's line, and whether it warns: the Settings model can't run
     as it is (another model answers, or none can). */
 export interface ModelRouterStatus {
@@ -179,6 +168,7 @@ export interface ModelRouterStatus {
   warning: boolean;
 }
 
+/** The line's text alone. */
 export function modelRouterDetail(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},
@@ -188,6 +178,17 @@ export function modelRouterDetail(
   return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault)?.text ?? null;
 }
 
+/**
+ * What a send on Model Router will run, for the line on its pill: the
+ * planning model and the effort the server applies to it ("GPT-6 Astra ·
+ * Medium"). When that model can't run, the model that answers instead and
+ * why ("MindsHub Air · GPT-6 Astra needs credits"), or, with nothing left
+ * that can run, the model and why ("GPT-6 Astra · Needs credits"). So the
+ * pill never shows a model as ready when it isn't. A custom id typed for
+ * one's own provider shows as its id; on MindsHub, an id the availability
+ * map doesn't list can't run, as the server treats it. Null when no planning
+ * model is known or the catalog hasn't loaded.
+ */
 export function modelRouterStatus(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},

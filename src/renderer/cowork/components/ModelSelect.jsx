@@ -435,7 +435,7 @@ function EffortFooter({
   );
 }
 
-/** The fields a Model Router option carries for what it will run (ENG-5182):
+/** The fields a Model Router option carries for what it will run:
     `detail` names the model and effort, on the closed pill in place of the
     name and beside the name on its menu row; `detailWarning` when the
     Settings model can't run as it is. */
