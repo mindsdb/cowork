@@ -408,6 +408,9 @@ export default function HomeView({
   // The start no longer applies (the box left its use case: a send, the
   // chip removed, another use case), so the gallery lets go of it too.
   onReleaseUseCaseStart = null,
+  // A use case picked in the gallery's own list ({ modeId }, a new object
+  // each pick): selected in the box, as its button under the box does.
+  useCaseOpenRequest = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -434,6 +437,12 @@ export default function HomeView({
   if (useCaseLeaveRequest !== seenUseCaseLeave) {
     setSeenUseCaseLeave(useCaseLeaveRequest);
     if (isUseCase(taskMode) && releasesUseCase({ draft: getDraft('new'), attachmentCount: attachments?.length })) setTaskMode(null);
+  }
+  const [seenUseCaseOpen, setSeenUseCaseOpen] = useState(useCaseOpenRequest);
+  if (useCaseOpenRequest !== seenUseCaseOpen) {
+    setSeenUseCaseOpen(useCaseOpenRequest);
+    const opened = TASK_MODES.find((m) => m.id === useCaseOpenRequest?.modeId);
+    if (opened && !codingModeEnabled) setTaskMode(opened);
   }
   const pickedStart = findStart(useCaseStartMode, useCaseStart);
   const pickedStartKey = pickedStart ? `${useCaseStartMode}:${pickedStart.id}` : null;

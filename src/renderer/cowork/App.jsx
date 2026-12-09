@@ -5936,6 +5936,7 @@ function AppCore() {
       }}
       pickedStart={gallery.pickedStart}
       onPickStart={gallery.pickStart}
+      onPickUseCase={gallery.openUseCase}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -8014,6 +8015,7 @@ function AppCore() {
             useCaseStartMode={gallery.place.mode}
             useCaseStart={gallery.pickedStart}
             onReleaseUseCaseStart={gallery.releaseStart}
+            useCaseOpenRequest={gallery.useCaseOpened}
             codingModeEnabled={false}
           />
         ))}

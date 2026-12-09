@@ -546,7 +546,11 @@
     "showingMode": "Caso d'uso: {mode}",
     "clearMode": "Mostra tutti i casi d'uso, non solo {mode}",
     "modeIntro": "Idee per iniziare con {mode}.",
-    "howToStart": "Come vuoi iniziare?"
+    "howToStart": "Come vuoi iniziare?",
+    "useCases": "Casi d'uso",
+    "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}",
+    "useCaseSamples": "{count, plural, one {# prompt da provare} other {# prompt da provare}}"
   },
   "usageGauge": {
     "window": {

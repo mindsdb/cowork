@@ -78,6 +78,7 @@ const EVENTS = {
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
   HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
+  HOME_GALLERY_USE_CASE_OPENED: 'home_gallery_use_case_opened', // { use_case, from: 'list'|'search' } — a use case picked from the list at the top of the column's first view, which opens the column on it and selects it in the box
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
   USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click
@@ -1068,6 +1069,10 @@ export function trackGalleryExampleOpened(exampleId, from) {
 
 export function trackGalleryExampleStarted(exampleId, sendsAtOnce) {
   capture(EVENTS.HOME_GALLERY_EXAMPLE_STARTED, { example_id: exampleId, sends_at_once: Boolean(sendsAtOnce) });
+}
+
+export function trackGalleryUseCaseOpened(useCase, from) {
+  capture(EVENTS.HOME_GALLERY_USE_CASE_OPENED, { use_case: useCase, from });
 }
 
 export function trackGallerySearched(queryLength, results) {

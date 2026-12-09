@@ -86,11 +86,26 @@ export function sampleEntries(modeId, manifest) {
 }
 
 /**
+ * The use cases the column can open on, for its first view: those with ways
+ * to start (a mode's `starts`) first, then the rest in Home's order. Each
+ * carries how many starts, finished examples and sample prompts it has. A
+ * search keeps those whose name or plain words match it.
+ */
+export function listUseCases(manifest, query = '') {
+  const listed = TASK_MODES.map((mode) => {
+    const examples = (manifest?.entries ?? []).filter((entry) => entry.mode?.id === mode.id).length;
+    return { mode, starts: mode.starts?.length ?? 0, examples, samples: sampleEntries(mode.id, manifest).length };
+  }).filter(({ mode }) => matchesQuery({ title: nameOfUseCase(mode), badge: mode.pillLabel, mode }, query));
+  return [...listed.filter((item) => item.starts), ...listed.filter((item) => !item.starts)];
+}
+
+/**
  * What the column lists for a query, a tab and a use case: the matching
  * examples, how many match in each category (so a tab can say it has none),
  * the categories to offer as tabs, and whether to show Start here (only on the
  * untouched All tab with no use case chosen). With a use case (`mode`), only
- * its finished examples and its sample prompts are listed.
+ * its finished examples and its sample prompts are listed. Without one, on
+ * the All tab, the use cases it can open on come first (`useCases`).
  */
 export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES, mode = null } = {}) {
   const samples = mode ? sampleEntries(mode, manifest) : [];
@@ -108,5 +123,6 @@ export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES,
   const startHere = !searching && !mode && category === ALL_CATEGORIES
     ? manifest.startHere.map((id) => manifest.entries.find((entry) => entry.id === id)).filter(Boolean)
     : [];
-  return { list, counts, categories, startHere, searching };
+  const useCases = !mode && category === ALL_CATEGORIES ? listUseCases(manifest, query) : [];
+  return { list, counts, categories, startHere, searching, useCases };
 }

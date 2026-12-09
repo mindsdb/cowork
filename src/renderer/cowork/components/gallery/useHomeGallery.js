@@ -165,6 +165,15 @@ export function useHomeGallery({
   // showing the start as picked; the use case itself stays.
   const releaseStart = useCallback(() => setPickedStart(null), []);
 
+  // A use case picked from the column's own list: the column opens on it,
+  // and `useCaseOpened` (a new value each pick) asks Home to select it in
+  // the box, as its button under the box does.
+  const [useCaseOpened, setUseCaseOpened] = useState(null);
+  const openUseCase = useCallback((modeId) => {
+    showFor(modeId);
+    setUseCaseOpened((current) => ({ modeId, n: (current?.n ?? 0) + 1 }));
+  }, [showFor]);
+
   // `send` is what the click decided (startsNow), carried with the pick so a
   // pick that waits (Home still loading) does what the button said. An example
   // is a start of its own, so it replaces a picked one.
@@ -205,6 +214,8 @@ export function useHomeGallery({
     showFor,
     pickStart,
     releaseStart,
+    openUseCase,
+    useCaseOpened,
     clearMode,
     close,
     hide,

@@ -11,6 +11,7 @@ import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
 import { Icon } from '../ui/Icon';
 import { samplePicture } from './samplePictures';
 import UseCaseStarts from './UseCaseStarts';
+import UseCaseList from './UseCaseList';
 
 /* What a card reads, in the reader's language. A sample's own words are
    Cowork's and translated (sampleLabel, the use case's name). An example's
@@ -28,7 +29,7 @@ function useEnglish() {
   return !i18n.language || i18n.language.startsWith('en');
 }
 import { runMinutes, startsNow, takesOwnFile } from './galleryRules';
-import { trackGalleryExampleOpened, trackGallerySearched } from '../../lib/analytics';
+import { trackGalleryExampleOpened, trackGallerySearched, trackGalleryUseCaseOpened } from '../../lib/analytics';
 
 // How long a typed search must hold before it is recorded, so one search is
 // one event rather than one per keystroke.
@@ -228,6 +229,9 @@ export default function GalleryColumn({
   // How the person begins with the use case the column is on (its mode's
   // `starts`): the picked one's id, and the pick.
   pickedStart = null, onPickStart = null,
+  // Opens the column on a use case from its first view's list, as the use
+  // case's button under Home's box does (useHomeGallery.openUseCase).
+  onPickUseCase = null,
 }) {
   const { t } = useTranslation('shell');
   const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
@@ -450,6 +454,15 @@ export default function GalleryColumn({
         <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
           {useCase && onPickStart && !view?.searching && (
             <UseCaseStarts mode={useCase} picked={pickedStart} onPick={onPickStart} />
+          )}
+          {manifest && onPickUseCase && (
+            <UseCaseList
+              items={view.useCases}
+              onPick={(modeId) => {
+                trackGalleryUseCaseOpened(modeId, view.searching ? 'search' : 'list');
+                onPickUseCase(modeId);
+              }}
+            />
           )}
           {!manifest && (
             <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
