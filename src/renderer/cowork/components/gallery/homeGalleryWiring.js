@@ -28,6 +28,7 @@ export function homeGalleryProps(gallery) {
     useCaseStartMode: gallery.place.mode,
     useCaseStart: gallery.pickedStart,
     onReleaseUseCaseStart: gallery.releaseStart,
+    onPickUseCaseStart: gallery.pickStart,
     useCaseOpenRequest: gallery.useCaseOpened,
   };
 }

@@ -234,6 +234,8 @@ export default function Composer({
   // its attach area is drawn inside the box above the text and attaches
   // through the box's own attach.
   startAttach = null,
+  // A count that changes when the caller wants the text box focused.
+  focusRequest = 0,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
@@ -824,6 +826,10 @@ export default function Composer({
     prevTaskModeRef.current = taskMode;
     taRef.current?.focus();
   }, [taskMode]);
+
+  useEffect(() => {
+    if (focusRequest) taRef.current?.focus();
+  }, [focusRequest]);
 
   const pendingSendRef = useRef(null);
   const [sendTick, setSendTick] = useState(0);

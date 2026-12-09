@@ -592,7 +592,8 @@
           "heading": "Verbessern wir Ihre Präsentation",
           "placeholder": "Was soll sich ändern? Zum Beispiel: ein klareres Design, auf 10 Folien kürzen, Sprechernotizen hinzufügen",
           "attachTitle": "Präsentation anhängen",
-          "attachHint": "PowerPoint oder PDF"
+          "attachHint": "PowerPoint oder PDF",
+          "fallback": "Keine Präsentation zur Hand? Wählen Sie stattdessen „{start}“."
         },
         "document": {
           "label": "Dokument in Folien umwandeln",

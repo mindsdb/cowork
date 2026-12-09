@@ -3,7 +3,7 @@ import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
@@ -419,6 +419,8 @@ export default function HomeView({
   // The start no longer applies (the box left its use case: a send, the
   // chip removed, another use case), so the gallery lets go of it too.
   onReleaseUseCaseStart = null,
+  // Picks another start for that use case, as the gallery's starts do.
+  onPickUseCaseStart = null,
   // A use case picked in the gallery's own list ({ modeId }, a new object
   // each pick): selected in the box, as its button under the box does.
   useCaseOpenRequest = null,
@@ -490,6 +492,9 @@ export default function HomeView({
   useEffect(() => {
     if (startUsedUp) onReleaseUseCaseStart?.();
   }, [startUsedUp, onReleaseUseCaseStart]);
+  // Asks the box for focus: a start's way out to another start.
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  const startFallback = boxStart?.fallback && onPickUseCaseStart ? fallbackLine(useCaseStartMode, boxStart) : null;
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -1169,6 +1174,7 @@ export default function HomeView({
               placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
               startAttach={boxStart?.attach && !attachments?.length ? boxStart : null}
+              focusRequest={composerFocusRequest}
               onClearTaskMode={() => {
                 if (isUseCase(taskMode)) onUseCaseCleared?.();
                 setTaskMode(null);
@@ -1230,6 +1236,22 @@ export default function HomeView({
             )}
             {comparison.notice && (
               <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
+            )}
+            {startFallback && (
+              <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-[13px] text-ink-2">
+                {startFallback.before}
+                <Button
+                  variant="subtle"
+                  size="sm"
+                  onClick={() => {
+                    onPickUseCaseStart(startFallback.target.id);
+                    setComposerFocusRequest((n) => n + 1);
+                  }}
+                >
+                  {startFallback.target.label}
+                </Button>
+                {startFallback.after}
+              </p>
             )}
             {galleryHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">

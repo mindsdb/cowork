@@ -54909,6 +54909,40 @@
       "text": "5f9129dfac73"
     }
   },
+  "chat:taskModes.slides.starts.improve.fallback": {
+    "de": {
+      "from": "a65a5407060a",
+      "text": "2b45a2635d36"
+    },
+    "es": {
+      "from": "a65a5407060a",
+      "text": "a1c0e33e3359"
+    },
+    "fr": {
+      "from": "a65a5407060a",
+      "text": "4de39e977af4"
+    },
+    "it": {
+      "from": "a65a5407060a",
+      "text": "f386299fdae7"
+    },
+    "ja": {
+      "from": "a65a5407060a",
+      "text": "91d40491784a"
+    },
+    "ko": {
+      "from": "a65a5407060a",
+      "text": "f9380108c624"
+    },
+    "pt-BR": {
+      "from": "a65a5407060a",
+      "text": "847465a2cc55"
+    },
+    "zh-CN": {
+      "from": "a65a5407060a",
+      "text": "48699b16fa72"
+    }
+  },
   "chat:taskModes.slides.starts.improve.heading": {
     "de": {
       "from": "3e32bf16a1e6",

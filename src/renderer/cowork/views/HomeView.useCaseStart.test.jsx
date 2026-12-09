@@ -16,6 +16,9 @@ import { TASK_MODES } from '../components/taskmodes/taskModes';
 import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
 import { changeLocale } from '../../lib/i18n';
 
+const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
+vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackUseCaseStartPicked }));
+
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, fetchSkills: vi.fn(async () => []) };
@@ -816,6 +819,47 @@ describe('Home and the gallery with starts', () => {
 
       act(() => handle.gallery.show('button'));
       expect(await screen.findByRole('button', { name: START })).toBeInTheDocument();
+    });
+  });
+
+  describe('the way out under the box', () => {
+    const LINE = /No deck to hand\? Pick/;
+
+    it('offers Make a new deck under the box on Improve my deck only', async () => {
+      render(<HomeWithGallery props={baseProps()} linkStart="improve" />);
+      const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(screen.getByText(LINE)).toHaveTextContent('No deck to hand? Pick “Make a new deck” instead.');
+      const user = userEvent.setup();
+      await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
+      expect(screen.queryByText(LINE)).toBeNull();
+      await user.click(within(group).getByRole('radio', { name: /Turn a document into slides/ }));
+      expect(screen.queryByText(LINE)).toBeNull();
+    });
+
+    it('switches to Make a new deck, names it in the heading, focuses the box and records the pick', async () => {
+      const props = baseProps();
+      render(<HomeWithGallery props={props} linkStart="improve" />);
+      const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      trackUseCaseStartPicked.mockClear();
+      await userEvent.setup().click(within(screen.getByText(LINE)).getByRole('button', { name: 'Make a new deck' }));
+      expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's make your presentation");
+      expect(screen.getByPlaceholderText(MAKE)).toHaveFocus();
+      expect(screen.queryByText(LINE)).toBeNull();
+      expect(trackUseCaseStartPicked).toHaveBeenCalledTimes(1);
+      expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'make', { fromLink: false });
+      expect(props.onSend).not.toHaveBeenCalled();
+    });
+
+    it('reads in the person\'s language', async () => {
+      await act(async () => { await changeLocale('es'); });
+      try {
+        render(<HomeWithGallery props={baseProps()} linkStart="improve" />);
+        await screen.findByRole('radiogroup', { name: '¿Cómo quieres empezar?' });
+        expect(screen.getByText(/^¿No tienes la presentación a mano\?/)).toHaveTextContent('¿No tienes la presentación a mano? Elige «Crear una presentación nueva».');
+      } finally {
+        await act(async () => { await changeLocale('en'); });
+      }
     });
   });
 

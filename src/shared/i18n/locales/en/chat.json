@@ -592,7 +592,8 @@
           "heading": "Let's improve your deck",
           "placeholder": "What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes",
           "attachTitle": "Attach your deck",
-          "attachHint": "PowerPoint or PDF"
+          "attachHint": "PowerPoint or PDF",
+          "fallback": "No deck to hand? Pick “{start}” instead."
         },
         "document": {
           "label": "Turn a document into slides",

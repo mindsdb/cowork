@@ -592,7 +592,8 @@
           "heading": "プレゼンテーションを改善しましょう",
           "placeholder": "何を変えますか？例: すっきりしたデザインにする、10 枚にまとめる、スピーカーノートを追加する",
           "attachTitle": "プレゼンテーションを添付",
-          "attachHint": "PowerPoint または PDF"
+          "attachHint": "PowerPoint または PDF",
+          "fallback": "手元にプレゼンテーションがない場合は、「{start}」を選んでください。"
         },
         "document": {
           "label": "ドキュメントをスライドにする",

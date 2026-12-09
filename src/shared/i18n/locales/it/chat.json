@@ -592,7 +592,8 @@
           "heading": "Miglioriamo la tua presentazione",
           "placeholder": "Cosa deve cambiare? Ad esempio: un design più pulito, ridurla a 10 slide, aggiungere le note del relatore",
           "attachTitle": "Allega la tua presentazione",
-          "attachHint": "PowerPoint o PDF"
+          "attachHint": "PowerPoint o PDF",
+          "fallback": "Non hai la presentazione a portata di mano? Scegli invece “{start}”."
         },
         "document": {
           "label": "Trasforma un documento in slide",

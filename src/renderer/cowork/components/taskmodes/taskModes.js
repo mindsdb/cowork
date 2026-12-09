@@ -29,7 +29,9 @@
 // `summary` (optional) is one line on what the use case gives the person,
 // under its name when the gallery is opened on it.
 // A start's `heading` (optional) takes the place of Home's greeting while
-// that start is in the box.
+// that start is in the box. Its `fallback` (optional) is a way out to another
+// start, offered under the box: `line` names that start where it says
+// {start}.
 //
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
@@ -73,6 +75,8 @@ export const TASK_MODES = [
           hint: 'PowerPoint or PDF',
           accept: '.ppt,.pptx,.pdf',
         },
+        // For someone who has no deck at hand after all.
+        fallback: { start: 'make', line: 'No deck to hand? Pick “{start}” instead.' },
       },
       {
         id: 'document',
@@ -592,6 +596,17 @@ for (const mode of TASK_MODES) {
       translated(start.attach, 'hint', `${key}.attachHint`);
     }
   }
+}
+
+/** A start's fallback line in the current language, split around the name
+    of the start it offers, so the caller can make that name a control. */
+export function fallbackLine(modeId, start) {
+  const token = '\ue000';
+  const line = i18n.t(`taskModes.${modeId}.starts.${start.id}.fallback`, {
+    ns: 'chat', defaultValue: start.fallback.line, start: token,
+  });
+  const [before, after = ''] = line.split(token);
+  return { before, after, target: findStart(modeId, start.fallback.start) };
 }
 
 /** A use case's start by id, or null. */
