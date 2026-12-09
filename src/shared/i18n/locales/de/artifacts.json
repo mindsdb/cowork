@@ -897,6 +897,7 @@
     "addCredits": "Guthaben aufladen",
     "errors": {
       "creditsRequired": "Lade Guthaben auf, um Besucheranalyse zu erfassen.",
+      "creditsRequiredMember": "Die Besucheranalyse benötigt Guthaben. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
       "trackingOff": "Schalte zuerst die Besucheranalyse ein.",
       "saveFailed": "Die Einstellung konnte nicht gespeichert werden."
     }

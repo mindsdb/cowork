@@ -586,7 +586,7 @@
       "orgBalance": "你所在组织的余额"
     },
     "balance": "余额",
-    "askOwner": "请让你所在组织的所有者充值。",
+    "askOwner": "请让你所在组织的管理员充值。",
     "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
     "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
     "manage": "管理",

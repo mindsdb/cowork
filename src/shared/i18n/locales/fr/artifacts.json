@@ -897,6 +897,7 @@
     "addCredits": "Ajouter des crédits",
     "errors": {
       "creditsRequired": "Ajoutez des crédits pour collecter l’analyse des visiteurs.",
+      "creditsRequiredMember": "L’analyse des visiteurs nécessite des crédits. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
       "trackingOff": "Activez d’abord l’analyse des visiteurs.",
       "saveFailed": "Impossible d’enregistrer le réglage."
     }

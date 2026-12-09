@@ -1025,6 +1025,7 @@
       "noAgent": "Kein Coding-Agent verfügbar.",
       "modelRestricted": "Ein Administrator hat dieses Modell eingeschränkt. Wählen Sie ein anderes Modell.",
       "addCredits": "Laden Sie Guthaben auf oder wählen Sie ein verfügbares Modell.",
+      "addCreditsMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein verfügbares Modell.",
       "noModels": "Keine Code-Modelle verfügbar.",
       "chooseModel": "Wählen Sie ein Modell, um fortzufahren.",
       "chooseFolder": "Wählen Sie einen Ordner, um fortzufahren.",
@@ -1429,7 +1430,8 @@
     "thisModel": "Dieses Modell",
     "insufficientCredits": {
       "title": "{model} benötigt Guthaben",
-      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
     },
     "authFailed": {
       "title": "Ihre Anmeldung passt nicht zu diesem Server",
@@ -1445,23 +1447,31 @@
     },
     "allowanceExhausted": {
       "title": "Ihr enthaltenes Kontingent ist aufgebraucht",
-      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
     },
     "windowBalanceOff": {
       "title": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
       "body": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyUntilMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "bodyFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
-      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen."
+      "bodyFundsMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyUntilFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "notInTierBalanceOff": {
       "title": "{model} ist nicht in Ihrem Plan enthalten",
       "body": "Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
-      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
+      "bodyMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+      "bodyFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "freeAirPaused": {
       "title": "Kostenlose Modelle sind pausiert",
-      "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
+      "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen.",
+      "bodyMember": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein anderes Modell, um sofort weiterzumachen."
     },
     "notStarted": {
       "title": "Aufgabe wurde nicht gestartet",

@@ -586,7 +586,7 @@
       "orgBalance": "Your organization's balance"
     },
     "balance": "Balance",
-    "askOwner": "Ask an owner of your organization to add funds.",
+    "askOwner": "Ask an admin of your organization to add funds.",
     "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
     "askOwnerBalanceUseFunds": "Ask an owner of your organization to turn on balance use and add funds.",
     "manage": "Manage",

@@ -160,7 +160,7 @@ describe('billing_opened trigger per call site', () => {
     const onSwitchToAirAndResend = vi.fn();
     const usage = {
       reachable: true,
-      isBillingOwner: false,
+      isBillingOwner: true,
       freeTokens: { limit: 100, used: 20, remaining: 80, resetsAt: null },
     };
     render(
@@ -179,7 +179,7 @@ describe('billing_opened trigger per call site', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add funds' }));
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('token_limit');
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
   });
 
   it('model_access_denied: the credits-denial card records its own trigger', async () => {
@@ -223,17 +223,16 @@ describe('billing_opened trigger per call site', () => {
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
   });
 
-  it('model_access_denied: a member gets the billing page, not a dialog they cannot submit', async () => {
-    const user = userEvent.setup();
+  it('model_access_denied: a member is asked to get an admin to add funds, with no Top up they cannot use', () => {
     render(
-      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false }, providerType: 'minds-cloud', refresh: () => {} }}>
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false, walletCanConsume: false }, providerType: 'minds-cloud', refresh: () => {} }}>
         <ChatView task={taskWith(failedTurn('model_access_denied', 'Payment required.'))} />
       </HubUsageContext.Provider>,
     );
 
-    await user.click(screen.getByRole('button', { name: 'Top up balance' }));
-
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
+    // The card's own sentence; the composer bar above the message box asks too.
+    expect(screen.getByText("You don't have enough credits for this model. Ask an admin of your organization to add funds.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Top up balance' })).toBeNull();
   });
 
   it('model_disabled: even a billing owner gets the plain billing page, since credits cannot re-enable it', async () => {
