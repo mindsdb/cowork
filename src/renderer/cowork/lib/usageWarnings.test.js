@@ -1043,6 +1043,22 @@ describe('deriveComposerWarning on a plan', () => {
     expect(deriveComposerWarning(read, { model: 'claude-opus-5-5', coveredByTier: 'pro' }).kind).toBe('balance_empty');
   });
 
+  it('with balance use off, points a pick outside the plan at the setting, whatever the wallet holds (ENG-4707)', () => {
+    const off = (wallet) => {
+      const read = planRead('plus', [{ window: '5h', percentUsed: 10, resetsAt: IN_2H }], wallet);
+      return { ...read, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    };
+    const empty = deriveComposerWarning(off(EMPTY_WALLET), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(empty.kind).toBe('not_in_tier_balance_off');
+    expect(empty.body).toMatch(/add funds/);
+    expect(empty.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'addFunds', 'upgrade']);
+    const funded = deriveComposerWarning(off({ balance: { usd: 50, canConsume: true, hasToppedUp: true } }), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(funded.kind).toBe('not_in_tier_balance_off');
+    expect(funded.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'upgrade']);
+    // A model no tier covers still runs on the wallet.
+    expect(deriveComposerWarning(off(EMPTY_WALLET), { model: 'claude-opus-5-5', coveredByTier: null })?.kind).not.toBe('not_in_tier_balance_off');
+  });
+
   it('says nothing about plan windows on a provider other than MindsHub', () => {
     const full = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET);
     const half = planRead('plus', [{ window: '5h', percentUsed: 50, resetsAt: IN_2H }], EMPTY_WALLET);

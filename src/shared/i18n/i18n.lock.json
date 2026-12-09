@@ -144363,6 +144363,108 @@
       "text": "79fe15735923"
     }
   },
+  "projects:messages.usage.notInPlan.balanceOff": {
+    "de": {
+      "from": "c9721243910a",
+      "text": "a3f46d950af1"
+    },
+    "es": {
+      "from": "c9721243910a",
+      "text": "866ee9f309ba"
+    },
+    "fr": {
+      "from": "c9721243910a",
+      "text": "500bd1ef58d8"
+    },
+    "it": {
+      "from": "c9721243910a",
+      "text": "cd2ab089d793"
+    },
+    "ja": {
+      "from": "c9721243910a",
+      "text": "142ea5786eb0"
+    },
+    "ko": {
+      "from": "c9721243910a",
+      "text": "c1c9f101f85c"
+    },
+    "pt-BR": {
+      "from": "c9721243910a",
+      "text": "49b20596f636"
+    },
+    "zh-CN": {
+      "from": "c9721243910a",
+      "text": "3c5acdf2148c"
+    }
+  },
+  "projects:messages.usage.notInPlan.balanceOffFunds": {
+    "de": {
+      "from": "89c5e3888ce5",
+      "text": "93b7c7e1a19c"
+    },
+    "es": {
+      "from": "89c5e3888ce5",
+      "text": "6ff1f82b7e4b"
+    },
+    "fr": {
+      "from": "89c5e3888ce5",
+      "text": "3e01bf0df24a"
+    },
+    "it": {
+      "from": "89c5e3888ce5",
+      "text": "15709ce87603"
+    },
+    "ja": {
+      "from": "89c5e3888ce5",
+      "text": "0b32086508f6"
+    },
+    "ko": {
+      "from": "89c5e3888ce5",
+      "text": "297b75ff4db6"
+    },
+    "pt-BR": {
+      "from": "89c5e3888ce5",
+      "text": "50b21c47bbd9"
+    },
+    "zh-CN": {
+      "from": "89c5e3888ce5",
+      "text": "8b76976da295"
+    }
+  },
+  "projects:messages.usage.notInPlan.title": {
+    "de": {
+      "from": "db42e91a3473",
+      "text": "9e993e71556a"
+    },
+    "es": {
+      "from": "db42e91a3473",
+      "text": "ed8bac6fe28b"
+    },
+    "fr": {
+      "from": "db42e91a3473",
+      "text": "f08cc269e791"
+    },
+    "it": {
+      "from": "db42e91a3473",
+      "text": "3dfba9d1d1ad"
+    },
+    "ja": {
+      "from": "db42e91a3473",
+      "text": "134258b7390d"
+    },
+    "ko": {
+      "from": "db42e91a3473",
+      "text": "78fc8453eba7"
+    },
+    "pt-BR": {
+      "from": "db42e91a3473",
+      "text": "09358ea35bc1"
+    },
+    "zh-CN": {
+      "from": "db42e91a3473",
+      "text": "5d42e63b5c0e"
+    }
+  },
   "projects:messages.usage.percentLeft": {
     "de": {
       "from": "c0fcb6b60bdc",

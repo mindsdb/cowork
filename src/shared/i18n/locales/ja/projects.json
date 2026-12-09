@@ -87,7 +87,12 @@
         "lowThenPauseWithTime": "その後は、{time}までタスクが一時停止します。",
         "rolling": "{window, select, 7d {利用分は7日後にカウントされなくなるため、決まった曜日にリセットされることはありません。} other {利用分は5時間後にカウントされなくなります。}}"
       },
-      "resetsAt": "{time}にさらに利用可能になります。"
+      "resetsAt": "{time}にさらに利用可能になります。",
+      "notInPlan": {
+        "title": "このモデルはご利用のプランに含まれていません",
+        "balanceOff": "API料金で使用するには請求で残高の利用をオンにするか、アップグレードしてください。",
+        "balanceOffFunds": "API料金で使用するには請求で残高の利用をオンにして残高を追加するか、アップグレードしてください。"
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city}時間",

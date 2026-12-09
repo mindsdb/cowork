@@ -87,7 +87,12 @@
         "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}.",
         "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
-      "resetsAt": "Mais disponível às {time}."
+      "resetsAt": "Mais disponível às {time}.",
+      "notInPlan": {
+        "title": "Este modelo não está incluído no seu plano",
+        "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API, ou faça upgrade.",
+        "balanceOffFunds": "Ative o uso do saldo e adicione fundos em Faturamento para usá-lo com tarifas de API, ou faça upgrade."
+      }
     },
     "scheduleWhen": {
       "timeZone": "horário de {city}",

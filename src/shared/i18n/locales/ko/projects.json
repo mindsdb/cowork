@@ -87,7 +87,12 @@
         "lowThenPauseWithTime": "그 후에는 {time}까지 작업이 일시 중지됩니다.",
         "rolling": "{window, select, 7d {사용량은 7일이 지나면 더 이상 계산되지 않으므로 정해진 요일에 초기화되지 않습니다.} other {사용량은 5시간이 지나면 더 이상 계산되지 않습니다.}}"
       },
-      "resetsAt": "{time}에 더 사용할 수 있습니다."
+      "resetsAt": "{time}에 더 사용할 수 있습니다.",
+      "notInPlan": {
+        "title": "이 모델은 플랜에 포함되어 있지 않습니다",
+        "balanceOff": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜거나 업그레이드하세요.",
+        "balanceOffFunds": "API 요금으로 사용하려면 결제에서 잔액 사용을 켜고 잔액을 충전하거나 업그레이드하세요."
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city} 시간",

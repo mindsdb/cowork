@@ -467,7 +467,7 @@ export function ModelSelect({
   const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
   const freeTier = upgrade.plan?.tier === 'free';
   const { canOffer, open: openUpgrade } = upgrade;
-  const balanceOff = upgrade.plan?.useBalanceBeyondPlan === false;
+  const balanceOff = isPaidPlan(upgrade.plan) && upgrade.plan.useBalanceBeyondPlan === false;
   // When the spent window frees up, for a row it pauses; null when unknown.
   const pausedUntil = balanceOff ? formatResetTime(windowState(upgrade.plan).exhausted?.resetsAt) : null;
   const groups = useMemo(() => {

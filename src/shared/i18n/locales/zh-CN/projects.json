@@ -87,7 +87,12 @@
         "lowThenPauseWithTime": "之后，任务将暂停至 {time}。",
         "rolling": "{window, select, 7d {每次用量在 7 天后不再计入，因此没有固定的重置日期。} other {每次用量在 5 小时后不再计入。}}"
       },
-      "resetsAt": "{time} 有更多可用。"
+      "resetsAt": "{time} 有更多可用。",
+      "notInPlan": {
+        "title": "此模型不在你的套餐内",
+        "balanceOff": "在账单中开启余额使用即可按 API 费率使用，或升级套餐。",
+        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用，或升级套餐。"
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city} 时间",

@@ -492,6 +492,17 @@ export function deriveUsageWarning(usage, {
   if (isPaidPlan(plan) && tierCovers(plan.tier, coveredByTier)) {
     return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage) });
   }
+  // A pick a higher tier covers, with balance use off (ENG-4707): the wallet can't pay for it, whatever it holds.
+  if (isPaidPlan(plan) && coveredByTier && plan.useBalanceBeyondPlan === false && offersBilling()) {
+    const walletEmpty = balanceKnownEmpty(usage);
+    return {
+      kind: 'not_in_tier_balance_off',
+      tone: 'danger',
+      title: tr('notInPlan.title'),
+      body: tr(walletEmpty ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'),
+      actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), upgradeAction(coveredByTier)],
+    };
+  }
 
   if (balanceEmptyStopsNextTask) {
     const body = freeInUse && f.out

@@ -374,7 +374,7 @@ const NOTICE_RANK = { danger: 3, warning: 2, info: 1 };
  * which does not stop the side.
  */
 export function noticeStopsSide(notice) {
-  return notice?.kind === 'balance_empty' || notice?.kind === 'window_exhausted';
+  return notice?.kind === 'balance_empty' || notice?.kind === 'window_exhausted' || notice?.kind === 'not_in_tier_balance_off';
 }
 
 /**
