@@ -314,6 +314,9 @@
     "title": "Utilitário"
   },
   "memory": {
+    "draftChanged": "Este item mudou durante a edição. Antes de salvar, compare seu rascunho com o arquivo atual abaixo.",
+    "reviewed": "Revisei o arquivo atual",
+    "listingTimedOut": "As memórias demoraram demais para carregar.",
     "title": "Memórias",
     "subtitle": "Perfil, regras e lições que o agente pode reutilizar entre tarefas.",
     "scope": {

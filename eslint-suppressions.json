@@ -331,10 +331,10 @@
       "count": 6
     },
     "no-unused-vars": {
-      "count": 14
+      "count": 13
     },
     "react-hooks/exhaustive-deps": {
-      "count": 11
+      "count": 10
     }
   },
   "src/renderer/cowork/App.sharepointConnect.test.jsx": {
@@ -1934,9 +1934,6 @@
   "src/renderer/cowork/views/UtilitiesView.jsx": {
     "no-unused-vars": {
       "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 1

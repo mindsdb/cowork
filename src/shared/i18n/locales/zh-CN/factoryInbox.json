@@ -306,5 +306,35 @@
     "publishPending": "你的决定正在等待写入记忆。请重试以完成保存。",
     "replacementChanged": "你要替换的规则已更改。请重新检查卡片后再保存。",
     "readOnlyScope": "新智能体只能读取保存在本项目中的经验。请取消选择全局经验以继续。"
+  },
+  "memoryChange": {
+    "pending": "另一项记忆更改正在保存。请在保存完成后重试。",
+    "retryRevert": "重试还原",
+    "title": {
+      "rules": "你的规则在 Cowork 外部被更改",
+      "lessons": "你的经验在 Cowork 外部被更改",
+      "profile": "你的个人资料在 Cowork 外部被更改"
+    },
+    "slot": {
+      "rules": "规则",
+      "lessons": "经验",
+      "profile": "个人资料"
+    },
+    "writer": "此 Mac 上的一个程序",
+    "message": {
+      "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
+      "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",
+      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。"
+    },
+    "see": "查看更改",
+    "hide": "隐藏更改",
+    "revert": "还原",
+    "keep": "保留",
+    "noDifferences": "此版本与用于比较的版本相同。",
+    "initialSnapshot": "与初始快照对比。",
+    "removed": "文件已被删除。",
+    "revertReached": "还原已更改该文件。请重试还原以完成操作。",
+    "changed": "文件再次发生更改。请先查看最新更改再作答。",
+    "failed": "无法保存答复。请重试。"
   }
 }

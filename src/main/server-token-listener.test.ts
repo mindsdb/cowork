@@ -247,6 +247,7 @@ describe('the server token listener', () => {
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
       ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/wi_1/first-start'], ['POST', 'work-items/wi_1/gate'],
       ['GET', 'work-items/wi_1/launch-opening?ask_id=ask-1'],
+      ['GET', 'asks/~YXNrLzE/memory-change/diff?id_encoding=base64url&external_version_id=2'],
       ['GET', 'asks/~YXNrLzE/hunks?id_encoding=base64url'], ['GET', 'asks/~YXNrLzE/rules/0/source?id_encoding=base64url'],
       ['POST', 'asks/~YXNrLzE/undo?id_encoding=base64url'], ['POST', 'sessions/s1/submitted-input'],
       ['GET', 'sessions/s1/submitted-input?launch_seq=1'], ['DELETE', S1_RECORDS],

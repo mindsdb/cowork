@@ -306,5 +306,35 @@
     "publishPending": "La tua decisione è in attesa di salvataggio nella memoria. Riprova per completare il salvataggio.",
     "replacementChanged": "La regola da sostituire è cambiata. Controlla di nuovo la scheda prima di salvare.",
     "readOnlyScope": "I nuovi agenti possono leggere solo le lezioni salvate in questo progetto. Deseleziona la lezione globale per continuare."
+  },
+  "memoryChange": {
+    "pending": "È in corso il salvataggio di un’altra modifica alla memoria. Riprova al termine.",
+    "retryRevert": "Riprova il ripristino",
+    "title": {
+      "rules": "Le tue regole sono cambiate al di fuori di Cowork",
+      "lessons": "Le tue lezioni sono cambiate al di fuori di Cowork",
+      "profile": "Il tuo profilo è cambiato al di fuori di Cowork"
+    },
+    "slot": {
+      "rules": "regole",
+      "lessons": "lezioni",
+      "profile": "profilo"
+    },
+    "writer": "Un programma su questo Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il file «{slot}» di questo progetto {time}. Mantieni la modifica o ripristina la tua ultima versione.",
+      "global": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il tuo file globale «{slot}» {time}. Mantieni la modifica o ripristina la tua ultima versione.",
+      "managed": "{writer} {attribution, select, suspected {potrebbe aver modificato} other {ha modificato}} il file gestito «{slot}» {time}. Mantieni la modifica per registrarla in Cowork."
+    },
+    "see": "Mostra la modifica",
+    "hide": "Nascondi la modifica",
+    "revert": "Ripristina",
+    "keep": "Mantieni",
+    "noDifferences": "Questa versione coincide con quella di confronto.",
+    "initialSnapshot": "Confronto con la copia iniziale.",
+    "removed": "Il file è stato rimosso.",
+    "revertReached": "Il ripristino ha già modificato il file. Riprova il ripristino per completarlo.",
+    "changed": "Il file è cambiato di nuovo. Esamina l’ultima modifica prima di rispondere.",
+    "failed": "Impossibile salvare la risposta. Riprova."
   }
 }

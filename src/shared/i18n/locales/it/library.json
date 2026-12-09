@@ -314,6 +314,9 @@
     "title": "Utilità"
   },
   "memory": {
+    "draftChanged": "Questa voce è cambiata durante la modifica. Prima di salvare, confronta la bozza con il file attuale riportato qui sotto.",
+    "reviewed": "Ho controllato il file attuale",
+    "listingTimedOut": "Il caricamento delle memorie ha richiesto troppo tempo.",
     "title": "Memorie",
     "subtitle": "Profilo, regole e lezioni che l’agente può riutilizzare tra le attività.",
     "scope": {

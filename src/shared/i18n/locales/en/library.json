@@ -314,6 +314,9 @@
     "title": "Utility"
   },
   "memory": {
+    "draftChanged": "This slot changed while you were editing. Compare your draft with the current file below before saving.",
+    "reviewed": "I reviewed the current file",
+    "listingTimedOut": "Memories took too long to load.",
     "title": "Memories",
     "subtitle": "Profile, rules, and lessons the agent can reuse across tasks.",
     "scope": {
