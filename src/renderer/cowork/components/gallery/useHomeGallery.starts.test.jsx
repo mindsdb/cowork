@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useHomeGallery } from './useHomeGallery';
+import { ALL_CATEGORIES } from './galleryFilter';
 
 const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
 vi.mock('../../lib/analytics', async (importOriginal) => ({
@@ -56,6 +57,32 @@ describe('useHomeGallery starts', () => {
     act(() => result.current.followMode('slides'));
     expect(result.current.place).toMatchObject({ mode: 'slides', query: 'quarterly' });
     expect(result.current.pickedStart).toBe('improve');
+  });
+
+  it('starts over on its first view when asked, with no use case, start, example, tab or search', async () => {
+    const { result } = await mounted();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    act(() => result.current.setPlace((current) => ({ ...current, query: 'report', category: 'Presentations', openId: 'turn-a-report-into-a-presentation', openedFrom: 'list' })));
+    act(() => result.current.resetPlace());
+    expect(result.current.place).toEqual({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
+    expect(result.current.pickedStart).toBeNull();
+  });
+
+  it('starts over when Home is left, but keeps a place set before Home is shown', async () => {
+    const hook = renderHook(({ homeShown }) => useHomeGallery({
+      onHome: true, homeShown, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true,
+    }), { initialProps: { homeShown: false } });
+    await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+    const opened = { query: '', category: ALL_CATEGORIES, mode: null, openId: 'turn-a-report-into-a-presentation', openedFrom: null };
+    act(() => hook.result.current.setPlace(opened));
+    hook.rerender({ homeShown: true });
+    expect(hook.result.current.place).toEqual(opened);
+
+    act(() => hook.result.current.showFor('slides', { start: 'make' }));
+    act(() => hook.result.current.setPlace((current) => ({ ...current, query: 'report', openId: 'turn-a-report-into-a-presentation' })));
+    hook.rerender({ homeShown: false });
+    expect(hook.result.current.place).toEqual({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
+    expect(hook.result.current.pickedStart).toBeNull();
   });
 
   it('opens on a use case with no start picked when none was named', async () => {

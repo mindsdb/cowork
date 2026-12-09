@@ -2575,6 +2575,7 @@ function AppCore() {
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const gallery = useHomeGallery({
     onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
+    homeShown: route === 'home',
     wanted: route === 'artifacts',
     // Not at phone width, in the browser as in the mobile app (ENG-4923):
     // the gallery is a desktop-sized way in, and a phone's Home has no room.
@@ -8009,6 +8010,7 @@ function AppCore() {
             onShowUseCase={gallery.available ? gallery.showFor : null}
             galleryOffered={gallery.offered}
             onUseCaseCleared={gallery.clearMode}
+            onGalleryReset={gallery.resetPlace}
             onUseCaseSelected={gallery.available ? gallery.followMode : null}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}

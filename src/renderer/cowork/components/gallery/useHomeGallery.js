@@ -30,6 +30,9 @@ const START_PLACE = { query: '', category: ALL_CATEGORIES, mode: null, openId: n
  */
 export function useHomeGallery({
   onHome, tasks, tasksStatus, firstRun = false,
+  // Whether Home is the page shown (in either workspace), for the column to
+  // start over when the person leaves it. Left out, the column never does.
+  homeShown,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.
   wanted = false,
@@ -140,6 +143,23 @@ export function useHomeGallery({
     setPickedStart(null);
   }, [place.mode]);
 
+  // The box was left with no use case by a send or by leaving Home: the
+  // column starts over on its first view, the list of use cases, with no
+  // example, tab or search left over that would cover it. A plain close and
+  // the use case chip keep where the person was.
+  const resetPlace = useCallback(() => {
+    setPlace(START_PLACE);
+    setPickedStart(null);
+  }, []);
+  const [seenHomeShown, setSeenHomeShown] = useState(homeShown);
+  if (homeShown !== seenHomeShown) {
+    setSeenHomeShown(homeShown);
+    if (seenHomeShown && !homeShown) {
+      setPlace(START_PLACE);
+      setPickedStart(null);
+    }
+  }
+
   // The person closed the column (its button or Escape). On a use case that
   // nothing was written or attached for yet (`untouched`, galleryRules'
   // releasesUseCase), Home's box lets the use case go, and so does the
@@ -225,6 +245,7 @@ export function useHomeGallery({
     openUseCase,
     useCaseOpened,
     clearMode,
+    resetPlace,
     followMode,
     close,
     hide,

@@ -395,6 +395,9 @@ export default function HomeView({
   // link's example, an example started from the gallery's list): the gallery
   // moves to it too, without opening, so its button opens on it.
   onUseCaseSelected = null,
+  // A send left the box with no use case: the gallery starts over on its
+  // list of use cases.
+  onGalleryReset = null,
   // Compare (ENG-5106): New task with two models instead of one. `onStart`
   // ({ text, sides }) starts the comparison and answers whether it did; null
   // outside Compare.
@@ -438,10 +441,6 @@ export default function HomeView({
     if (isUseCase(next)) onUseCaseSelected?.(next.id);
     else if (isUseCase(taskMode)) onUseCaseCleared?.();
   };
-  // The box's use case does not survive Home closing, so the gallery's goes
-  // with it: opened from its button on the next visit, it shows the list.
-  const homeClosed = useEffectEvent(() => onUseCaseCleared?.());
-  useEffect(() => () => homeClosed(), []);
   // A use case that reached the box while the gallery's list was still
   // loading: the gallery takes it once it can. Runs before a website link
   // opens the gallery on its use case, which then sets the link's start.
@@ -676,7 +675,7 @@ export default function HomeView({
     }
     // The box is left with no use case after a send, so the gallery has none
     // either: opened next, it shows the list of use cases.
-    onUseCaseCleared?.();
+    onGalleryReset?.();
     setTaskMode(null);
     setPickedSample(null);
     return result;
