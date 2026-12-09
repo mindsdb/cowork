@@ -305,6 +305,12 @@ export interface FactoryLauncherDeps {
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
   readonly emit: (event: LauncherEvent) => void;
+  /* Called when the session's current tab ended outside a quit or a stop
+     that keeps its row, with `resumable` as ended() computes it, and when
+     End agent ended the agent, with false, once the sidecar recorded the
+     end. The send queue (send-queue.ts) keeps a resumable agent's items and
+     drains the others. A call may repeat for one end. */
+  readonly agentEnded?: (sessionId: string, resumable: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
      (agent-list.ts) starts and stops with them. */
   readonly claudeProcessesChanged?: () => void;
@@ -964,6 +970,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const resumable = cause === 'alone' && current && !quitting && exitCode !== 0;
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
+    if (current && !quitting) deps.agentEnded?.(sessionId, resumable);
     const host = tab.host;
     tab.host = null;
     tab.env = {};
@@ -1600,6 +1607,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
     endedSessions.add(sessionId);
+    /* The agent can't come back, so its send queue drains before its
+       process stops, whatever state its tab is in. */
+    deps.agentEnded?.(sessionId, false);
     // The end closed the launch, so the sidecar answers a launch failure still
     // queued for it with 404 at every retry and every later start. It goes,
     // and so does its saved copy.

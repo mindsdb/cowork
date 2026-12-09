@@ -2266,6 +2266,57 @@ describe('a relaunch', () => {
   });
 });
 
+/* The send queue (send-queue.ts) keeps a resumable agent's items and
+   drains the others. */
+describe("the send queue's agentEnded hook", () => {
+  async function hooked() {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    return { h, launcher, host: h.hosts[0], agentEnded };
+  }
+
+  it('says resumable for an exit Cowork did not ask for', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+  });
+
+  it('says not resumable for a clean exit 0', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false);
+  });
+
+  it('says not resumable once the sidecar recorded End agent, and never resumable for the exit that follows', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
+  });
+
+  it('says nothing when the sidecar does not record End agent', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    h.client.endSession.mockResolvedValue({ ok: false, reason: 'failed', status: 422 });
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: false, reason: 'failed' });
+    expect(agentEnded).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a quit or for a stop that keeps the rows', async () => {
+    const quit = await hooked();
+    quit.h.quitting = true;
+    await quit.launcher.stopAll();
+    expect(quit.agentEnded).not.toHaveBeenCalled();
+    const kept = await hooked();
+    await kept.launcher.stopAll({ keepRows: true });
+    expect(kept.agentEnded).not.toHaveBeenCalled();
+  });
+});
+
 describe('a stop that keeps the rows', () => {
   it('stops every agent as a quit does while Cowork keeps running: quitting receipts, worktrees kept, writes saved', async () => {
     let records: LaunchRecovery[] = [];

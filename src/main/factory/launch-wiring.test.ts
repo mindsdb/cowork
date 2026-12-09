@@ -61,10 +61,13 @@ import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/f
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
-  quitAskAgents, readGitBlob, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, type RestoreCards,
+  quitAskAgents, readGitBlob, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, type RestoreCards,
 } from './launch-wiring';
 import type { RestorableTabsResult } from './launch-client';
 import type { TraySender } from './tray-send';
+import { createSendQueue, type SendQueue } from './send-queue';
+import type { TypingTerminal } from './launcher';
+import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
 import { readFactoryMemory } from './memory-reading';
 import type { ConfigFiles } from './permission-keys';
 import { readPermissionReading } from './permission-reading';
@@ -247,6 +250,153 @@ describe('the tray send IPC', () => {
     navigate();
     finish(typed);
     expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+  });
+});
+
+describe('the send queue IPC', () => {
+  const top = { name: 'top' };
+  const sent: Array<[string, unknown]> = [];
+  const window = {
+    isDestroyed: () => false, webContents: { mainFrame: top, send: (channel: string, payload: unknown) => { sent.push([channel, payload]); } },
+  } as unknown as BrowserWindow;
+  const fromTop = { senderFrame: top };
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+  const RECORD = `rec_${'a'.repeat(32)}`;
+  const request: SendTypeRequest = { sessionId: SESSION_ID, box: 'chat_view', text: 'run the tests again' };
+  const snapshot: SendQueueSnapshot = {
+    queues: [{ sessionId: SESSION_ID, agentName: 'build-7', items: [{
+      kind: 'text', id: RECORD, sessionId: SESSION_ID, agentName: 'build-7', box: 'chat_view', text: 'hi', reason: 'needs_you', queuedAt: '2026-12-09T15:00:00.000Z',
+    }] }],
+    returned: [],
+  };
+
+  function fakeQueue() {
+    return {
+      type: vi.fn<SendQueue['type']>(async () => ({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' })),
+      act: vi.fn<SendQueue['act']>(async () => ({ kind: 'removed', text: 'hi' })),
+      snapshot: vi.fn<SendQueue['snapshot']>(() => snapshot),
+    };
+  }
+
+  function call(channel: string, event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(channel);
+    if (!handler) throw new Error(`no handler for ${channel}`);
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    for (const channel of [IPC.FACTORY_SEND_TYPE, IPC.FACTORY_SEND_QUEUE_ACT, IPC.FACTORY_SEND_QUEUE_SNAPSHOT]) {
+      expect(electron.handlers.has(channel)).toBe(true);
+    }
+  });
+
+  it("types, acts and reads for the main window's top frame", async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, { ...request, extra: 1 })).toEqual({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' });
+    expect(queue.type).toHaveBeenCalledExactlyOnceWith(request);
+    expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, fromTop, { action: 'remove', id: RECORD })).toEqual({ kind: 'removed', text: 'hi' });
+    expect(queue.act).toHaveBeenCalledExactlyOnceWith({ action: 'remove', id: RECORD });
+    expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, fromTop)).toEqual(snapshot);
+  });
+
+  it('answers not_main_frame for a subframe, the preview, a gone frame, no window or an expired store, and types nothing', async () => {
+    const queue = fakeQueue();
+    let access = true;
+    let current: BrowserWindow | null = window;
+    registerFactorySendQueueHandlers(queue, () => current, () => access);
+    const untrusted = async () => {
+      for (const frame of [{ senderFrame: { name: 'child' } }, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+        expect(await call(IPC.FACTORY_SEND_TYPE, frame, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, frame, { action: 'send_now', id: RECORD })).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, frame)).toEqual({ queues: [], returned: [] });
+      }
+    };
+    await untrusted();
+    access = false;
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    access = true;
+    current = null;
+    expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    expect(await call(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, fromTop)).toEqual({ queues: [], returned: [] });
+    expect(queue.type).not.toHaveBeenCalled();
+    expect(queue.act).not.toHaveBeenCalled();
+    expect(queue.snapshot).not.toHaveBeenCalled();
+  });
+
+  it('answers unavailable for a malformed request or action, and passes nothing on', async () => {
+    const queue = fakeQueue();
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    for (const args of [[], [null], [{ ...request, sessionId: 'nope' }], [{ ...request, box: 'terminal' }], [{ ...request, text: 7 }]]) {
+      expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    }
+    for (const args of [[], [{ action: 'type', id: RECORD }], [{ action: 'remove' }], [{ action: 'take_returned', id: 'ts_1' }]]) {
+      expect(await call(IPC.FACTORY_SEND_QUEUE_ACT, fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+    }
+    expect(queue.type).not.toHaveBeenCalled();
+    expect(queue.act).not.toHaveBeenCalled();
+  });
+
+  /* The queue's own refusal: the IPC passes a command on, and the queue
+     answers it before it records anything. */
+  it("refuses a command through the real queue, and records and types nothing", async () => {
+    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), queuedSends: vi.fn() };
+    const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
+    const queue = createSendQueue({
+      sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, agentLastPoll: async () => null,
+      clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope', newRecordId: () => RECORD, push: () => {},
+    });
+    registerFactorySendQueueHandlers(queue, () => window, () => true);
+    for (const text of ['/clear', '!rm -rf build', '  /compact']) {
+      expect(await call(IPC.FACTORY_SEND_TYPE, fromTop, { ...request, text })).toEqual({ kind: 'refused', refusal: 'command' });
+    }
+    expect(sidecar.writeRecord).not.toHaveBeenCalled();
+    expect(typing.typeText).not.toHaveBeenCalled();
+  });
+
+  it('gives a document that navigated while the type ran no outcome', async () => {
+    let navigate!: () => void;
+    let finish!: (outcome: SendTypeOutcome) => void;
+    const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    const queue = { ...fakeQueue(), type: vi.fn(() => new Promise<SendTypeOutcome>((resolve) => { finish = resolve; })) };
+    registerFactorySendQueueHandlers(queue, () => bound);
+    const outcome = call(IPC.FACTORY_SEND_TYPE, fromTop, request);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    navigate();
+    finish({ kind: 'typed', id: RECORD, agentName: 'build-7', state: 'typed' });
+    expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+  });
+
+  it('pushes the whole snapshot to the main window while its document belongs to the current store', () => {
+    let access = true;
+    sent.length = 0;
+    const push = pushSendQueue(() => window, () => access);
+    push(snapshot);
+    access = false;
+    push(snapshot);
+    expect(sent).toEqual([[IPC.FACTORY_SEND_QUEUE_CHANGED, snapshot]]);
+    pushSendQueue(() => null, () => true)(snapshot);
+    expect(sent).toHaveLength(1);
+  });
+
+  /* Only the window's type IPC starts a text send: no sidecar route,
+     stream event or preview frame reaches the queue's type. */
+  it('starts a text send only from the type IPC', () => {
+    const main = path.join(__dirname, '..');
+    const sources = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return sources(full);
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : [];
+    });
+    const naming = (pattern: RegExp) => sources(main).filter((file) => pattern.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(main, file)).sort();
+    expect(naming(/FACTORY_SEND_TYPE\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(/createSendQueue\(/)).toEqual(['factory/launch-wiring.ts', 'factory/send-queue.ts']);
+    const wiring = fs.readFileSync(path.join(main, 'factory', 'launch-wiring.ts'), 'utf8');
+    expect(wiring.match(/\.type\(/g)).toHaveLength(1);
+    expect(wiring.indexOf('.type(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_TYPE'));
+    expect(wiring.indexOf('.type(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
   });
 });
 

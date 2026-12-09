@@ -31,6 +31,9 @@ import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSI
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import { hostedAgentsRun, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
+import {
+  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
+} from '../../shared/factory-send-queue';
 import { LAUNCH_CHECK_CODES } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
@@ -66,7 +69,8 @@ import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choi
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
-import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
+import { createTrayTyping, readTraySendRequest, type TraySender } from './tray-send';
+import { createSendQueue, createSendQueueSidecar, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 
 const GIT_TIMEOUT_MS = 5_000;
@@ -709,6 +713,7 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
+    agentEnded: (sessionId, resumable) => { void sendQueue?.agentEnded(sessionId, resumable); },
     claudeProcessesChanged,
   });
 }
@@ -934,9 +939,69 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
   });
 }
 
+/* The window's send queue calls (send-queue.ts): its text send, its
+   action on a queued item and its snapshot read. Only the main window's top
+   frame, on a document that still matches the running store, may ask: any
+   other caller gets `not_main_frame` and an empty snapshot, and types
+   nothing. A request that doesn't read answers `unavailable`. These are the
+   only way to start a text send: no sidecar route, stream event or preview
+   frame reaches the queue's type. */
+export function registerFactorySendQueueHandlers(
+  queue: Pick<SendQueue, 'type' | 'act' | 'snapshot'>, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const notMainFrame = { kind: 'failed', failure: 'not_main_frame' } as const;
+  const unavailable = { kind: 'failed', failure: 'unavailable' } as const;
+  ipcMain.handle(IPC.FACTORY_SEND_TYPE, async (event, request: unknown): Promise<SendTypeOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readSendTypeRequest(request);
+    if (!read) return unavailable;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await queue.type(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT, async (event, action: unknown): Promise<SendQueueActionOutcome> => {
+    if (!trusted(event)) return notMainFrame;
+    const read = readSendQueueAction(action);
+    if (!read) return unavailable;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await queue.act(read);
+    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
+  });
+  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, (event): SendQueueSnapshot => (
+    trusted(event) ? queue.snapshot() : { queues: [], returned: [] }
+  ));
+}
+
+/* The send queue's snapshot, pushed to the main window while its document
+   belongs to the current store. */
+export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): (snapshot: SendQueueSnapshot) => void {
+  return (snapshot) => {
+    const window = mainWindow();
+    if (!window || window.isDestroyed() || !canAccess(window)) return;
+    try {
+      window.webContents.send(IPC.FACTORY_SEND_QUEUE_CHANGED, snapshot);
+    } catch (error) {
+      diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_push_failed', error);
+    }
+  };
+}
+
 const TYPING_CLOCK: TypingClock = {
   now: () => performance.now(),
   sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+};
+
+const SEND_QUEUE_CLOCK: SendQueueClock = {
+  now: () => performance.now(),
+  after: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    timer.unref();
+    return () => { clearTimeout(timer); };
+  },
+  wall: () => new Date(),
 };
 
 let launcher: FactoryLauncher | null = null;
@@ -944,6 +1009,7 @@ let launchClient: LaunchClient | null = null;
 let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
+let sendQueue: SendQueue | undefined;
 
 /* The protected sidecar, for the store whose document the main window shows.
    The connection stops being current when the window, its document, the store
@@ -1000,13 +1066,27 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   agentList = wired.list;
   agentStops = wired.stops;
   registerFactoryLaunchHandlers(launcher, mainWindow, documentCanAccess, wired.stops);
-  registerFactoryTrayHandler(createTraySender({
+  const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
-    readAgent: (sessionId) => wired.list.read(sessionId, true),
+    readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
     clock: TYPING_CLOCK,
-  }), mainWindow);
+    queue: { waiting: (sessionId) => queue.waiting(sessionId), join: (send) => { queue.join(send); } },
+  });
+  const queue = createSendQueue({
+    sidecar: createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: launchSidecarTarget }),
+    typing,
+    terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    agentLastPoll: (sessionId) => wired.list.read(sessionId, false),
+    clock: SEND_QUEUE_CLOCK,
+    scope: factoryScopeKey,
+    newRecordId: newSendRecordId,
+    push: pushSendQueue(mainWindow),
+  });
+  sendQueue = queue;
+  registerFactoryTrayHandler(typing.send, mainWindow);
+  registerFactorySendQueueHandlers(queue, mainWindow);
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or
@@ -1025,12 +1105,15 @@ export async function reregisterFactoryAgentTokens(): Promise<void> {
 
 /* The server-started hook's step after the credential hand-off, which boot
    waits on and so waits on nothing here: the restore brings back the agents
-   a quit, a crash or a sign-out stopped, and the agent list posts to the new
-   sidecar at once rather than at its next tick. The hook waits for neither:
+   a quit, a crash or a sign-out stopped, the agent list posts to the new
+   sidecar at once rather than at its next tick, and the send queue returns
+   the sends a quit or a crash left queued, at the first ready of this app
+   run only (send-queue.ts's startRead). The hook waits for none of them:
    run() and kick() log their own failures and never reject. */
 export async function restoreFactoryAgents(): Promise<void> {
   void restore?.run();
   void agentList?.kick();
+  void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
   await agentStops?.ready();
 }
 
@@ -1050,6 +1133,9 @@ export function forgetOwnersExitedFactoryTerminals(owner: string): void {
 
 /* The main window's closed hook. */
 export async function stopFactoryAgents(): Promise<void> {
+  /* A quit types nothing more and reports nothing: the sidecar's quit
+     receipt returns each queued tray send. */
+  sendQueue?.stop();
   agentStops?.clear();
   agentList?.stop();
   await launcher?.stopAll();
@@ -1059,6 +1145,9 @@ export async function stopFactoryAgents(): Promise<void> {
    agent stops as a quit stops it and keeps its row, so the account's next
    start brings it back. */
 export async function stopFactoryAgentsKeepingRows(): Promise<void> {
+  /* Each queue drains first, while the sidecar still serves the account
+     whose sends they are. */
+  await sendQueue?.drainForSwitch();
   await launcher?.stopAll({ keepRows: true });
 }
 
