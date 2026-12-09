@@ -4,20 +4,18 @@ import { Card } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
 import { nameOfUseCase } from './galleryFilter';
 
-/* What a use case offers, in one line: its ways to start and its finished
-   examples, or its sample prompts when it has neither. */
+/* What a use case offers, in one line: its ways to start, and its finished
+   examples when it has any. */
 function offerLine(item, t) {
-  const parts = [
-    item.starts ? t('gallery.useCaseStarts', { count: item.starts }) : null,
+  return [
+    t('gallery.useCaseStarts', { count: item.starts }),
     item.examples ? t('gallery.useCaseExamples', { count: item.examples }) : null,
-  ].filter(Boolean);
-  if (!parts.length && item.samples) parts.push(t('gallery.useCaseSamples', { count: item.samples }));
-  return parts.join(' · ');
+  ].filter(Boolean).join(' · ');
 }
 
 /**
- * The use cases the gallery can open on (galleryFilter.listUseCases), at the
- * top of its first view. Picking one does what its button under Home's box
+ * The use cases that have ways to start (galleryFilter.listUseCases), at the
+ * top of the gallery's first view. Picking one does what its button under Home's box
  * does: the use case goes in the box and the gallery opens on it.
  */
 export default function UseCaseList({ items, onPick }) {
@@ -44,7 +42,7 @@ export default function UseCaseList({ items, onPick }) {
         >
           <span
             aria-hidden="true"
-            className={`inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg ${item.starts ? 'bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-accent' : 'bg-surface-2 text-ink-2'}`}
+            className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-accent"
           >
             {(Ico[item.mode.icon] ?? Ico.sparkle)(18)}
           </span>

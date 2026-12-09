@@ -549,8 +549,7 @@
     "howToStart": "어떻게 시작할까요?",
     "useCases": "사용 사례",
     "useCaseStarts": "{count, plural, other {시작 방법 #가지}}",
-    "useCaseExamples": "{count, plural, other {완성된 예시 #개}}",
-    "useCaseSamples": "{count, plural, other {바로 써 볼 프롬프트 #개}}"
+    "useCaseExamples": "{count, plural, other {완성된 예시 #개}}"
   },
   "usageGauge": {
     "window": {

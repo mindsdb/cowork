@@ -647,6 +647,9 @@ export default function HomeView({
       onPrefill?.(text);
       return result;
     }
+    // The box is left with no use case after a send, so the gallery has none
+    // either: opened next, it shows the list of use cases.
+    onUseCaseCleared?.();
     setTaskMode(null);
     setPickedSample(null);
     return result;

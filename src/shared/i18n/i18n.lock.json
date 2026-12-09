@@ -196995,40 +196995,6 @@
       "text": "85cb07a80696"
     }
   },
-  "shell:gallery.useCaseSamples": {
-    "de": {
-      "from": "6e78319181e4",
-      "text": "fa2f0f23970c"
-    },
-    "es": {
-      "from": "6e78319181e4",
-      "text": "e9d51cc2db74"
-    },
-    "fr": {
-      "from": "6e78319181e4",
-      "text": "0445197246f3"
-    },
-    "it": {
-      "from": "6e78319181e4",
-      "text": "0e4b0cb23dca"
-    },
-    "ja": {
-      "from": "6e78319181e4",
-      "text": "d5630e415281"
-    },
-    "ko": {
-      "from": "6e78319181e4",
-      "text": "94b14fd8c754"
-    },
-    "pt-BR": {
-      "from": "6e78319181e4",
-      "text": "2137111b364d"
-    },
-    "zh-CN": {
-      "from": "6e78319181e4",
-      "text": "000a68a425b4"
-    }
-  },
   "shell:gallery.useCaseStarts": {
     "de": {
       "from": "11e02910b1f1",

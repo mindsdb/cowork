@@ -549,8 +549,7 @@
     "howToStart": "Come vuoi iniziare?",
     "useCases": "Casi d'uso",
     "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
-    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}",
-    "useCaseSamples": "{count, plural, one {# prompt da provare} other {# prompt da provare}}"
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
   },
   "usageGauge": {
     "window": {

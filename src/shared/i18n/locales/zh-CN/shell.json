@@ -549,8 +549,7 @@
     "howToStart": "你想怎么开始？",
     "useCases": "用例",
     "useCaseStarts": "{count, plural, other {# 种开始方式}}",
-    "useCaseExamples": "{count, plural, other {# 个完成的示例}}",
-    "useCaseSamples": "{count, plural, other {# 个可试用的提示}}"
+    "useCaseExamples": "{count, plural, other {# 个完成的示例}}"
   },
   "usageGauge": {
     "window": {

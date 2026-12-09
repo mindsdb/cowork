@@ -86,17 +86,21 @@ export function sampleEntries(modeId, manifest) {
 }
 
 /**
- * The use cases the column can open on, for its first view: those with ways
- * to start (a mode's `starts`) first, then the rest in Home's order. Each
- * carries how many starts, finished examples and sample prompts it has. A
- * search keeps those whose name or plain words match it.
+ * The use cases listed at the top of the column's first view: those with
+ * ways to start (a mode's `starts`), in Home's order, so a use case that
+ * gains starts is listed without more code. Only those, so the finished
+ * examples below stay in view. Each carries how many starts and finished
+ * examples it has. A search keeps those whose name or plain words match it.
  */
 export function listUseCases(manifest, query = '') {
-  const listed = TASK_MODES.map((mode) => {
-    const examples = (manifest?.entries ?? []).filter((entry) => entry.mode?.id === mode.id).length;
-    return { mode, starts: mode.starts?.length ?? 0, examples, samples: sampleEntries(mode.id, manifest).length };
-  }).filter(({ mode }) => matchesQuery({ title: nameOfUseCase(mode), badge: mode.pillLabel, mode }, query));
-  return [...listed.filter((item) => item.starts), ...listed.filter((item) => !item.starts)];
+  return TASK_MODES
+    .filter((mode) => mode.starts?.length)
+    .filter((mode) => matchesQuery({ title: nameOfUseCase(mode), badge: mode.pillLabel, mode }, query))
+    .map((mode) => ({
+      mode,
+      starts: mode.starts.length,
+      examples: (manifest?.entries ?? []).filter((entry) => entry.mode?.id === mode.id).length,
+    }));
 }
 
 /**
@@ -105,7 +109,7 @@ export function listUseCases(manifest, query = '') {
  * the categories to offer as tabs, and whether to show Start here (only on the
  * untouched All tab with no use case chosen). With a use case (`mode`), only
  * its finished examples and its sample prompts are listed. Without one, on
- * the All tab, the use cases it can open on come first (`useCases`).
+ * the All tab, the use cases that have ways to start come first (`useCases`).
  */
 export function filterGallery(manifest, { query = '', category = ALL_CATEGORIES, mode = null } = {}) {
   const samples = mode ? sampleEntries(mode, manifest) : [];

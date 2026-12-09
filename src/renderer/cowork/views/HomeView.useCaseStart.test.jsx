@@ -144,6 +144,16 @@ describe('HomeView with a use case start', () => {
     expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
   });
 
+  it('lets the gallery go of the start when the box moves on to another mode, such as Your work', () => {
+    const onReleaseUseCaseStart = vi.fn();
+    const home = renderHome({ onReleaseUseCaseStart });
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    expect(onReleaseUseCaseStart).not.toHaveBeenCalled();
+    home.rerender({ ownWorkRequest: 1 });
+    expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+    expect(onReleaseUseCaseStart).toHaveBeenCalled();
+  });
+
   it('ignores a start the use case does not have', () => {
     const home = renderHome();
     home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'unknown' });
@@ -299,7 +309,7 @@ describe('Home and the gallery with starts', () => {
     expect(attachArea()).toBeNull();
   });
 
-  it('after a send, the gallery opened again on Slides shows no start picked, and a start picked again sets up the box', async () => {
+  it('after a send, the gallery opened from its button shows the list of use cases, as the box has none', async () => {
     const props = baseProps();
     let handle;
     render(<HomeWithGallery props={props} linkStart="make" onHandle={(h) => { handle = h; }} />);
@@ -310,13 +320,37 @@ describe('Home and the gallery with starts', () => {
 
     act(() => handle.backHome());
     act(() => handle.gallery.show('button'));
+    const list = await screen.findByRole('region', { name: 'Use cases' });
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+
+    await user.click(within(list).getByRole('button', { name: /^Slides/ }));
     const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
-
     await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
     expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
     expect(props.onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('a use case still in the box opens the gallery on that use case, not the list', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Build website' }));
+    expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText(TASK_MODES.find((m) => m.id === 'website').placeholder), 'A page for my bakery');
+    await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+    expect(screen.getByRole('button', { name: 'Remove Website mode' })).toBeInTheDocument();
+
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
   });
 
   it('keeps the start picked while the person types in the box with the gallery open', async () => {
@@ -409,16 +443,6 @@ describe('The gallery opened on its own lists the use cases', () => {
 
     await userEvent.setup().click(within(group).getByRole('radio', { name: /Improve my deck/ }));
     expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
-  });
-
-  it('picking another use case there opens the gallery on it and selects it in the box', async () => {
-    const { props, list } = await openOnItsOwn();
-    await userEvent.setup().click(within(list).getByRole('button', { name: /^Website/ }));
-    expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Remove Website mode' })).toBeInTheDocument();
-    expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
-    expect(props.onSend).not.toHaveBeenCalled();
   });
 
   it('comes back once Slides is cleared in the gallery', async () => {

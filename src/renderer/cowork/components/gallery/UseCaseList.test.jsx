@@ -50,59 +50,71 @@ const rows = () => within(list()).getAllByRole('button');
 beforeEach(() => trackGalleryUseCaseOpened.mockClear());
 
 describe('listUseCases', () => {
-  it('puts use cases with ways to start first, then the rest in Home\'s order, with what each offers', () => {
-    const items = listUseCases(manifest);
+  it('lists only the use cases that have ways to start, in Home\'s order, with what each offers', () => {
     const withStarts = TASK_MODES.filter((m) => m.starts?.length).map((m) => m.id);
-    const without = TASK_MODES.filter((m) => !m.starts?.length).map((m) => m.id);
-    expect(items.map((item) => item.mode.id)).toEqual([...withStarts, ...without]);
-    expect(items[0]).toMatchObject({ mode: mode('slides'), starts: 3, examples: 1 });
-    expect(items.find((item) => item.mode.id === 'spreadsheet')).toMatchObject({ starts: 0, examples: 1 });
-    expect(items.find((item) => item.mode.id === 'website')).toMatchObject({ examples: 0, samples: mode('website').samples.length });
+    expect(withStarts).toEqual(['slides']);
+    const items = listUseCases(manifest);
+    expect(items.map((item) => item.mode.id)).toEqual(withStarts);
+    expect(items[0]).toEqual({ mode: mode('slides'), starts: 3, examples: 1 });
   });
 
-  it('moves a use case up beside Slides once it has ways to start of its own', () => {
+  it('lists a use case once it has ways to start of its own, after Slides as on Home', () => {
     const research = mode('wide-research');
     research.starts = [{ id: 'brief', icon: 'telescope', label: 'A brief', description: 'On any topic', placeholder: 'What should it cover?' }];
     try {
-      expect(listUseCases(manifest).slice(0, 2).map((item) => item.mode.id)).toEqual(['slides', 'wide-research']);
+      expect(listUseCases(manifest).map((item) => item.mode.id)).toEqual(['slides', 'wide-research']);
     } finally {
       delete research.starts;
     }
+    expect(listUseCases(manifest).map((item) => item.mode.id)).toEqual(['slides']);
   });
 
   it('keeps the use cases a search names, by name or plain words', () => {
     expect(listUseCases(manifest, 'deck').map((item) => item.mode.id)).toEqual(['slides']);
-    expect(listUseCases(manifest, 'excel').map((item) => item.mode.id)).toEqual(['spreadsheet']);
-    expect(listUseCases(manifest, 'zebra')).toEqual([]);
+    expect(listUseCases(manifest, 'slides').map((item) => item.mode.id)).toEqual(['slides']);
+    expect(listUseCases(manifest, 'excel')).toEqual([]);
   });
 
   it('is offered on the All tab without a use case only', () => {
-    expect(filterGallery(manifest).useCases.length).toBe(TASK_MODES.length);
+    expect(filterGallery(manifest).useCases.map((item) => item.mode.id)).toEqual(['slides']);
     expect(filterGallery(manifest, { mode: 'slides' }).useCases).toEqual([]);
     expect(filterGallery(manifest, { category: 'Your documents' }).useCases).toEqual([]);
   });
 });
 
 describe('The use case list in the gallery', () => {
-  it('lists the use cases above Start here, Slides first with its ways to start and its finished example', () => {
+  it('lists Slides above Start here, with its ways to start and its finished example', () => {
     render(<Column />);
-    const names = rows().map((row) => row.querySelector('.font-semibold').textContent);
-    expect(names[0]).toBe('Slides');
-    expect(names).toEqual(listUseCases(manifest).map((item) => item.mode.chipNoun || item.mode.chipLabel));
+    expect(rows()).toHaveLength(1);
     expect(rows()[0]).toHaveAccessibleName('Slides 3 ways to start · 1 finished example');
-    expect(within(list()).getByRole('button', { name: /^Spreadsheet/ })).toHaveAccessibleName('Spreadsheet 1 finished example');
-    expect(within(list()).getByRole('button', { name: /^Website/ }))
-      .toHaveAccessibleName(`Website ${mode('website').samples.length} prompts to try`);
     const startHere = screen.getByRole('heading', { name: 'Start here' });
     expect(list().compareDocumentPosition(startHere) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves out the finished examples part when the use case has none', () => {
+    render(<GalleryColumn manifest={{ ...manifest, entries: manifest.entries.filter((e) => e.mode.id !== 'slides') }} onHide={vi.fn()} onStart={vi.fn()} onPickUseCase={vi.fn()} />);
+    expect(rows()[0]).toHaveAccessibleName('Slides 3 ways to start');
+  });
+
+  it('is not shown at all, heading included, when no use case has ways to start', () => {
+    const slides = mode('slides');
+    const starts = slides.starts;
+    delete slides.starts;
+    try {
+      render(<Column />);
+      expect(list()).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Use cases' })).toBeNull();
+    } finally {
+      slides.starts = starts;
+    }
   });
 
   it('opens a picked use case, and records it as picked from the list', async () => {
     const onPickUseCase = vi.fn();
     render(<Column onPickUseCase={onPickUseCase} />);
-    await userEvent.setup().click(within(list()).getByRole('button', { name: /^Website/ }));
-    expect(onPickUseCase).toHaveBeenCalledWith('website');
-    expect(trackGalleryUseCaseOpened).toHaveBeenCalledWith('website', 'list');
+    await userEvent.setup().click(rows()[0]);
+    expect(onPickUseCase).toHaveBeenCalledWith('slides');
+    expect(trackGalleryUseCaseOpened).toHaveBeenCalledWith('slides', 'list');
   });
 
   it('can be reached and picked with the keyboard', async () => {
@@ -114,23 +126,23 @@ describe('The use case list in the gallery', () => {
     while (document.activeElement !== rows()[0] && guard++ < 30) await user.tab();
     expect(document.activeElement).toBe(rows()[0]);
     await user.keyboard('{Enter}');
-    expect(onPickUseCase).toHaveBeenCalledWith('slides');
-    await user.tab();
-    expect(document.activeElement).toBe(rows()[1]);
+    expect(onPickUseCase).toHaveBeenCalledTimes(1);
     await user.keyboard(' ');
-    expect(onPickUseCase).toHaveBeenLastCalledWith(rows()[1].dataset.useCase);
+    expect(onPickUseCase).toHaveBeenCalledTimes(2);
+    expect(onPickUseCase).toHaveBeenLastCalledWith('slides');
   });
 
   it('follows a search: only the use cases it names, recorded as from search', async () => {
     const onPickUseCase = vi.fn();
     render(<Column onPickUseCase={onPickUseCase} />);
     const user = userEvent.setup();
-    await user.type(screen.getByRole('searchbox', { name: 'Search examples' }), 'deck');
+    const search = screen.getByRole('searchbox', { name: 'Search examples' });
+    await user.type(search, 'deck');
     expect(rows().map((row) => row.dataset.useCase)).toEqual(['slides']);
     await user.click(rows()[0]);
     expect(trackGalleryUseCaseOpened).toHaveBeenCalledWith('slides', 'search');
-    await user.clear(screen.getByRole('searchbox', { name: 'Search examples' }));
-    await user.type(screen.getByRole('searchbox', { name: 'Search examples' }), 'zebra');
+    await user.clear(search);
+    await user.type(search, 'excel');
     expect(list()).toBeNull();
   });
 
