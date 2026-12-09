@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   reportDownloaded: vi.fn(),
   saveArtifactFile: vi.fn(async () => true),
   fetchDatasources: vi.fn(async () => ({ connections: [{ engine: 'google_drive' }] })),
-  host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })) },
+  host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })), openExternal: vi.fn(async () => undefined) },
   trackDataSourceConnected: vi.fn(),
 }));
 vi.mock('../../../api', () => ({ fetchDatasources: mocks.fetchDatasources }));
@@ -180,6 +180,42 @@ describe('DeckExportMenu', () => {
     await screen.findByRole('button', { name: 'Get PowerPoint instead' });
     rerender(<Harness chatLive startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
     expect(screen.getByRole('button', { name: 'Get PowerPoint instead' })).toBeDisabled();
+  });
+
+  it('offers Open in Google Slides when the Google Slides copy is made', async () => {
+    const startCopy = vi.fn(async () => true);
+    const prompt = deckCopyPrompt(DECK, 'google-slides');
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+    await waitFor(() => expect(startCopy).toHaveBeenCalled());
+    const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345';
+    rerender(<Harness chatLive chatMessages={[{ role: 'user', content: prompt }]} startCopy={startCopy} />);
+    rerender(<Harness
+      chatMessages={[{ role: 'user', content: prompt }, { role: 'assistant', content: `Done: https://docs.google.com/presentation/d/${id}/edit` }]}
+      startCopy={startCopy}
+    />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/in Google Drive as Google Slides/));
+    await userEvent.click(screen.getByRole('button', { name: 'Open in Google Slides' }));
+    expect(mocks.host.openExternal).toHaveBeenCalledWith(`https://docs.google.com/presentation/d/${id}/edit`);
+  });
+
+  it('says Google Slides was not made when the turn gave only the PowerPoint', async () => {
+    const startCopy = vi.fn(async () => true);
+    const prompt = deckCopyPrompt(DECK, 'google-slides');
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('Google Slides');
+    await waitFor(() => expect(startCopy).toHaveBeenCalled());
+    const pptx = { ext: 'pptx', slug: 'retro-pptx' };
+    rerender(<Harness chatLive chatMessages={[{ role: 'user', content: prompt }]} startCopy={startCopy} />);
+    rerender(<Harness
+      chatMessages={[{ role: 'user', content: prompt }, { role: 'assistant', steps: [{ badge: 'Artifact', data: pptx }] }]}
+      startCopy={startCopy}
+    />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Google Slides couldn't be made/));
+    expect(screen.queryByRole('button', { name: 'Open in Google Slides' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
   });
 });
 

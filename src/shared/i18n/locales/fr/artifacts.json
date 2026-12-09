@@ -952,7 +952,7 @@
     "makingGoogleSlides": "Création du Google Slides…",
     "started": "Création d'une copie modifiable de ces diapositives dans le chat de cette présentation. Environ une minute. Vous pouvez fermer ceci ; elle arrive dans le chat et dans Artefacts en direct.",
     "readyPptx": "PowerPoint prêt. Les polices absentes de votre ordinateur sont remplacées à l'ouverture.",
-    "readyGoogleSlides": "Terminé. Le chat contient le lien vers la copie Google Slides, et le PowerPoint est ici.",
+    "readyGoogleSlides": "Votre présentation est dans Google Drive au format Google Slides.",
     "download": "Télécharger",
     "notSaved": "Le PowerPoint n'a pas pu être enregistré. Il se trouve dans le chat et dans Artefacts en direct.",
     "failed": "Impossible de créer la copie. Votre présentation n'a pas changé. Le chat indique ce qui n'a pas fonctionné.",
@@ -964,6 +964,8 @@
     "connectDriveButton": "Connecter Google Drive",
     "pptxInstead": "Obtenir le PowerPoint",
     "driveConnected": "Google Drive est connecté. Choisissez à nouveau Google Slides pour créer la copie.",
-    "driveNotConnected": "Google Drive n'a pas été connecté. Réessayez, ou obtenez le PowerPoint."
+    "driveNotConnected": "Google Drive n'a pas été connecté. Réessayez, ou obtenez le PowerPoint.",
+    "openGoogleSlides": "Ouvrir dans Google Slides",
+    "slidesNotMade": "Impossible de créer la version Google Slides, voici donc le PowerPoint. Le chat explique pourquoi."
   }
 }

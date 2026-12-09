@@ -952,7 +952,7 @@
     "makingGoogleSlides": "Google スライドを作成中…",
     "started": "このプレゼンテーションのチャットで、スライドの編集可能なコピーを作成しています。約 1 分かかります。閉じても大丈夫です。チャットと ライブアーティファクト に届きます。",
     "readyPptx": "PowerPoint の準備ができました。お使いのパソコンにないフォントは、開くときに置き換えられます。",
-    "readyGoogleSlides": "完了しました。Google スライドのコピーへのリンクはチャットにあり、PowerPoint はここにあります。",
+    "readyGoogleSlides": "プレゼンテーションを Google スライドとして Google ドライブに保存しました。",
     "download": "ダウンロード",
     "notSaved": "PowerPoint を保存できませんでした。チャットと ライブアーティファクト にあります。",
     "failed": "コピーを作成できませんでした。プレゼンテーションは変更されていません。原因はチャットに表示されています。",
@@ -964,6 +964,8 @@
     "connectDriveButton": "Google ドライブを接続",
     "pptxInstead": "代わりに PowerPoint",
     "driveConnected": "Google ドライブに接続しました。もう一度 Google スライドを選ぶとコピーを作成します。",
-    "driveNotConnected": "Google ドライブに接続できませんでした。もう一度試すか、代わりに PowerPoint を使ってください。"
+    "driveNotConnected": "Google ドライブに接続できませんでした。もう一度試すか、代わりに PowerPoint を使ってください。",
+    "openGoogleSlides": "Google スライドで開く",
+    "slidesNotMade": "Google スライドを作成できなかったため、PowerPoint をお渡しします。理由はチャットに記載されています。"
   }
 }

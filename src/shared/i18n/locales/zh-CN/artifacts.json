@@ -952,7 +952,7 @@
     "makingGoogleSlides": "正在制作 Google 幻灯片…",
     "started": "正在此演示文稿的聊天中制作这些幻灯片的可编辑副本。大约一分钟。你可以关闭此处；副本会出现在聊天和 实时产物 中。",
     "readyPptx": "PowerPoint 已就绪。打开时，你的电脑上没有的字体会被替换。",
-    "readyGoogleSlides": "已完成。聊天中有 Google 幻灯片副本的链接，PowerPoint 在这里。",
+    "readyGoogleSlides": "你的演示文稿已作为 Google 幻灯片保存在 Google 云端硬盘中。",
     "download": "下载",
     "notSaved": "无法保存 PowerPoint。它在聊天和 实时产物 中。",
     "failed": "无法制作副本。你的演示文稿没有改变。聊天中说明了出错原因。",
@@ -964,6 +964,8 @@
     "connectDriveButton": "连接 Google 云端硬盘",
     "pptxInstead": "改为获取 PowerPoint",
     "driveConnected": "Google 云端硬盘已连接。再次选择 Google 幻灯片即可制作副本。",
-    "driveNotConnected": "未能连接 Google 云端硬盘。请重试，或改为获取 PowerPoint。"
+    "driveNotConnected": "未能连接 Google 云端硬盘。请重试，或改为获取 PowerPoint。",
+    "openGoogleSlides": "在 Google 幻灯片中打开",
+    "slidesNotMade": "未能制作 Google 幻灯片，因此这里提供 PowerPoint。原因见聊天。"
   }
 }

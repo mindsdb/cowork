@@ -16557,6 +16557,40 @@
       "text": "31e380119a22"
     }
   },
+  "artifacts:deckExport.openGoogleSlides": {
+    "de": {
+      "from": "59f65a8a6575",
+      "text": "1f3bbad6b182"
+    },
+    "es": {
+      "from": "59f65a8a6575",
+      "text": "9b0c603d49ed"
+    },
+    "fr": {
+      "from": "59f65a8a6575",
+      "text": "dec8db2be594"
+    },
+    "it": {
+      "from": "59f65a8a6575",
+      "text": "4afb410b96eb"
+    },
+    "ja": {
+      "from": "59f65a8a6575",
+      "text": "dce0a1fca9bb"
+    },
+    "ko": {
+      "from": "59f65a8a6575",
+      "text": "10bd25dbd9a7"
+    },
+    "pt-BR": {
+      "from": "59f65a8a6575",
+      "text": "dc8bbcb66876"
+    },
+    "zh-CN": {
+      "from": "59f65a8a6575",
+      "text": "27e8402bf1ae"
+    }
+  },
   "artifacts:deckExport.pdf": {
     "de": {
       "from": "1d393b0081b6",
@@ -16695,36 +16729,36 @@
   },
   "artifacts:deckExport.readyGoogleSlides": {
     "de": {
-      "from": "22ff010ac0f0",
-      "text": "721a3fce3258"
+      "from": "2fa19c4e057f",
+      "text": "d9094f81abc0"
     },
     "es": {
-      "from": "22ff010ac0f0",
-      "text": "947343557b4e"
+      "from": "2fa19c4e057f",
+      "text": "b6c0379cfaff"
     },
     "fr": {
-      "from": "22ff010ac0f0",
-      "text": "b9fd8e613a84"
+      "from": "2fa19c4e057f",
+      "text": "0c7e7c801f4b"
     },
     "it": {
-      "from": "22ff010ac0f0",
-      "text": "5b34cc4f2d42"
+      "from": "2fa19c4e057f",
+      "text": "3be843ab1c00"
     },
     "ja": {
-      "from": "22ff010ac0f0",
-      "text": "616485ce5712"
+      "from": "2fa19c4e057f",
+      "text": "8129567aeca3"
     },
     "ko": {
-      "from": "22ff010ac0f0",
-      "text": "e56c85d4311d"
+      "from": "2fa19c4e057f",
+      "text": "6607e82bf244"
     },
     "pt-BR": {
-      "from": "22ff010ac0f0",
-      "text": "b09e4e37793b"
+      "from": "2fa19c4e057f",
+      "text": "d0cf5734cf44"
     },
     "zh-CN": {
-      "from": "22ff010ac0f0",
-      "text": "e7d6f20bec4f"
+      "from": "2fa19c4e057f",
+      "text": "ac6e32287fef"
     }
   },
   "artifacts:deckExport.readyPptx": {
@@ -16759,6 +16793,40 @@
     "zh-CN": {
       "from": "c3ed0e8e146d",
       "text": "2748cc79ed34"
+    }
+  },
+  "artifacts:deckExport.slidesNotMade": {
+    "de": {
+      "from": "2826fcc1ff55",
+      "text": "c563c87254b1"
+    },
+    "es": {
+      "from": "2826fcc1ff55",
+      "text": "76721ccbc90c"
+    },
+    "fr": {
+      "from": "2826fcc1ff55",
+      "text": "ba80fc0acffb"
+    },
+    "it": {
+      "from": "2826fcc1ff55",
+      "text": "7fc0dc4b13ee"
+    },
+    "ja": {
+      "from": "2826fcc1ff55",
+      "text": "ed407840f0e0"
+    },
+    "ko": {
+      "from": "2826fcc1ff55",
+      "text": "11f3f5e1f970"
+    },
+    "pt-BR": {
+      "from": "2826fcc1ff55",
+      "text": "26aab7b7454f"
+    },
+    "zh-CN": {
+      "from": "2826fcc1ff55",
+      "text": "60df7a1fad7b"
     }
   },
   "artifacts:deckExport.started": {

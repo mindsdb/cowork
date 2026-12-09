@@ -952,7 +952,7 @@
     "makingGoogleSlides": "Criando Apresentações Google…",
     "started": "Criando uma cópia editável destes slides no chat desta apresentação. Cerca de um minuto. Você pode fechar isto; ela chega no chat e em Artefatos ao vivo.",
     "readyPptx": "PowerPoint pronto. As fontes que seu computador não tiver serão substituídas ao abrir.",
-    "readyGoogleSlides": "Pronto. O chat tem o link da cópia em Apresentações Google, e o PowerPoint está aqui.",
+    "readyGoogleSlides": "Sua apresentação está no Google Drive como Apresentações Google.",
     "download": "Baixar",
     "notSaved": "Não foi possível salvar o PowerPoint. Ele está no chat e em Artefatos ao vivo.",
     "failed": "Não foi possível criar a cópia. Sua apresentação não mudou. O chat explica o que deu errado.",
@@ -964,6 +964,8 @@
     "connectDriveButton": "Conectar Google Drive",
     "pptxInstead": "Baixar PowerPoint",
     "driveConnected": "O Google Drive está conectado. Escolha Apresentações Google de novo para criar a cópia.",
-    "driveNotConnected": "O Google Drive não foi conectado. Tente de novo ou baixe o PowerPoint."
+    "driveNotConnected": "O Google Drive não foi conectado. Tente de novo ou baixe o PowerPoint.",
+    "openGoogleSlides": "Abrir no Apresentações Google",
+    "slidesNotMade": "Não foi possível criar no Apresentações Google, então aqui está o PowerPoint. O chat explica o motivo."
   }
 }

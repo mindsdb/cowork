@@ -952,7 +952,7 @@
     "makingGoogleSlides": "Google Präsentationen wird erstellt…",
     "started": "Im Chat dieser Präsentation wird eine bearbeitbare Kopie dieser Folien erstellt. Etwa eine Minute. Du kannst das schließen; sie erscheint im Chat und unter Live-Artefakte.",
     "readyPptx": "PowerPoint ist fertig. Schriften, die dein Computer nicht hat, werden beim Öffnen ersetzt.",
-    "readyGoogleSlides": "Fertig. Der Chat enthält den Link zur Kopie in Google Präsentationen, und die PowerPoint-Datei ist hier.",
+    "readyGoogleSlides": "Deine Präsentation liegt als Google Präsentationen in Google Drive.",
     "download": "Herunterladen",
     "notSaved": "Die PowerPoint-Datei konnte nicht gespeichert werden. Sie ist im Chat und unter Live-Artefakte.",
     "failed": "Die Kopie konnte nicht erstellt werden. Deine Präsentation ist unverändert. Im Chat steht, was schiefging.",
@@ -964,6 +964,8 @@
     "connectDriveButton": "Google Drive verbinden",
     "pptxInstead": "Stattdessen PowerPoint",
     "driveConnected": "Google Drive ist verbunden. Wähle erneut Google Präsentationen, um die Kopie zu erstellen.",
-    "driveNotConnected": "Google Drive wurde nicht verbunden. Versuche es erneut oder nimm stattdessen PowerPoint."
+    "driveNotConnected": "Google Drive wurde nicht verbunden. Versuche es erneut oder nimm stattdessen PowerPoint.",
+    "openGoogleSlides": "In Google Präsentationen öffnen",
+    "slidesNotMade": "Google Präsentationen konnte nicht erstellt werden, deshalb hier die PowerPoint-Datei. Im Chat steht, warum."
   }
 }
