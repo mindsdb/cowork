@@ -3,6 +3,7 @@
 // own so the view does not pull in the hook.
 
 import { PUBLISH_SHELL_TOO_OLD_CODE, SHARE_ORG_REQUIRED_CODE } from '../../../lib/sharingContract';
+import { NO_SERVER_ANSWER_CODE } from '../../../lib/httpRefusal';
 import i18n from '../../../../lib/i18n';
 
 // The upload service answers HTTP 409 with this code when the artifact's report
@@ -91,6 +92,7 @@ function failureReason(e, status) {
   if (isDatasourceApprovalError(e)) return 'datasource_review';
   if (e?.code === PUBLISH_SHELL_TOO_OLD_CODE) return 'app_too_old';
   if (isNoKeyRefusal(e)) return 'missing_key';
+  if (e?.code === NO_SERVER_ANSWER_CODE) return 'no_response';
   if (status === null && (e instanceof TypeError || e?.name === 'AbortError' || e?.name === 'TimeoutError')) return 'no_response';
   if (status !== null && status >= 500) return 'server_error';
   if (status !== null && status >= 400) return 'refused';

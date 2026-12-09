@@ -102,6 +102,8 @@ describe('publishFailure', () => {
     ['the request timed out', Object.assign(new Error('aborted'), { name: 'AbortError' }), { reason: 'no_response', status: null }],
     ['the request hit its time limit', Object.assign(new Error('timed out'), { name: 'TimeoutError' }), { reason: 'no_response', status: null }],
     ['the server failed', httpError(503, null, 'Service temporarily unavailable'), { reason: 'server_error', status: 503 }],
+    ['the server failed at the first 5xx', httpError(500, null, 'Internal Server Error'), { reason: 'server_error', status: 500 }],
+    ['the last 4xx is a refusal', httpError(499, null, 'Client Closed Request'), { reason: 'refused', status: 499 }],
     ['the server refused for another reason', httpError(422, 'some_code', 'bad path /Users/someone@example.com'), { reason: 'refused', status: 422 }],
     ['an error with no status', new Error('something odd'), { reason: 'error', status: null }],
     ['a thrown non-error', 'boom', { reason: 'error', status: null }],

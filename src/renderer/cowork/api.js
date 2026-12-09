@@ -15,7 +15,7 @@ import { reduceServerEvents, replayedAnswer } from './lib/conversationHistory';
 import { withQuickEditGroup } from './lib/quickEditGroup';
 import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
-import { readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
+import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
@@ -2685,7 +2685,8 @@ async function mainBridgeResult(result, path) {
       headers: { get: (h) => (h.toLowerCase() === 'retry-after' ? result.retryAfter : null) },
     }, `API ${path} returned ${result.status}`);
   }
-  throw new Error(result.reason);
+  // Main answers without a status only when it never reached the server.
+  throw Object.assign(new Error(result.reason), { code: NO_SERVER_ANSWER_CODE });
 }
 
 // Pages and databases matching `query` in one Notion connection's workspace,
