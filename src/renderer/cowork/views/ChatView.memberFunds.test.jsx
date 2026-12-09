@@ -124,6 +124,17 @@ describe('stopped-task cards for a member who cannot add funds', () => {
     expect(screen.queryByRole('button', { name: 'Update payment method' })).toBeNull();
   });
 
+  it.each([
+    ['the plan-window card', () => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" balanceUse="off" />],
+    ['the model-outside-the-plan card', () => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" balanceUse="off" />],
+  ])('%s with balance use off and an empty wallet offers a member no Add funds, and an owner one', (_name, card) => {
+    const { unmount } = render(withUsage(MEMBER, card()));
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    unmount();
+    render(withUsage(OWNER, card()));
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
+  });
+
   it("asks a member to get an admin to fix a failed auto top up, with neither of the owner's buttons", () => {
     const task = {
       id: 'conv-a',

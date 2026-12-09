@@ -110,6 +110,19 @@ describe('ModelSelect: a row a spent plan window closes (ENG-4707)', () => {
     return screen.findByRole('option', { name: /GLM 5\.3/ });
   };
 
+  it('shows a member the paused window as it is, not Needs credits, since funds alone would not run it', async () => {
+    const planValue = { ...plan('plus'), windows: [{ window: '5h', percentUsed: 100, resetsAt }], useBalanceBeyondPlan: false };
+    render(
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false, walletCanConsume: false, plan: planValue }, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, WINDOW_META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    const row = await screen.findByRole('option', { name: /GLM 5\.3/ });
+    expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();
+    expect(within(row).queryByText('Needs credits')).toBeNull();
+  });
+
   it('with balance use off, reads as paused until the window frees up and offers the setting', async () => {
     const row = await openGlm(false);
     expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();

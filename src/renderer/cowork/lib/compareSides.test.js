@@ -658,6 +658,14 @@ describe('comparisonCostProps', () => {
 
 describe('composerBlock when the balance ran out', () => {
   const free = { continued: false, busy: false };
+  it('offers a member no Add funds beside the balance-use setting, even with an empty wallet', () => {
+    const owner = composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], balanceOff: ['a'], walletEmpty: true });
+    expect(owner.addFunds).toBe(true);
+    const member = composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], balanceOff: ['a'], walletEmpty: true, asksAdmin: true });
+    expect(member.action).toBe('turnOnBalanceUse');
+    expect(member.addFunds).toBeUndefined();
+  });
+
   it('asks an owner to add funds with a button, and a member to get an admin to, with none', () => {
     expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'] })).toEqual({
       message: 'Both models stopped because the balance ran out. Add funds to keep comparing.', canSwitch: false, action: 'addFunds',

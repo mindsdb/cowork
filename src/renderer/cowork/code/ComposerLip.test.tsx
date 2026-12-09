@@ -180,6 +180,15 @@ describe('ComposerLip', () => {
       expect(screen.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`)).toBeInTheDocument();
     });
 
+    it('with an empty wallet, offers a member no Add credits and records no funds trigger', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, offFailure('window_allowance_exhausted', { window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      if (!notice) throw new Error('no notice');
+      expect(notice.addCredits).toBe(false);
+      expect(notice.fundsTrigger).toBeUndefined();
+      render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onTurnOnBalanceUse={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    });
+
     it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
       const { onAddCredits, onTurnOnBalanceUse } = renderOff('window_allowance_exhausted', { window: '5h' }, true);
       expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();

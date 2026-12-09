@@ -354,6 +354,34 @@ describe('a member who cannot add funds', () => {
     noLinks();
   });
 
+  it('gets no Add funds link on the plan-limit notice when the wallet is empty, and an owner does', () => {
+    const empty = { balance: { usd: 0, canConsume: false, alert: 'depleted' } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty }} isBillingOwner={false} />);
+    expect(screen.queryByRole('button', { name: /Add funds/ })).toBeNull();
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty, isBillingOwner: true }} isBillingOwner />);
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
+  it('keeps the words but drops the Add funds link under a model outside the plan with balance use off', () => {
+    const plusOff = {
+      ...member,
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false },
+    };
+    const hint = (usage, asksAdmin) => (
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked asksAdmin={asksAdmin} />
+      </HubUsageContext.Provider>
+    );
+    const { unmount } = render(hint(plusOff, true));
+    expect(screen.getByRole('button', { name: /balance use/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add funds/i })).toBeNull();
+    unmount();
+    render(hint({ ...plusOff, isBillingOwner: true }, false));
+    expect(screen.getByRole('button', { name: /add funds/i })).toBeInTheDocument();
+  });
+
   it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {
     render(<UnavailableModelHint label="Claude Opus 5" asksAdmin />);
     expect(screen.getByText('Claude Opus 5 needs credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();
