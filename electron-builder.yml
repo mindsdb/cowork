@@ -9,7 +9,8 @@ directories:
 
 files:
   - dist/**/*
-  - "!dist/library-mermaid-fixture/**"
+  # The browser fixture suites build their pages into dist/e2e-<name>.
+  - "!dist/e2e-*/**"
   - "!dist/**/*.map"
   - node_modules/**/*
   - "!node_modules/*/{CHANGELOG.md,README.md,readme.md}"
