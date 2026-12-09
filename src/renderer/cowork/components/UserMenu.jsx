@@ -145,7 +145,7 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
           // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
           className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-[11px] whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
         >
-          {t('usageGauge.upgrade', { tier: upgrade.tier })}
+          {t('userMenu.upgradeTo', { tier: upgrade.tier })}
         </button>
       )}
     </div>
@@ -356,7 +356,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     compact && identity && upgrade.tier && {
       id: 'upgrade',
       icon: <span className="inline-flex text-accent">{icon(Sparkles)}</span>,
-      label: t('usageGauge.upgrade', { tier: upgrade.tier }),
+      label: t('userMenu.upgradeTo', { tier: upgrade.tier }),
       onClick: () => upgrade.open(upgrade.tier, 'user_menu'),
     },
     identity && { divider: true },

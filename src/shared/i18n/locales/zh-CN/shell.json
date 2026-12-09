@@ -335,6 +335,7 @@
     "organization": "组织",
     "account": "账户",
     "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",
+    "upgradeTo": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
     "settings": "设置",
     "billing": "账单与用量",
     "members": "成员",

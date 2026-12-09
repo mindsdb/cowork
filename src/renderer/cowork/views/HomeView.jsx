@@ -322,7 +322,7 @@ export function HomeUpgradeButton() {
   if (!upgrade.tier) return null;
   return (
     <Button variant="default" size="sm" onClick={() => upgrade.open(upgrade.tier, 'home')}>
-      <span className="inline-flex text-accent">{Ico.sparkle(14)}</span> {t('usageGauge.upgrade', { tier: upgrade.tier })}
+      <span className="inline-flex text-accent">{Ico.sparkle(14)}</span> {t('userMenu.upgradeTo', { tier: upgrade.tier })}
     </Button>
   );
 }

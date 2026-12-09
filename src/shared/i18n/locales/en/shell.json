@@ -335,6 +335,7 @@
     "organization": "Organization",
     "account": "Account",
     "plan": "{tier, select, free {Free plan} plus {Plus plan} pro {Pro plan} other {Your plan}}",
+    "upgradeTo": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
     "settings": "Settings",
     "billing": "Billing & Usage",
     "members": "Members",

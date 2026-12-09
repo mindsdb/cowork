@@ -204543,6 +204543,40 @@
       "text": "96e2b60ac657"
     }
   },
+  "shell:userMenu.upgradeTo": {
+    "de": {
+      "from": "c2eb302126af",
+      "text": "e8331a90f1dc"
+    },
+    "es": {
+      "from": "c2eb302126af",
+      "text": "3afb97c2adaa"
+    },
+    "fr": {
+      "from": "c2eb302126af",
+      "text": "1fc89f9fcf2f"
+    },
+    "it": {
+      "from": "c2eb302126af",
+      "text": "083d6e978b16"
+    },
+    "ja": {
+      "from": "c2eb302126af",
+      "text": "bdb292fa4acb"
+    },
+    "ko": {
+      "from": "c2eb302126af",
+      "text": "0457ab7b7916"
+    },
+    "pt-BR": {
+      "from": "c2eb302126af",
+      "text": "b5953b7db101"
+    },
+    "zh-CN": {
+      "from": "c2eb302126af",
+      "text": "d3868a683a7a"
+    }
+  },
   "shell:workspace.archived": {
     "de": {
       "from": "f1e28300a602",
