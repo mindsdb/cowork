@@ -541,5 +541,6 @@
     "voiceTitle": "Voix",
     "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix.",
     "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée."
-  }
+  },
+  "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."
 }

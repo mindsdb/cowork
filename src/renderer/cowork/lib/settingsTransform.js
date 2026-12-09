@@ -454,6 +454,11 @@ export function jevOffForZdr(routing) {
   return !!routing && typeof routing === 'object' && routing.zdr === true;
 }
 
+/** Whether Jev is off only because the server couldn't read ZDR, so Settings mustn't name ZDR. */
+export function zdrUnknown(routing) {
+  return jevOffForZdr(routing) && routing.zdrState === 'unknown';
+}
+
 /**
  * The "Use Jev for classification" switch. Shown when the server has the
  * setting (a server always sends every setting it knows). The agent's

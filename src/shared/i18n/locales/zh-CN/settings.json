@@ -541,5 +541,6 @@
     "voiceTitle": "语音",
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
     "zdrSubtitle": "零数据保留开启期间此项关闭。"
-  }
+  },
+  "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }

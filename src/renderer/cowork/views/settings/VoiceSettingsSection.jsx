@@ -13,13 +13,14 @@ export function voiceAgentHelp(agentLabel) {
   return i18n.t('settings:voice.agentHelp', { agent: agentLabel });
 }
 
-/* Under zero data retention (`zdr`) voice calls don't run: the switch shows off and locked. */
-export default function VoiceSettingsSection({ agentLabel = 'Anton', zdr = false }) {
+/* Under zero data retention (`zdr`) voice calls don't run: the switch shows off and locked.
+   `zdrUnknown`: ZDR couldn't be read, so the line doesn't name it. */
+export default function VoiceSettingsSection({ agentLabel = 'Anton', zdr = false, zdrUnknown = false }) {
   const prefs = useVoicePrefs();
   const { t } = useTranslation('settings');
   return (
     <SettingsGroup title={t('voice.title')}>
-      <Section title={t('voice.agentTitle')} subtitle={zdr ? t('voice.zdrSubtitle') : voiceAgentHelp(agentLabel)}>
+      <Section title={t('voice.agentTitle')} subtitle={zdr ? t(zdrUnknown ? 'zdrUnknownSubtitle' : 'voice.zdrSubtitle') : voiceAgentHelp(agentLabel)}>
         <Switch
           checked={!zdr && prefs.enabled}
           disabled={zdr}

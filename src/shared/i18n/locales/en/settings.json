@@ -541,5 +541,6 @@
     "voiceTitle": "Voice",
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
     "zdrSubtitle": "Off while zero data retention is on."
-  }
+  },
+  "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

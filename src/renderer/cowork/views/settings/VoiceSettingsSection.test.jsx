@@ -27,4 +27,11 @@ describe('Settings > Voice', () => {
     expect(screen.queryByRole('combobox', { name: 'Voice' })).not.toBeInTheDocument();
     expect(getVoicePrefs().enabled).toBe(true);
   });
+
+  it("keeps voice locked without naming zero data retention when it couldn't be read", () => {
+    render(<VoiceSettingsSection agentLabel="Anton" zdr zdrUnknown />);
+    expect(screen.getByRole('switch', { name: 'Voice agent' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Unavailable right now. Try again in a moment.')).toBeInTheDocument();
+    expect(screen.queryByText('Off while zero data retention is on.')).not.toBeInTheDocument();
+  });
 });

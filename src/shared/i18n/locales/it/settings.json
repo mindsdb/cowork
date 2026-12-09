@@ -541,5 +541,6 @@
     "voiceTitle": "Voce",
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
     "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva."
-  }
+  },
+  "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

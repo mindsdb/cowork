@@ -23,6 +23,7 @@ import {
   transformSettingsRows,
   routerRoleSubtitle,
   jevOffForZdr,
+  zdrUnknown,
   resolveImageModel,
   IMAGE_MODEL_FALLBACK,
   showJevSwitch,
@@ -1507,6 +1508,18 @@ describe('jevOffForZdr', () => {
     ['jev', false],
   ])('reads %j as %s', (routing, off) => {
     expect(jevOffForZdr(routing)).toBe(off);
+  });
+});
+
+describe('zdrUnknown', () => {
+  it.each([
+    [{ zdr: true, zdrState: 'unknown' }, true],
+    [{ zdr: true, zdrState: 'on' }, false],
+    [{ zdr: true }, false],
+    [{ zdr: false, zdrState: 'unknown' }, false],
+    [null, false],
+  ])('reads %j as %s', (routing, unknown) => {
+    expect(zdrUnknown(routing)).toBe(unknown);
   });
 });
 

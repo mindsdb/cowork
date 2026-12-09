@@ -4,7 +4,7 @@ import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
 import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
-import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
+import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, zdrUnknown, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
 import { trackBillingOpened } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
@@ -1173,6 +1173,7 @@ export default function SettingsView({
   // effectiveRoleProvider already falls back to MindsHub, as the server does.
   const jevSwitchShown = showJevSwitch(settings?.routing, roleProviderType('coding'));
   const jevZdrOff = jevOffForZdr(settings?.routing);
+  const zdrStateUnknown = zdrUnknown(settings?.routing);
   const jevClassify = jevClassifySwitch(settings, roleProviderType('coding'), jevZdrOff);
   const setRoleDriver = (role, providerType, model) => {
     const normalizedType = providerValueToType(providerType) || 'minds-cloud';
@@ -2290,7 +2291,7 @@ export default function SettingsView({
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
 
         {/* Voice calls run on MindsHub: only when it is the LLM provider. */}
-        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} />}
+        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} />}
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
@@ -2366,9 +2367,11 @@ export default function SettingsView({
             {jevSwitchShown && (
               <Section
                 title={t('advanced.jev.title')}
-                subtitle={jevZdrOff
-                  ? t('advanced.jev.zdrSubtitle', { agent: agentLabel || 'Anton' })
-                  : t('advanced.jev.subtitle', { agent: agentLabel || 'Anton' })}
+                subtitle={zdrStateUnknown
+                  ? t('zdrUnknownSubtitle')
+                  : jevZdrOff
+                    ? t('advanced.jev.zdrSubtitle', { agent: agentLabel || 'Anton' })
+                    : t('advanced.jev.subtitle', { agent: agentLabel || 'Anton' })}
               >
                 <Switch
                   checked={jevZdrOff ? false : (settings.jevDecisionsEnabled ?? true)}
@@ -2382,7 +2385,7 @@ export default function SettingsView({
               <Section
                 title={t('advanced.jevClassify.title')}
                 subtitle={jevClassify.zdr
-                  ? t('advanced.jevClassify.zdrUnavailable')
+                  ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
                   : jevClassify.available
                     ? t('advanced.jevClassify.subtitle', { agent: agentLabel || 'Anton' })
                     : t('advanced.jevClassify.unavailable')}
