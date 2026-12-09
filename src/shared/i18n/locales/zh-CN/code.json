@@ -1422,7 +1422,8 @@
     "viewBudgets": "查看预算",
     "allowWrites": "允许编辑",
     "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
-    "viewUsage": "查看用量"
+    "viewUsage": "查看用量",
+    "turnOnBalanceUse": "开启余额使用"
   },
   "composerNotices": {
     "thisModel": "此模型",
@@ -1445,6 +1446,18 @@
     "allowanceExhausted": {
       "title": "你的免费额度已用完",
       "body": "立即充值即可继续，或等待额度重置后在此任务中继续。"
+    },
+    "windowBalanceOff": {
+      "title": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
+      "body": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "bodyUntil": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "bodyFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "bodyUntilFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。"
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} 不在你的套餐内",
+      "body": "升级，或在账单中开启余额使用后按 API 价格使用。",
+      "bodyFunds": "升级，或在账单中开启余额使用并充值后按 API 价格使用。"
     },
     "freeAirPaused": {
       "title": "免费模型已暂停",

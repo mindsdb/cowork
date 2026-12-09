@@ -94,7 +94,7 @@ describe('MobileShell — account footer', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows what is left of the plan above the account, and Manage usage opens Settings → Usage', async () => {
+  it('shows what is left of the plan above the account, and Manage opens Settings → Usage', async () => {
     const onNavigate = vi.fn();
     const usage = {
       reachable: true,
@@ -109,7 +109,7 @@ describe('MobileShell — account footer', () => {
     );
     await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
     await act(async () => { screen.getByRole('button', { name: /Usage: Session limit · 70% left/ }).click(); });
-    await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage' }).click(); });
     expect(onNavigate).toHaveBeenCalledWith('settings:usage');
   });
 

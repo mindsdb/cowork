@@ -654,6 +654,7 @@
     "checking": "Wird geprüft…",
     "checkAgain": "Erneut prüfen",
     "addFunds": "Guthaben aufladen",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
     "followUpBoth": "Beiden Modellen eine Folgefrage stellen…",
     "followUpOne": "{name} eine Folgefrage stellen…",
     "bothGet": "Beide Modelle erhalten diese Nachricht.",

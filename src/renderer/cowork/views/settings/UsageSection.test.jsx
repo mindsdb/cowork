@@ -9,8 +9,9 @@ const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1', name:
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 
 import UsageSection from './UsageSection';
+import { trackBillingOpened } from '../../lib/analytics';
 import { HubUsageContext } from '../../lib/hubUsageContext';
-import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../../lib/mindsUrls';
+import { MINDS_ADD_FUNDS_URL, MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
@@ -235,6 +236,29 @@ describe('UsageSection plan card', () => {
     expect(url.searchParams.get('organization')).toBe('org-1');
   });
 
+  it.each([
+    [true, 'When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.'],
+    [false, 'When you reach a limit, tasks pause until more is available. Turn on balance use in Billing to keep them going at API rates.'],
+  ])('says what happens past a limit with balance use %s (ENG-4707)', (on, line) => {
+    personal();
+    renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('offers Turn on balance use only while the setting is off (ENG-4707)', async () => {
+    personal();
+    const { unmount } = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));
+    await userEvent.click(screen.getByRole('button', { name: /Turn on balance use/ }));
+    expect(hostMock.host.openExternal.mock.calls.at(-1)[0]).toBe(forOrg(MINDS_BALANCE_USE_URL));
+    expect(trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    unmount();
+    for (const on of [true, null]) {
+      const r = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));
+      expect(screen.queryByRole('button', { name: /Turn on balance use/ })).toBeNull();
+      r.unmount();
+    }
+  });
+
   it('on Plus, shows the plan, its renewal, both windows as percentages, and Upgrade and Manage', async () => {
     personal();
     renderWith(usage({ plan: plan('plus') }));
@@ -247,7 +271,7 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('90% left')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Session limit left' })).toHaveAttribute('aria-valuenow', '58');
     expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
-    expect(screen.getByText('When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.')).toBeInTheDocument();
+    expect(screen.getByText("When you reach a limit, tasks pause until more is available, unless you've turned on balance use in Billing, which keeps them going at API rates.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Upgrade to Pro/ })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: /Manage/ }));
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).pathname).toBe('/settings/organization/billing');
@@ -335,7 +359,7 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
     expect(screen.queryByText('Session limit')).toBeNull();
     expect(screen.getByText("The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
-    expect(screen.getByText(/^When you reach a limit, tasks continue from your balance/)).toBeInTheDocument();
+    expect(screen.getByText(/^When you reach a limit, tasks pause until more is available/)).toBeInTheDocument();
   });
 
   it('explains no limits on a plan card that shows none', () => {

@@ -4,7 +4,8 @@
 //
 //   { tier: 'free'|'plus'|'pro', status: 'active'|'past_due'|'canceled',
 //     renewsAt, cancelAtPeriodEnd,
-//     windows: [{ window: '5h'|'7d', percentUsed: 0-100, resetsAt }] }
+//     windows: [{ window: '5h'|'7d', percentUsed: 0-100, resetsAt }],
+//     useBalanceBeyondPlan: true|false|null }
 //
 // or null, which is what every read carries while the feature gate is off and
 // what an older cowork-server sends. Null means "say nothing new": every
@@ -79,6 +80,8 @@ export function planOf(usage) {
     renewsAt: typeof raw.renewsAt === 'string' && raw.renewsAt ? raw.renewsAt : null,
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd === true,
     windows,
+    // Whether the balance may pay past the plan (ENG-4707); null when unknown (older server).
+    useBalanceBeyondPlan: typeof raw.useBalanceBeyondPlan === 'boolean' ? raw.useBalanceBeyondPlan : null,
   };
 }
 
@@ -123,6 +126,12 @@ export function cleanAllowanceWindow(value) {
   return ALLOWANCE_WINDOWS.includes(value) ? value : null;
 }
 
+/** A plan stop's `balance_use` (ENG-4707): 'off' when the subscriber has not
+ *  turned on balance use beyond the plan, else null (absent means today's copy). */
+export function cleanBalanceUse(value) {
+  return value === 'off' ? 'off' : null;
+}
+
 /**
  * The plan fields a turn failure carries, from the wire event (snake_case, as
  * `reset_at` is) or an already-camelCased one. Used by every path that turns a
@@ -133,6 +142,7 @@ export function planFailureFields(ev) {
   return {
     allowanceWindow: cleanAllowanceWindow(ev?.window ?? ev?.allowance_window ?? ev?.allowanceWindow),
     requiredTier: cleanRequiredTier(ev?.required_tier ?? ev?.requiredTier),
+    balanceUse: cleanBalanceUse(ev?.balance_use ?? ev?.balanceUse),
   };
 }
 

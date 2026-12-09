@@ -242,3 +242,22 @@ describe('gaugeModelId: the model the screen on show will send with', () => {
     expect(gaugeModelId({ ...base, code: false, route: 'projects' })).toBe('mindshub_air');
   });
 });
+
+describe('deriveUsageGauge: balance use off (ENG-4707)', () => {
+  const off = (p) => ({ ...p, useBalanceBeyondPlan: false });
+
+  it('stops, not pays, past a used-up limit even with money in the balance', () => {
+    const g = gauge(read({ plan: off(plan('plus', 100, 40)), balance: balance(9.8) }));
+    expect(g).toMatchObject({ reason: 'limit_spent', balancePays: false, willStop: true, balanceUseOff: true, source: 'plan', tone: 'danger' });
+  });
+
+  it('stops on a model outside the plan', () => {
+    const g = gauge(read({ plan: off(plan('plus', 10, 10)), balance: balance(9.8) }), { model: 'opus', coveredByTier: 'pro' });
+    expect(g).toMatchObject({ reason: 'outside_plan', balancePays: false, willStop: true });
+  });
+
+  it('lets the balance pay as before once the setting is on', () => {
+    const g = gauge(read({ plan: { ...plan('plus', 100, 40), useBalanceBeyondPlan: true }, balance: balance(9.8) }));
+    expect(g).toMatchObject({ balancePays: true, willStop: false, balanceUseOff: false });
+  });
+});

@@ -32,7 +32,7 @@ import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
 const CARD = 'border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] px-[18px] py-4';
 
 function openConsole(action, isBillingOwner, consoleLink) {
-  trackBillingOpened('usage_settings');
+  trackBillingOpened(action.key === 'turnOnBalanceUse' ? 'balance_use_off' : 'usage_settings');
   host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
 }
 
@@ -112,10 +112,13 @@ function waitingOnOf(windows, w) {
   return spent && w.percentUsed < 100 ? spent.window : null;
 }
 
+// What happens past a limit, by the balance-use setting (ENG-4707); null means unknown.
+const AFTER_CAP_KEY = { true: 'usage.plan.afterCap', false: 'usage.plan.afterCapBalanceOff', null: 'usage.plan.afterCapIfOn' };
+
 /* Settings → Usage's plan card for Plus and Pro (ENG-4186): which plan, when
    it renews or ends, the two window meters, and Upgrade or Manage. Free and
    no plan render no card: Free sees its allowance as before, plus Get Plus. */
-function PlanCard({ plan, upgrade }) {
+function PlanCard({ plan, upgrade, isBillingOwner = false }) {
   const { t } = useTranslation('settingsSystem');
   if (!isPaidPlan(plan)) return null;
   // Inside the mobile app the card shows the plan and its windows only: no
@@ -123,6 +126,7 @@ function PlanCard({ plan, upgrade }) {
   const billing = offersBilling();
   const windows = shownWindows(plan.windows);
   const pastDue = billing && plan.status === 'past_due';
+  const balanceOff = billing && !!windows && plan.useBalanceBeyondPlan === false;
   const date = formatResetDate(plan.renewsAt);
   const ending = plan.cancelAtPeriodEnd || plan.status === 'canceled';
   let periodLine = null;
@@ -138,11 +142,13 @@ function PlanCard({ plan, upgrade }) {
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
       {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
-      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
-      {upgrade.eligible && (
+      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t(AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}</div>}
+      {/* The way to the setting the line above names (ENG-4707). */}
+      {(upgrade.eligible || balanceOff) && (
         <div className="flex flex-wrap gap-2 mt-3">
-          <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant="primary" />
-          <Button
+          {balanceOff && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
+          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff ? 'default' : 'primary'} />}
+          {upgrade.eligible && <Button
             variant="default"
             size="sm"
             onClick={() => {
@@ -153,7 +159,7 @@ function PlanCard({ plan, upgrade }) {
           >
             {t('usage.plan.manage')}
             <Icon of={ExternalLink} size={12} />
-          </Button>
+          </Button>}
         </div>
       )}
     </div>
@@ -345,7 +351,7 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
   } else {
     body = (
       <>
-        <PlanCard plan={upgrade.plan} upgrade={upgrade} />
+        <PlanCard plan={upgrade.plan} upgrade={upgrade} isBillingOwner={!!usage?.isBillingOwner} />
         {!paidPlan && (
           <FreeTokensCard
             free={usage.freeTokens}
