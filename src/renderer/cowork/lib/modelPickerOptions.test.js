@@ -177,10 +177,11 @@ describe('modelRouterDetail', () => {
     })).toBe('GPT-6 Astra · High');
   });
 
-  it('names no effort where a send without one does not get the saved effort', () => {
+  it("names the model's own default where a send without an effort does not get the saved one", () => {
     const meta = { planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'low' };
     const cloud = { savedEffortApplies: false };
-    expect(modelRouterDetail(models, meta, null, null, cloud)).toBe('GPT-6 Astra');
+    expect(modelRouterDetail(models, meta, null, null, cloud)).toBe('GPT-6 Astra · High');
+    expect(modelRouterDetail(models, { ...meta, planningModel: air.id }, null, null, cloud)).toBe('MindsHub Air');
     // An effort that is sent still runs, so it is still named.
     expect(modelRouterDetail(models, meta, 'medium', null, cloud)).toBe('GPT-6 Astra · Medium');
     expect(modelRouterDetail(models, meta, null, 'medium', cloud)).toBe('GPT-6 Astra · Medium');

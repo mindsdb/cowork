@@ -182,8 +182,10 @@ export function modelRouterDetail(
 
 export interface ModelRouterOptions {
   /** False where a send that names no effort doesn't get the saved one: a
-      hosted organization's turns, which run in the cloud. There the pill
-      names no effort rather than one that won't run. */
+      hosted organization's turns, which run in the cloud and fall to the
+      model's own default. There the pill names that default. Drop this once
+      cloud turns apply the saved effort, or the pill keeps naming the
+      default after the saved effort starts to run. */
   savedEffortApplies?: boolean;
 }
 
@@ -257,9 +259,8 @@ export function modelRouterStatus(
   const unpicked = requestDefault && levels
     ? (levels.levels.includes(requestDefault) ? requestDefault : levels.modelDefault)
     : null;
-  const requested = pickedEffort || unpicked;
-  if (!requested && !savedEffortApplies) return { text: name, warning: false };
-  const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
-  const effort = levels ? resolveEffort(requested, saved, levels) : null;
+  const saved = !savedEffortApplies || modelMeta.planningModelStored === false
+    ? null : modelMeta.planningReasoningEffort;
+  const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
   return { text: effort ? `${name} · ${effortLabel(effort)}` : name, warning: false };
 }

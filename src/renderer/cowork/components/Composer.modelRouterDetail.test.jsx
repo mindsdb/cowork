@@ -69,10 +69,10 @@ describe('the Model Router pill names the model it will run', () => {
   describe('in a hosted organization, where a send without an effort runs at the model default', () => {
     afterEach(() => setOrgMode(false));
 
-    it('names the model without the saved effort, which would not run', () => {
+    it("names the model's own default effort, which runs, not the saved one, which doesn't", () => {
       setOrgMode(true);
       renderComposer();
-      expect(pill()).toHaveTextContent(/^GPT-6 Astra$/);
+      expect(pill()).toHaveTextContent(/^GPT-6 Astra · High$/);
     });
 
     it("still names an effort picked for the task, which is sent", () => {
