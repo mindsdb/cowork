@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runBootAuth, type BootAuthDeps } from './boot-auth';
 import { decideConfigured, type ConfiguredAnswer } from './boot-configured';
+import { readEnvFileAt } from './cowork-home';
 import type { TokenRefreshResult } from './minds-auth';
 
 function deferred<T>() {
@@ -78,9 +79,8 @@ describe('runBootAuth, backend not installed', () => {
   });
 
   /*
-   * The routing answer is read where checkConfigured reads it: the moment
-   * bootServerSettled resolves, with no sidecar running and the access token
-   * only in memory.
+   * The routing answer is read the moment bootServerSettled resolves, with no
+   * sidecar running, the access token only in memory and `.env` as it is then.
    */
   function signedInBoot(outcome: TokenRefreshResult) {
     let accessToken: string | null = null;
@@ -88,15 +88,19 @@ describe('runBootAuth, backend not installed', () => {
     const order: string[] = [];
     const d = deps({
       antonInstalled: false,
+      // The token lands only after a real wait, as the Keycloak round-trip
+      // does, so a gate released before the refresh finishes reads no token.
       refreshTokensOnly: vi.fn(async (): Promise<TokenRefreshResult> => {
-        order.push('refresh');
+        order.push('refresh started');
+        await new Promise((resolve) => setTimeout(resolve, 5));
         accessToken = outcome.status === 'handoff_pending' ? outcome.token : null;
+        order.push('refresh done');
         return outcome;
       }),
       resolveBootServer: vi.fn(() => {
         order.push('resolve');
         void decideConfigured({
-          env: { ANTON_TERMS_CONSENT: 'true', ANTON_MINDS_ENABLED: 'true' },
+          env: { ANTON_TERMS_CONSENT: 'true', ANTON_MINDS_ENABLED: 'true', ...readEnvFileAt(envPath) },
           signOutRoutingActive: () => false,
           readServer: async () => ({ kind: 'unreachable' }),
           hasMindsCredential: async () => accessToken !== null,
@@ -111,17 +115,27 @@ describe('runBootAuth, backend not installed', () => {
     expect(await runBootAuth(boot.d)).toBe('not-installed');
     await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
     expect(boot.answer()).toEqual({ configured: true, provider: 'minds_cloud' });
-    expect(boot.order).toEqual(['refresh', 'resolve']);
+    expect(boot.order).toEqual(['refresh started', 'refresh done', 'resolve']);
     expect(boot.d.bootUpdateDone).toHaveBeenCalledOnce();
   });
 
-  it('sends a dead session to sign-in, with the API keys stripped first', async () => {
-    fs.writeFileSync(envPath, 'ANTON_TERMS_CONSENT=true\nANTON_MINDS_API_KEY=old\nANTON_MINDS_ENABLED=true', 'utf-8');
+  it('leaves .env as it is for a dead session, and routes on what it holds', async () => {
+    const keyed = 'ANTON_TERMS_CONSENT=true\nANTON_OPENAI_API_KEY=user-own\nANTON_OPENAI_BASE_URL=https://llm.example.com/v1\nANTON_MINDS_API_KEY=old\nANTON_MINDS_ENABLED=true';
+    fs.writeFileSync(envPath, keyed, 'utf-8');
     const boot = signedInBoot({ status: 'invalid_grant' });
     expect(await runBootAuth(boot.d)).toBe('not-installed');
     await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
-    expect(fs.readFileSync(envPath, 'utf-8')).toBe('ANTON_TERMS_CONSENT=true\nANTON_MINDS_ENABLED=true');
+    expect(fs.readFileSync(envPath, 'utf-8')).toBe(keyed);
+    expect(boot.answer()).toEqual({ configured: true, provider: 'minds_cloud' });
+    expect(boot.order).toEqual(['refresh started', 'refresh done', 'resolve']);
+  });
+
+  it('sends a dead session with no API key to sign-in', async () => {
+    fs.writeFileSync(envPath, 'ANTON_TERMS_CONSENT=true\nANTON_MINDS_ENABLED=true', 'utf-8');
+    const boot = signedInBoot({ status: 'invalid_grant' });
+    expect(await runBootAuth(boot.d)).toBe('not-installed');
+    await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
     expect(boot.answer()).toEqual({ configured: false, provider: '' });
-    expect(boot.order).toEqual(['refresh', 'resolve']);
+    expect(boot.order).toEqual(['refresh started', 'refresh done', 'resolve']);
   });
 });

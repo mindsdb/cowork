@@ -7,8 +7,11 @@ import fs from 'fs';
 import { diagnostic } from '../shared/diagnostics';
 import type { TokenRefreshResult } from './minds-auth';
 
+/** The calls and gates the boot sign-in step needs; app.ts passes the real ones. */
 export interface BootAuthDeps {
+  /** Whether cowork-server is installed, from `checkInstallStatus`. */
   antonInstalled: boolean;
+  /** The stored refresh token, or null when no session is stored. */
   getRefreshToken: () => string | null;
   /** `refreshTokensOnly`; clears the stored tokens itself on `invalid_grant`. */
   refreshTokensOnly: () => Promise<TokenRefreshResult>;
@@ -49,7 +52,7 @@ export async function runBootAuth(deps: BootAuthDeps): Promise<BootAuthNext> {
 /**
  * Silently refresh stored MindsHub SSO tokens before the server reads `.env`.
  *
- * ENG-761: local auth state is destroyed ONLY on a definitive `invalid_grant`.
+ * Local auth state is destroyed ONLY on a definitive `invalid_grant`.
  * A transient failure (Windows boots the app before the network is up) keeps
  * everything; minds-auth retries on its own timer.
  */
@@ -57,9 +60,10 @@ async function refreshStoredSession(deps: BootAuthDeps): Promise<void> {
   if (!deps.getRefreshToken()) return;
   const outcome = await deps.refreshTokensOnly();
   if (outcome.status === 'invalid_grant') {
-    // Tokens are already cleared by refreshTokensOnly; strip stale credentials
-    // so checkConfigured() answers false and the renderer routes to sign-in.
-    stripApiKeys(deps.getEnvPath());
+    // Tokens are already cleared by refreshTokensOnly. The strip stays on the
+    // installed path only, as before this step moved: a not-installed boot
+    // leaves `.env` as it is, because the OpenAI line may be the user's own key.
+    if (deps.antonInstalled) stripApiKeys(deps.getEnvPath());
   } else if (outcome.status === 'transient') {
     diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');
   } else if (outcome.status === 'handoff_pending') {
