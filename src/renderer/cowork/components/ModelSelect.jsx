@@ -449,7 +449,7 @@ export function routerDetailFields(status) {
 function RouterMark() {
   return (
     <span className="inline-flex shrink-0 rotate-90 text-ink-2" aria-hidden="true">
-      <Icon of={Split} size={15} strokeWidth={2} />
+      <Icon of={Split} size={16} strokeWidth={2} />
     </span>
   );
 }
