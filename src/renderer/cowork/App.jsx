@@ -8009,6 +8009,7 @@ function AppCore() {
             onShowUseCase={gallery.available ? gallery.showFor : null}
             galleryOffered={gallery.offered}
             onUseCaseCleared={gallery.clearMode}
+            onUseCaseSelected={gallery.available ? gallery.followMode : null}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}

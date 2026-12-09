@@ -132,6 +132,14 @@ export function useHomeGallery({
     setPickedStart(null);
   }, []);
 
+  // Home's box took a use case without the column opening on it: the column
+  // moves to it, closed or open, so its button opens on what the box has.
+  const followMode = useCallback((modeId) => {
+    if (place.mode === modeId) return;
+    setPlace({ ...START_PLACE, mode: modeId });
+    setPickedStart(null);
+  }, [place.mode]);
+
   // The person closed the column (its button or Escape). On a use case that
   // nothing was written or attached for yet (`untouched`, galleryRules'
   // releasesUseCase), Home's box lets the use case go, and so does the
@@ -217,6 +225,7 @@ export function useHomeGallery({
     openUseCase,
     useCaseOpened,
     clearMode,
+    followMode,
     close,
     hide,
     start,

@@ -39,6 +39,25 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useHomeGallery starts', () => {
+  it('moves to a use case the box took without opening, dropping a start of another use case', async () => {
+    const { result } = await mounted();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    act(() => result.current.hide('button'));
+    act(() => result.current.followMode('website'));
+    expect(result.current.open).toBe(false);
+    expect(result.current.place.mode).toBe('website');
+    expect(result.current.pickedStart).toBeNull();
+  });
+
+  it('stays where it is on the use case the box already shares, the picked start and search included', async () => {
+    const { result } = await mounted();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    act(() => result.current.setPlace((current) => ({ ...current, query: 'quarterly' })));
+    act(() => result.current.followMode('slides'));
+    expect(result.current.place).toMatchObject({ mode: 'slides', query: 'quarterly' });
+    expect(result.current.pickedStart).toBe('improve');
+  });
+
   it('opens on a use case with no start picked when none was named', async () => {
     const { result } = await mounted();
     act(() => result.current.showFor('slides'));

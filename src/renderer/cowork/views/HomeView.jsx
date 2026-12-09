@@ -391,6 +391,10 @@ export default function HomeView({
   // clears the gallery's (onUseCaseCleared), and clearing the gallery's
   // (useCaseClearRequest, a count that changes) takes it out of the box.
   onUseCaseCleared = null,
+  // The box took a use case without the gallery opening on it (a console
+  // link's example, an example started from the gallery's list): the gallery
+  // moves to it too, without opening, so its button opens on it.
+  onUseCaseSelected = null,
   // Compare (ENG-5106): New task with two models instead of one. `onStart`
   // ({ text, sides }) starts the comparison and answers whether it did; null
   // outside Compare.
@@ -428,6 +432,16 @@ export default function HomeView({
   const startingComparisonRef = useRef(false);
   // The gallery's use case chip was cleared: drop the use case from the box,
   // adjusted while rendering when the request changes.
+  // Where the box's use case is set outside the gallery and its pills: the
+  // gallery follows it, and lets go of its own when the box has none.
+  const galleryFollows = (next) => {
+    if (isUseCase(next)) onUseCaseSelected?.(next.id);
+    else if (isUseCase(taskMode)) onUseCaseCleared?.();
+  };
+  // The box's use case does not survive Home closing, so the gallery's goes
+  // with it: opened from its button on the next visit, it shows the list.
+  const homeClosed = useEffectEvent(() => onUseCaseCleared?.());
+  useEffect(() => () => homeClosed(), []);
   const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
   if (useCaseClearRequest !== seenUseCaseClear) {
     setSeenUseCaseClear(useCaseClearRequest);
@@ -521,8 +535,11 @@ export default function HomeView({
   // a Claude Code task — clear any mode left selected from before Coding
   // Mode was turned on, so a stale chip/placeholder/instruction can't ride
   // along into a coding-mode send once the picker itself is hidden below.
+  const codingTakesBox = useEffectEvent(() => galleryFollows(null));
   useEffect(() => {
-    if (codingModeEnabled) setTaskMode(null);
+    if (!codingModeEnabled) return;
+    codingTakesBox();
+    setTaskMode(null);
   }, [codingModeEnabled]);
 
   // Sending a prompt that belongs to an onboarding step completes it no
@@ -871,6 +888,7 @@ export default function HomeView({
     const prefilled = Boolean(placed && onPrefill && !codingModeEnabled && !draftIsUsers);
     if (prefilled) {
       if (sample) {
+        galleryFollows(handoff.mode);
         setTaskMode(handoff.mode);
         setPickedSample(sample);
         setHandoffHint(true);
@@ -900,6 +918,7 @@ export default function HomeView({
     if (draft && isUntouchedSample(draft)) onPrefill?.('');
     setPickedSample(null);
     setHandoffHint(false);
+    galleryFollows(OWN_WORK_MODE);
     setTaskMode(OWN_WORK_MODE);
     setOwnWorkVia('checklist');
     onOwnWorkRequestConsumed?.();
@@ -931,6 +950,7 @@ export default function HomeView({
     if (!galleryPick || !composerUsable || !active || codingModeEnabled || !onPrefill) return;
     const { entry } = galleryPick;
     galleryStartRef.current = entry.sample;
+    galleryFollows(entry.mode);
     setTaskMode(entry.mode);
     setPickedSample(entry.sample);
     setHandoffHint(false);
@@ -948,6 +968,7 @@ export default function HomeView({
   // Shows the examples once the composer is usable, like the console handoff.
   useEffect(() => {
     if (!examplesRequest || !composerUsable || codingModeEnabled) return;
+    galleryFollows(FEATURED_EXAMPLES_MODE);
     setTaskMode(FEATURED_EXAMPLES_MODE);
     onExamplesRequestConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps

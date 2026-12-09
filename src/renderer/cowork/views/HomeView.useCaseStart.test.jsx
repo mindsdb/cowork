@@ -12,6 +12,7 @@ import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
+import { captureConsoleHandoff } from '../lib/consoleHandoff';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
@@ -48,6 +49,7 @@ const renderHome = (overrides = {}) => {
   let current = props;
   return {
     ...props,
+    unmount: view.unmount,
     rerender: (next) => {
       current = { ...current, ...next };
       view.rerender(<HomeView {...current} />);
@@ -154,6 +156,36 @@ describe('HomeView with a use case start', () => {
     expect(onReleaseUseCaseStart).toHaveBeenCalled();
   });
 
+  it('tells the gallery to let go of the box\'s use case when Coding Mode or the featured examples take its place', async () => {
+    for (const next of [{ codingModeEnabled: true }, { examplesRequest: 1 }]) {
+      const onUseCaseCleared = vi.fn();
+      const home = renderHome({ onUseCaseCleared });
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Create slides' }));
+      expect(onUseCaseCleared).not.toHaveBeenCalled();
+      home.rerender(next);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull());
+      expect(onUseCaseCleared).toHaveBeenCalled();
+      home.unmount();
+    }
+  });
+
+  it('tells the gallery to let go when Home closes', () => {
+    const onUseCaseCleared = vi.fn();
+    const view = render(<HomeView {...baseProps()} onUseCaseCleared={onUseCaseCleared} />);
+    expect(onUseCaseCleared).not.toHaveBeenCalled();
+    view.unmount();
+    expect(onUseCaseCleared).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves the gallery to the use case a console link\'s example puts in the box, without opening it', async () => {
+    captureConsoleHandoff({ search: '?from=console&mode=games&sample=classic-snake-game', pathname: '/', hash: '' });
+    const onUseCaseSelected = vi.fn();
+    const onShowUseCase = vi.fn();
+    renderHome({ onUseCaseSelected, onShowUseCase });
+    await waitFor(() => expect(onUseCaseSelected).toHaveBeenCalledWith('games'));
+    expect(onShowUseCase).not.toHaveBeenCalled();
+  });
+
   it('ignores a start the use case does not have', () => {
     const home = renderHome();
     home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'unknown' });
@@ -182,12 +214,18 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null }) {
   const [arrived, setArrived] = useState(false);
   const [onHome, setOnHome] = useState(true);
   const [prefill, setPrefill] = useState(null);
+  const [ownWork, setOwnWork] = useState(0);
   if (linkStart && gallery.available && !arrived) {
     setArrived(true);
     gallery.showFor('slides', { start: linkStart });
   }
   useEffect(() => {
-    onHandle?.({ gallery, backHome: () => setOnHome(true) });
+    onHandle?.({
+      gallery,
+      backHome: () => setOnHome(true),
+      leaveHome: () => setOnHome(false),
+      askOwnWork: () => setOwnWork((n) => n + 1),
+    });
   });
   return (
     <>
@@ -209,6 +247,9 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null }) {
           onGalleryPickHeld={gallery.holdPick}
           onShowUseCase={gallery.available ? gallery.showFor : null}
           onUseCaseCleared={gallery.clearMode}
+          onUseCaseSelected={gallery.available ? gallery.followMode : null}
+          ownWorkRequest={ownWork}
+          onOwnWorkRequestConsumed={() => setOwnWork(0)}
           useCaseClearRequest={clearRequest}
           useCaseLeaveRequest={leaveRequest}
           useCaseStartMode={gallery.place.mode}
@@ -349,6 +390,94 @@ describe('Home and the gallery with starts', () => {
 
     act(() => handle.gallery.show('button'));
     expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('Slides left typed in the box goes with Home: back on Home, the gallery opens on the list', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} linkStart="make" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(MAKE), 'A deck on Q3');
+    await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+
+    act(() => handle.leaveHome());
+    act(() => handle.backHome());
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('Website in the box does not come back with Home either, and neither does the gallery\'s', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Build website' }));
+    await user.type(screen.getByPlaceholderText(TASK_MODES.find((m) => m.id === 'website').placeholder), 'A page for my bakery');
+    await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+
+    act(() => handle.leaveHome());
+    act(() => handle.backHome());
+    expect(screen.queryByRole('button', { name: 'Remove Website mode' })).toBeNull();
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Website')).toBeNull();
+  });
+
+  it('a gallery left open on Slides comes back on the list after Home is left', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} linkStart="make" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().type(screen.getByPlaceholderText(MAKE), 'A deck on Q3');
+
+    act(() => handle.leaveHome());
+    act(() => handle.backHome());
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show every use case, not only Slides' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+  });
+
+  it('Your work taking Slides\' place in the box takes it out of the gallery too', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} linkStart="improve" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Hide the gallery' }));
+    act(() => handle.gallery.showFor('slides', { start: 'improve' }));
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    act(() => handle.gallery.hide('button'));
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+
+    act(() => handle.askOwnWork());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull());
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
+  });
+
+  it('an example started from the list puts its use case in the gallery as well as the box', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(handle?.gallery.manifest).toBeTruthy());
+    act(() => handle.gallery.show('button'));
+    await screen.findByRole('region', { name: 'Use cases' });
+    act(() => handle.gallery.start(handle.gallery.manifest.entries[0], false));
+    expect(await screen.findByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByText('Use case: Slides')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
   });
