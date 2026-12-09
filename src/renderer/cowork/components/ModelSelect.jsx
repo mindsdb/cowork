@@ -443,13 +443,13 @@ export function routerDetailFields(status) {
   return status ? { detail: status.text, detailWarning: status.warning } : {};
 }
 
-/* MindsHub's mark with a small split beside it: the pill names a model Model
-   Router picked, not one the person picked. */
-function RouterMark({ maker }) {
+/* Model Router's mark on the pill: a split turned to point right, one request
+   going to one of several models. It says Model Router picked the model, not
+   the person. */
+function RouterMark() {
   return (
-    <span className="inline-flex shrink-0 items-center gap-[2px] text-ink-2" aria-hidden="true">
-      <ProviderIcon maker={maker} />
-      <Icon of={Split} size={12} strokeWidth={2} className="text-ink-3" />
+    <span className="inline-flex shrink-0 rotate-90 text-ink-2" aria-hidden="true">
+      <Icon of={Split} size={15} strokeWidth={2} />
     </span>
   );
 }
@@ -701,7 +701,7 @@ export function ModelSelect({
       // Its name is on the menu row, and on hover.
       renderValue={(selected) => (selected?.detail ? (
         <>
-          <RouterMark maker={makerKeyFor(selected)} />
+          <RouterMark />
           <span className={cn('min-w-0 truncate', selected.detailWarning && 'text-warning-text')}>
             {selected.detail}
           </span>
