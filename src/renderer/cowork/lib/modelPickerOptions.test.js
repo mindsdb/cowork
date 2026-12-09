@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -213,6 +213,14 @@ describe('modelRouterDetail', () => {
     expect(modelRouterDetail(models, {
       planningModel: astra.id, modelEnabled: locked, modelDisabledReasons: { [astra.id]: 'budget_exceeded' },
     })).toBe('MindsHub Air · GPT-6 Astra is over budget');
+  });
+
+  it('warns whenever the Settings model cannot run as it is, and only then', () => {
+    const meta = { planningModel: astra.id, modelEnabled: { [air.id]: true, [astra.id]: false } };
+    expect(modelRouterStatus(models, meta)).toEqual({ text: 'MindsHub Air · GPT-6 Astra needs credits', warning: true });
+    expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: false } }))
+      .toEqual({ text: 'GPT-6 Astra · Needs credits', warning: true });
+    expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: true } })?.warning).toBe(false);
   });
 
   it('never names an image model as the one that answers', () => {

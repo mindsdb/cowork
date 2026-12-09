@@ -61,7 +61,8 @@ export interface ModelPickerOption {
   coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
-  /** A second line under the label on the closed pill only. */
+  /** What the row stands for right now (Model Router: the model it will run):
+      shown on the closed pill in place of the label, and beside it on the row. */
   detail?: string;
 }
 
