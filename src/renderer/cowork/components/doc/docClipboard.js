@@ -15,13 +15,24 @@ function partOf(leaf, range) {
 }
 
 /**
+ * Whether `range` holds any of a non-text block, not only its edge: a drag
+ * let go at the top of a table, or begun after its last cell, touches the
+ * block without taking any of it.
+ */
+function holdsSome(el, range) {
+  if (!el.contains(range.startContainer) && !el.contains(range.endContainer)) return true;
+  const part = partOf(el, range)?.cloneContents();
+  return !!part && (!!part.textContent.trim() || !!part.querySelector('img, svg, canvas'));
+}
+
+/**
  * Block `b` (shown as `el`) as `range` covers it: a text block keeps its type
  * and holds the text the page shows within the range, text typed but not yet
- * saved included; any other block goes whole. `words` is false for a text
- * block the range holds none of the words of.
+ * saved included; any other block goes whole. `words` is false for a block
+ * the range holds none of.
  */
 function shown(el, b, range) {
-  if (!isTextBlock(b)) return { copy: b, words: true };
+  if (!isTextBlock(b)) return { copy: b, words: holdsSome(el, range) };
   const copy = { ...b };
   let words = false;
   for (const leaf of el.querySelectorAll(LEAF)) {
@@ -36,8 +47,8 @@ function shown(el, b, range) {
 /**
  * The blocks of `blocks` that `range` (a selection in `root`) touches, in
  * order, as the server's clipboard route takes them: an edge block holds only
- * its selected words, and a text block the selection only touches (one that
- * ends at the start of the next block) is left out.
+ * its selected words, and a block the selection only touches (one that ends
+ * at the start of the next block) is left out.
  */
 export function selectionBlocks(root, range, blocks) {
   const touched = new Map([...root.querySelectorAll('[data-block-id]')]
@@ -51,11 +62,12 @@ export function selectionBlocks(root, range, blocks) {
   });
 }
 
-/** The whole of block `b` as the page shows it, for its menu's "Copy as Markdown". */
+/** The whole of block `b` as the page shows it, for its menu's "Copy as Markdown"; none for an empty one. */
 export function blockCopy(root, b) {
   const el = root?.querySelector(`[data-block-id="${CSS.escape(b.id)}"]`);
   if (!el) return [];
   const range = document.createRange();
   range.selectNode(el);
-  return [shown(el, b, range).copy];
+  const { copy, words } = shown(el, b, range);
+  return words ? [copy] : [];
 }

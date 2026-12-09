@@ -163,6 +163,16 @@ describe('copyRich', () => {
     window.removeEventListener('copy', page);
   });
 
+  it('falls back to text alone when no copy event fires', async () => {
+    vi.stubGlobal('navigator', {});
+    document.execCommand = vi.fn(() => true);
+
+    await expect(copyRich({ text: '- a', html: '<ul><li>a</li></ul>' })).resolves.toBe(true);
+
+    // Once for the copy event, once more for copyText's hidden textarea.
+    expect(document.execCommand).toHaveBeenCalledTimes(2);
+  });
+
   it('copies nothing for empty text', async () => {
     await expect(copyRich({ text: '', html: '' })).resolves.toBe(false);
   });

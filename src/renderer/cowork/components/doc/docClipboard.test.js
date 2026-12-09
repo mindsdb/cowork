@@ -58,6 +58,16 @@ describe('selectionBlocks', () => {
     expect(selectionBlocks(root, r, blocks).map((b) => b.id)).toEqual(['b_2', 'b_3']);
   });
 
+  it('leaves out a table the selection only touches at an edge, and takes one it reaches into', () => {
+    const root = page();
+    const cell = document.querySelector('td').firstChild;
+    // Let go at the very start of the table's first cell.
+    expect(selectionBlocks(root, range([leaf('b_2').firstChild, 0], [cell, 0]), blocks).map((b) => b.id)).toEqual(['b_2']);
+    // Begun after the table's last word.
+    expect(selectionBlocks(root, range([cell, 4], [leaf('b_4', 'title').firstChild, 2]), blocks).map((b) => b.id)).toEqual(['b_4']);
+    expect(selectionBlocks(root, range([cell, 1], [leaf('b_4', 'title').firstChild, 2]), blocks).map((b) => b.id)).toEqual(['b_3', 'b_4']);
+  });
+
   it('reads the text the page shows, not the doc it was given', () => {
     const root = page();
     leaf('b_5').textContent = 'Item typed';
@@ -75,9 +85,14 @@ describe('blockCopy', () => {
     expect(blockCopy(root, blocks[3])).toEqual([{ id: 'b_4', type: 'callout', tone: 'info', title: 'Note', text: 'Body' }]);
   });
 
-  it('still copies an empty text block', () => {
+  it('copies nothing for an empty text block', () => {
     const root = page();
     leaf('b_2').textContent = '';
-    expect(blockCopy(root, blocks[1])).toEqual([{ id: 'b_2', type: 'heading', level: 2, text: '' }]);
+    expect(blockCopy(root, blocks[1])).toEqual([]);
+  });
+
+  it('copies a table whole', () => {
+    const root = page();
+    expect(blockCopy(root, blocks[2])).toEqual([blocks[2]]);
   });
 });

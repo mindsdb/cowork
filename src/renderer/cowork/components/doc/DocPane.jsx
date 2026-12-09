@@ -406,21 +406,24 @@ export default function DocPane({
   };
   // `write` fetches and copies through the shared helpers, not navigator.clipboard
   // alone: the app refuses the clipboard permission, and the fetch spends the
-  // click's activation.
+  // click's activation. `write` gives null when there was nothing to copy.
   const copyWith = async (write, failKey) => {
     try {
       const wrote = await write();
-      setNotice(wrote ? { tone: 'info', text: t('export.copied') } : { tone: 'warn', text: t(failKey) });
+      if (wrote !== null) setNotice(wrote ? { tone: 'info', text: t('export.copied') } : { tone: 'warn', text: t(failKey) });
     } catch (e) {
       setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
     }
   };
   const copyMarkdown = () => copyWith(
     async () => copyText(await fetchDocMarkdown(projectRef, artifactId)), 'export.copyDocFailed');
-  /** "Copy as Markdown" on blocks of tab `tabId`: the server writes them, Markdown and HTML both. */
+  /**
+   * "Copy as Markdown" on blocks of tab `tabId`: the server writes them, Markdown
+   * and HTML both, a chart's data from the version shown.
+   */
   const copyBlocks = (tabId, blocks) => copyWith(async () => {
-    const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks });
-    return copyRich({ text: markdown, html });
+    const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks, rev: version?.entry.rev });
+    return markdown ? copyRich({ text: markdown, html }) : null;
   }, 'export.copyFailed');
   useEffect(() => {
     if (!notice) return undefined;

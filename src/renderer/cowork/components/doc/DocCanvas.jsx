@@ -509,7 +509,10 @@ export default function DocCanvas({
                     askAgent: onAskAgent && (() => setAskFor({
                       rect: blockEl(b.id)?.getBoundingClientRect(), blockIds: [b.id], quote: blockPlainText(b).slice(0, 600), mode: 'edit',
                     })),
-                    copy: onCopyBlocks && (() => onCopyBlocks(tab.id, blockCopy(blocksRoot.current, b))),
+                    copy: onCopyBlocks && (() => {
+                      const picked = blockCopy(blocksRoot.current, b);
+                      if (picked.length) onCopyBlocks(tab.id, picked);
+                    }),
                   }) : NO_ITEMS}
                 />
               )}
