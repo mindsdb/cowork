@@ -4,7 +4,7 @@
 // A Base UI Popover anchored to the trigger, driving the full publish
 // state machine off `usePublish`:
 //
-//   not published → "Share" (the same access dropdown + Share)
+//   not published → "Share" (every choice open, Only me last, + Share)
 //   publishing    → button shows a spinner
 //   published     → URL + current access + Unpublish + Update button, or an
 //                    "Up to date" status when there is nothing to publish
@@ -382,9 +382,8 @@ const openedRequests = new WeakSet();
 
 // `openRequest` is one Share clicked outside the viewer: the menu opens its
 // panel once, when it mounts, even if it mounts after the viewer, and calls
-// `onRequestClosed` when that panel closes. That panel picks no audience for a
-// first share: the person chose to share and has not yet said with whom. Any
-// later open is the header's own.
+// `onRequestClosed` when that panel closes. Any later open is the header's own.
+// A first share picks no audience on any open: the person says with whom.
 // `followsEdits`: the server republishes the shared copy after every save (a
 // doc), so there is nothing to update by hand and no versions to pick from.
 export function PublishMenu({
@@ -456,7 +455,7 @@ export function PublishMenu({
   const [notifyPrompt, setNotifyPrompt] = useState(null);
   const [notifyChoice, setNotifyChoice] = useState(null);
   // The choose panel (Web, Only me): email the people a share adds (ticked
-  // by default), the owner-only copy warning, and what the share added.
+  // by default), and what the share added.
   const [emailAdded, setEmailAdded] = useState(true);
   const [sharedAdded, setSharedAdded] = useState(null);
   const panelShownRef = useRef(false);
@@ -745,9 +744,8 @@ export function PublishMenu({
               maxHeight: 'var(--available-height, 80vh)',
               display: 'flex', flexDirection: 'column',
             }}>
-              {/* NOT PUBLISHED: the same panel as a published artifact's
-                  (ENG-4687), without the address it doesn't have yet, and
-                  the same access dropdown; the footer shares it. */}
+              {/* NOT PUBLISHED: every choice open, nothing picked, Only me
+                  last; the footer shares it. */}
               {!isPublished && (
                 <>
                   <PanelHeader title={t('publish.share')} />
@@ -892,7 +890,15 @@ export function PublishMenu({
   
                       {view === 'access' && (
                         <>
-                          <SectionLabel action={<LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setNotifyPrompt(null); setView('summary'); }}>{t('publish.dismiss')}</LinkButton>}>
+                          <SectionLabel action={<LinkButton onClick={() => {
+                            setDraft(seedDraft());
+                            // On Web an Only me summary is there because the
+                            // owner picked Only me: keep it rather than turn
+                            // back to the choices.
+                            setDraftDirty(panel === SHARE_PANEL.CHOOSE);
+                            setNotifyPrompt(null);
+                            setView('summary');
+                          }}>{t('publish.dismiss')}</LinkButton>}>
                             {whoCanAccess}
                           </SectionLabel>
                           {sharingSettingsStatus || accessLoadStatus || (

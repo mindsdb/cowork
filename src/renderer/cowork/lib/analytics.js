@@ -65,7 +65,7 @@ const EVENTS = {
   ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
   ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // { access: the audience it was set to (artifact_access_changed's values), copied_from: 'panel'|'viewer_header' } — only when the copy succeeded
   ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share panel knows which it shows
-  ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'panel'|'viewer_header' } — the warning before copying a link only its owner can open
+  ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?, example_id?, entry_placement? } — only on the first task within 30 min of a console handoff
   COMPOSER_READY:           'composer_ready',           // { entry_source, example_id, prefilled, composer_blocked, entry_placement?, first_visit? } — a console handoff reached Home; composer_blocked when the provider panel stood in for the composer
@@ -920,7 +920,7 @@ export function trackArtifactSharePanelShown({ panel, ...ref } = {}) {
   capture(EVENTS.ARTIFACT_SHARE_PANEL_SHOWN, { ...artifactProps(ref), panel });
 }
 
-export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'panel', ...ref } = {}) {
+export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_header', ...ref } = {}) {
   capture(EVENTS.ARTIFACT_COPY_WARNING_ANSWERED, { ...artifactProps(ref), choice, copied_from: copiedFrom });
 }
 

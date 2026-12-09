@@ -239,6 +239,20 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
       expect(report.reportCopyWarningAnswered).not.toHaveBeenCalled();
     });
 
+    it('stays on the link after starting a change and dismissing it', async () => {
+      const user = userEvent.setup();
+      render(<PublishMenu controller={makeController()} />);
+      await openPanel(user);
+      await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+      await user.click(shareButton());
+      await user.click(screen.getByTestId('access-dropdown'));
+      await user.click(screen.getByRole('radio', { name: /^Public/ }));
+      await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+      expect(screen.queryByText('Who should see it?')).toBeNull();
+      expect(screen.getByText('view.example/r/a')).toBeInTheDocument();
+    });
+
     it('opens on the choices again next time', async () => {
       const user = userEvent.setup();
       render(<PublishMenu controller={makeController()} />);

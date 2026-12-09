@@ -4,8 +4,9 @@
  * On Web (MindsHub mode) every artifact is published from birth, set to Only
  * me. A panel that led with that link invited owners to send a link nobody
  * else can open, so an artifact that is Only me now opens on the choices
- * instead ("choose"), and copying its link warns first. Desktop, and any
- * artifact someone else can open, keep the panel they had.
+ * instead ("choose"), the same list as Desktop's first share, and copying its
+ * link from the viewer header warns first. Any artifact someone else can open
+ * keeps the panel it had.
  */
 
 export const SHARE_PANEL = Object.freeze({
