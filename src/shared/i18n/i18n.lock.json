@@ -138481,6 +138481,40 @@
       "text": "6e3ceda6e731"
     }
   },
+  "projects:messages.modelCatalog.modelRouter.fallback": {
+    "de": {
+      "from": "61c8def8d9f3",
+      "text": "f47e83b0e658"
+    },
+    "es": {
+      "from": "61c8def8d9f3",
+      "text": "cb91a2b4731e"
+    },
+    "fr": {
+      "from": "61c8def8d9f3",
+      "text": "1dc9592a091c"
+    },
+    "it": {
+      "from": "61c8def8d9f3",
+      "text": "faac64a53fb1"
+    },
+    "ja": {
+      "from": "61c8def8d9f3",
+      "text": "dc8f8800d787"
+    },
+    "ko": {
+      "from": "61c8def8d9f3",
+      "text": "12ec683620b8"
+    },
+    "pt-BR": {
+      "from": "61c8def8d9f3",
+      "text": "19097d9281ae"
+    },
+    "zh-CN": {
+      "from": "61c8def8d9f3",
+      "text": "d4ee86eadbf1"
+    }
+  },
   "projects:messages.modelCatalog.modelRouter.label": {
     "de": {
       "from": "243be19a0494",

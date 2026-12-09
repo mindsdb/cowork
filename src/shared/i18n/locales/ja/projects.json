@@ -548,7 +548,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "このアカウントで設定されたモデルに自動的にルーティングします"
+        "desc": "このアカウントで設定されたモデルに自動的にルーティングします",
+        "fallback": "{running} · {model} {reason, select, restricted {は制限されています} budget {は予算を超えています} unavailable {は利用できません} other {にはクレジットが必要です}}"
       },
       "operatorDefault": "運営者のデフォルト",
       "restricted": {

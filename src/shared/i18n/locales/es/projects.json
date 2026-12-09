@@ -548,7 +548,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Enrutador de modelos",
-        "desc": "Dirige automáticamente al modelo configurado en esta cuenta"
+        "desc": "Dirige automáticamente al modelo configurado en esta cuenta",
+        "fallback": "{running} · {model} {reason, select, restricted {está restringido} budget {superó el presupuesto} unavailable {no está disponible} other {necesita créditos}}"
       },
       "operatorDefault": "Predeterminado del operador",
       "restricted": {
