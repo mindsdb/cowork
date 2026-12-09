@@ -71,6 +71,48 @@ export async function copyText(value) {
   }
 }
 
+// Put `text` as text/plain and `html` as text/html on the clipboard, so a
+// paste keeps formatting where the target takes HTML. Same fallback chain as
+// copyText: the Clipboard API first, then execCommand('copy'), whose `copy`
+// event a one-off listener fills (it fires with no selection too). Text alone
+// is the last resort. Returns true when either path wrote.
+export async function copyRich({ text, html }) {
+  if (!text) return false;
+  try {
+    if (typeof ClipboardItem === 'function' && typeof navigator !== 'undefined' && navigator.clipboard?.write) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+        'text/html': new Blob([html || ''], { type: 'text/html' }),
+      })]);
+      return true;
+    }
+  } catch {
+    // fall through
+  }
+  if (typeof document !== 'undefined') {
+    let wrote = false;
+    const fill = (e) => {
+      if (!e.clipboardData) return;
+      e.preventDefault();
+      // Before any page `copy` handler, which would put the selection back.
+      e.stopImmediatePropagation();
+      e.clipboardData.setData('text/plain', text);
+      if (html) e.clipboardData.setData('text/html', html);
+      wrote = true;
+    };
+    window.addEventListener('copy', fill, true);
+    try {
+      document.execCommand('copy');
+    } catch {
+      // fall through
+    } finally {
+      window.removeEventListener('copy', fill, true);
+    }
+    if (wrote) return true;
+  }
+  return copyText(text);
+}
+
 // A selection that runs to the end of a block — a triple-click, or a drag
 // past the last word — ends at the start of whatever block follows, and
 // Chromium serializes every block boundary it crossed as a trailing newline.

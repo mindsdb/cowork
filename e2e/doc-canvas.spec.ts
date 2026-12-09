@@ -280,3 +280,96 @@ test("a composition over a selection from a callout's title types after the titl
   await cdp.send('Input.insertText', { text: 'か' });
   await expect(title).toHaveText('Note か');
 });
+
+type Copy = { tab: string; blocks: { id: string; type: string; text?: string; title?: string }[]; wrote: boolean };
+const copies = (page: Page) => page.evaluate(() => (window as unknown as { docCopies: Copy[] }).docCopies);
+const copyButton = (page: Page) => page.getByRole('toolbar').getByRole('button', { name: 'Copy as Markdown' });
+
+test('"Copy as Markdown" in the selection bar copies the edge blocks cut to the selection, other blocks whole', async ({ page }) => {
+  // From "beta" in the paragraph, across the heading, list item and table, to "Last" in the next paragraph.
+  await page.evaluate(() => {
+    const from = document.querySelector('[data-block-id="b_1"] [data-doc-leaf]')!.firstChild!;
+    const to = document.querySelector('[data-block-id="b_4"] [data-doc-leaf]')!.firstChild!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(from, 6);
+    r.setEnd(to, 4);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await copyButton(page).click();
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  const [copy] = await copies(page);
+  expect(copy.tab).toBe('t_1');
+  expect(copy.wrote).toBe(true);
+  expect(copy.blocks.map((b) => [b.id, b.type, b.text])).toEqual([
+    ['b_1', 'paragraph', 'beta gamma delta'],
+    ['b_2', 'heading', 'Second heading'],
+    ['b_3', 'bullet', 'Item one two three'],
+    ['t_1b', 'table', undefined],
+    ['b_4', 'paragraph', 'Last'],
+  ]);
+  // Copying changes nothing in the doc, and the selection stays.
+  expect(await ops(page)).toEqual([]);
+  expect(await page.evaluate(() => getSelection()!.toString())).toContain('Second heading');
+});
+
+test("a copy keeps a callout's title plain and leaves out a block the selection only touches", async ({ page }) => {
+  await page.evaluate(() => {
+    const from = document.querySelector('[data-block-id="co"] [data-doc-leaf="title"]')!.firstChild!;
+    // The selection ends at the very start of the numbered item: none of its words.
+    const to = document.querySelector('[data-block-id="b_5"] [data-doc-leaf]')!.firstChild!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(from, 5);
+    r.setEnd(to, 0);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await copyButton(page).click();
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  const [copy] = await copies(page);
+  expect(copy.blocks).toEqual([
+    { id: 'co', type: 'callout', tone: 'info', title: '2*3 here', text: 'Callout body text' },
+  ]);
+});
+
+test('a copy takes the words typed into a block before they are saved', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' now');
+  await page.evaluate(() => {
+    const from = document.querySelector('[data-block-id="t_1b"]')!;
+    const to = document.querySelector('[data-block-id="b_4"] [data-doc-leaf]')!;
+    const r = document.createRange();
+    r.setStartBefore(from);
+    r.setEnd(to, to.childNodes.length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await copyButton(page).click();
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  expect((await copies(page))[0].blocks.at(-1)).toMatchObject({ id: 'b_4', text: 'Last paragraph here now' });
+});
+
+test('"Copy as Markdown" in a block\'s menu copies that block whole', async ({ page }) => {
+  await page.locator('[data-block-id="b_2"]').hover();
+  await page.getByRole('button', { name: /^Options for .*Second heading/ }).click();
+  await page.getByRole('menuitem', { name: 'Copy as Markdown' }).click();
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  expect((await copies(page))[0].blocks).toEqual([{ id: 'b_2', type: 'heading', level: 2, text: 'Second heading' }]);
+});
+
+test('the copy puts Markdown in text/plain and HTML in text/html', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium lets the page read the clipboard back');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_3'), 4);
+  await copyButton(page).click();
+  await expect.poll(async () => (await copies(page)).length).toBe(1);
+  const got = await page.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return { plain: await (await item.getType('text/plain')).text(), html: await (await item.getType('text/html')).text() };
+  });
+  expect(got.plain).toBe('beta gamma delta\n\nSecond heading\n\nItem');
+  expect(got.html).toContain('<p>Second heading</p>');
+});

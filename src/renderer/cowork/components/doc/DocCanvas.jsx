@@ -34,6 +34,7 @@ import { useSlashMenu } from './useSlashMenu';
 import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
 import { crossEditPlan } from './crossEdit';
+import { blockCopy, selectionBlocks } from './docClipboard';
 import {
   INSERTABLE, backspaceOps, blockLabel, deleteOps, enterOps, formatShortcut, indentOps, insertAboveOps, listNumbers,
   matchShortcut, oneLine, pasteOps, pastesAsBlocks, turnIntoSet,
@@ -51,7 +52,7 @@ const titleKey = (id) => `${id}:title`;
 export default function DocCanvas({
   doc, tab, editable, apply, flash = {}, changed = NO_CHANGES, agentLive = false, onAskAgent, onSelectionChange,
   onAddTab, nameTitle = false, onNamed, onUploadImage, onComment, commented = NO_CHANGES, highlighted = NO_CHANGES,
-  commenting = false,
+  commenting = false, onCopyBlocks,
 }) {
   const { t } = useTranslation('docs');
   const root = useRef(null);
@@ -118,6 +119,14 @@ export default function DocCanvas({
     if (images.length) insertImages(images, { id: plan.first });
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
+  /** "Copy as Markdown" over the selection the bar was raised for; the live one when it is still in the page. */
+  const copySelection = () => {
+    const sel = window.getSelection();
+    const live = sel?.rangeCount && !sel.isCollapsed && blocksRoot.current?.contains(sel.getRangeAt(0).commonAncestorContainer);
+    const range = live ? sel.getRangeAt(0) : toolbar?.range;
+    const picked = range && blocksRoot.current ? selectionBlocks(blocksRoot.current, range, blocks) : [];
+    if (picked.length) onCopyBlocks(tab.id, picked);
+  };
   const turnInto = (b, spec, text) => run([{ op: 'update', id: b.id, set: turnIntoSet(b, spec, text) }]);
   /** Put a block above `b` for its "/" line, the line cleared; a code block takes the caret. */
   const insertForLine = (b, type) => {
@@ -502,6 +511,7 @@ export default function DocCanvas({
                     askAgent: onAskAgent && (() => setAskFor({
                       rect: blockEl(b.id)?.getBoundingClientRect(), blockIds: [b.id], quote: blockPlainText(b).slice(0, 600), mode: 'edit',
                     })),
+                    copy: onCopyBlocks && (() => onCopyBlocks(tab.id, blockCopy(blocksRoot.current, b.id, blocks))),
                   }) : NO_ITEMS}
                 />
               )}
@@ -541,6 +551,7 @@ export default function DocCanvas({
           onClose={() => setToolbar(null)}
           onAsk={() => setAskFor({ rect: toolbar.rect, blockIds: toolbar.blockIds, quote: toolbar.quote, mode: 'edit' })}
           onComment={onComment && (() => setAskFor({ rect: toolbar.rect, blockIds: toolbar.blockIds, quote: toolbar.quote, mode: 'comment' }))}
+          onCopy={onCopyBlocks && copySelection}
         />
       )}
 

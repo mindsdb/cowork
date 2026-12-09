@@ -29,12 +29,12 @@ import { docPageTarget } from './docArtifact';
 import { useDoc } from './useDoc';
 import { noteArtifactRenamed } from '../../lib/artifactsStore';
 import { PendingEdits, useSaveIndicator } from './useSaveIndicator';
-import { downloadDocExport, fetchDoc, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
+import { downloadDocExport, fetchDoc, fetchDocClipboard, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
 import { DocImageLoader } from './blocks';
 import { blockPlainText, isTextBlock } from './docModel';
 import { placeCaret } from './caret';
 import { useDraftImageLoader } from '../artifact/draftImages';
-import { copyText } from '../../lib/clipboard';
+import { copyRich, copyText } from '../../lib/clipboard';
 import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVersions';
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
@@ -415,6 +415,16 @@ export default function DocPane({
       setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
     }
   };
+  /** "Copy as Markdown" on blocks of tab `tabId`: the server writes them, Markdown and HTML both. */
+  const copyBlocks = async (tabId, blocks) => {
+    try {
+      const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks });
+      if (!await copyRich({ text: markdown, html })) throw new Error(t('export.copyFailed'));
+      setNotice({ tone: 'info', text: t('export.copied') });
+    } catch (e) {
+      setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
+    }
+  };
   useEffect(() => {
     if (!notice) return undefined;
     const t = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2600);
@@ -680,6 +690,7 @@ export default function DocPane({
                         commented={commented}
                         highlighted={highlighted}
                         commenting={commenting}
+                        onCopyBlocks={copyBlocks}
                       />
                       </DocImageLoader.Provider>
                     </PendingEdits.Provider>
