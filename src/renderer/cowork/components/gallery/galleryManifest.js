@@ -153,25 +153,36 @@ export function readGalleryManifest(raw, base, { surface = null } = {}) {
   return { entries, sections, startHere };
 }
 
+// A read that takes longer is given up, so a hung request doesn't leave
+// whatever is waiting on the list (a website link's start) waiting for good.
+export const GALLERY_MANIFEST_TIMEOUT_MS = 10_000;
+
 /**
  * Reads the list from the console. Answers `{ manifest }`, or `{ failure }`
  * naming why there is none, so the column can say it cannot load and the
- * reason can be recorded. Never sends credentials: the list is public.
+ * reason can be recorded. Never sends credentials: the list is public. A read
+ * given up after `GALLERY_MANIFEST_TIMEOUT_MS` fails as 'network'.
  */
 export async function fetchGalleryManifest(consoleUrl, fetchImpl = globalThis.fetch, { surface = null } = {}) {
   const url = galleryManifestUrl(consoleUrl);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), GALLERY_MANIFEST_TIMEOUT_MS);
   let response;
-  try {
-    response = await fetchImpl(url, { credentials: 'omit', cache: 'no-cache' });
-  } catch {
-    return { failure: 'network' };
-  }
-  if (!response?.ok) return { failure: 'http' };
   let raw;
   try {
-    raw = await response.json();
-  } catch {
-    return { failure: 'invalid' };
+    try {
+      response = await fetchImpl(url, { credentials: 'omit', cache: 'no-cache', signal: ctrl.signal });
+    } catch {
+      return { failure: 'network' };
+    }
+    if (!response?.ok) return { failure: 'http' };
+    try {
+      raw = await response.json();
+    } catch {
+      return { failure: ctrl.signal.aborted ? 'network' : 'invalid' };
+    }
+  } finally {
+    clearTimeout(timer);
   }
   const manifest = readGalleryManifest(raw, url, { surface });
   return manifest ? { manifest } : { failure: raw?.version === GALLERY_MANIFEST_VERSION ? 'empty' : 'invalid' };
