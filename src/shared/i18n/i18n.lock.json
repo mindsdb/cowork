@@ -159563,70 +159563,70 @@
   },
   "settings:agent.modelPausedBalanceOffNoTime": {
     "de": {
-      "from": "0589d549a01b",
-      "text": "1a372bbd6ec5"
+      "from": "e4f78b1590e6",
+      "text": "19f44f95a996"
     },
     "es": {
-      "from": "0589d549a01b",
-      "text": "b1ec25eb4917"
+      "from": "e4f78b1590e6",
+      "text": "981a3a4b5f38"
     },
     "fr": {
-      "from": "0589d549a01b",
-      "text": "360497f7ae23"
+      "from": "e4f78b1590e6",
+      "text": "59c3403aa79d"
     },
     "it": {
-      "from": "0589d549a01b",
-      "text": "abcf0fedc142"
+      "from": "e4f78b1590e6",
+      "text": "a1e042de8457"
     },
     "ja": {
-      "from": "0589d549a01b",
-      "text": "7ada3c2e0175"
+      "from": "e4f78b1590e6",
+      "text": "42df1af2de69"
     },
     "ko": {
-      "from": "0589d549a01b",
-      "text": "645e673ec2af"
+      "from": "e4f78b1590e6",
+      "text": "fc157aeb3d73"
     },
     "pt-BR": {
-      "from": "0589d549a01b",
-      "text": "8b67bb2c51ae"
+      "from": "e4f78b1590e6",
+      "text": "0be93ab8183a"
     },
     "zh-CN": {
-      "from": "0589d549a01b",
-      "text": "f1948c8e4e7e"
+      "from": "e4f78b1590e6",
+      "text": "55ac3bfd1b52"
     }
   },
   "settings:agent.modelPausedBalanceOffNoTimeFunds": {
     "de": {
-      "from": "b05a632d14de",
-      "text": "6d8c7c8f2611"
+      "from": "6b3f7395c3af",
+      "text": "47df8839efe5"
     },
     "es": {
-      "from": "b05a632d14de",
-      "text": "77298d741b41"
+      "from": "6b3f7395c3af",
+      "text": "5b4860a79605"
     },
     "fr": {
-      "from": "b05a632d14de",
-      "text": "54714097b99a"
+      "from": "6b3f7395c3af",
+      "text": "da06cc10cc92"
     },
     "it": {
-      "from": "b05a632d14de",
-      "text": "4e6cac1f650f"
+      "from": "6b3f7395c3af",
+      "text": "0320b7481643"
     },
     "ja": {
-      "from": "b05a632d14de",
-      "text": "38fcc3b31c08"
+      "from": "6b3f7395c3af",
+      "text": "1e0b7e546a8f"
     },
     "ko": {
-      "from": "b05a632d14de",
-      "text": "b511756a87bb"
+      "from": "6b3f7395c3af",
+      "text": "21339a8ff83d"
     },
     "pt-BR": {
-      "from": "b05a632d14de",
-      "text": "adb59462076c"
+      "from": "6b3f7395c3af",
+      "text": "93454c11979c"
     },
     "zh-CN": {
-      "from": "b05a632d14de",
-      "text": "4520b66c6dac"
+      "from": "6b3f7395c3af",
+      "text": "04eb66a8cc31"
     }
   },
   "settings:agent.modelRestricted": {
