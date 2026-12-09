@@ -321,7 +321,7 @@ export function HomeUpgradeButton() {
   const upgrade = useUpgradeOffer();
   if (!upgrade.tier) return null;
   return (
-    <Button variant="default" size="sm" onClick={() => upgrade.open(upgrade.tier, 'home')}>
+    <Button variant="default" size="sm" className="whitespace-nowrap" onClick={() => upgrade.open(upgrade.tier, 'home')}>
       <span className="inline-flex text-accent">{Ico.sparkle(14)}</span> {t('usageGauge.upgrade', { tier: upgrade.tier })}
     </Button>
   );
@@ -879,8 +879,10 @@ export default function HomeView({
       <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
-          <Button variant="default" size="sm" onClick={onOpenGallery}>
-            {Ico.grid(14)} {t('gallery.open')}
+          // On a phone the plan offer keeps its words and the gallery shrinks to
+          // its icon, so neither label wraps out of its button.
+          <Button variant="default" size="sm" className="whitespace-nowrap" title={t('gallery.open')} onClick={onOpenGallery}>
+            {Ico.grid(14)} <span className="max-sm:sr-only">{t('gallery.open')}</span>
           </Button>
         )}
         {topShortcuts}

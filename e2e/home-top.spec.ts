@@ -41,3 +41,40 @@ test('closing the welcome notice opens no plan offer', async ({ page }) => {
   await expect(notice(page)).toHaveCount(0);
   expect(popups).toEqual([]);
 });
+
+// On a phone the strip has to fit beside nothing: the gallery drops to its icon,
+// the plan offer keeps its words, and no label wraps out of its button.
+for (const lang of ['en', 'pt-BR', 'fr', 'de', 'es', 'ja']) {
+  test(`the top-right buttons stay on one line on a phone in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`/?plan=free&welcome=0&lang=${lang}`);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
+    const offer = page.getByRole('button', { name: /Plus/ }).first();
+    await expect(offer).toBeVisible();
+
+    for (const width of [320, 360, 390, 430, 639]) {
+      await page.setViewportSize({ width, height: 800 });
+      const sizes = await page.evaluate(() => {
+        const strip = document.querySelector('.absolute.top-3\\.5.right-3\\.5')!;
+        return {
+          left: strip.getBoundingClientRect().left,
+          buttons: [...strip.querySelectorAll('button')].map((b) => ({
+            height: b.getBoundingClientRect().height,
+            overflow: b.scrollWidth > b.clientWidth,
+          })),
+        };
+      });
+      expect(sizes.left, `strip runs off the left edge at ${width}px`).toBeGreaterThan(0);
+      for (const b of sizes.buttons) {
+        expect(b.height, `a button wrapped at ${width}px`).toBeLessThanOrEqual(32);
+        expect(b.overflow, `a label overflows its button at ${width}px`).toBe(false);
+      }
+      await expect(offer).toBeVisible();
+    }
+    // At icon size the gallery keeps its name for screen readers, the same as its tooltip.
+    const gallery = page.locator('.absolute.top-3\\.5.right-3\\.5 button[title]');
+    const title = await gallery.getAttribute('title');
+    expect(title).toBeTruthy();
+    await expect(gallery).toHaveAccessibleName(title!);
+  });
+}
