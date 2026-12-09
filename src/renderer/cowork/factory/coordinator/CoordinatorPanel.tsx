@@ -274,7 +274,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
 }) {
   const { t } = useTranslation('factory');
   const cardTitle = useId();
-  const launcher = useHostedStart({ projectId, pick, modelMeta, ready, failureMessage, onStart });
+  const launcher = useHostedStart({ projectId, flowAgent: 'coordinator', pick, modelMeta, ready, failureMessage, onStart });
   const { flexibleUltracode } = launcher;
   useLayoutEffect(() => { onFlexibleUltracode(flexibleUltracode); }, [flexibleUltracode, onFlexibleUltracode]);
   const noCoordinator = useRef<HTMLParagraphElement>(null);

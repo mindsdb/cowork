@@ -258,10 +258,12 @@ export interface FactoryLaunchBridge {
      from the user's files at each call, or null where hosted agents can't
      run. A shell from before the permission line answers null. */
   readPermission(request: PermissionReadRequest): Promise<PermissionReading | null>;
-  /* The checks for a Claude Code agent, run when the Start box or the
-     next-agent ask opens. `context` names the project the agent starts in;
-     without it, the checks leave out the ones that depend on the project. */
-  preflight(context?: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
+  /* The checks for a Claude Code agent that depend on no project, run when
+     the Start box or the next-agent ask opens. */
+  preflight(): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the project and agent a card starts. A shell
+     from before them has none. */
+  projectChecks?(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
   launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   /* The ask's held setup, or the branch refusal its last start got, so a

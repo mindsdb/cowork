@@ -31,7 +31,7 @@ class Stream extends EventTarget {
    and the project the checks ran with, which the launch options carry. */
 const shown: ShownChecks = {
   acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }],
-  checkContext: { projectId: 'p1' },
+  checkContext: { projectId: 'p1', flowAgent: 'build' },
 };
 
 const open: FactoryAsk = {
@@ -679,7 +679,7 @@ it('recovers a committed proposal answer when its response is lost, for the subm
   recovered = actual;
   await act(async () => { await view.result.current.answer(row.ask_id, body, shown); });
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
-    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: { projectId: 'p1' },
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext,
   });
 });
 
@@ -807,7 +807,7 @@ it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %
     await expect(view.result.current.answer(row.ask_id, body, shown, branch)).rejects.toThrow('The worktree for this agent is unavailable');
   });
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
-    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: { projectId: 'p1' }, branch, branchApproval: body,
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext, branch, branchApproval: body,
     ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }),
   });
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);

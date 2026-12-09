@@ -29,7 +29,8 @@ vi.mock('../../code/api', () => ({
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn(), readLaunchOpening: vi.fn() }));
 /* What a Claude Code Start click with no warnings carries: the project its
    checks ran with. A Codex engine start runs none, so it carries {}. */
-const shown = { checkContext: { projectId: 'p1' } };
+/* The project and agent the checks ran with; each test's own agent. */
+const shown = { checkContext: { projectId: 'p1', flowAgent: expect.any(String) } };
 beforeEach(() => {
   forgetSettingsCauses();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);

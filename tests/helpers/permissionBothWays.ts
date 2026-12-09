@@ -12,7 +12,7 @@
    b01853b9 lacks, settingsStopStart, is looked up at run time (startOffFor
    below). */
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -358,6 +358,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
       checks: [], harnessVersion: version,
       launch: { claudePath: '/nonexistent/claude', tabEnv: { source: 'login_shell', env: layout.env } },
     }),
+    projectChecks: async () => [],
     currentScope: () => 'account:org',
     generation: () => 'g',
     accountHome: () => join(layout.root, 'account'),
@@ -379,7 +380,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     writeFolder: async () => ({ ok: true }),
     rewriteFolder: async () => ({ ok: true }),
     removeFolder: async () => {},
-    sideload: { deliver: async () => 'local_entry', clear: async () => {}, end: async () => {} },
+    sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     /* A first launch never relaunches, so it never restores a worktree. */
     restoreWorktrees: async () => { throw new Error('a first launch restores no worktree'); },
     folderExists: async () => true,
@@ -520,6 +521,316 @@ export async function captureBase(commit: string): Promise<LaunchCapture> {
       codex.push({ cell: cell.name, warns: readingSkipsAsks(await codexCellReading(await layOut(cell, parent))) });
     }
     return { commit, readsPermission: bridgeReadsPermission(), codexTabLaunches: codexTabLaunches(), claude, codex };
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+}
+
+/* The sideload lock's both-ways cells: a Claude Code agent's start under
+   the managed setting disableSideloadFlags and without it, through the real
+   launcher and, where the commit has it, the real worktree-sideload.ts, on
+   folders laid out on disk as the sidecar makes them. The modules a commit
+   from before the lock lacks are looked up at run time, so the same cells
+   run there: that commit passes --plugin-dir and --mcp-config to every
+   start, and Claude Code exits 1 on them under the lock. */
+export const SIDELOAD_FOLDERS = ['repository_worktree', 'project_folder', 'private_default_project', 'private_question'] as const;
+export const SIDELOAD_AGENTS = ['start_work', 'build', 'coordinator'] as const;
+export const SIDELOAD_STARTS = ['first', 'restore', 'resume'] as const;
+export type SideloadFolder = (typeof SIDELOAD_FOLDERS)[number];
+export type SideloadAgent = (typeof SIDELOAD_AGENTS)[number];
+export type SideloadStart = (typeof SIDELOAD_STARTS)[number];
+
+export interface SideloadCell {
+  readonly locked: boolean;
+  readonly folder: SideloadFolder;
+  readonly agent: SideloadAgent;
+  readonly start: SideloadStart;
+}
+
+/* What the sidecar does for an agent and a folder kind: a writer needs a
+   repository, a question work item's agents are Start work and Answer, and
+   the coordinator works on no work item, so it gets a question's folder
+   never. */
+export function sidecarGives(folder: SideloadFolder, agent: SideloadAgent): 'gives' | 'refuses' | 'never' {
+  if (folder === 'repository_worktree') return 'gives';
+  if (folder === 'private_question') return agent === 'start_work' ? 'gives' : 'never';
+  return agent === 'build' ? 'refuses' : 'gives';
+}
+
+export interface SideloadOutcome {
+  /* The Start box or the next-agent ask showed sideload_no_worktree. A
+     restore or a Resume shows no checks. */
+  readonly warned: boolean;
+  /* The launch's refusal, or null when it started an agent. */
+  readonly refused: string | null;
+  /* How the agent got Cowork's tools: the row's cowork_tools, or `flags` at
+     a commit from before the field, which passes the flags to every start. */
+  readonly tools: 'flags' | 'local_entry' | 'none' | null;
+  /* Claude Code exits 1 at the start: the lock is on and the flags passed. */
+  readonly exitsAtStart: boolean;
+  /* The agent's folder holds its skills and Claude Code files a `cowork`
+     entry for the folder it starts in, as the entry's own `claude` reads it. */
+  readonly toolsOnDisk: boolean;
+}
+
+const SIDELOAD_SKILLS = [{ name: 'findings-format', markdown: '# Save your findings\n' }];
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await realpath(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* The folder Claude Code files a local-scope entry under for `cwd`: the
+   main checkout of the repository that holds it, or the folder itself. */
+async function claudeEntryKey(cwd: string): Promise<string> {
+  try {
+    const common = (await git(cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir')).stdout.trim();
+    return await realpath(dirname(common));
+  } catch {
+    return realpath(cwd);
+  }
+}
+
+type SideloadModule = {
+  createSideloadDelivery: (deps: object) => object;
+  trackedSkillFolders: (worktree: string, env: Readonly<Record<string, string>>) => Promise<ReadonlySet<string> | null>;
+};
+type ProjectChecks = (deps: { sideload?: (projectId: string) => Promise<{ sideload_locked: boolean; project_folder: boolean } | null> },
+  context: { projectId: string; flowAgent: string }) => Promise<readonly { code: string }[]>;
+
+/* The modules a commit from before the lock lacks, or null there. */
+async function sideloadModules(): Promise<{ sideload: SideloadModule | null; projectChecks: ProjectChecks | null }> {
+  /* A path the bundler leaves alone, since the module may not be there. */
+  const sideloadPath = ['..', '..', 'src', 'main', 'factory', 'worktree-sideload'].join('/');
+  let sideload: SideloadModule | null;
+  try {
+    sideload = await import(/* @vite-ignore */ sideloadPath) as SideloadModule;
+  } catch {
+    sideload = null;
+  }
+  const checks: object = await import('../../src/main/factory/launch-checks');
+  const projectChecks = 'projectLaunchChecks' in checks ? checks.projectLaunchChecks as ProjectChecks : null;
+  return { sideload, projectChecks };
+}
+
+/* Runs one cell's start in a new folder under `parent`. */
+export async function sideloadCell(cell: SideloadCell, parent: string): Promise<SideloadOutcome> {
+  const modules = await sideloadModules();
+  const root = await realpath(await mkdtemp(join(parent, 'sideload-')));
+  const [home, repo, worktree, projectFolder, managed, account] = ['home', 'repo', 'worktree', 'project', 'managed', 'account']
+    .map((name) => join(root, name));
+  await Promise.all([home, repo, projectFolder, managed, account].map((folder) => mkdir(folder)));
+  await git(repo, 'init', '-q', '-b', BASE_REF);
+  await put(join(repo, 'README.md'), 'base\n');
+  await git(repo, 'add', '.');
+  await git(repo, 'commit', '-q', '-m', 'base');
+  await git(repo, 'worktree', 'add', '-q', worktree, '-b', 'wi-12');
+  const env = { HOME: home, PATH: process.env.PATH ?? '' };
+  const configFile = join(home, '.claude.json');
+  const coworkMcp = join(account, 'bin', 'cowork-mcp');
+  const privateFolder = (sessionId: string) => join(account, 'factory', 'worktrees', 'workspaces', sessionId, 'private');
+  const projectId = cell.folder === 'repository_worktree' || cell.folder === 'private_question' ? 'proj_repo' : 'proj_plain';
+  const sidecarAnswer = { sideload_locked: cell.locked, project_folder: cell.folder === 'project_folder' };
+  const gives = sidecarGives(cell.folder, cell.agent);
+
+  /* `claude mcp add|remove --scope local cowork`, filed as Claude Code files it. */
+  async function runClaude(_claude: string, args: readonly string[], cwd: string): Promise<boolean> {
+    const key = await claudeEntryKey(cwd);
+    const config = JSON.parse(await exists(configFile) ? await readFile(configFile, 'utf8') : '{}');
+    const projects = config.projects ?? {};
+    const servers = projects[key]?.mcpServers ?? {};
+    if (args[1] === 'add') {
+      if (servers.cowork) return false;
+      servers.cowork = { type: 'stdio', command: args.at(-1), args: [], env: {} };
+    } else {
+      if (!servers.cowork) return false;
+      delete servers.cowork;
+    }
+    projects[key] = { ...projects[key], mcpServers: servers };
+    await writeFile(configFile, JSON.stringify({ ...config, projects }));
+    return true;
+  }
+  async function mainCheckoutRoot(folder: string): Promise<string | null> {
+    try {
+      const common = (await git(folder, 'rev-parse', '--path-format=absolute', '--git-common-dir')).stdout.trim();
+      return dirname(common) === folder ? null : dirname(common);
+    } catch {
+      return null;
+    }
+  }
+  const sideload = modules.sideload ? modules.sideload.createSideloadDelivery({
+    coworkMcp: () => coworkMcp, runClaude, trackedSkillFolders: modules.sideload.trackedSkillFolders,
+    mainCheckoutRoot: (folder: string) => mainCheckoutRoot(folder), configFile: () => configFile,
+  }) : undefined;
+  const projectChecks = async (context: { projectId: string; flowAgent: string }) =>
+    modules.projectChecks ? modules.projectChecks({ sideload: async () => sidecarAnswer }, context) : [];
+
+  async function folderFor(sessionId: string): Promise<{ worktreeId: string | null; resourceId: string | null; path: string; commit: string | null }> {
+    if (cell.folder === 'repository_worktree') return { worktreeId: 'wt_1', resourceId: 'res_1', path: worktree, commit: 'abc1234' };
+    if (cell.folder === 'project_folder') return { worktreeId: null, resourceId: null, path: projectFolder, commit: null };
+    await mkdir(privateFolder(sessionId), { recursive: true, mode: 0o700 });
+    return { worktreeId: 'wt_private', resourceId: null, path: privateFolder(sessionId), commit: null };
+  }
+
+  const hosts: StartedHost[] = [];
+  const spawned: { cwd: string; tools: string | undefined }[] = [];
+  let uuid = 0;
+  const ok = async () => ({ ok: true as const });
+  const workItemId = cell.agent === 'coordinator' ? null : 'wi_12';
+  const answer = (sessionId: string) => ({
+    session_id: sessionId, launch_seq: 41, name: `${cell.agent}-12`, flow_agent: cell.agent, work_item_id: workItemId, harness: 'claude_code',
+    launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,
+    start_line: 'Start work item 12.', memory_md: '', plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
+  }) as GoCheckAnswer;
+  const relaunchAnswer = async (sessionId: string) => {
+    const folder = await folderFor(sessionId);
+    return {
+      session_id: sessionId, launch_seq: 42, name: `${cell.agent}-12`, flow_agent: cell.agent, work_item_id: workItemId,
+      harness_session_id: '9d1c1d64-3a3e-4d5e-9e8a-000000000077', cwd: folder.path, worktree: folder.worktreeId, extra_dirs: [],
+      model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+      permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
+      tab_open: true, ports: {},
+    };
+  };
+  const client = {
+    goCheck: async ({ session_id }: { session_id: string }) => ({
+      ok: true as const, answer: answer(session_id), target: { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'g' },
+    }),
+    relaunch: async (sessionId: string) => ({ ok: true as const, answer: await relaunchAnswer(sessionId) }),
+    registerTokens: ok, revokeTokens: ok, launchFailed: ok, repairMcpShim: ok, setVisible: ok, hostedTabExit: ok, endSession: ok,
+    putHostedTab: async (_sessionId: string, body: { cwd?: string; cowork_tools?: string }) => {
+      if (body.cwd !== undefined) spawned.push({ cwd: body.cwd, tools: body.cowork_tools });
+      return { ok: true as const };
+    },
+    restorableTabs: async () => ({ ok: true as const, tabs: [] }),
+    sideload: async () => sidecarAnswer,
+  };
+  const launchEnv = { claudePath: '/nonexistent/claude', tabEnv: { source: 'login_shell' as const, env } };
+  const deps = {
+    client: client as unknown as LaunchClient,
+    preflight: async (context?: { projectId: string; flowAgent: string }) => ({
+      checks: context ? [...await projectChecks(context)] : [], harnessVersion: CLAUDE_CODE_VERSION, launch: launchEnv,
+    }),
+    projectChecks,
+    currentScope: () => 'account:org',
+    generation: () => 'g',
+    accountHome: () => account,
+    sidecarPort: () => 47311,
+    branch: {
+      check: async () => ({ ok: false as const, error: 'unavailable' as const }),
+      create: async (target: { name: string }) => ({ ok: true as const, result: { branch: target.name, repositories: [] } }),
+    },
+    prepareWorktrees: async (request: { sessionId: string }) => (gives === 'refuses'
+      ? { ok: false, status: 409, error: 'agent_writes_code', git: null, detail: null }
+      : { ok: true, shellFallback: null, answer: { setup: null, worktrees: [{ ...await folderFor(request.sessionId), sourceDirty: false, reused: false }] } }),
+    releaseWorktrees: async () => ({ skipped: null, removed: [], error: null }),
+    restoreWorktrees: async () => { throw new Error('every folder is there'); },
+    folderExists: async () => true,
+    mainCheckoutRoot: (folder: string) => mainCheckoutRoot(folder),
+    readPermissionKeys: ({ workingFolder, mainCheckoutRoot: checkout, env: tabEnv }: { workingFolder: string; mainCheckoutRoot: string | null; env: Readonly<Record<string, string>> }) =>
+      readClaudePermissionKeys({ ...claudeConfigLocations(tabEnv, home), workingFolder, mainCheckoutRoot: checkout, managedDir: managed }),
+    telemetryChoice: async () => 'cowork',
+    writeFolder: async () => ({ ok: true }),
+    rewriteFolder: async () => ({ ok: true }),
+    removeFolder: async () => {},
+    ...(sideload && { sideload }),
+    transcriptPermissionMode: async () => ({ kind: 'none' }),
+    mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
+    newUuid: () => `3b2f6a9e-1c44-4d5e-9e8a-${String(++uuid).padStart(12, '0')}`,
+    redirects: {
+      input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), inputMark: () => 0,
+      keysSince: () => false, stopKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
+      resize: () => {}, submitHeld: () => false,
+    },
+    readEditorMode: async () => 'normal',
+    forkPtyHost: () => {
+      const host = new StartedHost();
+      hosts.push(host);
+      return host;
+    },
+    killProcessGroup: () => {},
+    signalWriter: () => true,
+    quitting: () => false,
+    emit: () => {},
+    startTimeoutMs: 1_000,
+    claudeExitWaitMs: 20,
+  } as unknown as FactoryLauncherDeps;
+
+  /* The Start box's or the next-agent ask's checks, and Start anyway past a warning. */
+  const context = { projectId, flowAgent: cell.agent };
+  const warnings = cell.start === 'first' ? await projectChecks(context) : [];
+  const shown = { acknowledgedWarnings: warnings, checkContext: context } as never;
+  const firstLaunch = (launcher: ReturnType<typeof createFactoryLauncher>) => (cell.agent === 'build'
+    ? launcher.launch('ask_1', undefined, {
+      ...(shown as object), expectedOpenedSeq: 7, branch: BUILD_BRANCH,
+      branchApproval: { decision: 'start', opened_seq: 7, start_line: 'Build.', pick: { harness: 'claude_code', model: null, effort: null, ultracode: false }, memory_level: null },
+    })
+    : launcher.launch('ask_1', undefined, shown));
+
+  const outcome = (refused: string | null): SideloadOutcome => ({ warned: warnings.length > 0, refused, tools: null, exitsAtStart: false, toolsOnDisk: false });
+  try {
+    if (gives === 'never') return outcome('never: the sidecar gives this agent no such folder');
+    let launcher = createFactoryLauncher(deps);
+    const sessionId = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+    let started: string | null = null;
+    if (cell.start === 'first') {
+      const result: LaunchResult = await firstLaunch(launcher);
+      if (!result.ok) return outcome(result.refusal.code === 'launch_failed' ? result.refusal.reason : result.refusal.code);
+    } else {
+      if (gives === 'refuses') return outcome('never: the sidecar refused the first start');
+      if (cell.start === 'resume') {
+        /* The first start of this run, whose claude exited 1, then Resume. */
+        const first = await firstLaunch(launcher);
+        if (first.ok) {
+          hosts.at(-1)?.hangUp();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        started = first.ok ? null : 'first start refused';
+      } else {
+        /* A new run, as after Cowork restarted. */
+        launcher = createFactoryLauncher(deps);
+      }
+      const result = await launcher.relaunch(sessionId, { intent: cell.start === 'resume' ? 'resume' : 'restore', announce: false, seq: 41 });
+      if (!result.ok) return outcome(`${started ? `${started}; ` : ''}relaunch: ${result.reason}`);
+    }
+    const host = hosts.at(-1);
+    const args = host?.started.at(-1)?.args ?? [];
+    const flagsPassed = args.includes('--plugin-dir') || args.includes('--mcp-config');
+    const row = spawned.at(-1);
+    const tools = (row?.tools ?? (flagsPassed ? 'flags' : 'none')) as 'flags' | 'local_entry' | 'none';
+    const cwd = row?.cwd ?? '';
+    let toolsOnDisk = false;
+    if (tools === 'local_entry' && cwd) {
+      const config = JSON.parse(await exists(configFile) ? await readFile(configFile, 'utf8') : '{}');
+      const entry = config.projects?.[await claudeEntryKey(cwd)]?.mcpServers?.cowork;
+      toolsOnDisk = entry?.command === coworkMcp && await exists(join(cwd, '.claude', 'skills', 'cowork-3b2f-findings-format', 'SKILL.md'));
+    }
+    return { warned: warnings.length > 0, refused: null, tools, exitsAtStart: cell.locked && flagsPassed, toolsOnDisk };
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+/* Every cell the sidecar can make, at the commit this module runs in. */
+export async function captureSideload(): Promise<{ cell: SideloadCell; outcome: SideloadOutcome }[]> {
+  const parent = await mkdtemp(join(tmpdir(), 'sideload-both-ways-'));
+  try {
+    const rows: { cell: SideloadCell; outcome: SideloadOutcome }[] = [];
+    for (const locked of [false, true]) {
+      for (const folder of SIDELOAD_FOLDERS) {
+        for (const agent of SIDELOAD_AGENTS) {
+          for (const start of SIDELOAD_STARTS) {
+            const cell = { locked, folder, agent, start };
+            rows.push({ cell, outcome: await sideloadCell(cell, parent) });
+          }
+        }
+      }
+    }
+    return rows;
   } finally {
     await rm(parent, { recursive: true, force: true });
   }

@@ -19,6 +19,8 @@ const spies = vi.hoisted(() => {
   ];
   return {
     sessions,
+    serverInfo: vi.fn(),
+    native: false,
     deleteConversation: vi.fn(),
     fetchSessions: vi.fn(),
     inspectCodingTask: vi.fn(),
@@ -63,6 +65,8 @@ vi.mock('../platform/host', async (importOriginal) => {
     ...actual,
     host: {
       ...actual.host,
+      get isWeb() { return spies.native ? false : actual.host.isWeb; },
+      serverInfo: (...args) => spies.serverInfo(...args),
       isElectron: false,
       isMac: () => false,
       getApiOrigin: () => 'http://localhost:1',
@@ -84,6 +88,7 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 import App from './App';
+import { fetchHealth } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 
 /* A clean task with no worktree or branch: nothing to lose and nothing to remove. */
@@ -114,6 +119,8 @@ async function deleteFromSidebar(user, title, { beforeConfirm } = {}) {
 }
 
 beforeEach(() => {
+  spies.native = false;
+  spies.serverInfo.mockReset().mockResolvedValue({ running: true });
   __resetDraftsForTests();
   spies.deleteConversation.mockReset().mockResolvedValue({ ok: true });
   spies.inspectCodingTask.mockReset().mockResolvedValue({ ok: true, work: NOTHING });
@@ -549,11 +556,27 @@ describe('the recents list tells loading, empty and failed apart end-to-end (ENG
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('loads the initial conversation list once when native status and health first report ready', async () => {
+    spies.native = true;
+    let finishStatus;
+    spies.serverInfo.mockImplementation(() => new Promise(resolve => { finishStatus = resolve; }));
+    render(<App />);
+    await screen.findByRole('button', { name: 'Daily report run' });
+    await act(async () => finishStatus({ running: true }));
+    expect(spies.fetchSessions).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the initial conversation list when a confirmed offline server comes back', async () => {
+    spies.native = true;
+    spies.serverInfo.mockResolvedValueOnce({ running: false, starting: true }).mockResolvedValue({ running: true });
+    fetchHealth.mockResolvedValueOnce({ status: 'offline' });
+    render(<App />);
+    await waitFor(() => expect(spies.fetchSessions).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(await screen.findByRole('button', { name: 'Daily report run' })).toBeVisible();
+  });
+
   it('warms the transcripts once per session, not once per refreshData', async () => {
-    // The warm-up is the fix's actual win: without the gate a desktop cold
-    // start fires 100 /items instead of 50. refreshData re-enters on the
-    // serverOnline false->true flip that its OWN fetchHealth causes, so the
-    // gate only holds if warmedRef is set before that second entry.
+    // A retry or a reconnect can run while the first list is still warming.
     spies.fetchSessions.mockReset().mockImplementation(
       async () => spies.sessions.map((s) => ({ ...s })),
     );

@@ -2354,7 +2354,8 @@ export async function fetchMemory(projectRef, { forceFresh = false } = {}) {
   // listing at the same moment; this collapses the duplicates.
   return dedupe(`memory${suffix}`, async () => {
     const [items, projects] = await Promise.all([
-      req(`/memory/${suffix}`),
+      // Memories offers Retry and keeps pending decisions answerable after a failure.
+      req(`/memory/${suffix}`, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS }),
       fetchProjectsShared(),
     ]);
     const list = Array.isArray(items) ? items : [];

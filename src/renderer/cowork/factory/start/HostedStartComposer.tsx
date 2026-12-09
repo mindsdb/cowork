@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import type { FactoryStartPick, MemoryLevel } from '../../../../shared/factory-contract';
+import type { FactoryStartPick, FlowAgent, MemoryLevel } from '../../../../shared/factory-contract';
 import type { HeldSetup, FactoryAgentInfo, LaunchResult, LaunchRefusal, SetupAction } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
@@ -76,6 +76,8 @@ export function useLaunchOutcome(onStarted: (agent: FactoryAgentInfo) => void) {
    engine start runs none of Claude Code's checks. */
 interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
+  /* The agent the card starts, which some checks depend on. */
+  flowAgent: FlowAgent;
   /* An existing opening's exact repository selection, [] included, which the
      repository check reads alone; undefined checks the whole project. */
   repositories?: readonly { resource_id: string }[];
@@ -142,16 +144,16 @@ export interface HostedStart {
   reread: () => void;
 }
 
-export function useHostedStart({ projectId, repositories, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, failureMessage,
+export function useHostedStart({ projectId, flowAgent, repositories, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, failureMessage,
   heldRefusal, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
   const engine = pick.harness === 'codex_engine';
   const [revision, setRevision] = useState(0);
-  /* Some checks depend on the project the agent starts in, such as whether
-     it gets a worktree to load Cowork's skills and tools from. A Codex engine
-     start runs none of Claude Code's checks. */
-  const checkContext = projectId && !engine ? { projectId } : undefined;
+  /* Some checks depend on the project the agent starts in and the agent,
+     such as whether it gets a folder to load Cowork's skills and tools from.
+     A Codex engine start runs none of Claude Code's checks. */
+  const checkContext = projectId && !engine ? { projectId, flowAgent } : undefined;
   const hostedChecks = useHostedPreflight(supported && startable && !engine, checkContext);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
@@ -267,7 +269,9 @@ export function HostedStartNotes({ start, agent, handoffAgent }: { start: Hosted
 interface HostedStartProps extends StartCatalog {
   projectId: string | null;
   repositories?: readonly { resource_id: string }[];
+  /* The agent's name as the card shows it, and the agent itself. */
   agent: string;
+  flowAgent: FlowAgent;
   pick: FactoryStartPick;
   onPick: (pick: FactoryStartPick) => void;
   ready: boolean;
@@ -302,12 +306,12 @@ interface HostedStartProps extends StartCatalog {
     shownChecks: ShownChecks) => Promise<LaunchResult>;
 }
 
-export function HostedStartComposer({ projectId, repositories, agent, pick, onPick, ready, startOff, startable, engineAllowed = true, freezeContext,
+export function HostedStartComposer({ projectId, repositories, agent, flowAgent, pick, onPick, ready, startOff, startable, engineAllowed = true, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
   onPendingConfirmed, heldRefusal, settingsFixed }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
-    projectId, repositories, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
+    projectId, flowAgent, repositories, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
     settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, submit } = start;

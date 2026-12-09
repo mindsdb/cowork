@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
+  COWORK_SESSION_FOLDER_ENV,
   CLAUDE_EFFORT_LEVELS, type FlowAgent,
   type GoCheckAnswer,
   type HostedTabSpawned,
@@ -55,7 +56,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TerminalWriteReceipt, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
-import { COWORK_SESSION_FOLDER_ENV, coworkToolsFor, type SideloadDelivery } from './worktree-sideload';
+import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
  * The Claude Code launch on a go. For a writing hand-off, the window supplies
@@ -253,7 +254,11 @@ export interface FactoryLauncherDeps {
   readonly client: LaunchClient;
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
+  /* The launch checks; with a context, those that depend on the start's
+     project and agent too. */
   readonly preflight: (context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+  /* The checks that depend on the start's project and agent alone. */
+  readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
   /* The account data root of the running sidecar, or null. */
   readonly accountHome: () => string | null;
   /* The running sidecar's port, for the telemetry endpoint. */
@@ -272,8 +277,8 @@ export interface FactoryLauncherDeps {
      when it is missing (rewriteSessionFolder in session-files.ts). */
   readonly rewriteFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderRewrite>;
   readonly removeFolder: (folder: string) => Promise<void>;
-  /* Cowork's skills and MCP entry in the worktree, under
-     disableSideloadFlags (worktree-sideload.ts). */
+  /* Cowork's skills and MCP entry in the folder the sidecar made for the
+     agent, under disableSideloadFlags (worktree-sideload.ts). */
   readonly sideload: SideloadDelivery;
   /* Puts a relaunched agent's missing worktrees back at their recorded paths
      (restoreFactoryWorktrees in worktrees.ts). `signal` aborts the call when
@@ -364,7 +369,11 @@ export interface FactoryLauncher {
      open, or null when it is gone: its process exited, a newer launch took
      the session, or this app run never hosted it. */
   typingTerminal(sessionId: string): TypingTerminal | null;
-  preflight(context?: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on no project, which the window reads once. */
+  preflight(): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the start's project and agent, which the
+     window reads per project. */
+  projectChecks(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   launch(askId: string, action?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
   /* Whether the branch name is free, asked by the next-agent ask. */
@@ -613,9 +622,11 @@ class WorktreeBusy extends LaunchStepFailed {
 }
 
 /* The tab's environment. The shared `cowork` entry has no argument, so its
-   cowork-mcp finds the session folder here. */
-function sideloadEnv(env: Readonly<Record<string, string>>, coworkTools: CoworkTools, folder: string): Readonly<Record<string, string>> {
-  return coworkTools === 'local_entry' ? { ...env, [COWORK_SESSION_FOLDER_ENV]: folder } : env;
+   cowork-mcp finds the session folder here, whichever way the agent got
+   Cowork's tools: an agent started with --mcp-config in a repository whose
+   entry an earlier locked launch added may still load the entry. */
+function withSessionFolder(env: Readonly<Record<string, string>>, folder: string): Readonly<Record<string, string>> {
+  return { ...env, [COWORK_SESSION_FOLDER_ENV]: folder };
 }
 
 function needsReview(checks: readonly LaunchCheck[], acknowledged: readonly LaunchCheck[]): boolean {
@@ -744,12 +755,40 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return !result.skipped && (result.error === null || result.error === 'unknown_session' || result.error === 'launch_precondition_failed');
   }
 
-  /* Every end of an agent releases its worktrees here, so the agent's skills
-     and its share of the MCP entry go first, while the worktree is still its. */
-  async function release(sessionId: string, scope: string, seq?: number): Promise<void> {
+  /* Every end of an agent releases its worktrees here. The release is
+     queued at once, so a quit's records keep it, and its send waits for the
+     agent's skills and its share of the MCP entry to go while the folder is
+     still its: the sidecar deletes a private folder, under which its entry
+     is filed. `sideloadGone` is that cleanup, which an End after a restart
+     starts with the sweep. */
+  function release(sessionId: string, scope: string, seq?: number, sideloadGone = deps.sideload.end(sessionId)): Promise<void> {
+    const cleaned = sideloadGone.catch(() => {});
+    const sent = write('release/' + JSON.stringify([scope, sessionId, seq]), scope, async () => {
+      await cleaned;
+      return sendRelease(sessionId, seq);
+    }, () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+    return Promise.all([cleaned, sent]).then(() => {});
+  }
+
+  /* The claude and the tab environment a launch would use, for a sweep
+     before any launch of this run. */
+  async function sweepLaunch(): Promise<SweepLaunch | null> {
+    const launch = (await deps.preflight()).launch;
+    return launch && { claudePath: launch.claudePath, env: { ...launch.tabEnv.env, ...TERMINAL_ENV } };
+  }
+
+  /* The entries no agent of this run uses go before a release this run
+     didn't start, such as one a quit saved, so a private folder's entry goes
+     before the sidecar deletes the folder it is filed under. It never
+     rejects: a preflight that fails leaves the entries for the next sweep. */
+  function sweepBeforeRelease(): Promise<void> {
+    return deps.sideload.sweep(sweepLaunch).catch(() => {});
+  }
+
+  /* An End for an agent this run never started, as after a quit or a crash. */
+  async function sweepThenEnd(sessionId: string): Promise<void> {
+    await sweepBeforeRelease();
     await deps.sideload.end(sessionId);
-    return write('release/' + JSON.stringify([scope, sessionId, seq]), scope,
-      () => sendRelease(sessionId, seq), () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
   }
 
   function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<void> {
@@ -776,9 +815,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           const revoked = await deps.client.revokeTokens(sessionId, op.seq);
           if (!revoked.ok && !staleLaunch(revoked)) return false;
         }
+        await sweepBeforeRelease();
         return sendRelease(sessionId, op.seq);
       }
-      case 'release': return sendRelease(sessionId, op.seq);
+      case 'release':
+        await sweepBeforeRelease();
+        return sendRelease(sessionId, op.seq);
       case 'row': {
         let launchEnded = false;
         if (op.spawn) {
@@ -787,7 +829,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           launchEnded = !put.ok;
           // The quit kept the worktrees for a restore, and the launch has
           // ended, so they go.
-          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq);
+          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
         }
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
@@ -914,9 +956,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   /* How this launch gives the agent Cowork's tools. Under the lock, the
-     worktree gets the skills and the shared entry, or the agent goes without
-     them when that fails; without it, the worktree loses anything an earlier
-     locked launch left there. `worktree` is null for a Project's own folder. */
+     folder the sidecar made for it, a worktree or a private folder, gets the
+     skills and the shared entry, or the agent goes without them when that
+     fails; without it, the folder loses the Cowork skills it still holds.
+     `worktree` is null for a Project's own folder. */
   async function sideloadTools(
     sessionId: string, planned: CoworkTools, worktree: string | null, skills: readonly PluginSkill[], claudePath: string,
     env: Readonly<Record<string, string>>,
@@ -1193,6 +1236,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const before = currentTab(holder);
     if (deps.quitting() || transferring.has(holder) || (before && !before.frozen)) return;
     const call = await deps.client.reacquireWorktree(holder, null);
+    if (call.kind === 'ok') await deps.sideload.reclaim(holder);
     const tab = currentTab(holder);
     if (call.kind === 'ok' && tab?.frozen && tab.host && deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
   }
@@ -1419,7 +1463,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         writtenFolder = folder;
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-          claudePath: launch.claudePath, args: args.args, env: sideloadEnv(agentEnv, coworkTools, folder), visible: true, announce: true,
+          claudePath: launch.claudePath, args: args.args, env: withSessionFolder(agentEnv, folder), visible: true, announce: true,
           assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           forked: (host) => { pendingHost = host; },
           info: {
@@ -1663,7 +1707,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          relaunch that failed. The release names no launch, and the sidecar
          resolves the launch the end closed. An engine agent's release
          answers unknown_session, which counts as done. */
-      await release(sessionId, scope);
+      await release(sessionId, scope, undefined, sweepThenEnd(sessionId));
     }
     // An End that settles after the quit saved its records saves them again,
     // so the release the quit can't send reaches the next run.
@@ -1867,7 +1911,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ?? tabs.get(sessionId)?.info.commit ?? null;
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-        claudePath: launch.claudePath, args: built.args, env: sideloadEnv(withPorts.env, coworkTools, folder), visible: answer.tab_open,
+        claudePath: launch.claudePath, args: built.args, env: withSessionFolder(withPorts.env, folder), visible: answer.tab_open,
         announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         forked: (host) => { pendingHost = host; },
         info: {
@@ -1923,7 +1967,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   return {
-    async preflight(context) { return (await deps.preflight(context)).checks; },
+    async preflight() { return (await deps.preflight()).checks; },
+    projectChecks: (context) => deps.projectChecks(context),
     async heldSetup(askId) {
       const scope = deps.currentScope();
       if (!scope) return null;
@@ -1975,6 +2020,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const resume = async (): Promise<WorktreeCall<true>> => {
         const call = await deps.client.reacquireWorktree(sessionId, expectedHolder);
         if (call.kind !== 'ok') return call;
+        await deps.sideload.reclaim(sessionId);
         if (!active()) return WORKTREE_UNREACHABLE;
         const tab = currentTab(sessionId);
         if (tab?.frozen && tab.host) {

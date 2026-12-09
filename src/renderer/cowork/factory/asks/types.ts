@@ -61,6 +61,20 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
+export interface MemoryChange {
+  slot: RuleItem['slot'];
+  scope: 'global' | 'project' | 'managed';
+  external_version_id: string;
+  diff: string;
+  initial_snapshot: boolean;
+  /** The file is gone. Revert writes the comparison version back; Keep leaves it removed. */
+  removed?: boolean;
+  revert_pending?: boolean;
+  suspected_writer?: string | null;
+  changed_at?: string | null;
+}
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -92,6 +106,7 @@ export interface FactoryAsk {
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];
+  memory_change?: MemoryChange | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -346,6 +361,10 @@ export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || Boolean(agentProposal(ask));
 }
 
+export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return ask.kind === 'memory_change' && ask.state === 'open' && ask.memory_change != null;
+}
+
 /** A question without options, or one whose asker also takes other text. */
 export function takesTypedAnswer(question: AskQuestion): boolean {
   return question.options.length === 0 || question.is_other;
@@ -371,6 +390,7 @@ export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'st
 
 export type AskAnswer = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
 

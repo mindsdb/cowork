@@ -306,5 +306,35 @@
     "publishPending": "決定内容はメモリへの書き込みを待っています。再試行して保存を完了してください。",
     "replacementChanged": "置き換え対象のルールが変更されました。保存する前にカードを再確認してください。",
     "readOnlyScope": "新しいエージェントが読めるのはこのプロジェクトに保存された教訓だけです。続行するにはグローバルな教訓の選択を解除してください。"
+  },
+  "memoryChange": {
+    "pending": "別のメモリの変更を保存しています。完了してからもう一度お試しください。",
+    "retryRevert": "復元を再試行",
+    "title": {
+      "rules": "Cowork の外部でルールが変更されました",
+      "lessons": "Cowork の外部で教訓が変更されました",
+      "profile": "Cowork の外部でプロフィールが変更されました"
+    },
+    "slot": {
+      "rules": "ルール",
+      "lessons": "教訓",
+      "profile": "プロフィール"
+    },
+    "writer": "この Mac 上のプログラム",
+    "message": {
+      "project": "{time}、{writer}がこのプロジェクトの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
+      "global": "{time}、{writer}がグローバルの「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持するか、前のバージョンに戻せます。",
+      "managed": "{time}、{writer}が管理対象の「{slot}」を{attribution, select, suspected {変更した可能性があります} other {変更しました}}。変更を保持すると Cowork に記録されます。"
+    },
+    "see": "変更を表示",
+    "hide": "変更を隠す",
+    "revert": "元に戻す",
+    "keep": "保持",
+    "noDifferences": "比較対象のバージョンと同じ内容です。",
+    "initialSnapshot": "最初に記録した内容との比較です。",
+    "removed": "ファイルが削除されました。",
+    "revertReached": "復元はすでにファイルを変更しています。復元を再試行して完了してください。",
+    "changed": "ファイルが再び変更されました。回答する前に最新の変更を確認してください。",
+    "failed": "回答を保存できませんでした。もう一度お試しください。"
   }
 }

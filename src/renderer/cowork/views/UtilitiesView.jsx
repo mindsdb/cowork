@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { projectLabelByName } from '../lib/projectLabel';
+import { MemoryChangeCard } from '../factory/asks/MemoryChangeCard';
+import { askProjectionKey, isOpenMemoryChange } from '../factory/asks/types';
+import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
+import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import { Alert, Button, Card, Field, EmptyState, Select, Input, Textarea } from '../components/ui';
 import { PageHeader as CollectionPageHeader } from '../components/collection';
@@ -37,6 +40,8 @@ import i18n, { useTranslation } from '../../lib/i18n';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
 
+const EMPTY_MEMORY = { sections: [] };
+
 const TITLES = {
   memory:  ['memory.title', 'memory.subtitle'],
   publish: ['publish.title', 'publish.subtitle'],
@@ -69,23 +74,46 @@ function shouldUseTextarea(field) {
   return isLongField(field) && !field.secret;
 }
 
-export default function UtilitiesView({ kind, project, onRefreshArtifacts, projects = [] }) {
+export default function UtilitiesView({ kind, project, onRefreshArtifacts, projects = [], factoryInbox }) {
   const { t } = useTranslation('library');
   const [data, setData] = useState(null);
   const [selected, setSelected] = useState(null);
   const [status, setStatus] = useState('');
 
+  const [listingError, setListingError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  const [listedRevision, setListedRevision] = useState(null);
+  const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenMemoryChange)
+    .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
+  const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
+  const revision = JSON.stringify([hasFactoryMemory ? factoryInbox.load.snapshot?.epoch : null,
+    changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort()]);
+
   useEffect(() => {
     setData(null);
     setSelected(null);
     setStatus('');
-    // Memory listing is universal: Global plus every project on disk,
-    // grouped in the sidebar. We don't pass project?.path here so the
-    // page shows the full picture regardless of which project is
-    // active in the rail.
-    if (kind === 'memory')  fetchMemory().then(setData).catch((err) => setStatus(err.message));
-    if (kind === 'publish') fetchPublishable().then(setData).catch((err) => setStatus(err.message));
+    setListingError('');
+    setListedRevision(null);
   }, [kind, project?.path]);
+
+  // Read all projects' slots and keep the editor mounted across new snapshots.
+  // Discard late listing responses when a decision starts a fresh read.
+  useEffect(() => {
+    let current = true;
+    const read = kind === 'memory'
+      ? fetchMemory(undefined, { forceFresh: hasFactoryMemory || attempt > 0 })
+      : fetchPublishable();
+    read.then(result => {
+      if (!current) return;
+      setData(result);
+      setListingError('');
+      setListedRevision(revision);
+    }).catch(err => {
+      if (current) setListingError(err?.name === 'AbortError' ? t('memory.listingTimedOut') : err.message);
+    });
+    return () => { current = false; };
+  }, [kind, project?.path, revision, attempt, hasFactoryMemory, t]);
 
   const [titleKey, subtitleKey] = TITLES[kind] || ['utilities.title', null];
   const title = t(titleKey);
@@ -106,16 +134,22 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
           keep the plain header here. */}
       {!isMemoryKind && <CollectionPageHeader title={title} subtitle={subtitle} />}
       {status && <Alert variant="danger" role="status" aria-live="polite" style={{ margin: '16px 28px 0', fontSize: 12.5 }}>{status}</Alert>}
-      {!data ? <EmptyState size="sm" title={t('recipients.loading')} /> : null}
-      {data && kind === 'memory' && (
+      {listingError && <Alert variant="danger" actions={<Button size="sm" onClick={() => setAttempt(n => n + 1)}>
+        {t('load.retry', { ns: 'factoryInbox' })}
+      </Button>}>{listingError}</Alert>}
+      {!data && !listingError && <EmptyState size="sm" title={t('recipients.loading')} />}
+      {(data || (listingError && changes.length > 0)) && kind === 'memory' && (
         <MemoryView
-          data={data}
+          data={data ?? EMPTY_MEMORY}
+          changes={changes}
+          listingCurrent={listedRevision === revision}
           selected={selected}
           onSelect={setSelected}
           project={project}
           projects={projects}
           setData={setData}
           setStatus={setStatus}
+          factoryInbox={factoryInbox}
         />
       )}
       {/* The legacy 'connect' kind has been retired in favour of the
@@ -132,8 +166,11 @@ function memoryScopeLabel(memory, projects) {
   if (memory.scope === 'Global') return tr('memory.scope.global');
   if (memory.scope === 'Deployment') return tr('memory.scope.deployment');
   if (memory.scope !== 'Project') return memory.scope;
-  if (!memory.projectName) return tr('memory.scope.projectMemory');
-  return tr('memory.scope.project', { name: projectLabelByName(projects, memory.projectName) });
+  // An ordinary legacy row can carry a known slug while projects load. When
+  // the row has an ID, only a project with that ID may supply a display label.
+  const candidates = memory.projectId ? projects.filter(row => row.id === memory.projectId) : projects;
+  const label = (memory.projectId && projectLabel(candidates[0])) || projectLabelByName(candidates, memory.projectName);
+  return label ? tr('memory.scope.project', { name: label }) : tr('memory.scope.projectMemory');
 }
 
 // A deployment's brand names the product on the pages where memory is a
@@ -162,27 +199,58 @@ function memoryReadOnlyCopy(memory) {
   };
 }
 
-function MemoryView({ data, selected, onSelect, project, projects, setData, setStatus }) {
+function matchesChangedSlot(ask, file) {
+  const { scope, slot } = ask.memory_change;
+  return scope === scopeToApi(file.scope) && slot === file.category &&
+    (scope !== 'project' || ask.project_id === file.projectId);
+}
+
+// A deleted or empty slot may be missing from the ordinary memory listing.
+// Keep its pending decision reachable in the same scope with no file actions.
+function includePendingSlots(sections, changes) {
+  const result = sections.map(section => ({ ...section, files: [...(section.files || [])] }));
+  for (const ask of changes) {
+    const { slot, scope } = ask.memory_change;
+    const projectId = scope === 'project' ? ask.project_id : null;
+    const scopeLabel = scopeToLabel(scope);
+    let section = result.find(row => row.scope === scopeLabel && (row.projectId ?? null) === projectId);
+    if (section?.files.some(file => file.category === slot)) continue;
+    if (!section) {
+      section = { scope: scopeLabel, projectId, files: [] };
+      result.push(section);
+    }
+    if (section.files.length === 0) section.projectName = null;
+    section.files.push({ scope: scopeLabel, projectId, category: slot,
+      path: `${scopeLabel}:${projectId || 'global'}:${slot}`, pendingOnly: true });
+  }
+  return result;
+}
+
+function MemoryView({ data, changes, listingCurrent, selected, onSelect, project, projects, setData, setStatus, factoryInbox }) {
   const { t } = useTranslation('library');
   const [confirm, confirmModal] = useConfirm();
-  const sections = Array.isArray(data?.sections) ? data.sections : [];
-  const projectSections = sections.filter((s) => s.scope === 'Project');
-  const globalSection = sections.find((s) => s.scope === 'Global');
-  const deploymentSection = sections.find((s) => s.scope === 'Deployment');
-  const totalFiles = sections.reduce((acc, s) => acc + (s.files?.length || 0), 0);
+  const sections = includePendingSlots(data?.sections ?? [], changes);
+  const projectSections = sections.filter(s => s.scope === 'Project');
+  const globalSection = sections.find(s => s.scope === 'Global');
+  const deploymentSection = sections.find(s => s.scope === 'Deployment');
+  const totalFiles = sections.reduce((acc, s) => acc + s.files.length, 0);
 
-  // `selected` holds the sidebar selection; after save `data.sections`
-  // refreshes but `selected` can still point at stale content. Always
-  // read the live entry from the latest sections when rendering.
-  const displayed = useMemo(
-    () => (selected?.path ? findMemoryEntry(sections, selected.path) : selected) || selected,
-    [sections, selected],
-  );
+  // A selected slot uses the latest file. With no selection, open a waiting
+  // change even when the Factory project has no work item or the file is gone.
+  const displayed = findMemoryEntry(sections, selected?.path) || sections.flatMap(section => section.files)
+    .find(file => changes.some(ask => matchesChangedSlot(ask, file)));
+
+  // Remember the automatically opened slot so answering its last card leaves
+  // the restored or kept file visible. The listing may still replace a placeholder.
+  useEffect(() => {
+    if (displayed && !selected) onSelect(displayed);
+  }, [displayed, selected, onSelect]);
 
   const [editing, setEditing] = useState(null);
   const [draft, setDraft] = useState({
     path: null, scope: 'Global', category: '', content: '', projectName: null, projectId: null,
   });
+  const [saving, setSaving] = useState(false);
   const [canReset, setCanReset] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -202,9 +270,16 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
   // necessarily whatever the sidebar has selected by the time Save runs.
   // Authorize the entry that actually receives the write.
   const draftTarget = useMemo(
-    () => (draft.path ? findMemoryEntry(sections, draft.path) : null),
-    [sections, draft.path],
+    () => (draft.path ? findMemoryEntry(data.sections, draft.path) : null),
+    [data.sections, draft.path],
   );
+
+  const currentText = draftTarget?.content ?? draftTarget?.preview ?? '';
+  // A draft with no typing follows the file, so a decision made elsewhere never
+  // leaves discarded text in it. Typed text stays until the person reviews it.
+  const followsFile = Boolean(editing === 'edit' && draftTarget && draft.content === draft.base);
+  const shown = followsFile ? { ...draft, content: currentText, base: currentText } : draft;
+  const needsReview = editing === 'edit' && draftTarget && currentText !== shown.base;
 
   const selectEntry = (file) => {
     // Moving the sidebar off the entry being edited would leave the header
@@ -230,7 +305,8 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       path: file.path || null,
       scope: file.scope || 'Global',
       category: file.category,
-      content: file.content || file.preview || '',
+      content: file.content ?? file.preview ?? '',
+      base: file.content ?? file.preview ?? '',
       projectName: file.projectName || null,
       projectId: file.projectId || null,
     });
@@ -238,7 +314,8 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
   };
 
   const save = async () => {
-    if (!canUseSharedResource(draftTarget, 'canEdit')) {
+    if (saving || needsReview || !listingCurrent) return;
+    if (!draftTarget || !canUseSharedResource(draftTarget, 'canEdit')) {
       setStatus(t('memory.noEditPermission'));
       return;
     }
@@ -250,11 +327,22 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       setStatus(t('memory.pickProject'));
       return;
     }
+    setSaving(true);
     try {
+      if (factoryInbox) {
+        const latest = await fetchMemory(undefined, { forceFresh: true });
+        const target = findMemoryEntry(latest.sections, draft.path);
+        setData(latest);
+        if (!target || !canUseSharedResource(target, 'canEdit')) {
+          setStatus(t('memory.noEditPermission'));
+          return;
+        }
+        if ((target.content ?? target.preview ?? '') !== shown.base) return;
+      }
       await saveMemory({
         scope: draft.scope,
         category: draft.category,
-        content: draft.content,
+        content: shown.content,
         projectId: draft.scope === 'Project' ? draft.projectId : null,
       });
       setStatus(t('memory.saved', { name: labelCategory(draft.category) }));
@@ -262,6 +350,8 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
       await refresh({ forceFresh: true });
     } catch (err) {
       setStatus(err.message || t('memory.saveFailed'));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -331,7 +421,7 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
             <MemorySectionList
               heading={t('memory.scope.global')}
               files={globalSection.files || []}
-              selected={selected}
+              selected={displayed}
               onSelect={selectEntry}
             />
           )}
@@ -339,24 +429,30 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
             <MemorySectionList
               heading={t('memory.scope.deployment')}
               files={deploymentSection.files || []}
-              selected={selected}
+              selected={displayed}
               onSelect={selectEntry}
             />
           )}
           {projectSections.map((section, idx) => (
             <MemorySectionList
-              key={`${section.projectName}-${idx}`}
+              key={section.projectId ?? section.projectName ?? idx}
               heading={memoryScopeLabel(section, projects)}
               files={section.files || []}
-              selected={selected}
+              selected={displayed}
               onSelect={selectEntry}
-              isActive={section.projectName === project?.name}
+              isActive={section.projectId && project?.id ? section.projectId === project.id
+                : Boolean(section.projectName && section.projectName === project?.name)}
             />
           ))}
           {totalFiles === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
         </Card>
         <div className="scroll-clean overflow-y-auto min-h-0">
-          {editing === 'edit' && selected ? (
+          {displayed && changes.filter(ask => matchesChangedSlot(ask, displayed)).map(ask => (
+            <div key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} className="mb-4">
+              <MemoryChangeCard ask={ask} onAnswer={factoryInbox.answer} refresh={factoryInbox.load.retry} />
+            </div>
+          ))}
+          {displayed?.pendingOnly ? null : editing === 'edit' && selected ? (
             <>
               <div className="flex items-center gap-[10px] mb-[10px]">
                 <div className="flex-1">
@@ -369,11 +465,17 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                   <SharedResourceAttribution resource={displayed || selected} className="mt-1" />
                 </div>
                 <Button variant="subtle" onClick={() => setEditing(null)}>{t('skillModal.cancel')}</Button>
-                <Button variant="primary" onClick={save}>{t('skillModal.save')}</Button>
+                <Button variant="primary" disabled={saving || !listingCurrent || needsReview || !draftTarget} onClick={save}>{t('skillModal.save')}</Button>
               </div>
+              {needsReview && <Alert variant="warning">
+                {t('memory.draftChanged')}
+                <pre className="max-h-48 overflow-auto whitespace-pre-wrap">{currentText}</pre>
+                <Button size="sm" onClick={() => setDraft(prev => ({ ...prev, base: currentText }))}>{t('memory.reviewed')}</Button>
+              </Alert>}
               <textarea
-                value={draft.content}
-                onChange={(e) => setDraft((prev) => ({ ...prev, content: e.target.value }))}
+                disabled={saving}
+                value={shown.content}
+                onChange={(e) => setDraft((prev) => ({ ...prev, content: e.target.value, base: followsFile ? currentText : prev.base }))}
                 className={memoryEditorClass}
               />
             </>

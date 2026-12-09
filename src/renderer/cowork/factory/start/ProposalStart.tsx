@@ -259,7 +259,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     {/* A routed Start launches in the hand-off's checkouts, which a work item's
         repository change updates on the hand-off alone. */}
     <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
-      agent={agent} startable={startable}
+      agent={agent} flowAgent={proposal.flow_agent} startable={startable}
       engineAllowed={later || !offered?.proposed_by_session_id}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}

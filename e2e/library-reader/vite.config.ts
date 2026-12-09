@@ -14,7 +14,8 @@ export const readerFixture = defineConfig({
   }],
   // Standalone fixture: supply the renderer's compile-time switches.
   define: { __PLATFORM_UI__: 'true', __WEB_BUILD__: 'false' },
-  server: { host: '127.0.0.1', port: 5364, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
+  cacheDir: path.resolve(__dirname, '../../node_modules/.vite', path.basename(__dirname)),
+  server: { host: '127.0.0.1', port: 5367, strictPort: true, fs: { allow: [path.resolve(__dirname, '../..')] } },
   resolve: { alias: { '@shared': path.resolve(__dirname, '../../src/shared') } },
 });
 
@@ -29,4 +30,11 @@ const trayBridge: Plugin = {
   },
 };
 
-export default mergeConfig(readerFixture, { plugins: [react(), trayBridge] });
+/* The suite runs against a built preview: the dev server's per-module page
+   loads cost seconds each on a CI runner. The Mermaid config builds this same
+   fixture into e2e/library-reader/dist, so this build has its own folder. */
+export default mergeConfig(readerFixture, {
+  plugins: [react(), trayBridge],
+  build: { outDir: path.resolve(__dirname, '../../dist/e2e-library-reader'), emptyOutDir: true },
+  preview: { host: '127.0.0.1', port: 5367, strictPort: true },
+});

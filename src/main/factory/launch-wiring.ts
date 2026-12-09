@@ -27,7 +27,7 @@ import {
 import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
-import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN } from '../../shared/factory-contract';
+import { ASK_ID_MAX_CHARS, COWORK_TOOLS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import { hostedAgentsRun, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
@@ -44,7 +44,7 @@ import { isAlive, processIdentity, signalGroup } from '../server-os';
 import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
-import { runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
+import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
@@ -509,10 +509,12 @@ function isCoordinatorProposalLink(value: unknown): boolean {
     && Number.isSafeInteger(value.opened_seq) && value.opened_seq > 0;
 }
 
-/* The project the window's checks run for, or null when it is malformed. */
+/* The project and agent the window's checks run for, or null when either is
+   malformed. */
 export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
   if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
-  return { projectId: value.projectId };
+  if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
+  return { projectId: value.projectId, flowAgent: value.flowAgent };
 }
 
 function isLaunchOptions(value: unknown): value is LaunchOptions {
@@ -561,7 +563,8 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
         (spawn === null || (record(spawn) && typeof spawn.harness_session_id === 'string' &&
           SESSION_ID_PATTERN.test(spawn.harness_session_id) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
-          nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick))));
+          nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools)));
     }
     default: return false;
   }
@@ -660,6 +663,9 @@ export function createAppFactoryLauncher(
   mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
 ): FactoryLauncher {
   const currentScope = factoryScopeKey;
+  /* The sidecar's sideload answer for a project, while the store `scope` names is the current one. */
+  const sideloadFor = (scope: string | null) => async (projectId: string) =>
+    (scope !== null && currentScope() === scope ? client.sideload(projectId) : null);
   return createFactoryLauncher({
     client,
     recovery: launchRecoveryStore(app.getPath('userData')),
@@ -667,12 +673,9 @@ export function createAppFactoryLauncher(
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (context) => {
       const scope = currentScope();
-      return preflight(
-        async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok,
-        async (projectId) => (scope !== null && currentScope() === scope ? client.sideload(projectId) : null),
-        context,
-      );
+      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, sideloadFor(scope), context);
     },
+    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
     branch: createFactoryBranch({ sidecar: launchSidecarTarget, send: (post) => postToSidecar(post), agentEnv: () => factoryAgentEnv() }),
@@ -824,13 +827,19 @@ export function registerFactoryLaunchHandlers(
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
   });
-  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, context?: unknown) => {
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event) => {
     if (!trusted(event)) return [];
-    const parsed = context === undefined || context === null ? undefined : parseLaunchCheckContext(context);
-    if (parsed === null) return [];
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.preflight(parsed);
+    const result = await launcher.preflight();
+    return trusted(event) && documents.get(window) === origin ? result : [];
+  });
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, async (event, context: unknown) => {
+    const parsed = parseLaunchCheckContext(context);
+    if (!trusted(event) || !parsed) return [];
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.projectChecks(parsed);
     return trusted(event) && documents.get(window) === origin ? result : [];
   });
   ipcMain.handle(IPC.FACTORY_HELD_SETUP, async (event, askId: unknown) => {

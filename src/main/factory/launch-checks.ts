@@ -27,6 +27,7 @@ import { basename, join } from 'path';
 import { diagnostic } from '../../shared/diagnostics';
 import type { LaunchCheck, LaunchCheckContext, ShellReadFailedDetail, ShimHelper } from '../../shared/factory-launch-checks';
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION, type SideloadAnswer } from '../../shared/factory-contract';
+import { writesCode } from '../../shared/factory-worktree';
 import { envKey } from '../coding-resume';
 import {
   CLAUDE_CODE_FULL_RECORDS_VERSION,
@@ -141,13 +142,16 @@ async function missingHelpers(deps: LaunchPreflightDeps): Promise<ShimHelper[]> 
   return missing;
 }
 
-/* Under disableSideloadFlags, an agent whose project has no repository runs
-   in the Project's own folder, where Cowork's skills and MCP entry have no
-   worktree to go to. A sidecar that doesn't answer adds no check: the go's
-   own answer carries the lock, and the launch refuses an agent that would go
-   without the tools unseen. */
-async function sideloadChecks(deps: LaunchPreflightDeps, context: LaunchCheckContext | undefined): Promise<LaunchCheck[]> {
-  if (!context || !deps.sideload) return [];
+/* The checks that depend on the start's project and agent. Under
+   disableSideloadFlags, an agent on a project with no repository whose own
+   folder sits outside Cowork's storage runs in that folder, which Cowork
+   doesn't own, so Cowork's skills and MCP entry have nowhere to go; the
+   sidecar's `project_folder` says so. A writer gets no check: the sidecar
+   refuses it a Project with no repository. A sidecar that doesn't answer adds no check:
+   the go's own answer carries the lock, and the launch refuses an agent that
+   would go without the tools unseen. */
+export async function projectLaunchChecks(deps: Pick<LaunchPreflightDeps, 'sideload'>, context: LaunchCheckContext): Promise<LaunchCheck[]> {
+  if (!deps.sideload || writesCode(context.flowAgent)) return [];
   try {
     const answer = await deps.sideload(context.projectId);
     return answer?.sideload_locked && answer.project_folder ? [{ code: 'sideload_no_worktree', level: 'warning' }] : [];
@@ -179,7 +183,7 @@ export async function runLaunchPreflight(deps: LaunchPreflightDeps, context?: La
   if (exportsEffort(tabEnv.env)) checks.push({ code: 'effort_env_exported', level: 'warning' });
   const helpers = await missingHelpers(deps);
   if (helpers.length) checks.push({ code: 'shim_missing', level: 'warning', detail: { helpers } });
-  checks.push(...await sideloadChecks(deps, context));
+  if (context) checks.push(...await projectLaunchChecks(deps, context));
 
   return {
     checks,

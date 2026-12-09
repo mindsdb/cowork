@@ -306,5 +306,35 @@
     "publishPending": "Sua decisão aguarda gravação na memória. Tente novamente para concluir.",
     "replacementChanged": "A regra que você queria substituir mudou. Confira o cartão antes de salvar.",
     "readOnlyScope": "Novos agentes só podem ler lições salvas neste projeto. Desmarque a lição global para continuar."
+  },
+  "memoryChange": {
+    "pending": "Outra alteração na memória está sendo salva. Tente novamente quando ela terminar.",
+    "retryRevert": "Tentar reverter novamente",
+    "title": {
+      "rules": "Suas regras mudaram fora do Cowork",
+      "lessons": "Suas lições mudaram fora do Cowork",
+      "profile": "Seu perfil mudou fora do Cowork"
+    },
+    "slot": {
+      "rules": "regras",
+      "lessons": "lições",
+      "profile": "perfil"
+    },
+    "writer": "Um programa neste Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {pode ter editado} other {editou}} o arquivo de {slot} deste projeto {time}. Mantenha a alteração ou volte à última versão.",
+      "global": "{writer} {attribution, select, suspected {pode ter editado} other {editou}} o arquivo global de {slot} {time}. Mantenha a alteração ou volte à última versão.",
+      "managed": "{writer} {attribution, select, suspected {pode ter editado} other {editou}} o arquivo gerenciado de {slot} {time}. Mantenha a alteração para registrá-la no Cowork."
+    },
+    "see": "Ver alteração",
+    "hide": "Ocultar alteração",
+    "revert": "Reverter",
+    "keep": "Manter",
+    "noDifferences": "Esta versão é idêntica à versão de comparação.",
+    "initialSnapshot": "Comparação com a cópia inicial.",
+    "removed": "O arquivo foi removido.",
+    "revertReached": "A reversão já alterou o arquivo. Tente reverter novamente para concluí-la.",
+    "changed": "O arquivo mudou novamente. Confira a alteração mais recente antes de responder.",
+    "failed": "Não foi possível salvar a resposta. Tente novamente."
   }
 }

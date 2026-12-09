@@ -5,7 +5,7 @@ import { dirname, join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginSkill } from '../../shared/factory-contract';
 import {
-  coworkToolsFor, createSideloadDelivery, readLocalEntry, skillFolderPrefix, trackedSkillFolders, type SideloadDeps,
+  coworkToolsFor, createSideloadDelivery, readLocalEntry, runClaude as runClaudeCommand, skillFolderPrefix, trackedSkillFolders, type SideloadDeps,
 } from './worktree-sideload';
 
 const SESSION_A = 'a1b2c3d4-0000-4000-8000-000000000001';
@@ -31,14 +31,28 @@ function mainCheckout(folder: string): string | null {
   return realpathSync(main) === realpathSync(folder) ? null : main;
 }
 
+/* The folder Claude Code files a local-scope entry under for `cwd`: the
+   main checkout of the repository that holds it, or the folder itself. */
+function claudeKey(cwd: string): string {
+  try {
+    const common = execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], {
+      env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    return realpathSync(dirname(common));
+  } catch {
+    return realpathSync(cwd);
+  }
+}
+
 function readConfig(): { projects?: Record<string, { mcpServers?: Record<string, unknown> }> } {
   return existsSync(configFile) ? JSON.parse(readFileSync(configFile, 'utf8')) : {};
 }
 
 /* `claude mcp add|remove --scope local cowork` as Claude Code 2.1.337 runs
-   them: the entry goes under the main checkout's real path. */
+   them: the entry goes under the main checkout's real path, or the folder's
+   own outside a repository. */
 const runClaude = vi.fn<SideloadDeps['runClaude']>(async (_claude, args, cwd) => {
-  const project = realpathSync(mainCheckout(cwd) ?? cwd);
+  const project = claudeKey(cwd);
   const config = readConfig();
   const projects = config.projects ?? {};
   const servers = projects[project]?.mcpServers ?? {};
@@ -214,5 +228,266 @@ describe('an unlocked launch', () => {
     await delivery().clear({ sessionId: SESSION_B, worktree: wt1, claudePath: '/usr/local/bin/claude', env });
     expect(skillFolders(wt1)).toEqual(['cowork-ffff-mine']);
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+  });
+});
+
+describe('a private folder', () => {
+  let folder: string;
+
+  beforeEach(() => {
+    folder = join(root, 'account', 'factory', 'worktrees', 'workspaces', SESSION_A, 'private');
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+  });
+
+  it('gets the skills, and an entry filed under the folder itself, without asking git', async () => {
+    const tracked = vi.fn(trackedSkillFolders);
+    const mainCheckoutRoot = vi.fn(async (path: string) => mainCheckout(path));
+    expect(await delivery({ trackedSkillFolders: tracked, mainCheckoutRoot }).deliver(request(SESSION_A, folder))).toBe('local_entry');
+    const prefix = skillFolderPrefix(SESSION_A);
+    expect(skillFolders(folder)).toEqual([`${prefix}findings-format`, `${prefix}start-work`]);
+    expect(tracked).not.toHaveBeenCalled();
+    expect(mainCheckoutRoot).not.toHaveBeenCalled();
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args, cwd])).toEqual([[['mcp', 'add', '--scope', 'local', 'cowork', '--', COWORK_MCP], folder]]);
+    expect(await readLocalEntry(configFile, realpathSync(folder), COWORK_MCP)).toBe('ours');
+  });
+
+  it('removes its skills and its entry at the end, while the folder is still there', async () => {
+    const sideload = delivery();
+    expect(await sideload.deliver(request(SESSION_A, folder))).toBe('local_entry');
+    await sideload.end(SESSION_A);
+    expect(existsSync(join(folder, '.claude'))).toBe(false);
+    expect(await readLocalEntry(configFile, realpathSync(folder), COWORK_MCP)).toBe('absent');
+    expect(runClaude.mock.calls[1].slice(1, 3)).toEqual([['mcp', 'remove', '--scope', 'local', 'cowork'], realpathSync(folder)]);
+  });
+
+  it("leaves an entry whose folder is gone, since claude can't run there", async () => {
+    const gone = join(root, 'gone');
+    writeFileSync(configFile, JSON.stringify({ projects: { [gone]: { mcpServers: { cowork: { type: 'stdio', command: COWORK_MCP, args: [] } } } } }));
+    expect(await delivery().deliver(request(SESSION_A, folder))).toBe('local_entry');
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add', folder]]);
+    expect(readConfig().projects?.[gone]?.mcpServers?.cowork).toBeDefined();
+  });
+
+  it('removes, from the folder it ran in, an entry Claude Code filed under another folder, and starts without the tools', async () => {
+    /* A folder with no .git inside a repository: Claude Code files its
+       entry under the repository's checkout. */
+    const inside = join(repo, 'nested', 'private');
+    mkdirSync(inside, { recursive: true });
+    expect(await delivery().deliver(request(SESSION_A, inside))).toBe('none');
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['add', inside], ['remove', inside]]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+    expect(skillFolders(inside)).toEqual([]);
+  });
+});
+
+describe('an entry Claude Code filed under another folder', () => {
+  it("leaves it to an agent that took it up before the delivery's check missed", async () => {
+    /* B's folder sits inside the repository, so Claude Code files B's entry
+       under the repository's checkout, where A's goes. */
+    const inside = join(repo, 'nested', 'private');
+    mkdirSync(inside, { recursive: true });
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => { finish = resolve; });
+    const sideload = delivery({
+      runClaude: async (claude, args, cwd, tabEnv) => {
+        const ran = await runClaude(claude, args, cwd, tabEnv);
+        if (cwd === inside && args[1] === 'add') await held;
+        return ran;
+      },
+    });
+    const b = sideload.deliver(request(SESSION_B, inside));
+    await vi.waitFor(() => expect(readConfig().projects?.[project()]?.mcpServers?.cowork).toBeDefined());
+    /* A finds the entry B's add wrote and uses it. */
+    expect(await sideload.deliver(request(SESSION_A, join(root, 'wt1')))).toBe('local_entry');
+    finish();
+    expect(await b).toBe('none');
+    expect(runClaude.mock.calls.filter(([, args]) => args[1] === 'remove')).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+  });
+});
+
+describe('two agents on one worktree', () => {
+  it("holds only the skills of the agent that holds the folder, and gives the other's back with the folder", async () => {
+    const wt1 = join(root, 'wt1');
+    const [a, b] = [skillFolderPrefix(SESSION_A), skillFolderPrefix(SESSION_B)];
+    const sideload = delivery();
+    expect(await sideload.deliver(request(SESSION_A, wt1))).toBe('local_entry');
+    /* A writer takes the folder from the agent that held it. */
+    expect(await sideload.deliver({ ...request(SESSION_B, wt1), skills: [SKILLS[1]] })).toBe('local_entry');
+    expect(skillFolders(wt1)).toEqual([`${b}start-work`]);
+    expect(runClaude).toHaveBeenCalledTimes(1);
+    /* The holder gets the folder back while the writer is frozen. */
+    await sideload.reclaim(SESSION_A);
+    expect(skillFolders(wt1)).toEqual([`${a}findings-format`, `${a}start-work`]);
+    await sideload.end(SESSION_B);
+    expect(skillFolders(wt1)).toEqual([`${a}findings-format`, `${a}start-work`]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+    await sideload.end(SESSION_A);
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+  });
+
+  it('keeps the entry for the agent a failed start took the folder from, and copies its skills back', async () => {
+    const wt1 = join(root, 'wt1');
+    const sideload = delivery();
+    await sideload.deliver(request(SESSION_A, wt1));
+    await sideload.deliver(request(SESSION_B, wt1));
+    await sideload.end(SESSION_B);
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+    await sideload.reclaim(SESSION_A);
+    expect(skillFolders(wt1)).toHaveLength(2);
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it('reclaims nothing for an agent it never delivered for', async () => {
+    await delivery().reclaim(SESSION_A);
+    expect(skillFolders(join(root, 'wt1'))).toEqual([]);
+  });
+
+  it('removes the Cowork skills a locked holder left for an agent that starts with the flags', async () => {
+    const wt1 = join(root, 'wt1');
+    const sideload = delivery();
+    await sideload.deliver(request(SESSION_A, wt1));
+    await sideload.clear({ sessionId: SESSION_B, worktree: wt1, claudePath: '/usr/local/bin/claude', env });
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+  });
+});
+
+describe('a folder the repository tracks', () => {
+  it('is never removed, though it carries the marker', async () => {
+    const wt1 = join(root, 'wt1');
+    const committed = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}findings-format`);
+    mkdirSync(committed, { recursive: true });
+    writeFileSync(join(committed, '.gitignore'), '*\n');
+    writeFileSync(join(committed, 'SKILL.md'), '# Theirs\n');
+    git(wt1, 'add', '-f', '.claude');
+    git(wt1, 'commit', '-q', '-m', 'their skill');
+    const sideload = delivery();
+    expect(await sideload.deliver(request(SESSION_A, wt1))).toBe('local_entry');
+    expect(readFileSync(join(committed, 'SKILL.md'), 'utf8')).toBe('# Theirs\n');
+    expect(existsSync(`${committed}-2`)).toBe(true);
+    await sideload.end(SESSION_A);
+    expect(readFileSync(join(committed, 'SKILL.md'), 'utf8')).toBe('# Theirs\n');
+    expect(existsSync(`${committed}-2`)).toBe(false);
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it("keeps the skills when git can't say what it tracks at the end, and still removes the entry", async () => {
+    const wt1 = join(root, 'wt1');
+    const tracked = vi.fn(trackedSkillFolders);
+    const sideload = delivery({ trackedSkillFolders: tracked });
+    await sideload.deliver(request(SESSION_A, wt1));
+    tracked.mockResolvedValue(null);
+    await sideload.end(SESSION_A);
+    expect(skillFolders(wt1)).toHaveLength(2);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+  });
+});
+
+describe('the shared entry under load and failure', () => {
+  it('adds the entry once for two deliveries on one repository at the same time', async () => {
+    const sideload = delivery();
+    expect(await Promise.all([
+      sideload.deliver(request(SESSION_A, join(root, 'wt1'))), sideload.deliver(request(SESSION_B, join(root, 'wt2'))),
+    ])).toEqual(['local_entry', 'local_entry']);
+    expect(runClaude.mock.calls.filter(([, args]) => args[1] === 'add')).toHaveLength(1);
+  });
+
+  it('starts the agent without the tools when the add fails, and takes its skills back out', async () => {
+    const wt1 = join(root, 'wt1');
+    runClaude.mockImplementationOnce(async () => false);
+    expect(await delivery().deliver(request(SESSION_A, wt1))).toBe('none');
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+  });
+
+  it('ends the agent though the remove fails, and leaves the entry for the next sweep', async () => {
+    const wt1 = join(root, 'wt1');
+    const sideload = delivery();
+    await sideload.deliver(request(SESSION_A, wt1));
+    runClaude.mockImplementationOnce(async () => false);
+    await sideload.end(SESSION_A);
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+  });
+
+  it("starts the agent without the tools when git can't list what the worktree tracks", async () => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery({ trackedSkillFolders: async () => null }).deliver(request(SESSION_A, wt1))).toBe('none');
+    expect(skillFolders(wt1)).toEqual([]);
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it('runs claude no times for an unlocked launch with nothing left behind', async () => {
+    await delivery().clear({ sessionId: SESSION_A, worktree: join(root, 'wt1'), claudePath: '/usr/local/bin/claude', env });
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it('reads a config that starts with a byte-order mark, as Claude Code does', async () => {
+    writeFileSync(configFile, '﻿' + JSON.stringify({ projects: { [project()]: { mcpServers: { cowork: { command: COWORK_MCP } } } } }));
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+  });
+
+  it('delivers nothing and sweeps nothing without an account', async () => {
+    const sideload = delivery({ coworkMcp: () => null });
+    expect(await sideload.deliver(request(SESSION_A, join(root, 'wt1')))).toBe('none');
+    await sideload.clear({ sessionId: SESSION_A, worktree: join(root, 'wt1'), claudePath: '/usr/local/bin/claude', env });
+    const launch = vi.fn(async () => ({ claudePath: '/usr/local/bin/claude', env }));
+    await sideload.sweep(launch);
+    expect(launch).not.toHaveBeenCalled();
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+});
+
+describe('the sweep', () => {
+  const ours = { type: 'stdio', command: COWORK_MCP, args: [] };
+  const launched = { claudePath: '/usr/local/bin/claude', env };
+
+  it("removes this home's entries no agent uses, once per run, and asks for the launch once", async () => {
+    writeFileSync(configFile, JSON.stringify({ projects: { [project()]: { mcpServers: { cowork: ours } } } }));
+    const sideload = delivery();
+    const launch = vi.fn(async () => launched);
+    await sideload.sweep(launch);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+    expect(runClaude.mock.calls.map(([, args, cwd]) => [args[1], cwd])).toEqual([['remove', project()]]);
+    writeFileSync(configFile, JSON.stringify({ projects: { [project()]: { mcpServers: { cowork: ours } } } }));
+    await sideload.sweep(launch);
+    expect(launch).toHaveBeenCalledOnce();
+    expect(runClaude).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for no launch when the user's config holds no entry of this home's", async () => {
+    writeFileSync(configFile, JSON.stringify({ projects: { [project()]: { mcpServers: { cowork: { command: '/opt/their/cowork' } } } } }));
+    const launch = vi.fn(async () => launched);
+    await delivery().sweep(launch);
+    expect(launch).not.toHaveBeenCalled();
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it('sweeps on a later call when the first found no claude', async () => {
+    writeFileSync(configFile, JSON.stringify({ projects: { [project()]: { mcpServers: { cowork: ours } } } }));
+    const sideload = delivery();
+    await sideload.sweep(async () => null);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('ours');
+    await sideload.sweep(async () => launched);
+    expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
+  });
+});
+
+describe('runClaude', () => {
+  function script(name: string, body: string): string {
+    const path = join(root, name);
+    writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    return path;
+  }
+
+  it('answers whether claude exited 0, and gives up on one that runs past its timeout', async () => {
+    expect(await runClaudeCommand(script('ok', 'exit 0'), ['mcp', 'list'], root, env)).toBe(true);
+    expect(await runClaudeCommand(script('fails', 'exit 1'), ['mcp', 'list'], root, env)).toBe(false);
+    const started = Date.now();
+    expect(await runClaudeCommand(script('slow', 'sleep 5'), ['mcp', 'list'], root, env, 200)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(4_000);
   });
 });

@@ -2,31 +2,39 @@
  * Cowork's skills and MCP server for a Claude Code agent whose organization
  * sets the managed setting disableSideloadFlags. Claude Code then exits 1 on
  * --plugin-dir and --mcp-config, so launch-args.ts leaves both out and this
- * module gives the agent the same two things through its worktree:
+ * module gives the agent the same two things through the folder the sidecar
+ * made for it: a repository's worktree, or the private folder an agent with
+ * no repository gets.
  *
- * - Each skill is copied to `<worktree>/.claude/skills/cowork-<4 hex of the
+ * - Each skill is copied to `<folder>/.claude/skills/cowork-<4 hex of the
  *   session id>-<name>/SKILL.md`, beside a `.gitignore` holding `*`, so
  *   `git status` shows nothing. A name that `git ls-files` shows tracked gets
- *   a number after it. The `.gitignore` marks the folder as Cowork's: nothing
- *   here removes a folder without it.
- * - One local-scope MCP entry named `cowork` per repository, whose command is
- *   `<cowork home>/bin/cowork-mcp` with no argument, added with
- *   `claude mcp add --scope local` in the tab's environment. Claude Code files
- *   a local-scope entry under the repository's main checkout, so every
- *   worktree of that repository shares it, and the user's own sessions in
- *   the checkout load it too. The bridge finds the session through
- *   COWORK_SESSION_FOLDER, which only a Cowork tab's environment holds; a
- *   `claude` Cowork didn't start gets a server with no tools.
+ *   a number after it, and nothing here removes a tracked folder. The
+ *   `.gitignore` marks the folder as Cowork's: nothing here removes a folder
+ *   without it. A folder holds the skills of the agent that holds it now: a
+ *   writer that takes a branch's folder from another agent removes that
+ *   agent's skills, and the agent gets them back with the folder.
+ * - One local-scope MCP entry named `cowork` per repository or private
+ *   folder, whose command is `<cowork home>/bin/cowork-mcp` with no argument,
+ *   added with `claude mcp add --scope local` in the tab's environment.
+ *   Claude Code files a local-scope entry under the repository's main
+ *   checkout, so every worktree of that repository shares it, and the user's
+ *   own sessions in the checkout load it too. A private folder is no
+ *   checkout, so its entry is filed under the folder itself. The bridge
+ *   finds the session through COWORK_SESSION_FOLDER, which only a Cowork
+ *   tab's environment holds; a `claude` Cowork didn't start gets a server
+ *   with no tools.
  *
  * An entry named `cowork` whose command is anything else belongs to someone
  * else: it is never changed or removed, and the agent starts without
- * Cowork's skills and tools, as one with no worktree does.
+ * Cowork's skills and tools, as one in its Project's own folder does.
  *
  * The entry stays while any agent this app started on that repository may
  * come back: a crash keeps it for Resume and a quit for the restore. The
- * last agent's end removes it, and the first delivery after the app starts
- * removes the entries no agent uses. `claude mcp` calls for one repository
- * run one at a time.
+ * last agent's end removes it, and the first delivery, End or saved release
+ * after the app starts removes the entries no agent uses. `claude mcp` calls
+ * for one folder run one at a time, and an entry Claude Code filed elsewhere
+ * is removed in its own folder's turn.
  */
 
 import { execFile } from 'child_process';
@@ -34,24 +42,22 @@ import { constants as fsConstants, type Stats } from 'fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, rmdir } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
-import { PLUGIN_SKILL_NAME_PATTERN, type CoworkTools, type PluginSkill } from '../../shared/factory-contract';
+import { COWORK_MCP_SERVER, PLUGIN_SKILL_NAME_PATTERN, type CoworkTools, type PluginSkill } from '../../shared/factory-contract';
 import { diagnostic } from '../../shared/diagnostics';
-import { claudeConfigLocations, isMissingConfig, MAX_CONFIG_FILE_BYTES, readConfigBytes } from './permission-keys';
+import { claudeConfigLocations, ConfigReader, diskConfigFiles, isObject } from './permission-keys';
 
-/* The tab's variable cowork-mcp reads the session folder from. Mirrored in
-   cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV), which
-   cowork/factory/mcp_bridge.py repeats. */
-export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
-export const COWORK_SERVER_NAME = 'cowork';
 /* Where Claude Code reads a project's skills. */
 export const CLAUDE_SKILLS_FOLDER = '.claude/skills';
 const IGNORE_ALL = '*\n';
 const CLAUDE_MCP_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 15_000;
 const OUTPUT_BYTES = 256 * 1024;
+const NOTHING_TRACKED: ReadonlySet<string> = new Set();
+const LOGGER = 'main.factory.sideload';
 
 /* How an agent gets Cowork's tools: with the flags when nothing locks them,
-   else from its worktree, and not at all without one. */
+   else from the folder the sidecar made for it, and not at all in its
+   Project's own folder, which has no worktree id. */
 export function coworkToolsFor(sideloadLocked: boolean, worktreeId: string | null): CoworkTools {
   if (!sideloadLocked) return 'flags';
   return worktreeId === null ? 'none' : 'local_entry';
@@ -77,11 +83,18 @@ export interface SideloadDeps {
   /* The main checkout of a linked worktree, or null for a main checkout. */
   readonly mainCheckoutRoot: (folder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
   /* The user's .claude.json for an environment. */
-  readonly configFile?: (env: Readonly<Record<string, string>>) => string;
+  readonly configFile?: (env: Readonly<Record<string, string | undefined>>) => string;
+}
+
+/* The `claude` a launch would run and the tab's environment for it. */
+export interface SweepLaunch {
+  readonly claudePath: string;
+  readonly env: Readonly<Record<string, string>>;
 }
 
 export interface DeliverRequest {
   readonly sessionId: string;
+  /* The folder the sidecar made for the agent: a worktree or a private folder. */
   readonly worktree: string;
   readonly skills: readonly PluginSkill[];
   readonly claudePath: string;
@@ -93,32 +106,61 @@ export interface SideloadDelivery {
      there. `local_entry` when both are in place, else `none`, with what was
      copied removed again. */
   deliver(request: DeliverRequest): Promise<Extract<CoworkTools, 'local_entry' | 'none'>>;
-  /* Without the lock: removes what this session left in its worktree, and
-     the repository's entry when no agent uses it. */
+  /* Without the lock: removes the Cowork skills the folder holds, and the
+     entry when no agent uses it. */
   clear(request: Omit<DeliverRequest, 'skills'>): Promise<void>;
+  /* The agent got its folder back from a writer that took it: the folder's
+     skills are its own again. */
+  reclaim(sessionId: string): Promise<void>;
   /* The agent ended: removes its skill folders, and the entry after the
      repository's last agent. */
   end(sessionId: string): Promise<void>;
+  /* Once per app run: removes the entries this home added that no agent
+     uses, such as those a quit left for a restore that never came. `launch`
+     costs a read of the login shell, so it runs only while no sweep has run
+     and the user's config, as this app's own environment finds it, holds an
+     entry of this home's; a launch's delivery sweeps with its own. */
+  sweep(launch: () => Promise<SweepLaunch | null>): Promise<void>;
 }
 
 interface User {
   readonly worktree: string;
-  /* The folder Claude Code files the repository's entry under. */
+  /* The folder Claude Code files the entry under. */
   readonly project: string;
   readonly claudePath: string;
   readonly env: Readonly<Record<string, string>>;
+  /* Copied back when the agent gets its folder back (reclaim). */
+  readonly skills: readonly PluginSkill[];
 }
 
 function errorCode(error: unknown): string {
   return (error as NodeJS.ErrnoException | undefined)?.code ?? 'unknown';
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/* Whether `folder` is the root of a git checkout, as a repository's
+   worktree is. A private folder has no `.git`, and git asked there would
+   answer for whatever repository holds the folder, if any does. A `.git`
+   that can't be read counts as one, so git is asked and says whether it
+   can answer. */
+async function isCheckout(folder: string): Promise<boolean> {
+  try {
+    await lstat(join(folder, '.git'));
+    return true;
+  } catch (error) {
+    return errorCode(error) !== 'ENOENT';
+  }
+}
+
+async function isFolder(path: string): Promise<boolean> {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /* A folder on the way to the skills that is a link or not a folder stops
-   the copy, so nothing lands outside the worktree. */
+   the copy, so nothing lands outside the agent's folder. */
 async function realFolder(path: string, make: boolean): Promise<boolean> {
   let stat: Stats;
   try {
@@ -163,12 +205,13 @@ async function isCoworkFolder(folder: string): Promise<boolean> {
   }
 }
 
-/* Removes the Cowork folders under the worktree's skills that `drop` picks. */
-async function removeSkillFolders(worktree: string, drop: (name: string) => boolean): Promise<void> {
+/* Removes the Cowork folders under the folder's skills that `drop` picks,
+   never one whose name git tracks. */
+async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>, drop: (name: string) => boolean = () => true): Promise<void> {
   const root = await skillsRoot(worktree, false);
   if (!root) return;
   for (const name of await readdir(root)) {
-    if (!COWORK_FOLDER.test(name) || !drop(name)) continue;
+    if (!COWORK_FOLDER.test(name) || tracked.has(name) || !drop(name)) continue;
     const folder = join(root, name);
     if (await isCoworkFolder(folder)) await rm(folder, { recursive: true, force: true });
   }
@@ -186,7 +229,7 @@ async function copySkills(
   worktree: string, sessionId: string, skills: readonly PluginSkill[], tracked: ReadonlySet<string>,
 ): Promise<void> {
   const root = await skillsRoot(worktree, true);
-  if (!root) throw new Error('The worktree\'s skills folder is not a real folder');
+  if (!root) throw new Error('The folder\'s skills folder is not a real folder');
   const prefix = skillFolderPrefix(sessionId);
   for (const skill of skills) {
     if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
@@ -199,18 +242,21 @@ async function copySkills(
   }
 }
 
+/* The `projects` of the user's .claude.json, read as Claude Code reads the
+   file: {} when it isn't there, null when it can't be read. */
+async function readProjects(configFile: string): Promise<Record<string, unknown> | null> {
+  const read = await new ConfigReader(diskConfigFiles).object(configFile);
+  if (read === null) return null;
+  if (read.kind === 'missing') return {};
+  const projects = read.value.projects ?? {};
+  return isObject(projects) ? projects : null;
+}
+
 /* The local-scope `cowork` entry filed under `project`, read from the
    user's .claude.json; null when the file can't be read. */
 export async function readLocalEntry(configFile: string, project: string, coworkMcp: string): Promise<LocalEntry | null> {
-  let config: unknown;
-  try {
-    config = JSON.parse((await readConfigBytes(configFile, MAX_CONFIG_FILE_BYTES)).toString('utf8'));
-  } catch (error) {
-    return isMissingConfig(error) ? 'absent' : null;
-  }
-  if (!isObject(config)) return null;
-  const projects = config.projects ?? {};
-  if (!isObject(projects)) return null;
+  const projects = await readProjects(configFile);
+  if (projects === null) return null;
   const entry = projectEntry(projects, project);
   if (entry === undefined) return 'absent';
   return isOurEntry(entry, coworkMcp) ? 'ours' : 'foreign';
@@ -219,7 +265,7 @@ export async function readLocalEntry(configFile: string, project: string, cowork
 function projectEntry(projects: Record<string, unknown>, project: string): unknown {
   const settings = Object.hasOwn(projects, project) ? projects[project] : undefined;
   if (!isObject(settings) || !isObject(settings.mcpServers)) return undefined;
-  return Object.hasOwn(settings.mcpServers, COWORK_SERVER_NAME) ? settings.mcpServers[COWORK_SERVER_NAME] : undefined;
+  return Object.hasOwn(settings.mcpServers, COWORK_MCP_SERVER) ? settings.mcpServers[COWORK_MCP_SERVER] : undefined;
 }
 
 function isOurEntry(entry: unknown, coworkMcp: string): boolean {
@@ -230,13 +276,8 @@ function isOurEntry(entry: unknown, coworkMcp: string): boolean {
 
 /* The projects whose `cowork` entry is this home's. */
 async function ourProjects(configFile: string, coworkMcp: string): Promise<string[]> {
-  try {
-    const config: unknown = JSON.parse((await readConfigBytes(configFile, MAX_CONFIG_FILE_BYTES)).toString('utf8'));
-    const projects = isObject(config) && isObject(config.projects) ? config.projects : {};
-    return Object.keys(projects).filter((project) => isOurEntry(projectEntry(projects, project), coworkMcp));
-  } catch {
-    return [];
-  }
+  const projects = await readProjects(configFile) ?? {};
+  return Object.keys(projects).filter((project) => isOurEntry(projectEntry(projects, project), coworkMcp));
 }
 
 export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
@@ -254,9 +295,10 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     return run;
   }
 
-  /* Claude Code keys local scope by the main checkout's real path. */
-  async function projectOf(worktree: string, env: Readonly<Record<string, string>>): Promise<string> {
-    const root = await deps.mainCheckoutRoot(worktree, env) ?? worktree;
+  /* Where Claude Code files the folder's local-scope entry: under the main
+     checkout's real path for a worktree, and under a private folder's own. */
+  async function projectOf(folder: string, env: Readonly<Record<string, string>>): Promise<string> {
+    const root = await isCheckout(folder) ? await deps.mainCheckoutRoot(folder, env) ?? folder : folder;
     try {
       return await realpath(root);
     } catch {
@@ -264,8 +306,14 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     }
   }
 
-  function inUse(project: string, except?: string): boolean {
-    return [...users].some(([sessionId, user]) => sessionId !== except && user.project === project);
+  /* The skill folder names git tracks in the folder; none in a private
+     folder, and null when git can't say. */
+  async function trackedIn(folder: string, env: Readonly<Record<string, string>>): Promise<ReadonlySet<string> | null> {
+    return await isCheckout(folder) ? deps.trackedSkillFolders(folder, env) : NOTHING_TRACKED;
+  }
+
+  function inUse(project: string): boolean {
+    return [...users.values()].some((user) => user.project === project);
   }
 
   /* Removes the project's entry when it is this home's and no agent uses it. */
@@ -273,14 +321,15 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     return queued(project, async () => {
       if (inUse(project)) return;
       if (await readLocalEntry(configFile(env), project, coworkMcp) !== 'ours') return;
-      const removed = await deps.runClaude(claudePath, ['mcp', 'remove', '--scope', 'local', COWORK_SERVER_NAME], project, env);
-      if (!removed) diagnostic('main.factory.sideload', 'WARNING', 'factory_sideload_entry_remove_failed', 'Could not remove the shared cowork MCP entry');
+      /* A private folder the sidecar deleted while an entry stayed, as after
+         a crash: `claude` can't run there. The entry stays, unused, until a
+         folder comes back at that path. */
+      if (!await isFolder(project)) return;
+      const removed = await deps.runClaude(claudePath, ['mcp', 'remove', '--scope', 'local', COWORK_MCP_SERVER], project, env);
+      if (!removed) diagnostic(LOGGER, 'WARNING', 'factory_sideload_entry_remove_failed', 'Could not remove the shared cowork MCP entry');
     });
   }
 
-  /* Once per app run, before the first delivery: entries this home added
-     that no agent uses, such as those a quit left for a restore that never
-     came. */
   function sweepOnce(claudePath: string, env: Readonly<Record<string, string>>, coworkMcp: string): Promise<void> {
     swept ??= (async () => {
       for (const project of await ourProjects(configFile(env), coworkMcp)) {
@@ -290,18 +339,45 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     return swept;
   }
 
+  async function sweep(launch: () => Promise<SweepLaunch | null>): Promise<void> {
+    const coworkMcp = deps.coworkMcp();
+    if (!coworkMcp) return;
+    if (swept) return swept;
+    if ((await ourProjects(configFile(process.env), coworkMcp)).length === 0) return;
+    const found = await launch();
+    if (found) await sweepOnce(found.claudePath, found.env, coworkMcp);
+  }
+
   async function ensureEntry(project: string, worktree: string, claudePath: string, env: Readonly<Record<string, string>>, coworkMcp: string): Promise<boolean> {
-    return queued(project, async () => {
+    const added = await queued(project, async (): Promise<boolean | readonly string[]> => {
       const entry = await readLocalEntry(configFile(env), project, coworkMcp);
       if (entry === 'ours') return true;
       if (entry !== 'absent') {
-        diagnostic('main.factory.sideload', 'WARNING', 'factory_sideload_entry_foreign',
+        diagnostic(LOGGER, 'WARNING', 'factory_sideload_entry_foreign',
           entry === null ? 'Could not read the user\'s Claude Code config' : 'A local MCP entry named cowork belongs to someone else');
         return false;
       }
-      const added = await deps.runClaude(claudePath, ['mcp', 'add', '--scope', 'local', COWORK_SERVER_NAME, '--', coworkMcp], worktree, env);
-      return added && await readLocalEntry(configFile(env), project, coworkMcp) === 'ours';
+      const before = new Set(await ourProjects(configFile(env), coworkMcp));
+      if (!await deps.runClaude(claudePath, ['mcp', 'add', '--scope', 'local', COWORK_MCP_SERVER, '--', coworkMcp], worktree, env)) return false;
+      if (await readLocalEntry(configFile(env), project, coworkMcp) === 'ours') return true;
+      /* Claude Code filed the entry under another folder than `project`, as
+         it may for a bare repository or a submodule. The folders that gained
+         an entry of this home's are where it went. */
+      diagnostic(LOGGER, 'WARNING', 'factory_sideload_entry_misfiled', 'Claude Code filed the cowork MCP entry under another folder');
+      return (await ourProjects(configFile(env), coworkMcp)).filter((key) => !before.has(key));
     });
+    if (typeof added === 'boolean') return added;
+    /* Each goes in its own folder's turn, unless an agent filed under it
+       uses it meanwhile. Run from the folder the add ran in, the remove
+       finds the same entry. */
+    for (const key of added) {
+      await queued(key, async () => {
+        if (inUse(key) || await readLocalEntry(configFile(env), key, coworkMcp) !== 'ours') return;
+        const removed = await deps.runClaude(claudePath, ['mcp', 'remove', '--scope', 'local', COWORK_MCP_SERVER], worktree, env);
+        if (!removed) diagnostic(LOGGER, 'WARNING', 'factory_sideload_entry_remove_failed', 'Could not remove the shared cowork MCP entry');
+      });
+    }
+    return false;
   }
 
   async function end(sessionId: string): Promise<void> {
@@ -309,43 +385,53 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     if (!user) return;
     users.delete(sessionId);
     const prefix = skillFolderPrefix(sessionId);
-    /* Two sessions whose ids start alike in one worktree share folders. */
+    /* Two sessions whose ids start alike in one folder share folders. */
     const twin = [...users].some(([id, other]) => other.worktree === user.worktree && skillFolderPrefix(id) === prefix);
     try {
-      if (!twin) await removeSkillFolders(user.worktree, (name) => name.startsWith(prefix));
+      const tracked = twin ? null : await trackedIn(user.worktree, user.env);
+      if (tracked) await removeSkillFolders(user.worktree, tracked, (name) => name.startsWith(prefix));
     } catch (error) {
-      diagnostic('main.factory.sideload', 'WARNING', 'factory_sideload_cleanup_failed', 'Could not remove Cowork\'s skills from the worktree', error);
+      diagnostic(LOGGER, 'WARNING', 'factory_sideload_cleanup_failed', 'Could not remove Cowork\'s skills from the agent\'s folder', error);
     }
     const coworkMcp = deps.coworkMcp();
     if (coworkMcp) await removeIfUnused(user.project, user.claudePath, user.env, coworkMcp);
   }
 
-  /* Whether `name` belongs to no session in `users`. */
-  function orphaned(name: string): boolean {
-    return ![...users.keys()].some((id) => name.startsWith(skillFolderPrefix(id)));
-  }
-
   async function deliver(request: DeliverRequest): Promise<Extract<CoworkTools, 'local_entry' | 'none'>> {
     const coworkMcp = deps.coworkMcp();
     if (!coworkMcp) return 'none';
-    const { sessionId, worktree, claudePath, env } = request;
+    const { sessionId, worktree, skills, claudePath, env } = request;
     await sweepOnce(claudePath, env, coworkMcp);
-    const project = await projectOf(worktree, env);
-    users.set(sessionId, { worktree, project, claudePath, env });
-    const prefix = skillFolderPrefix(sessionId);
     try {
-      /* This session's copies from an earlier launch go too, so the copy
-         starts clean. */
-      await removeSkillFolders(worktree, (name) => name.startsWith(prefix) || orphaned(name));
-      const tracked = await deps.trackedSkillFolders(worktree, env);
-      if (!tracked) throw new Error('git could not list the worktree\'s tracked skills');
-      await copySkills(worktree, sessionId, request.skills, tracked);
+      const project = await projectOf(worktree, env);
+      users.set(sessionId, { worktree, project, claudePath, env, skills });
+      const tracked = await trackedIn(worktree, env);
+      if (!tracked) throw new Error('git could not list the folder\'s tracked skills');
+      /* Every Cowork skill the folder holds goes, so the copy starts clean:
+         this session's from an earlier launch, an ended session's, and those
+         of an agent this one took the folder from, which stays counted for
+         the entry and gets its skills back with the folder (reclaim). */
+      await removeSkillFolders(worktree, tracked);
+      await copySkills(worktree, sessionId, skills, tracked);
       if (await ensureEntry(project, worktree, claudePath, env, coworkMcp)) return 'local_entry';
     } catch (error) {
-      diagnostic('main.factory.sideload', 'WARNING', 'factory_sideload_copy_failed', 'Could not copy Cowork\'s skills into the worktree', error);
+      diagnostic(LOGGER, 'WARNING', 'factory_sideload_copy_failed', 'Could not copy Cowork\'s skills into the agent\'s folder', error);
     }
     await end(sessionId);
     return 'none';
+  }
+
+  async function reclaim(sessionId: string): Promise<void> {
+    const user = users.get(sessionId);
+    if (!user) return;
+    try {
+      const tracked = await trackedIn(user.worktree, user.env);
+      if (!tracked) throw new Error('git could not list the folder\'s tracked skills');
+      await removeSkillFolders(user.worktree, tracked);
+      await copySkills(user.worktree, sessionId, user.skills, tracked);
+    } catch (error) {
+      diagnostic(LOGGER, 'WARNING', 'factory_sideload_copy_failed', 'Could not copy Cowork\'s skills back into the agent\'s folder', error);
+    }
   }
 
   async function clear(request: Omit<DeliverRequest, 'skills'>): Promise<void> {
@@ -355,22 +441,28 @@ export function createSideloadDelivery(deps: SideloadDeps): SideloadDelivery {
     await sweepOnce(claudePath, env, coworkMcp);
     users.delete(sessionId);
     try {
-      await removeSkillFolders(worktree, orphaned);
+      /* The agent starts with the flags, so the Cowork skills the folder
+         still holds go: an earlier locked launch's, or those of an agent this
+         one took the folder from. */
+      const tracked = await trackedIn(worktree, env);
+      if (tracked) await removeSkillFolders(worktree, tracked);
     } catch (error) {
-      diagnostic('main.factory.sideload', 'WARNING', 'factory_sideload_cleanup_failed', 'Could not remove Cowork\'s skills from the worktree', error);
+      diagnostic(LOGGER, 'WARNING', 'factory_sideload_cleanup_failed', 'Could not remove Cowork\'s skills from the agent\'s folder', error);
     }
     await removeIfUnused(await projectOf(worktree, env), claudePath, env, coworkMcp);
   }
 
-  return { deliver, clear, end };
+  return { deliver, clear, reclaim, end, sweep };
 }
 
 /* `claude <args>` in `cwd`, with stdin closed, a timeout that ends in
    SIGKILL and the output dropped. */
-export function runClaude(claudePath: string, args: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<boolean> {
+export function runClaude(
+  claudePath: string, args: readonly string[], cwd: string, env: Readonly<Record<string, string>>, timeoutMs = CLAUDE_MCP_TIMEOUT_MS,
+): Promise<boolean> {
   return new Promise((resolve) => {
     const child = execFile(claudePath, [...args], {
-      cwd, env, timeout: CLAUDE_MCP_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: OUTPUT_BYTES, encoding: 'utf8',
+      cwd, env, timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer: OUTPUT_BYTES, encoding: 'utf8',
     }, (error) => resolve(!error));
     child.stdin?.end();
   });

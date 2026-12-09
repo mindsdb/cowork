@@ -277,6 +277,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const deps: FactoryLauncherDeps = {
     client: client as unknown as LaunchClient,
     preflight: async () => options.preflight ?? READY,
+    projectChecks: vi.fn(async () => []),
     currentScope: () => 'account:org',
     generation: () => TARGET.generation,
     accountHome: () => ACCOUNT_HOME,
@@ -299,7 +300,9 @@ function harness(options: HarnessOptions = {}): Harness {
     sideload: {
       deliver: vi.fn<SideloadDelivery['deliver']>(async () => { order.push('sideloadDeliver'); return 'local_entry'; }),
       clear: vi.fn<SideloadDelivery['clear']>(async () => {}),
+      reclaim: vi.fn<SideloadDelivery['reclaim']>(async () => {}),
       end: vi.fn<SideloadDelivery['end']>(async () => {}),
+      sweep: vi.fn<SideloadDelivery['sweep']>(async () => {}),
     },
     restoreWorktrees: vi.fn<FactoryLauncherDeps['restoreWorktrees']>(async () => { order.push('restoreWorktrees'); return PREPARED; }),
     folderExists: vi.fn<FactoryLauncherDeps['folderExists']>(async () => true),
@@ -559,7 +562,7 @@ describe('a launch under disableSideloadFlags', () => {
     const [start] = h.hosts[0].started;
     expect(start.args).not.toContain('--plugin-dir');
     expect(start.args).not.toContain('--mcp-config');
-    expect(start.env).not.toHaveProperty('COWORK_SESSION_FOLDER');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none' }), 41);
   });
 
@@ -577,23 +580,23 @@ describe('a launch under disableSideloadFlags', () => {
     const preflight = vi.fn(async () => ({ ...READY, checks: [...NO_WORKTREE] }));
     const h = harness({ answer: LOCKED, prepared: IN_PROJECT_FOLDER, overrides: { preflight } });
     const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
-      acknowledgedWarnings: [...NO_WORKTREE], checkContext: { projectId: 'proj_alpha' },
+      acknowledgedWarnings: [...NO_WORKTREE], checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' },
     });
     expect(result.ok).toBe(true);
-    expect(preflight).toHaveBeenCalledWith({ projectId: 'proj_alpha' });
+    expect(preflight).toHaveBeenCalledWith({ projectId: 'proj_alpha', flowAgent: 'start_work' });
     expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
     expect(h.deps.sideload.clear).not.toHaveBeenCalled();
     const [start] = h.hosts[0].started;
     expect(start.cwd).toBe(PROJECT_FOLDER);
     expect(start.args).not.toContain('--plugin-dir');
     expect(start.args).not.toContain('--mcp-config');
-    expect(start.env).not.toHaveProperty('COWORK_SESSION_FOLDER');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none', worktree: null }), 41);
   });
 
   it('holds the start for review when the warning shows and the user has not acknowledged it', async () => {
     const h = harness({ answer: LOCKED, preflight: { ...READY, checks: [...NO_WORKTREE] } });
-    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { checkContext: { projectId: 'proj_alpha' } })).toEqual({
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' } })).toEqual({
       ok: false, refusal: { code: 'checks', checks: [...NO_WORKTREE] },
     });
     expect(h.client.goCheck).not.toHaveBeenCalled();
@@ -607,6 +610,105 @@ describe('a launch under disableSideloadFlags', () => {
     });
     expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
     expect(h.hosts[0].started[0].args).toContain('--plugin-dir');
+    /* A local entry an earlier locked launch left for the repository finds
+       this session too. */
+    expect(h.hosts[0].started[0].env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+  });
+
+  it("copies the skills and the entry into the private folder of an agent with no repository, which needs no warning", async () => {
+    const PRIVATE = `${ACCOUNT_HOME}/factory/worktrees/workspaces/${SESSION}/private`;
+    const inPrivateFolder: WorktreesResult = {
+      ok: true, shellFallback: null,
+      answer: { setup: null, worktrees: [{ worktreeId: 'wt_private', resourceId: null, path: PRIVATE, commit: null, sourceDirty: false, reused: false }] },
+    };
+    const h = harness({ answer: LOCKED, prepared: inPrivateFolder });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: SESSION, worktree: PRIVATE }));
+    const [start] = h.hosts[0].started;
+    expect(start.cwd).toBe(PRIVATE);
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry', worktree: 'wt_private' }), 41);
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+  });
+
+  it('queues the release at once and sends it after the skills and the entry are gone', async () => {
+    let records: LaunchRecovery[] = [];
+    const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
+    const h = harness({ answer: LOCKED, overrides: { recovery } });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    let cleaned!: () => void;
+    vi.mocked(h.deps.sideload.end).mockImplementationOnce(() => new Promise(resolve => { cleaned = resolve; }));
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION));
+    /* Another start saves the pending writes, the release among them, though
+       the cleanup still runs. */
+    expect((await launcher.launch('ask_2', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(records).toContainEqual({ scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } });
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    cleaned();
+    await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41));
+  });
+
+  it('sweeps the entries no agent uses before it releases an agent this run never started', async () => {
+    const preflight = vi.fn(async () => READY);
+    const h = harness({ overrides: { preflight } });
+    const order: string[] = [];
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async () => { order.push('sweep'); });
+    vi.mocked(h.deps.sideload.end).mockImplementation(async () => { order.push('end'); });
+    vi.mocked(h.deps.releaseWorktrees).mockImplementation(async () => { order.push('release'); return { skipped: null, removed: ['wt_1'], error: null }; });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(order).toEqual(['sweep', 'end', 'release']);
+    expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+    /* The sweep asks for the launch itself, only when it has entries to remove. */
+    expect(preflight).not.toHaveBeenCalled();
+    const [launch] = vi.mocked(h.deps.sideload.sweep).mock.calls[0];
+    expect(await launch()).toEqual({ claudePath: READY.launch!.claudePath, env: expect.objectContaining({ PATH: '/usr/bin', TERM: 'xterm-256color' }) });
+    expect(preflight).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('gives the sweep no launch when claude is not found, and releases the agent', async () => {
+    const h = harness({ preflight: { ...READY, launch: null } });
+    let found: unknown;
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async (launch) => { found = await launch(); });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(found).toBeNull();
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, undefined);
+  });
+
+  it('still ends and releases the agent when the preflight the sweep asks for fails', async () => {
+    const h = harness({ overrides: { preflight: async () => { throw new Error('the login shell hung'); } } });
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async (launch) => { await launch(); });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, undefined);
+  });
+
+  it('sweeps before it sends each release a quit saved, so a private folder outlives its entry', async () => {
+    const [second, third] = ['3b2f6a9e-1c44-4d5e-9e8a-000000000002', '3b2f6a9e-1c44-4d5e-9e8a-000000000003'];
+    let records: LaunchRecovery[] = [
+      { scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } },
+      { scope: 'account:org', sessionId: second, operation: { kind: 'unconfirmed', askId: 'ask_2', openedSeq: 7, seq: 43 } },
+      { scope: 'account:org', sessionId: third, operation: {
+        kind: 'row', visible: null, exit: { quitting: true, exit_code: null, pid: 4242 },
+        spawn: { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000004', pid: 4242, cwd: WORKTREE, worktree: 'wt_private',
+          extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'local_entry' },
+      } },
+    ];
+    const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
+    const h = harness({ overrides: { recovery } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 404, launchEnded: true });
+    let sweepDone!: () => void;
+    const swept = new Promise<void>((resolve) => { sweepDone = resolve; });
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(() => swept);
+    const reconciled = createFactoryLauncher(h.deps).reregisterTokens();
+    await vi.waitFor(() => expect(vi.mocked(h.deps.sideload.sweep).mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    sweepDone();
+    await reconciled;
+    await vi.waitFor(() => expect(vi.mocked(h.deps.releaseWorktrees).mock.calls).toEqual(expect.arrayContaining([[SESSION, 41], [second, 43], [third, undefined]])));
   });
 
   it('removes the skills and its share of the entry before the worktrees go at a clean exit, and keeps both after a crash', async () => {
@@ -3245,7 +3347,7 @@ describe('the running Claude Code processes the agent list follows', () => {
     expect(changed).toHaveBeenCalledOnce();
     const listed = {
       sessionId: SESSION, launchSeq: 41, pid: 4242, spawnedAt: expect.any(Number), claudePath: '/opt/claude/bin/claude',
-      env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+      env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor', COWORK_SESSION_FOLDER: `${ACCOUNT_HOME}/factory/sessions/${SESSION}` },
     };
     expect(launcher.claudeProcesses()).toEqual([listed]);
     await launcher.setVisible(SESSION, false);
@@ -3454,8 +3556,14 @@ describe('ownership of a writing agent’s folder', () => {
     launcher.write(old, 'old tab', 41);
     expect(h.hosts[0].written).toEqual([]);
     expect(await launcher.reacquireWorktree(old, null)).toEqual(HOLDER_CHANGED);
+    expect(h.deps.sideload.reclaim).not.toHaveBeenCalled();
     expect(await launcher.reacquireWorktree(old, second.agent.sessionId)).toEqual(okCall(true));
     expect(h.deps.signalWriter).toHaveBeenCalledWith(4242, 'SIGCONT');
+    /* The folder's skills are the old holder's again before it runs. */
+    expect(h.deps.sideload.reclaim).toHaveBeenCalledExactlyOnceWith(old);
+    const resumed = vi.mocked(h.deps.signalWriter).mock.calls.findIndex(([pid, signal]) => pid === 4242 && signal === 'SIGCONT');
+    expect(vi.mocked(h.deps.sideload.reclaim).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(h.deps.signalWriter).mock.invocationCallOrder[resumed]);
     launcher.write(old, 'new input', 41);
     await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['new input']));
   });
@@ -3503,6 +3611,7 @@ describe('ownership of a writing agent’s folder', () => {
     expect(h.client.reacquireWorktree).toHaveBeenCalledExactlyOnceWith(old, null);
     expect(sidecar.holder).toBe(old);
     expect(signals(h, 'SIGCONT')).toEqual([[4242, 'SIGCONT']]);
+    expect(h.deps.sideload.reclaim).toHaveBeenCalledExactlyOnceWith(old);
     launcher.write(old, 'x', 41);
     await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['x']));
   });

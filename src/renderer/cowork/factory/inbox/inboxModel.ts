@@ -9,8 +9,8 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, parseAskAgentFolder, parseAskPermission, parseAskProposal, RULE_KINDS, type AskOption, type AskQuestion,
-  type FactoryAsk, type FactoryAskSnapshot,
+  ASK_TERMINAL_REASONS, askSource, isOpenMemoryChange, parseAskAgentFolder, parseAskPermission, parseAskProposal,
+  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
@@ -181,6 +181,7 @@ export interface InboxEntry {
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
   ruleCount: number;
+  hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the oldest ask's opening, the
      running agents' earliest start, the newest agent change, or its creation. */
   since: string;
@@ -414,6 +415,18 @@ function ask(value: unknown): FactoryAsk {
       if (rule.quote_at != null) stamp(rule.quote_at);
     }
   }
+  if (row.kind === 'memory_change' && row.memory_change != null) {
+    const change = record(row.memory_change);
+    oneOf(['profile', 'rules', 'lessons'], change.slot);
+    oneOf(['project', 'global', 'managed'], change.scope);
+    text(change.external_version_id);
+    stringFields(change, ['diff']);
+    boolean(change.initial_snapshot);
+    if (change.removed !== undefined) boolean(change.removed);
+    if (change.revert_pending !== undefined) boolean(change.revert_pending);
+    optionalText(change.suspected_writer);
+    optionalStamp(change.changed_at);
+  }
   if (row.answered_at != null) stamp(row.answered_at);
   if (row.closed_at != null) stamp(row.closed_at);
   if (row.grant != null) {
@@ -510,11 +523,13 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     if (agents) agents.push(agent);
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
+  const outsideEdits = new Set<string>();
   const ruleCounts = new Map<string, number>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
+    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
@@ -536,6 +551,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     const waitsInTerminal = standing === 'in_progress' && agents.filter(agentRuns).every(a => a.group === 'needs_you');
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, asks, agents), waitsInTerminal,
+      hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
     };
   });
@@ -586,6 +602,10 @@ export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, Inbox
   return groups;
 }
 
+export function matchesRulesFilter(entry: InboxEntry): boolean {
+  return entry.ruleCount > 0 || entry.hasOutsideEdit;
+}
+
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'all') return true;
   if (tab === 'done') return entry.standing === 'done';
@@ -610,7 +630,7 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
    (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.waitsInTerminal]);
 }
 

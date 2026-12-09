@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LAUNCH_CHECK_CODES, type LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudeVersionRead } from './claude-cli';
-import { runLaunchPreflight, shellStartupFile, type LaunchPreflightDeps } from './launch-checks';
+import { projectLaunchChecks, runLaunchPreflight, shellStartupFile, type LaunchPreflightDeps } from './launch-checks';
 import type { LoginShellRead } from './login-shell-env';
 import type { SideloadAnswer } from '../../shared/factory-contract';
 
@@ -192,7 +192,7 @@ describe('runLaunchPreflight', () => {
 });
 
 describe("the sideload lock's check", () => {
-  const CONTEXT = { projectId: 'proj_alpha' };
+  const CONTEXT = { projectId: 'proj_alpha', flowAgent: 'start_work' } as const;
 
   it("warns when the lock is on and the project's agent runs in its own folder", async () => {
     const { deps } = harness({ sideload: { sideload_locked: true, project_folder: true } });
@@ -213,6 +213,24 @@ describe("the sideload lock's check", () => {
     const { deps } = harness();
     expect((await runLaunchPreflight({ ...deps, sideload })).checks).toEqual([]);
     expect(sideload).not.toHaveBeenCalled();
+  });
+
+  it('skips a writer, which the sidecar refuses a Project with no repository', async () => {
+    const sideload = vi.fn(async () => ({ sideload_locked: true, project_folder: true }));
+    for (const flowAgent of ['build', 'debug', 'review'] as const) {
+      expect(await projectLaunchChecks({ sideload }, { projectId: 'proj_alpha', flowAgent })).toEqual([]);
+    }
+    expect(sideload).not.toHaveBeenCalled();
+    expect(await projectLaunchChecks({ sideload }, { projectId: 'proj_alpha', flowAgent: 'coordinator' }))
+      .toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+  });
+
+  it('reads the project checks alone, without the rest of the preflight', async () => {
+    const sideload = vi.fn(async () => ({ sideload_locked: true, project_folder: true }));
+    expect(await projectLaunchChecks({ sideload }, CONTEXT)).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+    expect(sideload).toHaveBeenCalledExactlyOnceWith('proj_alpha');
+    expect(await projectLaunchChecks({}, CONTEXT)).toEqual([]);
+    expect(await projectLaunchChecks({ sideload: async () => { throw new Error('down'); } }, CONTEXT)).toEqual([]);
   });
 });
 

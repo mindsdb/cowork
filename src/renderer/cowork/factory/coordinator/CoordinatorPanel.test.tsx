@@ -14,7 +14,7 @@ import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from '
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 
 const host = vi.hoisted(() => ({
-  supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
+  supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -65,6 +65,7 @@ beforeEach(() => {
   sessionStorage.clear();
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
+  host.projectChecks.mockResolvedValue([]);
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
   host.launch.mockResolvedValue(success);
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
@@ -112,7 +113,7 @@ describe('with no coordinator', () => {
     render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1' } }));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
     /* The go records the memory level the panel read. */
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: 'p1', pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
@@ -129,9 +130,10 @@ describe('with no coordinator', () => {
     const anyway = await screen.findByRole('button', { name: 'Start anyway' });
     await waitFor(() => expect(anyway).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
-    expect(host.preflight).toHaveBeenCalledWith({ projectId: 'p1' });
+    expect(host.preflight).toHaveBeenCalledWith();
+    expect(host.projectChecks).toHaveBeenCalledWith({ projectId: 'p1', flowAgent: 'coordinator' });
     await userEvent.click(anyway);
-    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: 'p1' } }));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { acknowledgedWarnings: [warning], checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
     expect(await screen.findByRole('button', { name: 'Open its session' })).toBeVisible();
   });
 
@@ -151,7 +153,7 @@ describe('with no coordinator', () => {
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
-    expect(host.launch).toHaveBeenLastCalledWith('ask7', undefined, { checkContext: { projectId: 'p1' } });
+    expect(host.launch).toHaveBeenLastCalledWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } });
     expect(startCoordinator).toHaveBeenCalledOnce();
   });
 
@@ -223,7 +225,7 @@ describe('with no coordinator', () => {
     await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
     panel.rerender(<CoordinatorPanel {...props} open={false} />);
     await act(async () => answer({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } }));
-    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1' } }));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } }));
   });
 
   it('starts once on a double click', async () => {
@@ -239,7 +241,7 @@ describe('with no coordinator', () => {
     });
     expect(await screen.findByRole('button', { name: 'Open its session' })).toBeVisible();
     expect(startCoordinator).toHaveBeenCalledOnce();
-    expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1' } });
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } });
   });
 
   it('reads the coordinator again when one already runs, and launches nothing', async () => {

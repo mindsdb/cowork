@@ -63,7 +63,7 @@ describe('factoryLaunchHost', () => {
     const checks = [{ code: 'cli_missing', level: 'refusal' }];
 
     await expect(host.preflight()).resolves.toEqual(checks);
-    await expect(host.preflight({ projectId: 'p1' })).resolves.toEqual(checks);
+    expect(host.projectChecks).toBeUndefined();
     expect(host.supportsHostedClaude()).toBe(false);
     await expect(host.readMemory()).resolves.toBeNull();
     await expect(host.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' })).resolves.toBeNull();

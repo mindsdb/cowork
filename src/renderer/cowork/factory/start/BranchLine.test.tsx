@@ -62,7 +62,8 @@ function renderAsk(fixture = ask(), onAnswer = vi.fn(async (): Promise<void | La
 
 const start = () => screen.getByRole('button', { name: 'Start' });
 /* What a Start click with no warnings carries: the project its checks ran with. */
-const shown = { checkContext: { projectId: 'project-1' } };
+/* The project and agent the checks ran with; each test's own agent. */
+const shown = { checkContext: { projectId: 'project-1', flowAgent: expect.any(String) } };
 const nameField = () => screen.getByRole('textbox', { name: 'Branch name' });
 
 const NO_HOLDER: WorktreePreview = {

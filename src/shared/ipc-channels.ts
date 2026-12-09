@@ -63,6 +63,7 @@ export const IPC = {
      (src/main/factory/launch-wiring.ts). Data, exit and opened are pushed
      main → renderer; the rest are the window's calls. */
   FACTORY_LAUNCH_PREFLIGHT: 'factory:launch-preflight',
+  FACTORY_LAUNCH_PROJECT_CHECKS: 'factory:launch-project-checks',
   FACTORY_MEMORY_READ: 'factory:memory-read',
   /* The next-agent ask's read of the user's own permission setting. */
   FACTORY_PERMISSION_READ: 'factory:permission-read',
