@@ -200,18 +200,6 @@ describe('the factory hooks in app.ts', () => {
     );
   });
 
-  /* sidecar-restart.test.ts runs the policy; server-process.test.ts runs the
-     hook's firing. */
-  it('starts a sidecar that died on its own again while hosted agents run', () => {
-    const start = source.indexOf('setServerExitHook(restartSidecarForAgents({');
-    const hook = start < 0 ? '' : source.slice(start, source.indexOf('\n}));\n', start));
-    expect(hook).toContain('\n  quitting: () => appQuitting || quitDrain !== null,');
-    expect(hook).toContain('\n  agentsRunning: factoryAgentsRunning,');
-    expect(hook).toContain('\n  starting: isServerStarting,');
-    expect(hook).toContain('\n  running: isServerRunning,');
-    expect(hook).toContain('\n  start: startServer,');
-  });
-
   /* quit-confirm.test.ts runs the question itself. */
   it('asks before a quit as the first step of before-quit, ahead of the quitting flag and the drain', () => {
     const start = source.indexOf("app.on('before-quit', (event) => {");

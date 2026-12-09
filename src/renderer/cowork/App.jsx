@@ -1,6 +1,6 @@
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
-import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
@@ -64,7 +64,7 @@ import i18n, { useTranslation } from '../lib/i18n';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView, { startComparison } from './views/CompareView';
-import CodeView from './code/CodeView';
+import './code/code.css';
 import { codingApi } from './code/api';
 import { UnifiedProjectsContext } from './code/UnifiedProjectsContext';
 import { useUnifiedProjectsAvailable } from './code/useUnifiedProjectsAvailable';
@@ -254,6 +254,8 @@ import { UserTerminalDock } from './terminal/UserTerminalPanel';
 import { projectOnScreen } from './terminal/projectOnScreen';
 import { TEXT_SLOT, withTextSlot } from './lib/textSlot';
 import { terminalAvailable, useTerminalPanel } from './terminal/panelState';
+
+const CodeView = lazy(() => import('./code/CodeView'));
 
 /* One-of-ten encouraging follow-ups picked when a connect task is
  * created. Reads as a friendly nudge after the connect-intro card —
@@ -823,7 +825,7 @@ function AppCore() {
   const tasksRef = useRef(tasks);
   // The transcript warm-up is worth doing once a session, not once per
   // refreshData: refreshData re-fires the moment serverOnline flips false->true
-  // — a flip its own fetchHealth causes on every desktop cold start — and again
+  // — a flip every desktop cold start makes once the backend is up — and again
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
@@ -2468,16 +2470,23 @@ function AppCore() {
   // Keeping this separate from the Cowork route means each surface remains
   // mounted while another is visible: drafts, scroll position, selected
   // tasks, and live streams survive an instant workspace switch.
-  const [workspaceMode, setWorkspaceMode] = useState(() => (
+  const [workspaceMode, applyWorkspaceMode] = useState(() => (
     codeFixtureActive
       ? 'code'
       : 'cowork'
   ));
+  const workspaceScope = useRef('signed-out');
+  const resumedWorkspace = useRef(false);
+  const [workspaceChoice, setWorkspaceChoice] = useState(null);
+  const setWorkspaceMode = useCallback(mode => {
+    setWorkspaceChoice({ scope: workspaceScope.current, mode });
+    applyWorkspaceMode(mode);
+  }, []);
   // Rendering and keyboard routing use the effective mode, so turning the
   // preference off cannot leave a single-frame Code remnant while React runs
   // the transition effect below.
-  const factory = useFactoryWorkspace({ codeModeEnabled, factoryAvailable, setWorkspaceMode });
-  const factoryModeEnabled = factory.enabled;
+  const { enabled: factoryModeEnabled, mounted: factoryMounted, mount: mountFactory } =
+    useFactoryWorkspace({ codeModeEnabled, factoryAvailable, setWorkspaceMode: applyWorkspaceMode });
   const effectiveWorkspaceMode = codeModeEnabled && workspaceMode === 'code'
     ? 'code'
     : factoryModeEnabled && workspaceMode === 'factory'
@@ -2501,7 +2510,7 @@ function AppCore() {
     if (next === 'factory' && !factoryModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
-    if (next === 'factory') factory.mount();
+    if (next === 'factory') mountFactory();
     // The words typed so far cross the switch (lib/modeSwitchDraft): into
     // Code's box, or back into New task's when it holds none of its own.
     // Coming from Factory carries nothing, so Code's own draft stays.
@@ -2511,7 +2520,7 @@ function AppCore() {
       if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
     }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, factoryModeEnabled, factory.mount, sidebarPopout, workspaceMode]);
+  }, [codeModeEnabled, factoryModeEnabled, mountFactory, sidebarPopout, setNavPopoutOpen, setWorkspaceMode, workspaceMode]);
   // The workspace the user was in before Factory, so Factory's Library opens
   // on the project of the task they came from.
   // Kept as state, so the Terminal can read Factory's source project while
@@ -2551,7 +2560,7 @@ function AppCore() {
     onDelete: deleteCodingSession,
   }), [setCodingSessionPinned, renameCodingSession, setCodingSessionArchived, deleteCodingSession]);
   const disableCodeWorkspace = useCallback(() => {
-    setWorkspaceMode('cowork');
+    applyWorkspaceMode('cowork');
     setCodeWorkspaceMounted(false);
   }, []);
   const reportCodeStopIssue = useCallback(({ discoveryFailed, cancelFailures }) => {
@@ -2670,15 +2679,17 @@ function AppCore() {
   // model's (or account's) default effort" — never re-synced from
   // settings, same rationale as selectedModel just above.
   const [selectedEffort, setSelectedEffort] = useState('');
-  // Local cowork-server lifecycle — online/busy state, start & stop, and the
-  // first-paint seed-and-poll — lives in useServerControl. It re-fetches
-  // through refreshDataRef after a manual start (refreshData writes
-  // serverOnline via setServerOnline, so it's wired in by ref just below).
+  // Local cowork-server lifecycle — online/busy state, start & stop, main's
+  // pushed state and the first-paint seed-and-poll — lives in useServerControl.
+  // It re-fetches through refreshDataRef after a manual start (refreshData
+  // writes serverOnline via setServerOnline where main pushes no state, so
+  // it's wired in by ref just below).
   const refreshDataRef = useRef(null);
   const {
-    serverOnline, setServerOnline,
-    serverBusy, setServerBusy,
-    serverBusyKind, setServerBusyKind,
+    serverOnline, serverStatusKnown, setServerOnline,
+    serverBusy,
+    serverBusyKind,
+    serverRestarting,
     handleServerStart, handleServerStop,
   } = useServerControl({ refreshDataRef });
 
@@ -2756,16 +2767,16 @@ function AppCore() {
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      // Where main pushes the sidecar's state, that state alone says whether
+      // the backend runs: /health answers offline on any timeout, and a slow
+      // answer from a live backend must not read as a dead one.
+      if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Claimed synchronously, not on resolve: refreshData re-enters on the
-    // serverOnline false->true flip that its own fetchHealth above causes, and
-    // /health beats a 200-conversation list every time — so latching in the
-    // .then() below left the second entry still unwarmed and fired the fan-out
-    // twice, the exact 100 requests this gate exists to prevent.
+    // Claim warming synchronously: a retry or reconnect can overlap the first
+    // conversation list, and both would otherwise warm the same transcripts.
     const warming = !warmedRef.current;
     if (warming) warmedRef.current = true;
     fetchSessions(warming ? { onItems: warmTranscript } : {}).then((data) => {
@@ -2860,23 +2871,20 @@ function AppCore() {
     };
   }, [route]);
 
-  // Whenever serverOnline flips from false → true (boot finishing,
-  // user manually starting, etc.), re-fetch everything. Without this,
-  // the initial refreshData() on a slow-cold-boot returns empties and
-  // the UI is stuck showing "configure anton" until the user cycles
-  // the toggle by hand.
-  const wasOnlineRef = useRef(false);
+  // A real offline → online transition recovers data read during an outage.
+  // If the first status is healthy, the initial load is already in flight.
+  const wasOnlineRef = useRef(null);
   useEffect(() => {
-    if (serverOnline && !wasOnlineRef.current) {
-      refreshData();
-    }
+    if (!serverStatusKnown) return;
+    if (serverOnline && wasOnlineRef.current === false) refreshData();
     wasOnlineRef.current = serverOnline;
-  }, [serverOnline, refreshData]);
+  }, [serverStatusKnown, serverOnline, refreshData]);
 
   // Session-scoped boot decisions (skip-intro flag, offline watchdog,
   // config-redirect, default-project bootstrap) live in useBootDecisions.
   const bootIntroDone = useBootDecisions({
     serverOnline,
+    serverBusy,
     health,
     route,
     projects,
@@ -2912,7 +2920,8 @@ function AppCore() {
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
-      setServerOnline(h.status === 'ok');
+      // Main's pushed state, where there is one, says whether the backend runs.
+      if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
   }, []);
@@ -4011,16 +4020,38 @@ function AppCore() {
     return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
+  useLayoutEffect(() => {
+    workspaceScope.current = codeSkillScopeKey;
+    // A pick made while the native account identity was loading belongs to the
+    // first resolved store. A later account switch gets its own preference.
+    resumedWorkspace.current = false;
+    setWorkspaceChoice(choice => {
+      if (!choice || choice.scope === codeSkillScopeKey) return choice;
+      return choice.scope === 'signed-out' ? { ...choice, scope: codeSkillScopeKey } : null;
+    });
+  }, [codeSkillScopeKey]);
+  const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
   const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
-    scope: codeSkillScopeKey, enabled: factoryModeEnabled, mounted: factory.mounted, active: factoryKeysActive,
+    scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
     bringToFront: () => { setSettingsOpen(false); changeWorkspace('factory'); },
     dismissDrawer: () => { if (sidebarPopout) setNavPopoutOpen(false); },
     revealSidebar: () => sidebarPopout ? setNavPopoutOpen(true) : setSidebarCollapsed(false),
   });
+  useEffect(() => {
+    if (!factoryRestore.ready || resumedWorkspace.current) return;
+    if (!localWorkspaceMode) {
+      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : 'cowork');
+      if ((mode === 'factory' && !factoryModeEnabled) || (mode === 'code' && !codeModeEnabled)) return;
+      if (mode === 'factory') mountFactory();
+      if (mode === 'code') setCodeWorkspaceMounted(true);
+      applyWorkspaceMode(mode);
+    }
+    resumedWorkspace.current = true;
+  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);
@@ -4033,11 +4064,11 @@ function AppCore() {
   const coordinatorOpen = coordinatorEntry?.store === codeSkillScopeKey;
   const coordinatorProject = (coordinatorOpen ? runnableProjects.find(project => project.id === coordinatorEntry.id) : null)
     ?? findDefaultProject(runnableProjects);
-  // The shell may mount before the sidecar. A successful health check retries
-  // its shared availability probe if the first request failed during startup.
+  // Retry the shared probe as soon as native main sees the sidecar running,
+  // or when the ordinary health check succeeds after a startup failure.
   useEffect(() => {
-    if (health.status === 'ok') refreshFactoryVersion();
-  }, [health, codeSkillScopeKey, refreshFactoryVersion]);
+    if (serverOnline || health.status === 'ok') refreshFactoryVersion();
+  }, [serverOnline, health, codeSkillScopeKey, refreshFactoryVersion]);
 
   // undefined (never a real accountId or the null of "signed out") so the
   // very first render always runs the check below at least once.
@@ -4597,7 +4628,8 @@ function AppCore() {
     try {
       const fresh = await fetchHealth();
       if (fresh && typeof fresh === 'object') {
-        setServerOnline(fresh.status === 'ok');
+        // Main's pushed state, where there is one, says whether the backend runs.
+        if (!host.pushesServerState) setServerOnline(fresh.status === 'ok');
         // fetchHealth resolves offline on a timeout or network failure. It
         // has no readiness answer, so preserve the last config we received.
         if (fresh.status === 'offline') return health?.config_ready !== false;
@@ -8111,34 +8143,19 @@ function AppCore() {
           onArtifactTipDismiss={handleArtifactTipDismiss}
           onShowServerHelp={() => openSettings('backend')}
           onToggleServer={async () => {
-            if (serverBusy) return;
+            // A restart stays clickable, so a click ends a crash loop.
+            if (serverBusy && !serverRestarting) return;
             // Decide intent from main's actual state, not renderer state.
-            // Treat "running OR mid-start" as up so a click during boot
-            // stops the in-flight start instead of double-spawning python.
-            let actuallyRunning = serverOnline;
-            let actuallyStarting = false;
+            // Treat "running OR mid-start OR restarting" as up so a click
+            // during boot stops the in-flight start instead of double-spawning
+            // python, and a click during a restart stops it.
+            let actuallyUp = serverOnline || serverRestarting;
             try {
               const info = await host.serverInfo();
-              if (info) {
-                if (typeof info.running === 'boolean') actuallyRunning = info.running;
-                if (typeof info.starting === 'boolean') actuallyStarting = info.starting;
-              }
+              if (info) actuallyUp = info.running || info.starting || info.restarting;
             } catch {}
-            const isUp = actuallyRunning || actuallyStarting;
-            const goingUp = !isUp;
-            setServerBusyKind(goingUp ? 'starting' : 'stopping');
-            setServerBusy(true);
-            try {
-              const result = goingUp
-                ? await host.serverStart()
-                : await host.serverStop();
-              if (result) {
-                setServerOnline(!!result.running);
-                if (result.running) setTimeout(refreshData, 400);
-              }
-            } catch {} finally {
-              setServerBusy(false);
-            }
+            if (actuallyUp) await handleServerStop();
+            else await handleServerStart();
           }}
         />
       </div>
@@ -8627,7 +8644,7 @@ function AppCore() {
           />
         )}
         {['memory', 'publish'].includes(route) && (
-          <UtilitiesView
+          <UtilitiesView key={codeSkillScopeKey} factoryInbox={factoryModeEnabled ? factoryInbox : undefined}
             projects={runnableProjects}
             kind={route}
             project={canRunProject(selectedProject) ? selectedProject : null}
@@ -8647,6 +8664,7 @@ function AppCore() {
             hidden={effectiveWorkspaceMode !== 'code'}
             aria-hidden={effectiveWorkspaceMode !== 'code'}
           >
+            <Suspense fallback={<span role="status">{i18n.t('filesPanel.loading', { ns: 'code' })}</span>}>
             <CodeView
               active={effectiveWorkspaceMode === 'code'}
               settingsOpen={settingsOpen}
@@ -8681,10 +8699,11 @@ function AppCore() {
               onAttentionSelect={selectCodingSession}
               taskActions={codeTaskActions}
             />
+            </Suspense>
           </div>
         )}
 
-        {factoryModeEnabled && factory.mounted && (
+        {factoryModeEnabled && factoryMounted && (
           <div
             className="workspace-mode-panel"
             hidden={effectiveWorkspaceMode !== 'factory'}
@@ -8752,6 +8771,7 @@ function AppCore() {
               serverOnline={serverOnline}
               serverBusy={serverBusy}
               serverBusyKind={serverBusyKind}
+              serverRestarting={serverRestarting}
               onStartServer={handleServerStart}
               onStopServer={handleServerStop}
               isSsoConnected={ssoConnected}
@@ -8821,6 +8841,7 @@ function AppCore() {
                 serverOnline={serverOnline}
                 serverBusy={serverBusy}
                 serverBusyKind={serverBusyKind}
+                serverRestarting={serverRestarting}
                 onStartServer={handleServerStart}
                 onStopServer={handleServerStop}
                 isSsoConnected={ssoConnected}
@@ -8937,6 +8958,7 @@ function AppCore() {
         serverOnline={serverOnline}
         serverBusy={serverBusy}
         serverBusyKind={serverBusyKind}
+        serverRestarting={serverRestarting}
         agentLabel={agentLabel}
         onStart={handleServerStart}
         onStop={handleServerStop}

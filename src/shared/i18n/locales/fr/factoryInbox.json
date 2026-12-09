@@ -306,5 +306,35 @@
     "publishPending": "Votre décision est en attente d’enregistrement. Réessayez pour terminer.",
     "replacementChanged": "La règle à remplacer a changé. Vérifiez de nouveau la carte avant d’enregistrer.",
     "readOnlyScope": "Les nouveaux agents ne peuvent lire que les leçons de ce projet. Désélectionnez la leçon globale pour continuer."
+  },
+  "memoryChange": {
+    "pending": "Une autre modification de la mémoire est en cours d’enregistrement. Réessayez une fois celle-ci terminée.",
+    "retryRevert": "Réessayer de rétablir",
+    "title": {
+      "rules": "Vos règles ont changé en dehors de Cowork",
+      "lessons": "Vos leçons ont changé en dehors de Cowork",
+      "profile": "Votre profil a changé en dehors de Cowork"
+    },
+    "slot": {
+      "rules": "règles",
+      "lessons": "leçons",
+      "profile": "profil"
+    },
+    "writer": "Un programme sur ce Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier « {slot} » de ce projet {time}. Conservez la modification ou restaurez votre dernière version.",
+      "global": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} votre fichier global « {slot} » {time}. Conservez la modification ou restaurez votre dernière version.",
+      "managed": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier géré « {slot} » {time}. Conservez la modification pour l’enregistrer dans Cowork."
+    },
+    "see": "Voir la modification",
+    "hide": "Masquer la modification",
+    "revert": "Rétablir",
+    "keep": "Conserver",
+    "noDifferences": "Cette version est identique à la version de référence.",
+    "initialSnapshot": "Comparaison avec la copie initiale.",
+    "removed": "Le fichier a été supprimé.",
+    "revertReached": "Le rétablissement a déjà modifié le fichier. Réessayez de rétablir pour le terminer.",
+    "changed": "Le fichier a encore changé. Vérifiez la dernière modification avant de répondre.",
+    "failed": "Impossible d’enregistrer la réponse. Réessayez."
   }
 }

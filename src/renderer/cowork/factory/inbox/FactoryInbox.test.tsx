@@ -1225,3 +1225,43 @@ it('filters work items by open rules, shows their chip and opens the card on an 
   await userEvent.click(within(main).getByRole('button', { name: 'B runs' }));
   expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
 });
+
+it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
+  const row = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: true } });
+  state = snapshot({ open_asks: [row], work_items: [
+    workItem(1), workItem(2), workItem(3, { project_id: 'p2' }), workItem(4, { state: 'done' }),
+  ] });
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    if (url.endsWith('/factory/asks/mem1/answer') && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ decision: 'keep', external_version_id: '3' });
+      state = { ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 };
+      return json({ ask_id: 'mem1', state: 'answered' });
+    }
+    return prior(url, init);
+  });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  expect(main.getByRole('button', { name: 'Work item 1' })).toBeVisible();
+  expect(main.getByRole('button', { name: 'Work item 2' })).toBeVisible();
+  expect(main.queryByRole('button', { name: 'Work item 3' })).toBeNull();
+  expect(main.queryByRole('button', { name: /rule to review/i })).toBeNull();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await userEvent.click(main.getByRole('button', { name: 'Work item 2' }));
+  const updated = { ...row, refused_at: new Date().toISOString(), memory_change: { ...row.memory_change!, external_version_id: '3', suspected_writer: 'Build' } };
+  await frame({ ...state, open_asks: [updated], as_of_seq: state.as_of_seq + 1 }, 'ask.updated', {
+    ask_id: row.ask_id, opened_seq: row.opened_seq, external_version_id: '3',
+  });
+  expect(await main.findByText(/Build may have edited/)).toBeVisible();
+  expect(main.getByText('An answer came from outside this window. Cowork refused it.')).toBeVisible();
+  expect(main.getAllByRole('heading', { name: 'Your rules changed outside Cowork' })).toHaveLength(1);
+  await userEvent.click(main.getByRole('button', { name: 'Keep' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+});

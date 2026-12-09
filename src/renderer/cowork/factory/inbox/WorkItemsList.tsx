@@ -15,7 +15,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
-import { workItemsTabs, WORK_ITEMS_TABS, type InboxEntry, type WorkItemsTab } from './inboxModel';
+import { matchesRulesFilter, workItemsTabs, WORK_ITEMS_TABS, type InboxEntry, type WorkItemsTab } from './inboxModel';
 import { calendarDate, dueDayLabel, kindLabel, priorityLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
@@ -96,7 +96,7 @@ export function WorkItemsList({ inbox, notice, children }: { inbox: FactoryInbox
   const tabs = workItemsTabs(inbox.entries);
   const { load } = inbox;
   const { rulesOnly, setRulesOnly } = inbox;
-  const rows = rulesOnly ? tabs[tab].filter(entry => entry.ruleCount > 0) : tabs[tab];
+  const rows = rulesOnly ? tabs[tab].filter(matchesRulesFilter) : tabs[tab];
   return <div className="factory-work-items flex w-full min-w-0 min-h-0 flex-1 flex-col" data-testid="factory-work-items" {...hold}>
     <h1 className="factory-work-heading" tabIndex={-1} data-work-items-heading="">{t('workItems')}</h1>
     <div className="flex flex-col gap-3 min-h-0 flex-1">

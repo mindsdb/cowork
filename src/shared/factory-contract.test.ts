@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem } from '../renderer/cowork/factory/asks/types';
+import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -970,6 +970,27 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(get_args(EngineWithdrawal)))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...ENGINE_WITHDRAWALS]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
+    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
+      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    } satisfies Required<MemoryChange>;
+    const answers = (['keep', 'revert'] as const).map(decision =>
+      ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import MemoryChange',
+      'from cowork.factory.memory_change_asks import MemoryChangeAnswer, MemoryChangeDiff',
+      'from cowork.factory.ask_routes import get_memory_change_diff, router',
+      'change, answers = json.load(sys.stdin)',
+      'route = next(r for r in router.routes if r.endpoint is get_memory_change_diff)',
+      'diff = MemoryChangeDiff(external_version_id=change["external_version_id"], diff=change["diff"])',
+      'print(json.dumps([MemoryChange.model_validate(change).model_dump(mode="json"), diff.model_dump(),',
+      '    [MemoryChangeAnswer.model_validate(a).model_dump() for a in answers], route.path, sorted(route.methods)]))',
+    ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
+      '/asks/{ask_id}/memory-change/diff', ['GET']]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {

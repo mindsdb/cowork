@@ -26,9 +26,19 @@ mode after a temporary INFO/DEBUG or `all` override.
 
 Electron uses the same adapter with the process `LOG_LEVEL` override. Server
 stdout/stderr lines are forwarded without adding a text prefix, preserving JSON.
-Unexpected backend exits retain their exit code or signal in the persisted log
-and console; intentional shutdown stays quiet. HTTP failure events retain their
-status without copying provider responses. Existing UI debug tails remain
+An unexpected backend exit with a nonzero code or a signal logs `backend_exited`
+(ERROR) with that code or signal in the persisted log and console; intentional
+shutdown stays quiet. When a healthy sidecar exits unasked, whatever its code,
+main restarts it. Each scheduled restart logs `backend_restart_scheduled`
+(WARNING) with the attempt number as `count` and its wait as `duration_ms`,
+plus the `exit_code` or `exit_signal` when an exit caused it. After six
+restarts since the last stop, or since a sidecar last stayed up for 2 minutes,
+the next exit or failed start logs `backend_restart_gave_up` (ERROR) once, with
+the restarts as `count`. Main writes both restart events to its
+console, not to `cowork-server.log`. Automatic restarts append to
+`cowork-server.log` instead of rotating it, so the crash's output stays in the
+file. HTTP failure events retain their status without copying provider
+responses. Existing UI debug tails remain
 available. Safe updater version/channel decisions
 remain available at INFO, while normal successful startup is quiet. Backend logs
 require an installed server release with its own privacy implementation; older

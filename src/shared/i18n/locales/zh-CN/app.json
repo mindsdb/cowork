@@ -282,7 +282,8 @@
       "incompatible": "后端响应正常，但它是不兼容的旧版本，可能没有错误日志。",
       "credentialClear": "后端在输出原因前就已停止，因此没有可发送的日志。",
       "default": "尚未捕获任何日志，因此没有可发送的内容。"
-    }
+    },
+    "crashLog": "于 {time} 停止的后端的输出"
   },
   "restartConfirm": {
     "confirm": "仍然重启",
