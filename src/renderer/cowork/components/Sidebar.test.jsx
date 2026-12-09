@@ -978,3 +978,33 @@ describe('Sidebar — Recent tasks', () => {
   });
 });
 
+
+// ENG-5349: before the first task, only what starting one needs.
+describe('the sidebar on a first visit', () => {
+  const hidden = ['Projects', 'Scheduled Tasks', 'Live Artifacts', 'Memory & Skills'];
+
+  it('hides the pages that are empty until the first task, and keeps New task and Connect Apps', () => {
+    render(<Sidebar {...baseProps} firstRun />);
+    for (const name of hidden) expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    expect(screen.queryByText('Recent tasks')).toBeNull();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
+  });
+
+  it('does the same on the collapsed rail', () => {
+    render(<Sidebar {...baseProps} firstRun collapsed onToggleCollapsed={vi.fn()} />);
+    for (const name of ['Projects', 'Scheduled Tasks', 'Live Artifacts']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /View all tasks/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+  });
+
+  it('shows everything again past the first visit', () => {
+    render(<Sidebar {...baseProps} />);
+    expect(screen.getByRole('button', { name: /^Projects/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Live Artifacts/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Memory & Skills/ })).toBeInTheDocument();
+  });
+});

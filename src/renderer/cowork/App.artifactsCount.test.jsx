@@ -93,6 +93,7 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 
 import App from './App';
 import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
 const project = {
   id: 'project-1',
@@ -125,6 +126,8 @@ async function expectCount(count) {
 }
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetForTests();
   spies.fetchArtifacts.mockReset().mockResolvedValue([]);
   spies.fetchArtifactsStrict.mockReset().mockResolvedValue([alpha, beta, gamma]);
