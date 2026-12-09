@@ -469,10 +469,17 @@ export function PublishMenu({
   // Re-seed the panel each time it opens (and whenever published-state
   // flips underneath it) so it never shows a stale draft.
   useEffect(() => {
-    if (!open) return;
-    if (isPublished && firstShareRef.current) {
-      setSharedAdded(firstShareRef.current);
+    if (!open) {
       firstShareRef.current = null;
+      return;
+    }
+    if (isPublished && firstShareRef.current) {
+      const { added } = firstShareRef.current;
+      firstShareRef.current = null;
+      setSharedAdded(added);
+      // An Only me share has no result line; staying on its link is the
+      // owner's choice, as after picking Only me on Web.
+      if (!added) setDraftDirty(true);
       setView('summary');
       setDraft(seedDraft());
       if (!followsEdits) pub.loadVersions();
@@ -624,8 +631,8 @@ export function PublishMenu({
   const doPublish = async () => {
     if (pub.busy || !sharingReady || !draftValid(draft)) return;
     const notify = chosenAddsPeople && emailAdded ? chosenAdded : null;
-    const added = notify || { userIds: [], emails: [] };
-    firstShareRef.current = added;
+    const added = draft.mode === AUDIENCE_CHOICE.PRIVATE ? null : (notify || { userIds: [], emails: [] });
+    firstShareRef.current = { added };
     const ok = await commitAccess(draft, notify);
     if (ok) setSharedAdded(added);
     else firstShareRef.current = null;

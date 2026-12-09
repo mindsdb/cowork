@@ -667,6 +667,32 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
 
         expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
         expect(screen.queryByText('Who should see it?')).toBeNull();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
+      it('shows no result after a failed share, once it is published later', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode, publish: vi.fn(async () => false) });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'] }} />);
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
+      it('starts the email box ticked on every open', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        await user.click(screen.getByRole('checkbox', { name: /Email this person a link/ }));
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Specific teams and people/));
+        await user.type(screen.getByRole('combobox'), 'ana');
+        await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
+
+        expect(screen.getByRole('checkbox', { name: /Email this person a link/ })).toBeChecked();
       });
 
       it('says who got the email once the artifact is published', async () => {

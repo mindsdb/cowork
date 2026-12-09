@@ -183,3 +183,18 @@ describe('a first share on Desktop that names people', () => {
     expect(await screen.findByTestId('share-result')).toHaveTextContent('Shared. sam@x.io got an email with the link.');
   });
 });
+
+describe('a first share on Desktop as Only me', () => {
+  it('shows the link with no result line', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    const { rerender } = render(<PublishMenu controller={pub} />);
+    await user.click(trigger());
+    await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+    await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));
+    rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc' }} />);
+
+    expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+    expect(screen.queryByTestId('share-result')).toBeNull();
+  });
+});
