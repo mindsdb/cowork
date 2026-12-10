@@ -2154,8 +2154,12 @@ function AppCore() {
     const reportsFailure = cid != null ? ownsRows(cid) : ids.some(ownsRows);
     if (reportsFailure && (!recovered || persistedFailure)) trackTurnFailed(cid, event);
     const dropped = !recovered && Boolean(cid) && isDroppedStream(event);
+    // Decided now, in the run that released the recovery: React may run the
+    // updater below only after a held send's stream has registered, and that
+    // stream would then disown the rows this recovery must still settle.
+    const owned = new Set(ids.filter(ownsRows));
     setTasks((prev) => prev.map((t) => {
-      if (!ids.includes(t.id) || !ownsRows(t.id)) return t;
+      if (!owned.has(t.id)) return t;
       if (recovered) {
         // The stream is over, so its live rows go before the merge, which
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
