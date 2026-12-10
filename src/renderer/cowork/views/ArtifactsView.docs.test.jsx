@@ -104,7 +104,7 @@ describe('Edit with agent from a doc in the library', () => {
 });
 
 describe('Open chat from a doc in the library', () => {
-  it('closes the doc and opens the chat it was made in', async () => {
+  it('closes the doc and opens the chat it was made in, with the doc docked beside it', async () => {
     const user = userEvent.setup();
     const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
     render(
@@ -119,7 +119,10 @@ describe('Open chat from a doc in the library', () => {
 
     await user.click(button);
 
-    expect(chats.open).toHaveBeenCalledWith('conv-7');
+    expect(chats.open).toHaveBeenCalledWith('conv-7', {
+      // The stub pane reports no view, so no tab.
+      dock: { artifact: expect.objectContaining({ id: doc.id, originConversationId: 'conv-7' }), tabId: null },
+    });
     expect(screen.queryByRole('region', { name: /Doc editor/ })).toBeNull();
   });
 

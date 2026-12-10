@@ -2,7 +2,9 @@
 // Like the artifact viewer it opens full screen or at the viewer's own size,
 // sharing that remembered choice; full screen on a Mac makes its header the
 // window's title bar. Its rail offers Open chat, the chat the doc was made in,
-// unless that chat is the one on screen (`conversationId`).
+// unless that chat is the one on screen (`conversationId`); the doc then stays
+// open beside that chat, on the tab it showed here.
+import { useCallback, useRef } from 'react';
 import { Modal } from '../ui/Modal';
 import DocPane from './DocPane';
 import { useViewerModal } from '../artifact/useViewerLayout';
@@ -13,6 +15,8 @@ import './docModal.css';
 export default function DocModal({ artifact, onClose, onAskAgent, conversationId = null }) {
   const { t } = useTranslation('docs');
   const { layout, toggle, modalProps } = useViewerModal(true);
+  const shownTab = useRef(null);
+  const onViewChange = useCallback((view) => { shownTab.current = view.tab; }, []);
   const openChat = useOriginChatAction({
     artifact,
     open: true,
@@ -21,6 +25,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
       onClose?.();
       then();
     },
+    dockTab: () => shownTab.current,
   });
   return (
     <Modal open onClose={onClose} ariaLabel={artifact.title || t('doc')} {...modalProps}>
@@ -34,6 +39,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
         title={artifact.title}
         onClose={onClose}
         onAskAgent={onAskAgent}
+        onViewChange={onViewChange}
         railActions={openChat ? [openChat] : []}
       />
     </Modal>

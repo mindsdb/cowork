@@ -45,6 +45,14 @@ describe('useDocBesideChat', () => {
     expect(result.current.doc?.artifactId).toBe('b');
   });
 
+  it('opens a doc on the tab it is asked to, and an agent-opened doc on its first', () => {
+    const { result } = setup();
+    act(() => result.current.open({ id: 'a', title: 'Doc a' }, { tabId: 't_2' }));
+    expect(result.current.doc).toMatchObject({ artifactId: 'a', tabId: 't_2' });
+    act(() => stream.handlers.onCreated(created('b')));
+    expect(result.current.doc).toMatchObject({ artifactId: 'b', tabId: null });
+  });
+
   it('opens a doc whose creation only reaches it as a replay', () => {
     const { result } = setup();
     act(() => stream.handlers.onCreated(created('a', { replayed: true })));
