@@ -500,8 +500,9 @@ export default function ScheduleTaskModal({
             );
           })()}
           {showTeams && (
-            <label className="flex cursor-pointer items-start gap-2.5">
+            <label htmlFor="schedule-send-to-teams" className="flex cursor-pointer items-start gap-2.5">
               <Checkbox
+                id="schedule-send-to-teams"
                 checked={form.deliverToTeams}
                 onCheckedChange={(v) => update('deliverToTeams', v)}
                 aria-label={t('scheduleTaskModal.sendToTeams')}
