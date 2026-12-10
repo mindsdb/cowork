@@ -102,6 +102,12 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   background: none;
 }
 .factory-ask__terminal { flex-shrink: 0; }
+/* Under a card above its agent's Terminal, which takes the same answer. */
+.factory-ask__answer-below {
+  margin: 6px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
 .factory-ask .code-decision-tray__detail:empty,
 .factory-ask .code-decision-tray__actions:empty { display: none; }
 .factory-ask .code-decision-tray__detail { margin: 0; }

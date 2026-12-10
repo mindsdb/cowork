@@ -81,6 +81,7 @@ import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
 import ComingSoonModal from './components/ComingSoonModal';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint/SharePointSetupModal';
+import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
@@ -133,6 +134,7 @@ import { useBootDecisions } from './hooks/useBootDecisions';
 import { usePendingDatasourceRefresh } from './hooks/usePendingDatasourceRefresh';
 import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
+import { useFirstRun } from './lib/firstRun';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useOnAnyFinished } from './hooks/useOnAnyFinished';
@@ -228,7 +230,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './lib/voice/callWork';
+import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -869,8 +871,9 @@ function AppCore() {
   const operateFromCallRef = useRef(null);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
-  // Queued messages the call waits on (lib/voice/callWork.js): the queue's
-  // drain and every queue write report to it.
+  // Queued messages something waits on (lib/voice/callWork.js): the voice
+  // call's requests, and a doc's "Edit with agent" (sendUntilTurnEnd). The
+  // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
   // Tasks the call's search_tasks found, by id, so open_task can open one
@@ -1110,6 +1113,7 @@ function AppCore() {
   const [kindsEntry, setKindsEntry] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
+  const [teamsBotOpen, setTeamsBotOpen] = useState(false);
   const [customMcpOpen, setCustomMcpOpen] = useState(false);
   const [serverHelpOpen, setServerHelpOpen] = useState(false);
   // Pending delete confirm — task id whose delete is awaiting user
@@ -1486,6 +1490,9 @@ function AppCore() {
       // message gets redirected into answering a gone run. Alias-aware so a
       // tmp->canonical pre-adoption id is cleared too.
       releaseLiveStepsWithAliases(streaming);
+      // The aborted stream's own terminal never runs: whatever waits on this
+      // turn's end (a voice call, a doc's locked blocks) hears it here.
+      reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
       // task idle, so no explicit markInFlightDone. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
@@ -1637,6 +1644,16 @@ function AppCore() {
       const arr = prev[taskId];
       if (!arr || !arr.some((q) => q.id === itemId)) return prev;
       return { ...prev, [taskId]: arr.map((q) => (q.id === itemId ? { ...q, ...patch } : q)) };
+    });
+  };
+  // A deleted chat's queued messages never run: they leave the queue, so
+  // whatever follows them to their turn (queueWatch) stops waiting.
+  const dropQueueOf = (taskId) => {
+    if (!messageQueueRef.current[taskId]) return;
+    updateMessageQueue((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
     });
   };
   const removeFromQueue = (taskId, itemId) => {
@@ -2137,8 +2154,12 @@ function AppCore() {
     const reportsFailure = cid != null ? ownsRows(cid) : ids.some(ownsRows);
     if (reportsFailure && (!recovered || persistedFailure)) trackTurnFailed(cid, event);
     const dropped = !recovered && Boolean(cid) && isDroppedStream(event);
+    // Decided now, in the run that released the recovery: React may run the
+    // updater below only after a held send's stream has registered, and that
+    // stream would then disown the rows this recovery must still settle.
+    const owned = new Set(ids.filter(ownsRows));
     setTasks((prev) => prev.map((t) => {
-      if (!ids.includes(t.id) || !ownsRows(t.id)) return t;
+      if (!owned.has(t.id)) return t;
       if (recovered) {
         // The stream is over, so its live rows go before the merge, which
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
@@ -2280,13 +2301,17 @@ function AppCore() {
   const codeFixtureActive = import.meta.env.DEV
     && new URLSearchParams(window.location.search).has('codeFixture');
   const codeModeEnabled = codeFixtureActive || codeModeAccess.enabled;
+  // A new person's first visit, until their first task (ENG-5349): the
+  // sidebar starts as the rail and shows only what starting a task needs,
+  // the gallery opens, and New task drops the project picker and mode switch.
+  const firstRun = useFirstRun({ tasks, tasksStatus });
   // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
   // routes, and the derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow });
+  } = useSidebarNav({ isNarrow, firstRun });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2624,6 +2649,7 @@ function AppCore() {
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
+    firstRun,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
@@ -3290,16 +3316,28 @@ function AppCore() {
   // path.
   const selectTask = (id) => {
     if (sidebarPopout) setNavPopoutOpen(false);
+    // A doc waiting to dock beside another chat (one that never showed) is
+    // not brought up later, when that chat is opened for something else.
+    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
   };
+  // Nor once the person leaves the chat page before that chat showed.
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    lastRoute.current = route;
+  }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
-  // A preview's Open chat (lib/originChat): shows a chat, and says
-  // beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
+  // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
-    open: (id) => selectTaskRef.current(id),
+    open: (id, { dock } = {}) => {
+      if (dock) setDocToDock({ taskId: id, ...dock });
+      selectTaskRef.current(id);
+    },
     check: (id) => checkOriginChat(id, {
       tasks: tasksRef.current,
       deletedIds: deletedTaskIdsRef.current,
@@ -3813,6 +3851,12 @@ function AppCore() {
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
+    // Microsoft Teams (Bot) saves no credential: its own panel takes the
+    // person's opt-in instead of a connect chat.
+    if (connector.id === TEAMS_BOT_ENGINE) {
+      setTeamsBotOpen(true);
+      return;
+    }
     // SharePoint saves only through its own routes, which check the key with
     // Microsoft first, so it opens its own form instead of a connect chat.
     if (connector.id === SHAREPOINT_ENGINE) {
@@ -4238,9 +4282,9 @@ function AppCore() {
     modelProviders: settings.modelProviders,
     modelFamilies: settings.modelFamilies,
     modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
@@ -5203,7 +5247,16 @@ function AppCore() {
     // defaults to the task on screen. opts.output and opts.docRequest are
     // this message's doc choices (see enqueueMessage); a drained message
     // brings the doc context it was sent with as opts.docContext.
+    // opts.onTurnEnd is called once this message's own turn is over (a doc's
+    // "Edit with agent" unlocks the blocks it asked about then).
     const targetTask = opts.targetTask || currentTask;
+    if (opts.onTurnEnd) {
+      const { onTurnEnd, ...rest } = opts;
+      return sendUntilTurnEnd({
+        taskId: targetTask?.id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: (onQueued, onStarting) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued, onStarting }),
+      });
+    }
     if (!targetTask) return false;
     const targetProject = projects.find((project) => project.id === targetTask.projectId);
     if (targetProject && !canRunProject(targetProject)) return false;
@@ -5389,6 +5442,8 @@ function AppCore() {
     activeStreamingTaskIdRef.current = id;
     settingUpRef.current.add(id);
     activeStreamProducedRef.current = false; // fresh stream: no events yet
+    // The next turn to end here is this message's own (sendForOwnTurn).
+    opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
     // mid-stream. Marking immediately (rather than waiting for the
     // /in-flight-list poll to discover it) means reconcileTaskMessages
@@ -5736,7 +5791,7 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(request, [], { targetTask: existing, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
@@ -5891,7 +5946,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, [], { targetTask: task, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
@@ -6234,7 +6289,10 @@ function AppCore() {
       targetTask,
       disabledConnections: next.disabledConnections,
       ...docChoices,
-    })).catch(() => {
+    })).then((sent) => {
+      // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
+      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+    }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
   };
@@ -6371,8 +6429,8 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [] }) => {
+  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
@@ -6393,8 +6451,11 @@ function AppCore() {
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
       setDocToDock({ taskId: id, placeholderId, artifact });
-      return sendFromApp(message, {
-        project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+      return sendUntilTurnEnd({
+        taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: () => sendFromApp(message, {
+          project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+        }),
       });
     }
     const loaded = chat;
@@ -6414,7 +6475,7 @@ function AppCore() {
       // waiting on the agent's question, never taken as the answer to it.
       started = await handleSendInTask(message, attachments, {
         targetTask: loaded, docRequest, disabledConnections: loaded.disabledConnections ?? [], skipPendingAnswer: true,
-        holdsOptimistic: true,
+        holdsOptimistic: true, onTurnEnd,
       });
     } finally {
       if (!started) clearOptimisticConversation(target.id);
@@ -6836,6 +6897,7 @@ function AppCore() {
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
       return;
     }
@@ -6847,6 +6909,7 @@ function AppCore() {
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       // Unpin only once the delete has really happened. Run in parallel, a
       // refused delete still committed the unpin server-side, and the
       // restored row came back silently unpinned across reloads.
@@ -8043,6 +8106,7 @@ function AppCore() {
         } : { display: 'contents' }}
       >
         <Sidebar
+          firstRun={firstRun}
           tasks={tasks}
           notices={notices}
           showCompare={showCompare}
@@ -8192,6 +8256,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            firstRun={firstRun}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -8279,7 +8344,7 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock.artifact : null}
+            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
             onDocDocked={() => setDocToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
@@ -8886,6 +8951,8 @@ function AppCore() {
       />
 
       {sharePointModals}
+
+      <TeamsBotModal open={teamsBotOpen} onClose={() => setTeamsBotOpen(false)} />
 
       <SharePointSetupModal
         open={sharePointSetupOpen}

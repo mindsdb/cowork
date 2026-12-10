@@ -80,6 +80,18 @@ it('asks main for the restored terminal count only while Factory is on', () => {
   expect(terminals.restoredCount).toHaveBeenCalledOnce();
 });
 
+it.each(['welcome', 'start'] as const)('opens the agent in place over its work item after a start from the %s tab, and Back returns to the item', source => {
+  const { result } = mount();
+  if (source === 'start') act(() => result.current.tabs.open({ kind: 'start' }));
+  act(() => result.current.items.started(source, '12', next));
+  const item = selectedTab(result.current.tabs.layout);
+  expect(item?.key).toBe('workItem:12');
+  expect(item?.history).toEqual([{ kind: 'workItem', id: '12' }, { kind: 'agent', id: 'review' }]);
+  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review' });
+  act(() => result.current.tabs.history(-1));
+  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
+});
+
 /* Its trust step shows only in Terminal, and Chat isn't on this build. */
 it("opens a Codex tab's trust-step launch on Terminal, and an ordinary launch on Chat", () => {
   const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };

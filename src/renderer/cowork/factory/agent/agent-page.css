@@ -47,7 +47,28 @@
   overflow-wrap: anywhere;
 }
 
-.factory-agent__top-line {
+/* The one gray line above a hosted agent's Terminal and its open cards. */
+.factory-agent__line {
+  margin: 10px 20px 8px;
+  color: var(--ink-3);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.factory-agent__about {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  vertical-align: -2px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.factory-agent__about:hover,
+.factory-agent__about:focus-visible {
   color: var(--ink);
 }
 
@@ -61,9 +82,16 @@
   min-height: 0;
 }
 
+/* The agent's Terminal sits in its own box under the line and the cards. */
 .factory-agent__terminal {
   flex: 1 1 auto;
   min-height: 0;
+  margin: 0 20px 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  /* xterm paints its own background from --surface-0 as the box sets it. */
+  --surface-0: var(--terminal-surface);
   background: var(--surface-0);
 }
 
@@ -71,7 +99,7 @@
    padding, so the padding sits on xterm's element, and the last row stays
    inside the box. */
 .factory-agent__terminal .xterm {
-  padding: 4px 8px 8px;
+  padding: 14px 16px;
 }
 
 .factory-engine-chat .code-composer-dock {

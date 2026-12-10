@@ -11,7 +11,7 @@ import { useConversationDocs } from './useConversationDocs';
 import { askAgentAbout, clearDocView, setDocView } from '../../lib/docViewContext';
 
 export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled = true }) {
-  // {taskId, projectRef, artifactId, title}: tagged with its conversation, so
+  // {taskId, projectRef, artifactId, title, tabId}: tagged with its conversation, so
   // the render that switches conversations neither shows nor reports this
   // doc under the next one.
   const [openDoc, setDoc] = useState(null);
@@ -26,18 +26,20 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
   // on every (re)connect, which must not bring one back over the doc on screen.
   const announced = useRef(new Set());
 
-  const docFor = (artifact) => ({
+  const docFor = (artifact, tabId = null) => ({
     taskId,
     projectRef: artifact.projectId || projectId || 'local',
     artifactId: artifact.id,
     title: artifact.title || '',
+    tabId,
   });
-  const open = (artifact) => {
+  // `tabId`: the tab the doc opens on (its first when absent or gone).
+  const open = (artifact, { tabId = null } = {}) => {
     if (!enabled || !artifact?.id) return;
     // Another doc: the one it replaces stops riding on this chat's messages now,
     // not once the new one has loaded (and so never, if it fails to).
     if (doc && doc.artifactId !== artifact.id) clearDocView(taskId);
-    setDoc(docFor(artifact));
+    setDoc(docFor(artifact, tabId));
   };
   const close = () => {
     if (doc?.artifactId) dismissed.current.add(doc.artifactId);
@@ -79,11 +81,12 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
   // queue if a turn is running), naming the doc it was made in. [] for its
   // files: none of the composer's staged files are its own. Never the answer
   // to a question the agent is waiting on (skipPendingAnswer): it waits
-  // behind that turn instead, as the artifact viewer's requests do.
+  // behind that turn instead, as the artifact viewer's requests do. Answers
+  // whether it was sent; `ask.onTurnEnd` is called once its own turn is over.
   const askAgent = (ask) => {
-    if (!doc) return;
+    if (!doc) return false;
     const { message, docRequest } = askAgentAbout({ artifactId: doc.artifactId, projectId: doc.projectRef }, ask);
-    onSend(message, [], { docRequest, skipPendingAnswer: true });
+    return onSend(message, [], { docRequest, skipPendingAnswer: true, onTurnEnd: ask.onTurnEnd });
   };
 
   // Stable per conversation: the pane re-reports its view whenever this

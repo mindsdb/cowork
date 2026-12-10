@@ -1034,6 +1034,7 @@
       "noComputer": "Kein Computer kann diese Aufgabe ausführen.",
       "noAgent": "Kein Coding-Agent verfügbar.",
       "modelRestricted": "Ein Administrator hat dieses Modell eingeschränkt. Wählen Sie ein anderes Modell.",
+      "zdrRestricted": "Zero Data Retention ist aktiviert und dieses Modell ist nicht ZDR-konform. Wählen Sie ein anderes Modell.",
       "addCredits": "Laden Sie Guthaben auf oder wählen Sie ein verfügbares Modell.",
       "addCreditsMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder wählen Sie ein verfügbares Modell.",
       "noModels": "Keine Code-Modelle verfügbar.",
@@ -1451,6 +1452,10 @@
     "modelUnavailable": {
       "title": "{model} ist nicht verfügbar",
       "body": "Wählen Sie ein anderes Modell und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "zdrRestricted": {
+      "title": "{model} ist mit Zero Data Retention nicht verfügbar",
+      "body": "Zero Data Retention ist für Ihre Organisation aktiviert, daher ist dieses Modell nicht verfügbar. Wählen Sie ein anderes Modell und fahren Sie dann mit dieser Aufgabe fort."
     },
     "rateLimited": {
       "title": "MindsHub erhält zu viele Anfragen",

@@ -107,7 +107,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     ?? startLineForHarness(editedLine ?? proposal.start_line ?? '', proposal.start_line_heads, proposedHarness, pickedHarness);
   /* A saved go shows the pick it recorded, so its harness, not the
      proposal's suggestion, decides the permission line. */
-  const engine = (approved?.pick ?? picked).harness === 'codex_engine';
+  const shownHarness = (approved?.pick ?? picked).harness ?? 'claude_code';
+  const engine = shownHarness === 'codex_engine';
   /* An engine pick carries the Code Project's mode the card showed, so the go
      refuses when the Project's mode changed since. */
   const pick: FactoryStartPick = approved?.pick ?? {
@@ -133,7 +134,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   };
   const permissionTarget: PermissionTarget | null = !startable || !ask ? null
     : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
-      : picked.harness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: 'own_login' };
+      : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: 'own_login' };
   const agent = writer('writers.' + proposal.flow_agent);
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);

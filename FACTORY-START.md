@@ -28,7 +28,7 @@ The first run installs dependencies and takes about five minutes. Sign in to Min
 1. Make a Project. Click Projects in the side bar, then "New project". Name it, click "Choose a folder", and pick a checkout of a GitHub repository you know. Open the repository's row, type its base branch, such as `main`, and click "Create". Build needs a repository with a GitHub remote, so a local-only folder stops at the hand-off.
 2. Click Factory at the top of the side bar. In the Start box, pick your Project, pick Docs under "Kind of work", and keep "Claude · your sign-in".
 3. Type `Write a one-page overview of this repository for a new engineer` and click "Start".
-4. The work item's page opens. Click the agent's line under Agents, such as `start-work-1 · Claude Code`, then the Terminal tab. Answer Claude Code's folder question with "Yes, I trust this folder".
+4. The agent opens on its Terminal, inside the work item's tab, under "<work item> › Start work". Answer Claude Code's folder question with "Yes, I trust this folder". A permission Claude Code asks for shows as a card above the Terminal: answer it on the card or in the Terminal, and the first answer counts. Back shows the work item's page.
 5. When the agent finishes, open the Library to read the page it wrote. Then open the Inbox and answer what the agent left there. The "Start Build?" card starts the next agent, which writes the change on its own branch, and "Not now" leaves it there.
 
 Something didn't match? Check [FACTORY-DEV.md](FACTORY-DEV.md).
