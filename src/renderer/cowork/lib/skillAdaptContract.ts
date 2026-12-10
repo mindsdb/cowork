@@ -7,7 +7,8 @@ import type { CoworkSkill, SkillAdaptForm } from './skillsStore';
 
 /** The first line of a thin adaptation. Its body lists only the user's
  *  changes under this line, and the built-in's later fixes still reach it.
- *  Mirrored by cowork-server's adapt route. */
+ *  cowork-server mirrors it as THIN_HEADER in cowork/services/skill_adaptation.py,
+ *  and each side's test pins the same line. */
 export const ADAPT_THIN_HEADER = 'Follow `replaced/built-in.md`, with these changes:';
 
 /** Factory's packaged built-ins carry this prefix in the Skills library; the
