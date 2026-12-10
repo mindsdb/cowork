@@ -6,6 +6,7 @@ import { listMindsOrgs } from '../minds-auth';
 import { withServerLifecycle } from '../server-lifecycle';
 import { canEditFactoryStore, factoryEditScope, noOtherServerLeft } from '../server-process';
 import { readFactoryCliVersions } from './cli-versions';
+import { readCodexBundledModels } from './codex-models';
 import { captureFactoryLaunchDocument, forgetOwnersExitedFactoryTerminals, launchSidecarTarget } from './launch-wiring';
 import { deleteAllRecords, pendingRecords, type RecordsDeleteDeps } from './records-delete';
 import { revealServerLog } from './server-log-reveal';
@@ -26,17 +27,36 @@ export function registerFactoryStartIpc(mainWindow: () => BrowserWindow | null):
   });
 }
 
-/* The Factory health pane's read of the agent CLIs, answered only to the main
-   window's main frame, as the coding terminal's handlers in app.ts and
-   BrowserHost.fromMainFrame in browser-host.ts answer. */
+/* Whether the call came from the main window's main frame, as the coding
+   terminal's handlers in app.ts and BrowserHost.fromMainFrame in
+   browser-host.ts check. */
+function fromMainFrame(mainWindow: () => BrowserWindow | null, event: IpcMainInvokeEvent): boolean {
+  const window = mainWindow();
+  return !!window && !window.isDestroyed() && event.senderFrame !== null && event.senderFrame === window.webContents.mainFrame;
+}
+
+/* The Factory health pane's read of the agent CLIs, and the Start box's read
+   of the models the installed Codex ships with, answered only to the main
+   window's main frame. */
 export function registerFactoryHealthIpc(mainWindow: () => BrowserWindow | null): void {
-  const fromMainFrame = (event: IpcMainInvokeEvent): boolean => {
-    const window = mainWindow();
-    return !!window && !window.isDestroyed() && event.senderFrame !== null && event.senderFrame === window.webContents.mainFrame;
-  };
   ipcMain.handle(IPC.FACTORY_CLI_VERSIONS, (event) => {
-    if (!fromMainFrame(event)) throw new Error('refused');
+    if (!fromMainFrame(mainWindow, event)) throw new Error('refused');
     return readFactoryCliVersions();
+  });
+  ipcMain.handle(IPC.FACTORY_CODEX_MODELS, (event) => {
+    if (!fromMainFrame(mainWindow, event)) throw new Error('refused');
+    return readCodexBundledModels();
+  });
+}
+
+/* The Library keeps each page's unsaved draft in the window's local storage,
+   which Chromium writes to disk some seconds after a change, so a force-quit
+   right after typing would lose the draft. The window asks for the write
+   after each draft it stores, answered only to the main window's main frame. */
+export function registerFactoryDraftIpc(mainWindow: () => BrowserWindow | null): void {
+  ipcMain.handle(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH, (event) => {
+    if (!fromMainFrame(mainWindow, event)) throw new Error('refused');
+    event.sender.session.flushStorageData();
   });
 }
 

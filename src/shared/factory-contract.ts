@@ -226,8 +226,20 @@ export const LAUNCH_FAILED_REASONS = [
   'config_unreadable',
   'files_failed',
   'spawn_failed',
+  /* Under disableSideloadFlags, the agent would run in its Project's folder
+     with none of Cowork's tools, and the go carried no acknowledgment of the
+     launch check that says so. */
+  'sideload_unconfirmed',
 ] as const;
 export type LaunchFailedReason = (typeof LAUNCH_FAILED_REASONS)[number];
+
+/* Mirrored in cowork-server's cowork/factory/go_records.py. The sidecar
+   answers a 422 with it, before the go is spent, when a Codex tab's start
+   line opens with `!`, which Codex would run as a shell command. The window
+   refuses the same line first (isRefusedCodexStartLine in
+   factory-start-line.ts). The ask answer route sends it as its `detail`, and
+   the branch route as a `detail[].type`. */
+export const CODEX_START_LINE_SHELL = 'codex_start_line_shell';
 
 /* Mirrored as FlowAgent in cowork-server's cowork/factory/work_item_contracts.py.
    The agents of a work item's flow. */
@@ -313,6 +325,12 @@ export const MCP_TOKEN_KEY = 'mcp';
    mcp__cowork__<tool>. */
 export const COWORK_MCP_SERVER = 'cowork';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV),
+   which cowork/factory/mcp_bridge.py repeats. The variable every hosted
+   Claude Code tab gets, naming its session folder, so the shared local-scope
+   `cowork` entry's cowork-mcp, which has no argument, finds the session. */
+export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
    before each one and allows every other Cowork tool. The sidecar's test
@@ -332,6 +350,11 @@ export const MODEL_ID_PATTERN = /^[A-Za-z][A-Za-z0-9._:[\]-]{0,255}$/;
    Cowork's session id, a lowercase UUID4 desktop main mints before the go
    check; it names the session's folder, tokens and HostedTab row. */
 export const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A Codex
+   conversation id, which `codex resume <id>` takes: a lowercase UUID of any
+   version, so it never reads as a flag. */
+export const CODEX_CONVERSATION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The longest ask id
    the go check takes; desktop main refuses a longer one before it asks. */
@@ -366,11 +389,15 @@ export interface GoCheckRequest {
   readonly session_id: string;
   /* Read before the check, so session.launching records it. */
   readonly telemetry: TelemetryChoice;
-  /* `claude --version` as the checks read it, for the session record; null
-     when they couldn't read one, which doesn't stop the launch. */
+  /* `claude --version` or `codex --version` as the checks read it, for the
+     session record; null when they couldn't read one, which doesn't stop the
+     launch. */
   readonly harness_version: string | null;
   /* Known Claude effort exported in the environment desktop main will give the process. */
   readonly shell_effort_override?: ClaudeEffortLevel;
+  /* A Codex tab's trust step: this launch opens `codex` with only Cowork's
+     hook definitions and no start line, so the user can trust the hooks. */
+  readonly trust_step?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -402,17 +429,26 @@ export interface GoCheckPick {
   /* Unique among the project's open launches; passed as --name. */
   readonly name: string;
   readonly harness: StartHarness;
+  /* own_login on Claude Code, and null on Codex. */
   readonly launch_mode: 'own_login' | null;
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
   readonly mode: 'manual' | 'auto';
-  /* null keeps the user's own Claude Code setting: no flag. */
+  /* null keeps the user's own Claude Code setting: no flag. Always null on Codex. */
   readonly permission_mode: PermissionModeFlag | null;
+  /* The user's "Ask in the Inbox for this agent". On a Codex tab, desktop
+     main then passes the agent's Codex recommendation flags. Absent from an
+     older sidecar's answer, which means false. */
+  readonly ask_first?: boolean;
   readonly start_line: string;
   /* memory.md's text, composed by the sidecar. */
   readonly memory_md: string;
   readonly plugin_skills: readonly PluginSkill[];
+  /* Whether the user's last managed_settings_resolved shows
+     disableSideloadFlags, so the launch leaves out --plugin-dir and
+     --mcp-config. */
+  readonly sideload_locked: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -424,7 +460,11 @@ export interface LaunchFailedRequest {
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface HostedTabSpawned {
-  readonly harness_session_id: string;
+  /* The conversation the process runs: Claude Code's v4 session id, which
+     the sidecar requires on Claude Code, or the Codex conversation a restore
+     resumed (CODEX_CONVERSATION_ID_PATTERN). null on a Codex tab whose first
+     id hasn't reached Cowork. */
+  readonly harness_session_id: string | null;
   readonly pid: number;
   readonly cwd: string;
   /* The sidecar's worktree id of the working folder; null for a Project's own folder. */
@@ -433,14 +473,57 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  readonly cowork_tools: CoworkTools;
 }
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
+   the agent Cowork's skills and MCP server: `flags` with --plugin-dir and
+   --mcp-config, `local_entry` with skill folders in its worktree and the
+   shared local-scope `cowork` entry under disableSideloadFlags, `none` when
+   the lock left an agent with no worktree without them. */
+export const COWORK_TOOLS = ['flags', 'local_entry', 'none'] as const;
+export type CoworkTools = (typeof COWORK_TOOLS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
+   POST /api/v1/responses/answer, so the sidecar records an answer to Anton's
+   question as given in the Inbox. The agent's tab and the coordinator's panel
+   send no header, which the sidecar records as an answer in the agent's tab. */
+export const ANSWER_SOURCE_HEADER = 'X-Cowork-Answer-Source';
+export const ANSWER_SOURCE_INBOX = 'inbox';
+
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   live-only frame that More time puts on a chat's stream; its `timeout_s`
+   states the seconds the question has left. */
+export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
+
+/* Mirrored in cowork-server's cowork/factory/anton_asks.py. More time
+   moves an Anton ask's deadline by MORE_TIME_SECONDS, which the waits lines
+   state as "More time adds 5 minutes" (factory.json's asks.anton). */
+export const MORE_TIME_SECONDS = 300;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const HOSTED_TAB_VISIBILITY_PATH = '/api/v1/factory/hosted-tabs/{session_id}/visibility';
 export const REPAIR_MCP_SHIM_PATH = '/api/v1/factory/launches/repair-mcp-shim';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET, from desktop main's launch checks: whether the user's last
+   managed_settings_resolved shows disableSideloadFlags, and, with a
+   `project_id` query, whether that project has no repository, so an agent
+   started for it runs in the Project's own folder. */
+export const SIDELOAD_PATH = '/api/v1/factory/sideload';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export interface SideloadAnswer {
+  readonly sideload_locked: boolean;
+  readonly project_folder: boolean;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    quitting: true while Cowork quits, so the row stays open for a restore. */
@@ -471,8 +554,9 @@ export const NEWEST_LAUNCH_SEQ_HEADER = 'X-Cowork-Newest-Launch-Seq';
 /* Mirrored as RelaunchIntent in cowork-server's cowork/factory/contract.py.
    restore: a start brings back an agent whose launch is still open. resume:
    the user's Resume after the process exited on its own. reopen: a new
-   launch of an agent whose launch ended. */
-export const RELAUNCH_INTENTS = ['restore', 'resume', 'reopen'] as const;
+   launch of an agent whose launch ended. start_again: the user's Start again
+   after a Codex tab's trust step, which starts it with its start line. */
+export const RELAUNCH_INTENTS = ['restore', 'resume', 'reopen', 'start_again'] as const;
 export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 
 /* Mirrored as RelaunchRefusal in cowork-server's cowork/factory/contract.py.
@@ -483,7 +567,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    put back. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-  'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -506,6 +590,7 @@ export interface RestorableTab {
   /* The last pid the row recorded; null once an exit receipt cleared it. */
   readonly pid: number | null;
   readonly harness_session_id: string | null;
+  readonly harness: HostedHarness;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -525,23 +610,41 @@ export interface RelaunchRequest {
   readonly shell_effort_override?: ClaudeEffortLevel | null;
 }
 
-/* Mirrored in cowork-server's cowork/factory/contract.py.
-   The relaunch's yes: what desktop main rebuilds the session's files and
-   arguments from. */
-export interface RelaunchAnswer {
+/* The fields a relaunch answers on either hosted harness. */
+interface RelaunchAnswerFields {
   readonly session_id: string;
   /* The new launch's seq, sent with token and hosted-tab writes. */
   readonly launch_seq: number;
   readonly name: string;
   readonly flow_agent: FlowAgent;
   readonly work_item_id: string | null;
-  /* The conversation the row records: --resume takes it. */
-  readonly harness_session_id: string;
   readonly cwd: string;
   readonly worktree: string | null;
   readonly extra_dirs: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
+  /* Whether the newest conversation has nothing to resume: a first start, or
+     a /clear, with no turn since. True starts a fresh session. */
+  readonly conversation_empty: boolean;
+  readonly memory_md: string;
+  readonly plugin_skills: readonly PluginSkill[];
+  readonly tab_open: boolean;
+  /* The ports the session reserved with its branch folders, by variable
+     name: the new process gets them in its environment, as the go's did. */
+  readonly ports: Readonly<Record<string, number>>;
+  /* As GoCheckPick's, read again at the relaunch. The launcher reads it for
+     a Claude Code agent only. */
+  readonly sideload_locked: boolean;
+}
+
+/* Mirrored as ClaudeRelaunchAnswer in cowork-server's
+   cowork/factory/contract.py. A Claude Code agent's relaunch: `claude
+   --resume` on its recorded session. It names a Codex tab's fields too,
+   always empty, as the sidecar sends them. */
+export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
+  readonly harness: 'claude_code';
+  /* The session `claude --resume <id>` reopens: always a v4 id. */
+  readonly harness_session_id: string;
   readonly effort: ClaudeEffortLevel | null;
   readonly ultracode: boolean;
   /* The effort a resume passes; null once an event reported another level. */
@@ -554,16 +657,47 @@ export interface RelaunchAnswer {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
-  /* Whether the newest conversation has nothing to resume: a first start, or
-     a /clear, with no turn since. True starts a fresh session. */
-  readonly conversation_empty: boolean;
-  readonly memory_md: string;
-  readonly plugin_skills: readonly PluginSkill[];
-  readonly tab_open: boolean;
-  /* The ports the session reserved with its branch folders, by variable
-     name: the new process gets them in its environment, as the go's did. */
-  readonly ports: Readonly<Record<string, number>>;
+  readonly start_line: null;
+  readonly trust_step: false;
+  readonly ask_first: false;
+  readonly pick_hint: null;
 }
+
+/* Mirrored as CodexRelaunchAnswer in cowork-server's
+   cowork/factory/contract.py. A Codex tab's relaunch: `codex resume`,
+   Codex's trust step again, or Start again's first start. It names Claude
+   Code's fields too, always empty, as the sidecar sends them. */
+export interface CodexRelaunchAnswer extends RelaunchAnswerFields {
+  readonly harness: 'codex_tab';
+  /* The conversation `codex resume <id>` reopens. null while no id reached
+     Cowork: `codex resume` then runs with no id in cwd and opens Codex's
+     picker. */
+  readonly harness_session_id: string | null;
+  readonly effort: CodexEffortLevel | null;
+  readonly resume_effort: CodexEffortLevel | null;
+  /* The go's start line on Start again, which starts the agent with it as a
+     first launch does; null on every other relaunch. */
+  readonly start_line: string | null;
+  /* The relaunch opens Codex's trust step again; never beside a start line. */
+  readonly trust_step: boolean;
+  /* The go's "Ask in the Inbox for this agent", so the new process gets the
+     same ask-first flags. */
+  readonly ask_first: boolean;
+  /* The go's start line on a relaunch that opens Codex's picker: no
+     conversation id, no start line and no trust step. Codex shows each
+     conversation by its first message, so the user picks the one that
+     starts with it, or pastes it when none does. null otherwise. */
+  readonly pick_hint: string | null;
+  readonly ultracode: false;
+  readonly resume_model: null;
+  readonly permission_pick: null;
+  readonly permission_mode: null;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py, as a union keyed
+   on `harness`. The relaunch's yes: what desktop main rebuilds the session's
+   files and arguments from. */
+export type RelaunchAnswer = ClaudeRelaunchAnswer | CodexRelaunchAnswer;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    POST ends an agent for good, after the user's yes on End agent's confirm.
@@ -814,6 +948,12 @@ export const DIALOG_PROMPT_GRACE_SECONDS = 2;
    the turn end's Stop hook, or received any other turn end, and Claude Code
    drains its queue only after its Stop hooks return, which is after that. */
 export const TRAY_DRAIN_MARGIN_SECONDS = 2;
+/* How long a tray send may stay `sending`, and a `typed` send that no prompt
+   holds may go without a `written` report, before the sidecar takes it for
+   lost and returns it with `not_delivered`. Desktop main repeats `written`
+   well inside it while a dialog that fires no hook holds the message, and
+   the window reloads the tray once it passes. */
+export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
 
 /* Where a send stands. `read` is recorded when a prompt the writer submitted
    holds the send's whole message: its send id and every typed part, in order
@@ -1202,8 +1342,10 @@ export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
 
-/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands. */
-export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine'] as const;
+/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands.
+   An Anton command names its conversation in harness_session_id and the turn's
+   run in engine_turn_id. */
+export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type StopHarness = typeof STOP_HARNESSES[number];
 export const STOP_OBSERVATION_OUTCOMES = [
   'authorized', 'force_authorized', 'dispatched', 'forced', 'no_row', 'dialog', 'force_offered',
@@ -1269,8 +1411,17 @@ export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 export const FACTORY_KIND_OF_WORK_PATH = '/api/v1/factory/kind-of-work';
 export const FACTORY_START_PREFILL_PATH = FACTORY_KIND_OF_WORK_PATH + '/prefill';
 export const FACTORY_DEFAULT_PICKS_PATH = '/api/v1/factory/default-picks';
-export const DEFAULT_PICK_FAMILIES = ['claude_code', 'codex', 'anton'] as const;
+/* One user default per family, in Settings' order (DefaultFamily in
+   kind_pick_contract.py). `codex` is the Codex engine's line, which takes
+   MindsHub model ids; `codex_tab` is the user's own Codex's line. */
+export const DEFAULT_PICK_FAMILIES = ['claude_code', 'codex', 'codex_tab', 'anton'] as const;
 export type DefaultFamily = typeof DEFAULT_PICK_FAMILIES[number];
+/* Mirrored as _DEFAULT_FAMILY in cowork-server's
+   cowork/factory/kind_of_work.py: the user default each harness reads at
+   Start, and the line Settings edits it on. */
+export const DEFAULT_FAMILY = {
+  claude_code: 'claude_code', codex_engine: 'codex', codex_tab: 'codex_tab', anton: 'anton',
+} as const satisfies Readonly<Record<StartHarness | 'anton', DefaultFamily>>;
 export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
@@ -1338,11 +1489,39 @@ export type ProposalLaunchMode = (typeof PROPOSAL_LAUNCH_MODES)[number];
 /** Mirrored in cowork-server's cowork/factory/contract.py (StartHarness):
     the paths the desktop Start box can offer when the shell carries their
     launcher. */
-export const START_HARNESSES = ['claude_code', 'codex_engine'] as const;
+export const START_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab'] as const;
 export type StartHarness = (typeof START_HARNESSES)[number];
+
+/** Mirrored in cowork-server's cowork/factory/contract.py
+    (HostedHarness): the harnesses desktop main runs in a hosted tab. */
+export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
+export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 export const CODEX_START_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;
+
+/* A harness and an effort it takes: one of Claude Code's levels; one of
+   Codex's for a Codex tab; for the Codex engine, any effort of
+   ENGINE_EFFORT_PATTERN's shape, since the engine takes the levels its model
+   advertises, such as "none", and the sidecar checks the level against that
+   listing; or none for Anton, which has no effort set on this build. No
+   effort, the harness's own default, fits every harness. */
+export type HarnessEffort =
+  | { readonly harness: 'claude_code'; readonly effort: ClaudeEffortLevel | null }
+  | { readonly harness: 'codex_tab'; readonly effort: CodexEffortLevel | null }
+  | { readonly harness: 'codex_engine'; readonly effort: string | null }
+  | { readonly harness: 'anton'; readonly effort: null };
+
+/* Mirrored as harness_offers in cowork-server's cowork/factory/ask_records.py:
+   whether a harness offers an effort, read from untrusted JSON. A proposal's
+   parser, a Start pick's check and a relaunch answer's parser all ask it. */
+export function harnessOffers(pair: { readonly harness: StartHarness | 'anton'; readonly effort: unknown }): pair is HarnessEffort {
+  const { harness, effort } = pair;
+  if (effort === null) return true;
+  if (typeof effort !== 'string' || harness === 'anton') return false;
+  if (harness === 'codex_engine') return ENGINE_EFFORT_PATTERN.test(effort);
+  return isOneOf(harness === 'codex_tab' ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS, effort);
+}
 
 /** Mirrors the engine's PermissionMode in cowork-server's
     cowork/coding/contracts.py: Code mode's labels "Read only", "Ask for

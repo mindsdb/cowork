@@ -12,13 +12,14 @@ import {
 } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
 import { readRefusalObject } from '../../lib/httpRefusal';
+import { underBase } from '../contractRoute';
 import { readFactoryRoute } from '../factoryRead';
 import { startRefusal, StartRequestError, type StartRefusal } from '../start/startRequest';
 
 const t = sharedTranslator('factory');
 
-/* The route relative to BASE (/api/v1), for readFactoryRoute. */
-const COORDINATOR_ROUTE = FACTORY_COORDINATOR_PATH.slice('/api/v1'.length);
+/* The route under BASE, for readFactoryRoute. */
+const COORDINATOR_ROUTE = underBase(FACTORY_COORDINATOR_PATH);
 
 /* An answer that doesn't hold the contract's shape. */
 export class CoordinatorAnswerUnreadable extends Error {}

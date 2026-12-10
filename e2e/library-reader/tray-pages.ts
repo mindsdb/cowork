@@ -1,8 +1,9 @@
 /* `?tray=1` answers the tray's note, send, Resolve and Back to tray routes
    here, as the sidecar does, so a highlight made in the real browser saves,
    lists and marks. Like the sidecar, the sends list holds only open sends
-   unless `open` is false, which adds the resolved ones and the ones the user
-   took back, and the notes list names the page's latest return that gave
+   unless `open` is false, which adds the resolved ones and, for each note
+   still in the tray, the newest return of a message Cowork entered that
+   carried it, and the notes list names the page's latest return that gave
    back a note still in the tray. `?tray=sends` starts with two sends from
    the page: an Answered one, and a newer one the sidecar returned with
    `not_delivered`, whose note is back in the tray. `&reason=` names another
@@ -103,6 +104,25 @@ function lastReturn(sends: readonly TraySendRow[], carried: Record<string, reado
   return { send_id: latest.send_id, agent_name: latest.agent_name, reason: latest.reason, returned_at: latest.updated_at };
 }
 
+/* The returns of a message Cowork entered, so the writer may already hold
+   its notes (cowork-server's _entered_return in cowork/factory/tray.py). The
+   sidecar counts a not_delivered return only once desktop main reported
+   the message written, which the seeded one stands for. */
+const ENTERED_RETURNS: ReadonlySet<TrayReason> = new Set<TrayReason>([
+  'taken_back', 'taken_back_by_user', 'stopped_by_hook', 'not_delivered',
+]);
+
+/* cowork-server's _sent_tab_returns: for each note still in the tray, the
+   newest return of a message Cowork entered that carried it, by created_at. */
+function sentTabReturns(sends: readonly TraySendRow[], carried: Record<string, readonly string[]>,
+  inTray: readonly TrayNote[]): Set<string> {
+  const newest = new Map<string, string>();
+  sends.filter(send => send.state === 'returned' && send.reason !== null && ENTERED_RETURNS.has(send.reason))
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.send_id < b.send_id ? -1 : 1))
+    .forEach(send => (carried[send.send_id] ?? []).forEach(noteId => newest.set(noteId, send.send_id)));
+  return new Set(inTray.flatMap(note => newest.get(note.note_id) ?? []));
+}
+
 /* Each block wraps onto a second line in the reader at the specs' 1280 px
    window, so a mark at a block's end sits below a line of the same block. */
 const BLOCKS_BODY = [
@@ -142,10 +162,11 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
     }
     if (url.pathname.endsWith('/factory/library/tray/sends')) {
       const openOnly = url.searchParams.get('open') !== 'false';
-      const closedListed = (row: TraySendRow) => row.state === 'resolved'
-        || (row.state === 'returned' && row.reason === 'taken_back_by_user');
-      const listed = sends.filter(row => row.page_id === pageId
-        && ((TRAY_OPEN_STATES as readonly TraySendState[]).includes(row.state) || (!openOnly && closedListed(row))));
+      const pageSends = sends.filter(row => row.page_id === pageId);
+      const returns = sentTabReturns(pageSends, carried, notes.filter(row => row.page_id === pageId));
+      const closedListed = (row: TraySendRow) => row.state === 'resolved' || returns.has(row.send_id);
+      const listed = pageSends.filter(row =>
+        (TRAY_OPEN_STATES as readonly TraySendState[]).includes(row.state) || (!openOnly && closedListed(row)));
       return Response.json({ sends: listed });
     }
     /* take_back_send: an open send past `sending` comes back with

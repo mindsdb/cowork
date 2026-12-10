@@ -80,6 +80,7 @@
   "worktree": {
     "ports": "此工作树可用的端口：{ports}。",
     "busy": "{agent} 正在此分支的文件夹中工作。请在其空闲后启动。",
+    "codexHolder": "{holder} 的 Codex 正在其终端中运行。结束它即可在此启动 {agent}。",
     "idle": "启动将停止 {agent} 并打开此分支的文件夹。",
     "uncommitted": "{repo} 中未提交的更改：{files}",
     "checkFailed": "Cowork 无法检查工作树，正在重新检查…",
@@ -89,6 +90,7 @@
     "moreFiles": "{count, plural, other {另外 # 个文件}}",
     "background": "{agent} 正在此分支的文件夹中运行后台任务。开始会将其与 {agent} 一起停止。",
     "resumeBusy": "{agent} 正在此分支的文件夹中工作。请在其空闲后恢复。",
+    "resumeCodexHolder": "{holder} 的 Codex 正在其终端中运行。结束它即可在此恢复此智能体。",
     "resumeFailed": "Cowork 未能将文件夹交还给此代理。请再次尝试“恢复”。",
     "reconnecting": "正在重新连接 Cowork… 你输入的内容会在 Cowork 响应后发送给代理。",
     "refused": {
@@ -104,6 +106,7 @@
   },
   "handoff": {
     "approvePlan": "批准计划",
+    "approvePlanQuestion": "批准{agent}的计划？",
     "estimate": "{low} 至 {high} 小时",
     "noteLimit": "请输入不超过 4,000 个字符。",
     "openWorkItem": "打开工作项",
@@ -289,6 +292,7 @@
       "answered": "已答复",
       "allowed": "你已允许一次",
       "answered_in_tab": "智能体报告已继续执行",
+      "answeredInChat": "已在智能体的聊天中答复",
       "withdrawn": "已撤回",
       "answerUnconfirmed": "无法确认哪个答复已生效",
       "restarted": "Cowork 已重启",
@@ -308,6 +312,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "planRevised": "计划已修订",
       "notStarted": "未启动",
       "workItemChanged": "未启动：工作项已更改",
       "workItemClosed": "未启动：工作项已关闭",
@@ -353,6 +358,16 @@
       "answeredSentence": "你：{answer} 已写回调查结果。",
       "closed": "此问题已关闭。",
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
+    },
+    "anton": {
+      "asks": "Anton 提问：{question}",
+      "asked": "Anton 曾提问：{question}",
+      "waitsQuestion": "Anton 还会等待 {minutes, plural, other {# 分钟}}，之后将在没有答复的情况下结束本轮 · “延长时间”可增加 5 分钟",
+      "waitsApproval": "Anton 还会等待 {minutes, plural, other {# 分钟}}，之后将不做此更改并继续 · “延长时间”可增加 5 分钟",
+      "moreTime": "延长时间",
+      "moreTimeFailed": "Cowork 无法延长时间。",
+      "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
+      "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
     }
   },
   "reader": {
@@ -432,7 +447,7 @@
     },
     "harness": {
       "claude_code": "Claude Code",
-      "codex_tab": "Codex · 你的登录",
+      "codex_tab": "Codex · 你的账号",
       "codex_engine": "Codex · MindsHub",
       "anton": "Anton"
     },
@@ -460,7 +475,7 @@
       "paths": {
         "claude_own_login": "Claude · 你的登录",
         "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 你的登录",
+        "codex_tab": "Codex · 你的账号",
         "codex_engine": "Codex · MindsHub",
         "anton": "Anton"
       },
@@ -489,8 +504,9 @@
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
     "openFailed": "无法打开此智能体。",
-    "backgroundOff": "Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
+    "ownClaudeCode": "{agent} 自己的 Claude Code，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
+    "ownCodex": "{agent} 自己的 Codex，使用你的账号，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。",
     "chat": "聊天",
     "terminal": "终端",
     "close": "关闭 {agent} 的页面",
@@ -499,8 +515,14 @@
     "ended": "已结束",
     "resume": "恢复",
     "resumeFailed": "无法恢复此智能体。",
+    "trustHooks": "请在 /hooks 中信任 Cowork 的钩子，然后重新开始。Codex 打开时没有开始行。",
+    "startAgain": "重新开始",
+    "startAgainFailed": "无法重新开始此智能体。",
+    "pickHint": "在 Codex 的选择器中，以这一行开头的对话就是此智能体的对话。如果没有这样的对话，说明此智能体的开始行从未运行：请按 Esc，然后粘贴这一行。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
+    "codex": "Codex",
+    "codexTopLine": "codex · {path}",
     "defaultModel": "默认模型",
     "ultracode": "ultracode",
     "worktree": "工作树 {path}，提交 {commit}",
@@ -523,6 +545,7 @@
   },
   "launch": {
     "before": "{agent} 启动之前",
+    "codexNoSkills": "Codex 标签页暂时无法加载 {agent} 的 Factory 技能，因此 {agent} 会在没有这些技能的情况下启动。",
     "refused": "无法开始",
     "startAnyway": "仍然启动",
     "retry": "重试",
@@ -531,6 +554,20 @@
     "checks": {
       "cli_missing": "这台电脑没有安装 Claude Code",
       "cliMissingBody": "请安装 Claude Code，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
+      "codex_missing": "这台电脑没有安装 Codex CLI",
+      "codexMissingBody": "请安装 Codex CLI，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
+      "codex_below_minimum": "请更新 Codex 以完整记录此标签页",
+      "codex_folder_untrusted": "Codex 不信任此仓库",
+      "codexFolderUntrustedBody": "Codex 不会加载它不信任的文件夹中的规则，所以 Cowork 在 git push 和 gh 写入之前发出的请求永远不会到达你。请在 Codex 中信任此仓库，然后重试。",
+      "codex_folder_trust_unknown": "标签页打开时，Codex 会询问你是否信任此仓库。请选择“Trust and continue”，否则 Cowork 在 git push 和 gh 写入之前发出的请求将不会到达你。",
+      "codex_project_config_untrusted": "{file} 添加了 {name}，而 Codex 尚未信任此仓库",
+      "codexProjectConfigUntrustedBody": "Codex 只会在它信任的仓库中加载该服务器，在此之前 Cowork 无法让它先询问。请在 Codex 中打开此仓库，选择“Trust and continue”，然后重试。",
+      "codex_project_server_url_private": "{file} 以一个可能含有密钥的 URL 添加了 {name}",
+      "codexProjectServerUrlPrivateBody": "要让该服务器先询问，Cowork 必须通过命令行把它的 URL 传给 Codex，而这台 Mac 上的其他程序可以读取命令行。该 URL 带有用户名、查询或片段，可能含有密钥，因此 Cowork 不会传递它。请在你自己的 Codex config.toml 中定义该服务器，然后重试。",
+      "codex_server_name_unaddressable": "Cowork 无法让 {name} 在 Codex 中先询问",
+      "codexServerNameUnaddressableBody": "Codex 的启动覆盖只能作用于由字母、数字和 _ - : @ / 组成的名称。请在 Codex 的 config.toml 中重命名或关闭它，然后重试。",
+      "codex_server_name_reserved": "Codex 的 config.toml 中有自己的名为 {name} 的服务器",
+      "codexServerNameReservedBody": "Codex 会把它合并到 Cowork 的同名服务器中。请在 config.toml 中重命名你的服务器，然后重试。",
       "sidecar_waiting": "正在等待 Cowork 的服务",
       "shellReadTitle": "Cowork 无法读取你的 shell 设置",
       "shellReadExited": "{file} 以代码 {exit} 退出，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
@@ -538,10 +575,12 @@
       "shellReadEmpty": "{file} 没有给 Cowork 任何环境，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
       "shellReadUnsupported": "Cowork 只在 macOS 上读取你的 shell 设置，所以 {agent} 会以基本环境和启动时的 PATH 启动。",
       "claude_version_unread": "Cowork 无法读取你的 Claude Code 版本，所以你要在 {agent} 的终端里回答它的请求。",
+      "codexVersionUnread": "Cowork 无法读取你的 Codex 版本，所以可能无法完整记录此标签页。",
       "claude_below_2_1_310": "更新 Claude Code，以完整记录子智能体和缓存写入",
       "claude_below_2_1_337": "Claude Code 需要更新，你才能在收件箱中回答 {agent} 的请求。",
       "effort_env_exported": "你的 shell 设置了 CLAUDE_CODE_EFFORT_LEVEL，它会覆盖为 {agent} 选择的 effort。",
-      "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。"
+      "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。",
+      "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
@@ -571,17 +610,19 @@
       "config_unreadable": "Cowork 无法读取代理的权限设置",
       "go_check_unanswered": "Cowork 的服务没有及时响应",
       "start_line_refused": "它的开始行是一个 Claude Code 命令名",
-      "model_refused": "Claude Code 不接受这个模型名",
-      "effort_refused": "Claude Code 不接受这个 effort",
-      "permission_mode_refused": "Claude Code 不接受这个权限模式",
+      "codexStartLineRefused": "它的开始行为空，或含有 Codex 不接受的字符",
+      "model_refused": "{cli} 不接受这个模型名",
+      "effort_refused": "{cli} 不接受这个 effort",
+      "permission_mode_refused": "{cli} 不接受这个权限模式",
       "agent_writes_code": "Cowork 只为不写代码的智能体准备工作树",
       "worktree_failed": "Cowork 无法准备它的工作树",
       "tokens_failed": "Cowork 的服务没有登记它的会话",
       "files_failed": "Cowork 无法写入它的会话文件",
-      "spawn_failed": "Claude Code 没有启动",
+      "spawn_failed": "{cli} 没有启动",
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
-      "permission_changed": "此卡片显示后，代码项目的权限模式已更改"
+      "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请重新启动以查看警告"
     }
   },
   "workspace": {
@@ -638,7 +679,7 @@
   "tray": {
     "button": "托盘",
     "buttonNotes": "托盘，{count, plural, other {# 条笔记}}",
-    "buttonSent": "托盘，已发送 {count} 条",
+    "buttonSent": "托盘，{count, plural, other {已发送 # 条}}",
     "title": "托盘",
     "notesTab": "笔记",
     "sentTab": "已发送",
@@ -755,7 +796,6 @@
         "resolved": "已解决"
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
-      "stoppedByHook": "你的某个钩子在 {agent} 回答前让它停了下来。{agent} 仍持有 Cowork 的消息，可能会按这些笔记行事。笔记已回到托盘，重新发送可能让 {agent} 收到两次。",
       "resolve": "标为已解决",
       "takeBack": "退回托盘",
       "resolved": "已解决"

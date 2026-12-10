@@ -1349,7 +1349,9 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     if (browserCallId) {
       const idx = state.steps.findIndex((s) => s.badge === BROWSER_ACTION_BADGE && s._toolUseId === browserCallId);
       if (!phase && !event.subtype && idx === -1 && event.content === BROWSER_TOOL) {
-        // A call whose tool_done never came (it can be throttled away) ends where the next starts.
+        // A call whose tool_done never came (an older sidecar could throttle it away) ends where the next starts.
+        // A cut turn's calls end with the turn. In a reply with two browser calls this closes the first early,
+        // and its own tool_done then stamps its real end.
         const steps = closeOpenSteps(state.steps, eventTs, (s) => s.badge === BROWSER_ACTION_BADGE);
         return { ...state, steps: [...steps, browserActionStep({ id: `step-${steps.length + 1}`, toolUseId: browserCallId, at: eventTs })] };
       }

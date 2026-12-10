@@ -1,7 +1,7 @@
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildAskRules } from './ask-rules';
 import { buildClaudeArgs } from './launch-args';
 import { buildRelaunchArgs } from './resume-args';
@@ -14,6 +14,7 @@ import {
   buildTokensFile,
   capabilityTokenHashes,
   mintCapabilityTokens,
+  replaceFileBeside,
   rewriteSessionFolder,
   sessionFilePaths,
   sessionFolderPath,
@@ -228,6 +229,7 @@ describe('writeSessionFolder', () => {
       permissionMode: 'default',
       extraDirs: [join(home, 'other-repo')],
       startLine: 'Start work',
+      coworkTools: 'flags',
     });
     if (!result.ok) throw new Error(result.refused);
 
@@ -415,14 +417,15 @@ describe('rewriteSessionFolder', () => {
     await written();
     const answer = {
       session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
-      harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
+      harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
-      conversation_empty: false, memory_md: '', plugin_skills: [], tab_open: true, ports: {},
+      conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+      start_line: null, trust_step: false, ask_first: false, pick_hint: null,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({
         answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' },
-        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4',
+        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags',
       });
       if (!args.ok) throw new Error(args.refused);
       const tokens = mintCapabilityTokens();
@@ -433,5 +436,37 @@ describe('rewriteSessionFolder', () => {
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);
     }
+  });
+});
+
+describe('replaceFileBeside', () => {
+  let folder: string;
+
+  beforeEach(async () => { folder = await mkdtemp(join(tmpdir(), 'replace-beside-')); });
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('replaces the file whole with the mode it names, and leaves nothing beside it', async () => {
+    const file = join(folder, 'cowork.rules');
+    await writeFile(file, 'old', { mode: 0o600 });
+    await replaceFileBeside(file, 'new', 0o644);
+    expect(await readFile(file, 'utf8')).toBe('new');
+    expect((await stat(file)).mode & 0o777).toBe(0o644);
+    expect(await readdir(folder)).toEqual(['cowork.rules']);
+  });
+
+  it('keeps the old file and removes the new one when its write fails', async () => {
+    const file = join(folder, 'cowork.rules');
+    await writeFile(file, 'old');
+    const probe = await open(join(folder, 'probe'), 'w');
+    const prototype = Object.getPrototypeOf(probe) as { writeFile: () => Promise<void> };
+    await probe.close();
+    await rm(join(folder, 'probe'));
+    vi.spyOn(prototype, 'writeFile').mockRejectedValue(Object.assign(new Error('no space'), { code: 'ENOSPC' }));
+    await expect(replaceFileBeside(file, 'new', 0o644)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(await readFile(file, 'utf8')).toBe('old');
+    expect(await readdir(folder)).toEqual(['cowork.rules']);
   });
 });

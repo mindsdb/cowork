@@ -8,13 +8,14 @@ import {
 import {
   DIALOG_MARKERS,
   HOOKLESS_DIALOGS,
-  boxHoldsWritten,
   boxStartOf,
   dialogHoldsSend,
+  dialogShows,
   findInputBox,
   historyKeyRecalls,
   readBoxMessage,
   readBoxWords,
+  readBoxWritten,
   readInputArea,
   readScreenTurn,
   readTakeBackScreen,
@@ -23,14 +24,15 @@ import {
   screenMessage,
   screenReadyForEnter,
   screenTypable,
-  skeletonOf,
   stoppedEntries,
   stoppedEntryIs,
+  toolMayAsk,
   type ScreenBlocker,
   type ScreenMessage,
   type ScreenMessagePart,
   type ScreenSnapshot,
 } from './claude-screen';
+import { skeletonOf } from './screen-skeleton';
 
 /*
  * The screen check against Claude Code 2.1.337's own output: the recorded
@@ -73,11 +75,13 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
   });
 
   it('measures both ways: no false clear, no false ready and no false hold in 202 states', async () => {
-    const replayed = await REPLAYED;
-    const falseClears = replayed.filter((r) => r.check.clear && !r.truth.clear).map((r) => r.label);
-    const falseReady = replayed.filter((r) => r.check.ready && !r.truth.ready).map((r) => r.label);
+    const replayed = (await REPLAYED).map((r) => ({
+      label: r.label, truth: r.truth, clear: screenClear(r.screen, r.editorMode), ready: screenReadyForEnter(r.screen, r.editorMode),
+    }));
+    const falseClears = replayed.filter((r) => r.clear && !r.truth.clear).map((r) => r.label);
+    const falseReady = replayed.filter((r) => r.ready && !r.truth.ready).map((r) => r.label);
     const falseHolds = replayed
-      .filter((r) => (r.truth.clear && !r.check.clear) || (r.truth.ready && !r.check.ready))
+      .filter((r) => (r.truth.clear && !r.clear) || (r.truth.ready && !r.ready))
       .map((r) => r.label);
     expect(replayed).toHaveLength(202);
     expect({ falseClears, falseReady, falseHolds }).toEqual({ falseClears: [], falseReady: [], falseHolds: [] });
@@ -123,6 +127,19 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readInputArea((await fixtureScreen('pasted-placeholder')).screen)?.text)
       .toBe('Notes from the Library page: [Pasted text #1 +19 lines]');
     expect(readInputArea((await fixtureScreen('multiline-draft')).screen)?.text).toBe('draft alphaline one\nline two\nline three');
+  });
+
+  /* A later Claude Code may draw a paste's placeholder in another form. The
+     box then holds words the screen check can't place, so it names the
+     screen as one it doesn't recognize rather than as other words. */
+  it('reads a paste placeholder of a form Claude Code 2.1.337 never draws as an unrecognized screen', () => {
+    for (const input of ['Notes on the intro\n[Pasted #1 · 3 lines]', '[Pasted text #1 (3 lines)]', 'my draft [Pasted]']) {
+      expect(readScreenVerdict(inputScreen(input, 80), 'normal'), input).toEqual({ kind: 'blocked', blocker: 'unrecognized' });
+      expect(screenReadyForEnter(inputScreen(input, 80), 'normal'), input).toBe(false);
+    }
+    for (const input of ['Notes on the intro\n[Pasted text #1 +3 lines]', '[Pasted text #2]', 'a [Paste] of words', '[pasted text]']) {
+      expect(readScreenVerdict(inputScreen(input, 80), 'normal'), input).toEqual({ kind: 'text', glyphShown: true });
+    }
   });
 
   it('reads a box with a draft under a running turn as text, which is not clear (B4)', async () => {
@@ -512,63 +529,86 @@ describe('the box against what Cowork wrote, before each later write and its Ent
   const typed = (text: string): ScreenMessagePart => ({ kind: 'typed', text });
   const pasted = (text: string): ScreenMessagePart => ({ kind: 'pasted', text });
 
-  it("reads the box as Cowork's parts so far, each paste as its placeholder or its text, the last perhaps not drawn yet", () => {
+  it("reads the box as all of Cowork's parts so far or a start of them, each paste as its placeholder or its text, the last perhaps not drawn yet", () => {
     const written = [typed('Notes on the intro\n'), pasted('line one\nline two'), typed('\nMy note: ok.')];
-    expect(boxHoldsWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]\nMy note: ok.', 80), '', written)).toBe(true);
-    expect(boxHoldsWritten(inputScreen('Notes on the intro\nline one\nline two\nMy note', 80), '', written)).toBe(true);
-    expect(boxHoldsWritten(inputScreen('Notes on the intro', 80), '', written.slice(0, 2))).toBe(true);
-    expect(boxHoldsWritten(inputScreen('', 80), '', [])).toBe(true);
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]\nMy note: ok.', 80), '', written)).toBe('whole');
+    expect(readBoxWritten(inputScreen('Notes on the intro\nline one\nline two\nMy note: ok.', 80), '', written)).toBe('whole');
+    expect(readBoxWritten(inputScreen('Notes on the intro\nline one\nline two\nMy note', 80), '', written)).toBe('part');
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]', 80), '', written)).toBe('part');
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]', 80), '', written.slice(0, 2))).toBe('whole');
+    expect(readBoxWritten(inputScreen('Notes on the intro', 80), '', written.slice(0, 2))).toBe('part');
+    expect(readBoxWritten(inputScreen('', 80), '', written)).toBe('part');
+    expect(readBoxWritten(inputScreen('', 80), '', [])).toBe('whole');
+    /* The space before Enter for a message that ends on `\` shows nothing. */
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]\nMy note: ok.', 80), '', [...written, typed(' ')])).toBe('whole');
     /* A placeholder of another line count is another paste. */
-    expect(boxHoldsWritten(inputScreen('Notes on the intro\n[Pasted text #1 +3 lines]', 80), '', written)).toBe(false);
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +3 lines]', 80), '', written)).toBe('other');
+  });
+
+  /* Claude Code 2.1.337 took a 4,000-character typed note written at once
+     as four pastes and drew this row. */
+  it('never reads a paste placeholder as a typed part, however long the part', () => {
+    const note = 'a'.repeat(3_997).replace(/a{999}/gu, (run) => `${run}\n`);
+    const placeholders = inputScreen('[Pasted text #2][Pasted text #3][Pasted text #4][Pasted text #5]', 120);
+    expect(readBoxWritten(placeholders, '', [typed(note)])).toBe('other');
+    expect(readBoxWritten(inputScreen('[Pasted text #2 +3 lines]', 120), '', [typed(note)])).toBe('other');
+    expect(readBoxWritten(inputScreen(note.slice(0, 1_200), 120), '', [typed(note)])).toBe('part');
   });
 
   it("reads the user's own prompt, put back after Cowork's words when the user's hook blocks it, as words Cowork didn't write", () => {
     const written = [typed('Notes on the intro\n'), pasted('line one\nline two')];
-    expect(boxHoldsWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]run the tests again', 80), '', written)).toBe(false);
-    expect(boxHoldsWritten(inputScreen('run the tests againNotes on the intro', 80), '', written)).toBe(false);
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]run the tests again', 80), '', written)).toBe('other');
+    expect(readBoxWritten(inputScreen('run the tests againNotes on the intro', 80), '', written)).toBe('other');
   });
 
   it("reads a prompt of the user's with no letter or digit, put back mid-typing, as words Cowork didn't write", () => {
     const written = [typed('Notes on the intro\n'), pasted('line one\nline two'), typed('\nMy note: ok?! See [page.md:7](library:pg_1#L7) 👍')];
-    expect(boxHoldsWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]\nMy note: ok?! See [page.md:7](library:pg_1#L7) 👍', 80), '', written)).toBe(true);
+    expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]\nMy note: ok?! See [page.md:7](library:pg_1#L7) 👍', 80), '', written)).toBe('whole');
     for (const prompt of ['?!', '...', '👍']) {
-      expect(boxHoldsWritten(inputScreen(`Notes on the intro\n[Pasted text #1 +1 lines]\n${prompt}`, 80), '', written.slice(0, 2))).toBe(false);
-      expect(boxHoldsWritten(inputScreen(`Notes on the intro\n[Pasted text #1 +1 lines]\n${prompt}\nMy note: ok?! See [page.md:7](library:pg_1#L7) 👍`, 80), '', written)).toBe(false);
-      expect(boxHoldsWritten(tallBoxScreen(['[Pasted text #1 +1 lines]', prompt, 'My note: ok?! See [page.md:7](library:pg_1#L7) 👍'], 80), '', written)).toBe(false);
+      expect(readBoxWritten(inputScreen(`Notes on the intro\n[Pasted text #1 +1 lines]\n${prompt}`, 80), '', written.slice(0, 2))).toBe('other');
+      expect(readBoxWritten(inputScreen(`Notes on the intro\n[Pasted text #1 +1 lines]\n${prompt}\nMy note: ok?! See [page.md:7](library:pg_1#L7) 👍`, 80), '', written)).toBe('other');
+      expect(readBoxWritten(tallBoxScreen(['[Pasted text #1 +1 lines]', prompt, 'My note: ok?! See [page.md:7](library:pg_1#L7) 👍'], 80), '', written)).toBe('other');
     }
   });
 
-  it("reads a Send anyway's draft as the box's start, and a tall box's last rows as a run of Cowork's parts", () => {
+  it("reads a Send anyway's draft as the box's start, and a tall box's last rows as a run of Cowork's parts that ends at their end or before it", () => {
     const start = boxStartOf(inputScreen('my draft', 80));
     expect(start).toBe('mydraft');
-    expect(boxHoldsWritten(inputScreen('my draft Notes on the intro', 80), start, [typed(' Notes on the intro')])).toBe(true);
-    expect(boxHoldsWritten(inputScreen('my draft Notes on the intro more', 80), start, [typed(' Notes on the intro')])).toBe(false);
-    expect(boxHoldsWritten(inputScreen('Notes on the intro', 80), start, [typed(' Notes on the intro')])).toBe(false);
+    expect(readBoxWritten(inputScreen('my draft Notes on the intro', 80), start, [typed(' Notes on the intro')])).toBe('whole');
+    expect(readBoxWritten(inputScreen('my draft Notes on', 80), start, [typed(' Notes on the intro')])).toBe('part');
+    expect(readBoxWritten(inputScreen('my draft', 80), start, [typed(' Notes on the intro')])).toBe('part');
+    expect(readBoxWritten(inputScreen('my draft Notes on the intro more', 80), start, [typed(' Notes on the intro')])).toBe('other');
+    expect(readBoxWritten(inputScreen('Notes on the intro', 80), start, [typed(' Notes on the intro')])).toBe('other');
     /* A draft's own marks are part of its start, and only they are. */
     const asked = boxStartOf(inputScreen('my draft?!', 80));
     expect(asked).toBe('mydraft?!');
-    expect(boxHoldsWritten(inputScreen('my draft?! Notes on the intro', 80), asked, [typed(' Notes on the intro')])).toBe(true);
-    expect(boxHoldsWritten(inputScreen('my draft Notes on the intro ?!', 80), start, [typed(' Notes on the intro')])).toBe(false);
+    expect(readBoxWritten(inputScreen('my draft?! Notes on the intro', 80), asked, [typed(' Notes on the intro')])).toBe('whole');
+    expect(readBoxWritten(inputScreen('my draft Notes on the intro ?!', 80), start, [typed(' Notes on the intro')])).toBe('other');
     const lines = [typed('Notes on the intro\nPassage one\nPassage two\nMy note: ok.')];
-    expect(boxHoldsWritten(tallBoxScreen(['Passage two', 'My note: ok.'], 80), '', lines)).toBe(true);
-    expect(boxHoldsWritten(tallBoxScreen(['My note: ok.', 'run the tests again'], 80), '', lines)).toBe(false);
+    expect(readBoxWritten(tallBoxScreen(['Passage two', 'My note: ok.'], 80), '', lines)).toBe('whole');
+    expect(readBoxWritten(tallBoxScreen(['Passage one', 'Passage two'], 80), '', lines)).toBe('part');
+    expect(readBoxWritten(tallBoxScreen(['My note: ok.', 'run the tests again'], 80), '', lines)).toBe('other');
   });
 
   it("reads Cowork's next message as its own until the user's blocking hook puts the last one back after it (c-blocktyping1, c-blocktypingenter1)", async () => {
     const typing = recordedParts('r13-c-blocktyping1-120x32', 'tB');
-    /* 1,050 ms into the typing, the five parts are in and the hook still runs. */
+    /* 1,050 ms into the typing, the five parts are in, the box shows the
+       first four, and the hook still runs. */
     const before = await recordedScreen('r13-c-blocktyping1-120x32', 'tB-arm', 1050);
     expect(readScreenVerdict(before, 'normal')).toEqual({ kind: 'blocked', blocker: 'prompt_hooks' });
-    expect(boxHoldsWritten(before, '', typing)).toBe(true);
+    expect(readBoxWritten(before, '', typing)).toBe('part');
+    expect(readBoxWritten(before, '', typing.slice(0, 4))).toBe('whole');
     const after = await recordedScreen('r13-c-blocktyping1-120x32', 'tB-after', 0);
     expect(readInputArea(after)?.text).toContain('snd_crit12tA');
-    expect(boxHoldsWritten(after, '', typing)).toBe(false);
+    expect(readBoxWritten(after, '', typing)).toBe('other');
     const entering = recordedParts('r13-c-blocktypingenter1-120x32', 'eB');
-    expect(boxHoldsWritten(await recordedScreen('r13-c-blocktypingenter1-120x32', 'eB-arm', 1050), '', entering)).toBe(true);
+    const drawing = await recordedScreen('r13-c-blocktypingenter1-120x32', 'eB-arm', 1050);
+    expect(readBoxWritten(drawing, '', entering)).toBe('part');
+    expect(readBoxWritten(drawing, '', entering.slice(0, 4))).toBe('whole');
     /* Right before Cowork's Enter, which submitted both messages. */
     const enter = await recordedScreen('r13-c-blocktypingenter1-120x32', 'eB-enter', -1);
     expect(readScreenVerdict(enter, 'normal').kind).toBe('text');
-    expect(boxHoldsWritten(enter, '', entering)).toBe(false);
+    expect(readBoxWritten(enter, '', entering)).toBe('other');
   });
 
   it.each([
@@ -579,13 +619,13 @@ describe('the box against what Cowork wrote, before each later write and its Ent
     /* Right before each write and the Enter: the box held Cowork's first
        part alone, then "?!" after the paste. */
     const first = await recordedScreen(name, `${scenario}-w1`, -1);
-    expect(boxHoldsWritten(first, '', parts.slice(0, 1))).toBe(true);
+    expect(readBoxWritten(first, '', parts.slice(0, 1))).toBe('whole');
     const note = await recordedScreen(name, `${scenario}-w2`, -1);
     expect(readInputArea(note)?.text).toMatch(/\[Pasted text #\d+ \+4 lines\]\n\?!$/u);
-    expect(boxHoldsWritten(note, '', parts.slice(0, 2))).toBe(false);
+    expect(readBoxWritten(note, '', parts.slice(0, 2))).toBe('other');
     const enter = await recordedScreen(name, `${scenario}-enter`, -1);
     expect(readScreenVerdict(enter, 'normal').kind).toBe('text');
-    expect(boxHoldsWritten(enter, '', parts)).toBe(false);
+    expect(readBoxWritten(enter, '', parts)).toBe('other');
   });
 });
 
@@ -626,18 +666,39 @@ describe("Cowork's message on the screen", () => {
     expect(readTakeBackScreen(under, TRAY_MESSAGE)).toEqual({ queued: false, after: 'nothing' });
   });
 
-  it("reads the box as holding the message by its own text, never by a paste placeholder alone", () => {
+  it("reads the box as holding the message by its first line, or a tall box's by its last line and one more of its lines", () => {
     const read = (screen: Parameters<typeof readBoxMessage>[0]) => readBoxMessage(screen, TRAY_MESSAGE);
     expect(read(transcriptScreen([], 'snd_1: notes from the Library tray on page.md.', 60))).toBe('held');
-    expect(read(transcriptScreen([], 'Passage 1 at page.md:7.\n[Pasted text #1 +4 lines]', 60))).toBe('held');
-    /* The user's own paste of the same line count shows the same placeholder. */
+    expect(read(tallBoxScreen(['snd_1: notes from the Library tray on page.md.', 'Passage 1 at page.md:7.'], 60))).toBe('held_tall');
+    expect(read(tallBoxScreen(['My note: reply with the single word ok.', '[page.md:7](library:pg_1#L7)'], 60))).toBe('held_tall');
+    expect(read(tallBoxScreen(['Passage 1 at page.md:7.', '[Pasted text #1 +4 lines]', '[page.md:7](library:pg_1#L7)'], 60))).toBe('held_tall');
+    /* The user's own prompt can hold a note line, a passage line or the
+       link line, and the user's own paste of the same line count shows the
+       same placeholder. */
+    expect(read(transcriptScreen([], 'Passage 1 at page.md:7.\n[Pasted text #1 +4 lines]', 60))).toBe('not_held');
+    expect(read(transcriptScreen([], 'My note: reply with the single word ok. And the intro too?', 60))).toBe('not_held');
+    expect(read(transcriptScreen([], 'Open [page.md:7](library:pg_1#L7) and quote it', 60))).toBe('not_held');
+    expect(read(transcriptScreen([], 'My note: reply with the single word ok.\n[page.md:7](library:pg_1#L7)', 60))).toBe('not_held');
+    expect(read(tallBoxScreen(['[page.md:7](library:pg_1#L7)'], 60))).toBe('not_held');
+    expect(read(tallBoxScreen(['My note: reply with the single word ok.', 'Passage 1 at page.md:7.'], 60))).toBe('not_held');
     expect(read(transcriptScreen([], '[Pasted text #1 +4 lines]', 60))).toBe('not_held');
     expect(read(transcriptScreen([], '[Pasted text #2 +9 lines]', 60))).toBe('not_held');
     expect(read(transcriptScreen([], 'snd_1: notes', 60))).toBe('not_held');
     expect(read(transcriptScreen([], '', 60))).toBe('not_held');
-    expect(read(tallBoxScreen(['My note: reply with the single word ok.', '[page.md:7](library:pg_1#L7)'], 60))).toBe('held_tall');
     expect(read(null)).toBe('unknown');
     expect(read({ cols: 60, rows: [[{ text: 'no box', dim: false }]] })).toBe('unknown');
+  });
+
+  it('reads a tall box by its last line only with one more showing of it, for a message that holds the line twice', () => {
+    const twice = screenMessage([
+      { kind: 'typed', text: 'snd_2: notes from the Library tray on page.md.\n[page.md:7](library:pg_1#L7)\n' },
+      { kind: 'pasted', text: 'one\ntwo' },
+      { kind: 'typed', text: '\n[page.md:7](library:pg_1#L7)' },
+    ])!;
+    expect(twice.marks).toEqual([twice.first, twice.last, twice.last]);
+    expect(readBoxMessage(tallBoxScreen(['[page.md:7](library:pg_1#L7)'], 60), twice)).toBe('not_held');
+    expect(readBoxMessage(tallBoxScreen(['[page.md:7](library:pg_1#L7)', '[Pasted text #1 +1 lines]', '[page.md:7](library:pg_1#L7)'], 60), twice))
+      .toBe('held_tall');
   });
 
   /* Up after the turn recalls the prompt from history, which took nothing
@@ -650,7 +711,8 @@ describe("Cowork's message on the screen", () => {
   });
 
   /* What Cowork's Ctrl+U presses leave, read before each: only the start of
-     what it wrote, as the presses delete from the end. */
+     what it wrote, as the presses delete from the end. The parts are those
+     Cowork wrote before its Stop, as the send passes them. */
   it("reads the box as Cowork's words only while it holds a start of what Cowork wrote", () => {
     const written = TRAY_PARTS.slice(0, 2);
     const words = (input: string) => readBoxWords(transcriptScreen([], input, 60), written);
@@ -662,6 +724,15 @@ describe("Cowork's message on the screen", () => {
     expect(words('my own draft')).toBe('other');
     expect(words('snd_1: notes from the Library tray on page.md. and mine')).toBe('other');
     expect(words('[Pasted text #1 +4 lines] [Pasted text #2 +4 lines]')).toBe('other');
+    /* A prompt of the user's that holds a paste or no letter or digit, as a
+       draft Cowork typed after or a prompt Claude Code put back in front of
+       Cowork's words, is the user's, even with a placeholder of the line
+       count Cowork's own paste shows. */
+    for (const input of ['[Pasted text #1 +4 lines]snd_1: notes from the Library', '[Pasted text #1 +4 lines] snd_1: notes', '[Pasted text #1 +4 lines]',
+      '...', '...snd_1: notes from the Library', '👍', '👍 snd_1: notes from the Library']) {
+      expect(words(input), input).toBe('other');
+    }
+    expect(readBoxWords(transcriptScreen([], '[Pasted text #1 +4 lines]', 60), TRAY_PARTS)).toBe('other');
     expect(readBoxWords(tallBoxScreen(['snd_1: notes from the Library tray on page.md.'], 60), written)).toBe('other');
     expect(readBoxWords(null, written)).toBe('other');
     const shell = transcriptScreen([], '', 60);
@@ -734,3 +805,53 @@ describe("Cowork's message on the screen", () => {
     expect(dialogHoldsSend(null, TRAY_MESSAGE)).toBe(false);
   });
 });
+
+/* Rows Claude Code 2.1.337 drew around a Bash call that asks for permission:
+   its tool line while the PreToolUse hook runs, the dialog's first chunk,
+   which already takes the box's place, and the whole dialog. */
+describe('the screen around a tool call that may ask', () => {
+  const COLS = 120;
+  const prompt = '❯ Run exactly this shell command with the Bash tool: touch q4-ran.txt   Do nothing else and do not explain.';
+  const rule = '─'.repeat(COLS);
+  const dashes = '╌'.repeat(COLS);
+  const rows = (texts: readonly string[]): ScreenSnapshot => ({ cols: COLS, rows: texts.map((text) => [{ text, dim: false }]) });
+  const toolLine = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', '✻ Baking… (running PreToolUse hook · 1s)', ''], '', COLS);
+  const firstDraw = rows([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', rule, ' Bash command', ' Create empty file q4-ran.txt', '',
+    dashes, ' touch q4-ran.txt', '╌'.repeat(27)]);
+  const dialog = rows([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', rule, ' Bash command', ' Create empty file q4-ran.txt', '',
+    dashes, ' touch q4-ran.txt', dashes, '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow access to', '   4. No', '',
+    ' Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt']);
+  const running = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Running…', '', '✻ Baking… (1s)', ''], '', COLS);
+  const done = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Done', '', '⏺ Created q4-ran.txt.', '', '✻ Cooked for 4s · done 1:14 AM', ''], '', COLS);
+
+  it("holds Cowork's Enter while the latest tool line waits or the PreToolUse hooks run", () => {
+    expect(readScreenVerdict(toolLine, 'normal')).toEqual({ kind: 'clear' });
+    expect(toolMayAsk(toolLine)).toBe(true);
+    const hooksOnly = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '', '✻ Baking… (running PreToolUse hooks… 1/2 · 2s)', ''], 'fix it', COLS);
+    expect(toolMayAsk(hooksOnly)).toBe(true);
+    const waitingOnly = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', '  ⎿  Tip: press ? for shortcuts', ''], 'fix it', COLS);
+    expect(toolMayAsk(waitingOnly)).toBe(true);
+    expect(toolMayAsk(running)).toBe(false);
+    expect(toolMayAsk(done)).toBe(false);
+    expect(toolMayAsk(inputScreen('fix it', COLS))).toBe(false);
+    expect(toolMayAsk(null)).toBe(false);
+  });
+
+  it('reads a dialog from its first chunk, which takes the place of the box, and no dialog on a box nothing blocks', () => {
+    expect(dialogShows(firstDraw)).toBe(true);
+    expect(dialogShows(dialog)).toBe(true);
+    expect(dialogShows(toolLine)).toBe(false);
+    expect(dialogShows(done)).toBe(false);
+    expect(dialogShows(inputScreen('fix it', COLS))).toBe(false);
+  });
+
+  it("reads a dialog under the box, the hookless ones included, as the screen check's dialog blocker reads it", () => {
+    const marked = transcriptScreen([prompt], 'fix it', COLS);
+    const below = (row: string): ScreenSnapshot => ({ ...marked, rows: [...marked.rows, [{ text: row, dim: false }]] });
+    expect(dialogShows(below(' Auto mode can learn your environment: set it up?'))).toBe(true);
+    expect(dialogShows(below(' ❯ 1. Yes'))).toBe(true);
+    expect(dialogShows(below(rule))).toBe(true);
+    expect(dialogShows(below('  ⏸ manual mode on · ? for shortcuts · ← for agents'))).toBe(false);
+  });
+});
+

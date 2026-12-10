@@ -30,34 +30,51 @@ export interface VersionLabelsPage {
   agent: string | null;
   /* The writer's session. */
   writerSessionId: string | null;
+  /* The version an open edit's draft started from: its byline reads "You ·
+     your edit starts here", and its diff side "Version 5 · you". Absent
+     while the page shows in Read. */
+  editBase?: number;
+}
+
+/* The session an `external` version names as the suspect of the outside
+   edit: its name at capture, else its id. Null when the version names none. */
+export function suspectedWriter(version: PageVersion): string | null {
+  if (version.actor.kind !== 'external' || !version.actor.id) return null;
+  return version.actor.name || version.actor.id;
 }
 
 /* The writer's `session` versions show the writer's name. Another agent's,
-   such as one started to update the page, show that agent's own name. */
-export function useVersionLabels({ agent, writerSessionId }: VersionLabelsPage): VersionLabels {
+   such as one started to update the page or the work item's Start work on
+   its description, show that agent's label, else its launch name. */
+export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLabelsPage): VersionLabels {
   const { t } = useTranslation('factoryLibrary');
   function who(version: PageVersion): string {
     if (version.actor.kind === 'user') return t('history.you');
     if (version.actor.kind === 'external') return t('history.editor');
-    if (version.actor.id !== writerSessionId) return version.actor_name || version.actor.id || t('history.agent');
+    if (version.actor.id !== writerSessionId) {
+      return (version.actor_flow_agent && t('writers.' + version.actor_flow_agent))
+        || version.actor_name || version.actor.id || t('history.agent');
+    }
     return agent || version.actor.id || t('history.agent');
   }
   function detail(version: PageVersion): string | null {
     if (version.restored_from !== null) return t('history.restored', { version: version.restored_from });
     if (version.actor.kind === 'external') {
-      return version.actor.id
-        ? t('history.outsideSuspected', { writer: version.actor.name || version.actor.id })
-        : t('history.outside');
+      const writer = suspectedWriter(version);
+      return writer ? t('history.outsideSuspected', { writer }) : t('history.outside');
     }
     return version.summary;
   }
   return {
     who,
     byline: version => {
+      if (version.version === editBase) return t('edit.baseByline');
       const what = detail(version);
       return what ? t('history.byline', { who: who(version), detail: what }) : who(version);
     },
-    side: version => t('history.side', { version: version.version, who: who(version) }),
+    side: version => version.version === editBase
+      ? t('edit.baseSide', { version: version.version })
+      : t('history.side', { version: version.version, who: who(version) }),
     when: (version, now) => {
       const elapsed = now - Date.parse(version.created_at);
       if (elapsed < HOUR) return t('history.minutesAgo', { count: Math.max(1, Math.floor(elapsed / MINUTE)) });

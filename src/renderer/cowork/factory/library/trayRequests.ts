@@ -10,20 +10,22 @@ import {
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SENDS_PATH,
   TRAY_REASONS,
+  TRAY_SEND_STATES,
   TRAY_WRITER_HARNESSES,
   trayNotePath,
   trayResolvePath,
   trayTakeBackPath,
+  type TrayAnchor,
   type TrayNote,
   type TrayNoteCreate,
   type TrayNoteList,
   type TrayReturned,
-  type TraySendList,
   type TraySendRow,
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import { factoryRouteUrl } from '../factoryRead';
-import { oneOf, record, text } from '../health/parseHelpers';
+import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { count } from '../inbox/inboxModel';
 import { LibraryHttpError } from './pages';
 
 const TIMEOUT_MS = 10_000;
@@ -48,6 +50,67 @@ function writerOf(value: unknown): TrayWriter | null {
   };
 }
 
+/* Any string, the empty one included, as a quote's context can be. */
+function anyText(value: unknown): string {
+  if (typeof value !== 'string') throw new MalformedBody();
+  return value;
+}
+
+function nullOr<T>(parse: (value: unknown) => T, value: unknown): T | null {
+  return value === null ? null : parse(value);
+}
+
+/* A note's anchor. `block_id` is always null, so the parsed anchor leaves
+   it out. */
+function anchorOf(value: unknown): TrayAnchor {
+  const row = record(value);
+  if (row.block_id !== undefined && row.block_id !== null) throw new MalformedBody();
+  return {
+    page_id: text(row.page_id),
+    version: count(row.version),
+    block_line: count(row.block_line),
+    quote: anyText(row.quote),
+    end_quote: nullOr(anyText, row.end_quote),
+    prefix: anyText(row.prefix),
+    suffix: anyText(row.suffix),
+  };
+}
+
+function noteOf(value: unknown): TrayNote {
+  const row = record(value);
+  return {
+    note_id: text(row.note_id),
+    page_id: text(row.page_id),
+    project_id: text(row.project_id),
+    anchor: anchorOf(row.anchor),
+    note: nullOr(anyText, row.note),
+    created_at: text(row.created_at),
+  };
+}
+
+function sendOf(value: unknown): TraySendRow {
+  const row = record(value);
+  if (typeof row.closed !== 'boolean') throw new MalformedBody();
+  return {
+    send_id: text(row.send_id),
+    page_id: text(row.page_id),
+    project_id: text(row.project_id),
+    session_id: text(row.session_id),
+    agent_name: text(row.agent_name),
+    state: oneOf(TRAY_SEND_STATES, row.state),
+    reason: nullOr(reason => oneOf(TRAY_REASONS, reason), row.reason),
+    note_count: count(row.note_count),
+    created_at: text(row.created_at),
+    updated_at: text(row.updated_at),
+    read_at: nullOr(text, row.read_at),
+    answered_at: nullOr(text, row.answered_at),
+    resolved_at: nullOr(text, row.resolved_at),
+    reply: nullOr(anyText, row.reply),
+    answered_version: nullOr(count, row.answered_version),
+    closed: row.closed,
+  };
+}
+
 function returnedOf(value: unknown): TrayReturned | null {
   if (value === null) return null;
   const row = record(value);
@@ -61,16 +124,16 @@ function returnedOf(value: unknown): TrayReturned | null {
 
 /* The page's notes in the tray, oldest first, as the sidecar numbers them,
    with the page's writer and the reason its latest send came back, if it did.
-   A body without `writer` or `returned` throws, so a sidecar that drifts from
-   the contract shows a load error, never a page with no writer. */
+   A body without `writer` or `returned`, or with a row the contract doesn't
+   allow, throws, so a sidecar that drifts from the contract shows a load
+   error, never a page with no writer or a row the tray can't draw. */
 export async function listTrayNotes(pageId: string, signal: AbortSignal): Promise<TrayNoteList> {
   const response = await authFetch(pageQuery(FACTORY_TRAY_NOTES_PATH, { page_id: pageId }), { signal: within(signal) });
   if (!response.ok) throw new LibraryHttpError(response.status);
   const body = record(await response.json());
-  const notes = body.notes as TrayNote[];
-  if (!Array.isArray(notes)) throw new Error('Invalid tray notes');
+  if (!Array.isArray(body.notes)) throw new Error('Invalid tray notes');
   return {
-    notes: notes.filter(note => note.page_id === pageId),
+    notes: body.notes.map(noteOf).filter(note => note.page_id === pageId),
     writer: writerOf(body.writer),
     returned: returnedOf(body.returned),
   };
@@ -78,13 +141,14 @@ export async function listTrayNotes(pageId: string, signal: AbortSignal): Promis
 
 /* Every send the Sent tab lists from the page: the open ones, the Resolved
    ones and the ones the user took back with Back to tray. The sidecar lists
-   only the sends that may still change unless `open` is false. */
+   only the sends that may still change unless `open` is false. A row the
+   contract doesn't allow throws, as in listTrayNotes. */
 export async function listTraySends(pageId: string, signal: AbortSignal): Promise<TraySendRow[]> {
   const response = await authFetch(pageQuery(FACTORY_TRAY_SENDS_PATH, { page_id: pageId, open: 'false' }), { signal: within(signal) });
   if (!response.ok) throw new LibraryHttpError(response.status);
-  const { sends }: TraySendList = await response.json();
-  if (!Array.isArray(sends)) throw new Error('Invalid tray sends');
-  return sends.filter(send => send.page_id === pageId);
+  const body = record(await response.json());
+  if (!Array.isArray(body.sends)) throw new Error('Invalid tray sends');
+  return body.sends.map(sendOf).filter(send => send.page_id === pageId);
 }
 
 export async function createTrayNote(body: TrayNoteCreate, signal: AbortSignal): Promise<TrayNote> {

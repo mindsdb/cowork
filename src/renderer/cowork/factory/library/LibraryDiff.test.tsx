@@ -237,3 +237,101 @@ describe('LibraryDiff folds the unchanged lines', () => {
     expect(textbox(YOURS).closest('section')).toHaveAttribute('tabindex', '-1');
   });
 });
+
+/* A draft and a newer version that both rewrote lines 2 and 3, the newer
+   version adding a line after them, and both rewrote the seventh line. */
+const DRAFT_LINES = [
+  'Login flake', 'Draft line two', 'Draft line three', 'Shared line four', 'Shared line five', 'Shared line six',
+  'Draft line seven', 'Shared line eight',
+];
+const THEIR_LINES = [
+  'Login flake', 'Their line two', 'Their line three', 'Their added line', 'Shared line four', 'Shared line five',
+  'Shared line six', 'Their line seven', 'Shared line eight',
+];
+const DRAFT = DRAFT_LINES.join('\n') + '\n';
+const THEIRS = THEIR_LINES.join('\n') + '\n';
+const DRAFT_LABEL = 'Your draft';
+const THEIR_LABEL = 'Version 6 · Build';
+
+/* The text of each line on one side that carries the clash class, without
+   the label a screen reader reads, or of each line that starts with that
+   label, as a screen reader reads it. */
+const CLASH_LABEL = 'Clash: ';
+function clashLines(side: string): string[] {
+  return Array.from(textbox(side).querySelectorAll('.cm-line.cm-clashLine'),
+    line => (line.textContent ?? '').replace(CLASH_LABEL, ''));
+}
+function labeledLines(side: string): string[] {
+  return Array.from(textbox(side).querySelectorAll('.cm-line'), line => line.textContent ?? '')
+    .filter(text => text.startsWith(CLASH_LABEL)).map(text => text.slice(CLASH_LABEL.length));
+}
+
+describe('LibraryDiff marks clashes', () => {
+  it('marks each clash\'s lines on both sides, and labels the first line of each clash', () => {
+    render(<LibraryDiff before={{ label: DRAFT_LABEL, text: DRAFT }} after={{ label: THEIR_LABEL, text: THEIRS }}
+      marks={{ before: [{ from: 2, to: 3 }, { from: 7, to: 7 }], after: [{ from: 2, to: 4 }, { from: 8, to: 8 }] }} />);
+    /* The label is text a screen reader reads, hidden from sight, and no
+       line carries a name that a reader of the text box would skip. */
+    expect(Array.from(textbox(THEIR_LABEL).querySelectorAll('.cm-line .sr-only'), label => label.textContent))
+      .toEqual([CLASH_LABEL, CLASH_LABEL]);
+    expect(document.querySelectorAll('.cm-line[aria-label]')).toHaveLength(0);
+    expect(clashLines(THEIR_LABEL)).toEqual(['Their line two', 'Their line three', 'Their added line', 'Their line seven']);
+    expect(labeledLines(THEIR_LABEL)).toEqual(['Their line two', 'Their line seven']);
+    expect(clashLines(DRAFT_LABEL)).toEqual(['Draft line two', 'Draft line three', 'Draft line seven']);
+    expect(labeledLines(DRAFT_LABEL)).toEqual(['Draft line two', 'Draft line seven']);
+  });
+
+  it('marks one line for an empty range: line `from`, before which the other side\'s lines sit', () => {
+    render(<LibraryDiff before={{ label: DRAFT_LABEL, text: DRAFT }} after={{ label: THEIR_LABEL, text: THEIRS }}
+      marks={{ before: [{ from: 1, to: 0 }, { from: 4, to: 3 }], after: [] }} />);
+    expect(clashLines(DRAFT_LABEL)).toEqual(['Login flake', 'Shared line four']);
+    expect(labeledLines(DRAFT_LABEL)).toEqual(['Login flake', 'Shared line four']);
+    expect(clashLines(THEIR_LABEL)).toEqual([]);
+  });
+
+  it('marks the last line for an empty range past the end of the page', () => {
+    const lastLine = 'Shared line eight';
+    render(<LibraryDiff before={{ label: DRAFT_LABEL, text: DRAFT_LINES.join('\n') }}
+      after={{ label: THEIR_LABEL, text: THEIRS }} marks={{ before: [{ from: 9, to: 8 }], after: [] }} />);
+    expect(clashLines(DRAFT_LABEL)).toEqual([lastLine]);
+    expect(labeledLines(DRAFT_LABEL)).toEqual([lastLine]);
+  });
+
+  it('marks nothing without marks, and drops the marks when they go', () => {
+    const { rerender } = render(<LibraryDiff before={{ label: DRAFT_LABEL, text: DRAFT }}
+      after={{ label: THEIR_LABEL, text: THEIRS }} marks={{ before: [{ from: 2, to: 3 }], after: [{ from: 2, to: 4 }] }} />);
+    expect(document.querySelectorAll('.cm-clashLine')).toHaveLength(5);
+    rerender(<LibraryDiff before={{ label: DRAFT_LABEL, text: DRAFT }} after={{ label: THEIR_LABEL, text: THEIRS }} />);
+    expect(document.querySelectorAll('.cm-clashLine')).toHaveLength(0);
+    expect(document.querySelectorAll('.cm-line .sr-only')).toHaveLength(0);
+    expect(document.querySelectorAll('.cm-mergeView')).toHaveLength(1);
+  });
+
+  it('keeps a marked line inside a long unchanged run open on both sides, and still folds the other runs', () => {
+    const after = factsWith({ 11: REWRITTEN });
+    /* Line 7 holds Fact 3, inside the 20 lines above the change. */
+    expect(after.split('\n')[6]).toBe(FACTS[3]);
+    render(<LibraryDiff before={{ label: BUILD, text: factsWith({}) }} after={{ label: YOURS, text: after }}
+      marks={{ before: [], after: [{ from: 7, to: 7 }] }} />);
+    for (const side of [BUILD, YOURS]) {
+      expect(foldRows(side)).toEqual(['15 unchanged lines']);
+      expect(textbox(side)).toHaveTextContent(FACTS[3]);
+    }
+    expect(clashLines(YOURS)).toEqual([FACTS[3]]);
+    expect(clashLines(BUILD)).toEqual([]);
+  });
+
+  it('keeps a run open on both sides when only the left side marks a line in it', () => {
+    const before = factsWith({});
+    /* Line 7 holds Fact 3 on the left too. */
+    expect(before.split('\n')[6]).toBe(FACTS[3]);
+    render(<LibraryDiff before={{ label: BUILD, text: before }} after={{ label: YOURS, text: factsWith({ 11: REWRITTEN }) }}
+      marks={{ before: [{ from: 7, to: 7 }], after: [] }} />);
+    for (const side of [BUILD, YOURS]) {
+      expect(foldRows(side)).toEqual(['15 unchanged lines']);
+      expect(textbox(side)).toHaveTextContent(FACTS[3]);
+    }
+    expect(clashLines(BUILD)).toEqual([FACTS[3]]);
+    expect(clashLines(YOURS)).toEqual([]);
+  });
+});

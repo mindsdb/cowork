@@ -95,11 +95,62 @@ it('ignores a late project read and shows a skipped harness with a working repla
   expect(kindRow('Refactor').getByText('Your defaults')).toBeVisible();
   const general = kindRow('General');
   await user.click(general.getByRole('button', { name: 'Anton' }));
-  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
   expect(api.saveKindPick).toHaveBeenCalledWith('general', 'beta', expect.objectContaining({
     harness: 'codex_engine', launch_mode: null, model: null, effort: null, ultracode: false,
   }));
   await waitFor(() => expect(general.queryByText('Skipped on this build')).toBeNull());
+});
+
+it("switches a kind to the user's own Codex, which takes Codex's efforts and no Ultracode", async () => {
+  const user = userEvent.setup();
+  render(<FactoryKindsPane {...kindsProps} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const refactor = kindRow('Refactor');
+  await user.click(refactor.getByRole('button', { name: 'Claude' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
+    harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual',
+  });
+  expect(await refactor.findByRole('button', { name: 'Codex · your sign-in' })).toBeVisible();
+  await user.click(refactor.getByRole('button', { name: 'Effort' }));
+  expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+    .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+  await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+  expect(api.saveKindPick).toHaveBeenLastCalledWith('refactor', null, expect.objectContaining({ harness: 'codex_tab', effort: 'ultra' }));
+});
+
+it("shows only the own Codex's default line on a build without the engine", async () => {
+  host.supportsEngine.mockReturnValue(false);
+  render(<FactoryDefaultsPane models={models} />);
+  await screen.findByRole('group', { name: 'Claude Code' });
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Claude Code', 'Codex · your sign-in']);
+});
+
+/* The user's own Codex reads its own default at Start, never the engine's,
+   whose MindsHub ids it can't run, so Settings edits it on its own line,
+   with Codex's efforts. */
+it("edits the own Codex's default on its own line, with Codex's efforts, apart from the engine's", async () => {
+  const user = userEvent.setup();
+  vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'codex', model: 'gpt', effort: 'minimal', ultracode: false }]);
+  render(<FactoryDefaultsPane models={models} />);
+  await screen.findByRole('group', { name: 'Claude Code' });
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label')))
+    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in']);
+  const engine = within(screen.getByRole('group', { name: 'Codex · MindsHub' }));
+  expect(engine.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt');
+  const own = within(screen.getByRole('group', { name: 'Codex · your sign-in' }));
+  expect(own.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model');
+  expect(own.getByRole('button', { name: 'Effort' })).toHaveTextContent('Effort');
+  expect(own.queryByRole('switch')).toBeNull();
+  await user.click(own.getByRole('button', { name: 'Effort' }));
+  expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+    .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+  await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+  expect(api.saveDefaultPick).toHaveBeenCalledExactlyOnceWith('codex_tab', { model: null, effort: 'ultra', ultracode: false });
+  expect(own.getByRole('button', { name: 'Effort' })).toHaveTextContent('Ultra');
+  expect(engine.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt');
 });
 
 it('keeps the saved value on an invalid model or refused write; settings never launch an agent', async () => {
@@ -128,7 +179,10 @@ it('labels the first available harness, saves one line per family, and deletes t
   const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
   expect(claude.getByText('When a kind of work sets no picks.')).toBeVisible();
   expect(claude.getByRole('switch', { name: 'Ultracode' })).toBeEnabled();
-  expect(within(screen.getByRole('group', { name: 'Codex' })).queryByRole('switch')).toBeNull();
+  /* Each Codex path keeps its own default, and neither takes Ultracode. */
+  for (const name of ['Codex · MindsHub', 'Codex · your sign-in']) {
+    expect(within(screen.getByRole('group', { name })).queryByRole('switch')).toBeNull();
+  }
   await user.click(claude.getByRole('combobox', { name: 'Model' }));
   await user.click(await screen.findByRole('option', { name: 'Sonnet 5.5' }));
   expect(api.saveDefaultPick).toHaveBeenCalledWith('claude_code', { model: 'claude-sonnet-5-5', effort: null, ultracode: false });
@@ -148,8 +202,8 @@ it('lets engine-only builds save an effort with the harness default model', asyn
   const user = userEvent.setup();
   host.supportsHostedClaude.mockReturnValue(false);
   render(<FactoryDefaultsPane />);
-  const codex = within(await screen.findByRole('group', { name: 'Codex' }));
-  expect(screen.queryByRole('group', { name: 'Claude Code' })).toBeNull();
+  const codex = within(await screen.findByRole('group', { name: 'Codex · MindsHub' }));
+  expect(screen.getAllByRole('group')).toHaveLength(1);
   expect(codex.getByText('When a kind of work sets no picks.')).toBeVisible();
   await user.click(codex.getByRole('button', { name: 'Effort' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
@@ -158,7 +212,8 @@ it('lets engine-only builds save an effort with the harness default model', asyn
 
 it.each([
   ['claude_code', 'Claude Code', 'claude-opus-5-5'],
-  ['codex', 'Codex', 'gpt-sol-6-1'],
+  ['codex', 'Codex · MindsHub', 'gpt-sol-6-1'],
+  ['codex_tab', 'Codex · your sign-in', 'gpt-6-astra'],
 ] as const)('clears the %s model while retaining its saved effort, then clears the line', async (family, name, model) => {
   const user = userEvent.setup();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: family, model, effort: 'high', ultracode: false }]);

@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { GO_REFUSALS, LAUNCH_FAILED_REASONS } from '../../../../shared/factory-contract';
+import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
 
@@ -24,6 +25,7 @@ const EVERY_CHECK: LaunchCheck[] = [
   { code: 'claude_below_2_1_310', level: 'warning', detail: { version: '2.1.300' } },
   { code: 'effort_env_exported', level: 'warning' },
   { code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-mcp'] } },
+  { code: 'sideload_no_worktree', level: 'warning' },
 ];
 
 describe('launchGate', () => {
@@ -59,6 +61,15 @@ describe('LaunchChecks', () => {
     for (const item of screen.getAllByRole('listitem')) expect(item.textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
 
+  it("warns that the agent starts without skills and Cowork's tools, which leaves Start as Start anyway", () => {
+    const sideload: LaunchCheck = { code: 'sideload_no_worktree', level: 'warning' };
+    render(<LaunchChecks heading agent="Build" checks={[sideload]} />);
+    const line = screen.getByRole('listitem');
+    expect(line).toHaveAttribute('data-level', 'warning');
+    expect(line).toHaveTextContent(/^Skills and Cowork’s tools can’t load: your organization turns off Claude Code’s sideload flags, and this project has no repository to load them from\. Build starts without them\.$/);
+    expect(launchGate([sideload])).toBe('warned');
+  });
+
   it('shows the shell error on request', async () => {
     render(<LaunchChecks agent="Build" checks={[SHELL]} />);
     expect(screen.queryByText('~/.zshrc:12')).toBeNull();
@@ -81,6 +92,67 @@ describe('LaunchChecks', () => {
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).not.toContain("Claude Code isn't installed on this computer");
     await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a missing Codex CLI as a Refused card under Before <agent> starts, and an old Codex as a warning", async () => {
+    const onRetry = vi.fn();
+    const checks: LaunchCheck[] = [{ code: 'codex_missing', level: 'refusal' }, { code: 'codex_below_minimum', level: 'warning', detail: { version: '0.150.0' } }];
+    render(<LaunchChecks heading agent="Build" checks={checks} onRetry={onRetry} />);
+    expect(screen.getByText('Before Build starts')).toBeVisible();
+    const card = screen.getByRole('alert');
+    expect(card).toHaveAttribute('data-level', 'refusal');
+    expect(card).toHaveTextContent(/^RefusedThe Codex CLI isn't installed on this computerInstall the Codex CLI, then retry\./);
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Update Codex to record this tab in full']);
+    expect(launchGate(checks)).toBe('refused');
+    expect(launchGate(checks.slice(1))).toBe('warned');
+    await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows each Codex config refusal as a card naming its fix, with one Retry', async () => {
+    const onRetry = vi.fn();
+    render(<LaunchChecks agent="Build" onRetry={onRetry} checks={[
+      { code: 'codex_folder_untrusted', level: 'refusal' },
+      { code: 'codex_server_name_unaddressable', level: 'refusal', detail: { name: 'linear.app' } },
+      { code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork_hooks' } },
+      { code: 'codex_project_config_untrusted', level: 'refusal', detail: { file: '/Users/me/src/repo/.codex/config.toml', name: 'github' } },
+      { code: 'codex_project_server_url_private', level: 'refusal', detail: { file: 'refs/heads/wi-12:.codex/config.toml', name: 'linear' } },
+    ]} />);
+    const [untrusted, unaddressable, reserved, project, privateUrl] = screen.getAllByRole('alert');
+    expect(untrusted).toHaveTextContent(/^RefusedCodex doesn’t trust this repository.*Trust the repository in Codex, then retry\.$/);
+    expect(unaddressable).toHaveTextContent(/^RefusedCowork can’t make linear\.app ask first in Codex.*config\.toml, then retry\.$/);
+    expect(reserved).toHaveTextContent(/^RefusedCodex’s config\.toml has its own server named cowork_hooks.*then retry\.$/);
+    expect(project).toHaveTextContent(
+      '/Users/me/src/repo/.codex/config.toml adds github, and Codex doesn’t trust this repository yet'
+      + 'Codex loads that server only in a repository it trusts, and Cowork can’t make it ask first before then. '
+      + 'Open the repository in Codex, pick “Trust and continue”, then retry.',
+    );
+    expect(privateUrl).toHaveTextContent(
+      'refs/heads/wi-12:.codex/config.toml adds linear at a URL that may hold a secret'
+      + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this Mac can read it. '
+      + 'The URL has a user name, a query or a fragment, which can hold a secret, so Cowork won’t pass it. '
+      + 'Define the server in your own Codex config.toml, then retry.Retry',
+    );
+    expect(screen.queryAllByRole('listitem')).toEqual([]);
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
+    await userEvent.click(within(privateUrl).getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a repository with no Codex trust entry as a warning line about “Trust and continue”, which leaves Start on', () => {
+    const checks: LaunchCheck[] = [{ code: 'codex_folder_trust_unknown', level: 'warning' }];
+    render(<LaunchChecks heading agent="Build" checks={checks} />);
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
+      'Codex will ask whether to trust this repository as the tab opens. Pick “Trust and continue”, or Cowork’s asks before git push and gh’s writes won’t reach you.',
+    ]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(launchGate(checks)).toBe('warned');
+  });
+
+  it('says Cowork couldn’t read the Codex version, rather than asking for an update, when the version is null', () => {
+    render(<LaunchChecks agent="Build" checks={[{ code: 'codex_below_minimum', level: 'warning', detail: { version: null } }]} />);
+    expect(screen.getAllByRole('listitem').map(item => item.textContent))
+      .toEqual(["Cowork couldn't read your Codex version, so it may not record this tab in full."]);
   });
 
   it("retries the wait on Cowork's service", async () => {
@@ -118,7 +190,7 @@ describe('LaunchRefusalNote', () => {
   it('shows setup output and gives the caller the selected action', async () => {
     const retry = vi.fn();
     const proceed = vi.fn();
-    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'setup_failed', timedOut: true, output: 'setup step 2' }}
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'setup_failed', timedOut: true, output: 'setup step 2' }}
       onRetry={retry} onStartAnyway={proceed} />);
     expect(screen.getByRole('alert')).toHaveTextContent('Repository setup timed out.');
     expect(screen.getByText('setup step 2')).toBeVisible();
@@ -129,7 +201,7 @@ describe('LaunchRefusalNote', () => {
   });
 
   it.each([...GO_REFUSALS])('says why a %s go launched nothing', (go) => {
-    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'go_refused', go }} />);
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
 
@@ -138,18 +210,43 @@ describe('LaunchRefusalNote', () => {
     ['coordinator_running', 'Coordinator is already running for this project.'],
     ['project_not_found', "This Cowork project no longer exists, so Coordinator didn't start."],
   ] as const)("says the coordinator's own %s refusal in its words", (go, text) => {
-    render(<LaunchRefusalNote agent="Coordinator" refusal={{ code: 'go_refused', go }} />);
+    render(<LaunchRefusalNote agent="Coordinator" harness="claude_code" refusal={{ code: 'go_refused', go }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(text);
   });
 
   it.each([...LAUNCH_FAILED_REASONS])('says why a launch failed with %s', (reason) => {
-    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'launch_failed', reason }} />);
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
+  it.each([...ASK_REOPEN_REASONS])('never names Claude Code when a Codex launch failed with %s', (reason) => {
+    render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'launch_failed', reason }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
+    expect(bodyOf(screen.getByRole('alert'))).not.toMatch(/Claude/);
+  });
+
+  it.each([
+    ['codex_tab', 'spawn_failed', "Build didn't start: Codex didn't start."],
+    ['codex_tab', 'model_refused', "Build didn't start: Codex can't take this model name."],
+    ['codex_tab', 'effort_refused', "Build didn't start: Codex can't take this effort."],
+    ['codex_tab', 'start_line_refused', "Build didn't start: its start line is blank or holds a character Codex can't take."],
+    ['claude_code', 'spawn_failed', "Build didn't start: Claude Code didn't start."],
+    ['claude_code', 'start_line_refused', "Build didn't start: its start line is the name of a Claude Code command."],
+    [undefined, 'model_refused', "Build didn't start: Claude Code can't take this model name."],
+  ] as const)('names the %s CLI that refused with %s', (harness, reason, body) => {
+    render(<LaunchRefusalNote agent="Build" harness={harness} refusal={{ code: 'launch_failed', reason }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe(body);
+  });
+
+  it('says a start without the sideload warning stopped, and to start again to see it', () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason: 'sideload_unconfirmed' }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe("Build didn't start: it would start without skills and Cowork’s tools, "
+      + 'and this start didn’t show why. Start again to see the warning.');
+  });
+
   it('names the step that failed', () => {
-    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} />);
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} />);
     expect(bodyOf(screen.getByRole('alert'))).toBe("Build didn't start: Cowork couldn't prepare its worktree.");
   });
 
@@ -158,24 +255,29 @@ describe('LaunchRefusalNote', () => {
     [{ code: 'launch_failed', reason: 'spawn_failed' }, "Build didn't start: Claude Code didn't start."],
   ] as const)('shows a launch refusal as a card titled "didn\'t start", with Retry where the caller has one', async (refusal, body) => {
     const onRetry = vi.fn();
-    const view = render(<LaunchRefusalNote agent="Build" refusal={refusal} onRetry={onRetry} />);
+    const view = render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} onRetry={onRetry} />);
     const card = screen.getByRole('alert');
     expect(card.querySelector('.factory-launch-checks__kicker')).toHaveTextContent('Refused');
     expect(card.querySelector('.factory-launch-checks__title')).toHaveTextContent("Build didn't start");
     expect(bodyOf(card)).toBe(body);
     await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledOnce();
-    view.rerender(<LaunchRefusalNote agent="Build" refusal={refusal} />);
+    view.rerender(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} />);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it.each(['not_main_frame', 'launch_running', 'go_unanswered'] as const)('says why a launch with %s started nothing', (code) => {
-    render(<LaunchRefusalNote agent="Build" refusal={{ code }} />);
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code }} />);
     expect(screen.getByRole('alert').textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
   });
 
   it('shows the checks that refused', () => {
-    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'checks', checks: [{ code: 'cli_missing', level: 'refusal' }] }} />);
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'checks', checks: [{ code: 'cli_missing', level: 'refusal' }] }} />);
     expect(screen.getByText("Claude Code isn't installed on this computer")).toBeVisible();
+  });
+
+  it('shows the checks the spawn refused after the go', () => {
+    render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'spawn_checks', checks: [{ code: 'codex_folder_untrusted', level: 'refusal' }] }} />);
+    expect(screen.getByText('Codex doesn’t trust this repository')).toBeVisible();
   });
 });

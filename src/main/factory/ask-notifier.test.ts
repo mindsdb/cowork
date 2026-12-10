@@ -98,6 +98,33 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.setBadge).toHaveBeenLastCalledWith(0);
   });
 
+  /* The window opens a marked ask in the agent's Chat without waiting for its
+     own first snapshot (useFactoryInbox's showNotification). */
+  it.each([
+    ['an Anton agent', { work_item_id: 'w1' }, { kind: 'agent', workItemId: 'w1', sessionId: 's', anton: true }],
+    ['an Anton coordinator', { work_item_id: null, session_id: 'coord' },
+      { kind: 'coordinator', projectId: 'general', sessionId: 'coord', anton: true }],
+  ] as const)("marks %s's question as Anton's from the ask's own row", (_, fields, target) => {
+    const d = desktop();
+    const question = ask(3, { kind: 'question', source: 'anton_stream', harness: 'anton', ...fields });
+    d.notifier.onSnapshot(state(3, [question]));
+    d.notifier.onEvent(opened(question));
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ ...target, storeEpoch: 1, openedSeq: 3, askId: question.ask_id });
+  });
+
+  it.each([
+    ['an MCP question on an Anton row', { source: 'mcp', harness: 'anton' }],
+    ["an Anton stream's question from another harness", { source: 'anton_stream', harness: 'claude_code' }],
+  ])("leaves %s unmarked", (_, fields) => {
+    const d = desktop();
+    const question = ask(3, { kind: 'question', ...fields });
+    d.notifier.onSnapshot(state(3, [question]));
+    d.notifier.onEvent(opened(question));
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'agent', workItemId: 'w1', sessionId: 's', storeEpoch: 1, openedSeq: 3, askId: question.ask_id });
+  });
+
   it('keeps focus, category preferences and the Dock switch independent', () => {
     const d = desktop();
     const first = ask(1), next = ask(2);
