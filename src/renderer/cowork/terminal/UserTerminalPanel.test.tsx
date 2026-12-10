@@ -633,6 +633,7 @@ describe('UserTerminalDock', () => {
     fake.bridge.page.mockResolvedValue(QUERY_PAGE);
     const { bridge } = mountDock(fake);
     await waitFor(() => expect(bridge.write).toHaveBeenCalledExactlyOnceWith('t1', CURSOR_ANSWER));
+    await waitFor(() => expect(bridge.resize).toHaveBeenCalledOnce());
     fireEvent.keyDown(window, { key: 'j', metaKey: true });
     fireEvent.keyDown(window, { key: 'j', metaKey: true });
     await waitFor(() => expect(xterm.written.filter((data) => data === CURSOR_QUERY)).toHaveLength(2));
@@ -660,6 +661,7 @@ describe('UserTerminalDock', () => {
     /* The show's focus marks the view ready. */
     await waitFor(() => expect(xterm.focus).toHaveBeenCalledOnce());
     expect(bridge.write).toHaveBeenCalledExactlyOnceWith('t1', CURSOR_ANSWER);
+    await waitFor(() => expect(bridge.resize).toHaveBeenCalledOnce());
     try {
       /* The restored notice changes language, so the view connects again. */
       await act(async () => { await changeLocale('es'); });
@@ -923,6 +925,7 @@ describe('UserTerminalDock', () => {
     await waitFor(() => expect(xterm.keyHandler).not.toBeNull());
     view.container.querySelector('.user-terminal__screen')!
       .dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: outside }));
+    await waitFor(() => expect(bridge.resize).toHaveBeenCalledOnce());
     fireEvent.keyDown(window, { key: 't', metaKey: true });
     await waitFor(() => expect(xterm.mounted).toBe(2));
     await waitFor(() => expect(bridge.resize).toHaveBeenCalledTimes(2));

@@ -208,7 +208,7 @@ describe('AgentTerminal', () => {
     await waitFor(() => expect(xterm.onData).not.toBeNull());
     xterm.onData?.('y\r');
     expect(launch.write).toHaveBeenCalledWith(SESSION, 'y\r');
-    expect(launch.resize).toHaveBeenCalledWith(SESSION, 80, 24);
+    await waitFor(() => expect(launch.resize).toHaveBeenCalledWith(SESSION, 80, 24));
   });
 
   it("registers a launch's typed line before its Enter reaches the agent, and holds later keys behind it", async () => {
@@ -266,7 +266,7 @@ describe('AgentTerminal', () => {
     expect(launch.resize.mock.calls).toEqual([[SESSION, 60, 24]]);
     left.rerender(pane(60, false));
     right.rerender(pane(120, true));
-    expect(launch.resize.mock.calls).toEqual([[SESSION, 60, 24], [SESSION, 120, 24]]);
+    await waitFor(() => expect(launch.resize.mock.calls).toEqual([[SESSION, 60, 24], [SESSION, 120, 24]]));
   });
 
   it("passes on xterm's answers only from the focused pane while the agent shows in both, and from the other pane once it shows alone", async () => {

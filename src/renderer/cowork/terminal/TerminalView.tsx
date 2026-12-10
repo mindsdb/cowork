@@ -405,14 +405,21 @@ export function TerminalView({ source, label, className, preface = null, screenR
         lastSize = `${term.cols}x${term.rows}`;
         source.resize(term.cols, term.rows);
       };
+      /* The process takes a size only once the pane has held it for 80 ms. A
+         pane that just showed can measure a few rows short for a frame, and
+         Claude Code redraws its screen on every resize, so a size held for one
+         frame would cost it the rows that redraw drops. */
+      const sizeProcessSoon = () => {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(resizeProcess, 80);
+      };
       const refit = () => {
         if (drawing || hidden()) return;
         fitAddon.fit();
         const size = `${term.cols}x${term.rows}`;
         if (size === lastSize) return;
         lastSize = size;
-        window.clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(resizeProcess, 80);
+        sizeProcessSoon();
       };
       /* A theme or skin change recolors the terminal. A language change can
          change --font-mono, and a new font changes the cell, so the terminal
@@ -437,8 +444,8 @@ export function TerminalView({ source, label, className, preface = null, screenR
       replaying = false;
       if (!hidden()) fitAddon.fit();
       lastSize = `${term.cols}x${term.rows}`;
-      resizeProcessRef.current = resizeProcess;
-      resizeProcess();
+      resizeProcessRef.current = sizeProcessSoon;
+      sizeProcessSoon();
       settle();
     };
     connect().catch((reason: unknown) => { if (!disposed) onErrorRef.current?.(reason); });

@@ -597,14 +597,41 @@ describe('TerminalView', () => {
     expect(terminal.resize).not.toHaveBeenCalled();
     view.rerender(shown(false, false));
     view.rerender(shown(false, true));
-    expect(terminal.resize.mock.calls).toEqual([[80, 32]]);
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+  });
+
+  it('sizes the process only at the size its pane settles on after it shows, never a size held for one frame', async () => {
+    const observed: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observed.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 80, rows: 32 } }], 1));
+      const shown = (hidden: boolean) => <div hidden={hidden}>
+        <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={!hidden} />
+      </div>;
+      const view = render(shown(false));
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+      view.rerender(shown(true));
+      xterm.fitCols = 50;
+      view.rerender(shown(false));
+      xterm.fitCols = 120;
+      act(() => { for (const callback of observed) callback([], {} as ResizeObserver); });
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('refits and resizes the process when a language change brings a new font', async () => {
     const terminal = source(page([], 0));
     render(<TerminalView source={terminal} label="zsh" className="screen" />);
-    await waitFor(() => expect(xterm.onData).not.toBeNull());
-    expect(terminal.resize).toHaveBeenLastCalledWith(80, 24);
+    await waitFor(() => expect(terminal.resize).toHaveBeenLastCalledWith(80, 24));
     try {
       document.body.style.setProperty('--font-mono', '"Noto Sans Mono CJK JP", monospace');
       xterm.fitCols = 96;
