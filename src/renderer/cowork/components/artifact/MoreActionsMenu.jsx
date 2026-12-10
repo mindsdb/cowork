@@ -9,17 +9,22 @@ import { useTranslation } from '../../../lib/i18n';
 /** `triggerClassName` draws the trigger as a plain button of the caller's own style. */
 export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelete, triggerClassName }) {
   const { t } = useTranslation('artifacts');
+  const deleteLabel = t('common.delete');
   const all = [
     ...items,
     ...(items.length ? [{ divider: true }] : []),
     {
       key: 'delete',
-      label: t('common.delete'),
+      label: deleteLabel,
       icon: Ico.trash(14),
       danger: true,
       disabled: !canManage || deleteDisabled,
-      hint: canManage ? undefined : t('header.deleteOwnerOnlyHint'),
-      title: canManage ? undefined : t('artifactsView.ownerOnlyDelete'),
+      // The hint is visual; a screen reader hears the name, then the title as its description.
+      ...(canManage ? {} : {
+        hint: t('header.deleteOwnerOnlyHint'),
+        title: t('artifactsView.ownerOnlyDelete'),
+        aria: { 'aria-label': deleteLabel },
+      }),
       onClick: onDelete,
     },
   ];

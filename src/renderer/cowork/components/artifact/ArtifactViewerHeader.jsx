@@ -136,8 +136,8 @@ export function ArtifactViewerHeader({
       </div>
 
       {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
-          offered by the same rule as before: never a button that opens
-          nothing, nor a tab that would save a file instead of showing it. */}
+          never a button that opens nothing, nor a tab that would save a file
+          instead of showing it. */}
       <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         {shownAddress && (
           <ArtifactAddressPill

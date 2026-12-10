@@ -37,8 +37,9 @@ describe('MoreActionsMenu', () => {
     render(<MoreActionsMenu items={[reload]} canManage={false} onDelete={onDelete} />);
     const menu = await openMenu(user);
     expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Reload preview', 'DeleteOwner only']);
-    const del = within(menu).getByRole('menuitem', { name: /^Delete/ });
+    const del = within(menu).getByRole('menuitem', { name: 'Delete' });
     expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).toHaveTextContent('Owner only');
     expect(del).toHaveAttribute('title', 'Only the artifact owner can delete it.');
     await user.click(del);
     expect(onDelete).not.toHaveBeenCalled();

@@ -34,11 +34,12 @@ const CARD = {
   path: '/p/.anton/artifacts/plan/doc.cdoc.json', htmlPath: '/p/.anton/artifacts/plan/doc.html',
 };
 
-function load(capabilities = { canEdit: true }) {
+// The server sends the card to the doc's owner only.
+function load(capabilities = { canEdit: true }, card = CARD) {
   fetchDoc.mockResolvedValue({
     doc: { schema: 'cowork.doc/1', id: 'a1', title: 'Plan', rev: 2, tabs: [{ id: 't_1', title: 'Plan', blocks: [] }] },
     capabilities,
-    card: CARD,
+    card,
   });
 }
 
@@ -119,14 +120,25 @@ describe('DocPane delete', () => {
     ['in org mode', true],
   ])('shows Delete disabled to someone who may not edit the doc %s', async (_where, orgMode) => {
     state.orgMode = orgMode;
-    load({ role: 'reviewer', canEdit: false });
+    load({ role: 'reviewer', canEdit: false }, null);
     const user = userEvent.setup();
     render(<DocPane projectRef="p1" artifactId="a1" />);
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
-    const del = within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Delete/ });
+    const del = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' });
     expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).toHaveTextContent('Owner only');
     await user.click(del);
     expect(screen.queryByRole('dialog', { name: 'Delete artifact?' })).toBeNull();
     expect(deleteArtifactWithPage).not.toHaveBeenCalled();
+  });
+
+  it('disables Delete, without the owner-only reason, when the owner\'s card is missing', async () => {
+    load({ role: 'owner', canEdit: true }, null);
+    const user = userEvent.setup();
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    const del = within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' });
+    expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).not.toHaveTextContent('Owner only');
   });
 });
