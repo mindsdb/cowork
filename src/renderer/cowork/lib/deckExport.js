@@ -60,8 +60,9 @@ export function deckCopyPrompt(artifact, format) {
   const deck = `\`${artifact?.slug || artifact?.title || ''}\``;
   const copy = 'the same slides in the same order, the same text, colours, fonts, layout and images, '
     + 'and its speaker notes. Do not redesign it, and do not add or cut anything. '
-    + 'PowerPoint breaks lines differently from a browser: make each text box tall enough '
-    + 'for its text, set it to shrink text on overflow rather than grow, and keep text from overlapping.';
+    + 'PowerPoint draws fonts wider than a browser and does not shrink text when it opens a file, '
+    + 'so allow about 0.6 × the font size per character: where a text needs more lines than its box holds, '
+    + 'lower that text\'s font size until it fits, and keep text from overlapping.';
   if (format === 'google-slides') {
     return `Make a Google Slides copy of the web presentation ${deck} in my Google Drive: ${copy} `
       + 'Make it as an editable PowerPoint (.pptx) first, then put it in my Drive as Google Slides and give me the link.';
