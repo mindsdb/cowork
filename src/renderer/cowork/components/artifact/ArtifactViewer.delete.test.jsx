@@ -72,7 +72,9 @@ vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => workspaceMock,
 }));
 vi.mock('./ArtifactViewerHeader', () => ({
-  ArtifactViewerHeader: ({ actions }) => <button onClick={actions.onTrash}>Open delete</button>,
+  ArtifactViewerHeader: ({ actions, publication }) => (
+    <button onClick={actions.onTrash} data-can-manage={String(publication.canManage)}>Open delete</button>
+  ),
 }));
 vi.mock('./ArtifactViewerBody', () => ({
   ArtifactViewerBody: ({ preview }) => (preview?.error ? <p>{preview.error}</p> : null),
@@ -112,10 +114,30 @@ describe('published artifact deletion from the viewer', () => {
     vi.clearAllMocks();
     workspaceMock.commentsReady = true;
     workspaceMock.currentRevision = null;
+    workspaceMock.capabilities = { role: 'owner', canEdit: true };
   });
 
   afterEach(() => {
     setOrgMode(false);
+  });
+
+  // The header's ⋯ menu disables Delete for someone who may not manage the
+  // artifact; in org mode that is whoever the server says is not its owner.
+  it.each([
+    ['the owner', { role: 'owner', canEdit: true }, 'true'],
+    ['a reviewer', { role: 'reviewer', canEdit: false }, 'false'],
+  ])('lets %s manage the artifact in Cowork SaaS', (_who, capabilities, canManage) => {
+    setOrgMode(true);
+    workspaceMock.capabilities = capabilities;
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    expect(screen.getByText('Open delete')).toHaveAttribute('data-can-manage', canManage);
+  });
+
+  it('takes ownership from the card until the workspace answers in Cowork SaaS', () => {
+    setOrgMode(true);
+    workspaceMock.capabilities = null;
+    render(<ArtifactViewer open artifact={{ ...artifact, capabilities: { role: 'reviewer', canEdit: false } }} onClose={vi.fn()} />);
+    expect(screen.getByText('Open delete')).toHaveAttribute('data-can-manage', 'false');
   });
 
   it('leaves unpublish to the scoped server operation in Cowork SaaS', async () => {

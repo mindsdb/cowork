@@ -29,9 +29,10 @@ import {
 import { copyText } from '../lib/clipboard';
 import { projectNameOf } from '../lib/artifactProject';
 import {
-  noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable, needsClientUnpublishBeforeDelete,
+  noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable,
 } from '../lib/artifactActions';
-import { deleteArtifactAndSync, noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { deleteArtifactWithPage } from '../lib/artifactDelete';
 import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
@@ -1094,23 +1095,8 @@ export default function ArtifactsView({
       }
     }
     try {
-      // Unpublish first so deletion never leaves an orphaned public copy.
-      // If this fails we abort and keep the artifact (the server enforces
-      // the same rule as a backstop). Skipped in org mode — see
-      // needsClientUnpublishBeforeDelete: there this call 501s and the server's
-      // own delete does the unpublish with the right credential.
-      let leftLive = '';
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: artifact.publishedUrl });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(artifact.path));
-        reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact), leftLive: !!leftLive });
-      }
-      await deleteArtifactAndSync(artifact);
-      // On Web the delete itself takes the page down, or fails.
-      if (!clientUnpublishes && artifact.publishedUrl) {
-        reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact) });
-      }
-      return { leftLive };
+      // A failed unpublish aborts and keeps the artifact.
+      return await deleteArtifactWithPage(artifact, { orgMode, entry: 'list_delete' });
     } catch (e) {
       // Only on failure: on success the row is already gone, and clearing the
       // phase of a removed path would just leave a dead entry in statusByPath.
@@ -1525,6 +1511,7 @@ export default function ArtifactsView({
               artifact: viewer,
               ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
               attachments: ask.attachments || [],
+              onTurnEnd: ask.onTurnEnd,
             });
           } : undefined}
         />

@@ -556,6 +556,10 @@
         "title": "An admin in your organization restricted this model.",
         "tag": "Restricted"
       },
+      "zdrRestricted": {
+        "title": "Zero data retention is on, so only models from ZDR-compliant providers can be used.",
+        "tag": "Zero data retention"
+      },
       "needsCredits": "Needs credits",
       "budgetReached": {
         "tag": "Budget reached",
@@ -795,7 +799,10 @@
       "cloudDescription": "Runs on time, even when this computer is off. Uses your cloud projects and connectors.",
       "signInFirst": "Sign in to MindsHub to run tasks in the cloud.",
       "unreachable": "Can't reach MindsHub cloud right now."
-    }
+    },
+    "sendToTeams": "Send results to my Teams chat",
+    "sendToTeamsHint": "Each completed run's answer goes to your personal chat with {agent} in Teams.",
+    "sendToTeamsNotConnected": "Teams isn't connected, so results aren't sent. Connect Microsoft Teams (Bot) in Connect Apps and Data."
   },
   "scheduledView": {
     "sort": {
@@ -862,7 +869,13 @@
     "statusWithReason": "{status}: {reason}",
     "openFailedRun": "Open the failed run from {when}: {reason}",
     "openRun": "Open the run from {when}",
-    "showOlder": "Show older runs"
+    "showOlder": "Show older runs",
+    "teamsDelivery": {
+      "sending": "Sending to Teams…",
+      "delivered": "Sent to Teams",
+      "failed": "Not sent to Teams",
+      "unknown": "May not have reached Teams"
+    }
   },
   "contextFileModal": {
     "download": "Download",

@@ -3,7 +3,8 @@
 //
 // Layout: the name, what to do (the prompt), then when, read back as a
 // sentence with the next few runs, then the project and model side by side.
-// Pausing lives on the task's page and row, not here.
+// Pausing lives on the task's page and row, not here. Where the person has
+// connected Microsoft Teams (Bot), it can also send each result to Teams.
 //
 // "When" is one line of compact controls sized to their values (how often,
 // the days or date when that needs them, the time, the zone), the way
@@ -19,6 +20,7 @@ import { connectionMuteKey } from '../../lib/connectionMutes';
 import { listedConnectionIdentity } from '../../lib/connectionIdentity';
 import { ConnectionLabel, ConnectionLogo } from '../connector/ConnectionCard';
 import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
+import { fetchTeamsBotConnection } from '../../api';
 import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
 import {
   INTERVAL_MINUTES, MONTH_WEEKS, defaultWhen, describeWhen, deviceZone, formatRun, nextRuns, recurrenceFromWhen,
@@ -40,6 +42,10 @@ import { showsCloud } from '../../lib/cloudAvailability';
 import { isCloudItem } from '../../lib/cloudItems';
 
 const FONT_BODY = 'var(--font-body)';
+
+// Set once the Teams connection route answers 404: an install without the
+// Teams bot, which then isn't asked again this session.
+let teamsRouteMissing = false;
 
 // Sentinel for the "No project" (unassigned) choice in the Project <Select>.
 // It must be a non-empty string: Base UI's <Select.Value> treats an
@@ -150,6 +156,30 @@ export default function ScheduleTaskModal({
   // Most tasks keep every connection, so the list stays behind a summary
   // until someone asks to change it.
   const [pickingConnections, setPickingConnections] = useState(false);
+  // Whether the person has connected Microsoft Teams (Bot), which only a
+  // self-hosted web install offers; anywhere else the route isn't there.
+  const [teamsConnected, setTeamsConnected] = useState(false);
+  // Each opening starts unconnected until Teams answers again; reset while
+  // rendering, as React advises, rather than in the effect that asks.
+  const [teamsAskedOpen, setTeamsAskedOpen] = useState(open);
+  if (teamsAskedOpen !== open) {
+    setTeamsAskedOpen(open);
+    setTeamsConnected(false);
+  }
+
+  useEffect(() => {
+    if (!open || !host.isWeb || teamsRouteMissing) return undefined;
+    let live = true;
+    fetchTeamsBotConnection()
+      .then((c) => { if (live) setTeamsConnected(c?.state === 'connected'); })
+      .catch((err) => {
+        if (err?.status === 404) teamsRouteMissing = true;
+        if (live) setTeamsConnected(false);
+      });
+    return () => { live = false; };
+  }, [open]);
+  // A task already sending to Teams keeps the option, so it can be turned off.
+  const showTeams = teamsConnected || !!task?.deliverToTeams;
 
   // Whenever the modal opens (or the editing target changes), reset
   // form state so reopening doesn't show stale fields from a previous
@@ -173,6 +203,7 @@ export default function ScheduleTaskModal({
         prompt:      task.prompt || '',
         projectPath: projectValue(match) || (isCloudItem(task) ? NO_PROJECT : defaultProjectPath) || NO_PROJECT,
         model:       task.model || DEFAULT_MODEL,
+        deliverToTeams: !!task.deliverToTeams,
         disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
         timezone,
         ...at,
@@ -264,6 +295,7 @@ export default function ScheduleTaskModal({
       // Sent even when empty, so an edit can give a task every connection back.
       disabled_connections: form.disabledConnections,
     };
+    if (showTeams) payload.deliver_to_teams = form.deliverToTeams;
     // A one-off that already ran stays off when only its time changes, so a
     // new time in the future turns it back on: "from the next run" is true.
     if (isEdit && form.cadence === 'once' && task.state === 'done') {
@@ -530,6 +562,25 @@ export default function ScheduleTaskModal({
               </div>
             );
           })()}
+          {showTeams && (
+            <label htmlFor="schedule-send-to-teams" className="flex cursor-pointer items-start gap-2.5">
+              <Checkbox
+                id="schedule-send-to-teams"
+                checked={form.deliverToTeams}
+                onCheckedChange={(v) => update('deliverToTeams', v)}
+                aria-label={t('scheduleTaskModal.sendToTeams')}
+                className="mt-0.5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium text-ink-2">{t('scheduleTaskModal.sendToTeams')}</span>
+                <span className="text-[12.5px] text-ink-3">
+                  {teamsConnected
+                    ? t('scheduleTaskModal.sendToTeamsHint', { agent: displayName })
+                    : t('scheduleTaskModal.sendToTeamsNotConnected')}
+                </span>
+              </span>
+            </label>
+          )}
 
           {error && (
             <div ref={errorRef}>
@@ -641,6 +692,7 @@ function emptyForm({ defaultProjectPath }) {
     prompt: '',
     projectPath: defaultProjectPath || NO_PROJECT,
     model: DEFAULT_MODEL,
+    deliverToTeams: false,
     disabledConnections: [],
     timezone: deviceZone(),
     ...defaultWhen(),

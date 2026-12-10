@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "Ce modèle",
       "restrictedTitle": "{model} est restreint",
+      "zdrRestrictedTitle": "{model} n’est pas disponible avec la conservation zéro des données",
       "unavailableTitle": "{model} n’est pas disponible pour le moment",
       "askOperatorBody": "Demandez à votre opérateur de vérifier le modèle configuré et ses accès.",
       "restrictedBody": "Un administrateur de votre organisation a restreint ce modèle. Choisissez un autre modèle dans les paramètres.",
+      "zdrRestrictedBody": "La conservation zéro des données est activée pour votre organisation, ce modèle n'est donc pas disponible. Choisissez un autre modèle dans les paramètres.",
       "needsCreditsTitle": "{model} nécessite des crédits",
       "needsCreditsBody": "Vous n’avez pas assez de crédits pour ce modèle. Rechargez votre solde pour l’utiliser.",
       "disabledBody": "Ce modèle est désactivé pour votre espace de travail. Choisissez un autre modèle dans les paramètres.",
@@ -522,7 +524,7 @@
     "popoverTitle": "Provenance de {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts en direct : ouvrez-le ou téléchargez-le depuis ce panneau",
+    "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts : ouvrez-le ou téléchargez-le depuis ce panneau",
     "linkBlocked": "Lien bloqué : schéma d’URL non pris en charge",
     "opensInNewWindow": " (s’ouvre dans une nouvelle fenêtre)",
     "copied": "Copié",

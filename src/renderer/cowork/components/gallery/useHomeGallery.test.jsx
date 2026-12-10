@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useHomeGallery } from './useHomeGallery';
+import { GALLERY_OPEN_KEY, opensByItself } from './galleryRules';
 
 const { trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable } = vi.hoisted(() => ({
   trackGalleryShown: vi.fn(),
@@ -245,5 +246,57 @@ describe('useHomeGallery', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     rerender({ onHome: true });
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
+  });
+});
+
+// ENG-5349: open on a first visit (no task yet), and back the way the person
+// last left it on later visits.
+describe('useHomeGallery on a first visit, and remembered', () => {
+  it('opens by itself on a first visit, without taking focus, and reports it once', async () => {
+    const { result } = mount({ firstRun: true });
+    expect(result.current.open).toBe(true);
+    expect(result.current.focusSearch).toBe(0);
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+    expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the task list before deciding', () => {
+    const { result } = mount({ firstRun: true, tasksStatus: 'loading' });
+    expect(result.current.open).toBe(false);
+  });
+
+  it('stays closed next time once the person closes it, first visit or not', async () => {
+    const first = mount({ firstRun: true });
+    act(() => { first.result.current.close('button'); });
+    expect(first.result.current.open).toBe(false);
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+    first.unmount();
+    expect(mount({ firstRun: true }).result.current.open).toBe(false);
+  });
+
+  it('opens next time when the person left it open', async () => {
+    const first = await opened();
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    first.unmount();
+    const next = mount();
+    expect(next.result.current.open).toBe(true);
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenLastCalledWith('restored'));
+  });
+
+  it('does not count a fold Cowork made (an example started) as the person closing it', async () => {
+    const { result } = mount({ firstRun: true });
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.start(LIST.entries[0]));
+    expect(result.current.open).toBe(false);
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+  });
+});
+
+describe('opensByItself', () => {
+  it('follows the saved choice, else opens only on a first visit', () => {
+    expect(opensByItself({ saved: true })).toBe(true);
+    expect(opensByItself({ saved: false, firstRun: true })).toBe(false);
+    expect(opensByItself({ firstRun: true })).toBe(true);
+    expect(opensByItself({})).toBe(false);
   });
 });

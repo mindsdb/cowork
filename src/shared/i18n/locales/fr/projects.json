@@ -556,6 +556,10 @@
         "title": "Un administrateur de votre organisation a restreint ce modèle.",
         "tag": "Restreint"
       },
+      "zdrRestricted": {
+        "title": "La conservation zéro des données est activée : seuls les modèles de fournisseurs conformes ZDR sont utilisables.",
+        "tag": "Conservation zéro des données"
+      },
       "needsCredits": "Crédits requis",
       "budgetReached": {
         "tag": "Budget atteint",
@@ -795,7 +799,10 @@
       "cloudDescription": "S'exécute à l'heure, même quand cet ordinateur est éteint. Utilise vos projets et connecteurs du cloud.",
       "signInFirst": "Connectez-vous à MindsHub pour exécuter des tâches dans le cloud.",
       "unreachable": "Impossible de joindre le cloud MindsHub pour le moment."
-    }
+    },
+    "sendToTeams": "Envoyer les résultats dans mon chat Teams",
+    "sendToTeamsHint": "La réponse de chaque exécution terminée arrive dans votre chat personnel avec {agent} dans Teams.",
+    "sendToTeamsNotConnected": "Teams n'est pas connecté, les résultats ne sont donc pas envoyés. Connectez Microsoft Teams (Bot) dans Connecter des apps et données."
   },
   "scheduledView": {
     "sort": {
@@ -862,7 +869,13 @@
     "statusWithReason": "{status} : {reason}",
     "openFailedRun": "Ouvrir l’exécution échouée de {when} : {reason}",
     "openRun": "Ouvrir l’exécution de {when}",
-    "showOlder": "Afficher les exécutions plus anciennes"
+    "showOlder": "Afficher les exécutions plus anciennes",
+    "teamsDelivery": {
+      "sending": "Envoi vers Teams…",
+      "delivered": "Envoyé dans Teams",
+      "failed": "Non envoyé dans Teams",
+      "unknown": "N'est peut-être pas arrivé dans Teams"
+    }
   },
   "contextFileModal": {
     "download": "Télécharger",
