@@ -2151,31 +2151,20 @@ app.whenReady().then(async () => {
       }
     }
 
+    // Check before starting: a healthy 3.13 server also needs to move to the
+    // desktop's pinned minor. Failed migrations restore the previous install.
+    const recreated = await recreateVenvIfUnsupportedPython();
+    if (recreated) {
+      recordUpdatePhase({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'unsupported-python' });
+    }
     let result = await startServer();
     if (!result.ok) {
-      // The server is installed but won't boot. Two self-heal paths, tried in
-      // order; each rebuilds the venv with a clean --force --reinstall on the
-      // source it was installed from, then we retry start once.
+      // A corrupt installation can still fail after checking its interpreter.
+      // Repair from the same installed source, then retry startup once.
       diagnostic("main.app", "ERROR", "server_start_failed_attempting_recovery", `[server] start failed (${result.reason}); attempting recovery`);
 
-      // 1. Venv stranded on an unsupported Python (a pre-3.12 install an
-      //    in-place update loaded newer 3.12+ code into) — crashes at import
-      //    time. Recreating it re-selects a supported interpreter.
-      const recreated = await recreateVenvIfUnsupportedPython();
-      if (recreated) {
-        diagnostic("main.app", "INFO", "server_recreated_venv_on_a_supported_python_retrying_start", '[server] recreated venv on a supported Python; retrying start');
-        recordUpdatePhase({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'unsupported-python' });
-        result = await startServer();
-      }
-
-      // 2. Venv on a supported Python but still dead — a corrupt or partially
-      //    written environment (e.g. an interrupted upgrade left a dependency
-      //    as a bare namespace package that ImportErrors at startup). A clean
-      //    reinstall repairs it. Gated on the crash signature: repairServerInstall
-      //    only reinstalls when the captured stderr looks like a broken install,
-      //    so a migration/port/config failure never triggers a pointless (and
-      //    potentially env-corrupting) reinstall. Skip when we just recreated:
-      //    that already did a --force --reinstall.
+      // Python migration was attempted before startup. Only try a corrupt-
+      // installation repair when that migration did not already rebuild it.
       const failureLog = getServerDiagnostics().recentLog;
       if (!result.ok && !recreated && await repairServerInstall(failureLog)) {
         diagnostic("main.app", "INFO", "server_repaired_the_server_environment_retrying_start", '[server] repaired the server environment; retrying start');

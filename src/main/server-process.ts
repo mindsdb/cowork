@@ -1547,6 +1547,19 @@ export async function stopServer(): Promise<void> {
   return withServerLifecycle(stopServerUnlocked);
 }
 
+/** A runtime replacement must also quiesce a server left by an earlier app.
+ * The normal running flag only describes this app's tracked child. */
+export async function prepareServerForPythonMigration(): Promise<void> {
+  return withServerLifecycle(async () => {
+    await stopServerUnlocked();
+    await treeKills;
+    const survivor = await stopRecordedServer(recordFile(), await expectedServerCommand());
+    if (survivor !== null || uncheckedServerLeft(recordFile())) {
+      throw new Error('An earlier server may still be using the Python environment');
+    }
+  });
+}
+
 async function prepareCodingTasksForShutdown(): Promise<void> {
   if (!serverStarted) return;
   try {
