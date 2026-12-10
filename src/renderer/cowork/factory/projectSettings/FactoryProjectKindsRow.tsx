@@ -20,7 +20,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
   const { rows, error, retry } = usePickRows(projectId, read);
 
   return <FieldSet legend={settings('nav.groups.Factory')}>
-    <div className="divide-y divide-solid divide-line rounded-md border border-solid border-line px-3">
+    <div className="divide-y divide-solid divide-line [&>*]:border-x-0 rounded-md border border-solid border-line px-3">
       <div className="flex items-center justify-between gap-3 py-3">
         <div>
           <strong className="font-body text-sm text-ink">{settings('nav.items.factoryKinds')}</strong>
