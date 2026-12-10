@@ -17,11 +17,14 @@
 // blocks with open comments and `highlighted` the ones a card in the Comments
 // panel points to. `commenting` is comment mode: the pane passes the page as
 // read-only, a click on a block opens a comment on that whole block, and words
-// selected open one on that passage.
+// selected open one on that passage. `locked` holds the blocks the agent is
+// editing on the person's request (agentLocks): read-only, a spinner in the
+// gutter, and no edit from beside them (a merge, a selection across them)
+// reaches them.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import PageHead from './PageHead';
 import TextBlock from './TextBlock';
-import BlockGutter, { blockMenuItems } from './BlockGutter';
+import BlockGutter, { LockedGutter, blockMenuItems } from './BlockGutter';
 import ChartBlock from './ChartBlock';
 import TableBlock from './TableBlock';
 import { CodeBlock, DividerBlock, ImageBlock, MetricsBlock, PendingBlock } from './blocks';
@@ -34,6 +37,7 @@ import { useSlashMenu } from './useSlashMenu';
 import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
 import { crossEditPlan } from './crossEdit';
+import { touchesLocked } from './agentLocks';
 import { blockCopy, selectionBlocks } from './docClipboard';
 import {
   INSERTABLE, backspaceOps, blockLabel, deleteOps, enterOps, formatShortcut, indentOps, insertAboveOps, listNumbers,
@@ -52,7 +56,7 @@ const titleKey = (id) => `${id}:title`;
 export default function DocCanvas({
   doc, tab, editable, apply, flash = {}, changed = NO_CHANGES, agentLive = false, onAskAgent, onSelectionChange,
   onAddTab, nameTitle = false, onNamed, onUploadImage, onComment, commented = NO_CHANGES, highlighted = NO_CHANGES,
-  commenting = false, onCopyBlocks,
+  commenting = false, onCopyBlocks, locked = NO_CHANGES,
 }) {
   const { t } = useTranslation('docs');
   const root = useRef(null);
@@ -80,11 +84,18 @@ export default function DocCanvas({
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
-  const run = useCallback((ops) => apply(ops, { tab: tab.id }), [apply, tab?.id]);
+  // An edit of a locked block answers false: a field's commit is then refused
+  // (EditableText keeps it while the caret is there and puts it back after).
+  const run = useCallback(
+    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab.id })),
+    [apply, tab?.id, locked],
+  );
   const handle = (id) => handles.current.get(id);
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
   /** A canvasOps answer: the editable's text now, then the ops, then the caret. */
   const perform = ({ ops, write, focus }) => {
+    // Nothing of it happens: the fields keep what they show.
+    if (touchesLocked(ops, locked)) return;
     [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
@@ -97,6 +108,18 @@ export default function DocCanvas({
   };
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
   const onCross = ({ kind, text = '', range, files = [] }) => {
+    // A selection that reaches a locked block changes nothing. It collapses to
+    // an end outside every locked block, or goes: a composition (which cannot
+    // be cancelled) must not run over it or start in it.
+    const reached = [...locked].map(blockEl).filter((el) => el && range.intersectsNode(el));
+    if (reached.length) {
+      const sel = window.getSelection();
+      const inLocked = (node) => reached.some((el) => el.contains(node));
+      if (!inLocked(range.startContainer)) sel?.collapseToStart();
+      else if (!inLocked(range.endContainer)) sel?.collapseToEnd();
+      else sel?.removeAllRanges();
+      return;
+    }
     const images = kind === 'paste' && canImage ? files.filter((f) => IMAGE_TYPES.test(f.type)) : [];
     // Nothing on the clipboard this page can take: the selection stays.
     if (kind === 'paste' && !text && !images.length) return;
@@ -256,7 +279,8 @@ export default function DocCanvas({
   };
   const commentable = commenting && !!onComment;
 
-  const textBlocks = blocks.filter(isTextBlock);
+  // Arrows hop over a locked block's text: it takes no caret.
+  const textBlocks = blocks.filter((b) => isTextBlock(b) && !locked.has(b.id));
   const neighborText = (id, dir) => {
     const i = textBlocks.findIndex((b) => b.id === id);
     return textBlocks[i + dir] || null;
@@ -333,10 +357,10 @@ export default function DocCanvas({
     return true;
   };
 
-  const editProps = (b, i) => ({
+  const editProps = (b, i, canEdit) => ({
     ref: register(b.id),
     value: b.text || '',
-    editable,
+    editable: canEdit,
     dataBlock: b.id,
     leaf: 'text',
     onCommit: (text) => run([{ op: 'update', id: b.id, set: { text } }]),
@@ -354,7 +378,11 @@ export default function DocCanvas({
     setAskFor(null);
     setToolbar(null);
     if (!target || !request.trim()) return;
-    onAskAgent?.({ blockIds: target.blockIds, quote: target.quote, request: request.trim(), tabId: tab.id, mode: target.mode });
+    // What was typed in them is saved now: once they lock, a commit is refused.
+    target.blockIds.forEach((id) => { handle(id)?.flush(); handle(titleKey(id))?.flush(); });
+    // A send that fails has nothing more to do here: its blocks unlock (DocPane), the box is gone.
+    Promise.resolve(onAskAgent?.({ blockIds: target.blockIds, quote: target.quote, request: request.trim(), tabId: tab.id, mode: target.mode }))
+      .catch(() => {});
   };
 
   // The draft stays open until the comment posts. Posting failures appear
@@ -399,13 +427,14 @@ export default function DocCanvas({
   };
 
   const renderBlock = (b, i) => {
+    const canEdit = editable && !locked.has(b.id);
     if (isTextBlock(b)) {
       return (
-        <TextBlock block={b} edit={editProps(b, i)} titleRef={register(titleKey(b.id))} editable={editable} number={numbers[b.id]}
+        <TextBlock block={b} edit={editProps(b, i, canEdit)} titleRef={register(titleKey(b.id))} editable={canEdit} number={numbers[b.id]}
           lonely={blocks.length === 1} onOps={run} />
       );
     }
-    const content = renderOther(b);
+    const content = renderOther(b, canEdit);
     if (!editable || !content) return content;
     // Not text: the root's editing stops here, and a table's cells or a code
     // block's text are editables of their own again.
@@ -416,16 +445,16 @@ export default function DocCanvas({
     );
   };
 
-  const renderOther = (b) => {
+  const renderOther = (b, canEdit) => {
     switch (b.type) {
-      case 'table': return <TableBlock block={b} editable={editable} onOps={run} />;
+      case 'table': return <TableBlock block={b} editable={canEdit} onOps={run} />;
       case 'chart': return (
-        <ChartBlock block={b} tab={tab} editable={editable} onOps={run}
+        <ChartBlock block={b} tab={tab} editable={canEdit} onOps={run}
           onShowTable={(id) => blockEl(id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })} />
       );
-      case 'metrics': return <MetricsBlock block={b} editable={editable} onOps={run} />;
-      case 'code': return <CodeBlock block={b} editable={editable} onOps={run} />;
-      case 'image': return <ImageBlock block={b} editable={editable} onOps={run} />;
+      case 'metrics': return <MetricsBlock block={b} editable={canEdit} onOps={run} />;
+      case 'code': return <CodeBlock block={b} editable={canEdit} onOps={run} />;
+      case 'image': return <ImageBlock block={b} editable={canEdit} onOps={run} />;
       case 'divider': return <DividerBlock />;
       case 'pending': return <PendingBlock block={b} live={agentLive} />;
       default: return null;
@@ -488,13 +517,14 @@ export default function DocCanvas({
             } : {}),
           } : {})}
           {...editRoot.rootProps}>
-          {blocks.map((b, i) => (
+          {blocks.map((b, i) => { const isLocked = locked.has(b.id); return (
             <div
               key={b.id}
               data-block-id={b.id}
-              className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) || (spanned.has(b.id) && !isTextBlock(b)) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''}`}
+              className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) || (spanned.has(b.id) && !isTextBlock(b)) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''} ${isLocked ? 'doc-block--locked' : ''}`}
+              aria-busy={isLocked || undefined}
             >
-              {editable && (
+              {isLocked ? <LockedGutter /> : editable && (
                 <BlockGutter
                   label={blockLabel(b)}
                   open={menu.open && menu.id === b.id}
@@ -518,7 +548,7 @@ export default function DocCanvas({
               )}
               {renderBlock(b, i)}
             </div>
-          ))}
+          ); })}
         </div>
       </EditRootContext.Provider>
 
@@ -546,7 +576,7 @@ export default function DocCanvas({
       {toolbar && !askFor && toolbar.rect && !commenting && (
         <FloatingToolbar
           toolbar={toolbar}
-          canFormat={editable && !!toolbar.editable}
+          canFormat={editable && !!toolbar.editable && !toolbar.blockIds.some((id) => locked.has(id))}
           canAsk={!!onAskAgent}
           onLinkMode={() => setToolbar({ ...toolbar, mode: 'link' })}
           onClose={() => setToolbar(null)}

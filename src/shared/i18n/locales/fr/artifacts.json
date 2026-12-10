@@ -83,7 +83,7 @@
     "shareFailed": "Impossible d’autoriser la duplication de cette application.",
     "stopped": "{who} ne peut plus la dupliquer.",
     "stopFailed": "Impossible d’y mettre fin.",
-    "done": "{who} peut maintenant la dupliquer et la trouvera sous « {section} » sur sa page Artefacts en direct, avec votre adresse e-mail.",
+    "done": "{who} peut maintenant la dupliquer et la trouvera sous « {section} » sur sa page Artefacts, avec votre adresse e-mail.",
     "whoCanDuplicate": "Qui peut la dupliquer",
     "oneColleague": "Un collègue",
     "colleagueEmail": "Adresse e-mail du collègue",
@@ -398,7 +398,21 @@
       "listWithheld": "Seulement les équipes et les personnes avec qui c’est partagé"
     },
     "websiteAddress": "Adresse du site web",
-    "websiteEmailGateNotice": "Un site web public ne demande pas leur e-mail aux visiteurs. Tout le monde peut l’ouvrir."
+    "websiteEmailGateNotice": "Un site web public ne demande pas leur e-mail aux visiteurs. Tout le monde peut l’ouvrir.",
+    "whoShouldSee": "Qui doit le voir ?",
+    "tryAgain": "Réessayer",
+    "emailPeople": "{count, plural, one {Envoyer le lien par e-mail à cette personne} other {Envoyer le lien par e-mail à ces # personnes}}",
+    "result": {
+      "shared": "Partagé.",
+      "sharedEmailed": "{more, plural, =0 {Partagé. {names} a reçu un e-mail avec le lien.} one {Partagé. {names} et 1 autre personne ont reçu un e-mail avec le lien.} other {Partagé. {names} et # autres personnes ont reçu un e-mail avec le lien.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Partagé, mais l'e-mail à {names} n'est pas parti. Envoyez-lui le lien vous-même.} one {Partagé, mais l'e-mail à {names} et 1 autre personne n'est pas parti. Envoyez-leur le lien vous-même.} other {Partagé, mais l'e-mail à {names} et # autres personnes n'est pas parti. Envoyez-leur le lien vous-même.}}"
+    },
+    "copyWarning": {
+      "title": "Vous seul pouvez ouvrir ce lien",
+      "body": "Toute personne à qui vous l'envoyez devra se connecter, puis verra qu'elle n'a pas accès. Choisissez d'abord qui doit le voir.",
+      "chooseWho": "Choisir qui",
+      "copyForMyself": "Copier pour moi"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {L’aperçu a signalé # erreur} other {L’aperçu a signalé # erreurs}}",
@@ -447,6 +461,7 @@
     "moreWaysToOpen": "Autres façons d’ouvrir",
     "artifactActions": "Actions de l’artefact",
     "moreActions": "Plus d’actions",
+    "deleteOwnerOnlyHint": "Propriétaire uniquement",
     "reloadPreview": "Recharger l’aperçu",
     "close": "Fermer",
     "unsharedChangesHint": "Le lien partagé affiche une version antérieure. Utilisez Mettre à jour dans Partager pour publier les modifications.",
@@ -556,7 +571,7 @@
     "ownerOnlyDelete": "Seul le propriétaire de l’artefact peut le supprimer.",
     "deleted": "Supprimé.",
     "deleteFailed": "Échec de la suppression : {message}",
-    "title": "Artefacts en direct",
+    "title": "Artefacts",
     "subtitle": "Documents, tableaux de bord et code produits par {agent}. Pour obtenir un lien web vers une page ou un document, ouvrez-le et choisissez Partager.",
     "duplicated": "Dupliqué dans votre projet « General ».",
     "search": "Rechercher des artefacts",

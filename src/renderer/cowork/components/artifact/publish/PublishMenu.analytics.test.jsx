@@ -3,8 +3,8 @@ import { StrictMode } from 'react';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('../../../../lib/deployment', () => ({ PLATFORM_UI: false }));
-const report = vi.hoisted(() => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn() }));
-vi.mock('../../../lib/artifactShareAnalytics', () => report);
+const report = vi.hoisted(() => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn(), reportSharePanelShown: vi.fn(), reportCopyWarningAnswered: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', async (importOriginal) => ({ ...(await importOriginal()), ...report }));
 const clipboard = vi.hoisted(() => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/clipboard', () => clipboard);
 
@@ -63,7 +63,7 @@ describe('PublishMenu analytics', () => {
     clipboard.copyText.mockResolvedValueOnce(true);
     await act(async () => { fireEvent.click(copy); });
     expect(report.reportLinkCopied).toHaveBeenCalledTimes(1);
-    expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer' });
+    expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, expect.objectContaining({ entry: 'viewer', copiedFrom: 'panel' }));
   });
 
   it('opens with the viewer when asked, and records that open once, from where it was asked', () => {
@@ -111,6 +111,6 @@ describe('PublishMenu analytics', () => {
 
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: /copy/i })); });
 
-    expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, { entry: 'chat_card' });
+    expect(report.reportLinkCopied).toHaveBeenCalledWith(ARTIFACT, expect.objectContaining({ entry: 'chat_card', copiedFrom: 'panel' }));
   });
 });
