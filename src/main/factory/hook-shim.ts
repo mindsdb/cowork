@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 function shellLiteral(value: string): string {
@@ -43,14 +43,10 @@ export const OTEL_HEADERS_HELPER = [
   '',
 ].join('\n');
 
+/* Written again at each launch, as installHookShim writes cowork-hook, so a
+   helper whose mode drifted from 0700 is replaced rather than kept. */
 export function installOtelHeadersHelper(accountHome: string): void {
-  const bin = helperBin(accountHome);
-  try {
-    if (readFileSync(join(bin, 'cowork-otel-headers'), 'utf8') === OTEL_HEADERS_HELPER) return;
-  } catch {
-    // Missing or unreadable: write it.
-  }
-  replaceHelper(bin, 'cowork-otel-headers', OTEL_HEADERS_HELPER);
+  replaceHelper(helperBin(accountHome), 'cowork-otel-headers', OTEL_HEADERS_HELPER);
 }
 
 /** Install again for every checkout start: the executable and compiled entry

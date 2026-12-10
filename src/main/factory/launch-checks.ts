@@ -31,11 +31,11 @@ import { isOlderVersion, MIN_RECORDED_CODEX_VERSION } from '../../shared/factory
 import { envKey } from '../coding-resume';
 import {
   CLAUDE_CODE_FULL_RECORDS_VERSION,
-  type ClaudeVersionRead,
   claudeCodeAtLeast,
   findOnTabPath,
   readClaudeVersion,
   readCodexVersion,
+  type TabCliVersionRead,
 } from './claude-cli';
 import { reinstallHookShim } from './hook-relay';
 import { buildTabEnv, type TabEnv, type TabEnvOptions } from './launch-env';
@@ -46,9 +46,9 @@ export interface LaunchPreflight {
   /* The version the harness's `--version` printed, or null when there is no
      CLI or no version. The go records it as the session's harness_version. */
   readonly harnessVersion: string | null;
-  /* What the go launches with, or null when the CLI is missing. claudePath
-     is the pty host's name for the program: `codex` on a Codex tab. */
-  readonly launch: { readonly claudePath: string; readonly tabEnv: TabEnv } | null;
+  /* What the go launches with, or null when the CLI is missing: the path of
+     the harness's `claude` or `codex`, and the tab's environment. */
+  readonly launch: { readonly cliPath: string; readonly tabEnv: TabEnv } | null;
 }
 
 export interface LaunchPreflightDeps {
@@ -61,9 +61,9 @@ export interface LaunchPreflightDeps {
   readonly readShell?: (options: { readonly fresh?: boolean }) => Promise<LoginShellRead>;
   readonly envOptions?: TabEnvOptions;
   readonly findClaude?: (env: Readonly<Record<string, string>>) => string | null;
-  readonly readVersion?: (claudePath: string, env: Readonly<Record<string, string>>) => Promise<ClaudeVersionRead>;
+  readonly readVersion?: (claudePath: string, env: Readonly<Record<string, string>>) => Promise<TabCliVersionRead>;
   readonly findCodex?: (env: Readonly<Record<string, string>>) => string | null;
-  readonly readCodexVersion?: (codexPath: string, env: Readonly<Record<string, string>>) => Promise<ClaudeVersionRead>;
+  readonly readCodexVersion?: (codexPath: string, env: Readonly<Record<string, string>>) => Promise<TabCliVersionRead>;
   /* Whether `file` is an installed helper. */
   readonly helperInstalled?: (file: string) => boolean;
   readonly repairMcpShim?: () => Promise<boolean>;
@@ -91,12 +91,12 @@ function shellReadFailed(tabEnv: Extract<TabEnv, { source: 'fallback' }>): Launc
   return { code: 'shell_read_failed', level: 'warning', detail: failure };
 }
 
-function codexVersionChecks(version: ClaudeVersionRead): LaunchCheck[] {
+function codexVersionChecks(version: TabCliVersionRead): LaunchCheck[] {
   if (version.ok && !isOlderVersion(version.version, MIN_RECORDED_CODEX_VERSION)) return [];
   return [{ code: 'codex_below_minimum', level: 'warning', detail: { version: version.ok ? version.version : null } }];
 }
 
-function versionChecks(version: ClaudeVersionRead): LaunchCheck[] {
+function versionChecks(version: TabCliVersionRead): LaunchCheck[] {
   if (!version.ok) return [{ code: 'claude_version_unread', level: 'warning', detail: { reason: version.reason } }];
   const checks: LaunchCheck[] = [];
   if (!claudeCodeAtLeast(version.version, CLAUDE_CODE_INBOX_ANSWERS_VERSION)) {
@@ -177,6 +177,6 @@ export async function runLaunchPreflight(deps: LaunchPreflightDeps, harness: Hos
   return {
     checks,
     harnessVersion: version?.ok ? version.version : null,
-    launch: cliPath ? { claudePath: cliPath, tabEnv } : null,
+    launch: cliPath ? { cliPath, tabEnv } : null,
   };
 }

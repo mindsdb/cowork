@@ -1,51 +1,76 @@
+import { useId } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
 import { agentTitle } from '../agents/agentsLabels';
+import { StartLine } from '../start/StartLine';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine } from './agentPage';
-import { useRelaunch } from './useRelaunch';
+import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
 /* A Codex tab's trust step: Codex opened with Cowork's hook definitions and
    no start line, for the user to trust the hooks in /hooks. Start again
-   stops it and starts the agent with its start line. */
-function TrustStep({ agent }: { agent: HostedAgentInfo }) {
+   stops it and starts the agent with its start line. The agent's tab also
+   shows it alone, with no Terminal, for a trust step whose process exited
+   before Cowork restarted. */
+export function TrustStep({ startAgain }: { startAgain: Relaunch }) {
   const { t } = useTranslation('factory');
-  const startAgain = useRelaunch(agent.sessionId, agent.launchSeq, 'startAgain');
-  return <div className="factory-agent__trust" role="note">
-    <p>{t('agent.trustHooks')}</p>
+  const line = useId();
+  return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
+    <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
+    <p id={line}>{t('agent.trustHooks')}</p>
     {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t('agent.startAgainFailed')}</span>}
-    <Button size="sm" variant="primary" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
+    <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
       {t('agent.startAgain')}
     </Button>
   </div>;
 }
 
-/* `trustStep`: the agent's tab shows its trust step, which an ended agent
-   no longer offers. */
-export function HostedAgentTerminal({ agent, trustStep = false, focused }: { agent: HostedAgentInfo; trustStep?: boolean; focused?: boolean }) {
+/* A Codex restore or Resume with no conversation id opens Codex's picker,
+   which lists each conversation in the folder by its first message. The
+   agent's own conversation starts with the go's start line, and when no row
+   does, the line never ran, so the user starts a new conversation and pastes
+   it. */
+function PickHint({ line }: { line: string }) {
+  const { t } = useTranslation('factory');
+  return <div className="factory-agent__pick-hint">
+    <p className="factory-agent__note">{t('agent.pickHint')}</p>
+    <StartLine text={line} />
+  </div>;
+}
+
+/* `startAgain`: the trust step's Start again, given while the agent's tab
+   shows its trust step, which an ended agent no longer offers. The tab holds
+   it, so a pending click outlives this Terminal while the tab is hidden. */
+export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean }) {
   const { t } = useTranslation('factory');
   const writer = agent.running && writesCode(agent.flowAgent);
   const state = useWorktreeAuthority(writer ? agent.sessionId : null);
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
+    {codex && startAgain && <TrustStep startAgain={startAgain} />}
+    {/* Claude Code's line also says background sessions are off and what /fork does. */}
+    <p className="factory-agent__note">{t(codex ? 'agent.ownCodex' : 'agent.ownClaudeCode', { agent: name })}</p>
+    {/* The picker shows only while Codex runs. */}
+    {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
     <div className="factory-agent__lines">
-      <p>{t(codex ? 'agent.ownCodex' : 'agent.ownClaudeCode', { agent: name })}</p>
-      {/* Background sessions and /fork are Claude Code's. */}
-      {!codex && <p>{t('agent.backgroundOff')}</p>}
-      <p>{t('agent.messagesUnchecked')}</p>
+      {/* Claude Code's SendMessage peer messages reach its tab unchecked. Codex
+          has no SendMessage: other agents reach it only through the sidecar's
+          mail_send tool. */}
+      {!codex && <p>{t('agent.messagesUnchecked')}</p>}
       <p className="factory-agent__top-line">{agentTopLine(agent, t)}</p>
-      <p className="factory-agent__folder">{agentFolderLine(agent, t)}</p>
+      {/* Codex's top line already names its folder. */}
+      {!codex && <p className="factory-agent__folder">{agentFolderLine(agent, t)}</p>}
       {agent.setupOutput && <details className="factory-agent__setup" open>
         <summary>{t('projectResources.setup', { ns: 'code' })}</summary>
         <pre>{agent.setupOutput}</pre>
       </details>}
     </div>
-    {codex && trustStep && <TrustStep agent={agent} />}
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={agent.name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
     <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}

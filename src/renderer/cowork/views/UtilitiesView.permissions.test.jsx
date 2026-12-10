@@ -238,6 +238,14 @@ describe('UtilitiesView unnamed project memory labels', () => {
     expect(screen.queryByText('Project memory')).toBeNull();
   });
 
+  it('keeps a supplied legacy slug while inventory lacks its project ID', async () => {
+    api.fetchMemory.mockResolvedValue(memoryWith(entry));
+    const unrelated = [{ id: 'different-id', name: 'billing', display_name: 'Another team' }];
+    render(<UtilitiesView kind="memory" projects={unrelated} />);
+    expect(await screen.findByText('Project · billing')).toBeVisible();
+    expect(screen.queryByText('Project · Another team')).toBeNull();
+  });
+
   it('edits the selected tier when two unnamed projects share the label', async () => {
     api.fetchMemory.mockResolvedValue(groupMemoryItems([
       raw,
@@ -374,4 +382,180 @@ describe('UtilitiesView with nothing remembered (ENG-5106)', () => {
     expect(screen.getByText(/Remember that our weeks start on Monday/)).toBeTruthy();
     expect(screen.queryByText('Pick an item on the left to read it.')).toBeNull();
   });
+});
+
+it('answers an outside edit in its own Memories slot with no work item, and keeps the user selection', async () => {
+  const change = { ask_id: 'outside-1', kind: 'memory_change', project_id: entry.projectId, work_item_id: null,
+    session_id: null, state: 'open', storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', initial_snapshot: false, diff: '' } };
+  const inbox = { asks: [{ ...change, ask_id: 'other', project_id: 'another-project' }, change],
+    answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+  const view = render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  expect(await screen.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  expect(screen.getAllByRole('button', { name: 'Keep' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: /Lessons/ }));
+  expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: /Rules/ })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  expect(inbox.answer).toHaveBeenCalledWith('outside-1', { decision: 'keep', external_version_id: '2' });
+  view.rerender(<UtilitiesView kind="memory" factoryInbox={{ ...inbox, asks: [] }} />);
+  expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  await waitFor(() => expect(api.fetchMemory).toHaveBeenCalledWith(undefined, { forceFresh: true }));
+});
+
+it.each([
+  ['global', 'profile', 'Global'],
+  ['managed', 'rules', 'Deployment'],
+  ['project', 'lessons', 'Project · Billing team'],
+])('keeps an unlisted %s slot reachable with no work items until answered', async (scope, slot, label) => {
+  api.fetchMemory.mockResolvedValue({ sections: [] });
+  const projects = [{ id: 'project-1', name: 'billing', display_name: 'Billing team' }];
+  const change = { ask_id: 'deleted', kind: 'memory_change', project_id: 'project-1', state: 'open',
+    storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+    memory_change: { scope, slot, external_version_id: '3', initial_snapshot: false, diff: '' } };
+  const inbox = { asks: [change], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+  const view = render(<UtilitiesView kind="memory" projects={projects} factoryInbox={inbox} />);
+  expect(await screen.findByRole('button', { name: 'Keep' })).toBeEnabled();
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.getByRole('button', { name: new RegExp(slot, 'i') })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+  if (scope === 'managed') expect(screen.queryByRole('button', { name: 'Revert' })).toBeNull();
+  else expect(screen.getByRole('button', { name: 'Revert' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  expect(inbox.answer).toHaveBeenCalledWith('deleted', { decision: 'keep', external_version_id: '3' });
+  view.rerender(<UtilitiesView kind="memory" projects={projects} factoryInbox={{ ...inbox, asks: [] }} />);
+  expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  expect(screen.getByText('Nothing remembered yet')).toBeVisible();
+});
+
+it('shows a pending decision once on an existing, empty project slot', async () => {
+  api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: '' }));
+  const change = { ask_id: 'empty', kind: 'memory_change', project_id: entry.projectId, state: 'open',
+    storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '4', initial_snapshot: true, diff: '' } };
+  const inbox = { asks: [change], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+  render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  expect(await screen.findByRole('button', { name: 'Keep' })).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: 'Rules' })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+});
+
+it('targets identical pending slots by project ID and hides unavailable project slugs', async () => {
+  const projects = [
+    { id: 'one', name: 'first-slug', display_label: 'Shared name' },
+    { id: 'two', name: 'second-slug', display_label: 'Shared name' },
+  ];
+  api.fetchMemory.mockResolvedValue({ sections: [
+    { scope: 'Project', projectId: 'unavailable', projectName: 'hidden-slug', files: [] },
+  ] });
+  const askFor = projectId => ({ ask_id: 'outside-' + projectId, kind: 'memory_change', project_id: projectId,
+    state: 'open', storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '3', initial_snapshot: false, diff: '' } });
+  const inbox = { asks: ['one', 'two', 'unavailable'].map(askFor), answer: vi.fn(),
+    load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+  render(<UtilitiesView kind="memory" projects={projects} factoryInbox={inbox} />);
+  const named = await screen.findAllByText('Project · Shared name');
+  expect(named).toHaveLength(2);
+  const unknown = screen.getByText('Project memory');
+  expect(document.body).not.toHaveTextContent(/first-slug|second-slug|hidden-slug/);
+  for (const [heading, id] of [[named[0], 'one'], [named[1], 'two'], [unknown, 'unavailable']]) {
+    fireEvent.click(within(heading.parentElement.parentElement).getByRole('button', { name: 'Rules' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(inbox.answer).toHaveBeenLastCalledWith('outside-' + id, { decision: 'keep', external_version_id: '3' });
+  }
+});
+
+const outsideRules = {
+  ask_id: 'outside-rules', kind: 'memory_change', project_id: entry.projectId, state: 'open',
+  opened_at: '2026-12-07T12:00:00Z', storeEpoch: 1, answerable_in: ['inbox'],
+  memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', initial_snapshot: true, diff: '' },
+};
+
+function outsideInbox(asks = [outsideRules]) {
+  return { asks, answer: vi.fn(), load: { retry: vi.fn(), snapshot: { epoch: 1, work_items: [] } } };
+}
+
+it.each(['here', 'another view'])('preserves typing and requires review of the restored text after Revert from %s', async source => {
+  const inbox = outsideInbox();
+  const tree = render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Original rules. My draft.' } });
+
+  if (source === 'here') {
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
+    expect(inbox.answer).toHaveBeenCalledWith(outsideRules.ask_id, { decision: 'revert', external_version_id: '2' });
+  }
+  api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: 'Restored rules.' }));
+  tree.rerender(<UtilitiesView kind="memory" factoryInbox={{ ...inbox, asks: [] }} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Restored rules.');
+  expect(screen.getByRole('textbox')).toHaveValue('Original rules. My draft.');
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Restored rules. My draft.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'I reviewed the current file' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(expect.objectContaining({ content: 'Restored rules. My draft.' })));
+});
+
+it('moves an untouched draft to the file a decision restored, so Save cannot write the discarded line', async () => {
+  const inbox = outsideInbox();
+  const tree = render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('textbox')).toHaveValue('Original rules.');
+  api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: 'Restored rules.' }));
+  tree.rerender(<UtilitiesView kind="memory" factoryInbox={{ ...inbox, asks: [] }} />);
+  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue('Restored rules.'));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Restored rules. Added now.' } });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.saveMemory).toHaveBeenCalledWith(expect.objectContaining({ content: 'Restored rules. Added now.' })));
+});
+
+it('serves the pending slot after the listing times out', async () => {
+  api.fetchMemory.mockRejectedValueOnce(new DOMException('signal is aborted without reason', 'AbortError'));
+  const inbox = outsideInbox();
+  render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Memories took too long to load.');
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  expect(inbox.answer).toHaveBeenCalledWith(outsideRules.ask_id, { decision: 'keep', external_version_id: '2' });
+});
+
+it('serves the pending slot while listing fails, retries, and keeps the slot selected through its answer', async () => {
+  api.fetchMemory.mockRejectedValueOnce(new Error('Listing unavailable'));
+  const inbox = outsideInbox();
+  const tree = render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Listing unavailable');
+  expect(screen.getByRole('button', { name: 'Keep' })).toBeEnabled();
+  tree.rerender(<UtilitiesView kind="memory" factoryInbox={{
+    ...inbox, asks: [{ ...outsideRules, refused_at: outsideRules.opened_at }],
+  }} />);
+  expect(screen.getByRole('note')).toHaveTextContent('An answer came from outside this window.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByRole('button', { name: 'Edit' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  tree.rerender(<UtilitiesView kind="memory" factoryInbox={{ ...inbox, asks: [] }} />);
+  expect(await screen.findByText('Original rules.')).toBeVisible();
+  expect(screen.queryByText('Pick an item on the left to read it.')).toBeNull();
+});
+
+it('keeps a selected pending project when a retry supplies a differently ordered listing', async () => {
+  let finishListing;
+  api.fetchMemory.mockRejectedValueOnce(new Error('Listing unavailable'))
+    .mockImplementationOnce(() => new Promise(resolve => { finishListing = resolve; }));
+  const secondAsk = { ...outsideRules, ask_id: 'second', project_id: 'project-2' };
+  const projects = [{ id: entry.projectId, name: 'first' }, { id: 'project-2', name: 'second' }];
+  const inbox = outsideInbox([outsideRules, secondAsk]);
+  render(<UtilitiesView kind="memory" factoryInbox={inbox} projects={projects} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+  const secondSection = screen.getByText('Project · second').parentElement.parentElement;
+  const selectedButton = within(secondSection).getByRole('button', { name: 'Rules' });
+  fireEvent.click(selectedButton);
+  finishListing(groupMemoryItems([
+    { scope: 'project', project_id: 'project-2', category: 'rules', content: 'Second project rules.' },
+  ], projects));
+  expect(await screen.findByText('Second project rules.')).toBeVisible();
+  expect(within(secondSection).getByRole('button', { name: 'Rules' })).toBe(selectedButton);
+  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  expect(inbox.answer).toHaveBeenCalledWith('second', { decision: 'keep', external_version_id: '2' });
 });

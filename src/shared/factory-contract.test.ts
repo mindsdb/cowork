@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem } from '../renderer/cowork/factory/asks/types';
+import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -12,6 +12,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
 import type { LaunchAnswer } from './factory-launch';
+import { startLineForHarness } from './factory-start-line';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
@@ -24,6 +25,7 @@ import {
   CODEX_START_EFFORTS,
   PROPOSAL_LAUNCH_MODES,
   START_HARNESSES,
+  type StartHarness,
   ENGINE_EFFORT_PATTERN,
   FACTORY_WORK_ITEMS_PATH,
   FACTORY_SEARCH_PATH,
@@ -32,7 +34,9 @@ import {
   FACTORY_KIND_OF_WORK_PATH,
   FACTORY_START_PREFILL_PATH,
   FACTORY_DEFAULT_PICKS_PATH,
+  DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
+  harnessOffers,
   type DefaultPickRow,
   type KindPickRow,
   PREFILL_SOURCES,
@@ -90,6 +94,13 @@ import {
   type ClaudeEffortLevel,
   type CodexEffortLevel,
   type HostedHarness,
+  type ClaudeRelaunchAnswer,
+  type CodexRelaunchAnswer,
+  type GoCheckRequest,
+  type HostedTabSpawned,
+  HOSTED_HARNESSES,
+  CODEX_CONVERSATION_ID_PATTERN,
+  CODEX_START_LINE_SHELL,
   type PermissionModeFlag,
   type RelaunchAnswer,
   type RelaunchRequest,
@@ -382,6 +393,22 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
    cowork/factory/contract.py holds under the same names. A change on one
    side only turns a launch into a 404 or 422 from the sidecar, or records a
    failure reason the sidecar refuses. */
+describe('harnessOffers', () => {
+  it("takes each harness's own efforts, any engine level of its shape, and no effort on every harness", () => {
+    expect(harnessOffers({ harness: 'claude_code', effort: 'xhigh' })).toBe(true);
+    expect(harnessOffers({ harness: 'claude_code', effort: 'ultra' })).toBe(false);
+    expect(harnessOffers({ harness: 'codex_tab', effort: 'ultra' })).toBe(true);
+    expect(harnessOffers({ harness: 'codex_tab', effort: 'none' })).toBe(false);
+    expect(harnessOffers({ harness: 'codex_engine', effort: 'none' })).toBe(true);
+    expect(harnessOffers({ harness: 'codex_engine', effort: 'High' })).toBe(false);
+    expect(harnessOffers({ harness: 'anton', effort: 'high' })).toBe(false);
+    for (const harness of [...START_HARNESSES, 'anton'] as const) {
+      expect(harnessOffers({ harness, effort: null })).toBe(true);
+      expect(harnessOffers({ harness, effort: 3 })).toBe(false);
+    }
+  });
+});
+
 describe('isOneOf', () => {
   it("answers whether a value is one of a list's strings, and refuses anything that is not a string", () => {
     expect(isOneOf(CLAUDE_EFFORT_LEVELS, 'high')).toBe(true);
@@ -506,14 +533,23 @@ describe('the factory launch contract with the sidecar', () => {
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
     ]);
-    expectTypeOf<RelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | CodexEffortLevel | null>();
-    expectTypeOf<RelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | CodexEffortLevel | null>();
+    expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
     expectTypeOf<RestorableTab['harness']>().toEqualTypeOf<HostedHarness>();
-    expectTypeOf<RelaunchAnswer['resume_model']>().toEqualTypeOf<string | null>();
     expectTypeOf<RelaunchAnswer['conversation_empty']>().toEqualTypeOf<boolean>();
-    expectTypeOf<RelaunchAnswer['permission_pick']>().toEqualTypeOf<PermissionModeFlag | null>();
-    expectTypeOf<RelaunchAnswer['permission_mode']>().toEqualTypeOf<PermissionModeFlag | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['harness_session_id']>().toEqualTypeOf<string>();
+    expectTypeOf<ClaudeRelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['resume_model']>().toEqualTypeOf<string | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['permission_pick']>().toEqualTypeOf<PermissionModeFlag | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['permission_mode']>().toEqualTypeOf<PermissionModeFlag | null>();
+    expectTypeOf<ClaudeRelaunchAnswer['pick_hint']>().toEqualTypeOf<null>();
+    expectTypeOf<CodexRelaunchAnswer['harness_session_id']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['effort']>().toEqualTypeOf<CodexEffortLevel | null>();
+    expectTypeOf<CodexRelaunchAnswer['resume_effort']>().toEqualTypeOf<CodexEffortLevel | null>();
+    expectTypeOf<CodexRelaunchAnswer['start_line']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['pick_hint']>().toEqualTypeOf<string | null>();
+    expectTypeOf<CodexRelaunchAnswer['permission_pick']>().toEqualTypeOf<null>();
     expectTypeOf<RestorableTab['state']>().toEqualTypeOf<SessionState>();
   });
 
@@ -521,8 +557,11 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The sidecar's restore models, each validated with a body the desktop
      types accept, and their dumps read back through the desktop parsers.
-     A field renamed on one side fails every restore and every Resume. */
+     A field renamed on one side fails every restore and every Resume. The
+     relaunch answer is a union on harness, so each variant takes its own
+     bodies, and both name every field. */
   it.skipIf(!sidecar)("matches the paired sidecar's restore routes, literals and models", () => {
+    const codexId = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
     const tab = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12b', flow_agent: 'build',
       work_item_id: 'wi_12', work_item_title: 'Fix the export', project_label: null, state: 'working', tab_open: true,
@@ -533,53 +572,109 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, work_item_title: null, project_label: 'alpha', state: 'idle', tab_open: false, pid: null,
       harness_session_id: null,
     } satisfies RestorableTab;
-    const list = { tabs: [tab, coordinator] } satisfies RestorableTabs;
+    const codexTab = {
+      ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
+    } satisfies RestorableTab;
+    const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
     const request = { intent: 'resume', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
-    const answer = {
-      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
-      harness_session_id: tab.harness_session_id, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
-      model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
-      permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
+    const shared = {
+      session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
+      cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
-      start_line: null, trust_step: false, ask_first: false,
-    } satisfies RelaunchAnswer;
+    } as const;
+    const answer = {
+      ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
+      ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
+      start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+    } satisfies ClaudeRelaunchAnswer;
+    const codexResume = {
+      ...shared, harness: 'codex_tab', harness_session_id: codexId, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'high',
+      ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
+      ask_first: true, pick_hint: null,
+    } satisfies CodexRelaunchAnswer;
+    const codexAnswers = [
+      codexResume,
+      { ...codexResume, harness_session_id: null },
+      { ...codexResume, harness_session_id: null, pick_hint: 'Start work on work item 12 (small fix).' },
+      { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 12 (small fix).' },
+      { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
+    ] satisfies CodexRelaunchAnswer[];
+    const answers: RelaunchAnswer[] = [answer, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
+      'from pydantic import TypeAdapter',
       'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
-      '    RelaunchAnswer, RelaunchIntent, RelaunchRefusal, RelaunchRequest, RestorableTab, RestorableTabs)',
-      'listed, request, bare, answer = json.load(sys.stdin)',
-      'for model, body in [(RestorableTabs, listed), (RestorableTab, listed["tabs"][0]), (RestorableTab, listed["tabs"][1]),',
-      '                    (RelaunchRequest, request), (RelaunchAnswer, answer)]:',
+      '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, RelaunchAnswer, RelaunchIntent, RelaunchRefusal, RelaunchRequest,',
+      '    RestorableTab, RestorableTabs)',
+      'listed, request, bare, answers = json.load(sys.stdin)',
+      'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
       'RelaunchRequest.model_validate(bare)',
+      'relaunch = TypeAdapter(RelaunchAnswer)',
+      'dumps = []',
+      'for body in answers:',
+      '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
+      '    parsed = relaunch.validate_python(body)',
+      '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
       '    if get_origin(annotation) is Literal:',
       '        return list(get_args(annotation))',
       '    return [value for arg in get_args(annotation) for value in values(arg)]',
-      'fields = RelaunchAnswer.model_fields',
+      'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
-      '    values(RestorableTab.model_fields["state"].annotation), values(fields["effort"].annotation), values(fields["resume_effort"].annotation),',
-      '    values(fields["permission_pick"].annotation), values(fields["permission_mode"].annotation),',
-      '    RestorableTabs.model_validate(listed).model_dump(mode="json"), RelaunchAnswer.model_validate(answer).model_dump(mode="json")]))',
-    ].join('\n')], { input: JSON.stringify([list, request, bare, answer]), encoding: 'utf8', timeout: 25_000 });
-    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, resumeEfforts, picks, modes, listDump, answerDump] = JSON.parse(output);
+      '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), sorted(claude) == sorted(codex),',
+      '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps]))',
+    ].join('\n')], { input: JSON.stringify([list, request, bare, answers]), encoding: 'utf8', timeout: 25_000 });
+    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps] = JSON.parse(output);
     expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
     expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
     expect(states).toEqual([...SESSION_STATES]);
-    /* A relaunch answer takes Claude Code's efforts and a Codex tab's. */
-    const relaunchEfforts = [...new Set<string>([...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS])].sort();
-    expect([...efforts].sort()).toEqual(relaunchEfforts);
-    expect([...resumeEfforts].sort()).toEqual(relaunchEfforts);
+    /* Each harness's answer takes its own efforts. */
+    expect(efforts).toEqual([[...CLAUDE_EFFORT_LEVELS], [...CLAUDE_EFFORT_LEVELS], [...CODEX_EFFORT_LEVELS], [...CODEX_EFFORT_LEVELS]]);
     expect([...picks].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
     expect([...modes].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
+    expect(sameFields).toBe(true);
     expect(parseRestorableTabs(listDump)).toEqual(list.tabs);
-    /* The desktop reads a Codex tab's fields only on a Codex tab's answer. */
-    expect(parseRelaunchAnswer(answerDump, answer.session_id))
-      .toEqual({ ...answer, start_line: undefined, trust_step: undefined, ask_first: undefined });
+    expect(answerDumps.map((dump: unknown) => parseRelaunchAnswer(dump, tab.session_id))).toEqual(answers);
+  }, 30_000);
+
+  /* The go check's body on a Codex tab's trust step, and the spawn row a
+     Codex tab sends with no conversation id yet or the Codex one a restore
+     resumed. The sidecar refuses a Claude Code spawn with no v4 id in
+     record_spawned, past the model. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Codex go check and spawn bodies, harnesses and conversation id", () => {
+    const go = {
+      ask_id: 'ask_1', session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', telemetry: 'cowork', harness_version: '0.174.0',
+      harness: 'codex_tab', trust_step: true,
+    } satisfies GoCheckRequest;
+    const spawned = {
+      harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
+      resume_effort: 'high', permission_pick: null,
+    } satisfies HostedTabSpawned;
+    const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, GoCheckRequest, HostedHarness, HostedTabSpawned',
+      'from cowork.factory.go_records import CODEX_START_LINE_SHELL',
+      'go, spawns = json.load(sys.stdin)',
+      'assert GoCheckRequest.model_validate(go).model_dump(include=set(go)) == go',
+      'for body in spawns:',
+      '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
+      '    assert set(body) == set(HostedTabSpawned.model_fields)',
+      'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL]))',
+    ].join('\n')], { input: JSON.stringify([go, [spawned, resumed]]), encoding: 'utf8', timeout: 25_000 });
+    const [harnesses, pattern, shell] = JSON.parse(output);
+    expect(harnesses).toEqual([...HOSTED_HARNESSES]);
+    expect(pattern).toBe(CODEX_CONVERSATION_ID_PATTERN.source);
+    expect(shell).toBe(CODEX_START_LINE_SHELL);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -806,14 +901,31 @@ describe('the factory launch contract with the sidecar', () => {
       '    assert record.model_validate(data).model_dump(mode="json") == data',
       '    values = {key: data[key] for key in write.model_fields}',
       '    assert write.model_validate(values).model_dump(mode="json") == values',
-      'print(json.dumps([FACTORY_DEFAULT_PICKS_PATH, get_args(DefaultFamily)]))',
+      'from cowork.factory.kind_of_work import _DEFAULT_FAMILY',
+      'print(json.dumps([FACTORY_DEFAULT_PICKS_PATH, get_args(DefaultFamily), _DEFAULT_FAMILY]))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', script],
       { input: JSON.stringify([kind, personal]), encoding: 'utf8', timeout: 30_000 });
-    const [path, families] = JSON.parse(output);
+    const [path, families, harnessFamilies] = JSON.parse(output);
     expect(path).toBe(FACTORY_DEFAULT_PICKS_PATH);
     expect(families.sort()).toEqual([...DEFAULT_PICK_FAMILIES].sort());
+    /* The line Settings edits for each harness is the one its Start reads. */
+    expect(harnessFamilies).toEqual(DEFAULT_FAMILY);
   }, 35_000);
+
+  /* The Start box's picks, the next-agent card and Resume's answer each read
+     an effort through harnessOffers, so it must take the pairs the sidecar
+     stores and refuse the ones it refuses. */
+  it.skipIf(!sidecar)("takes the same efforts on each harness as the paired sidecar's harness_offers", () => {
+    const efforts = [...new Set([null, ...CLAUDE_EFFORT_LEVELS, ...CODEX_EFFORT_LEVELS, 'none', 'x-high', 'High', '', '1x'])];
+    const pairs = [...START_HARNESSES, 'anton' as const].flatMap(harness => efforts.map(effort => ({ harness, effort })));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import harness_offers',
+      'print(json.dumps([harness_offers(**pair) for pair in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(pairs), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(pairs.map(pair => harnessOffers(pair)));
+  }, 30_000);
 
   /* The coordinator's start, its receipt, its go and its worktrees, each
      validated by the sidecar model that takes it. The sidecar must also
@@ -926,6 +1038,69 @@ describe('the factory launch contract with the sidecar', () => {
     expect(codexEfforts).toEqual([...CODEX_EFFORT_LEVELS]);
   }, 30_000);
 
+  /* A hand-off's card shows and sends its line for the harness it picks:
+     the proposal carries the sidecar's own opening words on each harness the
+     card can pick, and the card puts the picked harness's in place
+     (startLineForHarness). The line the card then sends is the line the
+     sidecar's start_line_for_harness records, which leaves it unchanged, so
+     a retry or a lost answer's recovery reads back the line that was sent.
+     A first agent's line is all the sidecar's words, so the card's read-only
+     line on each harness is the line the Start box's go records there. */
+  it.skipIf(!sidecar)("swaps a hand-off's opening words for the picked harness as the paired sidecar records them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from datetime import UTC, datetime',
+      'from cowork.factory.first_start import FactoryStartPick, first_proposal',
+      'from cowork.factory.handoffs import _proposal, start_line_for_harness',
+      'from cowork.factory.kind_pick_contract import StartPrefill',
+      'from cowork.factory.work_item_contracts import WorkItem',
+      'now = datetime.now(UTC)',
+      'def item(kind):',
+      '    return WorkItem(id="wi_13", number=13, title="Answer it", project_id="p1", owner_user_id="u1", work_kind=kind,',
+      '                    created_at=now, updated_at=now)',
+      'harnesses = ("claude_code", "codex_engine", "codex_tab")',
+      'handoffs = []',
+      'for proposed in harnesses:',
+      '    opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": proposed,',
+      '        "launch_mode": "own_login" if proposed == "claude_code" else None, "model": None, "effort": None, "mode": "manual"}})',
+      '    for agent, page in (("answer", None), ("start_work", "pg_" + "a" * 32)):',
+      '        general = item("general")',
+      '        proposal = _proposal(item=general, next_agent=agent, note="Check the release notes first.", opening=opening,',
+      '                             update_page_id=page)',
+      '        recorded = {}',
+      '        for picked in harnesses:',
+      '            def record(line):',
+      '                return start_line_for_harness(start_line=line, item=general, next_agent=agent, update_page_id=page,',
+      '                                              proposed=proposed, picked=picked)',
+      '            line = record(proposal.start_line)',
+      '            assert record(line) == line, (proposed, picked, line)',
+      '            recorded[picked] = line',
+      '        handoffs.append([proposal.model_dump(mode="json"), recorded])',
+      'docs = item("docs")',
+      'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"))',
+      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked)).start_line',
+      '               for picked in harnesses}',
+      'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [handoffs, first, firstLines] = JSON.parse(output) as [[unknown, Record<StartHarness, string>][], unknown, Record<StartHarness, string>];
+    expect(handoffs).toHaveLength(6);
+    for (const [dump, recorded] of handoffs) {
+      const proposal = parseAskProposal(dump)!;
+      expect(Object.keys(proposal.start_line_heads ?? {}).sort()).toEqual([...START_HARNESSES].sort());
+      const proposed = proposal.harness as StartHarness;
+      for (const picked of START_HARNESSES) {
+        expect(startLineForHarness(proposal.start_line, proposal.start_line_heads, proposed, picked)).toBe(recorded[picked]);
+      }
+      /* A Codex tab's line names no skill, and every other harness's does. */
+      expect(recorded.codex_tab).not.toContain('Factory skills');
+      expect(recorded.claude_code).toContain('load your Factory skills');
+    }
+    const firstProposal = parseAskProposal(first)!;
+    for (const picked of START_HARNESSES) {
+      expect(startLineForHarness(firstProposal.start_line, firstProposal.start_line_heads, 'claude_code', picked)).toBe(firstLines[picked]);
+    }
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s refusal values and accepted exit payloads', () => {
     const schema = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -978,6 +1153,27 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(get_args(EngineWithdrawal)))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...ENGINE_WITHDRAWALS]);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
+    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
+      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    } satisfies Required<MemoryChange>;
+    const answers = (['keep', 'revert'] as const).map(decision =>
+      ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import MemoryChange',
+      'from cowork.factory.memory_change_asks import MemoryChangeAnswer, MemoryChangeDiff',
+      'from cowork.factory.ask_routes import get_memory_change_diff, router',
+      'change, answers = json.load(sys.stdin)',
+      'route = next(r for r in router.routes if r.endpoint is get_memory_change_diff)',
+      'diff = MemoryChangeDiff(external_version_id=change["external_version_id"], diff=change["diff"])',
+      'print(json.dumps([MemoryChange.model_validate(change).model_dump(mode="json"), diff.model_dump(),',
+      '    [MemoryChangeAnswer.model_validate(a).model_dump() for a in answers], route.path, sorted(route.methods)]))',
+    ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
+      '/asks/{ask_id}/memory-change/diff', ['GET']]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
@@ -1291,6 +1487,28 @@ describe('the Agents list contract with the sidecar', () => {
       'print(json.dumps(None if info is None else [info.annotation.__name__, info.default]))',
     ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(['bool', false]);
+  }, 30_000);
+
+  /* Start again on an agent desktop main holds no tab of, as after a
+     restart, reads owes_start_line and launch_seq off its row
+     (inboxModel.ts). A field the sidecar renamed or dropped would read as no
+     owed start line and no launch, so a Codex tab's stopped trust step, or a
+     Start again that failed to start, would offer no Start again. */
+  it.skipIf(!sidecar)('reads the trust step, the owed start line and the launch seq the paired sidecar puts on an agent row', () => {
+    const fields = ['trust_step', 'owes_start_line', 'launch_seq'] as const satisfies readonly (keyof InboxAgent)[];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import FactoryState, SnapshotSessionRow',
+      'schema = SnapshotSessionRow.model_json_schema()',
+      'rows = FactoryState.model_json_schema()["properties"]["sessions"]["items"]["$ref"]',
+      'print(json.dumps([[schema["properties"].get(name), name in schema.get("required", [])] for name in sys.argv[1:]] + [rows]))',
+    ].join('\n'), ...fields], { encoding: 'utf8', timeout: 25_000 });
+    const [[trustStep], [owesStartLine, owedRequired], [launchSeq], rows] = JSON.parse(output);
+    expect(trustStep).toMatchObject({ type: 'boolean', default: false });
+    expect(owesStartLine).toMatchObject({ type: 'boolean' });
+    expect(owedRequired).toBe(true);
+    expect(launchSeq).toMatchObject({ anyOf: [{ type: 'integer' }, { type: 'null' }], default: null });
+    expect(rows).toBe('#/$defs/SnapshotSessionRow');
   }, 30_000);
 
   /* A usage limit's reset time rides on line_args.until. A field the window

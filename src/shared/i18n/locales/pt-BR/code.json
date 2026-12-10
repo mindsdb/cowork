@@ -1363,6 +1363,7 @@
   },
   "api": {
     "serviceStartFailed": "Não foi possível iniciar o serviço local do Code.",
+    "serviceStopped": "Você parou o backend local. Clique em \"Iniciar backend\" em Configurações › Backend para iniciá-lo novamente.",
     "requestFailed": "A solicitação de código falhou ({status})",
     "outdatedBackend": "Esta versão para desktop está conectada a um backend mais antigo que não oferece suporte ao Modo Código. Reinicie o app com a versão correspondente do cowork-server."
   },

@@ -174,6 +174,12 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
   });
 
+  it("keeps each agent row's harness it knows, the user's own Codex included, and reads another as none", () => {
+    const harnesses = ['claude_code', 'codex_engine', 'codex_tab', 'anton', 'a_newer_harness'];
+    const body = { epoch: 1, as_of_seq: 3, sessions: harnesses.map(harness => agent(harness, null, { harness: harness as never })) };
+    expect(parseInboxSnapshot(body).sessions.map(row => row.harness)).toEqual(['claude_code', 'codex_engine', 'codex_tab', 'anton', null]);
+  });
+
   it("reads an ask's proposal, and a proposal out of the contract's shape as an error", () => {
     const proposal = {
       flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
@@ -278,4 +284,19 @@ describe('the snapshot', () => {
     after.work_items.push(workItem(5, { title: 'E done, renamed', state: 'done' }));
     expect(countUpdates(buildEntries(before), buildEntries(after))).toBe(1);
   });
+});
+
+it('joins an existing outside edit when a project gains its first open item', () => {
+  const open = ask('mem1', { kind: 'memory_change', memory_change: {
+    slot: 'rules', scope: 'project', external_version_id: '2', diff: '', initial_snapshot: false,
+  } });
+  const store = { epoch: 1, as_of_seq: 38, open_asks: [open] };
+  expect(buildEntries(parseInboxSnapshot(store))).toEqual([]);
+  const entries = buildEntries(parseInboxSnapshot({ ...store, work_items: [
+    workItem(1), workItem(2, { project_id: 'other' }), workItem(3, { state: 'done' }),
+  ] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([true, false, false]);
+  expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
+    memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
 });

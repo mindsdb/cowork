@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import type { GoCheckAnswer, PermissionModeFlag } from '../../src/shared/factory-contract';
+import { START_HARNESSES, type GoCheckAnswer, type PermissionModeFlag } from '../../src/shared/factory-contract';
 import type { LaunchResult } from '../../src/shared/factory-launch';
 import { readingSkipsAsks, type PermissionReading } from '../../src/shared/factory-permission';
 import { parseGoCheckAnswer, type LaunchClient } from '../../src/main/factory/launch-client';
@@ -356,7 +356,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     client: client as unknown as LaunchClient,
     preflight: async () => ({
       checks: [], harnessVersion: version,
-      launch: { claudePath: '/nonexistent/claude', tabEnv: { source: 'login_shell', env: layout.env } },
+      launch: { cliPath: '/nonexistent/claude', tabEnv: { source: 'login_shell', env: layout.env } },
     }),
     currentScope: () => 'account:org',
     generation: () => 'g',
@@ -424,16 +424,20 @@ export function bridgeReadsPermission(): boolean {
   return 'readPermission' in factoryLaunchBridge(ipc as never);
 }
 
-/* Whether desktop main launches a "Codex · your sign-in" go: it takes a go
-   check's answer only for the harnesses it starts. */
+/* Whether desktop main launches a "Codex · your sign-in" go: it asks the go
+   check only for a harness its Start box offers, and takes the answer only
+   for the harness it asked for. The go is the sidecar's for a Codex tab,
+   which names no launch mode. */
 export function codexTabLaunches(): boolean {
+  const offered: readonly string[] = START_HARNESSES;
+  if (!offered.includes('codex_tab')) return false;
   const sessionId = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
   const go = {
     session_id: sessionId, launch_seq: 41, name: 'answer-12', flow_agent: 'answer', work_item_id: 'wi_12', harness: 'codex_tab',
-    launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
+    launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
     start_line: 'Answer.', memory_md: '', plugin_skills: [],
   };
-  return parseGoCheckAnswer(go, sessionId) !== null;
+  return parseGoCheckAnswer(go, sessionId, 'codex_tab') !== null;
 }
 
 /* What the window's permission read is given for a cell's folders, as

@@ -100,6 +100,7 @@ describe('performSignOutCleanup', () => {
       startSidecarFlush: () => startSignOutSidecarFlush({
         isServerRunning: () => true,
         isServerStarting: () => false,
+        serverRestartPending: () => false,
         stopServer: async () => {},
         startServer,
         probeConfigReady: async () => false,

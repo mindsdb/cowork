@@ -1,8 +1,6 @@
 import { isAbsolute } from 'node:path';
 import {
-  CLAUDE_EFFORT_LEVELS,
   CODEX_CONVERSATION_ID_PATTERN,
-  CODEX_EFFORT_LEVELS,
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
   FLOW_AGENTS,
@@ -26,6 +24,7 @@ import {
   PLUGIN_SKILLS_MAX,
   RELAUNCH_REFUSALS,
   SESSION_STATES,
+  harnessOffers,
   isOneOf,
   type AgentWorkItem,
   type FlowAgent,
@@ -296,8 +295,11 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
    they become the CLI's arguments. The agent and its work item pair as the
-   go check's answer pairs them. A Codex answer carries Codex efforts, no
-   Claude-only field, and at most one of a trust step and a start line. */
+   go check's answer pairs them. Each harness's answer takes its own efforts
+   and leaves the other harness's fields empty. A Codex answer carries at
+   most one of a trust step and a start line, and a pick hint only when it
+   opens Codex's picker. A sidecar from before a Codex field leaves it out,
+   which reads as empty. */
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -305,52 +307,48 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof b.name !== 'string' || b.name === '' || b.name.includes('\0') || !isOneOf(FLOW_AGENTS, b.flow_agent)) return null;
   const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
   if (!workItem) return null;
-  if (!isOneOf(HOSTED_HARNESSES, b.harness)) return null;
-  const codex = b.harness === 'codex_tab';
-  if (!conversationIdOrNull(b.harness, b.harness_session_id) || (!codex && b.harness_session_id === null)) return null;
   if (!isAbsolutePath(b.cwd) || !stringOrNull(b.worktree)) return null;
   if (!Array.isArray(b.extra_dirs) || !b.extra_dirs.every(isAbsolutePath)) return null;
-  const efforts = codex ? CODEX_EFFORT_LEVELS : CLAUDE_EFFORT_LEVELS;
-  if (!stringOrNull(b.model) || (b.effort !== null && !isOneOf(efforts, b.effort)) || typeof b.ultracode !== 'boolean') return null;
-  if (b.resume_effort !== null && !isOneOf(efforts, b.resume_effort)) return null;
-  if (!stringOrNull(b.resume_model)) return null;
-  if (b.permission_pick !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_pick)) return null;
-  if (b.permission_mode !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-  const startLine = b.start_line ?? null;
-  const trustStep = b.trust_step ?? false;
-  const askFirst = b.ask_first ?? false;
-  if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean') return null;
-  if (startLine !== null && (typeof startLine !== 'string' || startLine.trim() === '' || startLine.includes('\0'))) return null;
-  if (codex && (b.ultracode || b.resume_model !== null || b.permission_pick !== null || b.permission_mode !== null
-    || (trustStep && startLine !== null))) return null;
-  if (!codex && (startLine !== null || trustStep || askFirst)) return null;
-  if (typeof b.conversation_empty !== 'boolean') return null;
+  if (!stringOrNull(b.model) || typeof b.conversation_empty !== 'boolean') return null;
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills) return null;
+  const startLine = b.start_line ?? null;
+  const trustStep = b.trust_step ?? false;
+  const askFirst = b.ask_first ?? false;
+  const pickHint = b.pick_hint ?? null;
+  if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || !stringOrNull(pickHint)) return null;
+  const fields = {
+    session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
+    extra_dirs: [...b.extra_dirs], model: b.model, conversation_empty: b.conversation_empty, memory_md: b.memory_md,
+    plugin_skills: pluginSkills, tab_open: b.tab_open, ports: { ...b.ports },
+  };
+  const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
+  if (b.harness === 'claude_code') {
+    const effort = { harness: b.harness, effort: b.effort } as const;
+    const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
+    if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
+    if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
+    if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
+    if (startLine !== null || trustStep || askFirst || pickHint !== null) return null;
+    return {
+      ...fields, harness: 'claude_code', harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
+      resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
+      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+    };
+  }
+  if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
+  const effort = { harness: b.harness, effort: b.effort } as const;
+  const resumeEffort = { harness: b.harness, effort: b.resume_effort } as const;
+  if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
+  if (b.ultracode !== false || b.resume_model !== null || b.permission_pick !== null || b.permission_mode !== null) return null;
+  if (startLine !== null && (typeof startLine !== 'string' || startLine.trim() === '' || startLine.includes('\0'))) return null;
+  if (trustStep && startLine !== null) return null;
+  if (pickHint !== null && (b.harness_session_id !== null || startLine !== null || trustStep)) return null;
   return {
-    session_id: sessionId,
-    launch_seq: b.launch_seq,
-    name: b.name,
-    ...workItem,
-    harness: b.harness,
-    harness_session_id: b.harness_session_id,
-    cwd: b.cwd,
-    worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs],
-    model: b.model,
-    effort: b.effort,
-    ultracode: b.ultracode,
-    resume_effort: b.resume_effort,
-    resume_model: b.resume_model,
-    permission_pick: b.permission_pick,
-    permission_mode: b.permission_mode,
-    conversation_empty: b.conversation_empty,
-    memory_md: b.memory_md,
-    plugin_skills: pluginSkills,
-    tab_open: b.tab_open,
-    ports: { ...b.ports },
-    ...(codex && { start_line: startLine, trust_step: trustStep, ask_first: askFirst }),
+    ...fields, harness: 'codex_tab', harness_session_id: b.harness_session_id, effort: effort.effort, resume_effort: resumeEffort.effort,
+    start_line: startLine, trust_step: trustStep, ask_first: askFirst, pick_hint: pickHint,
+    ultracode: false, resume_model: null, permission_pick: null, permission_mode: null,
   };
 }
 

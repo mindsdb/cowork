@@ -1089,13 +1089,15 @@ it("reads Codex's settings and checks after a switch to the user's own Codex, an
   expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
   /* Codex reads only its own config, so its read names no folder. */
   await waitFor(() => expect(host.readPermission).toHaveBeenLastCalledWith({ harness: 'codex_tab', workingFolder: null, baseRef: null }));
-  expect(host.preflight).toHaveBeenCalledWith('codex_tab');
+  /* Its config check reads the folder the ask names, with the ref the go makes its worktree at. */
+  expect(host.preflight).toHaveBeenCalledWith('codex_tab', [{ path: '/work/alpha', baseRef: 'main', includeCopy: true }]);
   expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
   expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
 });
 
-it("starts a hand-off's Build on the user's own Codex with ask-first, and its go launches a Codex tab", async () => {
+/* The answer's launch is pinned in useFactoryAsks.test.tsx. */
+it("answers a hand-off's Build on the user's own Codex with ask-first, sending the Codex tab pick", async () => {
   host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
   const agent = { workItemId: 'wi_12', sessionId: 'build-12' };
   const answer = vi.fn().mockResolvedValue({ ok: true, agent });

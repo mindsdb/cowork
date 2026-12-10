@@ -6,6 +6,7 @@ import { listMindsOrgs } from '../minds-auth';
 import { withServerLifecycle } from '../server-lifecycle';
 import { canEditFactoryStore, factoryEditScope, noOtherServerLeft } from '../server-process';
 import { readFactoryCliVersions } from './cli-versions';
+import { readCodexBundledModels } from './codex-models';
 import { captureFactoryLaunchDocument, forgetOwnersExitedFactoryTerminals, launchSidecarTarget } from './launch-wiring';
 import { deleteAllRecords, pendingRecords, type RecordsDeleteDeps } from './records-delete';
 import { revealServerLog } from './server-log-reveal';
@@ -26,7 +27,8 @@ export function registerFactoryStartIpc(mainWindow: () => BrowserWindow | null):
   });
 }
 
-/* The Factory health pane's read of the agent CLIs, answered only to the main
+/* The Factory health pane's read of the agent CLIs, and the Start box's read
+   of the models the installed Codex ships with, answered only to the main
    window's main frame, as the coding terminal's handlers in app.ts and
    BrowserHost.fromMainFrame in browser-host.ts answer. */
 export function registerFactoryHealthIpc(mainWindow: () => BrowserWindow | null): void {
@@ -37,6 +39,10 @@ export function registerFactoryHealthIpc(mainWindow: () => BrowserWindow | null)
   ipcMain.handle(IPC.FACTORY_CLI_VERSIONS, (event) => {
     if (!fromMainFrame(event)) throw new Error('refused');
     return readFactoryCliVersions();
+  });
+  ipcMain.handle(IPC.FACTORY_CODEX_MODELS, (event) => {
+    if (!fromMainFrame(event)) throw new Error('refused');
+    return readCodexBundledModels();
   });
 }
 

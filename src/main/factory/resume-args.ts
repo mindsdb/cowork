@@ -29,7 +29,7 @@
  * and waits at its prompt: nothing starts a turn until the user types.
  */
 
-import type { PermissionModeFlag, RelaunchAnswer } from '../../shared/factory-contract';
+import type { ClaudeRelaunchAnswer, PermissionModeFlag } from '../../shared/factory-contract';
 import {
   buildClaudeSessionArgs,
   type ClaudeArgsRefusal,
@@ -123,7 +123,8 @@ export function resumePermissionMode(input: ResumePermissionInput): PermissionMo
 }
 
 export interface RelaunchArgsInput {
-  readonly answer: RelaunchAnswer;
+  /* A Claude Code answer, which always names its conversation. */
+  readonly answer: ClaudeRelaunchAnswer;
   readonly sessionFolder: string;
   /* lastPermissionMode's answer for answer.harness_session_id. */
   readonly transcriptMode: TranscriptMode;
@@ -152,8 +153,6 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   const permissionMode = resumePermissionMode({
     pick: answer.permission_pick, transcriptMode: input.transcriptMode, hookMode: answer.permission_mode,
   });
-  /* A Claude Code answer always names its conversation (parseRelaunchAnswer). */
-  if (answer.harness_session_id === null) throw new Error('A Claude Code relaunch names its conversation');
   const fresh = answer.conversation_empty;
   const harnessSessionId = fresh ? input.newHarnessSessionId : answer.harness_session_id;
   const result = fresh

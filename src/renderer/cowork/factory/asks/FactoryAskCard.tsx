@@ -387,7 +387,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* Why the reopened ask's last Start didn't start its agent. The proposal's
      card shows it, and hides a settings refusal once its cause is fixed. */
   const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
-    ? <LaunchRefusalNote agent={kind} refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
+    ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
   const actions: ActionBarProps = {};

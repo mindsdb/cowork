@@ -58,6 +58,8 @@ vi.mock('./server-process', () => ({
   // the install does not proceed (ENG-3291). No sidecar runs here unless a
   // case says so.
   isServerRunning: () => env.serverRunning,
+  // No sidecar here dies unasked, so none waits for a restart.
+  serverRestartPending: () => false,
   stopServer: async () => { env.serverRunning = false; },
   forceReapServer: async () => undefined,
   startServer: async () => { env.serverRunning = true; env.serverStarts += 1; return { ok: true }; },

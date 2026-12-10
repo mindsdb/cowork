@@ -15,7 +15,7 @@ import { CirclePlay, Folder, X } from 'lucide-react';
 import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
-import { isHeldRefusal, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
@@ -69,7 +69,7 @@ function focusLost(): boolean {
 }
 
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-  acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult | null>;
+  acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
 export function CoordinatorPanel({ open, ...props }: CoordinatorPanelProps) {
   if (!open) return null;
@@ -119,9 +119,10 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   }, [sessionId]);
 
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
-  async function launch(askId: string, startPick: FactoryStartPick, action?: SetupAction, acknowledgedWarnings?: readonly LaunchCheck[]): Promise<LaunchResult> {
+  async function launch(askId: string, startPick: FactoryStartPick, action?: SetupAction, acknowledgedWarnings?: readonly LaunchCheck[],
+    codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult> {
     try {
-      const result = await factoryLaunch.launch(askId, action, { acknowledgedWarnings, ...launchHarness(startPick) });
+      const result = await factoryLaunch.launch(askId, action, { acknowledgedWarnings, ...launchHarness(startPick, codexCheckouts) });
       /* A held go launches again as recorded, as ProposalStart's does. */
       setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
       setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
@@ -134,12 +135,12 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   /* The click's start runs to its launch even if the panel closes, since the
      sidecar may record the go before it answers and desktop main owns the
      launch: startCoordinator takes no abort signal. */
-  const start: StartCoordinator = async (startPick, memory, _signal, action, acknowledgedWarnings) => {
+  const start: StartCoordinator = async (startPick, memory, _signal, action, acknowledgedWarnings, codexCheckouts) => {
     startedHere.current = true;
     setStarting(true);
     setRefused(null);
     try {
-      if (held) return await launch(held, startPick, action, acknowledgedWarnings);
+      if (held) return await launch(held, startPick, action, acknowledgedWarnings, codexCheckouts);
       if (action) throw new Error(failureMessage);
       const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
       pending.current = request;
@@ -149,7 +150,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         view.reload();
         return null;
       }
-      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, acknowledgedWarnings);
+      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, acknowledgedWarnings, codexCheckouts);
     } finally {
       setStarting(false);
     }
@@ -277,7 +278,8 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
 }) {
   const { t } = useTranslation('factory');
   const cardTitle = useId();
-  const launcher = useHostedStart({ projectId, pick, modelMeta, ready, failureMessage, onStart });
+  // The coordinator's worktrees, at each repository's default branch, get no include copy.
+  const launcher = useHostedStart({ projectId, includeCopy: false, pick, modelMeta, ready, failureMessage, onStart });
   const { flexibleUltracode } = launcher;
   useLayoutEffect(() => { onFlexibleUltracode(flexibleUltracode); }, [flexibleUltracode, onFlexibleUltracode]);
   const noCoordinator = useRef<HTMLParagraphElement>(null);
@@ -319,7 +321,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
       <HostedStartNotes start={launcher} agent={agent} />
       {/* This card's own note shows a refusal it saw; the panel's shows one
          that came after an earlier card unmounted. */}
-      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} />}
+      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} />}
     </div>
   </>;
 }

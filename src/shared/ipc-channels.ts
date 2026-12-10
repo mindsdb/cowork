@@ -36,6 +36,7 @@ export const IPC = {
 
   // Server
   SERVER_RESTART: 'server:restart',
+  SERVER_STATE: 'server:state',
   SERVER_UPDATE_STATUS: 'server:update-status',
 
   /* The start guard's failure screens (src/main/factory/ipc.ts): the state is
@@ -54,6 +55,9 @@ export const IPC = {
   FACTORY_NOTIFIER_CHANGE: 'factory:notifier-change',
   FACTORY_NOTIFIER_SYSTEM_SETTINGS: 'factory:notifier-system-settings',
   FACTORY_CLI_VERSIONS: 'factory:cli-versions',
+  /* The models the installed Codex ships with, for the "Codex · your
+     sign-in" model menu (src/main/factory/ipc.ts). */
+  FACTORY_CODEX_MODELS: 'factory:codex-models',
   /* Settings › Factory › Records (src/main/factory/ipc.ts): Delete all, and
      the account's stores that still hold the records marker. */
   FACTORY_RECORDS_DELETE_ALL: 'factory:records-delete-all',

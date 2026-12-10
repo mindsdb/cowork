@@ -1,13 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import type { FactoryStartPick, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
-import type { HeldSetup, FactoryAgentInfo, LaunchResult, LaunchRefusal, SetupAction } from '../../../../shared/factory-launch';
+import {
+  isCheckoutPath, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchResult, type LaunchRefusal, type SetupAction,
+} from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
+import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
+import type { AskAgentFolder, SelectedRepository } from '../asks/types';
 import { refreshHostedChecks, setHostedChecks, useHostedPreflight } from './useHostedPreflight';
 import { isOlderVersion } from '../../../../shared/factory-cli';
-import { codingApi, projectResources } from '../../code/api';
+import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
 import Button from '../../components/ui/Button';
 import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, type LaunchGate } from '../launch/LaunchChecks';
@@ -15,27 +19,83 @@ import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProject
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 import { StartRequestError } from './startRequest';
+import type { SpawnChecks } from './spawnChecks';
 import './start-box.css';
 
 export type RepositoryCheck = 'ready' | 'remote' | 'loading' | 'failed';
 
-function useRepositoryCheck(projectId: string | null, revision: number, repositories?: readonly { resource_id: string }[]): RepositoryCheck {
-  // A new item inherits the whole project. An existing opening supplies its exact selection, including [].
-  const selection = repositories && JSON.stringify(repositories.map(repo => repo.resource_id).sort());
-  const [result, setResult] = useState<{ id: string; selection?: string; revision: number; status: RepositoryCheck } | null>(null);
+const NO_CHECKOUTS: readonly CodexCheckout[] = [];
+
+/* The checkouts whose Codex config a Codex tab's launch reads before the
+   go. Codex loads .codex/rules and a project's config.toml only in the
+   tab's working folder, the agent's first repository, and reaches each
+   other repository through --add-dir, whose trust it never reads. So the
+   check reads the folder a next-agent ask names, with the ref the go makes
+   its worktree at and the include copy every work item's worktree gets, or
+   else the start's only repository (repositoryCheckout()). With several and
+   no folder named, none is read before the go, and the spawn reads the real
+   working folder after it. null while the Project's first read is still
+   out. */
+export function codexTrustCheckouts(checkouts: readonly CodexCheckout[] | null, agentFolder: AskAgentFolder | null): readonly CodexCheckout[] | null {
+  if (agentFolder !== null && isCheckoutPath(agentFolder.path)) {
+    return [{ path: agentFolder.path, baseRef: agentFolder.base_ref, includeCopy: agentFolder.base_ref !== null }];
+  }
+  if (checkouts === null) return null;
+  return checkouts.length === 1 ? checkouts : NO_CHECKOUTS;
+}
+
+/* The folder the go makes from a repository's checkout at `path`, as the
+   sidecar makes it: a checkout with no remote runs in place
+   (hasRemoteIdentity()), and any other gets a new worktree at the base
+   branch the selection names, else at the repository's default branch, with
+   the checkout's include copy when `includeCopy` says the go makes one. */
+function repositoryCheckout(row: RepositoryResource, path: string, baseBranch: string | null, includeCopy: boolean): CodexCheckout {
+  if (!hasRemoteIdentity(row)) return { path, baseRef: null, includeCopy: false };
+  const defaultBranch = row.default_branch ?? '';
+  const baseRef = baseBranch || (defaultBranch.trim() ? defaultBranch : null);
+  return { path, baseRef, includeCopy: baseRef !== null && includeCopy };
+}
+
+/* Whether the start's repositories have checkouts on this computer, and the
+   checkouts a Codex tab's launch reads Codex's config for. `checkouts` comes
+   from the newest read of this Project and selection, so a read again on
+   focus keeps the last list until it answers; it is null before the first
+   read answers. It holds only the paths desktop main takes
+   (isCheckoutPath): the spawn alone reads the trust of any other. */
+function useRepositoryCheck(projectId: string | null, revision: number, includeCopy: boolean, repositories?: readonly SelectedRepository[]): {
+  status: RepositoryCheck;
+  checkouts: readonly CodexCheckout[] | null;
+} {
+  /* A new item inherits the whole project. An existing opening supplies its
+     exact selection, including [], with the base branch it names for each. */
+  const selection = repositories && JSON.stringify(repositories.map((repo): [string, string | null] => [repo.resource_id, repo.base_branch ?? null])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const [result, setResult] = useState<{
+    id: string; selection?: string; revision: number; status: RepositoryCheck; checkouts: readonly CodexCheckout[];
+  } | null>(null);
   useEffect(() => {
     if (!projectId || selection === '[]') return;
     let active = true;
     codingApi.project(projectId).then(project => {
       const rows = projectResources(project).filter(row => row.kind === 'repository');
-      const remote = selection === undefined ? rows.some(row => !row.local_path?.trim())
-        : (JSON.parse(selection) as string[]).some(id => !rows.find(row => row.id === id)?.local_path?.trim());
-      if (active) setResult({ id: projectId, selection, revision, status: remote ? 'remote' : 'ready' });
-    }).catch(() => { if (active) setResult({ id: projectId, selection, revision, status: 'failed' }); });
+      const selected = selection === undefined ? null : new Map(JSON.parse(selection) as [string, string | null][]);
+      const chosen = selected === null ? rows : rows.filter(row => selected.has(row.id));
+      const remote = selected === null ? rows.some(row => !row.local_path?.trim())
+        : [...selected.keys()].some(id => !rows.find(row => row.id === id)?.local_path?.trim());
+      const checkouts = chosen.flatMap(row => {
+        const path = row.local_path?.trim() ?? '';
+        return isCheckoutPath(path) ? [repositoryCheckout(row, path, selected?.get(row.id) ?? null, includeCopy)] : [];
+      });
+      if (active) setResult({ id: projectId, selection, revision, status: remote ? 'remote' : 'ready', checkouts });
+    }).catch(() => { if (active) setResult({ id: projectId, selection, revision, status: 'failed', checkouts: NO_CHECKOUTS }); });
     return () => { active = false; };
-  }, [projectId, selection, revision]);
-  if (projectId && selection === '[]') return 'ready';
-  return result?.id === projectId && result?.revision === revision && result.selection === selection ? result.status : 'loading';
+  }, [projectId, selection, revision, includeCopy]);
+  if (!projectId || selection === '[]') return { status: projectId ? 'ready' : 'loading', checkouts: NO_CHECKOUTS };
+  const sameRead = result?.id === projectId && result.selection === selection;
+  return {
+    status: sameRead && result.revision === revision ? result.status : 'loading',
+    checkouts: sameRead ? result.checkouts : null,
+  };
 }
 
 // A row may be saved before the pending IPC reply arrives. Subscribe first
@@ -78,7 +138,11 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
   /* An existing opening's exact repository selection, [] included, which the
      repository check reads alone; undefined checks the whole project. */
-  repositories?: readonly { resource_id: string }[];
+  repositories?: readonly SelectedRepository[];
+  /* Whether the go copies each checkout's .worktreeinclude files into the
+     worktree it makes there, as for every work item's agent. False for the
+     coordinator's start, whose worktrees get no copy. */
+  includeCopy?: boolean;
   /* The surface's pick. Its harness, Claude Code when it names none, decides
      the checks; a click sends it as this launch can run it
      (supportedStartPick), or as saved while `savedPick` holds. */
@@ -96,17 +160,27 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   /* A hand-off's editable start line, which keeps Start off until it is a
      start line this harness takes. */
   startLine?: string;
+  /* The folder the agent works in first, when the surface knows it: a
+     next-agent ask's agent_folder (codexTrustCheckouts). */
+  agentFolder?: AskAgentFolder | null;
   failureMessage: string;
-  /* A setup refusal the caller recovered, shown until a click replaces it. */
-  heldRefusal?: HeldSetup | null;
+  /* A refusal of a launch this surface didn't run, shown until a click
+     replaces it: a setup refusal the caller recovered, or the checks a Codex
+     tab's spawn refused after an earlier go of the ask (spawnChecks.ts). */
+  heldRefusal?: HeldSetup | SpawnChecks | null;
+  /* Called when Retry reads the checks again, so the caller drops the spawn
+     checks it passes as `heldRefusal`. */
+  onReread?: () => void;
   /* The caller saw the settings file behind a config_unreadable refusal read
      again, so the refusal no longer shows. */
   settingsFixed?: boolean;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
   /* Takes the pick the click sends. null when the caller has nothing to show
-     for the click, such as a start that found the agent already running. */
+     for the click, such as a start that found the agent already running. A
+     Codex tab's click also names its repository checkouts, which the caller
+     sends as LaunchOptions.codexCheckouts (launchHarness). */
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult | null>;
+    acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 }
 
 export interface HostedStart {
@@ -119,6 +193,8 @@ export interface HostedStart {
   gate: LaunchGate;
   canLaunch: boolean;
   canStart: boolean;
+  /* The checks the surface shows and Start follows: the latest read's, with
+     any a Codex tab's spawn refused after the go. */
   checks: readonly LaunchCheck[] | null;
   refusal: LaunchRefusal | null;
   error: string;
@@ -141,14 +217,20 @@ export interface HostedStart {
   reread: () => void;
 }
 
-export function useHostedStart({ projectId, repositories, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, failureMessage,
-  heldRefusal, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
+export function useHostedStart({ projectId, repositories, includeCopy = true, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, agentFolder = null,
+  failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
   const engine = pick.harness === 'codex_engine';
   const hosted: HostedHarness = pick.harness === 'codex_tab' ? 'codex_tab' : 'claude_code';
   const [revision, setRevision] = useState(0);
-  const hostedChecks = useHostedPreflight(supported && startable && !engine, hosted);
+  const repositoryRead = useRepositoryCheck(startable ? projectId : null, revision, includeCopy, repositories);
+  const repoCheck = repositoryRead.status;
+  /* A Codex tab's checks read Codex's config for its checkouts, so they
+     wait for the first read of the Project's. */
+  const trustCheckouts = useMemo(() => codexTrustCheckouts(repositoryRead.checkouts, agentFolder), [repositoryRead.checkouts, agentFolder]);
+  const checkouts = hosted === 'codex_tab' ? trustCheckouts : NO_CHECKOUTS;
+  const hostedChecks = useHostedPreflight(supported && startable && !engine && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
@@ -164,6 +246,16 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
   const [busy, setBusy] = useState(false);
   const lastRefusal = launchRefusal ?? (busy ? null : heldRefusal ?? null);
   const refusal = settingsFixed && lastRefusal?.code === 'launch_failed' && lastRefusal.reason === 'config_unreadable' ? null : lastRefusal;
+  /* The checks a Codex tab's spawn refused after the go, this surface's own
+     launch's or an earlier go's of the ask. The read before the go never
+     sees them, since the spawn reads the folder Codex starts in, so a read
+     again on focus can't clear them: they show with the read's checks and
+     hold Start until Retry. A pick off the Codex tab neither shows nor holds
+     them. LaunchChecks keys a check by its code, so the read's check of the
+     same code gives way. */
+  const spawnChecks = hosted === 'codex_tab' && refusal?.code === 'spawn_checks' ? refusal.checks : null;
+  const shownChecks = spawnChecks
+    ? [...spawnChecks, ...(checks ?? []).filter(check => !spawnChecks.some(held => held.code === check.code))] : checks;
   const inFlight = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -176,7 +268,6 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
     onPendingConfirmed(agent);
   }));
   const sample = useFactoryMemorySample(startable);
-  const repoCheck = useRepositoryCheck(startable ? projectId : null, revision, repositories);
   useEffect(() => {
     const refresh = () => setRevision(value => value + 1);
     window.addEventListener('anton:projects-changed', refresh);
@@ -186,9 +277,9 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
       window.removeEventListener('focus', refresh);
     };
   }, []);
-  const gate = checks ? launchGate(checks) : 'waiting';
+  const gate = shownChecks ? launchGate(shownChecks) : 'waiting';
   const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && (engine ? engineSupported : supported) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
-  const validLine = startLine === undefined || validHandoffStartLine(startLine, engine);
+  const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
   const canStart = ready && canLaunch && !startOff && validLine;
   async function submit(action?: SetupAction) {
     const signal = lifetime.current?.signal;
@@ -201,11 +292,13 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
     setRefusal(null);
     try {
       const warnings = checks?.filter(check => check.level === 'warning');
-      const result = await onStart(shownPick, sample?.level ?? null, signal, action, warnings?.length ? warnings : undefined);
+      const shownCheckouts = checkouts ?? NO_CHECKOUTS;
+      const result = await onStart(shownPick, sample?.level ?? null, signal, action, warnings?.length ? warnings : undefined,
+        ...(shownCheckouts.length ? [shownCheckouts] as const : []));
       if (signal.aborted) return;
       if (result && !result.ok) {
         setRefusal(result.refusal);
-        if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks);
+        if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts);
       }
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof StartRequestError ? cause.message : failureMessage);
@@ -214,9 +307,9 @@ export function useHostedStart({ projectId, repositories, pick, modelMeta, saved
       if (!signal.aborted) setBusy(false);
     }
   }
-  const reread = () => { setRefusal(null); refreshHostedChecks(); setRevision(value => value + 1); };
+  const reread = () => { setRefusal(null); onReread?.(); refreshHostedChecks(); setRevision(value => value + 1); };
   return {
-    projectId, supported, engineSupported, engine, busy, gate, canLaunch, canStart, checks, refusal, error, repoCheck, validLine,
+    projectId, supported, engineSupported, engine, busy, gate, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, validLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
     inFlight: () => inFlight.current, submit, reread,
   };
@@ -249,10 +342,16 @@ export function HostedStartNotes({ start, agent, handoffAgent }: { start: Hosted
     {repoCheck === 'remote' && projectId && <CloneRepositoryNotice agent={agent} projectId={projectId} />}
     {repoCheck === 'failed' && <RefusalCard title={t('startBox.projectReadFailed')} body={t('startBox.projectReadFailedBody')}
       action={{ label: t('startBox.retry'), onClick: reread }} />}
+    {/* No copy of the agent's Factory skills reaches a Codex tab yet, so the
+        sidecar's start line names none there (skills_instruction in
+        cowork-server's cowork/factory/starter_skills.py). */}
+    {supported && tabNotes && start.shownPick.harness === 'codex_tab'
+      && <p className="factory-launch-checks__check">{t('launch.codexNoSkills', { agent })}</p>}
     {checks && supported && tabNotes && <LaunchChecks checks={checks} agent={agent} onRetry={reread} />}
     {/* Setup's Retry runs the repository setup again; any other refusal's
-        Retry is the Start click again. */}
-    {refusal && refusal.code !== 'checks' && <LaunchRefusalNote refusal={refusal} agent={agent}
+        Retry is the Start click again. The spawn's checks show with the
+        checks above. */}
+    {refusal && refusal.code !== 'checks' && refusal.code !== 'spawn_checks' && <LaunchRefusalNote refusal={refusal} agent={agent} harness={start.shownPick.harness}
       onRetry={canLaunch ? () => { void submit(refusal.code === 'setup_failed' ? 'retry' : undefined); } : undefined}
       onStartAnyway={canLaunch ? () => { void submit('start_anyway'); } : undefined} />}
     {error && <p role="alert">{error}</p>}
@@ -261,7 +360,9 @@ export function HostedStartNotes({ start, agent, handoffAgent }: { start: Hosted
 
 interface HostedStartProps extends StartCatalog {
   projectId: string | null;
-  repositories?: readonly { resource_id: string }[];
+  repositories?: readonly SelectedRepository[];
+  /* A next-agent ask's agent_folder, for a Codex tab's config check. */
+  agentFolder?: AskAgentFolder | null;
   agent: string;
   pick: FactoryStartPick;
   onPick: (pick: FactoryStartPick) => void;
@@ -291,19 +392,20 @@ interface HostedStartProps extends StartCatalog {
   failureMessage: string;
   onNewDraft?: () => void;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
-  heldRefusal?: HeldSetup | null;
+  heldRefusal?: HeldSetup | SpawnChecks | null;
+  onReread?: () => void;
   settingsFixed?: boolean;
   onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[]) => Promise<LaunchResult>;
+    acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult>;
 }
 
-export function HostedStartComposer({ projectId, repositories, agent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
+export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
-  onPendingConfirmed, heldRefusal, settingsFixed }: HostedStartProps) {
+  onPendingConfirmed, heldRefusal, onReread, settingsFixed }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
-    projectId, repositories, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
-    settingsFixed, onPendingConfirmed, onStart,
+    projectId, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
+    onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, submit } = start;
   const startButton = (

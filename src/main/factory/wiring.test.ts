@@ -56,9 +56,11 @@ describe('the factory start bridge in the preload', () => {
     await import('../preload');
     const bridge = exposed.current?.factoryHealth as FactoryHealthBridge | undefined;
 
-    expect(bridge).toMatchObject({ cliVersions: expect.any(Function) });
+    expect(bridge).toMatchObject({ cliVersions: expect.any(Function), codexModels: expect.any(Function) });
     await bridge?.cliVersions();
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CLI_VERSIONS);
+    await bridge?.codexModels?.();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CODEX_MODELS);
   });
 
   it('exposes factoryRecords, wired to its IPC channels', async () => {
@@ -186,18 +188,6 @@ describe('the factory hooks in app.ts', () => {
     expect(source).toContain(
       '\nsetOrgSwitchAgentSteps({ stopKeepingRows: stopFactoryAgentsKeepingRows, restoreAgain: restoreFactoryAgentsAgain });\n',
     );
-  });
-
-  /* sidecar-restart.test.ts runs the policy; server-process.test.ts runs the
-     hook's firing. */
-  it('starts a sidecar that died on its own again while hosted agents run', () => {
-    const start = source.indexOf('setServerExitHook(restartSidecarForAgents({');
-    const hook = start < 0 ? '' : source.slice(start, source.indexOf('\n}));\n', start));
-    expect(hook).toContain('\n  quitting: () => appQuitting || quitDrain !== null,');
-    expect(hook).toContain('\n  agentsRunning: factoryAgentsRunning,');
-    expect(hook).toContain('\n  starting: isServerStarting,');
-    expect(hook).toContain('\n  running: isServerRunning,');
-    expect(hook).toContain('\n  start: startServer,');
   });
 
   /* quit-confirm.test.ts runs the question itself. */

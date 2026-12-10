@@ -8,6 +8,27 @@
   font: 400 13px/1.45 var(--font-sans);
 }
 
+/* The line naming the agent's own harness: a sans note above the lines.
+   The Terminal panel's own top padding sets it off from the section tabs. */
+.factory-agent__note {
+  margin: 0 16px;
+  color: var(--ink-3);
+  font: 400 12px/1.5 var(--font-sans);
+}
+
+/* A Codex picker's hint: a note like the one above it, then the go's start
+   line with Copy. */
+.factory-agent__pick-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 16px 0;
+}
+
+.factory-agent__pick-hint .factory-agent__note {
+  margin: 0;
+}
+
 .factory-agent__lines {
   padding: 8px 16px;
   color: var(--ink-2, var(--ink));
@@ -144,23 +165,30 @@
 .factory-agent-tab__sections { padding-inline: 20px; }
 .factory-agent-tab__empty { margin: 4px 20px; }
 
-/* A Codex tab's trust step: its line and Start again, above the Terminal. */
+/* A Codex tab's trust step: the first thing under the section tabs, a
+   warning band with Start again at its right end. */
 .factory-agent__trust {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-  margin: 0 16px 8px;
-  padding: 8px 12px;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
   border: 1px solid var(--warning-border);
-  border-radius: 8px;
-  background: var(--surface-1);
-  color: var(--ink);
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 13px;
 }
 
 .factory-agent__trust p {
-  flex: 1 1 16rem;
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
+}
+
+.factory-agent__trust-icon,
+.factory-agent__trust-action {
+  flex: none;
 }
 
 .factory-agent__trust-failed {

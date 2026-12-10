@@ -25,8 +25,22 @@ describe("a next-agent ask's proposal", () => {
       .toMatchObject({ model: null, effort: null, launch_mode: null, proposed_by_session_id: null, proposed_by_name: null });
     expect(parseAskProposal({ ...stored, part_label: 'a' })?.part_label).toBe('a');
     expect(() => parseAskProposal({ ...stored, part_label: 7 })).toThrow(MalformedBody);
+    /* A hand-off's or a first agent's opening words on each harness its card can pick. */
+    const heads = { claude_code: 'Answer, with skills.', codex_engine: 'Answer, with skills.', codex_tab: 'Answer.' };
+    expect(parseAskProposal({ ...stored, start_line_heads: heads })?.start_line_heads).toEqual(heads);
+    expect(parseAskProposal({ ...stored, start_line_heads: null })).not.toHaveProperty('start_line_heads');
     expect(parseAskProposal(null)).toBeNull();
     expect(parseAskProposal(undefined)).toBeNull();
+  });
+
+  it('keeps the base branch each selected repository names, which the go makes its worktree at', () => {
+    const repositories = [
+      { resource_id: 'res_web', repo: 'acme/web', base_branch: 'release/2.1', branch_created_at: null },
+      { resource_id: 'res_api' },
+    ];
+    expect(parseAskProposal({ ...stored, repositories })?.repositories).toEqual([
+      { resource_id: 'res_web', base_branch: 'release/2.1' }, { resource_id: 'res_api', base_branch: null },
+    ]);
   });
 
   /* Start sends the start line as the user's own prompt, and the card names
@@ -51,6 +65,11 @@ describe("a next-agent ask's proposal", () => {
     ['an Ultracode that is no switch', { ultracode: 'yes' }],
     ['repositories that are no list', { repositories: 'repo-1' }],
     ['a repository with no resource id', { repositories: [{ repo: 'mindsdb/cowork' }] }],
+    ['a base branch that is no text', { repositories: [{ resource_id: 'res_web', base_branch: 7 }] }],
+    ['opening words that are no map', { start_line_heads: ['Answer.'] }],
+    ['opening words for a harness the card never picks', { start_line_heads: { anton: 'Answer.' } }],
+    ['opening words that are no text', { start_line_heads: { codex_tab: 7 } }],
+    ['empty opening words', { start_line_heads: { codex_tab: '' } }],
   ])('refuses a proposal with %s', (_label, fields) => {
     expect(() => parseAskProposal({ ...stored, ...fields })).toThrow(MalformedBody);
   });

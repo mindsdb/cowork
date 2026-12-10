@@ -131,7 +131,8 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       {(refusal || failure?.failed) && ask.state !== 'open' && <>
         {failure?.failed && <p role="alert">{t('startBox.answerFailed')}</p>}
         {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
-          <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })} />}
+          <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
+            harness={ask.proposal?.harness} />}
         {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
           onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
       </>}

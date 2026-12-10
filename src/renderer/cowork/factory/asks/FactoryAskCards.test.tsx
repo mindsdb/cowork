@@ -103,6 +103,15 @@ describe('Factory ask cards', () => {
     expect(screen.getByRole('alert')).toHaveTextContent("Claude Code didn't start");
   });
 
+  it('names Codex in the last launch failure of a reopened ask whose go picked a Codex tab', () => {
+    render(list([{ ...base, grant: null, kind: 'next_agent', launch_failure_reason: 'spawn_failed',
+      handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
+      proposal: { flow_agent: 'review', harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false,
+        start_line: '', proposed_by_session_id: null, proposed_by_name: null } }]));
+    const failure = screen.getAllByRole('alert').find(alert => alert.textContent?.includes("didn't start:"));
+    expect(failure).toHaveTextContent("Next agent didn't start: Codex didn't start.");
+  });
+
   it('says the Code Project’s permission mode changed on an engine go the sidecar reopened', () => {
     render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'permission_changed' }]));
     expect(screen.getByRole('alert')).toHaveTextContent(

@@ -9,8 +9,8 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, parseAskAgentFolder, parseAskPermission, parseAskProposal, RULE_KINDS, type AskOption, type AskQuestion,
-  type FactoryAsk, type FactoryAskSnapshot,
+  ASK_TERMINAL_REASONS, askSource, isOpenMemoryChange, parseAskAgentFolder, parseAskPermission, parseAskProposal,
+  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
@@ -92,7 +92,7 @@ export interface InboxAgent {
   work_item_id: string | null;
   /* The launch's handle, such as build-12. */
   name: string;
-  harness: AgentHarness | 'codex_tab' | 'anton' | null;
+  harness: AgentHarness | 'anton' | null;
   flow_agent: string;
   pick: AgentPick | null;
   conversation_count: number;
@@ -104,6 +104,18 @@ export interface InboxAgent {
   last_signal_at: string | null;
   /* When the latest launch began; null before the first launch. */
   launched_at: string | null;
+  /* The latest launch's seq (SessionRow.launch_seq), which Start again names
+     when desktop main holds no tab of the agent, as after a restart. null
+     before the first launch, and on a row stored before the sidecar recorded
+     it. */
+  launch_seq: number | null;
+  /* The latest launch opened a Codex tab's trust step (SessionRow.trust_step). */
+  trust_step: boolean;
+  /* The latest launch still owes the agent its go's start line
+     (SnapshotSessionRow.owes_start_line): it opened the trust step, or it is
+     a Start again no process registered on. While the row's group is
+     stopped, Start again starts the agent on launch_seq. */
+  owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
   line_code: LineCode | null;
@@ -172,6 +184,7 @@ export interface InboxEntry {
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
   ruleCount: number;
+  hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the oldest ask's opening, the
      running agents' earliest start, the newest agent change, or its creation. */
   since: string;
@@ -311,7 +324,7 @@ function agent(value: unknown): InboxAgent {
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
     name: text(row.name),
-    harness: isAgentHarness(row.harness) || row.harness === 'anton' || row.harness === 'codex_tab' ? row.harness : null,
+    harness: isAgentHarness(row.harness) || row.harness === 'anton' ? row.harness : null,
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick as AgentPick | null,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -322,6 +335,9 @@ function agent(value: unknown): InboxAgent {
     state_since: stamp(row.state_since),
     last_signal_at: optionalStamp(row.last_signal_at),
     launched_at: optionalStamp(row.launched_at),
+    launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
+    trust_step: row.trust_step === true,
+    owes_start_line: row.owes_start_line === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     line_code: known(LINE_CODES, optionalText(row.line_code)),
@@ -403,6 +419,18 @@ function ask(value: unknown): FactoryAsk {
       for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
       if (rule.quote_at != null) stamp(rule.quote_at);
     }
+  }
+  if (row.kind === 'memory_change' && row.memory_change != null) {
+    const change = record(row.memory_change);
+    oneOf(['profile', 'rules', 'lessons'], change.slot);
+    oneOf(['project', 'global', 'managed'], change.scope);
+    text(change.external_version_id);
+    stringFields(change, ['diff']);
+    boolean(change.initial_snapshot);
+    if (change.removed !== undefined) boolean(change.removed);
+    if (change.revert_pending !== undefined) boolean(change.revert_pending);
+    optionalText(change.suspected_writer);
+    optionalStamp(change.changed_at);
   }
   if (row.answered_at != null) stamp(row.answered_at);
   if (row.closed_at != null) stamp(row.closed_at);
@@ -500,11 +528,13 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     if (agents) agents.push(agent);
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
+  const outsideEdits = new Set<string>();
   const ruleCounts = new Map<string, number>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
+    if (isOpenMemoryChange(open)) outsideEdits.add(open.project_id);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
@@ -526,6 +556,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     const waitsInTerminal = standing === 'in_progress' && agents.filter(agentRuns).every(a => a.group === 'needs_you');
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, asks, agents), waitsInTerminal,
+      hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
     };
   });
@@ -576,6 +607,10 @@ export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, Inbox
   return groups;
 }
 
+export function matchesRulesFilter(entry: InboxEntry): boolean {
+  return entry.ruleCount > 0 || entry.hasOutsideEdit;
+}
+
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
   if (tab === 'all') return true;
   if (tab === 'done') return entry.standing === 'done';
@@ -600,7 +635,7 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
    (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.waitsInTerminal]);
 }
 

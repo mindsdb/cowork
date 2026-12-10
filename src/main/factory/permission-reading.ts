@@ -77,6 +77,12 @@ const REF_FORBIDDEN = /[\x00-\x20\x7f~^:?*[\\]|\.\.|@\{/;
 /* The shared settings file, relative to the repository's root. */
 const SHARED_SETTINGS_PATH = '.claude/settings.json';
 
+/* readGitBlob() in git-read.ts: the text of `path` at `ref` in the
+   repository of `folder`, failing with ENOENT when the ref names a commit
+   that has no such path, EFBIG past `maxBytes`, ENOREF when the ref names no
+   commit, and with no errno when git fails. */
+export type GitBlobReader = (folder: string, ref: string, path: string, maxBytes: number, env: Readonly<Record<string, string>>) => Promise<string>;
+
 export interface PermissionReadingSources {
   /* The tab's environment, as the launcher builds it from the login shell
      (buildTabEnv() in launch-env.ts). */
@@ -87,11 +93,7 @@ export interface PermissionReadingSources {
   readonly managedDir: string;
   /* mainCheckoutRoot() in launch-wiring.ts. */
   readonly mainCheckoutRoot: (workingFolder: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
-  /* readGitBlob() in launch-wiring.ts: the text of `path` at `ref` in the
-     repository of `folder`, failing with ENOENT when the ref names a commit
-     that has no such path, EFBIG past `maxBytes`, and with no errno when
-     the ref names no commit or git fails. */
-  readonly readGitBlob: (folder: string, ref: string, path: string, maxBytes: number, env: Readonly<Record<string, string>>) => Promise<string>;
+  readonly readGitBlob: GitBlobReader;
   /* The tab's Claude Code version, or null when it can't be read. Cached
      by the caller, so a window focus never waits on `claude --version`. */
   readonly claudeVersion: (env: Readonly<Record<string, string>>) => Promise<string | null>;
@@ -103,7 +105,7 @@ export interface PermissionReadingSources {
    names, no leading "-" that git would read as an option, no trailing ".",
    not HEAD, and no empty part, part that starts with "." or part that ends
    in ".lock". A full commit hash passes too. */
-function validBaseRef(value: string): boolean {
+export function validBaseRef(value: string): boolean {
   return value.length <= BASE_REF_MAX_CHARS && value !== 'HEAD' && !value.startsWith('-') && !value.endsWith('.')
     && !REF_FORBIDDEN.test(value) && value.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'));
 }
@@ -239,7 +241,7 @@ export interface CodexPermissionKeys {
   readonly profile: string | null;
 }
 
-const NO_CODEX_KEYS: CodexPermissionKeys = { approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null };
+export const NO_CODEX_KEYS: CodexPermissionKeys = { approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null };
 
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof TomlDate);
@@ -292,15 +294,15 @@ async function readCodexKeys(configFile: string, files: ConfigFiles): Promise<Co
   return codexPermissionKeys(text);
 }
 
-/* The user's Codex keys alone, as a Codex launch reads them for an ask-first
-   agent's flags. */
-export function readCodexReading(env: Readonly<Record<string, string>>, homeDir: string, files?: ConfigFiles): Promise<CodexPermissionReading> {
-  return readCodexPermissionReading({ env, homeDir, files });
-}
-
 async function readCodexPermissionReading(sources: Pick<PermissionReadingSources, 'env' | 'homeDir' | 'files'>): Promise<CodexPermissionReading> {
   const where = codexLocations(sources.env, sources.homeDir);
-  const keys = await readCodexKeys(where.configFile, sources.files ?? diskConfigFiles);
+  return codexPermissionReading(await readCodexKeys(where.configFile, sources.files ?? diskConfigFiles), where);
+}
+
+/* The reading of keys already read from `where`'s config.toml, or of a file
+   that couldn't be read (null). A Codex launch builds it from its own read
+   (readCodexLaunchConfig() in codex-config.ts). */
+export function codexPermissionReading(keys: CodexPermissionKeys | null, where: CodexLocations): CodexPermissionReading {
   return {
     harness: 'codex_tab',
     approvalPolicy: keys?.approvalPolicy ?? null,

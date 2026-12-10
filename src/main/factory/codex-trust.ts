@@ -5,11 +5,19 @@
  * build that changed the definitions, replaces the one the user trusted.
  *
  * Cowork never reads Codex's trust state. It keeps its own marker in the
- * shared Cowork home, `<cowork home>/factory/codex-hook-trust.json`: for each
- * Codex home, by its resolved path, the fingerprint of the definitions it
- * last opened the trust step with (codexHookFingerprint()). A go whose
- * fingerprint differs opens the trust step and records the new one as the
- * trust launch spawns, so account A, then B, then A opens it again for A.
+ * Cowork home its accounts share, `<cowork home>/factory/codex-hook-trust.json`:
+ * for each Codex home, by its resolved path, the fingerprint of the
+ * definitions the user last trusted (codexHookFingerprint()). A go whose
+ * fingerprint differs opens the trust step. Start again after that step
+ * records the new one (relaunchAgent() in launcher.ts), so a trust step the
+ * user closed without it opens again at the next go, and account A, then B,
+ * then A opens it again for A.
+ *
+ * Each build kind has its own Cowork home, so each keeps its own marker,
+ * while all of them share the user's one config.toml. A dev build, then a
+ * stable build, then the dev build again skips the trust step on that third
+ * go although config.toml now holds the stable build's definitions; Codex's
+ * own "Hooks need review" prompt shows there instead.
  *
  * A marker that is missing, unreadable or not this shape counts as empty.
  */

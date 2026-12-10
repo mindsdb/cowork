@@ -1,3 +1,5 @@
+import type { StartHarness } from '../../../../shared/factory-contract';
+
 /** In menu order. A path identifies the launcher as well as its sign-in. */
 const paths = ['claudeOwn', 'claudeMindsHub', 'codexMindsHub', 'codexOwn', 'anton'] as const;
 export type HarnessPath = typeof paths[number];
@@ -8,7 +10,24 @@ export interface HarnessAvailability<Path extends HarnessPath = HarnessPath> {
   claudeGrant?: 'enabled' | 'wrong_org' | 'hidden';
 }
 
-export type StartPath = 'claudeOwn' | 'codexMindsHub' | 'codexOwn';
+const START_PATHS = ['claudeOwn', 'codexMindsHub', 'codexOwn'] as const;
+export type StartPath = typeof START_PATHS[number];
+
+/** The harness each Start path runs on, one path per harness. */
+const PATH_HARNESS = {
+  claudeOwn: 'claude_code', codexMindsHub: 'codex_engine', codexOwn: 'codex_tab',
+} as const satisfies Record<StartPath, StartHarness>;
+
+/** The harness a Start path runs on. */
+export function pathHarness(path: StartPath): StartHarness {
+  return PATH_HARNESS[path];
+}
+
+/** The menu's path for a pick's harness: a pick that names no harness runs
+ * on Claude Code. */
+export function startPath(harness: StartHarness = 'claude_code'): StartPath {
+  return START_PATHS.find(path => PATH_HARNESS[path] === harness) ?? 'claudeOwn';
+}
 
 /** The launch paths that Start and its Settings editors can offer in this
  * shell. Both terminal paths need terminal tabs, which harnessOptions checks;

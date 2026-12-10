@@ -1,9 +1,10 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, ENGINE_EFFORT_PATTERN, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS,
-  LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, type ClaudeEffortLevel, type CodexEffortLevel, type EnginePermissionMode,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode,
+  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
+  type EnginePermissionMode, type HarnessEffort,
+  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StartHarness,
 } from '../../../../shared/factory-contract';
+import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
@@ -61,6 +62,20 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
+export interface MemoryChange {
+  slot: RuleItem['slot'];
+  scope: 'global' | 'project' | 'managed';
+  external_version_id: string;
+  diff: string;
+  initial_snapshot: boolean;
+  /** The file is gone. Revert writes the comparison version back; Keep leaves it removed. */
+  removed?: boolean;
+  revert_pending?: boolean;
+  suspected_writer?: string | null;
+  changed_at?: string | null;
+}
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -92,6 +107,7 @@ export interface FactoryAsk {
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];
+  memory_change?: MemoryChange | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -138,21 +154,6 @@ export interface FactoryAsk {
   announcementState?: { opened: boolean; minute: boolean };
 }
 
-/* A proposal's harness and an effort that harness takes: one of Claude Code's
-   levels; one of Codex's for a Codex tab; for the Codex engine, any effort of
-   ENGINE_EFFORT_PATTERN's shape, since the engine takes the levels its model
-   advertises, such as "none", and the sidecar checks the level against that
-   listing; or none for Anton, which has no effort set on this build. Mirrored in
-   cowork-server's harness_offers (cowork/factory/ask_records.py), which its
-   stored Proposal follows, so the sidecar never stores a pair this card
-   refuses. The paired test in src/shared/factory-contract.test.ts pins both
-   sides. */
-type HarnessEffort =
-  | { harness: 'claude_code'; effort: ClaudeEffortLevel | null }
-  | { harness: 'codex_tab'; effort: CodexEffortLevel | null }
-  | { harness: 'codex_engine'; effort: string | null }
-  | { harness: 'anton'; effort: null };
-
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
   part_label?: string;
@@ -162,9 +163,14 @@ export type AskProposal = HarnessEffort & {
   ultracode: boolean;
   /** The new agent's first prompt, which Start sends as the user's own words. */
   start_line: string;
+  /** The sidecar's own opening words of `start_line` on each harness the
+   * card can pick, which the card puts in place when the user picks another
+   * harness (startLineForHarness); missing on a proposal whose line no pick
+   * changes, such as a coordinator's. */
+  start_line_heads?: StartLineHeads;
   /** The repositories the opening selected, which the card's repository
    * check reads alone; missing from a sidecar that predates them. */
-  repositories?: readonly { resource_id: string }[];
+  repositories?: readonly SelectedRepository[];
   /** The coordinator session whose proposal this is, and its launch name,
    * such as coord-auth; both null for Cowork's own. */
   proposed_by_session_id: string | null;
@@ -186,6 +192,14 @@ export function parseAskPermission(value: unknown): AskPermission | null {
   const row = record(value);
   if (typeof row.skips_asks !== 'boolean') throw new MalformedBody();
   return { engine_mode: oneOf(ENGINE_PERMISSION_MODES, row.engine_mode), skips_asks: row.skips_asks };
+}
+
+/** A repository a work item's opening selected, and the base branch the go
+ * makes its worktree at, which a new item takes from the repository's
+ * default branch. */
+export interface SelectedRepository {
+  readonly resource_id: string;
+  readonly base_branch?: string | null;
 }
 
 /** The folder a Claude Code agent works in first, read by the sidecar when
@@ -239,27 +253,33 @@ function stringOrNull(value: unknown): string | null {
   return value;
 }
 
-function engineEffort(value: unknown): string {
-  const effort = text(value);
-  if (!ENGINE_EFFORT_PATTERN.test(effort)) throw new MalformedBody();
-  return effort;
-}
-
+/* A proposal's harness and an effort that harness takes (harnessOffers),
+   which the sidecar's stored Proposal follows through harness_offers in
+   cowork/factory/ask_records.py, so the sidecar never stores a pair this
+   card refuses. The paired test in src/shared/factory-contract.test.ts pins
+   both sides. */
 function harnessEffort(harness: unknown, effort: unknown): HarnessEffort {
-  const name = oneOf(HARNESSES, harness);
-  if (name === 'claude_code') return { harness: name, effort: effort === null ? null : oneOf(CLAUDE_EFFORT_LEVELS, effort) };
-  if (name === 'anton') {
-    if (effort !== null) throw new MalformedBody();
-    return { harness: name, effort };
-  }
-  if (name === 'codex_engine') return { harness: name, effort: effort === null ? null : engineEffort(effort) };
-  return { harness: name, effort: effort === null ? null : oneOf(CODEX_EFFORT_LEVELS, effort) };
+  const pair = { harness: oneOf(HARNESSES, harness), effort };
+  if (!harnessOffers(pair)) throw new MalformedBody();
+  return pair;
 }
 
-function proposalRepositories(value: unknown): { repositories?: readonly { resource_id: string }[] } {
+function proposalHeads(value: unknown): { start_line_heads?: StartLineHeads } {
+  if (value === undefined || value === null) return {};
+  const heads: Partial<Record<StartHarness, string>> = {};
+  for (const [harness, head] of Object.entries(record(value))) heads[oneOf(START_HARNESSES, harness)] = text(head);
+  return { start_line_heads: heads };
+}
+
+function proposalRepositories(value: unknown): { repositories?: readonly SelectedRepository[] } {
   if (value === undefined) return {};
   if (!Array.isArray(value)) throw new MalformedBody();
-  return { repositories: value.map(repository => ({ resource_id: text(record(repository).resource_id) })) };
+  return {
+    repositories: value.map(repository => {
+      const row = record(repository);
+      return { resource_id: text(row.resource_id), base_branch: row.base_branch === undefined ? null : stringOrNull(row.base_branch) };
+    }),
+  };
 }
 
 /** A snapshot ask's proposal, or null for an ask that carries none. A
@@ -277,6 +297,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     model: stringOrNull(row.model),
     ultracode: row.ultracode,
     start_line: row.start_line,
+    ...proposalHeads(row.start_line_heads),
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
@@ -346,6 +367,10 @@ export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || Boolean(agentProposal(ask));
 }
 
+export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return ask.kind === 'memory_change' && ask.state === 'open' && ask.memory_change != null;
+}
+
 /** A question without options, or one whose asker also takes other text. */
 export function takesTypedAnswer(question: AskQuestion): boolean {
   return question.options.length === 0 || question.is_other;
@@ -371,6 +396,7 @@ export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'st
 
 export type AskAnswer = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
 

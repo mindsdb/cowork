@@ -653,6 +653,23 @@ it('starts the accepted proposal from its current opening once, including when t
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(ask.ask_id, undefined, {expectedOpenedSeq: 12, acknowledgedWarnings: undefined});
 });
 
+/* Main runs Claude Code for a launch that names no harness, and the go
+   check then refuses the Codex tab's go. */
+it("names the user's own Codex to main when an answered start launches it", async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ ask_id: row.ask_id, state: 'answered' }) : json(snapshot([row])));
+  hostedLaunch.mockResolvedValue({ ok: true, agent: { sessionId: 'start-12' } });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  const body = { decision: 'start' as const, opened_seq: 12, pick: { harness: 'codex_tab' as const, model: null, effort: null, ultracode: false },
+    memory_level: null };
+  await act(async () => { await view.result.current.answer(row.ask_id, body); });
+  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
+    expectedOpenedSeq: 12, acknowledgedWarnings: undefined, harness: 'codex_tab',
+  });
+});
+
 it('recovers a committed proposal answer when its response is lost, for the submitted opening and picks only', async () => {
   const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
   const body = { decision: 'start' as const, opened_seq: 12, pick: { model: 'opus', effort: 'low' as const, ultracode: false }, memory_level: null };
@@ -768,6 +785,21 @@ it('keeps the writing hand-off available when Code cannot provide its worktree',
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 
+it('asks for an edit when the sidecar refuses a Codex tab start line that Codex would run as a shell command', async () => {
+  const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ detail: 'codex_start_line_shell' }, 422) : json(snapshot([row])));
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  await act(async () => {
+    await expect(view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12,
+      pick: { harness: 'codex_tab', model: null, effort: null, ultracode: false }, memory_level: null,
+      start_line: '\u00a0!touch x' })).rejects.toThrow('Edit the start line before starting this agent.');
+  });
+  expect(view.result.current.asks[0]).toMatchObject({ state: 'open' });
+  expect(hostedLaunch).not.toHaveBeenCalled();
+});
+
 it('asks for another Start when the go no longer matches what the card showed', async () => {
   const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
   vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
@@ -783,7 +815,7 @@ it('asks for another Start when the go no longer matches what the card showed', 
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 
-it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %s click to main before posting any answer', async harness => {
+it.each(['claude_code', 'codex_engine', 'codex_tab'] as const)('sends the edited branch and %s click to main before posting any answer', async harness => {
   const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12,
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([row])));
@@ -798,7 +830,7 @@ it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %
   });
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
     expectedOpenedSeq: 12, acknowledgedWarnings: [], branch, branchApproval: body,
-    ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }),
+    ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }), ...(harness === 'codex_tab' && { harness }),
   });
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   expect(view.result.current.asks[0].state).toBe('open');

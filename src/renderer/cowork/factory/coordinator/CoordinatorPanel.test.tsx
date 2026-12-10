@@ -123,7 +123,13 @@ describe('with no coordinator', () => {
     expect(cardTitle()).toBeNull();
   });
 
-  it("starts on the user's own Codex: reads Codex's checks, posts the Codex pick, and launches a Codex tab", async () => {
+  it.each([
+    ['in place in a checkout with no remote', { kind: 'repository', local_path: '/work/project' }, { path: '/work/project', baseRef: null, includeCopy: false }],
+    ['at the default branch of a checkout with a remote, with no include copy',
+      { id: 'app', kind: 'repository', local_path: '/work/project', repository: 'acme/app', default_branch: 'main' },
+      { path: '/work/project', baseRef: 'main', includeCopy: false }],
+  ])("starts on the user's own Codex %s: reads Codex's checks there, posts the Codex pick, and launches a Codex tab", async (_case, row, checkout) => {
+    fetchProject.mockResolvedValue({ resources: [row] });
     vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
     render(<CoordinatorPanel {...props} />);
@@ -132,11 +138,11 @@ describe('with no coordinator', () => {
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
     /* The menu's one Codex row says Codex alone; the trigger names its path. */
     expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
-    await waitFor(() => expect(host.preflight).toHaveBeenCalledWith('codex_tab'));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalledWith('codex_tab', [checkout]));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined,
-      { acknowledgedWarnings: undefined, harness: 'codex_tab' }));
+      { acknowledgedWarnings: undefined, harness: 'codex_tab', codexCheckouts: [checkout] }));
     expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({ request_id: expect.any(String), project_id: 'p1',
       pick: { harness: 'codex_tab', model: null, effort: null, ultracode: false }, memory_level: 'normal' });
   });

@@ -6,9 +6,10 @@ import Button from '../../components/ui/Button';
 import Menu from '../../components/ui/Menu';
 import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
+import { pathHarness } from '../harness/harnessOptions';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
-import { availablePicks, pathHarness, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
+import { availablePicks, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
 import './work-picks.css';
 
 interface KindsProps extends StartCatalog {

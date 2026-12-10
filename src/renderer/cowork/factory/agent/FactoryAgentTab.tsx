@@ -19,7 +19,7 @@ import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { StartCatalog } from '../start/StartPicks';
-import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { useRelaunch } from './useRelaunch';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
@@ -185,7 +185,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
+  /* A Codex tab whose newest launch still owes its start line, a trust step
+     or a Start again that failed to start, and whose process ended before
+     Cowork restarted: this run holds no tab of it, and its row stays in the
+     stopped group, so the Terminal offers Start again on the launch the row
+     names. */
+  const stoppedTrustStep = !hosted && registry === 'loaded' && row?.harness === 'codex_tab' && row.owes_start_line
+    && row.group === 'stopped' && row.launch_seq !== null ? row.launch_seq : undefined;
   const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
+  const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
 
   const retry = () => {
     load.retry();
@@ -272,9 +280,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
             : <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
       </TabPanel>
       {hasTerminal && <TabPanel value="terminal" className="flex min-h-0 flex-1 flex-col">
-        {active && hosted && <HostedAgentTerminal agent={hosted} trustStep={trustStep} focused={focused} />}
+        {active && hosted && <HostedAgentTerminal agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
-        {!hosted && registry === 'loaded' && <p role="status">{t('agent.terminalUnavailable')}</p>}
+        {stoppedTrustStep !== undefined && <TrustStep startAgain={startAgain} />}
+        {!hosted && registry === 'loaded' && stoppedTrustStep === undefined && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
       </TabPanel>}

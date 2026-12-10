@@ -9,6 +9,10 @@ import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
+  account: null,
+  organization: null,
+  readWorkspace: vi.fn(),
+  saveWorkspace: vi.fn(),
   factoryVersion: { kind: 'version' },
   fetchSessions: vi.fn(),
   fetchSessionResult: vi.fn(),
@@ -84,7 +88,8 @@ vi.mock('../../../platform/host', async (importOriginal) => {
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
     },
-    getAccessToken: vi.fn(async () => null),
+    getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
+    factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onCloseTab: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
   };
@@ -175,8 +180,10 @@ vi.mock('../inbox/useNotificationClicks', () => ({
 }));
 
 import App from '../../App';
+import { notifyOrganizationChanged } from '../../lib/organizationChanges';
+import { initialWorkspace, workspaceReducer } from './workspaceModel';
 import { __resetDraftsForTests } from '../../lib/draftStore';
-import { agent, ask, fourGroups, minutesAgo, snapshot } from '../inbox/inboxFixtures';
+import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
 
 const general = { id: 'general-id', name: 'general', path: '/projects/general' };
 // The side bar's switch comes first; New task also draws an icon-only one.
@@ -214,6 +221,10 @@ async function openHomeComposer(user) {
 beforeEach(() => {
   __resetDraftsForTests();
   window.history.replaceState(null, '', '/');
+  spies.account = null;
+  spies.organization = null;
+  spies.readWorkspace.mockReset();
+  spies.saveWorkspace.mockReset().mockResolvedValue(undefined);
   spies.codeModeEnabled = true;
   spies.factoryVersion = { kind: 'version' };
   spies.fetchSessions.mockReset().mockResolvedValue([task]);
@@ -235,6 +246,65 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('Factory on the switch', { timeout: 30_000 }, () => {
+  it('restores the last Factory work item when the sidecar becomes available', async () => {
+    spies.account = 'alice';
+    const item = workItem(7, { id: 'saved-item', title: 'Saved work' });
+    spies.inboxState = snapshot({ work_items: [item] });
+    const layout = workspaceReducer(initialWorkspace(), { type: 'open', route: { kind: 'workItem', id: item.id }, options: {} });
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: { ...layout, mode: 'factory' } });
+    spies.factoryVersion = { kind: 'failed' };
+    const view = render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    expect(factoryPanel()).toBeNull();
+    spies.factoryVersion = { kind: 'version' };
+    view.rerender(<App />);
+    const tab = await screen.findByRole('tab', { name: /Saved work/ });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(document.documentElement.dataset.workspace).toBe('factory');
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
+  it.each(['code', 'cowork'])('keeps the saved %s workspace in front', async mode => {
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: { ...initialWorkspace(), mode } });
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe(mode));
+    expect(factoryPanel()).toBeNull();
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('restores each organization when the window moves away and back', async () => {
+    spies.account = 'alice';
+    spies.organization = 'first';
+    const layouts = { first: { ...initialWorkspace(), mode: 'cowork' }, second: { ...initialWorkspace(), mode: 'cowork' } };
+    spies.readWorkspace.mockImplementation(async () => ({ scope: spies.organization, layout: layouts[spies.organization] }));
+    spies.saveWorkspace.mockImplementation(async (scope, layout) => { layouts[scope] = layout; });
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await userEvent.click(await workspace('Code'));
+    await waitFor(() => expect(layouts.first.mode).toBe('code'));
+    for (const [scope, mode] of [['second', 'cowork'], ['first', 'code']]) {
+      spies.organization = scope;
+      await act(async () => notifyOrganizationChanged('alice'));
+      await waitFor(() => expect(document.documentElement.dataset.workspace).toBe(mode));
+    }
+    expect(spies.saveWorkspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a selection made while reading and leaves that workspace in front', async () => {
+    spies.account = 'alice';
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await userEvent.click(await workspace('Code'));
+    await act(async () => finishRead({ scope: 'alice-store', layout: { ...initialWorkspace(), mode: 'factory' } }));
+    await waitFor(() => expect(spies.saveWorkspace).toHaveBeenCalledWith('alice-store', expect.objectContaining({ mode: 'code' })));
+    expect(document.documentElement.dataset.workspace).toBe('code');
+    expect(factoryPanel()).toBeNull();
+  });
+
   it('shows only with Code mode on and the factory version route answering', async () => {
     const view = render(<App />);
     await workspace('Code');

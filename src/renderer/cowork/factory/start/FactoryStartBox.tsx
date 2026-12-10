@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import type { FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
+import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
   isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
@@ -18,6 +18,7 @@ import { launchHarness, readFirstStart, samePick, validStartPrefill, validPick, 
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
+import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 
 interface ProjectChoice { id: string; name: string; display_name?: string | null }
@@ -320,7 +321,8 @@ function StartDraftForm({
     onStarted?.(intent.receipt.id, agent);
   }
 
-  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[]) {
+  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[],
+    codexCheckouts?: readonly CodexCheckout[]) {
     interaction.current++;
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
@@ -373,8 +375,11 @@ function StartDraftForm({
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
         expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick),
+        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
       });
+      /* The reopened ask's cards in the Inbox and on the work item show the
+         checks its spawn refused. */
+      keepSpawnChecks(actual.ask_id, result);
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
         else if (result.refusal.code === 'go_refused' && result.refusal.go === 'go_used') setFinishedReceipt(actual.ask_id);
@@ -385,6 +390,11 @@ function StartDraftForm({
     }
   }
 
+  const proposalAskId = draft.receipt?.proposal_ask_id;
+  /* The first-start record names no launch failure. The window keeps checks
+     for an ask only after a go whose spawn refused them, which the sidecar
+     reopened, so an open opening is that reopened ask. */
+  const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
@@ -410,7 +420,7 @@ function StartDraftForm({
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held} onPendingConfirmed={started}
+      heldRefusal={recovery?.held ?? spawnChecks} onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>

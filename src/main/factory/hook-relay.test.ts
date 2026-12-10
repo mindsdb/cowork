@@ -345,29 +345,41 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
   });
 
   /* Codex runs `cowork-hook codex` for its lifecycle events; both forms
-     exit 0 with no output and send the sidecar nothing. */
-  it('exits 0 quietly for a Codex hook in the relay form and in the cold form', async () => {
-    const compiled = join(tools, 'compiled');
-    execFileSync(join(__dirname, '../../../node_modules/.bin/tsc'), [
-      '--outDir', compiled, '--rootDir', join(__dirname, '../..'), '--module', 'commonjs', '--target', 'es2022',
-      '--moduleResolution', 'node', '--esModuleInterop', '--skipLibCheck', '--noCheck', join(__dirname, 'cowork-hook.ts'),
-    ]);
-    const helper = join(compiled, 'main', 'factory', 'cowork-hook.js');
-    let requests = 0;
-    sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });
-    const shim = join(home, 'bin', 'cowork-hook');
-    const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
-    const forms = [
-      () => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }),
-      () => installHookShim(home, process.execPath, helper),
-    ];
-    for (const install of forms) {
+     exit 0 with no output and send the sidecar nothing. The relay form runs
+     only where the native client builds: production installs that form only
+     beside the built client, and the stand-in client above exits 42. */
+  describe('a Codex hook', () => {
+    let helper: string;
+
+    beforeAll(() => {
+      const compiled = join(tools, 'compiled');
+      execFileSync(join(__dirname, '../../../node_modules/.bin/tsc'), [
+        '--outDir', compiled, '--rootDir', join(__dirname, '../..'), '--module', 'commonjs', '--target', 'es2022',
+        '--moduleResolution', 'node', '--esModuleInterop', '--skipLibCheck', '--noCheck', join(__dirname, 'cowork-hook.ts'),
+      ]);
+      helper = join(compiled, 'main', 'factory', 'cowork-hook.js');
+    }, 60_000);
+
+    async function runsQuietly(install: () => void): Promise<void> {
+      let requests = 0;
+      sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });
+      const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
       install();
+      const shim = join(home, 'bin', 'cowork-hook');
       expect(execFileSync(shim, ['codex'], { input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })).toBe('');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(requests).toBe(0);
     }
-    await new Promise(resolve => setTimeout(resolve, 100));
-    expect(requests).toBe(0);
-  }, 60_000);
+
+    it('exits 0 quietly in the relay form', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await runsQuietly(() => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }));
+    });
+
+    it('exits 0 quietly in the cold form', async () => {
+      await runsQuietly(() => installHookShim(home, process.execPath, helper));
+    });
+  });
 });
 
 it("clamps a client's start into the 2.5 s before the relay's now, so a clock step moves it at most that far", () => {

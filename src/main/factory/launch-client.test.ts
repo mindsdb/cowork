@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchAnswer, type RelaunchRequest,
-  type RestorableTab,
+  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest,
+  type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
@@ -436,14 +436,14 @@ function restorable(overrides: Partial<RestorableTab> = {}): RestorableTab {
   };
 }
 
-function relaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
+function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: false, ports: { PORT: 41000 },
-    ...overrides,
+    start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
 }
 
@@ -645,10 +645,13 @@ describe('parseRelaunchAnswer', () => {
 describe('a Codex tab’s answers', () => {
   const CODEX_ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
   const codexGo = (overrides: GoCheckFields = {}) => yes({ harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra', ...overrides });
-  const codexRelaunch = (overrides: Partial<RelaunchAnswer> = {}) => relaunched({
-    harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'ultra',
-    permission_pick: null, permission_mode: null, start_line: null, trust_step: false, ask_first: true, ...overrides,
+  const codexRelaunch = (overrides: Partial<CodexRelaunchAnswer> = {}): CodexRelaunchAnswer => ({
+    ...relaunched(), harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'ultra',
+    ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
+    ask_first: true, pick_hint: null, ...overrides,
   });
+  /* A body as a sidecar from before these fields sends it. */
+  const without = (body: object, fields: readonly string[]) => Object.fromEntries(Object.entries(body).filter(([key]) => !fields.includes(key)));
 
   it('takes a codex_tab go with a Codex effort and ask_first, and a coordinator with no work item', () => {
     expect(parseGoCheckAnswer(codexGo({ ask_first: true }), SESSION, 'codex_tab')).toEqual(codexGo({ ask_first: true }));
@@ -657,11 +660,17 @@ describe('a Codex tab’s answers', () => {
     expect(parseGoCheckAnswer(codexGo(), SESSION)).toBeNull();
   });
 
-  it('takes a Codex relaunch with no conversation id, or a Codex one, and its trust step or start line', () => {
+  it('takes a Codex relaunch with no conversation id, or a Codex one, and its trust step, start line or pick hint', () => {
     for (const answer of [
       codexRelaunch(), codexRelaunch({ harness_session_id: CODEX_ID }), codexRelaunch({ trust_step: true }),
-      codexRelaunch({ start_line: 'Start work item 12.' }),
+      codexRelaunch({ start_line: 'Start work item 12.' }), codexRelaunch({ pick_hint: 'Start work item 12.' }),
     ]) expect(parseRelaunchAnswer(answer, SESSION)).toEqual(answer);
+  });
+
+  it('reads a Codex field an older sidecar leaves out as empty', () => {
+    const older = without(codexRelaunch(), ['start_line', 'trust_step', 'ask_first', 'pick_hint']);
+    expect(parseRelaunchAnswer(older, SESSION)).toEqual(codexRelaunch({ ask_first: false }));
+    expect(parseRelaunchAnswer(without(relaunched(), ['start_line', 'trust_step', 'ask_first', 'pick_hint']), SESSION)).toEqual(relaunched());
   });
 
   it.each([
@@ -674,6 +683,11 @@ describe('a Codex tab’s answers', () => {
     ['start_line', { start_line: 7 }],
     ['harness', { harness: 'codex_engine' }],
     ['missing harness', { harness: undefined }],
+    ['pick_hint', { pick_hint: 7 }],
+    ['pick hint beside a conversation id', { pick_hint: 'Start.', harness_session_id: CODEX_ID }],
+    ['pick hint beside a start line', { pick_hint: 'Start.', start_line: 'Start.' }],
+    ['pick hint beside a trust step', { pick_hint: 'Start.', trust_step: true }],
+    ['ask_first', { ask_first: 'yes' }],
   ])('refuses a Codex relaunch with a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...codexRelaunch(), ...override }, SESSION)).toBeNull();
   });
@@ -684,6 +698,8 @@ describe('a Codex tab’s answers', () => {
     ['ask_first', { ask_first: true }],
     ['effort', { effort: 'ultra' }],
     ['null harness_session_id', { harness_session_id: null }],
+    ['non-v4 harness_session_id', { harness_session_id: CODEX_ID }],
+    ['pick_hint', { pick_hint: 'Start.' }],
   ])('refuses a Claude relaunch that carries a Codex %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });

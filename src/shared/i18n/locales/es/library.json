@@ -314,6 +314,9 @@
     "title": "Utilidad"
   },
   "memory": {
+    "draftChanged": "Esta entrada cambió mientras la editabas. Antes de guardar, compara tu borrador con el archivo actual que aparece abajo.",
+    "reviewed": "He revisado el archivo actual",
+    "listingTimedOut": "Las memorias tardaron demasiado en cargarse.",
     "title": "Memorias",
     "subtitle": "Perfil, reglas y lecciones que el agente puede reutilizar entre tareas.",
     "scope": {

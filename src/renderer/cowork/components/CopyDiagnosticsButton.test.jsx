@@ -70,6 +70,36 @@ describe('CopyDiagnosticsButton', () => {
     expect(copyText.mock.calls[0][0]).not.toMatch(/sk-proj-1234567890abcdef/);
   });
 
+  /* Main's automatic restarts empty the tail, so the crash they recover from
+     travels in its own field, and its log is scrubbed like the tail. */
+  it('copies the last crash with its log scrubbed beside the tail', async () => {
+    serverDiagnostics.mockResolvedValue({
+      recentLog: 'restarted fine',
+      lastCrash: { at: Date.UTC(2026, 11, 8, 15, 0, 0), exitCode: 1, exitSignal: null, log: 'Traceback\napi_key=sk-proj-1234567890abcdef' },
+    });
+    render(<CopyDiagnosticsButton requestId="r" code="anton_error" health={health} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+
+    const text = copyText.mock.calls[0][0];
+    expect(text).toContain('restarted fine');
+    expect(text).toContain('Last crash: 2026-12-08T15:00:00.000Z, exit code 1');
+    expect(text).toContain('Last crash log:\nTraceback');
+    expect(text).not.toMatch(/sk-proj-1234567890abcdef/);
+  });
+
+  it('names the signal of a crash that left no exit code', async () => {
+    serverDiagnostics.mockResolvedValue({
+      recentLog: '',
+      lastCrash: { at: Date.UTC(2026, 11, 8, 15, 0, 0), exitCode: null, exitSignal: 'SIGKILL', log: '' },
+    });
+    render(<CopyDiagnosticsButton requestId="r" code="anton_error" health={health} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
+
+    const text = copyText.mock.calls[0][0];
+    expect(text).toContain('Last crash: 2026-12-08T15:00:00.000Z, signal SIGKILL');
+    expect(text).not.toContain('Last crash log:');
+  });
+
   it('still copies what it has when the diagnostics call rejects', async () => {
     serverDiagnostics.mockRejectedValue(new Error('bridge gone'));
     render(<CopyDiagnosticsButton requestId="r" code="anton_error" health={undefined} />);

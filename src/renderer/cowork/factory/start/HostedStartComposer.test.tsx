@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import type { CodexCheckout, HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { HostedStartComposer } from './HostedStartComposer';
@@ -184,6 +184,185 @@ it("reads a Codex tab's checks for codex, apart from Claude Code's, and keeps St
   host.preflight.mockImplementation(async () => []);
 });
 
+describe("a Codex tab's repository trust", () => {
+  const codex = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+  const unknown: LaunchCheck = { code: 'codex_folder_trust_unknown', level: 'warning' };
+  const repositories = { resources: [
+    { id: 'a', kind: 'repository', local_path: '/work/a' }, { id: 'b', kind: 'repository', local_path: ' ~/src/b ' },
+    { id: 'c', kind: 'repository', local_path: '/work/c' },
+  ] };
+
+  afterEach(() => { host.preflight.mockReset().mockResolvedValue([]); });
+
+  it('reads the checks for the only chosen checkout once it is read, shows the warning, and starts anyway with it', async () => {
+    let answer!: (value: { resources: unknown[] }) => void;
+    project.mockReturnValueOnce(new Promise(done => { answer = done; })).mockResolvedValue(repositories);
+    host.preflight.mockReset().mockImplementation(async (harness?: string, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]> =>
+      harness === 'codex_tab' && checkouts?.length ? [unknown] : []);
+    const start = vi.fn(async (): Promise<LaunchResult> => ({ ok: true, agent }));
+    render(<HostedStartComposer {...props} pick={codex} repositories={[{ resource_id: 'b' }]} onStart={start} />);
+    await act(async () => {});
+    /* No read names the Codex tab before the Project's checkouts are known. */
+    expect(host.preflight).not.toHaveBeenCalled();
+    await act(async () => { answer(repositories); });
+    expect(await screen.findByText(/^Codex will ask whether to trust this repository as the tab opens\. Pick “Trust and continue”/)).toBeVisible();
+    expect(host.preflight.mock.calls).toEqual([['codex_tab', [{ path: '~/src/b', baseRef: null, includeCopy: false }]]]);
+    fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(codex, null, expect.any(AbortSignal), undefined, [unknown], [{ path: '~/src/b', baseRef: null, includeCopy: false }]));
+  });
+
+  it('reads no repository’s trust before the go when several are chosen and no folder is named', async () => {
+    project.mockResolvedValue(repositories);
+    host.preflight.mockReset().mockImplementation(async (harness?: string, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]> =>
+      harness === 'codex_tab' && checkouts?.length ? [{ code: 'codex_folder_untrusted', level: 'refusal' }] : []);
+    const start = vi.fn(async (): Promise<LaunchResult> => ({ ok: true, agent }));
+    render(<HostedStartComposer {...props} pick={codex} repositories={[{ resource_id: 'b' }, { resource_id: 'a' }]} onStart={start} />);
+    await clickStart();
+    /* Codex reads only its working folder's trust, and the window can't tell
+       which repository that is, so the spawn checks it after the go. */
+    const named = (host.preflight.mock.calls as readonly unknown[][]).filter(call => Array.isArray(call[1]) && call[1].length > 0);
+    expect(named).toEqual([]);
+    expect(start).toHaveBeenCalledExactlyOnceWith(codex, null, expect.any(AbortSignal), undefined, undefined);
+  });
+
+  it('keeps Start off when the folder the agent starts in is in a repository Codex doesn’t trust, and names the ref the go makes its worktree at', async () => {
+    project.mockResolvedValue(repositories);
+    host.preflight.mockReset().mockImplementation(async (harness?: string, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]> =>
+      harness === 'codex_tab' && checkouts?.length ? [{ code: 'codex_folder_untrusted', level: 'refusal' }] : []);
+    const start = vi.fn();
+    render(<HostedStartComposer {...props} pick={codex} agentFolder={{ path: '/work/c', base_ref: 'refs/heads/wi-12' }} onStart={start} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^RefusedCodex doesn’t trust this repository/);
+    expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [{ path: '/work/c', baseRef: 'refs/heads/wi-12', includeCopy: true }]);
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('shows a trust warning the launch names first, and the next click acknowledges it with the same checkouts', async () => {
+    project.mockResolvedValue(repositories);
+    const start = vi.fn().mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [unknown] } })
+      .mockResolvedValueOnce({ ok: true, agent });
+    render(<HostedStartComposer {...props} pick={codex} repositories={[{ resource_id: 'c' }]} onStart={start} />);
+    await clickStart();
+    expect(start).toHaveBeenCalledExactlyOnceWith(codex, null, expect.any(AbortSignal), undefined, undefined, [{ path: '/work/c', baseRef: null, includeCopy: false }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, [unknown], [{ path: '/work/c', baseRef: null, includeCopy: false }]);
+  });
+
+  it('names the base branch the opening selects for a checkout with a remote, else its default branch, with the include copy', async () => {
+    project.mockResolvedValue({ resources: [
+      { id: 'app', kind: 'repository', local_path: '/work/app', repository: 'acme/app', source_url: 'https://github.com/acme/app.git', default_branch: 'main' },
+    ] });
+    const start = vi.fn(async (): Promise<LaunchResult> => ({ ok: true, agent }));
+    const view = render(<HostedStartComposer {...props} pick={codex} repositories={[{ resource_id: 'app', base_branch: 'release/2.1' }]} onStart={start} />);
+    await clickStart();
+    const atRelease: CodexCheckout = { path: '/work/app', baseRef: 'release/2.1', includeCopy: true };
+    expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [atRelease]);
+    expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, undefined, [atRelease]);
+    view.rerender(<HostedStartComposer {...props} pick={codex} onStart={start} />);
+    const atMain: CodexCheckout = { path: '/work/app', baseRef: 'main', includeCopy: true };
+    await waitFor(() => expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [atMain]));
+    await clickStart();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, undefined, [atMain]);
+  });
+
+  it.each([
+    ['no repository identity', { repository: null, source_url: null }],
+    ['a source that is a path on this computer', { repository: 'work/app', source_url: ' /work/app' }],
+    ['an identity of one part', { repository: 'app', source_url: null }],
+  ])('names no ref for a checkout with %s, which runs in place', async (_case, remote) => {
+    project.mockResolvedValue({ resources: [{ id: 'app', kind: 'repository', local_path: '/work/app', default_branch: 'main', ...remote }] });
+    render(<HostedStartComposer {...props} pick={codex} onStart={vi.fn()} />);
+    await waitFor(() => expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [{ path: '/work/app', baseRef: null, includeCopy: false }]));
+  });
+
+  it('names no checkouts for Claude Code, or for a Codex tab with no repositories', async () => {
+    project.mockResolvedValue(repositories);
+    const start = vi.fn(async (): Promise<LaunchResult> => ({ ok: true, agent }));
+    const view = render(<HostedStartComposer {...props} onStart={start} />);
+    await clickStart();
+    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, undefined);
+    view.rerender(<HostedStartComposer {...props} pick={codex} repositories={[]} onStart={start} />);
+    await clickStart();
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, undefined);
+    expect(host.preflight.mock.calls).toEqual([[], ['codex_tab']]);
+  });
+});
+
+/* The spawn reads the config of the folder Codex starts in, after the go, and
+   the read before the go never does. */
+describe("the checks a Codex tab's spawn refused after the go", () => {
+  const codex = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+  const refused: LaunchResult = { ok: false, refusal: { code: 'spawn_checks',
+    checks: [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }] } };
+  const reserved = 'Codex’s config.toml has its own server named cowork';
+
+  afterEach(() => { host.preflight.mockReset().mockResolvedValue([]); });
+
+  it('shows them, holds Start through a read again on focus, and reads the checks again at Retry with no new launch', async () => {
+    project.mockResolvedValue({ resources: [{ id: 'a', kind: 'repository', local_path: '/work/a' }] });
+    const start = vi.fn(async (): Promise<LaunchResult> => refused);
+    const onReread = vi.fn();
+    render(<HostedStartComposer {...props} pick={codex} onStart={start} onReread={onReread} />);
+    await clickStart();
+    expect(await screen.findByText(reserved)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    const reads = host.preflight.mock.calls.length;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(host.preflight.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    expect(screen.getByText(reserved)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(onReread).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onReread).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+    expect(screen.queryByText(reserved)).toBeNull();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it('shows a held one with the read’s checks, one card for a code both name, and drops it at Retry', async () => {
+    host.preflight.mockReset().mockResolvedValue([{ code: 'codex_folder_untrusted', level: 'refusal' }]);
+    const held = { code: 'spawn_checks', checks: [{ code: 'codex_folder_untrusted', level: 'refusal' },
+      { code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }] } as const;
+    const onReread = vi.fn();
+    const view = render(<HostedStartComposer {...props} pick={codex} heldRefusal={held} onReread={onReread} onStart={vi.fn()} />);
+    expect(await screen.findByText(reserved)).toBeVisible();
+    await waitFor(() => expect(host.preflight).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.getAllByText('Codex doesn’t trust this repository')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onReread).toHaveBeenCalledOnce();
+    view.rerender(<HostedStartComposer {...props} pick={codex} heldRefusal={null} onReread={onReread} onStart={vi.fn()} />);
+    expect(screen.queryByText(reserved)).toBeNull();
+  });
+});
+
+it.each([
+  ['the Start box', undefined],
+  ['the next-agent ask', { flowAgent: 'build', canDefer: true }],
+] as const)("says before a Codex tab starts on %s that the agent's Factory skills can't load there", async (_, handoff) => {
+  const codex = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+  const skills = 'Build’s Factory skills can’t load in a Codex tab yet, so Build starts without them.';
+  const view = render(<HostedStartComposer {...props} agent="Build" pick={codex} handoff={handoff} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  expect(screen.getByText(skills)).toBeVisible();
+  /* Claude Code loads the skills the start line names. */
+  view.rerender(<HostedStartComposer {...props} agent="Build" pick={DEFAULT_START_PICK} handoff={handoff} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  expect(screen.queryByText(skills)).toBeNull();
+});
+
+it('says nothing of the skills on a Codex tab this Mac cannot run', async () => {
+  host.supportsHostedClaude.mockReturnValue(false);
+  render(<HostedStartComposer {...props} agent="Build" pick={{ ...DEFAULT_START_PICK, harness: 'codex_tab' }} onStart={vi.fn()} />);
+  expect(await screen.findByText('Terminal tabs need a Mac with Apple silicon')).toBeVisible();
+  expect(screen.queryByText(/Factory skills/)).toBeNull();
+});
+
 it.each([
   ['the Start box', undefined],
   ['the next-agent ask', { flowAgent: 'build', canDefer: true }],
@@ -243,12 +422,37 @@ it('leaves a refused edited start line available to change before the click', as
   expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
 });
 
-it('counts Unicode characters at the prompt limit and keeps Claude commands valid as ordinary Engine prompts', () => {
+it("keeps a Codex tab hand-off's start line that names a Claude command, which Codex reads as its prompt", async () => {
+  render(<HostedStartComposer {...props} pick={{ ...DEFAULT_START_PICK, harness: 'codex_tab' }}
+    handoff={{ flowAgent: 'answer', canDefer: true, startLine: 'help' }} onStart={vi.fn()} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+  expect(screen.queryByText(/Edit the start line/)).toBeNull();
+});
+
+it("counts Unicode characters at the prompt limit and keeps Claude commands valid as ordinary prompts on either Codex", () => {
   const limit = '😀'.repeat(200_000);
-  expect(validHandoffStartLine(limit, true)).toBe(true);
-  expect(validHandoffStartLine(limit + 'a', true)).toBe(false);
-  expect(validHandoffStartLine('help', true)).toBe(true);
-  expect(validHandoffStartLine('help', false)).toBe(false);
+  expect(validHandoffStartLine(limit, 'codex_engine')).toBe(true);
+  expect(validHandoffStartLine(limit + 'a', 'codex_engine')).toBe(false);
+  expect(validHandoffStartLine(limit + 'a', 'codex_tab')).toBe(false);
+  for (const line of ['help', 'update', '--agent-teams']) {
+    expect(validHandoffStartLine(line, 'codex_engine')).toBe(true);
+    expect(validHandoffStartLine(line, 'codex_tab')).toBe(true);
+    expect(validHandoffStartLine(line, 'claude_code')).toBe(false);
+  }
+  expect(validHandoffStartLine(' ', 'codex_tab')).toBe(false);
+});
+
+it('refuses a Codex tab start line that Codex would run as a shell command, and keeps Claude commands valid there', () => {
+  for (const line of ['!touch x', ' !x', '\t!x', '\n!x']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(false);
+  for (const line of ['line\n!x', 'a!b', 'help', '--agent-teams']) expect(validHandoffStartLine(line, 'codex_tab')).toBe(true);
+  expect(validHandoffStartLine('!touch x', 'codex_engine')).toBe(true);
+});
+
+it('keeps Start off on a Codex tab hand-off whose start line begins with !', async () => {
+  render(<HostedStartComposer {...props} pick={{ ...DEFAULT_START_PICK, harness: 'codex_tab' }}
+    handoff={{ flowAgent: 'answer', canDefer: true, startLine: '!important: run the tests before you push' }} onStart={vi.fn()} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Edit the start line');
+  expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
 });
 
 describe('Refused cards under the Start box', () => {

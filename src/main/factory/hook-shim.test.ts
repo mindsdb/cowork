@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { installHookShim, installOtelHeadersHelper } from './hook-shim';
@@ -53,6 +53,15 @@ describe.skipIf(process.platform === 'win32')('the telemetry headers helper', ()
     const token = 'aB3_-'.repeat(8);
     expect(run(token)).toEqual({ status: 0, out: `{"Authorization":"Bearer ${token}"}\n` });
     expect(statSync(join(home, 'bin', 'cowork-otel-headers')).mode & 0o777).toBe(0o700);
+  });
+
+  it.each([0o600, 0o666, 0o777].map((mode) => [mode.toString(8), mode] as const))('puts a helper whose mode drifted to 0%s back to 0700', (_octal, mode) => {
+    installOtelHeadersHelper(home);
+    const helper = join(home, 'bin', 'cowork-otel-headers');
+    chmodSync(helper, mode);
+    installOtelHeadersHelper(home);
+    expect(statSync(helper).mode & 0o777).toBe(0o700);
+    expect(run('x'.repeat(43))).toEqual({ status: 0, out: `{"Authorization":"Bearer ${'x'.repeat(43)}"}\n` });
   });
 
   it.each([undefined, '', 'a"b', 'a b', 'a\\nb', '$(id)'])('prints nothing for the token %j', (token) => {

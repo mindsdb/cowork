@@ -1,22 +1,26 @@
 /*
- * Brings the signed-in owner's hosted Claude Code agents back once the
- * sidecar starts: after a quit, a crash, a power loss, a sign-out or an
- * account or organization switch. launch-wiring.ts runs `run()` from the
- * server-started hook, right after the running agents' tokens are registered
- * again, and the hook runs on every start, a no-op `server:start` included,
- * so a pass runs at most once per sidecar generation and store.
+ * Brings the signed-in owner's hosted agents, Claude Code's and Codex
+ * tabs, back once the sidecar starts: after a quit, a crash, a power loss,
+ * a sign-out or an account or organization switch. launch-wiring.ts runs
+ * `run()` from the server-started hook, right after the running agents'
+ * tokens are registered again, and the hook runs on every start, a no-op
+ * `server:start` included, so a pass runs at most once per sidecar
+ * generation and store.
  *
  * A pass reads the sidecar's restorable list and relaunches its rows one at
  * a time with the `restore` intent (launcher.ts). A row whose session already
  * has a live process or a start in this run is left alone: that is how a
  * sidecar that restarted alone keeps its agents. A recorded pid whose
- * command line still names the session's settings file, or the row's
- * conversation, is a `claude` a previous run left behind, so its process
- * group gets SIGHUP, then SIGKILL after STALE_PROCESS_WAIT_MS, before the
- * relaunch: two processes never share one conversation. The settings file
- * is the mark that holds after /clear, /resume or /branch moved the row to
- * another conversation than the one the process started on. A restore opens
- * no page, so it never takes over the view. A relaunch that fails logs its
+ * command line still names the session's folder, or the row's conversation,
+ * is a `claude` or `codex` a previous run left behind, so its process group
+ * gets SIGHUP, then SIGKILL after STALE_PROCESS_WAIT_MS, before the
+ * relaunch: two processes never run one agent at once. The folder is the
+ * mark that holds after the row moved to another conversation than the one
+ * the process started on, or before a Codex tab's first id reached Cowork:
+ * Claude Code's settings file, or a Codex tab's `cowork` MCP server argument
+ * (codexSessionArg in codex-args.ts). A Codex trust step passes neither, and
+ * it runs no start line, so a leftover one is left alone. A restore opens no
+ * page, so it never takes over the view. A relaunch that fails logs its
  * reason and launches nothing: the agent stays down until a Resume. A stop
  * that lands during the pass (a sign-out, or an account or organization
  * switch) ends it before its next relaunch.
@@ -38,10 +42,11 @@ import type { RestorableTab } from '../../shared/factory-contract';
 import type { RestoreCard, RestoreCardBack, ResumeResult } from '../../shared/factory-launch';
 import type { UnexpectedClose } from './close-marker';
 import type { RestorableTabsResult } from './launch-client';
+import { codexSessionArg } from './codex-args';
 import type { RelaunchOptions } from './launcher';
 import { sessionFilePaths, sessionFolderPath } from './session-files';
 
-/* How long a stale `claude` gets to exit after SIGHUP before SIGKILL. */
+/* How long a stale `claude` or `codex` gets to exit after SIGHUP before SIGKILL. */
 export const STALE_PROCESS_WAIT_MS = 2_000;
 /* How long a pass whose list read failed waits before each new try. */
 export const LIST_RETRY_DELAYS_MS: readonly number[] = [2_000, 5_000, 15_000];
@@ -89,12 +94,18 @@ export function namesConversation(commandLine: string, harnessSessionId: string)
   return commandLine.split(/\s+/).includes(harnessSessionId);
 }
 
-/* Whether a command line is the row's agent: it names the session's
-   settings file, which every launch and relaunch passes with --settings and
-   which never moves, or the row's conversation. The settings path is matched
-   as text, since the account data root can hold a space. */
+/* Whether a command line is the row's agent: it names the session's folder,
+   which never moves, or the row's conversation. Every Claude Code launch and
+   relaunch passes the folder's settings file with --settings, and every
+   Codex launch and resume past the trust step passes the folder to Cowork's
+   MCP server. The folder is matched as text, since the account data root can
+   hold a space. */
 export function runsAgent(commandLine: string, row: RestorableTab, accountHome: string | null): boolean {
-  if (accountHome !== null && commandLine.includes(sessionFilePaths(sessionFolderPath(accountHome, row.session_id)).settings)) return true;
+  if (accountHome !== null) {
+    const folder = sessionFolderPath(accountHome, row.session_id);
+    const mark = row.harness === 'codex_tab' ? codexSessionArg(folder) : sessionFilePaths(folder).settings;
+    if (commandLine.includes(mark)) return true;
+  }
   return row.harness_session_id !== null && namesConversation(commandLine, row.harness_session_id);
 }
 
@@ -123,7 +134,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
      to the run's first pass that read the list. */
   let cardPassDone = false;
 
-  /* Ends a `claude` the last run left for the row's agent. */
+  /* Ends a `claude` or `codex` the last run left for the row's agent. */
   async function endStaleProcess(row: RestorableTab): Promise<void> {
     if (row.pid === null) return;
     const commandLine = await deps.commandLine(row.pid);

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Status** | Current |
-| **Last updated** | 2026-09-11 |
+| **Last updated** | 2026-12-08 |
 | **Applies to** | `cowork` renderer |
 | **Scope** | What "Copy diagnostics" puts on the clipboard, and why the boundary sits where it does |
 
@@ -29,7 +29,13 @@ Assembled by `src/renderer/cowork/lib/diagnostics.js`:
 - A note that the server was unreachable, when the backend rows are blank.
 - `Recent server log:` — the sidecar tail from `server:get-diagnostics`,
   scrubbed and limited to the last `LOG_TAIL_LINES` lines. Omitted entirely
-  when empty.
+  when empty. Each start clears that tail, so after an automatic restart it
+  holds only the new start's output. `server:get-diagnostics` also answers
+  `lastCrash`, `{ at, exitCode, exitSignal, log }`: the exit and output of the
+  last sidecar that exited unasked after it was healthy.
+- `Last crash:` and `Last crash log:` — that `lastCrash`: its time, its exit
+  code or signal, and its output, scrubbed and limited the same way. Omitted
+  when no sidecar has crashed in this run.
 
 ## What it does not contain, on purpose
 
