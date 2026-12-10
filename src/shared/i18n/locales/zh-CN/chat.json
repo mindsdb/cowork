@@ -593,7 +593,8 @@
           "placeholder": "需要改什么？例如：更简洁的设计、压缩到 10 页、添加演讲者备注",
           "attachTitle": "附加你的演示文稿",
           "attachHint": "PowerPoint 或 PDF",
-          "fallback": "手头没有演示文稿？改选“{start}”。"
+          "fallback": "手头没有演示文稿？改选“{start}”。",
+          "phoneFallback": "演示文稿不在这部手机上？改为描述它"
         },
         "document": {
           "label": "把文档做成幻灯片",

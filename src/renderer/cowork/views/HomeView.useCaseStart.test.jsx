@@ -10,10 +10,12 @@ import HomeView from './HomeView';
 import GalleryColumn from '../components/gallery/GalleryColumn';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from '../components/gallery/homeGalleryWiring';
-import { releasesUseCase } from '../components/gallery/galleryRules';
+import { GALLERY_OPEN_KEY, releasesUseCase } from '../components/gallery/galleryRules';
+import { GALLERY_MANIFEST_TIMEOUT_MS } from '../components/gallery/galleryManifest';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
-import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
+import { useFirstRun } from '../lib/firstRun';
+import { captureConsoleHandoff, sampleId, siteLinkWaiting } from '../lib/consoleHandoff';
 import { changeLocale } from '../../lib/i18n';
 
 const { trackUseCaseStartPicked, trackGalleryShown } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn(), trackGalleryShown: vi.fn() }));
@@ -236,14 +238,19 @@ const LIST = {
   }],
 };
 
-function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOnHome = false, firstRun = false, holdForLink = false }) {
-  const [tasks, setTasks] = useState([]);
+function HomeWithGallery({
+  props, linkStart = null, onHandle = null, sendStaysOnHome = false, firstRun = false, holdForLink = false,
+  tasksStatus: statusIn = null, realTasks = null,
+}) {
+  const [tasks, setTasks] = useState(realTasks ?? []);
+  // Given a task list status, the first visit is read from it as the app does.
+  const realFirst = useFirstRun({ tasks, tasksStatus: statusIn ?? 'ready' });
   const [onHome, setOnHome] = useState(true);
   const [isMobile, setMobile] = useState(false);
   const gallery = useHomeGallery({
     ...homeGalleryInputs({ route: onHome ? 'home' : 'task', workspaceMode: 'cowork', isMobile }),
-    tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
-    firstRun: firstRun && tasks.length === 0, holdForLink,
+    tasks, tasksStatus: statusIn ?? 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
+    firstRun: statusIn ? realFirst : firstRun && tasks.length === 0, holdForLink,
   });
   const [clearRequest, setClearRequest] = useState(0);
   const [leaveRequest, setLeaveRequest] = useState(0);
@@ -282,6 +289,7 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOn
           prefill={prefill}
           onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
           onPrefillConsumed={() => setPrefill(null)}
+          onHoldUseCaseStart={gallery.showFor}
           galleryPick={gallery.pick}
           onGalleryPickConsumed={gallery.clearPick}
           onGalleryPickHeld={gallery.holdPick}
@@ -848,7 +856,7 @@ describe('Home and the gallery with starts', () => {
       expect(screen.getByPlaceholderText(MAKE)).toHaveFocus();
       expect(screen.queryByText(LINE)).toBeNull();
       expect(trackUseCaseStartPicked).toHaveBeenCalledTimes(1);
-      expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'make', { fromLink: false });
+      expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'make', { fromLink: false, where: 'gallery' });
       expect(props.onSend).not.toHaveBeenCalled();
     });
 
@@ -874,14 +882,425 @@ describe('Home and the gallery with starts', () => {
     });
   });
 
-  it('a link on a first visit opens the gallery once, on its use case and start', async () => {
-    trackGalleryShown.mockClear();
-    render(<HomeWithGallery props={baseProps()} linkStart="make" firstRun holdForLink />);
-    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
-    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
-    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+  describe('a website link', () => {
+    const arriveFromSite = () => {
+      window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&landing=slides&campaign=c1');
+      captureConsoleHandoff();
+    };
+    afterEach(() => window.history.replaceState(null, '', '/'));
+    const expectSlidesWithMake = async () => {
+      const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    };
+
+    it('on a fresh load opens the gallery on Slides with Make picked and Slides in the box', async () => {
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<StrictMode><HomeWithGallery props={props} /></StrictMode>);
+      await expectSlidesWithMake();
+      expect(props.onSend).not.toHaveBeenCalled();
+    });
+
+    // Every text Home's heading shows, in order.
+    const watchHeading = () => {
+      const seen = [];
+      const record = () => {
+        const text = document.querySelector('h1')?.textContent ?? '';
+        if (seen[seen.length - 1] !== text) seen.push(text);
+      };
+      const observer = new MutationObserver(record);
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      return { seen, record, stop: () => observer.disconnect() };
+    };
+    const GREETING = "Let's knock something off your list";
+    const MAKE_HEADING = "Let's make your presentation";
+
+    it.each([false, true])('on a fresh load types the start\'s heading, never the greeting, once (first visit: %s)', async (firstVisit) => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const heading = watchHeading();
+      try {
+        render(<StrictMode><HomeWithGallery props={props} firstRun={firstVisit} holdForLink={siteLinkWaiting()} /></StrictMode>);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      const shown = heading.seen.filter(Boolean);
+      expect(shown.some((text) => text.startsWith("Let's k"))).toBe(false);
+      expect(shown.every((text) => MAKE_HEADING.startsWith(text))).toBe(true);
+      // Typed once: each text is longer than the one before.
+      expect(shown.every((text, i) => i === 0 || text.length > shown[i - 1].length)).toBe(true);
+      expect(shown[shown.length - 1]).toBe(MAKE_HEADING);
+    }, 15000);
+
+    // Every heading shown while `run` goes, ending with the one on screen.
+    const headingsDuring = async (run) => {
+      const heading = watchHeading();
+      try {
+        await run();
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      return heading.seen.filter(Boolean);
+    };
+    const neverGreets = (shown) => {
+      expect(shown.some((text) => text.startsWith("Let's k"))).toBe(false);
+      expect(shown[shown.length - 1]).toBe(MAKE_HEADING);
+    };
+
+    it('keeps the start\'s heading while setup blocks Home from the start, and the start lands once it clears', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const shown = await headingsDuring(async () => {
+        const view = render(<HomeWithGallery props={{ ...props, configReady: false }} />);
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 300); }); });
+        view.rerender(<HomeWithGallery props={props} />);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    }, 15000);
+
+    it('keeps the start\'s heading when setup blocks Home mid-intro, and the start lands once it clears', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const shown = await headingsDuring(async () => {
+        const view = render(<HomeWithGallery props={props} />);
+        await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
+        view.rerender(<HomeWithGallery props={{ ...props, configReady: false }} />);
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 300); }); });
+        view.rerender(<HomeWithGallery props={props} />);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    }, 15000);
+
+    it('gives way to the greeting when the gallery\'s list fails to load', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      await screen.findByRole('button', { name: 'Remove Slides mode' });
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING));
+      expect(screen.queryByRole('radiogroup')).toBeNull();
+    });
+
+    it('gives way to the greeting when the gallery\'s list never answers, once the read is given up', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        vi.stubGlobal('fetch', vi.fn((url, { signal }) => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        })));
+        arriveFromSite();
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS - 1000); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+        expect(screen.queryByRole('radiogroup')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a list that failed on a wide window doesn\'t stop a phone from typing the start\'s heading', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      let handle;
+      const view = render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+      await waitFor(() => expect(handle?.gallery.failure).toBe('network'));
+      const wide = window.innerWidth;
+      let shown;
+      try {
+        shown = await headingsDuring(async () => {
+          act(() => {
+            window.innerWidth = 390;
+            window.dispatchEvent(new Event('resize'));
+            handle.setMobile(true);
+            view.rerender(<HomeWithGallery props={{ ...props, galleryOffered: false }} onHandle={(h) => { handle = h; }} />);
+          });
+          await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+          expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+        });
+      } finally {
+        act(() => {
+          window.innerWidth = wide;
+          window.dispatchEvent(new Event('resize'));
+        });
+      }
+      neverGreets(shown);
+    }, 15000);
+
+    it('keeps the start\'s heading while the gallery\'s list is slow, and the start lands when it loads', async () => {
+      let loaded;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { loaded = () => resolve({ ok: true, json: async () => LIST }); })));
+      arriveFromSite();
+      const shown = await headingsDuring(async () => {
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' });
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 200); }); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { loaded(); });
+        await expectSlidesWithMake();
+      });
+      neverGreets(shown);
+    });
+
+    it('gives way to the greeting when the link has expired by the time it is taken', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const realNow = Date.now.bind(Date);
+      render(<HomeWithGallery props={props} />);
+      try {
+        // Read while the intro types; taken after it, ten minutes too late.
+        await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
+        vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 11 * 60 * 1000);
+        await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING), { timeout: 8000 });
+      } finally {
+        vi.mocked(Date.now).mockRestore?.();
+      }
+      expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    }, 15000);
+
+    it('gives way to the greeting once the start in the box is used up', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      await expectSlidesWithMake();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+      const prompts = screen.getByRole('region', { name: 'Or start from a prompt' });
+      await userEvent.setup().click(prompts.querySelector('[data-entry-id]'));
+      expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+    });
+
+    it('gives way to the greeting when Slides leaves the box before the start is handed over', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+      const chip = await screen.findByRole('button', { name: 'Remove Slides mode' });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+      await userEvent.setup().click(chip);
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+    });
+
+    it('types the greeting where nothing can hand the start over (no gallery, not a phone)', async () => {
+      arriveFromSite();
+      const heading = watchHeading();
+      try {
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: false, skipIntro: false }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' }, { timeout: 8000 });
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      const shown = heading.seen.filter(Boolean);
+      expect(shown.every((text) => GREETING.startsWith(text))).toBe(true);
+      expect(shown[shown.length - 1]).toBe(GREETING);
+    }, 15000);
+
+    it('on a first visit opens the gallery once, on Slides with Make, recorded as one first-visit opening from the link, and not saved', async () => {
+      trackGalleryShown.mockClear();
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<HomeWithGallery props={props} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+    });
+
+    it('with the gallery last closed, still opens on Slides with Make', async () => {
+      window.localStorage.setItem(GALLERY_OPEN_KEY, '0');
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<HomeWithGallery props={props} holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+    });
+
+    it('after the link opens the gallery, a use case the person opens under the box is saved as their choice', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+      await user.click(screen.getByRole('button', { name: 'Build website' }));
+      expect(await screen.findByTestId('use-case-header')).toBeInTheDocument();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    });
+
+    it('after the link opens the gallery, a use case the person picks from its list is saved as their choice', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Back to use cases' }));
+      const list = await screen.findByRole('region', { name: 'Use cases' });
+      await user.click(within(list).getByRole('button', { name: /^Slides/ }));
+      await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    });
+
+    describe('while the task list is still loading', () => {
+      const pause = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      // The link opens the gallery at once; only its record waits for the list.
+      const arriveLoading = async ({ realTasks = null } = {}) => {
+        trackGalleryShown.mockClear();
+        arriveFromSite();
+        const held = siteLinkWaiting();
+        const props = { ...baseProps(), galleryOffered: true };
+        let handle;
+        const view = render(
+          <HomeWithGallery props={props} holdForLink={held} tasksStatus="loading" realTasks={realTasks} onHandle={(h) => { handle = h; }} />,
+        );
+        await expectSlidesWithMake();
+        await pause();
+        expect(trackGalleryShown).not.toHaveBeenCalled();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        const settle = async (status) => {
+          view.rerender(
+            <HomeWithGallery props={props} holdForLink={held} tasksStatus={status} realTasks={realTasks} onHandle={(h) => { handle = h; }} />,
+          );
+          await pause();
+        };
+        return { settle, handle: () => handle };
+      };
+
+      it('opens on Slides with Make at once, recorded once it is ready, as a first visit from the link', async () => {
+        const { settle } = await arriveLoading();
+        await settle('ready');
+        await expectSlidesWithMake();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('for someone with tasks, recorded as not a first visit', async () => {
+        const { settle } = await arriveLoading({ realTasks: [{ id: 'a' }] });
+        await settle('ready');
+        await expectSlidesWithMake();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
+      });
+
+      it('when the list fails, recorded as not a first visit', async () => {
+        const { settle } = await arriveLoading();
+        await settle('failed');
+        await expectSlidesWithMake();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
+      });
+
+      it('a gallery the person opens and closes meanwhile stays closed once it is ready, with the link\'s one record', async () => {
+        const { settle, handle } = await arriveLoading();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+        act(() => handle().gallery.show('button'));
+        await screen.findByRole('button', { name: 'Hide the gallery' });
+        await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+        trackGalleryShown.mockClear();
+        await settle('ready');
+        expect(screen.queryByRole('button', { name: 'Hide the gallery' })).toBeNull();
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('"Use cases" meanwhile isn\'t undone once it is ready', async () => {
+        const { settle } = await arriveLoading();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
+        expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+        await settle('ready');
+        expect(screen.getByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+        expect(screen.queryByRole('radiogroup')).toBeNull();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('a use case picked from the list meanwhile opens at once and is saved as the person\'s', async () => {
+        const { settle } = await arriveLoading();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Back to use cases' }));
+        const list = await screen.findByRole('region', { name: 'Use cases' });
+        await user.click(within(list).getByRole('button', { name: /^Slides/ }));
+        const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+        // The gallery was already open, so the pick is no new opening to record.
+        expect(trackGalleryShown).not.toHaveBeenCalled();
+        await settle('ready');
+        for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+    });
+
+    it('a link with no start on a first visit opens on Slides once, and isn\'t saved', async () => {
+      trackGalleryShown.mockClear();
+      window.history.replaceState(null, '', '/?from=site&usecase=slides&landing=slides');
+      captureConsoleHandoff();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      expect(await screen.findByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+    });
+
+    it('a link that is gone by the time Home takes it lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      arriveFromSite();
+      const held = siteLinkWaiting();
+      window.sessionStorage.clear();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={held} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run', { firstVisit: true, fromLink: false }));
+      expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    });
+
+    it('a link whose gallery list fails lets the gallery open by itself on a first visit, to show the failure', async () => {
+      trackGalleryShown.mockClear();
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run', { firstVisit: true, fromLink: false }));
+    });
+
+    it('a link Home doesn\'t apply (Code mode) lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true, codingModeEnabled: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run', { firstVisit: true, fromLink: false }));
+    });
+
+    it('a link the person moves on from before the list loads lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      let loaded;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { loaded = () => resolve({ ok: true, json: async () => LIST }); })));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await screen.findByRole('button', { name: 'Remove Slides mode' });
+      await userEvent.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+      await act(async () => { loaded(); });
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run', { firstVisit: true, fromLink: false }));
+      expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    });
+
+    it('arriving while Home is closed still opens on Slides with Make once Home opens', async () => {
+      const props = { ...baseProps(), galleryOffered: true };
+      let handle;
+      render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+      await waitFor(() => expect(handle?.gallery.manifest).toBeTruthy());
+      act(() => handle.leaveHome());
+      arriveFromSite();
+      act(() => handle.backHome());
+      await expectSlidesWithMake();
+    });
   });
 
   it('keeps the start picked while the person types in the box with the gallery open', async () => {

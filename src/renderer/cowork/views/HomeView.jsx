@@ -5,6 +5,8 @@ import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
 import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
+import UseCaseStarts from '../components/gallery/UseCaseStarts';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
@@ -20,7 +22,7 @@ import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackConti
 import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
 import {
   takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
-  RETIRED_PROMPTS, SITE_ENTRY_SOURCE, SITE_OPENS_GALLERY, siteArrivalOpens, siteArrivalProps,
+  RETIRED_PROMPTS, SITE_ENTRY_SOURCE, SITE_OPENS_GALLERY, SITE_OPENS_HOME, siteArrivalOpens, siteArrivalProps,
 } from '../lib/consoleHandoff';
 import { takeSignupWelcome, SIGNUP_FROM_DESKTOP } from '../lib/signupWelcome';
 import { productName } from '../../lib/deploymentBrand';
@@ -398,6 +400,12 @@ export default function HomeView({
   // Whether the gallery exists here at all (not on a phone, the mobile app or
   // a self-hosted web build), apart from whether its list has loaded yet.
   galleryOffered = false,
+  // The gallery's list failed to load, so the gallery can't hand anything over.
+  // It counts only where the gallery is offered: a phone doesn't wait on it.
+  galleryFailed = false,
+  // A website link won't open the gallery after all (gone, not applied, the
+  // person moved on, or the list failed): it may open by itself again.
+  onLinkLetGo = null,
   // The box's use case and the gallery's stay one. Taking it out of the box,
   // or a send, starts the gallery over on its list of use cases
   // (onUseCaseCleared); clearing the gallery's (useCaseClearRequest, a count
@@ -424,11 +432,16 @@ export default function HomeView({
   // The start no longer applies (the box left its use case: a send, the
   // chip removed, another use case), so the gallery lets go of it too.
   onReleaseUseCaseStart = null,
-  // Picks another start for that use case, as the gallery's starts do.
+  // Picks another start for that use case, as the gallery's starts do. On a
+  // phone, where the gallery is not shown, Home offers the starts itself
+  // while a start is in the box.
   onPickUseCaseStart = null,
   // A use case picked in the gallery's own list ({ modeId }, a new object
   // each pick): selected in the box, as its button under the box does.
   useCaseOpenRequest = null,
+  // Keeps a use case and its start without opening the gallery
+  // ((modeId, { start })): a website arrival's start on a phone.
+  onHoldUseCaseStart = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -497,10 +510,13 @@ export default function HomeView({
   useEffect(() => {
     if (startUsedUp) onReleaseUseCaseStart?.();
   }, [startUsedUp, onReleaseUseCaseStart]);
+  const { isMobile } = useBreakpoint();
+  const phoneStarts = isMobile && Boolean(boxStart) && Boolean(onPickUseCaseStart);
   // Asks the box for focus: a start's way out to another start.
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
-  // Once a file is in the box the person has their material, so the way out goes.
-  const startFallback = boxStart?.fallback && onPickUseCaseStart && !attachments?.length
+  // Once a file is in the box the person has their material, so the way out
+  // goes. On a phone, Home's starts offer their own way out (phoneFallback).
+  const startFallback = boxStart?.fallback && onPickUseCaseStart && !attachments?.length && !phoneStarts
     ? fallbackLine(useCaseStartMode, boxStart) : null;
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
@@ -697,9 +713,21 @@ export default function HomeView({
     return result;
   };
 
+  // A website link's start is named in the heading from the intro's first
+  // letter: the link is read here, not taken, since it is taken only once the
+  // box is usable, after the intro has typed. Only while the box can still get
+  // that start; see where the arrival is applied for when it stops. Setup
+  // blocking Home doesn't stop it: the link is taken once setup is done.
+  const [arrivalHeading, setArrivalHeading] = useState(() => {
+    if (codingModeEnabled || ownWorkRequest || (galleryFailed && galleryOffered) || !(galleryOffered || isMobile)) return null;
+    const handoff = peekConsoleHandoff();
+    if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
+    const text = findStart(handoff.mode.id, handoff.start)?.heading;
+    return text ? { modeId: handoff.mode.id, text } : null;
+  });
   // A start in the box names what the person is doing in Home's heading;
   // without one, the greeting.
-  const headingText = boxStart?.heading || greetingText;
+  const headingText = boxStart?.heading || arrivalHeading?.text || greetingText;
   const { phase, typedCount, typingText } = useBootPhase({
     serverOnline, configReady,
     greeting: headingText,
@@ -875,27 +903,58 @@ export default function HomeView({
       setHandoffHint(false);
       setTaskMode(handoff.mode);
       setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, opens: siteArrivalOpens({ galleryOffered }) });
+    } else {
+      onLinkLetGo?.();
     }
     setEntryAttribution(SITE_ENTRY_SOURCE, null, null, arrival);
     if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
   };
+  // The link's heading gives way once the box has the start, or once the box
+  // will not get it: the arrival is not applied, the person moved on, the
+  // gallery's list failed, or nothing here hands the start over. (A link that
+  // is gone when it is taken drops it where it is taken.)
+  if (arrivalHeading) {
+    const notComing = siteArrival
+      ? taskMode?.id !== siteArrival.modeId || !siteArrival.start || (siteArrival.opens === SITE_OPENS_HOME && !isMobile)
+      : Boolean(taskMode) && taskMode.id !== arrivalHeading.modeId;
+    if (boxStart || (galleryFailed && galleryOffered) || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
+  }
   useEffect(() => {
     if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;
     // The person moved on (another use case, a send) before the list loaded.
     if (taskMode?.id !== siteArrival.modeId) {
       siteGalleryDoneRef.current = true;
+      onLinkLetGo?.();
       return;
     }
+    // Its list failed: the gallery shows that, and the link still opens it on
+    // the use case if a retry loads it.
+    if (galleryFailed) onLinkLetGo?.();
     if (!onShowUseCase || !active) return;
     siteGalleryDoneRef.current = true;
     onShowUseCase(siteArrival.modeId, { start: siteArrival.start });
-  }, [siteArrival, taskMode, onShowUseCase, active]);
+    // The link has opened it: later openings are the person's own.
+    onLinkLetGo?.();
+  }, [siteArrival, taskMode, onShowUseCase, active, galleryFailed, onLinkLetGo]);
+  // On a phone the link's start is offered on Home itself, above the box.
+  // Handed over once, so a later visit is normal Home.
+  const siteHomeStartDoneRef = useRef(false);
+  useEffect(() => {
+    if (!siteArrival || siteArrival.opens !== SITE_OPENS_HOME || !siteArrival.start || siteHomeStartDoneRef.current) return;
+    siteHomeStartDoneRef.current = true;
+    if (isMobile && taskMode?.id === siteArrival.modeId) onHoldUseCaseStart?.(siteArrival.modeId, { start: siteArrival.start });
+  }, [siteArrival, taskMode, isMobile, onHoldUseCaseStart]);
 
   const handoffTakenRef = useRef(false);
   useEffect(() => {
     if (!composerUsable || handoffTakenRef.current) return;
     handoffTakenRef.current = true;
     const handoff = takeConsoleHandoff();
+    // The link expired or was used elsewhere since it was read: its start won't come.
+    if (handoff?.entrySource !== SITE_ENTRY_SOURCE) {
+      setArrivalHeading(null);
+      onLinkLetGo?.();
+    }
     if (!handoff) return;
     if (handoff.entrySource === SITE_ENTRY_SOURCE) {
       applySiteArrival(handoff);
@@ -1173,15 +1232,24 @@ export default function HomeView({
               </div>}
             </div>
           ) : (
+            <>
+            {phoneStarts && (
+              <UseCaseStarts
+                mode={taskMode}
+                picked={boxStart.id}
+                onPick={onPickUseCaseStart}
+                className="w-full max-w-[var(--composer-max-width,640px)] mb-4"
+              />
+            )}
             <Composer
               hideMeta={firstRun}
+              focusRequest={composerFocusRequest}
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}
               placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
               startAttach={boxStart?.attach && !attachments?.length ? boxStart : null}
-              focusRequest={composerFocusRequest}
               onClearTaskMode={() => {
                 if (isUseCase(taskMode)) onUseCaseCleared?.();
                 setTaskMode(null);
@@ -1224,6 +1292,7 @@ export default function HomeView({
                 : ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
               onValueChange={ownWork ? (value) => setBareJobShown(awaitsMaterial(value)) : undefined}
             />
+            </>
           )}
           {/* Everything below the composer lives in a zero-height wrapper:
               the centered column lays out as if nothing is here, so the
@@ -1260,6 +1329,18 @@ export default function HomeView({
                 {startFallback.after}
               </p>
             )}
+            {phoneStarts && boxStart.phoneFallback && !attachments?.length && (
+              <Button
+                variant="subtle"
+                className="mt-3"
+                onClick={() => {
+                  onPickUseCaseStart(boxStart.phoneFallback.start);
+                  setComposerFocusRequest((n) => n + 1);
+                }}
+              >
+                {boxStart.phoneFallback.label}
+              </Button>
+            )}
             {galleryHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
@@ -1286,7 +1367,7 @@ export default function HomeView({
                   />
                 ))
                 : taskMode
-                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && (
+                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && !phoneStarts && (
                   <TaskModeSamples
                     mode={taskMode}
                     onPick={(prompt) => {

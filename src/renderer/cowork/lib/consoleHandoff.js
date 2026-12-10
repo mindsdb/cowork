@@ -211,6 +211,12 @@ export function siteArrivalProps(handoff) {
   return { useCase: handoff.mode.id, start, landing, campaign, content };
 }
 
+/** Whether a website link with a use case is waiting to be taken. */
+export const siteLinkWaiting = (storage = sessionStore(), now = Date.now()) => {
+  const handoff = peekConsoleHandoff(storage, now);
+  return handoff?.entrySource === SITE_ENTRY_SOURCE && Boolean(handoff.mode);
+};
+
 /** The pending handoff, left in place. Home reads it to record an arrival it
     cannot apply yet, because the composer is not usable. */
 export function peekConsoleHandoff(storage = sessionStore(), now = Date.now()) {
