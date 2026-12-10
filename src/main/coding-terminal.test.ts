@@ -291,7 +291,7 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
 
     expect(holdsAccountCredential(start.env)).toBe(false);
     expect(result).toEqual({ ok: true, notice: 'new-no-transcript' });
-    expect(start).toMatchObject({ claudePath: '/usr/local/bin/claude', cwd: worktree });
+    expect(start).toMatchObject({ cliPath: '/usr/local/bin/claude', cwd: worktree });
     expect(start.args).toEqual(['--session-id', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
     expect(start).not.toHaveProperty('initialInput');
     for (const name of ['ANTHROPIC_BASE_URL', 'ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT']) {

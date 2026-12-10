@@ -319,7 +319,7 @@ export class UserTerminals {
       this.end(tab, null);
     });
     host.start({
-      claudePath: tab.shell, args: ['-l'], cwd: tab.folder,
+      cliPath: tab.shell, args: ['-l'], cwd: tab.folder,
       env: userTerminalEnv(this.deps.parentEnv()), cols: this.size.cols, rows: this.size.rows,
     });
   }

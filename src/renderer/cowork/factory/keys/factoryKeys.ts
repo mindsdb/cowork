@@ -13,6 +13,22 @@ export function factoryTerminalOwnsControl(event: KeyboardEvent): boolean {
   return !!target?.closest('.xterm, .factory-agent__terminal, .factory-workspace__terminal, .cm-content');
 }
 
+/* The letters the Markdown editor's keymap binds with Mod for formatting:
+   bold, italic, code and link. */
+const EDITOR_FORMAT_KEYS: ReadonlySet<string> = new Set(['b', 'i', 'e', 'k']);
+
+/** A format chord, Cmd or Ctrl with one of the Markdown editor's format
+    letters, belongs to the editor while the key comes from inside its
+    editable content, on every platform. A read-only editor's content has
+    contenteditable="false", and there the Factory keeps its keys. */
+export function factoryEditorOwnsFormatKey(event: KeyboardEvent): boolean {
+  if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey) return false;
+  if (!EDITOR_FORMAT_KEYS.has(event.key.toLowerCase())) return false;
+  const source = event.composedPath()[0] ?? event.target;
+  const target = source instanceof Element ? source : document.activeElement;
+  return target?.closest('.cm-content')?.getAttribute('contenteditable') === 'true';
+}
+
 /* Text entry, including a terminal's input surface, owns its keystrokes. A
    row checkbox remains part of the list's keyboard navigation. */
 export function isFactoryField(target: EventTarget | null): boolean {

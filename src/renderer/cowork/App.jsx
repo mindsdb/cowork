@@ -124,6 +124,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
@@ -722,7 +723,7 @@ export function makeProjectDetailToken() {
 export default function App() {
   return (
     <ToastProvider>
-      <AppCore />
+      <FactoryWorkItemActions><AppCore /></FactoryWorkItemActions>
     </ToastProvider>
   );
 }
@@ -2154,8 +2155,12 @@ function AppCore() {
     const reportsFailure = cid != null ? ownsRows(cid) : ids.some(ownsRows);
     if (reportsFailure && (!recovered || persistedFailure)) trackTurnFailed(cid, event);
     const dropped = !recovered && Boolean(cid) && isDroppedStream(event);
+    // Decided now, in the run that released the recovery: React may run the
+    // updater below only after a held send's stream has registered, and that
+    // stream would then disown the rows this recovery must still settle.
+    const owned = new Set(ids.filter(ownsRows));
     setTasks((prev) => prev.map((t) => {
-      if (!ids.includes(t.id) || !ownsRows(t.id)) return t;
+      if (!owned.has(t.id)) return t;
       if (recovered) {
         // The stream is over, so its live rows go before the merge, which
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
@@ -7834,7 +7839,7 @@ function AppCore() {
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
   const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
-  const factorySettingsModelMeta = {
+  const factoryModelMeta = {
     ...modelMeta,
     engineCatalog: {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
@@ -7961,7 +7966,7 @@ function AppCore() {
   const startProps = (projectId, sourceTab, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
   });
   const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
@@ -8789,7 +8794,7 @@ function AppCore() {
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryTabContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
-                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={modelMeta}
+                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
                 onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
@@ -8799,7 +8804,7 @@ function AppCore() {
                 <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
                   onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
                   onOpenPage={(page, otherPane) => workspaceTabs.open({ ...page, kind: 'page' }, { otherPane })}
-                  models={factoryModels} modelMeta={modelMeta} />
+                  models={factoryModels} modelMeta={factoryModelMeta} />
               ) : null}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
@@ -8852,7 +8857,7 @@ function AppCore() {
               factoryAccountKey={codeSkillScopeKey}
               factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
               factoryModels={factoryModels}
-              factoryModelMeta={factorySettingsModelMeta}
+              factoryModelMeta={factoryModelMeta}
               onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
@@ -8922,7 +8927,7 @@ function AppCore() {
                 factoryAccountKey={codeSkillScopeKey}
                 factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
                 factoryModels={factoryModels}
-                factoryModelMeta={factorySettingsModelMeta}
+                factoryModelMeta={factoryModelMeta}
                 onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}

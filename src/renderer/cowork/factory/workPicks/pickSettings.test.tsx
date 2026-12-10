@@ -198,6 +198,29 @@ it('labels the first available harness, saves one line per family, and deletes t
   expect(host.launch).not.toHaveBeenCalled();
 });
 
+it('saves Ultra for a kind and the Codex default when its model advertises it', async () => {
+  const user = userEvent.setup();
+  const model = 'gpt-example';
+  const meta = { engineCatalog: { defaultModel: model, models: [{ id: model, name: 'Example' }] },
+    modelEfforts: { [model]: { efforts: ['max', 'ultra'] } } };
+  vi.mocked(api.listKindPicks).mockResolvedValue([{ ...shipped, harness: 'codex_engine', launch_mode: null, model, effort: 'max' }]);
+  const table = render(<FactoryKindsPane {...kindsProps} modelMeta={meta} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  const row = kindRow('Refactor');
+  await user.click(row.getByRole('button', { name: 'Effort' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+  expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, expect.objectContaining({ harness: 'codex_engine', model, effort: 'ultra' }));
+  expect(row.getByRole('button', { name: 'Effort' })).toHaveTextContent('Ultra');
+  table.unmount();
+
+  render(<FactoryDefaultsPane modelMeta={meta} />);
+  const defaults = within(await screen.findByRole('group', { name: 'Codex · MindsHub' }));
+  await user.click(defaults.getByRole('button', { name: 'Effort' }));
+  await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+  expect(api.saveDefaultPick).toHaveBeenCalledExactlyOnceWith('codex', { model: null, effort: 'ultra', ultracode: false });
+  expect(defaults.getByRole('button', { name: 'Effort' })).toHaveTextContent('Ultra');
+});
+
 it('lets engine-only builds save an effort with the harness default model', async () => {
   const user = userEvent.setup();
   host.supportsHostedClaude.mockReturnValue(false);
@@ -206,6 +229,8 @@ it('lets engine-only builds save an effort with the harness default model', asyn
   expect(screen.getAllByRole('group')).toHaveLength(1);
   expect(codex.getByText('When a kind of work sets no picks.')).toBeVisible();
   await user.click(codex.getByRole('button', { name: 'Effort' }));
+  expect(screen.queryByRole('menuitemradio', { name: 'Max' })).toBeNull();
+  expect(screen.queryByRole('menuitemradio', { name: 'Ultra' })).toBeNull();
   await user.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
   expect(api.saveDefaultPick).toHaveBeenCalledWith('codex', { model: null, effort: 'low', ultracode: false });
 });
