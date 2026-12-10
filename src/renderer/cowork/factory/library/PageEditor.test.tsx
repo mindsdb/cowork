@@ -13,7 +13,7 @@ import { blurButtonsAfterMouseClick } from '../../lib/clickFocus';
 import { dayLabel } from '../inbox/inboxLabels';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
-import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
 import { LibraryPage } from './LibraryPage';
 import { PageEditSession } from './PageEditor';
@@ -67,15 +67,15 @@ const twiceRestored = shownTwice('p5');
 const twiceWaiting = shownTwice('p6');
 const twiceClaimed = shownTwice('p7');
 /* Findings pages for the tests of a page in a hidden tab, in a pane without
-   focus, in a workspace tab and with a scrolled reader. */
+   focus, in a workspace pane and with a scrolled reader. */
 const hiddenRestored = shownTwice('p8');
 const unfocused = shownTwice('p9');
 const inTab = shownTwice('p10');
 const scrolled = shownTwice('p11');
 const diffOverDiff = shownTwice('p12');
 /* Findings pages for the tests of a draft under StrictMode, a draft that
-   holds the page's text, Cmd-S in a dialog, two waits for one draft, a split
-   workspace's tab marks and a page visited again. */
+   holds the page's text, Cmd-S in a dialog, two waits for one draft, a page
+   moved to the other pane and a page visited again. */
 const strictRestored = shownTwice('p13');
 const savedDraft = shownTwice('p14');
 const inDialog = shownTwice('p15');
@@ -102,9 +102,11 @@ const handedOver = shownTwice('p28');
 const ordered = shownTwice('p29');
 const closedTab = shownTwice('p30');
 const backedOut = shownTwice('p31');
-/* A findings page whose tab holds keyboard focus while the window loses
-   focus or a click lands on text. */
+/* A findings page whose pane's Back holds keyboard focus while the window
+   loses focus or a click lands on text. */
 const tabKept = shownTwice('p32');
+/* A page in Edit in the first pane while the user clicks in the second pane's bar. */
+const otherBarClicked = shownTwice('p33');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
 
@@ -1922,81 +1924,81 @@ it('opens Edit where the reader was, with the caret at the line of the block at 
   }
 });
 
-/* The workspace with a page tab, which shows the Library page, and a work
-   item tab beside it. */
+/* The workspace with a work item and a Library page as steps in one pane. */
 function WorkspaceWithPage() {
-  const tabs = useWorkspaceTabs('account');
+  const panes = useWorkspacePanes('account');
   return <>
-    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
-    <button type="button" onClick={() => tabs.open({ kind: 'page', id: inTab.page_id, title: inTab.title })}>Open page</button>
-    <FactoryWorkspace tabs={tabs} renderRoute={(route, context) => route.kind === 'page'
+    <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => panes.open({ kind: 'page', id: inTab.page_id, title: inTab.title })}>Open page</button>
+    <FactoryWorkspace panes={panes} renderRoute={(route, context) => route.kind === 'page'
       ? <LibraryPage {...pageProps} summary={inTab} visible={context.visible} navigationActive={context.active} />
       : <p>{route.title ?? route.kind}</p>} />
   </>;
 }
 
-it('marks a page\'s workspace tab while its edit holds unsaved text, and keeps the draft through a tab switch with no save', async () => {
+/* The breadcrumb of the pane, or of the pane at `index` when the window is split. */
+const breadcrumb = (index = 0) => screen.getAllByRole('navigation', { name: 'Where you are' })[index];
+
+it('marks the page in the breadcrumb while its edit holds unsaved text, and keeps the draft through Back and Forward with no save', async () => {
   const user = userEvent.setup();
   const state = sidecar(inTab, [PAGE_1]);
   render(<WorkspaceWithPage />);
   await user.click(screen.getByRole('button', { name: 'Open item' }));
   await user.click(screen.getByRole('button', { name: 'Open page' }));
   await screen.findByText('Version 1 of the page.');
-  const pageTab = () => screen.getByRole('tab', { name: inTab.title });
-  expect(pageTab()).not.toHaveAttribute('aria-describedby');
+  expect(within(breadcrumb()).queryByText('Unsaved changes')).toBeNull();
   await user.click(option('Edit'));
-  append(await openEditor(), 'Typed in the tab.\n');
-  /* The mark's words describe the tab, which keeps its title as its name. */
-  expect(pageTab()).toHaveAccessibleName(inTab.title);
-  expect(pageTab()).toHaveAccessibleDescription('Unsaved changes');
+  append(await openEditor(), 'Typed in the pane.\n');
+  expect(breadcrumb()).toHaveTextContent(inTab.title + 'Unsaved changes');
 
-  await user.click(screen.getByRole('tab', { name: 'Fix login' }));
+  await user.click(screen.getByRole('button', { name: 'Back' }));
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  expect(pageTab()).toHaveAccessibleDescription('Unsaved changes');
-  await user.click(pageTab());
-  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + 'Typed in the tab.\n');
+  expect(breadcrumb()).toHaveTextContent('Fix login');
+  expect(within(breadcrumb()).queryByText('Unsaved changes')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Forward' }));
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + 'Typed in the pane.\n');
   await settle();
   expect(state.saves).toEqual([]);
 
   pressSave();
-  await waitFor(() => expect(pageTab()).not.toHaveAttribute('aria-describedby'));
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the tab.\n' }]);
+  await waitFor(() => expect(within(breadcrumb()).queryByText('Unsaved changes')).toBeNull());
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the pane.\n' }]);
 });
 
-/* The workspace split in two, with the page in a work item's tab, opened in
-   place there, and in the page's own tab in the other pane. */
+/* The workspace with a work item and then a page in its one pane, and a
+   button that sends the page to the other pane. */
 function SplitWorkspace() {
-  const tabs = useWorkspaceTabs('account');
+  const panes = useWorkspacePanes('account');
   const pageRoute = { kind: 'page', id: splitMarks.page_id, title: splitMarks.title } as const;
   return <>
-    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
-    <button type="button" onClick={() => tabs.open(pageRoute, { inPlace: true })}>Open page in the item</button>
-    <button type="button" onClick={() => tabs.open(pageRoute, { otherPane: true })}>Open page beside</button>
-    <FactoryWorkspace tabs={tabs} renderRoute={(route, context) => route.kind === 'page'
+    <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => panes.open(pageRoute)}>Open page</button>
+    <button type="button" onClick={() => panes.open(pageRoute, { otherPane: true })}>Open page beside</button>
+    <FactoryWorkspace panes={panes} renderRoute={(route, context) => route.kind === 'page'
       ? <LibraryPage {...pageProps} summary={splitMarks} visible={context.visible} navigationActive={context.active} />
       : <p>{route.title ?? route.kind}</p>} />
   </>;
 }
 
-it('marks only the tab whose pane edits the page, not the tab beside it that shows the page in Read', async () => {
+it('moves a page that holds an unsaved edit to the other pane with its editor, its draft and its mark', async () => {
   const user = userEvent.setup();
-  sidecar(splitMarks, [PAGE_1]);
+  const state = sidecar(splitMarks, [PAGE_1]);
   render(<SplitWorkspace />);
   await user.click(screen.getByRole('button', { name: 'Open item' }));
-  await user.click(screen.getByRole('button', { name: 'Open page in the item' }));
+  await user.click(screen.getByRole('button', { name: 'Open page' }));
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  append(view, 'Typed before the move.\n');
   await user.click(screen.getByRole('button', { name: 'Open page beside' }));
-  const itemTab = screen.getByRole('tab', { name: 'Fix login' });
-  const pageTab = screen.getByRole('tab', { name: splitMarks.title });
-  const itemPanel = document.getElementById(itemTab.getAttribute('aria-controls')!)!;
-  const pagePanel = document.getElementById(pageTab.getAttribute('aria-controls')!)!;
-  await within(itemPanel).findByText('Version 1 of the page.');
-  await within(pagePanel).findByText('Version 1 of the page.');
-
-  await user.click(paneOption(itemPanel, 'Edit'));
-  append(await paneEditor(itemPanel), 'Typed in the item.\n');
-  expect(itemTab).toHaveAccessibleDescription('Unsaved changes');
-  expect(paneOption(pagePanel, 'Read')).toHaveAttribute('aria-pressed', 'true');
-  expect(pageTab).not.toHaveAttribute('aria-describedby');
+  /* The page shows once, in the other pane, and the first pane steps back to the work item. */
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  expect(EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-editor')!)).toBe(view);
+  expect(breadcrumb(0)).toHaveTextContent('Fix login');
+  expect(within(breadcrumb(0)).queryByText('Unsaved changes')).toBeNull();
+  expect(breadcrumb(1)).toHaveTextContent(splitMarks.title + 'Unsaved changes');
+  await settle();
+  expect(state.saves).toEqual([]);
 });
 
 it('keeps the bar\'s live save text in the page from the start, so a screen reader reads its first "Unsaved changes"', async () => {
@@ -2087,88 +2089,106 @@ it('gives the editor focus back when the page shows again with focus on the docu
   expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
 });
 
-/* The workspace with its keys on, as Factory mounts it, with a work item tab
-   and a tab that shows `page`, in its own tab or in the work item's tab. */
+/* The workspace with its keys on, as Factory mounts it. Its buttons open a
+   work item, `page` after it, and another work item, which clears the steps
+   ahead of the pane's step. */
 function KeyedWorkspace({ page }: { page: PageSummary }) {
-  const tabs = useWorkspaceTabs('account');
+  const panes = useWorkspacePanes('account');
   const route = { kind: 'page', id: page.page_id, title: page.title } as const;
   return <>
-    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
-    <button type="button" onClick={() => tabs.open(route)}>Open page</button>
-    <button type="button" onClick={() => tabs.open(route, { inPlace: true })}>Open page in the item</button>
-    <FactoryWorkspace tabs={tabs} keysActive renderRoute={(shown, context) => shown.kind === 'page'
+    <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => panes.open(route)}>Open page</button>
+    <button type="button" onClick={() => panes.open({ kind: 'workItem', id: '13', title: 'Speed up the tests' })}>Open another item</button>
+    <FactoryWorkspace panes={panes} keysActive renderRoute={(shown, context) => shown.kind === 'page'
       ? <LibraryPage {...pageProps} summary={page} visible={context.visible} navigationActive={context.active} />
       : <p>{shown.title ?? shown.kind}</p>} />
   </>;
 }
 
-/* Opens `page` in Edit in a tab of the keyed workspace, beside a work item
-   tab, and types `text`. */
-async function typeInTab(page: PageSummary, text: string, inItem = false) {
+/* Opens `page` in Edit after a work item in the keyed workspace, and types `text`. */
+async function typeInPane(page: PageSummary, text: string) {
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Open item' }));
-  await user.click(screen.getByRole('button', { name: inItem ? 'Open page in the item' : 'Open page' }));
+  await user.click(screen.getByRole('button', { name: 'Open page' }));
   await screen.findByText('Version 1 of the page.');
   await user.click(option('Edit'));
   append(await openEditor(), text);
   return user;
 }
 
-it('gives the editor focus back when a mouse click shows the page\'s tab again, so Cmd-S saves once', async () => {
+/* Steps back from the page and opens another work item, so the page leaves the pane's history. */
+async function leavePage(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  await user.click(screen.getByRole('button', { name: 'Open another item' }));
+}
+
+it('gives the editor focus back when a mouse click on Forward shows the page again, so Cmd-S saves once', async () => {
   const stop = blurButtonsAfterMouseClick();
   try {
     const state = sidecar(reshownByMouse, [PAGE_1]);
     render(<KeyedWorkspace page={reshownByMouse} />);
-    const user = await typeInTab(reshownByMouse, 'Typed in the tab.\n');
-    await user.click(screen.getByRole('tab', { name: 'Fix login' }));
-    await user.click(screen.getByRole('tab', { name: reshownByMouse.title }));
-    /* The shell drops focus from the clicked tab a frame after the click. */
+    const user = await typeInPane(reshownByMouse, 'Typed in the pane.\n');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('button', { name: 'Forward' }));
+    /* The shell drops focus from the clicked button a frame after the click. */
     await new Promise(resolve => { requestAnimationFrame(resolve); });
     expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
     pressSaveWhereFocused();
     await waitFor(() => expect(state.saves).toHaveLength(1));
     await settle();
-    expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the tab.\n' }]);
+    expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the pane.\n' }]);
   } finally {
     stop();
   }
 });
 
-it('leaves keyboard focus on the page\'s tab when the window loses focus, and on the body after a click on text', async () => {
+it('leaves keyboard focus on the pane\'s Back when the window loses focus, and on the body after a click on text', async () => {
   const stop = blurButtonsAfterMouseClick();
   try {
     sidecar(tabKept, [PAGE_1]);
     render(<><KeyedWorkspace page={tabKept} /><p>Notes beside the workspace.</p></>);
-    const user = await typeInTab(tabKept, '');
-    const pageTab = screen.getByRole('tab', { name: tabKept.title });
-    const editor = screen.getByRole('textbox', { name: 'Markdown' });
-    act(() => { pageTab.focus(); });
-    /* A switch to another app: the tab loses focus with no target while the
+    const user = await typeInPane(tabKept, '');
+    const back = screen.getByRole('button', { name: 'Back' });
+    act(() => { back.focus(); });
+    /* A switch to another app: Back loses focus with no target while the
        window has none, and keeps it in the page for the user's return. */
     const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     try {
-      fireEvent.focusOut(pageTab, { relatedTarget: null });
+      fireEvent.focusOut(back, { relatedTarget: null });
     } finally {
       hasFocus.mockRestore();
     }
-    expect(pageTab).toHaveFocus();
+    expect(back).toHaveFocus();
     /* A press on text drops focus to the body while the button is down. */
     await user.click(screen.getByText('Notes beside the workspace.'));
     await new Promise(resolve => { requestAnimationFrame(resolve); });
     expect(document.activeElement).toBe(document.body);
-    /* A mouse click on the shown page's tab still gives the editor focus back. */
-    await user.click(pageTab);
-    await new Promise(resolve => { requestAnimationFrame(resolve); });
-    expect(editor).toHaveFocus();
   } finally {
     stop();
   }
 });
 
-it('saves once on Cmd-S in the editor, and once through the workspace with focus on the document\'s body or the tab strip', async () => {
+it('leaves the editor alone when the shell drops focus from the other pane\'s bar', async () => {
+  const stop = blurButtonsAfterMouseClick();
+  try {
+    sidecar(otherBarClicked, [PAGE_1]);
+    render(<KeyedWorkspace page={otherBarClicked} />);
+    const user = await typeInPane(otherBarClicked, '');
+    await user.click(screen.getByRole('button', { name: 'Split to the right' }));
+    await user.click(screen.getByRole('button', { name: 'Open item' }));
+    await user.click(screen.getAllByRole('button', { name: 'Back' })[1]);
+    /* The shell drops focus from the clicked button a frame after the click. */
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(screen.getByRole('textbox', { name: 'Markdown' })).not.toHaveFocus();
+  } finally {
+    stop();
+  }
+});
+
+it('saves once on Cmd-S in the editor, and once through the workspace with focus on the document\'s body or the pane\'s bar', async () => {
   const state = sidecar(savedFromBody, [PAGE_1]);
   render(<KeyedWorkspace page={savedFromBody} />);
-  await typeInTab(savedFromBody, 'One.\n');
+  await typeInPane(savedFromBody, 'One.\n');
   pressSave();
   await waitFor(() => expect(state.saves).toHaveLength(1));
   await settle();
@@ -2185,8 +2205,8 @@ it('saves once on Cmd-S in the editor, and once through the workspace with focus
   await waitFor(() => expect(state.saves).toHaveLength(2));
 
   append(editorView(), 'Three.\n');
-  const pageTab = screen.getByRole('tab', { name: savedFromBody.title });
-  act(() => { pageTab.focus(); });
+  const back = screen.getByRole('button', { name: 'Back' });
+  act(() => { back.focus(); });
   pressSaveWhereFocused();
   await waitFor(() => expect(state.saves).toHaveLength(3));
   await settle();
@@ -2197,35 +2217,39 @@ it('saves once on Cmd-S in the editor, and once through the workspace with focus
   ]);
 });
 
-it('saves a changed draft once when the page\'s tab closes by its close button', async () => {
+it('saves a changed draft once when the page leaves the pane\'s history', async () => {
   const state = sidecar(closedTab, [PAGE_1]);
   render(<KeyedWorkspace page={closedTab} />);
-  const user = await typeInTab(closedTab, 'Left by closing the tab.\n');
-  await user.click(screen.getByRole('button', { name: `Close tab · ${closedTab.title}` }));
+  const user = await typeInPane(closedTab, 'Left by a new step.\n');
+  await leavePage(user);
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
   await waitFor(() => expect(state.saves).toHaveLength(1));
   await settle();
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left by closing the tab.\n' }]);
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left by a new step.\n' }]);
 });
 
-it('saves a changed draft once when Back leaves the page a work item\'s tab opened in place', async () => {
+it('keeps a changed draft, unsaved, while a new step hides the page, and the "Back to" menu marks the page\'s step', async () => {
   const state = sidecar(backedOut, [PAGE_1]);
   render(<KeyedWorkspace page={backedOut} />);
-  const user = await typeInTab(backedOut, 'Left by going back.\n', true);
-  await user.click(screen.getByRole('button', { name: 'Back' }));
+  const user = await typeInPane(backedOut, 'Kept behind a new step.\n');
+  await user.click(screen.getByRole('button', { name: 'Open another item' }));
   expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
-  expect(screen.getByText('Fix login', { selector: 'p' })).toBeVisible();
-  await waitFor(() => expect(state.saves).toHaveLength(1));
+  expect(screen.getByText('Speed up the tests', { selector: 'p' })).toBeVisible();
   await settle();
-  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left by going back.\n' }]);
+  expect(state.saves).toEqual([]);
+  fireEvent.contextMenu(screen.getByRole('button', { name: 'Back' }));
+  const step = await screen.findByRole('menuitem', { name: /Unsaved changes/ });
+  expect(step).toHaveTextContent(backedOut.title);
+  await user.click(step);
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + 'Kept behind a new step.\n');
 });
 
-it('shows one toast that names the page when the save its closed tab sent fails, and keeps the draft', async () => {
+it('shows one toast that names the page when the save sent as it left the history fails, and keeps the draft', async () => {
   const state = sidecar(closedFailing, [PAGE_1]);
   state.failures = ['network'];
   render(<KeyedWorkspace page={closedFailing} />, { wrapper: ToastProvider });
-  const user = await typeInTab(closedFailing, 'Kept after the close.\n');
-  await user.click(screen.getByRole('button', { name: `Close tab · ${closedFailing.title}` }));
+  const user = await typeInPane(closedFailing, 'Kept after the close.\n');
+  await leavePage(user);
   const toast = `Couldn’t save your changes to “${closedFailing.title}”. Cowork keeps the draft, and opening the page again restores it.`;
   expect(await screen.findByText(toast)).toBeInTheDocument();
   await settle();

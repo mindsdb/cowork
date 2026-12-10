@@ -8,16 +8,18 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { factoryLaunch } from '../../../platform/host';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
-import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
+import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
@@ -84,21 +86,21 @@ function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectN
   </>;
 }
 
-/* This window runs the same tab controller and agent routing as the app while
+/* This window runs the same pane controller and agent routing as the app while
    keeping the Inbox stream alive as the selected work item changes. */
 function InboxWithAgentTabs() {
-  const tabs = useWorkspaceTabs('account-1');
+  const panes = useWorkspacePanes('account-1');
   const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: next => {
-    if (next.kind === 'item') tabs.open({ kind: 'workItem', id: next.id }, { atRoot: true });
+    if (next.kind === 'item') panes.open({ kind: 'workItem', id: next.id });
   } });
   const lines = useIgnoredEnvLines(true, true);
-  const items = useWorkspaceItems('account-1', tabs, inbox, [], true, true, () => {});
-  const route = tabs.route;
+  const items = useWorkspaceItems('account-1', panes, inbox, 0, true, true, () => {});
+  const route = panes.route;
   return <>
     <nav aria-label="Test sidebar"><InboxSidebarSection inbox={inbox} active visible envLines={lines} /></nav>
     <main>{route?.kind === 'agent' && route.id
       ? <FactoryAgentTab sessionId={route.id} section={route.section} active inbox={inbox}
-        receipt={items.receipts.get(route.id)} onOutcome={() => {}} onClose={() => tabs.close()} />
+        receipt={items.receipts.get(route.id)} onOutcome={() => {}} onBack={() => panes.history(-1)} />
       : <FactoryInboxMain inbox={inbox} storeKey="account-1" />}</main>
   </>;
 }
@@ -144,7 +146,7 @@ describe('the side bar', () => {
       const inbox = useFactoryInbox({ enabled: true, storeKey: 'test', onOpen: () => {} });
       return surface === 'Inbox' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
         : <FactoryAgentTab sessionId={current.sessionId} receipt={current} inbox={inbox} active
-            onOutcome={() => {}} onClose={() => {}} />;
+            onOutcome={() => {}} onBack={() => {}} />;
     }
     render(<Surface />);
     await openStream();
@@ -393,7 +395,7 @@ describe('the side bar', () => {
       vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([]);
       function AgentTab() {
         const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
-        return <FactoryAgentTab sessionId="a1" inbox={inbox} active onOutcome={() => {}} onClose={() => {}} />;
+        return <FactoryAgentTab sessionId="a1" inbox={inbox} active onOutcome={() => {}} onBack={() => {}} />;
       }
       render(surface === 'agent tab' ? <AgentTab /> : <Window storeKey="account-1" />);
       await openStream();
@@ -1412,4 +1414,78 @@ it('projects one outside edit onto each open project item and closes every proje
   await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
   await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
   await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
+});
+
+describe("the side bar's work item in view", () => {
+  const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
+    page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,
+    work_item_id: workItemId, work_item_title: null, work_item_number: null, writer_session_id: 'b1', writer_flow_agent: 'build',
+    read_at: null, asked: null, head_version: 1, updated_at: updated, trashed_at: null, purge_at: null, file_missing: false,
+  });
+  const pages = [
+    finding('f1', 'wi_2', '2026-12-03T09:00:00Z'), finding('f2', 'wi_2', '2026-12-03T12:00:00Z'),
+    finding('f3', 'wi_2', '2026-12-03T10:00:00Z'), finding('f4', 'wi_2', '2026-12-03T11:00:00Z'),
+    finding('other', 'wi_1', '2026-12-03T13:00:00Z'),
+  ];
+  beforeEach(() => {
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) =>
+      String(url).includes('/factory/library/pages?') ? json({ pages }) : original(url, init));
+  });
+
+  function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
+    const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+    return <nav aria-label="Test sidebar">
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} online />
+    </nav>;
+  }
+  const row = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name });
+  const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
+
+  it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
+    const onOpen = vi.fn();
+    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    await openStream();
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
+    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
+    expect(within(agents).getByRole('button')).toHaveTextContent(/Build.*working/);
+    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
+    expect(within(findings).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Finding f2', 'Finding f4', 'Finding f3', 'Show all']);
+    expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
+    expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
+    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: 'wi_2' }, { otherPane: false });
+    await userEvent.click(within(agents).getByRole('button'));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
+  });
+
+  it('lists three or fewer findings with no Show all', async () => {
+    render(<SideBar selection={{ workItemId: 'wi_1' }} onOpen={vi.fn()} />);
+    await openStream();
+    const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
+    expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
+  });
+
+  it("marks the agent in view, and its work item's row as the current work item", async () => {
+    render(<SideBar selection={{ workItemId: 'wi_2', agentId: 'b1' }} onOpen={vi.fn()} />);
+    await openStream();
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
+    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
+    expect(within(agents).getByRole('button')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
+    const onOpen = vi.fn();
+    render(<SideBar selection={{ workItemId: 'wi_2' }} onOpen={onOpen} />);
+    await openStream();
+    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
+    fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: 'wi_2' }, { otherPane: true });
+    fireEvent.click(row(/A asks/), otherPaneClick);
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: 'wi_1' }, { otherPane: true });
+    fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+  });
 });

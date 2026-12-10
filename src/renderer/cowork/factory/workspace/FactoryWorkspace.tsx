@@ -1,41 +1,39 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, PanelLeftClose, PanelRightClose, Book, SquareMenu, House, List, Plus, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Columns2, PanelRightClose } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
-import { tabKeyTarget } from '../../components/doc/tabKeyTarget';
 import StatusDot from '../../components/collection/StatusDot';
+import Menu, { type MenuItem } from '../../components/ui/Menu';
+import Kbd from '../../components/ui/Kbd';
 import { useToastManager } from '../../components/ui/Toast';
-import { GROUP_TONES } from '../agents/AgentRow';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from '../keys/factoryKeys';
-import type { AgentGroup } from '../inbox/inboxModel';
 import { Icon } from '../../components/ui/Icon';
 import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { onClosingSaveFailure, type ClosingSaveFailure } from '../library/closingSaveFailures';
-import { useTabEditMarks, type PageEditMark } from '../library/pageEditMarks';
-import { tabEditSave } from '../library/pageEditSaves';
+import { useViewEditMarks, type PageEditMark } from '../library/pageEditMarks';
+import { viewEditSave } from '../library/pageEditSaves';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
-import { FACTORY_ROW_GLYPHS, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
+import { useFactoryRowLabels } from './FactorySideBar';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
-import type { FactoryPage, FactoryWorkspaceProps } from './types';
-import { WorkspaceTabContext } from './workspaceTabContext';
+import type { FactoryPage, FactoryWorkspaceProps, ViewRenderContext } from './types';
+import { WorkspaceViewContext } from './workspaceViewContext';
 import { PanelLookProvider, type PanelLook } from './panelVisible';
-import { routeKey, selectedTab, type WorkspaceRoute } from './workspaceModel';
+import { backSteps, currentView, routeKey, stepTarget, type WorkspaceLayout, type WorkspaceRoute } from './workspaceModel';
 import './factory-workspace.css';
 
-const GLYPHS = { welcome: House, inbox: List, agents: List, library: FACTORY_ROW_GLYPHS.library,
-  start: Plus, workItem: SquareMenu, page: Book };
-const TAB_DRAG = 'application/x-factory-workspace-tab';
+/* How long a press on Back holds before it opens the "Back to" menu. */
+const HOLD_MS = 500;
 
-/* A dot after the label of a tab that holds a page edit with unsaved text,
-   or a save on its way. Its words, the page bar's own, are the tab's
-   description, so the tab keeps its title alone as its name. */
-function EditMark({ id, mark }: { id: string; mark: PageEditMark }) {
+/* A dot after the breadcrumb's last part while the view holds a page edit
+   with unsaved text, or a save on its way. Its words, the page bar's own,
+   are the breadcrumb's description. */
+function EditMark({ mark }: { mark: PageEditMark }) {
   const { t } = useTranslation('artifacts');
   const words = t(mark === 'saving' ? 'revisionBar.saving' : 'revisionBar.unsaved');
   return <>
-    <span className="factory-workspace__tab-mark" title={words} aria-hidden="true" />
-    <span id={id} hidden>{words}</span>
+    <span className="factory-workspace__edit-mark" title={words} aria-hidden="true" />
+    <span className="sr-only">{words}</span>
   </>;
 }
 
@@ -60,41 +58,83 @@ function ClosingSaveToasts({ failures, onShown }: {
   return null;
 }
 
-export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
+/* A list or Welcome can show in both panes, so each pane mounts its own. An
+   item shows in one pane only, so it mounts once, and a move to the other
+   pane keeps its reader, scroll and Terminal. */
+function mountKey(pane: number, key: string) {
+  return key.includes(':') || key === 'start' ? key : `${pane}:${key}`;
+}
+
+interface Mounted { pane: number; key: string; route: WorkspaceRoute; visible: boolean }
+
+/* The views each pane keeps mounted, and the step each one stands for: the
+   one the pane shows, or its nearest step before or after. */
+function mountedViews(layout: WorkspaceLayout): Mounted[] {
+  const seen = new Set<string>();
+  const views: Mounted[] = [];
+  /* The pane that shows an item claims it before a pane that keeps it hidden. */
+  const panes = layout.panes.map((_, pane) => pane);
+  for (const pane of panes) {
+    const { history, index } = layout.panes[pane];
+    const shownKey = routeKey(currentView(layout.panes[pane]));
+    if (!seen.has(mountKey(pane, shownKey))) {
+      seen.add(mountKey(pane, shownKey));
+      views.push({ pane, key: shownKey, route: history[index], visible: true });
+    }
+  }
+  for (const pane of panes) {
+    const { history, index, shown } = layout.panes[pane];
+    for (const key of shown) {
+      const mount = mountKey(pane, key);
+      if (seen.has(mount)) continue;
+      let at = -1;
+      for (let step = index; step >= 0 && at < 0; step -= 1) if (routeKey(history[step]) === key) at = step;
+      for (let step = index; step < history.length && at < 0; step += 1) if (routeKey(history[step]) === key) at = step;
+      if (at < 0) continue;
+      seen.add(mount);
+      views.push({ pane, key, route: history[at], visible: false });
+    }
+  }
+  return views;
+}
+
+/* The mounted views in the order they first mounted in, so a step never
+   moves a view's DOM, which would reload an iframe in it and drop focus
+   inside it. The previous order comes back when nothing changed. */
+function keptOrder(previous: readonly string[], views: readonly Mounted[]): readonly string[] {
+  const mounts = views.map(view => mountKey(view.pane, view.key));
+  const kept = previous.filter(mount => mounts.includes(mount));
+  const next = [...kept, ...mounts.filter(mount => !kept.includes(mount))];
+  return next.length === previous.length && next.every((mount, at) => mount === previous[at]) ? previous : next;
+}
+
+export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
   onStartWork, modeSwitch, startBox, coordinator, terminal, shown = true }: FactoryWorkspaceProps) {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
-  const id = useId();
-  const [dragging, setDragging] = useState<string | null>(null);
   /* One height with the Terminal panel in Cowork and Code. */
   const terminalPanelHeight = useTerminalHeight();
-  const { layout } = tabs;
+  const { layout } = panes;
   const split = layout.panes.length > 1;
-  const emptyPane = split ? layout.panes.findIndex(pane => !pane.tabs.length) : -1;
-  const emptySplit = emptyPane >= 0;
-  const splitIcon = emptySplit ? (emptyPane === 0 ? PanelLeftClose : PanelRightClose) : Columns2;
-  const resize = tabs.resize;
+  const resize = panes.resize;
   const resizeSplit = useCallback((percent: number) => resize(percent / 100), [resize]);
-  const splitLabel = emptySplit ? t('chatView.header.collapsePanel', { ns: 'chat' }) : t('workspace.splitRight');
-  const toggleSplit = emptySplit ? tabs.collapseEmpty : tabs.split;
-  const dragSource = dragging ? layout.panes.findIndex(pane => pane.tabs.some(tab => tab.key === dragging)) : -1;
+  const rowTitle = (row: FactoryPage) => row === 'inbox' ? t('workItems', { ns: 'factoryInbox' }) : labels[row];
   const title = (route: WorkspaceRoute) => {
     const name = describeRoute?.(route)?.title ?? route.title;
     if (name) return name;
     switch (route.kind) {
-      case 'agents': case 'library': return labels[route.kind];
-      case 'inbox': return t('workItems', { ns: 'factoryInbox' });
+      case 'agents': case 'library': case 'inbox': return rowTitle(route.kind);
       case 'start': return t('workspace.startWork');
       default: return t(`workspace.${route.kind}`);
     }
   };
-  /* Where the user last pressed or moved focus: a tab's panel or the
-     coordinator, by its data-factory-look name; null elsewhere in the
-     window; undefined before either. Coming into one of them from elsewhere
-     counts as a return, so a view there reads again what the user may have
-     changed meanwhile, such as their own settings in Factory's Terminal
-     under the panes. That Terminal draws through a portal, so only the
-     document's own events see it. */
+  /* Where the user last pressed or moved focus: a view or the coordinator,
+     by its data-factory-look name; null elsewhere in the window; undefined
+     before either. Coming into one of them from elsewhere counts as a
+     return, so a view there reads again what the user may have changed
+     meanwhile, such as their own settings in Factory's Terminal under the
+     panes. That Terminal draws through a portal, so only the document's own
+     events see it. */
   const lookedAt = useRef<string | null | undefined>(undefined);
   const [returns, setReturns] = useState(0);
   useEffect(() => {
@@ -122,29 +162,27 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
         case '1': case '2': case '3': {
           const lists: FactoryPage[] = ['inbox', 'agents', 'library'];
           const kind = lists[Number(event.key) - 1];
-          run = () => onOpenList ? onOpenList(kind) : tabs.open({ kind });
+          run = () => onOpenList ? onOpenList(kind) : panes.open({ kind });
           break;
         }
         case 'k': run = onOpenSearch; break;
         case 'b': run = onToggleSidebar; break;
         case 'n': run = onStartWork; break;
         case 's': {
-          /* Cmd-S, or Ctrl-S off macOS, saves the active tab's page edit
-             while focus sits on the document's body or on the tab strip, as
-             it does after a mouse click on a tab. Inside a view, the editor
-             and the page take the key themselves. */
+          /* Cmd-S, or Ctrl-S off macOS, saves the active view's page edit
+             while focus sits on the document's body or on the pane's bar.
+             Inside a view, the editor and the page take the key themselves. */
           const target = event.composedPath()[0];
           const outside = target === document.body || target === document.documentElement
-            || (target instanceof Element && target.closest('[data-factory-key-strip]') !== null);
+            || (target instanceof Element && target.closest('[data-factory-key-bar]') !== null);
           const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-          const active = selectedTab(tabs.layout);
-          if (outside && modifier && active) run = tabEditSave(active.key);
+          if (outside && modifier) run = viewEditSave(routeKey(panes.route));
           break;
         }
-        case 'w': run = () => tabs.close(); break;
-        case '[': run = () => tabs.history(-1); break;
-        case ']': run = () => tabs.history(1); break;
-        case '\\': run = toggleSplit; break;
+        case 'w': run = panes.closeSecondPane; break;
+        case '[': run = () => panes.history(-1); break;
+        case ']': run = () => panes.history(1); break;
+        case '\\': run = panes.split; break;
       }
       if (!run) return;
       event.preventDefault();
@@ -153,7 +191,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
     };
     window.addEventListener('keydown', handleKey, true);
     return () => window.removeEventListener('keydown', handleKey, true);
-  }, [keysActive, onOpenList, onOpenSearch, onToggleSidebar, onStartWork, tabs, toggleSplit]);
+  }, [keysActive, onOpenList, onOpenSearch, onToggleSidebar, onStartWork, panes]);
 
   /* The closing saves that failed once their page's editor was gone, until
      their toasts show. */
@@ -163,153 +201,182 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
     setClosingFailures(waiting => waiting.filter(failure => !shown.includes(failure)));
   }, []);
 
-  const tabId = (key: string) => `${id}-tab-${key}`;
-  const panelId = (key: string) => `${id}-panel-${key}`;
-  const markId = (key: string) => `${id}-mark-${key}`;
-  const editMarks = useTabEditMarks();
-  const focusedTab = useRef<string | null>(null);
-  const previousSelection = useRef<string | null>(null);
+  const editMarks = useViewEditMarks();
+  const viewElements = useRef(new Map<string, HTMLElement>());
+  const views = mountedViews(layout);
+  const [mountOrder, setMountOrder] = useState<readonly string[]>([]);
+  const order = keptOrder(mountOrder, views);
+  if (order !== mountOrder) setMountOrder(order);
+  const orderedViews = [...views].sort((a, b) => order.indexOf(mountKey(a.pane, a.key)) - order.indexOf(mountKey(b.pane, b.key)));
+  /* A step hides the view that held focus, and the browser drops focus to
+     the page. Focus moves to the view the pane shows now, so the keys keep
+     their place. A view that still shows keeps its claim, so a dialog that
+     closed returns focus where it chooses. */
+  const focusedView = useRef<{ pane: number; mount: string } | null>(null);
   useLayoutEffect(() => {
-    const previous = previousSelection.current;
-    const current = selectedTab(layout)?.key;
-    previousSelection.current = current ?? null;
-    if (keysActive && previous && focusedTab.current === previous && current && !layout.panes.some(pane => pane.tabs.some(tab => tab.key === previous))) {
-      document.getElementById(`${id}-tab-${current}`)?.focus({ preventScroll: true });
-    }
-  }, [layout, id, keysActive]);
-  const focusTab = (pane: number, key: string) => {
-    tabs.focus(pane, key);
-    document.getElementById(tabId(key))?.focus();
+    const focused = focusedView.current;
+    if (!keysActive || focused === null || !layout.panes[focused.pane]) return;
+    const shown = mountKey(focused.pane, routeKey(currentView(layout.panes[focused.pane])));
+    if (shown === focused.mount) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected && !active.closest('[hidden]')) return;
+    viewElements.current.get(shown)?.focus({ preventScroll: true });
+  }, [layout, keysActive]);
+
+  const [menu, setMenu] = useState<{ pane: number; anchor: Element } | null>(null);
+  const hold = useRef<{ timer: number; opened: boolean } | null>(null);
+  const endHold = () => {
+    if (hold.current) window.clearTimeout(hold.current.timer);
   };
+  useEffect(() => endHold, []);
   const face = (route: WorkspaceRoute) => {
-    if (route.kind !== 'agent') return <Icon of={GLYPHS[route.kind]} size={14} />;
-    const group = describeRoute?.(route)?.state;
-    return <StatusDot tone={group && Object.hasOwn(GROUP_TONES, group) ? GROUP_TONES[group as AgentGroup] : 'muted'} />;
+    if (route.kind !== 'agent') return <span className="factory-workspace__menu-space" />;
+    return <StatusDot tone={describeRoute?.(route)?.tone ?? 'muted'} />;
   };
-  const slot = (route: WorkspaceRoute, context: Parameters<typeof renderRoute>[1]): ReactNode => {
+  /* Where a step sits: an agent's or page's work item, or what kind of view a work item or page is. */
+  const context = (route: WorkspaceRoute) => {
+    const described = describeRoute?.(route);
+    if (route.kind === 'workItem') return t('workspace.workItem');
+    if (described?.workItem) return described.workItem.title ?? t('workspace.workItem');
+    if (route.kind === 'page') return t('workspace.page');
+    return described?.row && route.kind === 'agent' ? rowTitle(described.row) : undefined;
+  };
+  const menuItems = (pane: number): MenuItem[] => [
+    { heading: <span className="factory-workspace__menu-label">{t('workspace.backTo')}</span> },
+    ...backSteps(layout, pane).map(({ index, route }) => {
+      /* A step hidden with an unsaved page edit keeps its dot here, where the user can find it again. */
+      const mark = editMarks.get(routeKey(route));
+      return { key: String(index), icon: face(route), hint: context(route), onClick: () => panes.goTo(pane, index),
+        label: mark ? <span className="factory-workspace__menu-step">{title(route)}<EditMark mark={mark} /></span> : title(route) };
+    }),
+    { separator: true },
+    { heading: <span className="factory-workspace__menu-keys">
+      <Kbd>{shortcut('[')}</Kbd>{t('workspace.back')}<Kbd>{shortcut(']')}</Kbd>{t('workspace.forward')}
+    </span> },
+  ];
+
+  /* The breadcrumb: the work item or list the view belongs to, as a link,
+     then the view's own name. A work item's page or a list names itself alone. */
+  const breadcrumb = (pane: number, route: WorkspaceRoute) => {
+    const described = describeRoute?.(route);
+    const mark = editMarks.get(routeKey(route));
+    const parent = route.kind === 'workItem' ? undefined : described?.workItem
+      ? { name: described.workItem.title ?? t('workspace.workItem'), open: () => panes.open({ kind: 'workItem', id: described.workItem!.id }, { pane }) }
+      : described?.row && described.row !== route.kind
+        ? { name: rowTitle(described.row), open: () => { panes.focus(pane); if (onOpenList) onOpenList(described.row!); else panes.open({ kind: described.row! }, { pane }); } }
+        : undefined;
+    return <nav className="factory-workspace__crumb" aria-label={t('workspace.whereYouAre')}>
+      {parent && <><button type="button" className="factory-workspace__crumb-link" onClick={parent.open}>{parent.name}</button>
+        <span className="factory-workspace__crumb-sep" aria-hidden="true">›</span></>}
+      <span className="factory-workspace__crumb-here" aria-current="page">{title(route)}</span>
+      {mark && <EditMark mark={mark} />}
+    </nav>;
+  };
+  const slot = (route: WorkspaceRoute, context: ViewRenderContext): ReactNode => {
     if (route.kind !== 'welcome') return <PanelLookProvider value={panelLook(context.visible)}>{renderRoute(route, context)}</PanelLookProvider>;
     return <FactoryStartColumn title={t('workspace.welcomeTitle')} lead={t('workspace.welcomeLead')}>{startBox}</FactoryStartColumn>;
   };
+  const splitLabel = t('workspace.splitRight');
+  const closeLabel = t('workspace.closeSplit');
   return (
     <div className="factory-workspace">
       <div className="factory-workspace__body">
         <div className="factory-workspace__grid" data-split={split}
           style={{ '--factory-pane-fraction': `${layout.splitFraction * 100}%` } as CSSProperties}>
           {layout.panes.map((pane, index) => {
-            const active = selectedTab(layout);
+            const route = currentView(pane);
+            const last = index === layout.panes.length - 1;
+            /* Back and Forward stay focusable at either end of the history,
+               so focus keeps its place as a step reaches the end. */
+            const back = stepTarget(layout, index, -1) >= 0;
+            const forward = stepTarget(layout, index, 1) >= 0;
+            const backName = t('workspace.back');
             return (
-              <div key={index} className="factory-workspace__strip" data-factory-key-strip={keysActive && index === layout.activePane ? '' : undefined} style={{ gridColumn: index * 2 + 1 }}>
-                {index === 0 && <div className="factory-workspace__history" role="group" aria-label={t('workspace.history')}>
-                  {[-1, 1].map(delta => {
-                    const name = t(delta === -1 ? 'workspace.back' : 'workspace.forward');
-                    return <button type="button" className="icon-btn factory-workspace__nav" key={delta} aria-label={name}
-                      title={`${name} (${shortcut(delta < 0 ? '[' : ']')})`}
-                      disabled={!active || !active.history[active.index + delta]} onClick={() => tabs.history(delta)}>
-                      <Icon of={delta < 0 ? ChevronLeft : ChevronRight} size={16} />
-                    </button>;
-                  })}
-                </div>}
-                <div className="factory-workspace__tabs" role="tablist" aria-label={t('workspace.tabs')}>
-                  {pane.tabs.map((tab, at) => {
-                    const origin = tab.history[0];
-                    const selected = tab.key === pane.active;
-                    const mark = editMarks.get(tab.key);
-                    return (
-                      <div role="presentation" className="factory-workspace__tab-wrap" data-selected={selected} key={tab.key}
-                        draggable onDragStart={event => {
-                          event.dataTransfer.setData(TAB_DRAG, tab.key);
-                          event.dataTransfer.effectAllowed = 'move';
-                          setDragging(tab.key);
-                        }}
-                        onDragEnd={() => setDragging(null)}>
-                        <button type="button" className="factory-workspace__tab" id={tabId(tab.key)} role="tab"
-                          aria-selected={selected} aria-controls={panelId(tab.key)} tabIndex={selected ? 0 : -1}
-                          aria-describedby={mark ? markId(tab.key) : undefined}
-                          title={title(origin)} onFocus={() => { focusedTab.current = tab.key; tabs.focus(index, tab.key); }} onClick={() => tabs.focus(index, tab.key)}
-                          onKeyDown={event => {
-                            const to = tabKeyTarget(event.key, at, pane.tabs.length, false);
-                            if (to == null) return;
-                            event.preventDefault();
-                            focusTab(index, pane.tabs[to].key);
-                          }}>
-                          {face(origin)}<span className="factory-workspace__tab-label">{title(origin)}</span>
-                          {mark && <EditMark id={markId(tab.key)} mark={mark} />}
-                        </button>
-                        <button type="button" className="icon-btn factory-workspace__close" tabIndex={selected ? 0 : -1}
-                          aria-label={`${t('workspace.closeTab')} · ${title(origin)}`}
-                          title={`${t('workspace.closeTab')} (${shortcut('W')})`}
-                          onFocus={() => { focusedTab.current = tab.key; tabs.focus(index, tab.key); }} onClick={() => tabs.close(tab.key)}><Icon of={X} size={12} /></button>
-                      </div>
-                    );
-                  })}
+              <div key={index} className="factory-workspace__bar" data-active={split && index === layout.activePane}
+                data-factory-key-bar={keysActive && index === layout.activePane ? '' : undefined} style={{ gridColumn: index * 2 + 1 }}
+                onPointerDownCapture={() => panes.focus(index)}>
+                <div className="factory-workspace__history" role="group" aria-label={t('workspace.history')}>
+                  <button type="button" className="icon-btn factory-workspace__nav" aria-label={backName}
+                    aria-haspopup="menu" aria-expanded={menu?.pane === index}
+                    data-open={menu?.pane === index}
+                    title={`${backName} (${shortcut('[')})`} aria-disabled={!back || undefined}
+                    onClick={() => {
+                      if (hold.current?.opened || !back) return;
+                      panes.history(-1, index);
+                    }}
+                    onContextMenu={event => {
+                      event.preventDefault();
+                      if (back) setMenu({ pane: index, anchor: event.currentTarget });
+                    }}
+                    onPointerDown={event => {
+                      if (event.button !== 0 || !back) return;
+                      endHold();
+                      const anchor = event.currentTarget;
+                      const state = { opened: false, timer: 0 };
+                      state.timer = window.setTimeout(() => {
+                        state.opened = true;
+                        setMenu({ pane: index, anchor });
+                      }, HOLD_MS);
+                      hold.current = state;
+                    }}
+                    onPointerUp={endHold} onPointerLeave={endHold}>
+                    <Icon of={ChevronLeft} size={16} />
+                  </button>
+                  <button type="button" className="icon-btn factory-workspace__nav" aria-label={t('workspace.forward')}
+                    title={`${t('workspace.forward')} (${shortcut(']')})`} aria-disabled={!forward || undefined}
+                    onClick={() => panes.history(1, index)}>
+                    <Icon of={ChevronRight} size={16} />
+                  </button>
                 </div>
-                {index === 0 && onStartWork && <button type="button" className="factory-workspace__start"
-                  aria-label={`${t('workspace.startWork')} (${START_WORK_SHORTCUT})`}
-                  onClick={() => { tabs.focus(index); onStartWork(); }} title={`${t('workspace.startWork')} (${START_WORK_SHORTCUT})`}>
-                  <Icon of={Plus} size={14} />
-                </button>}
-                {index === layout.panes.length - 1 && <button type="button" disabled={split && !emptySplit} className="icon-btn factory-workspace__nav factory-workspace__split"
-                  aria-label={splitLabel} title={`${splitLabel} (${shortcut('\\')})`}
-                  onClick={toggleSplit}><Icon of={splitIcon} size={16} /></button>}
-                {index === layout.panes.length - 1 && modeSwitch && <div className="factory-workspace__switch">{modeSwitch}</div>}
+                {breadcrumb(index, route)}
+                <span className="factory-workspace__bar-end">
+                  {!split && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
+                    aria-label={splitLabel} title={`${splitLabel} (${shortcut('\\')})`} onClick={panes.split}>
+                    <Icon of={Columns2} size={16} /></button>}
+                  {split && last && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
+                    aria-label={closeLabel} title={`${closeLabel} (${shortcut('W')})`} onClick={panes.closeSecondPane}>
+                    <Icon of={PanelRightClose} size={16} /></button>}
+                  {last && modeSwitch && <div className="factory-workspace__switch">{modeSwitch}</div>}
+                </span>
               </div>
             );
           })}
-          {layout.panes.flatMap((pane, index) => pane.tabs.map(tab => {
-            const visible = pane.active === tab.key;
-            const active = visible && layout.activePane === index;
-            const route = tab.history[tab.index];
-            const origin = tab.history[0];
-            const itemRoot = origin.kind === 'workItem';
-            const child = itemRoot && routeKey(origin) !== routeKey(route);
-            const context: Parameters<typeof renderRoute>[1] = { pane: index, tabKey: tab.key, pageOpen: tab.pageOpen, visible, active,
-              open: (next, options) => tabs.open(next, { ...options, sourceKey: tab.key }),
-              close: () => tabs.close(tab.key), removePage: tabs.removePage };
-            return <div key={tab.key} className="factory-workspace__panel" style={{ gridColumn: index * 2 + 1 }}
-              hidden={!visible} role="tabpanel" id={panelId(tab.key)} aria-labelledby={tabId(tab.key)} data-factory-look={`tab:${tab.key}`}
+          {orderedViews.map(({ pane, key, route, visible }) => {
+            const active = visible && layout.activePane === pane;
+            const mount = mountKey(pane, key);
+            const context: ViewRenderContext = { pane, viewKey: key, pageOpen: layout.panes[pane].pageOpens[key], visible, active,
+              open: (next, options) => panes.open(next, { ...options, pane }),
+              back: () => {
+                if (stepTarget(layout, pane, -1) >= 0) panes.history(-1, pane);
+                else panes.open({ kind: 'inbox' }, { pane });
+              },
+              removePage: panes.removePage };
+            return <div key={mount} className="factory-workspace__panel" style={{ gridColumn: pane * 2 + 1 }}
+              hidden={!visible} role="region" aria-label={title(route)} tabIndex={-1} data-factory-look={`view:${mount}`}
+              ref={element => {
+                if (element) viewElements.current.set(mount, element);
+                else viewElements.current.delete(mount);
+              }}
               data-factory-key-view={keysActive && active ? '' : undefined}
-              onFocusCapture={() => { focusedTab.current = tab.key; tabs.focus(index, tab.key); }} onPointerDownCapture={() => tabs.focus(index, tab.key)}>
-              <WorkspaceTabContext.Provider value={tab.key}>
-                {child && <div className="factory-workspace__breadcrumb">
-                  <span>{title(origin)}</span><Icon of={ChevronRight} size={12} /><span>{describeRoute?.(route)?.breadcrumb ?? title(route)}</span>
-                </div>}
-                {itemRoot && <div className="factory-workspace__work-item" hidden={child}>
-                  {child ? slot(origin, { ...context, active: false, visible: false }) : slot(route, context)}
-                </div>}
-                {(!itemRoot || child) && slot(route, context)}
-              </WorkspaceTabContext.Provider>
+              onFocusCapture={() => { focusedView.current = { pane, mount }; panes.focus(pane); }} onPointerDownCapture={() => panes.focus(pane)}>
+              <WorkspaceViewContext.Provider value={key}>{slot(route, context)}</WorkspaceViewContext.Provider>
             </div>;
-          }))}
+          })}
           {split && <ResizeHandle label={t('workspace.resizePanes')} vertical min={20} max={80}
             value={Math.round(layout.splitFraction * 100)} step={5} onChange={resizeSplit} />}
-          {[0, 1].map(index => {
-            const empty = index === emptyPane;
-            if (!empty && (!dragging || index === dragSource)) return null;
-            return <div key={index} className="factory-workspace__drop" data-half={!split ? index : undefined}
-              tabIndex={empty ? 0 : undefined}
-              role={empty ? 'group' : undefined}
-              aria-label={empty ? t('workspace.dropHere') : undefined}
-              data-factory-key-view={keysActive && empty && index === layout.activePane ? '' : undefined}
-              onFocus={() => split && tabs.focus(index)}
-              style={{ gridColumn: !split ? 1 : index * 2 + 1 }} onPointerDown={() => split && tabs.focus(index)}
-              onDragOver={event => { if (dragging) event.preventDefault(); }}
-              onDrop={event => {
-                if (!dragging || event.dataTransfer.getData(TAB_DRAG) !== dragging) return;
-                event.preventDefault();
-                tabs.move(dragging, index);
-                setDragging(null);
-              }}>{t('workspace.dropHere')}</div>;
-          })}
         </div>
         {/* The coordinator's panel is its own labeled landmark. */}
         {coordinator && <div className="factory-workspace__coordinator" data-factory-look="coordinator">
           <PanelLookProvider value={panelLook(true)}>{coordinator}</PanelLookProvider>
         </div>}
       </div>
+      {menu && layout.panes[menu.pane] && <Menu open anchor={menu.anchor} align="start" width={270}
+        ariaLabel={t('workspace.backTo')} items={menuItems(menu.pane)}
+        onClose={() => { setMenu(null); if (hold.current) hold.current.opened = false; }} />}
       {terminal && <>
         <ResizeHandle label={t('workspace.resizeTerminal')} vertical={false} min={TERMINAL_HEIGHT.min} max={TERMINAL_HEIGHT.max}
           value={terminalPanelHeight} step={TERMINAL_HEIGHT.step} onChange={terminalHeight.set} />
-        <div className="factory-workspace__terminal" onFocusCapture={() => { focusedTab.current = null; }} style={{ height: terminalPanelHeight }}>{terminal}</div>
+        <div className="factory-workspace__terminal" onFocusCapture={() => { focusedView.current = null; }} style={{ height: terminalPanelHeight }}>{terminal}</div>
       </>}
       {closingFailures.length > 0 && <ClosingSaveToasts failures={closingFailures} onShown={closingFailuresShown} />}
     </div>

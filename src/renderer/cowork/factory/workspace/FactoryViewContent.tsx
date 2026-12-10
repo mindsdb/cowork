@@ -12,6 +12,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { FactoryStartBox } from '../start/FactoryStartBox';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import type { FactoryWorkspaceProps } from './types';
+import type { ViewWorkItem } from './useRestoredPanes';
 import type { WorkspaceRoute } from './workspaceModel';
 
 export function inboxViewFor(route: WorkspaceRoute | undefined, list: InboxView, epoch?: number): InboxView {
@@ -46,41 +47,43 @@ interface Props {
   onOpenMemories: () => void;
   onOpenCoordinator?: (sessionId: string) => void;
   canOpenCoordinator?: (projectId: string) => boolean;
-  onOutcome: (key: string, route: WorkspaceRoute, outcome: Outcome, title?: string) => void;
+  onOutcome: (route: WorkspaceRoute, outcome: Outcome, title?: string, workItem?: ViewWorkItem) => void;
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
-export function FactoryTabContent({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
+/** The view a pane shows for one step of its history. */
+export function FactoryViewContent({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
   models, modelMeta, projectName, startProps, onOpenMemories, onOpenCoordinator, canOpenCoordinator, onOutcome, receipt }: Props) {
   const { t } = useTranslation('factory');
-  const { tabKey, visible, close, open } = context;
+  const { visible, back, open } = context;
   const isItem = route.kind === 'workItem';
   const item = isItem && inbox.latest.find(entry => entry.item.id === route.id);
   const load = inbox.load;
   const itemOutcome = item ? 'ready' : load.failed ? 'error' : load.snapshot && !load.stale ? 'missing' : null;
   useEffect(() => {
-    if (isItem && itemOutcome) onOutcome(tabKey, route, itemOutcome);
-  }, [isItem, itemOutcome, onOutcome, route, tabKey]);
+    if (isItem && itemOutcome) onOutcome(route, itemOutcome);
+  }, [isItem, itemOutcome, onOutcome, route]);
   const onPage: OpenLibraryTab = (target, otherPane, detail) => {
-    const next = { ...target, kind: 'page' as const };
+    const next = { ...target, kind: 'page' as const, ...(detail?.work_item_id && { workItemId: detail.work_item_id }) };
     if (detail) requests.seedPage(next, detail, load.snapshot?.epoch);
-    open(next, { otherPane, inPlace: !otherPane && tabKey.startsWith('workItem:') });
+    open(next, { otherPane });
   };
-  const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) },
-    { inPlace: isItem });
+  const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
   const onItem = (id: string) => open({ kind: 'workItem', id });
   const onList = (projectId?: string) => open({ kind: 'library', ...(projectId && { projectId }) });
-  const report = (result: Outcome, title?: string) => onOutcome(tabKey, route, result, title);
+  const report = (result: Outcome, title?: string, workItem?: ViewWorkItem) => onOutcome(route, result, title, workItem);
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
       return <><FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch), showItem: onItem,
         showList: inbox.showList,
-        showTab: tab => open({ kind: 'inbox', listTab: tab }, { atRoot: true }) }}
+        showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
         projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} />
-        {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') &&
-          <Button size="sm" variant="subtle" onClick={close}>{t('workspace.closeTab')}</Button>}
+        {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') && <div className="factory-workspace__view-actions">
+          <Button size="sm" onClick={load.retry}>{t('load.retry', { ns: 'factoryInbox' })}</Button>
+          <Button size="sm" variant="subtle" onClick={back}>{t('workspace.back')}</Button>
+        </div>}
       </>;
     case 'agents':
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
@@ -88,18 +91,19 @@ export function FactoryTabContent({ route, context, inbox, keysActive, storeKey,
     case 'agent':
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}
-        onStarted={startProps.onStarted} onOutcome={report} onClose={close} onOpenPage={onPage} />;
+        onStarted={startProps.onStarted} onOutcome={report} onBack={back} onOpenPage={onPage} />;
     // A Library page's tray reads its writer's state from the Inbox snapshot.
     case 'library':
       return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
-        <FactoryLibraryWindow key={route.projectId} initialProjectId={route.projectId ?? null} requests={requests} loadProjects={loadProjects}
+        <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
+          initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
           serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
         <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
-          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onClose={close} onOutcome={report} />
+          epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={report} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'start':
       return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>

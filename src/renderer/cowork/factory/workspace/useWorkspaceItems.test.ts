@@ -4,9 +4,9 @@ import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { ToastProvider } from '../../components/ui/Toast';
 import { factoryLaunch } from '../../../platform/host';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
-import { selectedTab } from './workspaceModel';
+import type { WorkspaceLayout } from './workspaceModel';
 import { useWorkspaceItems } from './useWorkspaceItems';
-import { useWorkspaceTabs } from './useWorkspaceTabs';
+import { useWorkspacePanes } from './useWorkspacePanes';
 
 /* A terminal bridge whose restored count never answers, so no test here toasts. */
 const terminals = vi.hoisted(() => ({ restoredCount: vi.fn(() => new Promise<number | null>(() => {})) }));
@@ -14,58 +14,64 @@ vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(), userTerminal: terminals,
 }));
 
-const noRestoredKeys: string[] = [];
 const next: HostedAgentInfo = {
   harness: 'claude_code', sessionId: 'review', workItemId: '12', flowAgent: 'review', name: 'review-12',
   claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
   cwd: '/project', commit: null, running: true, exitCode: null,
 };
+const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>
+  layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 function mount(enabled = true) {
   return renderHook(() => {
-    const tabs = useWorkspaceTabs('account');
+    const panes = useWorkspacePanes('account');
     const inbox = useFactoryInbox({ enabled: false, storeKey: 'account', onOpen: () => {} });
-    const items = useWorkspaceItems('account', tabs, inbox, noRestoredKeys, true, enabled, () => {});
-    return { tabs, items };
+    const items = useWorkspaceItems('account', panes, inbox, 0, true, enabled, () => {});
+    return { panes, items };
   }, { wrapper: ToastProvider });
 }
 
-it('opens the agent from an Inbox handoff over its work item, then Back returns to the item', () => {
+it('opens the work item, then the agent, from an Inbox handoff in the pane that showed the Inbox, and Back returns to the item', () => {
   const { result } = mount();
-  act(() => result.current.tabs.open({ kind: 'inbox' }, { otherPane: true }));
+  act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
   act(() => result.current.items.started('inbox', '12', next));
-  expect(result.current.tabs.layout.activePane).toBe(1);
-  const item = selectedTab(result.current.tabs.layout);
-  expect(item?.key).toBe('workItem:12');
-  expect(item?.history).toEqual([{ kind: 'workItem', id: '12' }, { kind: 'agent', id: 'review' }]);
-  act(() => result.current.tabs.history(-1));
-  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(result.current.panes.layout.activePane).toBe(1);
+  expect(steps(result.current.panes.layout)).toEqual(['inbox', 'workItem:12', 'agent:review']);
+  act(() => result.current.panes.history(-1));
+  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
 });
 
-it.each([false, true])('opens the next agent from its original pane with a nested source of %s', nested => {
+it.each([false, true])('opens the next agent alone, in the pane of its source, when the source is the work item page = %s', fromItem => {
   const { result } = mount();
-  act(() => result.current.tabs.open(nested ? { kind: 'workItem', id: '12' } : { kind: 'agent', id: 'build' }, { otherPane: true }));
-  if (nested) act(() => result.current.tabs.open({ kind: 'agent', id: 'build' }, { inPlace: true }));
-  const sourceKey = nested ? 'workItem:12' : 'agent:build';
-  act(() => result.current.items.started(sourceKey, '12', next));
-  expect(result.current.tabs.layout.activePane).toBe(1);
-  expect(selectedTab(result.current.tabs.layout)?.key).toBe(nested ? sourceKey : 'agent:review');
-  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review' });
-  expect(result.current.tabs.layout.panes[0].active).toBe('welcome');
+  const source = fromItem ? { kind: 'workItem' as const, id: '12' } : { kind: 'agent' as const, id: 'build' };
+  act(() => result.current.panes.open(source, { otherPane: true }));
+  act(() => result.current.items.started(fromItem ? 'workItem:12' : 'agent:build', '12', next));
+  expect(result.current.panes.layout.activePane).toBe(1);
+  expect(steps(result.current.panes.layout)).toEqual([fromItem ? 'workItem:12' : 'agent:build', 'agent:review']);
+  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review' });
+  expect(steps(result.current.panes.layout, 0)).toEqual(['welcome']);
 });
 
-it('keeps a closed handoff from reopening through a delayed receipt or launch broadcast', () => {
+it("opens nothing from another work item's page", () => {
+  const { result } = mount();
+  act(() => result.current.panes.open({ kind: 'workItem', id: '13' }));
+  const before = result.current.panes.layout;
+  act(() => result.current.items.started('workItem:13', '12', next));
+  expect(result.current.panes.layout).toBe(before);
+});
+
+it('keeps a handoff the user stepped away from from opening through a delayed receipt or launch broadcast', () => {
   const opened = vi.spyOn(factoryLaunch, 'onOpened');
   try {
     const { result } = mount();
-    act(() => result.current.tabs.open({ kind: 'agent', id: 'build' }));
+    act(() => result.current.panes.open({ kind: 'agent', id: 'build' }));
     const complete = result.current.items.started;
-    act(() => result.current.tabs.close());
-    const before = result.current.tabs.layout;
+    act(() => result.current.panes.history(-1));
+    const before = result.current.panes.layout;
     act(() => {
       complete('agent:build', '12', next);
       opened.mock.lastCall![0](next);
     });
-    expect(result.current.tabs.layout).toBe(before);
+    expect(result.current.panes.layout).toBe(before);
     expect(result.current.items.receipts.has('review')).toBe(false);
   } finally {
     opened.mockRestore();
@@ -80,29 +86,42 @@ it('asks main for the restored terminal count only while Factory is on', () => {
   expect(terminals.restoredCount).toHaveBeenCalledOnce();
 });
 
-it.each(['welcome', 'start'] as const)('opens the agent in place over its work item after a start from the %s tab, and Back returns to the item', source => {
+it.each(['welcome', 'start'] as const)('opens the work item, then the agent, after a start from %s, and Back returns to the item', source => {
   const { result } = mount();
-  if (source === 'start') act(() => result.current.tabs.open({ kind: 'start' }));
+  if (source === 'start') act(() => result.current.panes.open({ kind: 'start' }));
   act(() => result.current.items.started(source, '12', next));
-  const item = selectedTab(result.current.tabs.layout);
-  expect(item?.key).toBe('workItem:12');
-  expect(item?.history).toEqual([{ kind: 'workItem', id: '12' }, { kind: 'agent', id: 'review' }]);
-  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review' });
-  act(() => result.current.tabs.history(-1));
-  expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
+  expect(steps(result.current.panes.layout)).toEqual([...(source === 'start' ? ['welcome', 'start'] : ['welcome']), 'workItem:12', 'agent:review']);
+  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review' });
+  act(() => result.current.panes.history(-1));
+  expect(result.current.panes.route).toEqual({ kind: 'workItem', id: '12' });
+});
+
+it('names an agent after its receipt and its work item, and a coordinator under the Agents row', () => {
+  const opened = vi.spyOn(factoryLaunch, 'onOpened');
+  try {
+    const { result } = mount();
+    act(() => result.current.items.started('welcome', '12', next));
+    expect(result.current.items.describe({ kind: 'agent', id: 'review' })).toMatchObject({ agentId: 'review', workItem: { id: '12' } });
+    const coordinator: HostedAgentInfo = { ...next, sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
+    act(() => opened.mock.lastCall![0](coordinator));
+    expect(result.current.items.describe({ kind: 'agent', id: 'coord-1' })).toEqual({ title: 'Coordinator', row: 'agents', agentId: 'coord-1', tone: undefined });
+    expect(result.current.items.describe({ kind: 'library' })).toEqual({ row: 'library' });
+  } finally {
+    opened.mockRestore();
+  }
 });
 
 /* Its trust step shows only in Terminal, and Chat isn't on this build. */
 it("opens a Codex tab's trust-step launch on Terminal, and an ordinary launch on Chat", () => {
   const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };
   const { result } = mount();
-  act(() => result.current.tabs.open({ kind: 'inbox' }, { otherPane: true }));
+  act(() => result.current.panes.open({ kind: 'inbox' }, { otherPane: true }));
   act(() => result.current.items.started('inbox', '12', trust));
-  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review', section: 'terminal' });
+  expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'review', section: 'terminal' });
 
-  act(() => result.current.tabs.open({ kind: 'agent', id: 'build' }));
+  act(() => result.current.panes.open({ kind: 'agent', id: 'build' }));
   act(() => result.current.items.started('agent:build', '12', { ...trust, sessionId: 'debug', trustStep: false }));
-  expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'debug' });
+  expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'debug' });
 });
 
 it("opens a coordinator's trust-step launch on Terminal from its broadcast", () => {
@@ -111,9 +130,9 @@ it("opens a coordinator's trust-step launch on Terminal from its broadcast", () 
     const { result } = mount();
     const coordinator: HostedAgentInfo = { ...next, harness: 'codex_tab', sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
     act(() => opened.mock.lastCall![0]({ ...coordinator, trustStep: true }));
-    expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
+    expect(result.current.panes.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
     act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
-    expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
+    expect(result.current.panes.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
   } finally {
     opened.mockRestore();
   }

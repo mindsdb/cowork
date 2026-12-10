@@ -71,11 +71,11 @@ const columns: readonly (readonly KeyGroup[])[] = [
       ],
     },
     {
-      title: 'keys.tabs',
+      title: 'keys.panes',
       rows: [
         ['keys.back', '⌘', '['],
         ['keys.forward', '⌘', ']'],
-        ['keys.closeTab', '⌘', 'W'],
+        ['keys.closePane', '⌘', 'W'],
         ['keys.split', '⌘', '\\'],
         ['keys.otherPane', '⌘', 'click'],
         ['keys.toggleTerminal', '⌘', 'J'],

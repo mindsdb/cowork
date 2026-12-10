@@ -164,7 +164,7 @@ function inboxWith(data: InboxSnapshot | null, failed = false) {
 const item = workItem(12, { title: 'Fix the flaky login test', flow_step: 'build', agent_step: 'plan' });
 const agentRow = agent(AGENT.sessionId, item.id);
 const loaded = inboxWith(snapshot({ work_items: [item], sessions: [agentRow] }));
-const props = { sessionId: AGENT.sessionId, inbox: loaded, onOutcome: vi.fn(), onClose: vi.fn(), active: true };
+const props = { sessionId: AGENT.sessionId, inbox: loaded, onOutcome: vi.fn(), onBack: vi.fn(), active: true };
 /* A Codex · your sign-in agent: hosted in a Terminal, its page keeps Chat and Messages. */
 const codexTab = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab' }] }));
 
