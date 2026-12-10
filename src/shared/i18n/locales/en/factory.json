@@ -509,6 +509,18 @@
     "ownCodex": "{agent}’s own Codex, on your sign-in, running in Cowork. Chat shows the same session in Cowork’s words.",
     "chat": "Chat",
     "terminal": "Terminal",
+    "find": {
+      "label": "Find in the terminal",
+      "input": "Find",
+      "count": "{current, number} of {total, number}",
+      "none": "No matches",
+      "many": "More than {limit, number} matches",
+      "previousMatch": "Previous match (Shift+Enter)",
+      "nextMatch": "Next match (Enter)",
+      "previousPrompt": "Previous prompt ({shortcut})",
+      "nextPrompt": "Next prompt ({shortcut})",
+      "close": "Close (Esc)"
+    },
     "close": "Close {agent}'s page",
     "running": "Running",
     "exited": "Exited with code {code}",

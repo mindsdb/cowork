@@ -509,6 +509,18 @@
     "ownCodex": "Le propre Codex de {agent}, avec votre compte, exécuté dans Cowork. La discussion affiche la même session dans les mots de Cowork.",
     "chat": "Discussion",
     "terminal": "Terminal",
+    "find": {
+      "label": "Rechercher dans le terminal",
+      "input": "Rechercher",
+      "count": "{current, number} sur {total, number}",
+      "none": "Aucun résultat",
+      "many": "Plus de {limit, number} résultats",
+      "previousMatch": "Résultat précédent (Maj+Entrée)",
+      "nextMatch": "Résultat suivant (Entrée)",
+      "previousPrompt": "Prompt précédent ({shortcut})",
+      "nextPrompt": "Prompt suivant ({shortcut})",
+      "close": "Fermer (Échap)"
+    },
     "close": "Fermer la page de {agent}",
     "running": "En cours",
     "exited": "Terminé avec le code {code}",

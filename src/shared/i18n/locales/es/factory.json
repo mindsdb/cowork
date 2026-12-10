@@ -509,6 +509,18 @@
     "ownCodex": "El propio Codex de {agent}, con tu cuenta, en ejecución en Cowork. El chat muestra la misma sesión con las palabras de Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
+    "find": {
+      "label": "Buscar en el terminal",
+      "input": "Buscar",
+      "count": "{current, number} de {total, number}",
+      "none": "Sin coincidencias",
+      "many": "Más de {limit, number} coincidencias",
+      "previousMatch": "Coincidencia anterior (Mayús+Intro)",
+      "nextMatch": "Coincidencia siguiente (Intro)",
+      "previousPrompt": "Prompt anterior ({shortcut})",
+      "nextPrompt": "Prompt siguiente ({shortcut})",
+      "close": "Cerrar (Esc)"
+    },
     "close": "Cerrar la página de {agent}",
     "running": "En ejecución",
     "exited": "Terminó con el código {code}",

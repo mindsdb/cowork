@@ -509,6 +509,18 @@
     "ownCodex": "{agent} 自己的 Codex，使用你的账号，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。",
     "chat": "聊天",
     "terminal": "终端",
+    "find": {
+      "label": "在终端中查找",
+      "input": "查找",
+      "count": "第 {current, number} 个，共 {total, number} 个",
+      "none": "无匹配项",
+      "many": "超过 {limit, number} 个匹配项",
+      "previousMatch": "上一个匹配项 (Shift+Enter)",
+      "nextMatch": "下一个匹配项 (Enter)",
+      "previousPrompt": "上一个提示 ({shortcut})",
+      "nextPrompt": "下一个提示 ({shortcut})",
+      "close": "关闭 (Esc)"
+    },
     "close": "关闭 {agent} 的页面",
     "running": "运行中",
     "exited": "已退出，代码 {code}",

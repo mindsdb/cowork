@@ -47,6 +47,9 @@ const FOREGROUND_CHECK_TIMEOUT_MS = 1_000;
 const COMMAND_MAX_CHARS = 40;
 
 let proc: PtyProcess | null = null;
+// The pty's size, sent with each output chunk, so a replay draws the chunk at
+// the size the program drew it for. It changes once the pty took a resize.
+let size: { cols: number; rows: number } | null = null;
 // Set by a 'kill'. A kill that lands while 'start' still loads node-pty
 // means no claude is spawned at all.
 let killed = false;
@@ -161,8 +164,9 @@ parentPort.on('message', async (e) => {
           cwd: msg.cwd,
           env: msg.env,
         });
+        size = { cols: msg.cols, rows: msg.rows };
         proc.onData((data) => {
-          parentPort.postMessage({ type: 'data', data });
+          parentPort.postMessage(size ? { type: 'data', data, cols: size.cols, rows: size.rows } : { type: 'data', data });
           screen.output(data);
         });
         /* node-pty reports exitCode 0 and the signal's number when a signal
@@ -205,6 +209,7 @@ parentPort.on('message', async (e) => {
           reportError(err, 'resize');
           break;
         }
+        size = { cols: msg.cols, rows: msg.rows };
         screen.resize(msg.cols, msg.rows);
       }
       break;

@@ -280,9 +280,19 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 /* Resume's outcome. `reason` says why nothing launched. */
 export type ResumeResult = { readonly ok: true } | { readonly ok: false; readonly reason: ResumeFailure };
 
+/* A terminal's size in cells. */
+export interface TerminalSize {
+  readonly cols: number;
+  readonly rows: number;
+}
+
 export interface TerminalChunk {
   readonly seq: number;
   readonly data: string;
+  /* The pty's size when the program wrote the chunk, so a view that replays
+     it draws it at the size it was drawn for. Absent from a source that
+     doesn't track it. */
+  readonly size?: TerminalSize;
 }
 
 export interface TerminalPage {

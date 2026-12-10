@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const execFileMock = vi.hoisted(() => vi.fn());
 vi.mock('child_process', () => ({ execFile: execFileMock }));
 
-import { buildTabEnv, TAB_ENV_ADDED, withWorktreePorts } from './launch-env';
+import { buildTabEnv, CLASSIC_RENDERER, TAB_ENV_ADDED, withWorktreePorts } from './launch-env';
 import { readLoginShellEnv, resetLoginShellEnvCache, type LoginShellRead } from './login-shell-env';
 
 const START = '__cowork_login_env_start__';
@@ -39,7 +39,7 @@ describe('buildTabEnv on a good read', () => {
     expect(env).not.toHaveProperty('CLAUDE_CODE_PLUGIN_CACHE_DIR');
   });
 
-  it("keeps the user's own exports, provider keys included, and adds the tab's two variables", () => {
+  it("keeps the user's own exports, provider keys included, and adds the tab's variables", () => {
     const env = buildTabEnv({ ok: true, shell: '/bin/zsh', env: {
       PATH: '/Users/me/.local/bin:/opt/homebrew/bin:/usr/bin',
       HOME: '/Users/me',
@@ -55,6 +55,7 @@ describe('buildTabEnv on a good read', () => {
       CLAUDE_CODE_EFFORT_LEVEL: 'high',
       CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
       CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+      CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1',
     } });
   });
 
@@ -73,7 +74,15 @@ describe('buildTabEnv on a good read', () => {
       SHLVL: '2',
       _: '/usr/bin/env',
     } });
-    expect(env.env).toEqual({ PATH: '/usr/bin', ...TAB_ENV_ADDED });
+    expect(env.env).toEqual({ PATH: '/usr/bin', ...TAB_ENV_ADDED, ...CLASSIC_RENDERER });
+  });
+
+  it.each([
+    ['CLAUDE_CODE_NO_FLICKER', '1'],
+    ['CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN', '0'],
+  ])("leaves Claude Code's renderer to a user who sets %s", (name, value) => {
+    const env = buildTabEnv({ ok: true, shell: '/bin/zsh', env: { PATH: '/usr/bin', [name]: value } });
+    expect(env.env).toEqual({ PATH: '/usr/bin', [name]: value, ...TAB_ENV_ADDED });
   });
 
   it("replaces a user's own value of the tab's two variables", () => {
@@ -90,7 +99,7 @@ describe('buildTabEnv on a failed read', () => {
     });
     expect(env).toEqual({
       source: 'fallback',
-      env: { PATH: '/Users/me/.local/bin:/usr/bin:/bin', HOME: '/Users/me', LANG: 'en_US.UTF-8', ...TAB_ENV_ADDED },
+      env: { PATH: '/Users/me/.local/bin:/usr/bin:/bin', HOME: '/Users/me', LANG: 'en_US.UTF-8', ...TAB_ENV_ADDED, ...CLASSIC_RENDERER },
       failure: { reason: 'shell_failed', shell: '/bin/zsh', detail: '1' },
       stderr: 'zsh: command not found: nvm_use\n',
     });
@@ -107,7 +116,7 @@ describe('buildTabEnv on a failed read', () => {
       },
       localBin: '/Users/me/.local/bin',
     });
-    expect(env.env).toEqual({ PATH: '/Users/me/.local/bin:/usr/bin', KEPT_PROBE: 'kept', ...TAB_ENV_ADDED });
+    expect(env.env).toEqual({ PATH: '/Users/me/.local/bin:/usr/bin', KEPT_PROBE: 'kept', ...TAB_ENV_ADDED, ...CLASSIC_RENDERER });
   });
 
   it('puts ~/.local/bin alone on PATH when this app has none', () => {
@@ -163,7 +172,7 @@ describe('withWorktreePorts', () => {
     });
   });
 
-  it.each(['PATH', 'path', 'Home', 'TERM', 'CLAUDE_CONFIG_DIR', 'mindshub_codex_api_key', 'COLORTERM', ...Object.keys(TAB_ENV_ADDED)])(
+  it.each(['PATH', 'path', 'Home', 'TERM', 'CLAUDE_CONFIG_DIR', 'mindshub_codex_api_key', 'COLORTERM', ...Object.keys(TAB_ENV_ADDED), ...Object.keys(CLASSIC_RENDERER)])(
     'refuses the reserved name %s and leaves the environment alone', (name) => {
       expect(withWorktreePorts(env, { PORT: 41020, [name]: 41021 })).toEqual({ ok: false, name });
       expect(env).toEqual({ PATH: '/usr/bin', HOME: '/Users/me', PORT: '3000' });
