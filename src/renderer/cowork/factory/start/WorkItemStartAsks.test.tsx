@@ -9,6 +9,8 @@ import { openFactoryAgentPage } from '../agent/agentPage';
 import matrixFile from './answeredCardMatrix.json';
 import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
+import askFirstFile from './askFirstMatrix.json';
+import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 import { agent, ask, minutesAgo } from '../inbox/inboxFixtures';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
@@ -1080,6 +1082,33 @@ it('sends no ask_first once a new proposal for the same ask moves the card from 
   expect(pick).not.toHaveProperty('ask_first');
 });
 
+/* A click turns the pick on for the harness it was made on: a new proposal
+   that moves the card to another harness whose line also warns shows that
+   harness's own pick, off, and sends no ask_first. */
+it('drops an ask-first click made on the engine once a new proposal moves the card to a Codex tab that also skips asks', async () => {
+  host.readPermission.mockResolvedValue(codexReading({ approvalPolicy: 'never' }));
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1', answer };
+  const engine = handoffGate('build', fullAccess, 'codex_engine');
+  const view = render(<WorkItemStartAsks asks={[engine]} {...props} />);
+  expect(screen.getByText(permissionRow(engineSkipsAsks))).toBeVisible();
+  await user.click(askInInbox());
+  expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
+  const codex = { ...engine, proposal: { ...engine.proposal!, harness: 'codex_tab', launch_mode: null } } as FactoryAsk;
+  view.rerender(<WorkItemStartAsks asks={[codex]} {...props} />);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  await waitFor(() => expect(host.readPermission).toHaveBeenCalledWith({ harness: 'codex_tab', workingFolder: null, baseRef: null }));
+  await waitFor(() => expect(askInInbox()).toHaveAttribute('aria-pressed', 'false'));
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const pick = answer.mock.calls[0][1].pick;
+  expect(pick).toMatchObject({ harness: 'codex_tab' });
+  expect(pick).not.toHaveProperty('ask_first');
+});
+
 /* A settings file the card reads as unknown stops the launch only after the
    branch, the go and the worktree exist, so Start stays off before any of
    them: a click and ⌘↵ send no answer and launch nothing. */
@@ -1472,3 +1501,98 @@ it("answers a hand-off's Build on the user's own Codex with ask-first, sending t
   expect(answer.mock.calls[0][1]).toMatchObject({ decision: 'start', start_line: 'Start build on work item 12.',
     pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false, ask_first: true } });
 });
+
+/* What a Build card shows of "Ask in the Inbox for this agent": the button's
+   state before any click, whether the line that says what the pick does
+   shows after the cell's action, and whether Start's pick carries ask_first. */
+type AskFirstShown = 'pressed' | 'unpressed' | 'none';
+const ASK_FIRST_SHOWN: readonly AskFirstShown[] = ['pressed', 'unpressed', 'none'];
+
+interface AskFirstView {
+  shown: AskFirstShown;
+  detail: boolean;
+  sent: boolean;
+}
+
+interface AskFirstCell {
+  id: string;
+  harness: StartHarness;
+  setting: string;
+  action: 'none' | 'click';
+  expected: AskFirstView;
+}
+
+/* Each card setting, by harness and setting: what the settings read answers,
+   and the ask's own fields. The engine reads no setting: its ask carries the
+   Code Project's mode, Ask for approval unless the fields say Full access. */
+const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
+  'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
+  'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
+  'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },
+  'claude_code/plan': { reading: claudeReading({ defaultMode: 'plan' }) },
+  'claude_code/auto': { reading: claudeReading({ defaultMode: 'auto' }) },
+  'claude_code/dontAsk': { reading: claudeReading({ defaultMode: 'dontAsk' }) },
+  'claude_code/bypassPermissions': { reading: claudeReading({ defaultMode: 'bypassPermissions' }) },
+  'claude_code/unreadable_none': { reading: null },
+  'codex_tab/asks': { reading: codexReading() },
+  'codex_tab/skips': { reading: codexReading({ approvalPolicy: 'never' }) },
+  'codex_engine/supervised': { reading: null },
+  'codex_engine/full_access': { reading: null, fields: fullAccess },
+};
+
+function askFirstCell(raw: (typeof askFirstFile.cells)[number]): AskFirstCell {
+  if (!(`${raw.harness}/${raw.setting}` in ASK_FIRST_SETTINGS) || (raw.action !== 'none' && raw.action !== 'click')
+    || !ASK_FIRST_SHOWN.includes(raw.expected.shown as AskFirstShown)) throw new Error('Bad ask-first cell ' + raw.id);
+  return raw as AskFirstCell;
+}
+
+const askFirstCells: readonly AskFirstCell[] = askFirstFile.cells.filter(cell => cell.surface === 'card').map(askFirstCell);
+
+/* Renders the cell's Build card, reads the button once the settings read has
+   answered, clicks it for a 'click' cell where the card shows it, and
+   presses Start. The detail line is found by its words, which all three
+   harnesses' lines share. */
+async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
+  const { reading, fields } = ASK_FIRST_SETTINGS[`${cell.harness}/${cell.setting}`];
+  host.readPermission.mockReset().mockResolvedValue(reading);
+  const answer = vi.fn().mockResolvedValue({ ok: true, agent: { workItemId: 'wi_12', sessionId: 'build-12' } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[handoffGate('build', fields, cell.harness)]} workItemId="wi_12" storeKey="owner" projectId="p1"
+    answer={answer} />);
+  const start = screen.getByRole('button', { name: 'Start' });
+  await waitFor(() => expect(start).toBeEnabled());
+  if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
+  const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
+  if (cell.action === 'click' && button) await user.click(button);
+  const detail = screen.queryAllByText(/for this agent only\./).length > 0;
+  await user.click(start);
+  await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+  const sent = answer.mock.calls[0][1].pick.ask_first === true;
+  cleanup();
+  return { shown, detail, sent };
+}
+
+/* The both-ways check: every Claude Code card asks first with no click,
+   and every Codex tab and engine cell shows and sends what the base did.
+   With ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to
+   that path plus .card.json instead, which is how the base column was
+   captured, at the commit before Claude Code asked first by default. */
+it('asks first by default on every Claude Code card setting, and moves no Codex tab or engine cell from the base', async () => {
+  const seen: Record<string, AskFirstView> = {};
+  for (const cell of askFirstCells) seen[cell.id] = await showAskFirstCell(cell);
+  const out = process.env.ASK_FIRST_MATRIX_OUT;
+  if (out) {
+    writeFileSync(out + '.card.json', JSON.stringify(seen, null, 2) + '\n');
+    return;
+  }
+  expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
+  expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
+  const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
+  expect(askFirstCells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  const codex = askFirstCells.filter(cell => cell.harness !== 'claude_code');
+  expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
+  expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !seen[cell.id].sent).map(cell => cell.id))
+    .toEqual([]);
+}, 60_000);

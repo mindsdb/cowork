@@ -1,6 +1,7 @@
-import type { FactoryFirstStart } from '../../../../shared/factory-contract';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { START_HARNESSES, type FactoryFirstStart, type StartHarness } from '../../../../shared/factory-contract';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { writeFileSync } from 'node:fs';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
@@ -14,6 +15,8 @@ import type { FactoryAsk } from '../asks/types';
 import { forgetSpawnChecks } from './spawnChecks';
 import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
+import askFirstFile from './askFirstMatrix.json';
+import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []),
@@ -1116,6 +1119,58 @@ describe('Ask first', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3)));
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
   });
+
+  /* The Start box's cells of the ask-first matrix in askFirstMatrix.json: the
+     Start box shows no permission line, so no Ask in the Inbox button and no
+     line that says what it does, and its request's pick carries ask_first on
+     Claude Code alone. The check runs both ways: a Claude Code start asks
+     first, and a Codex tab or engine start sends what the base did. With
+     ASK_FIRST_MATRIX_OUT set, the test writes what this build shows to that
+     path plus .start_box.json instead, which is how the base column was
+     captured, at the commit before Claude Code asked first by default. */
+  it('asks first by default on a Claude Code start, and moves no Codex tab or engine cell from the base', async () => {
+    type AskFirstView = { shown: 'pressed' | 'unpressed' | 'none'; detail: boolean; sent: boolean };
+    const cells = askFirstFile.cells.filter(cell => cell.surface === 'start_box');
+    const labels = { codex_engine: 'Codex · MindsHub', codex_tab: 'Codex · your sign-in' } as const;
+    const opened = status;
+    cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+    const seen: Record<string, AskFirstView> = {};
+    for (const cell of cells) {
+      if (!START_HARNESSES.includes(cell.harness as StartHarness) || cell.action !== 'none') throw new Error('Bad ask-first cell ' + cell.id);
+      const harness = cell.harness as StartHarness;
+      sessionStorage.clear();
+      status = opened;
+      vi.mocked(createStartWorkItem).mockClear();
+      host.launch.mockClear();
+      const opening: ResolvedStartPrefill = harness === 'claude_code' ? harnessDefault
+        : { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness, launch_mode: null } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, picked) => (picked ?? 'claude_code') === harness ? opening
+        : harnessDefault);
+      render(<FactoryStartBox {...props} />);
+      await fill('Trace the export', 'Feature');
+      if (harness !== 'claude_code') await selectHarness(labels[harness]);
+      await waitFor(() => expect(start()).toBeEnabled());
+      const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
+      const shown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
+      const detail = screen.queryAllByText(/for this agent only\./).length > 0;
+      fireEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+      seen[cell.id] = { shown, detail, sent: sentPick().ask_first === true };
+      cleanup();
+    }
+    const out = process.env.ASK_FIRST_MATRIX_OUT;
+    if (out) {
+      writeFileSync(out + '.start_box.json', JSON.stringify(seen, null, 2) + '\n');
+      return;
+    }
+    expect(new Set(cells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
+    expect(seen).toEqual(Object.fromEntries(cells.map(cell => [cell.id, cell.expected])));
+    const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
+    expect(cells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+    const codex = cells.filter(cell => cell.harness !== 'claude_code');
+    expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
+    expect(cells.filter(cell => cell.harness === 'claude_code' && !seen[cell.id].sent).map(cell => cell.id)).toEqual([]);
+  }, 60_000);
 });
 
 describe('Update it with an agent', () => {
