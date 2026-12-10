@@ -111,6 +111,7 @@ describe('factoryLaunchBridge', () => {
     await bridge.preflight();
     await bridge.preflight('codex_tab');
     await bridge.preflight('codex_tab', [{ path: '/w/repo', baseRef: 'main', includeCopy: true }]);
+    await bridge.projectChecks?.({ projectId: 'proj_alpha', flowAgent: 'start_work' });
     await bridge.readMemory();
     await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
     await bridge.launch('ask_1');
@@ -135,6 +136,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_LAUNCH_PREFLIGHT],
       [IPC.FACTORY_LAUNCH_PREFLIGHT, 'codex_tab'],
       [IPC.FACTORY_LAUNCH_PREFLIGHT, 'codex_tab', [{ path: '/w/repo', baseRef: 'main', includeCopy: true }]],
+      [IPC.FACTORY_LAUNCH_PROJECT_CHECKS, { projectId: 'proj_alpha', flowAgent: 'start_work' }],
       [IPC.FACTORY_MEMORY_READ],
       [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
       [IPC.FACTORY_LAUNCH, 'ask_1'],

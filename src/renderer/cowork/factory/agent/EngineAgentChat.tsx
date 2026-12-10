@@ -117,7 +117,7 @@ export function EngineAgentChat({ agent, inbox, active = true, announce = true, 
             active={isActiveStatus(session.status) && !session.pending_approval && !session.pending_question}
             onSteer={id => perform(() => codingApi.steerQueued(session.id, id)).catch(() => {})}
             onRemove={id => perform(() => codingApi.removeQueued(session.id, id)).catch(() => {})} />
-          {inbox && cards && <FactoryAskCards retainStarts announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
+          {inbox && cards && <FactoryAskCards retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
             agentName={() => name} workItemTitle={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
             onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} />}

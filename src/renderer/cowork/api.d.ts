@@ -2,6 +2,8 @@
 // members imported from TypeScript are declared — extend as TS callers
 // need more of the surface.
 
+import type { ANSWER_SOURCE_INBOX } from '../../shared/factory-contract';
+
 export const BASE: string;
 
 /** The Factory sidecar's /factory/projects/{project_id}/connections response. */
@@ -48,6 +50,30 @@ export function fetchHealth(options?: { timeoutMs?: number }): Promise<{
 } | null>;
 export const UI_LOCALE_HEADER: 'X-Cowork-UI-Locale';
 export function withUiLocale<T extends RequestInit>(options?: T): T;
+
+/** Where an answer to a chat's question came from: Factory's Inbox, which
+    includes a work item's page. An answer without one counts as given in the
+    chat's own tab. */
+export type AnswerSource = typeof ANSWER_SOURCE_INBOX;
+
+/** The body of POST /api/v1/responses/answer, past the chat and question it names. */
+export interface ChatAnswer {
+  values?: string[];
+  text?: string;
+  skipped?: boolean;
+}
+
+/** The sidecar took the answer, or why it didn't: the question is gone
+    (404), already answered (409), or refused the answer (400); `error` is any
+    other failure, a stopped request included. */
+export type SubmitAnswerResult = { accepted: true }
+  | { status: 'not_found' | 'already_answered' | 'rejected' | 'error' };
+
+/** POST /api/v1/responses/answer; never throws. */
+export function submitAnswer(
+  conversationId: string, questionId: string, answer: ChatAnswer,
+  options?: { source?: AnswerSource; signal?: AbortSignal },
+): Promise<SubmitAnswerResult>;
 
 /** Per-provider recommended (planning, coding) model id pair. */
 export interface RecommendedModels {

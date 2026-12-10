@@ -70,6 +70,7 @@ vi.mock('./AgentTerminal', async () => {
   };
 });
 
+import type { FactoryAsk } from '../asks/types';
 import { agent, ask, workItem, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { FactoryAgentTab } from './FactoryAgentTab';
@@ -408,6 +409,64 @@ describe('an agent in the workspace', () => {
     expect(screen.getAllByRole('tab')).toHaveLength(2);
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     if (harness === 'codex_engine') expect(await screen.findByTestId('chat')).toHaveTextContent(row.name);
+  });
+});
+
+describe("an Anton agent's tab", () => {
+  /* As cowork-server's anton_stream adapter opens a question on the
+     agent's chat, whose conversation is the agent's session. */
+  const antonQuestion = ask('anton-1', {
+    kind: 'question', source: 'anton_stream', harness: 'anton', session_id: AGENT.sessionId, work_item_id: item.id,
+    conversation_id: AGENT.sessionId, question_id: 'ask:1', summary: 'Which database?', expiry_effect: 'model_told',
+    questions: [{ text: 'Which database?', multi_select: false, is_other: false, options: [
+      { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+  });
+
+  it('shows its own Anton asks in Chat above the build line, and answers them with no Inbox source', async () => {
+    launch.agents.mockResolvedValue([]);
+    const asks = [
+      antonQuestion,
+      { ...antonQuestion, ask_id: 'other-agent', session_id: OTHER.sessionId, conversation_id: OTHER.sessionId, summary: 'Other agent' },
+      { ...antonQuestion, ask_id: 'mcp-question', source: 'mcp' as const, harness: 'claude_code' as const, summary: 'Not Anton' },
+    ];
+    const answer = vi.fn().mockResolvedValue(undefined);
+    const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks, answer };
+    render(<FactoryAgentTab {...props} inbox={inbox} />);
+    const heading = screen.getByRole('heading', { name: 'Anton asks: Which database?' });
+    const buildLine = screen.getByText('Chat: not on this build yet');
+    expect(heading.compareDocumentPosition(buildLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Other agent/)).toBeNull();
+    expect(screen.queryByText(/Not Anton/)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('anton-1', { answers: [{ index: 0, values: ['pg'], text: null }] });
+  });
+
+  it('says the question it answered was answered in the chat once the sidecar closes it as answered in the tab', () => {
+    launch.agents.mockResolvedValue([]);
+    const inbox = (asks: FactoryAsk[]) => ({ ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks });
+    const view = render(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, sent_at: '2026-12-01T10:00:00Z' }])} />);
+    expect(screen.getByRole('button', { name: /· Sent$/ })).toBeVisible();
+    /* The tab sends no source, so the sidecar's ask.answered says answered_in "tab". */
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox([{ ...antonQuestion, state: 'answered_in_tab', closed_at: '2026-12-01T10:00:01Z' }])} />);
+    expect(screen.getByRole('button', { name: /· Answered in the agent’s chat$/ })).toBeVisible();
+    expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
+  });
+
+  it('ends from its header behind the same confirm body every harness shows', async () => {
+    launch.agents.mockResolvedValue([]);
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] }))} />);
+    await userEvent.click(screen.getByRole('button', { name: 'End agent' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(
+      /^The work item keeps going\. You can start a new .+ from its page\. To stop it and resume it later, use Stop instead\.$/,
+    )).toBeVisible();
+  });
+
+  it("shows another harness's agent no Anton ask that names its session", () => {
+    launch.agents.mockResolvedValue([]);
+    const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab' }] })), asks: [antonQuestion] };
+    render(<FactoryAgentTab {...props} inbox={inbox} />);
+    expect(screen.queryByRole('heading', { name: 'Anton asks: Which database?' })).toBeNull();
   });
 });
 

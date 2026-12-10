@@ -18,8 +18,15 @@ describe('six Claude Code launches, both ways', () => {
       .toEqual(CLAUDE_LAUNCH_SHAPES.map((shape) => [shape, shape === 'old_claude_code' ? 'checks' : 'launched']));
   });
 
-  it('gives each launch the base’s arguments, environment keys and checks', async () => {
+  /* ENG-4793 names the session folder in every Claude Code tab
+     (COWORK_SESSION_FOLDER_ENV), so the head's launches add that one key and
+     nothing else. */
+  it('gives each launch the base’s arguments, environment keys and checks, plus the session folder', async () => {
     const head = await captureClaudeLaunches('head');
-    for (const [at, launch] of head.launches.entries()) expect(launch).toEqual(base.launches[at]);
+    for (const [at, launch] of head.launches.entries()) {
+      if (launch.envKeys !== null) expect(launch.envKeys).toContain('COWORK_SESSION_FOLDER');
+      const envKeys = launch.envKeys && launch.envKeys.filter((key) => key !== 'COWORK_SESSION_FOLDER');
+      expect({ ...launch, envKeys }).toEqual(base.launches[at]);
+    }
   });
 });

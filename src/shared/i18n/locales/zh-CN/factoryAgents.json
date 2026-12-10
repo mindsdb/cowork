@@ -76,11 +76,13 @@
     "limitReached": "已达到使用限额。重置时可能会自行继续。",
     "limitReachedAt": "已达到使用限额。请在 {time} 后重试。",
     "interrupted": "Cowork 关闭时，在某个步骤中途被中断",
+    "turnCut": "本轮在完成前被中断。发送消息即可继续。",
     "failed": "失败",
     "failedExit": "失败：以代码 {code} 退出",
     "trustNotAccepted": "失败：未接受信任",
     "managedSettingsRejected": "拒绝你所在组织的托管设置时，Claude Code 会退出",
     "taskDeleted": "其任务已被删除",
+    "chatDeleted": "其聊天已被删除",
     "archived": "其任务已被归档",
     "recordsDeleted": "记录已删除 · 其发现和 PR 会保留"
   },
@@ -96,6 +98,11 @@
       "sidecar_restarted": "运行期间 Cowork 已重启",
       "agent_view_disabled": "Claude Code 的智能体视图已关闭",
       "no_hooks": "Cowork 的钩子无法到达它"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "启动时没有 Cowork 的 sideload 参数，因此 Cowork 只能看到它的终端"
     }
   },
   "cost": {

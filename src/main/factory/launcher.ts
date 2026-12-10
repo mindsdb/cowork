@@ -2,11 +2,13 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
+  COWORK_SESSION_FOLDER_ENV,
   CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
   type GoCheckAnswer,
   type HostedHarness,
   type HostedTabSpawned,
   type HostedTabExit,
+  type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
   type RelaunchIntent,
@@ -18,7 +20,7 @@ import type {
   CodexCheckout, EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchResult, ResumeFailure, ResumeResult, SetupAction, TerminalChunk,
   TerminalPage,
 } from '../../shared/factory-launch';
-import type { LaunchCheck } from '../../shared/factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
   WORKTREE_UNREACHABLE, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
   type WorktreePreview, type WorktreeTarget,
@@ -63,8 +65,10 @@ import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
-import type { TerminalWriteReceipt, TypingTarget } from './terminal-typing';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
+import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
  * The Claude Code launch on a go. For a writing hand-off, the window supplies
@@ -187,8 +191,13 @@ export type PtyHostRequest =
   | ({ readonly type: 'start'; readonly screen?: true } & PtyStartRequest)
   | { readonly type: 'write'; readonly data: string }
   /* `restore` arms the restore watch of the message this write starts
-     typing, once the pty took it (restore-watch.ts). */
-  | { readonly type: 'write'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore?: RestoreArm }
+     typing, once the pty took it (restore-watch.ts). `enter` marks Cowork's
+     Enter, which the host refuses while its mirror shows a dialog
+     (pty-host-screen.ts). The host writes nothing at or after `expiresAt`. */
+  | {
+    readonly type: 'write'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore?: RestoreArm;
+    readonly enter?: true;
+  }
   | { readonly type: 'resize'; readonly cols: number; readonly rows: number }
   | { readonly type: 'process'; readonly requestId: string }
   | { readonly type: 'screen'; readonly requestId: string }
@@ -203,8 +212,12 @@ export interface PtyHost {
   write(data: string): void;
   /* Cowork's own write, such as a stop key or a tray send's parts, which the
      host answers with a receipt. `restore` arms the host's restore watch for
-     the message a tray send's write starts typing (restore-watch.ts). */
-  writeWithReceipt(data: string, restore?: RestoreArm): Promise<TerminalWriteReceipt>;
+     the message a tray send's write starts typing (restore-watch.ts).
+     `enterBy` marks a tray send's Enter, which the host answers false
+     without writing while its mirror shows a dialog, since a lone Enter
+     there would answer it, and gives the time, in milliseconds since the
+     epoch, from which the host refuses it the same way. */
+  writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
   /* The screen as the host's headless mirror renders it once every chunk the
      host got so far is parsed, or why there is none (claude-screen.ts). */
   readScreen(): Promise<ScreenRead>;
@@ -280,8 +293,11 @@ export interface FactoryLauncherDeps {
   readonly client: LaunchClient;
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
-  /* The checks for `harness`'s CLI; Claude Code when absent. */
-  readonly preflight: (harness?: HostedHarness) => Promise<LaunchPreflight>;
+  /* The launch checks for `harness`'s CLI, Claude Code when absent; with a
+     context, those that depend on the start's project and agent too. */
+  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+  /* The checks that depend on the start's project and agent alone. */
+  readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
   /* Absent, a Codex go fails before anything is written. */
   readonly codex?: CodexLaunchDeps;
   /* The account data root of the running sidecar, or null. */
@@ -302,6 +318,9 @@ export interface FactoryLauncherDeps {
      when it is missing (rewriteSessionFolder in session-files.ts). */
   readonly rewriteFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderRewrite>;
   readonly removeFolder: (folder: string) => Promise<void>;
+  /* Cowork's skills and MCP entry in the folder the sidecar made for the
+     agent, under disableSideloadFlags (worktree-sideload.ts). */
+  readonly sideload: SideloadDelivery;
   /* Puts a relaunched agent's missing worktrees back at their recorded paths
      (restoreFactoryWorktrees in worktrees.ts). `signal` aborts the call when
      a quit or a sign-out stops the relaunch. */
@@ -322,7 +341,7 @@ export interface FactoryLauncherDeps {
   readonly killProcessGroup: (pid: number) => void;
   readonly redirects: Pick<RedirectCounter,
     'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
-    | 'resize' | 'submitHeld'>;
+    | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
@@ -339,6 +358,10 @@ export interface FactoryLauncherDeps {
 
 /* A running agent's terminal, for Cowork's own typing. */
 export interface TypingTerminal extends TypingTarget {
+  /* The harness the tab runs, as StopTerminal names it. tray-send.ts keys
+     its screen and agent-list checks on it, and types nothing when the
+     sidecar's answer names another. */
+  readonly harness: TypingHarness;
   /* What the user's prompt holds (redirects.ts). The terminal adds its
      launch's permission mode to the send's context. */
   promptInput(context: SendContext): PromptInput;
@@ -395,6 +418,9 @@ export interface FactoryLauncher {
      tab's `checkouts` (LaunchOptions.codexCheckouts), with `~` expanded in
      their paths. */
   preflight(harness?: HostedHarness, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the start's project and agent, which the
+     window reads per project. */
+  projectChecks(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   launch(askId: string, action?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
   /* Whether the branch name is free, asked by the next-agent ask. */
@@ -701,6 +727,14 @@ class WorktreeBusy extends LaunchStepFailed {
   }
 }
 
+/* The tab's environment. The shared `cowork` entry has no argument, so its
+   cowork-mcp finds the session folder here, whichever way the agent got
+   Cowork's tools: an agent started with --mcp-config in a repository whose
+   entry an earlier locked launch added may still load the entry. */
+function withSessionFolder(env: Readonly<Record<string, string>>, folder: string): Readonly<Record<string, string>> {
+  return { ...env, [COWORK_SESSION_FOLDER_ENV]: folder };
+}
+
 function needsReview(checks: readonly LaunchCheck[], acknowledged: readonly LaunchCheck[]): boolean {
   return checks.some(check => check.level !== 'warning' || !acknowledged.some(seen => isDeepStrictEqual(seen, check)));
 }
@@ -827,9 +861,40 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return !result.skipped && (result.error === null || result.error === 'unknown_session' || result.error === 'launch_precondition_failed');
   }
 
-  function release(sessionId: string, scope: string, seq?: number): Promise<void> {
-    return write('release/' + JSON.stringify([scope, sessionId, seq]), scope,
-      () => sendRelease(sessionId, seq), () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+  /* Every end of an agent releases its worktrees here. The release is
+     queued at once, so a quit's records keep it, and its send waits for the
+     agent's skills and its share of the MCP entry to go while the folder is
+     still its: the sidecar deletes a private folder, under which its entry
+     is filed. `sideloadGone` is that cleanup, which an End after a restart
+     starts with the sweep. */
+  function release(sessionId: string, scope: string, seq?: number, sideloadGone = deps.sideload.end(sessionId)): Promise<void> {
+    const cleaned = sideloadGone.catch(() => {});
+    const sent = write('release/' + JSON.stringify([scope, sessionId, seq]), scope, async () => {
+      await cleaned;
+      return sendRelease(sessionId, seq);
+    }, () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+    return Promise.all([cleaned, sent]).then(() => {});
+  }
+
+  /* The claude and the tab environment a launch would use, for a sweep
+     before any launch of this run. */
+  async function sweepLaunch(): Promise<SweepLaunch | null> {
+    const launch = (await deps.preflight()).launch;
+    return launch && { claudePath: launch.cliPath, env: { ...launch.tabEnv.env, ...TERMINAL_ENV } };
+  }
+
+  /* The entries no agent of this run uses go before a release this run
+     didn't start, such as one a quit saved, so a private folder's entry goes
+     before the sidecar deletes the folder it is filed under. It never
+     rejects: a preflight that fails leaves the entries for the next sweep. */
+  function sweepBeforeRelease(): Promise<void> {
+    return deps.sideload.sweep(sweepLaunch).catch(() => {});
+  }
+
+  /* An End for an agent this run never started, as after a quit or a crash. */
+  async function sweepThenEnd(sessionId: string): Promise<void> {
+    await sweepBeforeRelease();
+    await deps.sideload.end(sessionId);
   }
 
   function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<void> {
@@ -841,8 +906,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function replay(record: LaunchRecovery): Promise<boolean> {
     const { scope, sessionId, operation: op } = record;
-    const matches = () => deps.currentScope() === scope && deps.generation() !== null;
-    if (!matches()) return false;
+    const stillCurrent = () => deps.currentScope() === scope && deps.generation() !== null;
+    if (!stillCurrent()) return false;
     switch (op.kind) {
       case 'revoke': {
         const result = await deps.client.revokeTokens(sessionId, op.seq);
@@ -856,9 +921,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           const revoked = await deps.client.revokeTokens(sessionId, op.seq);
           if (!revoked.ok && !staleLaunch(revoked)) return false;
         }
+        await sweepBeforeRelease();
         return sendRelease(sessionId, op.seq);
       }
-      case 'release': return sendRelease(sessionId, op.seq);
+      case 'release':
+        await sweepBeforeRelease();
+        return sendRelease(sessionId, op.seq);
       case 'row': {
         let launchEnded = false;
         if (op.spawn) {
@@ -867,17 +935,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           launchEnded = !put.ok;
           // The quit kept the worktrees for a restore, and the launch has
           // ended, so they go.
-          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq);
+          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
         }
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
         if (!launchEnded && op.visible !== null) {
-          if (!matches()) return false;
+          if (!stillCurrent()) return false;
           const result = await deps.client.setVisible(sessionId, op.visible, op.seq);
           if (!result.ok) return staleLaunch(result);
         }
         if (!op.exit) return true;
-        if (!matches()) return false;
+        if (!stillCurrent()) return false;
         const result = await deps.client.hostedTabExit(sessionId, op.exit, op.seq);
         return result.ok || staleLaunch(result);
       }
@@ -993,7 +1061,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { ok: true, agent: tab.info };
   }
 
-  function argsInput(answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[]): ClaudeArgsInput {
+  /* How this launch gives the agent Cowork's tools. Under the lock, the
+     folder the sidecar made for it, a worktree or a private folder, gets the
+     skills and the shared entry, or the agent goes without them when that
+     fails; without it, the folder loses the Cowork skills it still holds.
+     `worktree` is null for a Project's own folder. */
+  async function sideloadTools(
+    sessionId: string, planned: CoworkTools, worktree: string | null, skills: readonly PluginSkill[], claudePath: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<CoworkTools> {
+    if (worktree === null) return planned;
+    if (planned === 'local_entry') return deps.sideload.deliver({ sessionId, worktree, skills, claudePath, env });
+    if (planned === 'flags') await deps.sideload.clear({ sessionId, worktree, claudePath, env });
+    return planned;
+  }
+
+  function argsInput(
+    answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
+  ): ClaudeArgsInput {
     return {
       name: answer.name,
       harnessSessionId,
@@ -1003,6 +1088,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ultracode: answer.ultracode,
       permissionMode: answer.permission_mode,
       extraDirs,
+      coworkTools,
       startLine: answer.start_line,
     };
   }
@@ -1423,6 +1509,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const before = currentTab(holder);
     if (deps.quitting() || transferring.has(holder) || (before && !before.frozen)) return;
     const call = await deps.client.reacquireWorktree(holder, null);
+    if (call.kind === 'ok') await deps.sideload.reclaim(holder);
     const tab = currentTab(holder);
     if (call.kind === 'ok' && tab?.frozen && tab.host && deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
   }
@@ -1510,7 +1597,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function launchAfterYes(
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
     env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
-    branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined,
+    branched: BranchTarget | undefined, target: WorktreeTarget | undefined, codex: CodexStart | undefined, acknowledged: readonly LaunchCheck[],
   ): Promise<LaunchResult> {
     const sessionId = answer.session_id;
     const accountHome = deps.accountHome();
@@ -1589,7 +1676,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {
             harnessSessionId = deps.newUuid();
-            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, []));
+            const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags'));
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           }
           tokens = deps.mintTokens();
@@ -1646,8 +1733,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
               effort: answer.effort, ultracode: false, permissionMode: null, cwd: working.path, commit: working.commit,
               ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
             },
+            /* A Codex tab gets Cowork's tools through its own launch config,
+               never through Claude Code's sideload flags, so the lock never
+               takes them. */
             row: { harness_session_id: null, cwd: working.path, worktree: working.worktreeId, extra_dirs: extraDirs,
-              resume_effort: answer.effort, permission_pick: null },
+              resume_effort: answer.effort, permission_pick: null, cowork_tools: 'flags' },
           });
           pendingHost = undefined;
           forgetStarting(sessionId);
@@ -1671,7 +1761,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            waits at that dialog in the tab, which no ask reaches. */
         if (keys.unreadable.length > 0) throw new LaunchStepFailed('config_unreadable');
         if (harnessSessionId === null) throw new LaunchStepFailed('spawn_failed');
-        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, extraDirs));
+        /* An agent in its Project's own folder starts without Cowork's tools
+           under the lock only after the user saw the check that says so. */
+        const planned = coworkToolsFor(answer.sideload_locked, working.worktreeId);
+        if (planned === 'none' && !acknowledged.some((check) => check.code === 'sideload_no_worktree')) {
+          throw new LaunchStepFailed('sideload_unconfirmed');
+        }
+        const coworkTools = await sideloadTools(sessionId, planned, working.worktreeId === null ? null : working.path,
+          answer.plugin_skills, launch.cliPath, env);
+        assertActive();
+        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, extraDirs, coworkTools));
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
@@ -1683,8 +1782,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         writtenFolder = folder;
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-          claudePath: launch.cliPath, args: args.args, env: agentEnv, visible: true, announce: true, assertActive,
-          editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+          claudePath: launch.cliPath, args: args.args, env: withSessionFolder(agentEnv, folder), visible: true, announce: true,
+          assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           forked: (host) => { pendingHost = host; },
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
@@ -1694,7 +1793,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
           },
           row: { harness_session_id: harnessSessionId, cwd: working.path, worktree: working.worktreeId,
-            extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode },
+            extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode, cowork_tools: coworkTools },
         });
         pendingHost = undefined;
         forgetStarting(sessionId);
@@ -1840,7 +1939,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return launchEngine(scope, askId, key, options.engineWorkItemId, expected, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
-    const preflight = await deps.preflight(harness);
+    /* The context goes only when set, as the window's own read sends it. */
+    const preflight = await (options.checkContext ? deps.preflight(harness, options.checkContext) : deps.preflight(harness));
     if (needsReview(preflight.checks, options.acknowledgedWarnings ?? []) || !preflight.launch) {
       return { ok: false, refusal: { code: 'checks', checks: preflight.checks } };
     }
@@ -1897,7 +1997,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
       checkpoint();
     }
-    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch, options.worktree, codex);
+    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
+      options.worktree, codex, options.acknowledgedWarnings ?? []);
   }
 
   async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
@@ -1947,7 +2048,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          relaunch that failed. The release names no launch, and the sidecar
          resolves the launch the end closed. An engine agent's release
          answers unknown_session, which counts as done. */
-      await release(sessionId, scope);
+      await release(sessionId, scope, undefined, sweepThenEnd(sessionId));
     }
     // An End that settles after the quit saved its records saves them again,
     // so the release the quit can't send reaches the next run.
@@ -2176,7 +2277,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             effort: startLine !== null ? answer.effort : answer.resume_effort, ultracode: false, permissionMode: null, cwd: answer.cwd, commit,
           },
           row: { harness_session_id: answer.harness_session_id, cwd: answer.cwd, worktree: answer.worktree, extra_dirs: answer.extra_dirs,
-            resume_effort: startLine !== null ? answer.effort : answer.resume_effort, permission_pick: null },
+            resume_effort: startLine !== null ? answer.effort : answer.resume_effort, permission_pick: null, cowork_tools: 'flags' },
         });
         pendingHost = undefined;
         /* Start again is the user's word that they trusted the hooks in the
@@ -2194,7 +2295,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return { ok: true };
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, env);
-      const built = buildRelaunchArgs({ answer, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid() });
+      const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.cliPath, env);
+      assertActive();
+      const built = buildRelaunchArgs({ answer, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionKeysRequest: PermissionKeysRequest = {
         workingFolder: answer.cwd,
@@ -2218,8 +2322,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const effort = shellEffortOverride ?? resumeEffort;
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-        claudePath: launch.cliPath, args: built.args, env: withPorts.env, visible: answer.tab_open, announce: options.announce, assertActive,
-        editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+        claudePath: launch.cliPath, args: built.args, env: withSessionFolder(withPorts.env, folder), visible: answer.tab_open,
+        announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         forked: (host) => { pendingHost = host; },
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
@@ -2227,7 +2331,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           permissionMode: built.permissionMode ?? startingMode(keys, preflight.harnessVersion), cwd: answer.cwd, commit,
         },
         row: { harness_session_id: built.harnessSessionId, cwd: answer.cwd, worktree: answer.worktree,
-          extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick },
+          extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
       });
       pendingHost = undefined;
       await spawned.registrationWrite;
@@ -2284,11 +2388,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return turn;
   }
 
-  /* Clears the kept output of each exited tab `matches` accepts, open or among
+  /* Clears the kept output of each exited tab `chosen` accepts, open or among
      the recent ones. */
-  function forgetExited(matches: (tab: HostedTab) => boolean): void {
+  function forgetExited(chosen: (tab: HostedTab) => boolean): void {
     for (const tab of new Set([...tabs.values(), ...recent])) {
-      if (tab.exit !== null && matches(tab)) tab.buffer.clear();
+      if (tab.exit !== null && chosen(tab)) tab.buffer.clear();
     }
   }
 
@@ -2305,6 +2409,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const read = await codexFirstRead(deps.codex, { ...preflight.launch.tabEnv.env, ...TERMINAL_ENV }, checkouts);
       return [...preflight.checks, ...read?.checks ?? []];
     },
+    projectChecks: (context) => deps.projectChecks(context),
     async heldSetup(askId) {
       const scope = deps.currentScope();
       if (!scope) return null;
@@ -2356,6 +2461,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const resume = async (): Promise<WorktreeCall<true>> => {
         const call = await deps.client.reacquireWorktree(sessionId, expectedHolder);
         if (call.kind !== 'ok') return call;
+        await deps.sideload.reclaim(sessionId);
         if (!active()) return WORKTREE_UNREACHABLE;
         const tab = currentTab(sessionId);
         if (tab?.frozen && tab.host) {
@@ -2449,6 +2555,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* The restore watch the next write this terminal writes arms. */
       let nextArm: RestoreArm | undefined;
       return {
+        /* Every tab spawnTab starts runs Claude Code. */
+        harness: 'claude_code',
         running,
         async inputHold() {
           const held = (): InputHold | null => (frozen() ? 'writer_paused' : tab.pendingInput !== undefined ? 'keys_waiting' : null);
@@ -2481,17 +2589,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
+        toolPending: () => deps.redirects.toolPending(sessionId),
         write(data) {
           if (!running() || paused()) return Promise.resolve(false);
-          return writeInTurn(tab, async () => {
+          const enter = data.includes('\r');
+          /* The relay holds a PreToolUse for this Enter's receipt for at most
+             ENTER_RECEIPT_WAIT_MS from its tap, so the host refuses the Enter
+             ENTER_WRITE_WINDOW_MS after it registers here, even when it waits
+             behind an earlier write. */
+          const enterBy = enter ? now() + ENTER_WRITE_WINDOW_MS : undefined;
+          const written = writeInTurn(tab, async () => {
             if (!running() || paused()) return false;
-            const enter = data.includes('\r');
             const arm = nextArm;
             nextArm = undefined;
             /* No await between the two, so the counter reads Cowork's data
                in the pty's order among the user's keys. */
             void deps.redirects.input(sessionId, data, { typedByCowork: true });
-            const receipt = await host.writeWithReceipt(data, arm);
+            const receipt = await host.writeWithReceipt(data, arm, enterBy);
             /* An Enter that may have gone in starts a turn the sidecar may
                not have heard of yet, as the user's own does. */
             if (enter && receipt !== false) tab.lastEnterAt = now();
@@ -2500,6 +2614,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             }
             return receipt;
           });
+          /* The Enter is on its way from its write's start, in the same step
+             as typing's last check of toolPending, so a PreToolUse the relay
+             taps from here on answers once this receipt came (redirects.ts). */
+          if (enter) deps.redirects.coworkEnterSent(sessionId, written);
+          return written;
         },
       };
     },

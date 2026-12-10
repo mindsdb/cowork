@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
-import { readSubmitVectors } from '../../tests/helpers/claudeSubmitVectors';
+import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
@@ -18,6 +18,7 @@ import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
   COWORK_MCP_SERVER,
+  COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
   CLAUDE_EFFORT_LEVELS,
   isOneOf,
@@ -71,6 +72,11 @@ import {
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   ANSWER_REFUSALS,
+  ANSWER_SOURCE_HEADER,
+  ANSWER_SOURCE_INBOX,
+  ASK_MORE_TIME_PATH,
+  ASK_USER_EXTENDED_EVENT,
+  MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
@@ -152,14 +158,17 @@ import {
   FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS, TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
+  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
   type TrayWriter, type TraySendRequest, type TrayScreenRead,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
+  type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
   type SessionEndRequest,
   type AgentViewRequest,
+  COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
+import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
@@ -168,7 +177,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
   type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -433,6 +442,25 @@ describe('the factory launch contract with the sidecar', () => {
     expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
   });
 
+  it('pins every harness Stop now and Stop all reach, Anton included', () => {
+    expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+  });
+
+  it('pins the header that marks an answer to Anton as given in the Inbox', () => {
+    expect(ANSWER_SOURCE_HEADER).toBe('X-Cowork-Answer-Source');
+    expect(ANSWER_SOURCE_INBOX).toBe('inbox');
+  });
+
+  /* The waits lines state More time's minutes in words, so a new
+     MORE_TIME_SECONDS needs new copy in every locale. */
+  it("pins More time's route, its seconds, the copy that states them, and the frame it puts on the chat's stream", () => {
+    expect(ASK_MORE_TIME_PATH).toBe('/api/v1/factory/asks/{ask_id}/more-time');
+    expect(MORE_TIME_SECONDS).toBe(300);
+    expect(english.asks.anton.waitsQuestion).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(english.asks.anton.waitsApproval).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(ASK_USER_EXTENDED_EVENT).toBe('response.ask_user_extended');
+  });
+
   it("pins the records routes, their refusals, the cleanup failure, the pending delete marker, Code's refusal of a deleted engine agent and the header that names a refusal's code", () => {
     expect(SESSION_RECORDS_PATH).toBe('/api/v1/factory/sessions/{session_id}/records');
     expect(FACTORY_RECORDS_PATH).toBe('/api/v1/factory/records');
@@ -581,7 +609,8 @@ describe('the factory launch contract with the sidecar', () => {
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
       cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
+      ports: { PORT: 41000 },
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -656,7 +685,7 @@ describe('the factory launch contract with the sidecar', () => {
     } satisfies GoCheckRequest;
     const spawned = {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
-      resume_effort: 'high', permission_pick: null,
+      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
     const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
@@ -941,7 +970,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }],
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -1125,6 +1154,27 @@ describe('the factory launch contract with the sidecar', () => {
     }
   }, 30000);
 
+  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause and session folder variable', () => {
+    const answer = { sideload_locked: true, project_folder: false } satisfies SideloadAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, mcp_bridge, session_state',
+      'answer = contract.SideloadAnswer.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([contract.SIDELOAD_PATH, list(contract.SideloadAnswer.model_fields), answer.model_dump(mode="json"),',
+      '                  get_args(contract.CoworkTools), get_args(contract.HostedTabSpawned.model_fields["cowork_tools"].annotation),',
+      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV]))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify(answer), timeout: 25_000 });
+    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv] = JSON.parse(output);
+    expect(path).toBe(SIDELOAD_PATH);
+    expect(fields.sort()).toEqual(Object.keys(answer).sort());
+    expect(parsed).toEqual(answer);
+    expect(tools).toEqual([...COWORK_TOOLS]);
+    expect(spawnedTools).toEqual([...COWORK_TOOLS]);
+    expect(causes).toEqual([...TOOLS_CAUSES]);
+    expect([folderEnv, bridgeEnv]).toEqual([COWORK_SESSION_FOLDER_ENV, COWORK_SESSION_FOLDER_ENV]);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s event sources', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1133,6 +1183,32 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(get_args(EventSource)))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
+  }, 30_000);
+
+  /* A header or source renamed on one side records every Inbox answer to
+     Anton as given in the agent's tab, without an error. A renamed extend
+     frame lets the chat's idle window cut a question More time extended, and
+     a renamed path takes More time's window proof away. CancelRequest ignores
+     a field it doesn't declare, so a renamed run guard would let Stop cancel
+     whatever turn the chat runs now. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton answer, More time and cancel names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.streaming.turn_observers import ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT',
+      'from cowork.factory.anton_asks import MORE_TIME_SECONDS',
+      'from cowork.factory.contract import ASK_MORE_TIME_PATH',
+      'from cowork.api.v1.endpoints.responses import CancelRequest',
+      'print(json.dumps([ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS,',
+      '  ASK_MORE_TIME_PATH, list(CancelRequest.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [header, source, extended, seconds, moreTime, cancelFields] =
+      JSON.parse(output) as [string, string, string, number, string, string[]];
+    expect([header, source, extended, seconds, moreTime]).toEqual([
+      ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS, ASK_MORE_TIME_PATH,
+    ]);
+    /* Every field desktop main posts, which the type checker holds to AntonCancelRequest's keys. */
+    const posted = Object.keys({ conversation_id: true, expected_run_id: true } satisfies Record<keyof AntonCancelRequest, true>);
+    expect(cancelFields).toEqual(expect.arrayContaining(posted));
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s answer refusals', () => {
@@ -1177,7 +1253,7 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
-    const option = { label: 'peg', description: null } satisfies AskOption;
+    const option = { label: 'peg', description: null, value: null } satisfies AskOption;
     const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true } satisfies AskQuestion;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -1252,7 +1328,7 @@ describe('the tray contract with the sidecar', () => {
     FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS,
     TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-    TRAY_DRAIN_MARGIN_SECONDS,
+    TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS,
   };
 
   it('pins the tray routes and limits', () => {
@@ -1272,6 +1348,7 @@ describe('the tray contract with the sidecar', () => {
       TRAY_RECENT_PROMPTS: 20,
       DIALOG_PROMPT_GRACE_SECONDS: 2,
       TRAY_DRAIN_MARGIN_SECONDS: 2,
+      TRAY_SENDING_TIMEOUT_SECONDS: 120,
     });
   });
 
@@ -1298,15 +1375,31 @@ describe('the tray contract with the sidecar', () => {
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
+    expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
+    expectTypeOf<keyof TrayStaleNotes>().toEqualTypeOf<'notes'>();
+    expectTypeOf<keyof TraySendList>().toEqualTypeOf<'sends'>();
+    expectTypeOf<keyof TrayAnchor>().toEqualTypeOf<
+      'page_id' | 'version' | 'block_line' | 'quote' | 'end_quote' | 'prefix' | 'suffix' | 'block_id'>();
+    expectTypeOf<keyof TrayNote>().toEqualTypeOf<'note_id' | 'page_id' | 'project_id' | 'anchor' | 'note' | 'created_at'>();
+    expectTypeOf<keyof TrayNoteCreate>().toEqualTypeOf<'page_id' | 'anchor' | 'note' | 'request_id'>();
+    expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line'>();
+    expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
+    expectTypeOf<TraySendAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
+    expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer'>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)('matches the paired sidecar tray routes, limits, literals and body fields', () => {
     const source = [
       'import json, sys',
-      'from typing import get_args',
+      'from typing import Literal, get_args, get_origin',
       'from cowork.factory import contract, hook_inputs, tray_contracts as tray',
       'from cowork.factory.events import TraySendChangedData',
+      'from cowork.factory.library_contracts import Anchor',
+      'def literals(annotation):',
+      '  if get_origin(annotation) is Literal:',
+      '    return list(get_args(annotation))',
+      '  return [value for arg in get_args(annotation) for value in literals(arg)]',
       'print(json.dumps({',
       '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
       '  "states": list(get_args(tray.TraySendState)),',
@@ -1336,6 +1429,13 @@ describe('the tray contract with the sidecar', () => {
       '  "request": sorted(tray.TraySendRequest.model_fields),',
       '  "delivery": sorted(tray.TrayDelivery.model_fields),',
       '  "changed": sorted(TraySendChangedData.model_fields),',
+      '  "part": sorted(tray.TrayPart.model_fields),',
+      '  "stale": sorted(tray.TrayStaleNotes.model_fields),',
+      '  "send_list": sorted(tray.TraySendList.model_fields),',
+      '  "anchor": sorted(Anchor.model_fields),',
+      '  "answer_harness": sorted(literals(tray.TraySendAnswer.model_fields["harness"].annotation)),',
+      '  "writer_state": sorted(literals(tray.TraySendAnswer.model_fields["writer_state"].annotation)),',
+      '  "request_to": literals(tray.TraySendRequest.model_fields["to"].annotation),',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
@@ -1377,6 +1477,13 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
     expect(contract.delivery).toEqual(['at', 'entered_at', 'evidence', 'reason', 'result']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
+    expect(contract.part).toEqual(['kind', 'text']);
+    expect(contract.stale).toEqual(['notes']);
+    expect(contract.send_list).toEqual(['sends']);
+    expect(contract.anchor).toEqual(['block_id', 'block_line', 'end_quote', 'page_id', 'prefix', 'quote', 'suffix', 'version']);
+    expect(contract.answer_harness).toEqual(['claude_code', 'codex_tab']);
+    expect(contract.writer_state).toEqual(['idle', 'working']);
+    expect(contract.request_to).toEqual(['writer']);
   }, 30_000);
 
   /* recent_prompts carries the sidecar's prompt_digest, which a line main
@@ -1397,6 +1504,11 @@ describe('the tray contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual(expected);
     expect(expected).toEqual(submitVectors.map(({ submitted, digest }) => ({ submitted, digest })));
   }, 30_000);
+
+  it.skipIf(!sidecar)("keeps the shared vectors byte for byte as the paired sidecar's copy holds them", () => {
+    const theirs = fs.readFileSync(path.join(sidecar!, 'tests', 'factory', 'claude_submit_vectors.json'));
+    expect(fs.readFileSync(SUBMIT_VECTORS_FILE)).toEqual(theirs);
+  });
 });
 
 /* The fields of the Agents list's sidecar models, as the window's types

@@ -14,7 +14,7 @@ import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
 } from './factory-contract';
-import type { LaunchCheck } from './factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
 
 /* Why a launch started nothing. */
@@ -37,6 +37,8 @@ export interface LaunchOptions {
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
   readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  /* The context the window ran the checks with, so the go runs them the same way. */
+  readonly checkContext?: LaunchCheckContext;
   /* The work item's branch, for an agent whose first start makes it. Desktop
      main makes it after the checks and before the go check. */
   readonly branch?: BranchTarget;
@@ -316,6 +318,9 @@ export interface FactoryLaunchBridge {
      `checkouts` add the checks of Codex's config for them
      (LaunchOptions.codexCheckouts); an older shell reads none. */
   preflight(harness?: HostedHarness, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the project and agent a card starts. A shell
+     from before them has none. */
+  projectChecks?(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
   launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   /* The ask's held setup, or the branch refusal its last start got, so a

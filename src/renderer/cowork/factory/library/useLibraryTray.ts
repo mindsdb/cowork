@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import {
   TRAY_SEND_MAX_NOTES,
+  TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayAnchor,
   type TrayNote,
   type TrayNoteList,
@@ -120,9 +121,9 @@ export type TrayTab = 'notes' | 'sent';
    Cowork's words may still sit in the writer's input. `otherWords` says the
    screen check stopped the typing, with no blocker, because the writer's
    input didn't hold what Cowork had typed so far, as when Claude Code puts
-   a prompt a hook blocked back into it, so Cowork pressed no Enter
-   (claude-screen.ts's boxHoldsWritten). All three are false for a reason
-   the notes list gives. */
+   a prompt a hook blocked back into it, or never showed all of it before
+   Enter, so Cowork pressed no Enter (claude-screen.ts's readBoxWritten).
+   All three are false for a reason the notes list gives. */
 export type TrayNotice =
   | {
     kind: 'returned';
@@ -153,20 +154,28 @@ interface SendAnswer {
   noteIds: ReadonlySet<string>;
 }
 
-/* Whether the page's answer still says why notes are in the tray. The
-   sends list holds no returned send but one the user took back with Back to
-   tray (`list_sends` in cowork-server's cowork/factory/tray.py). When it
-   holds the answer's send in any state past `sending` (typed, next_step,
-   read, answered, resolved, or returned by Back to tray), the send moved on
-   from its return. A list read before the answer can hold the send only as
-   `sending`. Otherwise the answer stands while one of its notes is in the
-   tray. A failed send's notes may wait in a `sending` send until its sweep,
-   so a failed answer also stands while the page has a `sending` send, or
-   while its sends haven't loaded. */
+/* Whether the sends list shows the answer's send past the return the
+   answer names: in any state but `sending`, unless it is that same return.
+   The sends list holds a returned send while its notes are back in the tray
+   (`list_sends` in cowork-server's cowork/factory/tray.py), so a send it
+   holds `returned` for the answer's own reason hasn't moved on, and one
+   returned for another reason, as by Back to tray, has. A list read before
+   the answer can hold the send only as `sending`. */
+function movedOn(send: TraySendRow, notice: TrayNotice): boolean {
+  if (send.state === 'sending') return false;
+  return !(send.state === 'returned' && notice.kind === 'returned' && send.reason === notice.reason);
+}
+
+/* Whether the page's answer still says why notes are in the tray. It goes
+   once the sends list shows its send moved on from its return (movedOn).
+   Otherwise the answer stands while one of its notes is in the tray. A
+   failed send's notes may wait in a `sending` send until its sweep, so a
+   failed answer also stands while the page has a `sending` send, or while
+   its sends haven't loaded. */
 function answerStands({ notice, sendId, noteIds }: SendAnswer, notes: readonly TrayNote[] | null,
   sends: readonly TraySendRow[] | null): boolean {
   if (notice === null) return false;
-  if (sendId !== null && sends?.some(send => send.send_id === sendId && send.state !== 'sending')) return false;
+  if (sendId !== null && sends?.some(send => send.send_id === sendId && movedOn(send, notice))) return false;
   if (notes?.some(note => noteIds.has(note.note_id))) return true;
   return notice.kind === 'failed' && (sends === null || sends.some(send => send.state === 'sending'));
 }
@@ -193,15 +202,15 @@ function saveKey(pageId: string, anchor: TrayAnchor, note: string | null): strin
     anchor.suffix, note]);
 }
 
-/* The sends the sidecar's sweep returns with `not_delivered` 120 s after
-   their last change, on the next list read (`_return_lost_sends` in
-   cowork-server's cowork/factory/tray.py): one still `sending`, and one
-   `typed` that no prompt holds. A prompt that holds a typed send moves it to
+/* The sends the sidecar's sweep returns with `not_delivered`
+   TRAY_SENDING_TIMEOUT_SECONDS after their last change, on the next list
+   read (`_return_lost_sends` in cowork-server's cowork/factory/tray.py): one
+   still `sending`, and one `typed` that no prompt holds. A prompt that holds a typed send moves it to
    `next_step` or `read` (`_read` in cowork/factory/tray_joins.py), so every
    `typed` row is one no prompt holds yet. */
 const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending', 'typed']);
-/* The tray reads its lists again just after a swept send is due. */
-const TRAY_SWEEP_RELOAD_MS = 121_000;
+/* The tray reads its lists again 1 s after a swept send is due. */
+const TRAY_SWEEP_RELOAD_MS = TRAY_SENDING_TIMEOUT_SECONDS * 1_000 + 1_000;
 /* A list read past that time leaves the send as it was when the sidecar's
    sweep found the writer lock busy, so the tray reads them again this often
    until the send comes back or moves on. */
@@ -268,9 +277,9 @@ function freshPage(pageId: string): PageState {
    shows it now. The sidecar refuses Back to tray with send_not_open once a
    key, a restore or a stop returned the send, and a lost answer may hide a
    Back to tray that went through. The Sent tab's list holds a returned send
-   only when the user took it back, and leaves out one that came back any
-   other way, so a send it no longer lists, or lists as returned, came back.
-   A resolved send didn't, and one it still lists as open didn't yet. */
+   as returned, and leaves it out once its notes left the tray again, so a
+   send it no longer lists, or lists as returned, came back. A resolved send
+   didn't, and one it still lists as open didn't yet. */
 function cameBack(sendId: string, sends: readonly TraySendRow[] | null): boolean {
   if (sends === null) return false;
   const row = sends.find(send => send.send_id === sendId);
@@ -290,8 +299,9 @@ export interface LibraryTray {
   openSendCount: number;
   /* Whether the Sent tab lists the send among the open ones. */
   listsAsOpen: (send: TraySendRow) => boolean;
-  /* Whether the Sent tab lists the send as one the user took back. */
-  listsAsTakenBack: (send: TraySendRow) => boolean;
+  /* The return the Sent tab may list the send with, or null for a send
+     that hasn't come back. */
+  returnOf: (send: TraySendRow) => TrayReason | null;
   /* Who Send reaches, named from the notes list once it answers. */
   recipient: TrayRecipient;
   /* Where the reader placed each note on the version it shows. */
@@ -301,6 +311,8 @@ export interface LibraryTray {
   sendable: TrayNote[];
   /* A send from this page is in flight. */
   sending: boolean;
+  /* The notes that send carries, empty while none is in flight. */
+  sendingNotes: ReadonlySet<string>;
   notice: TrayNotice | null;
   /* The return the notes list names, while the Notes tab shows its reason. */
   listedReturn: TrayReturned | null;
@@ -344,8 +356,10 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     window.addEventListener(TRAY_NOTES_CHANGED, onChanged);
     return () => window.removeEventListener(TRAY_NOTES_CHANGED, onChanged);
   }, [pageId, source]);
+  /* The sends list follows a note change too, since it holds a returned
+     send only while its notes are in the tray. */
   const notesList = useTrayList<TrayNoteList>(pageId, listTrayNotes, connected, changed, elsewhere);
-  const sendsList = useTrayList<readonly TraySendRow[]>(pageId, listTraySends, connected, changed, 0);
+  const sendsList = useTrayList<readonly TraySendRow[]>(pageId, listTraySends, connected, changed, elsewhere);
   const notes: TrayList<TrayNote> = {
     rows: notesList.data?.notes ?? null, loadedAt: notesList.loadedAt, failed: notesList.failed, reload: notesList.reload,
   };
@@ -424,6 +438,7 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   });
   const noteCount = notes.rows?.length ?? 0;
   const sending = sendingPages.has(pageId);
+  const sendingNotes = sending ? pageAnswer?.noteIds ?? NO_NOTE_IDS : NO_NOTE_IDS;
   /* The notes list names the page's latest return that gave back a note
      still in the tray. Its reason shows while the tray holds notes and no
      send from the page is in flight, unless this window's latest send from
@@ -432,18 +447,20 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
   const returned = notesList.data?.returned ?? null;
   const listed: TrayReturned | null = returned && noteCount > 0 && !sending
     && (!pageAnswer || (returned.send_id !== pageAnswer.sendId && returned.send_id !== pageAnswer.replaced)) ? returned : null;
-  /* The sends list holds no returned send but one the user took back, and a
-     sends read that failed after the return keeps the list from before it,
-     where the send was still open. So while the tray shows the return the
-     notes list names, the Sent tab leaves that send out of its open rows and
-     its count, and never shows it twice. Once the tray hides that return,
-     the send lists as the sends list holds it: a notes read that failed after
+  /* The sends list holds a returned send while its notes are back in the
+     tray and no newer send carries them, but a sends read that failed after
+     the return keeps the list from before it, where the send was still open.
+     So while the tray shows the return the notes list names, the Sent tab
+     leaves that send out of its open rows and its count, lists it with that
+     return, and never shows it twice. Once the tray hides that return, the
+     send lists as the sends list holds it: a notes read that failed after
      the sidecar read the send again still names the return, and the send
-     must not drop out. A send the user took back lists with its returned
-     line, also while a stale sends list still holds it open. */
+     must not drop out. */
   const listsAsOpen = (send: TraySendRow) => isOpenSend(send) && send.send_id !== listed?.send_id;
-  const listsAsTakenBack = (send: TraySendRow) => (send.state === 'returned' && send.reason === 'taken_back_by_user')
-    || (listed?.reason === 'taken_back_by_user' && send.send_id === listed.send_id);
+  const returnOf = (send: TraySendRow): TrayReason | null => {
+    if (send.state === 'returned') return send.reason;
+    return send.send_id === listed?.send_id ? listed.reason : null;
+  };
   const openSendCount = sends.rows?.filter(listsAsOpen).length ?? 0;
   const failure = current.failure === 'takeBack' && current.refusedTakeBack !== null
     && cameBack(current.refusedTakeBack, sends.rows) ? null : current.failure;
@@ -497,6 +514,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
       await removeTrayNote(noteId, signal());
       changeNotes(forPage, rows => rows.filter(row => row.note_id !== noteId));
       notesChanged(forPage);
+      /* A returned send leaves the sends list once its notes left the tray. */
+      if (stillShown(forPage)) sends.reload();
       return true;
     } catch {
       update(forPage, { failure: 'remove' });
@@ -603,9 +622,12 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     setSendingPages(pages => new Set([...pages].filter(id => id !== forPage)));
     if (signal().aborted) return null;
     const shown = stillShown(forPage);
+    /* The tray opens on every outcome, so a Cmd+Enter from the reader shows
+       where its notes went, as the tab it opens on says. */
     if (outcome.kind === 'typed') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, { tab: 'sent' });
+      if (shown) setOpen(true);
     } else {
       answer(forPage, outcome.kind === 'failed' ? { notice: { kind: 'failed', failure: outcome.failure }, sendId: null, replaced, noteIds } : {
         notice: returnedNotice(outcome),
@@ -663,12 +685,13 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     noteCount,
     openSendCount,
     listsAsOpen,
-    listsAsTakenBack,
+    returnOf,
     recipient,
     placement,
     isStale,
     sendable,
     sending,
+    sendingNotes,
     notice,
     listedReturn: listed,
     failure,
@@ -684,3 +707,4 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
 }
 
 const NO_NOTES: readonly TrayNote[] = [];
+const NO_NOTE_IDS: ReadonlySet<string> = new Set();

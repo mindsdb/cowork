@@ -20,6 +20,7 @@ import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import Switch from '../../components/ui/Switch';
 import type { MemoryLevel } from '../../../../shared/factory-contract';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { AGENT_GROUPS, type AgentGroup, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { staleLine } from '../inbox/InboxLoadState';
@@ -53,6 +54,9 @@ export interface FactoryAgentsViewProps {
   /* Whether a coordinator's project can open its panel. A row it refuses offers no Open. */
   canOpenCoordinator?: (projectId: string) => boolean;
   projectName?: (projectId: string) => string | undefined;
+  /* Cowork's composer catalog, which names an Anton agent's model as the
+     composer's picker does, or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
 }
 
 const ALL = '__all__';
@@ -128,7 +132,7 @@ function DeleteFailures({ deletes, rows, open, onTryAgain }: DeleteFailuresProps
   });
 }
 
-export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent }: FactoryAgentsViewProps) {
+export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, onOpenCoordinator, canOpenCoordinator, projectName, revealAgent, models }: FactoryAgentsViewProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const now = useNow();
@@ -194,7 +198,8 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
     const title = agent.work_item_id ? titles.get(agent.work_item_id) ?? null : null;
     const cost: SessionCost | undefined = costs.get(agent.session_id);
     return <AgentRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} workItemTitle={title}
-      cost={cost} showCost={showCost} terminalColumn={terminalColumn} now={now} onEnd={setEnding} onDeleteRecords={setDeleting} onOpenAgent={onOpenAgent} />;
+      cost={cost} showCost={showCost} terminalColumn={terminalColumn} now={now} models={models} onEnd={setEnding} onDeleteRecords={setDeleting}
+      onOpenAgent={onOpenAgent} />;
   }
 
   function changeFilter(next: Parameters<typeof prefs.change>[0]) {
@@ -238,7 +243,7 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
         : <>
           {list.coordinators.length > 0 && <section aria-label={t('coordinator.region')} className="grid min-w-0 grid-cols-1 gap-2">
             {list.coordinators.map(agent => <CoordinatorRow key={agent.session_id} rowRef={agent.session_id === reveal?.id ? focusRow : undefined} agent={agent} projectName={projectName}
-              now={now} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
+              now={now} models={models} onOpen={onOpenCoordinator && canOpenCoordinator?.(agent.project_id) !== false ? onOpenCoordinator : undefined}
               onOpenAgent={onOpenAgent} />)}
           </section>}
           <CollectionState loading={load.loading || prefs.loading} total={list.total} shown={list.shown} skeleton="group"

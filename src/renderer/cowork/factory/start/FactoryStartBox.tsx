@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
   isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
@@ -14,6 +13,7 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
+import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
@@ -321,7 +321,7 @@ function StartDraftForm({
     onStarted?.(intent.receipt.id, agent);
   }
 
-  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[],
+  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]) {
     interaction.current++;
     const latest = current.current;
@@ -374,7 +374,7 @@ function StartDraftForm({
       }
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
-        expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
+        expectedOpenedSeq: actual.opened_seq, ...shownChecks,
         ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
       });
       /* The reopened ask's cards in the Inbox and on the work item show the
@@ -413,7 +413,7 @@ function StartDraftForm({
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
-    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))}
+    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))} flowAgent={flow[0] ?? 'start_work'}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}

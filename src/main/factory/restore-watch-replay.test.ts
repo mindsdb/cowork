@@ -4,12 +4,13 @@ import { gunzipSync } from 'node:zlib';
 import { Terminal } from '@xterm/headless';
 import { describe, expect, it } from 'vitest';
 import {
-  dialogHoldsSend, readBoxMessage, readBoxWords, readInputArea, readScreenVerdict, screenMessage, SCREEN_TERMINAL_OPTIONS, snapshotBoxFrame,
-  snapshotOf, stoppedEntryIs, type ScreenMessage, type ScreenMessagePart,
+  dialogHoldsSend, findInputBox, readBoxMessage, readBoxWords, readInputArea, readScreenVerdict, rowText, screenMessage, SCREEN_TERMINAL_OPTIONS,
+  snapshotBoxFrame, snapshotOf, stoppedEntryIs, type BoxFrame, type ScreenMessage, type ScreenMessagePart,
 } from './claude-screen';
 import {
-  createRestoreWatch, liveBoxReader, liveRecallReader, promptHead, RESTORE_WATCHES_MAX, type RestoreReportKind, type RestoreWatch,
+  createRestoreWatch, liveBoxReader, liveQueuedReader, liveRecallReader, RESTORE_WATCHES_MAX, type RestoreReportKind, type RestoreWatch,
 } from './restore-watch';
+import { promptHead } from './screen-skeleton';
 
 /*
  * Replays the restore watch's live recordings through
@@ -59,6 +60,48 @@ import {
  * the native client's (0). Round 11's and 12's relay hooks stamped later
  * than the native client does.
  *
+ * recordings-ctrl-r.json adds Claude Code 2.1.337's screens around a Ctrl+R
+ * history search whose match the user accepts, captured from a node-pty
+ * mirror at 120x32 with no hooks: the session's own prompt accepted with Tab
+ * (ctrlr-tab-same), a tray message from history accepted with Esc
+ * (ctrlr-esc), and an earlier partial match left in the box under "no
+ * matching prompt:" accepted with Tab (ctrlr-tab-stale). Each accepted box
+ * holds the match as plain text, under a top rule with no "History" label
+ * and with no search footer, and an accept renumbers the match's paste
+ * placeholder (#1 to #2). These sessions hold the captured screens
+ * (`frames`), not the pty's chunks: each replays as one chunk that draws the
+ * whole screen, at the time it was captured. Their sends stand for an open
+ * send whose message the match shows: the session's prompt, or a send
+ * entered before the session whose message is the match's text before its
+ * placeholder. The user's typing, as the recorder wrote it, is one key every
+ * TYPED_KEY_MS.
+ *
+ * recordings-ctrl-r-ends.json adds screens captured the same way around the
+ * keys that end a search or follow an accept, with the frames before the
+ * first arm, which no watch reads, and the recorder's quit left out. At an
+ * idle writer: Ctrl+C on a matching query, which closes the search and puts
+ * back the empty box (ctrlr-cc) or the user's draft (ctrlr-cc-draft), an
+ * Esc on a query that matches nothing, which closes it the same way
+ * (ctrlr-esc-none), Backspace on an empty query, which leaves it open
+ * (ctrlr-bs), and an Esc after a Tab accept, which leaves the match in the
+ * box under "esc again to clear" (ctrlr-accept-esc). With a message queued
+ * under a turn that runs a 20 s Bash command: Tab, then an Esc that stops
+ * the turn, after which Claude Code sends the queued message as the next
+ * turn and keeps the match in the box (ctrlr-q-tab-esc); Ctrl+C, which
+ * closes only the search, then an Esc that sends the queued message the
+ * same way (ctrlr-q-cc-esc); Ctrl+C, then Up, which puts the queued message
+ * back in the box (ctrlr-q-cc-up); Tab, then Up, which puts it back over
+ * the match (ctrlr-q-tab-up); and an Esc in the search, which only accepts
+ * its match while the turn runs on (ctrlr-q-search-esc). Then Tab and Up on
+ * a 33-line message queued under a 60 s Bash command, which puts it back
+ * over the match in a box taller than the tab, with no top rule in sight
+ * (ctrlr-q-tab-up-tall), and, at an idle writer after two prompts, Tab on
+ * the newer one's match and Up, which recalls that prompt from history
+ * under its "History" label (ctrlr-accept-up). Their sends stand for
+ * Cowork's message: the session's own prompt, the queued message, or, in
+ * ctrlr-cc-draft, a send entered before the session whose message is the
+ * match.
+ *
  * The replay arms each send's watch at the end of the scenario before it, as
  * Cowork's first write would arm it after the box was cleared, enters it at
  * the Enter's mark, hands the watch each key a mark names as the pty host
@@ -104,6 +147,17 @@ interface RecordedMark {
   /* The tab's size from this mark on, on a resize mark. */
   readonly rows?: number;
   readonly cols?: number;
+  /* The text the user typed from this mark on, one key every TYPED_KEY_MS. */
+  readonly typed?: string;
+}
+
+/* A screen captured from the mirror: when, each row's text, and each run of
+   dim cells as its row and its columns [from, to). */
+interface RecordedFrame {
+  readonly t_ms: number;
+  readonly cursor: readonly [number, number];
+  readonly rows: readonly string[];
+  readonly dim: ReadonlyArray<readonly [number, number, number]>;
 }
 
 interface RecordedSession {
@@ -113,6 +167,8 @@ interface RecordedSession {
   readonly sends: readonly RecordedSend[];
   readonly hooks: readonly RecordedHook[];
   readonly marks: readonly RecordedMark[];
+  /* The captured screens, for a session recorded as screens, not chunks. */
+  readonly frames?: readonly RecordedFrame[];
 }
 
 interface Chunk {
@@ -144,18 +200,41 @@ interface ReplayedSend {
 }
 
 function recordedSessions(): RecordedSession[] {
-  return ['recordings.json', 'recordings-r12.json', 'recordings-r13.json']
+  return ['recordings.json', 'recordings-r12.json', 'recordings-r13.json', 'recordings-ctrl-r.json', 'recordings-ctrl-r-ends.json']
     .flatMap((file) => (JSON.parse(readFileSync(join(DIR, file), 'utf8')) as { sessions: RecordedSession[] }).sessions);
 }
 
 /* The bytes the terminal sends for each key a mark names by tmux's name. A
    paste is any write that is no history key. */
 const KEY_BYTES: Readonly<Record<string, string>> = {
-  Enter: '\r', Escape: '\x1b', Up: '\x1b[A', Down: '\x1b[B', 'C-c': '\x03', 'C-p': '\x10', 'C-n': '\x0e', 'C-u': '\x15', BTab: '\x1b[Z', x: 'x',
-  paste: '\x1b[200~',
+  Enter: '\r', Escape: '\x1b', Up: '\x1b[A', Down: '\x1b[B', 'C-c': '\x03', 'C-p': '\x10', 'C-n': '\x0e', 'C-u': '\x15', 'C-r': '\x12', Tab: '\t',
+  BTab: '\x1b[Z', BSpace: '\x7f', x: 'x', paste: '\x1b[200~',
 };
+/* The pace of the user's typing in the screen recordings (RecordedMark.typed). */
+const TYPED_KEY_MS = 40;
+
+/* The chunk that draws a captured screen whole: each row from its first
+   column, with its dim runs dim, then the cursor where it was. Each
+   character of these screens takes one cell. */
+function frameChunk(frame: RecordedFrame): Chunk {
+  let bytes = '\x1b[0m\x1b[H\x1b[2J';
+  frame.rows.forEach((text, y) => {
+    bytes += `\x1b[${y + 1};1H`;
+    let dim = false;
+    [...text].forEach((char, x) => {
+      const inDim = frame.dim.some(([row, from, to]) => row === y && x >= from && x < to);
+      if (inDim !== dim) bytes += inDim ? '\x1b[2m' : '\x1b[22m';
+      dim = inDim;
+      bytes += char;
+    });
+    if (dim) bytes += '\x1b[22m';
+  });
+  bytes += `\x1b[${frame.cursor[1] + 1};${frame.cursor[0] + 1}H`;
+  return { at: frame.t_ms, bytes: Buffer.from(bytes) };
+}
 
 function chunksOf(session: RecordedSession): Chunk[] {
+  if (session.frames) return session.frames.map(frameChunk);
   const raw = gunzipSync(readFileSync(join(DIR, `${session.name}.bin.gz`)));
   const chunks: Chunk[] = [];
   for (let i = 0; i < raw.length;) {
@@ -172,8 +251,19 @@ function messageOf(send: RecordedSend): ScreenMessage {
   return screenMessage(parts)!;
 }
 
+/* A prompt the user types into the box from `at` on, one key every
+   PROMPT_KEY_MS, which the replay draws on the box's glyph row as Claude
+   Code redraws it at each key, and then clears with Ctrl+U. */
+interface UserPrompt {
+  readonly at: number;
+  readonly text: string;
+}
+
+const PROMPT_KEY_MS = 4;
+
 type Event =
   | { readonly at: number; readonly kind: 'chunk'; readonly chunk: Chunk }
+  | { readonly at: number; readonly kind: 'draw'; readonly key: string; readonly text: string }
   | { readonly at: number; readonly kind: 'arm'; readonly send: RecordedSend }
   | { readonly at: number; readonly kind: 'enter'; readonly send: RecordedSend }
   | { readonly at: number; readonly kind: 'key'; readonly bytes: string }
@@ -183,7 +273,7 @@ type Event =
 /* The order of events at the same time: arms, keys, Enters and resizes go
    before the chunk the pty answers them with, and the key of Cowork's Enter
    before its enter, as the pty host hands them over. */
-const ORDER: Record<Event['kind'], number> = { arm: 0, key: 1, enter: 2, resize: 3, hook: 4, chunk: 5 };
+const ORDER: Record<Event['kind'], number> = { arm: 0, key: 1, enter: 2, resize: 3, hook: 4, chunk: 5, draw: 5 };
 
 /* An older open send that shares the row's note lines, link lines and
    pasted line counts but not its first line, armed and entered at the
@@ -193,18 +283,32 @@ function ghostOf(send: RecordedSend): RecordedSend {
   return { ...send, send: `${send.send}_older`, parts: [['typed', first[1].replace(send.send, `${send.send}_older`)], ...rest] };
 }
 
+/* The chunk that draws `text` as the input on the box's glyph row, from
+   its third column, with the rest of the row cleared. */
+function promptChunk(terminal: Terminal, at: number, text: string): Chunk {
+  const screen = snapshotOf(terminal);
+  const box = findInputBox(screen.rows.map((row) => rowText(row.map((run) => run.text).join(''))), screen.cols);
+  if (!box || box.glyph === null) throw new Error(`no input box to type into at ${at}`);
+  return { at, bytes: Buffer.from(`\x1b[${box.first + 1};3H\x1b[0m${text}\x1b[K`) };
+}
+
 /* Replays a session's chunks through the watch, with the sends it typed,
-   and an older ghost (ghostOf) of each send `ghosts` names. */
-async function replaySession(session: RecordedSession, ghosts: ReadonlySet<string> = new Set()): Promise<ReplayedSend[]> {
+   an older ghost (ghostOf) of each send `ghosts` names, and the user's own
+   `prompts`. */
+async function replaySession(
+  session: RecordedSession, ghosts: ReadonlySet<string> = new Set(), prompts: readonly UserPrompt[] = [],
+): Promise<ReplayedSend[]> {
   const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
   const watch: RestoreWatch = createRestoreWatch();
   const read = liveBoxReader(terminal);
   const recalls = liveRecallReader(terminal);
+  const takesQueued = liveQueuedReader(terminal);
   const ends = session.marks.filter((mark) => mark.label === 'idle-start' || mark.label.endsWith('-end'));
   const startedAt = Math.min(...ends.map((mark) => mark.t_ms));
   const events: Event[] = chunksOf(session).map((chunk) => ({ at: chunk.at, kind: 'chunk', chunk }));
   for (const mark of session.marks) {
     for (const key of mark.key ?? []) events.push({ at: mark.t_ms, kind: 'key', bytes: KEY_BYTES[key] });
+    [...mark.typed ?? ''].forEach((key, index) => events.push({ at: mark.t_ms + index * TYPED_KEY_MS, kind: 'key', bytes: key }));
     if (mark.label === 'resize' && mark.rows !== undefined) events.push({ at: mark.t_ms, kind: 'resize', cols: mark.cols ?? session.cols, rows: mark.rows });
   }
   const replayed = new Map<string, ReplayedSend>();
@@ -230,12 +334,17 @@ async function replaySession(session: RecordedSession, ghosts: ReadonlySet<strin
     if (hook.who !== 'relay' || hook.phase !== 'start' || hook.event !== 'UserPromptSubmit' || hook.agent_id) continue;
     events.push({ at: hook.t_ms + HOOK_DELIVERY_MS, kind: 'hook', startedAt: hook.t_ms, head: promptHead(hook.first ?? '') });
   }
+  for (const prompt of prompts) {
+    const keys = [...prompt.text];
+    keys.forEach((key, index) => events.push({ at: prompt.at + index * PROMPT_KEY_MS, kind: 'draw', key, text: keys.slice(0, index + 1).join('') }));
+    events.push({ at: prompt.at + keys.length * PROMPT_KEY_MS, kind: 'draw', key: KEY_BYTES['C-u'], text: '' });
+  }
   events.sort((a, b) => a.at - b.at || ORDER[a.kind] - ORDER[b.kind]);
   const entered = new Set<string>();
   const take = (reports: ReadonlyArray<{ id: string; kind: RestoreReportKind; at: number }>, postedAt: number) => {
     for (const report of reports) replayed.get(report.id)!.reports.push({ kind: report.kind, at: report.at, postedAt: Math.max(postedAt, report.at) });
   };
-  /* The pty host's settle read (coding-pty-host.ts's settleLater): a read
+  /* The pty host's settle read (pty-host-screen.ts's settleLater): a read
      of the box when the watch's settleAt is due, again while one waits. */
   let settleAt: number | null = null;
   const settleBefore = (at: number) => {
@@ -254,13 +363,15 @@ async function replaySession(session: RecordedSession, ghosts: ReadonlySet<strin
       watch.enter(event.at);
       entered.add(event.send.send);
     } else if (event.kind === 'key') {
-      watch.key(event.bytes, recalls);
+      watch.key(event.bytes, recalls, takesQueued);
     } else if (event.kind === 'resize') {
       terminal.resize(event.cols, event.rows);
     } else if (event.kind === 'hook') {
       take(watch.promptHook(event.startedAt, event.head), event.at);
     } else {
-      await new Promise<void>((resolve) => terminal.write(event.chunk.bytes, resolve));
+      if (event.kind === 'draw') watch.key(event.key, recalls, takesQueued);
+      const chunk = event.kind === 'draw' ? promptChunk(terminal, event.at, event.text) : event.chunk;
+      await new Promise<void>((resolve) => terminal.write(chunk.bytes, resolve));
       const started = performance.now();
       const reports = watch.frame(read, event.at);
       const cost = performance.now() - started;
@@ -277,7 +388,7 @@ async function replaySession(session: RecordedSession, ghosts: ReadonlySet<strin
         if (stopped.some((entry) => stoppedEntryIs(entry, send.message))) send.stopFrames.push(event.at);
       }
     }
-    if (settleAt === null && (event.kind === 'chunk' || event.kind === 'hook')) settleAt = watch.settleAt();
+    if (settleAt === null && (event.kind === 'chunk' || event.kind === 'draw' || event.kind === 'hook')) settleAt = watch.settleAt();
   }
   settleBefore(Infinity);
   terminal.dispose();
@@ -367,6 +478,27 @@ const ROWS: Record<string, Row> = {
   idleblock: { what: 'a 1.5 s user prompt hook that exits 2, at an idle writer', truth: true, fromEnter: true },
   queuedpass: { what: 'a 2 s user prompt hook that passes on a message queued at a working writer', truth: false },
   queuedlong: { what: 'a 7 s user prompt hook that passes on a message queued at a working writer, whose turn ends first', truth: false },
+  ctrlrsame: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab", truth: false },
+  ctrlresc: { what: 'Ctrl+R on a tray message in history, its match accepted with Esc, which renumbers its paste placeholder', truth: false },
+  ctrlrstale: { what: 'Ctrl+R with no matching prompt, the earlier partial match left in the box accepted with Tab', truth: false },
+  ctrlrcc: { what: "Ctrl+R on the delivered message's own words, then Ctrl+C, which closes the search and empties the box", truth: false },
+  ctrlrccdraft: { what: "Ctrl+R over the user's draft on an earlier prompt in history, then Ctrl+C, which puts the draft back", truth: false },
+  ctrlrescnone: { what: 'Ctrl+R on a query that matches nothing, then Esc, which closes the search and empties the box', truth: false },
+  ctrlrbs: { what: 'Ctrl+R, then Backspace on the empty query, which leaves the search open', truth: false },
+  ctrlracceptesc: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab, then Esc at the idle writer", truth: false },
+  ctrlrqtabesc: {
+    what: 'a message queued at a working writer, Ctrl+R, its match accepted with Tab, then Esc, which sends the queued message as the next turn',
+    truth: false,
+  },
+  ctrlrqccesc: { what: 'a message queued at a working writer, Ctrl+R, Ctrl+C, then Esc, which sends the queued message as the next turn', truth: false },
+  ctrlrqccup: { what: 'a message queued at a working writer, Ctrl+R, Ctrl+C, then Up on the queued message', truth: true },
+  ctrlrqtabup: { what: 'a message queued at a working writer, Ctrl+R, its match accepted with Tab, then Up, which puts the message back over the match', truth: true },
+  ctrlrqsearchesc: { what: 'a message queued at a working writer, Ctrl+R, then Esc in the search, which accepts its match while the turn runs on', truth: false },
+  ctrlrqtabuptall: {
+    what: 'a 33-line message queued at a working writer, Ctrl+R, its match accepted with Tab, then Up, which puts the message back over the match in a box taller than the tab',
+    truth: true,
+  },
+  ctrlracceptup: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab, then Up, which recalls it from history", truth: false },
 };
 
 function truthOf(row: ReplayedSend): boolean | undefined {
@@ -425,8 +557,31 @@ describe('the restore watch on the live recordings', async () => {
   it('covers every row of the table at 120x32 and 100x24, with 1, 3 and 5 notes, and the resized tab', () => {
     expect(new Set(rows.map(({ row }) => row.send.scenario))).toEqual(new Set(Object.keys(ROWS)));
     expect(new Set(SESSIONS.map((session) => `${session.cols}x${session.rows}`))).toEqual(new Set(['120x32', '100x24', '100x70', '100x23']));
-    expect(new Set(SESSIONS.filter((session) => session.sends.length > 0)
+    expect(new Set(SESSIONS.filter((session) => session.sends.length > 0 && !session.frames)
       .map((session) => session.sends[0].parts.filter(([kind]) => kind === 'pasted').length))).toEqual(new Set([1, 3, 5]));
+  });
+
+  it('draws each captured screen of the Ctrl+R recordings as it was captured', async () => {
+    const recorded = SESSIONS.filter((session) => session.frames);
+    expect(recorded.map((session) => session.name)).toEqual([
+      'ctrlr-tab-same', 'ctrlr-esc', 'ctrlr-tab-stale', 'ctrlr-cc', 'ctrlr-cc-draft', 'ctrlr-esc-none', 'ctrlr-bs', 'ctrlr-accept-esc',
+      'ctrlr-q-tab-esc', 'ctrlr-q-cc-esc', 'ctrlr-q-cc-up', 'ctrlr-q-tab-up', 'ctrlr-q-search-esc', 'ctrlr-q-tab-up-tall', 'ctrlr-accept-up',
+    ]);
+    for (const session of recorded) {
+      const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
+      for (const frame of session.frames!) {
+        await new Promise<void>((resolve) => terminal.write(frameChunk(frame).bytes, resolve));
+        const screen = snapshotOf(terminal);
+        const label = `${session.name} at ${frame.t_ms}`;
+        expect(screen.rows.map((row) => row.map((run) => run.text).join('').trimEnd()), label).toEqual(frame.rows.map((row) => row.trimEnd()));
+        /* Each character's cell as dim (d) or plain (.), blanks left blank. */
+        const drawn = screen.rows.map((row) => row.map((run) => run.text.replace(/[^ ]/gu, run.dim ? 'd' : '.')).join('').trimEnd());
+        const captured = frame.rows.map((row, y) => [...row].map((char, x) => (char === ' ' ? ' '
+          : frame.dim.some(([dimRow, from, to]) => dimRow === y && x >= from && x < to) ? 'd' : '.')).join('').trimEnd());
+        expect(drawn, label).toEqual(captured);
+      }
+      terminal.dispose();
+    }
   });
 
   it("reports every true restore and stop row at its first frame, with its kind, before any later key", () => {
@@ -499,6 +654,39 @@ describe('the restore watch on the live recordings', async () => {
     expect(wrong).toEqual([]);
   });
 
+  /* r13-h120 and r13-h100 show no chunk for 1 s after idlepass's end, its
+     message delivered and the box empty. There the user types a prompt that
+     holds the message's note line, then one that holds its link line, its
+     last line. Neither shows the message's first line, so neither is the
+     message put back. Then the user types the first line itself, which the
+     watch reports, so the typing reaches it. */
+  it("reports nothing for the user's own prompts that hold the delivered message's note line or link line", async () => {
+    for (const name of ['r13-h120', 'r13-h100']) {
+      const session = SESSIONS.find((recorded) => recorded.name === name)!;
+      const send = session.sends.find((recorded) => recorded.scenario === 'idlepass')!;
+      const from = session.marks.find((mark) => mark.label === 'idlepass-end')!.t_ms + 50;
+      const until = session.marks.find((mark) => mark.label === 'idleblock-arm')!.t_ms;
+      const lines = messageOf(send);
+      const note = 'My note: reply with the single word ok. Then do the same for the intro.';
+      const link = 'Open [page.md:7](library:pg_dlive13#L7) and quote it again';
+      const first = 'snd_dl13ip: notes from the Library tray on page.md.';
+      expect(lines.marks).toEqual(expect.arrayContaining(['Mynotereplywiththesinglewordok', lines.last]));
+      expect(lines.last).toBe('pagemd7librarypgdlive13L7');
+      const gap = 300;
+      const prompts = [{ at: from, text: note }, { at: from + gap, text: link }, { at: from + 2 * gap, text: first }];
+      for (const prompt of prompts) expect((prompt.text.length + 1) * PROMPT_KEY_MS).toBeLessThan(gap);
+      expect(from + 3 * gap).toBeLessThan(until);
+      const replayedSends = await replaySession(session, new Set(), prompts);
+      const row = replayedSends.find((replayedSend) => replayedSend.send.send === send.send)!;
+      const restores = row.reports.filter((report) => report.kind === 'restored' && report.at >= from && report.at < until);
+      /* The first line's last letter is the key before its full stop. */
+      expect(restores.map((report) => Math.round(report.at - from)), name).toEqual([2 * gap + (first.length - 2) * PROMPT_KEY_MS]);
+      /* readBoxMessage, which messageLeft reads, reads each frame of the
+         first two prompts, and the Ctrl+U after each, as not holding it. */
+      expect(row.outFrames.filter((at) => at >= from && at < from + 2 * gap).length, name).toBe(note.length + link.length + 2);
+    }
+  });
+
   it('lets only the newest of two open sends report a tall box they could both hold', () => {
     const ghosts = replayed.flat().filter((row) => row.send.send.endsWith('_older'));
     expect(ghosts.length).toBe(GHOSTS.size);
@@ -528,14 +716,35 @@ function median(values: readonly number[]): number {
   return sorted.length === 0 ? 0 : Number(sorted[Math.floor(sorted.length / 2)].toFixed(4));
 }
 
-/* The watch's cost while a turn streams: each session's "write about 300
-   words" turns, from the user's Enter to the turn's Stop hook, replayed with
-   no watch and with 1, 5, 20, 50 and 100 open sends' watches armed, entered
-   and out before the turn, every one with the same note lines, so each
-   frame's claim count is at its most. The median added cost per parsed
-   write must stay under 0.2 ms up to RESTORE_WATCHES_MAX, which is at least
-   20 (C17). Measured only when RESTORE_COST names a file to append the
-   numbers to, since a timing depends on the machine's load. */
+/* A session's "write about 300 words" turns, from the user's Enter to the
+   turn's Stop hook. */
+function streamingTurns(session: RecordedSession): Array<{ readonly from: number; readonly to: number }> {
+  return session.marks.filter((mark) => mark.label === 'user-enter').map((mark) => {
+    const stop = session.hooks.find((hook) => hook.who === 'relay' && hook.event === 'Stop' && hook.phase === 'start' && hook.t_ms > mark.t_ms);
+    return stop ? { from: mark.t_ms, to: stop.t_ms } : null;
+  }).filter((turn): turn is { from: number; to: number } => turn !== null);
+}
+
+/* Arms `count` open sends' watches, each the session's first send under
+   its own id, so every one has the same note lines, and enters them. */
+function armSameNotes(watch: RestoreWatch, session: RecordedSession, count: number): void {
+  const template = session.sends[0];
+  for (let i = 0; i < count; i += 1) {
+    const send = { ...template, send: `snd_cost${i}`, parts: [['typed', template.parts[0][1].replace(template.send, `snd_cost${i}`)], ...template.parts.slice(1)] } as RecordedSend;
+    watch.arm({ id: send.send, message: messageOf(send) });
+  }
+  watch.enter(0);
+}
+
+/* The watch's cost while a turn streams: each session's streaming turns
+   (streamingTurns) replayed with no watch and with 1, 5, 20, 50 and 100
+   open sends' watches armed, entered and out before the turn, every one
+   with the same note lines, so each frame's claim count is at its most.
+   The median added cost per parsed write must stay under 0.2 ms up to
+   RESTORE_WATCHES_MAX, which is at least 20. Measured only when
+   RESTORE_COST names a file to append the numbers to, since a timing
+   depends on the machine's load; the scan count below guards the same cost
+   in every run. */
 describe.skipIf(!process.env.RESTORE_COST)("the restore watch's cost while a turn streams", () => {
   it('measures the box read per parsed write and the replay CPU, against no watch', async () => {
     const results: Array<Record<string, unknown>> = [];
@@ -544,20 +753,12 @@ describe.skipIf(!process.env.RESTORE_COST)("the restore watch's cost while a tur
       let cpuMicros = 0;
       let writes = 0;
       for (const session of SESSIONS) {
-        const turns = session.marks.filter((mark) => mark.label === 'user-enter').map((mark) => {
-          const stop = session.hooks.find((hook) => hook.who === 'relay' && hook.event === 'Stop' && hook.phase === 'start' && hook.t_ms > mark.t_ms);
-          return stop ? { from: mark.t_ms, to: stop.t_ms } : null;
-        }).filter((turn): turn is { from: number; to: number } => turn !== null);
+        const turns = streamingTurns(session);
         if (turns.length === 0) continue;
         const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
         const watch = createRestoreWatch(Math.max(watches, 1));
         const read = liveBoxReader(terminal);
-        const template = session.sends[0];
-        for (let i = 0; i < watches; i += 1) {
-          const send = { ...template, send: `snd_cost${i}`, parts: [['typed', template.parts[0][1].replace(template.send, `snd_cost${i}`)], ...template.parts.slice(1)] } as RecordedSend;
-          watch.arm({ id: send.send, message: messageOf(send) });
-        }
-        watch.enter(0);
+        armSameNotes(watch, session, watches);
         for (const chunk of chunksOf(session)) {
           const streaming = turns.some((turn) => chunk.at >= turn.from && chunk.at <= turn.to);
           const cpu = streaming ? process.cpuUsage() : null;
@@ -589,6 +790,78 @@ describe.skipIf(!process.env.RESTORE_COST)("the restore watch's cost while a tur
       if ((result.watches as number) <= RESTORE_WATCHES_MAX) expect(result.medianAddedMs as number).toBeLessThan(0.2);
     }
   }, 120_000);
+});
+
+/* A reader whose frames count the watch's scans of their text: each scan
+   of a mark (BoxFrame.skeleton's indexOf or includes) adds one. It gives
+   the same counting frame for the same frame the live reader reuses, and
+   says whether its last read gave the frame the read before it gave. */
+interface ScanCountingReader {
+  scans(): number;
+  repeated(): boolean;
+  read(): BoxFrame | null;
+}
+
+function scanCountingReader(read: () => BoxFrame | null): ScanCountingReader {
+  let scans = 0;
+  let last: BoxFrame | null = null;
+  let repeated = false;
+  const counting = new WeakMap<BoxFrame, BoxFrame>();
+  const countingText = (text: string) => Object.assign(new String(text), {
+    indexOf: (search: string, from?: number) => { scans += 1; return text.indexOf(search, from); },
+    includes: (search: string, from?: number) => { scans += 1; return text.includes(search, from); },
+  });
+  return {
+    scans: () => scans,
+    repeated: () => repeated,
+    read: (): BoxFrame | null => {
+      const frame = read();
+      repeated = frame !== null && frame === last;
+      last = frame;
+      if (!frame) return null;
+      let counted = counting.get(frame);
+      if (!counted) {
+        counted = { ...frame, skeleton: countingText(frame.skeleton) as unknown as string };
+        counting.set(frame, counted);
+      }
+      return counted;
+    },
+  };
+}
+
+/* The same cost, by a count a machine's load can't move: with
+   RESTORE_WATCHES_MAX watches of the same note lines armed, a frame the
+   live reader gives again while a turn streams over an unchanged box costs
+   the watch no scan of a mark, however many such frames come. */
+describe("the restore watch's mark scans while a turn streams", () => {
+  it(`scans no mark for a frame the live reader gives again, with ${RESTORE_WATCHES_MAX} watches armed`, async () => {
+    let repeats = 0;
+    let changedScans = 0;
+    const wrong: string[] = [];
+    for (const name of ['d120x32n3-s3', 'd100x24n5-s4']) {
+      const session = SESSIONS.find((recorded) => recorded.name === name)!;
+      const turns = streamingTurns(session);
+      const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
+      const watch = createRestoreWatch();
+      const reader = scanCountingReader(liveBoxReader(terminal));
+      armSameNotes(watch, session, RESTORE_WATCHES_MAX);
+      expect(watch.size()).toBe(RESTORE_WATCHES_MAX);
+      for (const chunk of chunksOf(session)) {
+        await new Promise<void>((resolve) => terminal.write(chunk.bytes, resolve));
+        const before = reader.scans();
+        watch.frame(reader.read, chunk.at);
+        if (!turns.some((turn) => chunk.at >= turn.from && chunk.at <= turn.to)) continue;
+        const scans = reader.scans() - before;
+        if (!reader.repeated()) changedScans += scans;
+        else if (scans > 0) wrong.push(`${name} at ${Math.round(chunk.at - turns[0].from)}: ${scans} scans`);
+        else repeats += 1;
+      }
+      terminal.dispose();
+    }
+    expect(wrong).toEqual([]);
+    expect(repeats).toBeGreaterThan(100);
+    expect(changedScans).toBeGreaterThan(0);
+  });
 });
 
 /* Shift+Tab through the permission modes in r12-d120x32n1-s5, a launch at

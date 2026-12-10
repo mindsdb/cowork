@@ -29,7 +29,7 @@ import { FACTORY_NEWER_REFUSAL } from '../../shared/factory-contract';
 import { SERVER_REFUSAL_PREFIX } from '../../shared/server-launch';
 import type { CodexModelsRead, FactoryCliVersions } from '../../shared/factory-cli';
 import { listMindsOrgs } from '../minds-auth';
-import { organizationIds, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc, type FactoryRecordsIpc } from './ipc';
+import { organizationIds, registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc, type FactoryRecordsIpc } from './ipc';
 import { noteFactoryStart, resetFactoryStartGuardForTests, settleFailedFactoryStart } from './restore-guard';
 
 /* A newer-data refusal publishes without touching any file. */
@@ -165,6 +165,43 @@ describe('registerFactoryHealthIpc', () => {
     await expect(askModels(mainFrame)).resolves.toEqual(models);
     expect(readCodexBundledModels).toHaveBeenCalledTimes(2);
     expect(readFactoryCliVersions).not.toHaveBeenCalled();
+  });
+});
+
+describe('registerFactoryDraftIpc', () => {
+  /* A main window whose session counts the writes of its storage to disk. */
+  function mainWindowWithSession(destroyed = false) {
+    const mainFrame = { name: 'main frame' };
+    const flushStorageData = vi.fn();
+    const window = { isDestroyed: () => destroyed, webContents: { mainFrame } } as unknown as BrowserWindow;
+    return { window, mainFrame, flushStorageData };
+  }
+
+  function ask(senderFrame: unknown, flushStorageData: () => void): unknown {
+    return electron.handlers.get(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH)?.({ senderFrame, sender: { session: { flushStorageData } } });
+  }
+
+  it("writes the main window's storage to disk when its main frame asks", () => {
+    const { window, mainFrame, flushStorageData } = mainWindowWithSession();
+    registerFactoryDraftIpc(() => window);
+
+    ask(mainFrame, flushStorageData);
+    ask(mainFrame, flushStorageData);
+    expect(flushStorageData).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a subframe, another window's frame, and a window that is gone", () => {
+    const { window, flushStorageData } = mainWindowWithSession();
+    const other = mainWindowWithSession();
+    registerFactoryDraftIpc(() => window);
+    expect(() => ask({ name: 'subframe' }, flushStorageData)).toThrow('refused');
+    expect(() => ask(other.mainFrame, flushStorageData)).toThrow('refused');
+
+    const gone = mainWindowWithSession(true);
+    electron.handlers.clear();
+    registerFactoryDraftIpc(() => gone.window);
+    expect(() => ask(gone.mainFrame, flushStorageData)).toThrow('refused');
+    expect(flushStorageData).not.toHaveBeenCalled();
   });
 });
 

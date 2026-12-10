@@ -80,7 +80,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
     session_id: SESSION, launch_seq: 41, name: build ? 'build-12' : 'start-work-12', flow_agent: build ? 'build' : 'start_work',
     work_item_id: 'wi_12', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
     ultracode: false, mode: 'manual', permission_mode: shape === 'ask_first' ? 'default' : null, start_line: 'Start work item 12.',
-    memory_md: '# Rules\n', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    memory_md: '# Rules\n', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
     ...(shape === 'ask_first' && { ask_first: true }),
   };
 }
@@ -91,7 +91,7 @@ function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunch
     harness: 'claude_code', harness_session_id: HARNESS_SESSION, cwd: worktree, worktree: 'wt_1', extra_dirs: [otherWorktree],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: {},
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: {}, sideload_locked: false,
     start_line: null, trust_step: false, ask_first: false, pick_hint: null,
   };
 }
@@ -123,6 +123,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
   };
   const deps: FactoryLauncherDeps = {
     client: client as unknown as LaunchClient,
+    projectChecks: async () => [],
     preflight: async () => {
       const preflight = await runLaunchPreflight({
         coworkHome: account, sidecarHealthy: () => true,
@@ -161,6 +162,8 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     writeFolder: async () => ({ ok: true }),
     rewriteFolder: async () => ({ ok: true }),
     removeFolder: async () => {},
+    /* The lock is off in every cell here, so the launch passes both flags and never delivers. */
+    sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     restoreWorktrees: async () => { throw new Error('every folder is in place'); },
     folderExists: async () => true,
     transcriptPermissionMode: async () => ({ kind: 'none' }),
@@ -169,7 +172,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     redirects: {
       input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), inputMark: () => 0,
       keysSince: () => false, stopKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
-      resize: () => {}, submitHeld: () => false,
+      resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {},
     },
     readEditorMode: async () => 'normal',
     forkPtyHost: () => {

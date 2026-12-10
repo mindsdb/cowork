@@ -2,9 +2,9 @@ import { Terminal } from '@xterm/headless';
 import { describe, expect, it } from 'vitest';
 import { SCREEN_TERMINAL_OPTIONS, screenMessage, type BoxFrame, type ScreenMessage, type StoppedEntry } from './claude-screen';
 import {
-  createRestoreWatch, liveBoxReader, OUT_SETTLE_MS, PROMPT_HEAD_MAX_CHARS, promptHead, readRestoreArm, RESTORE_SETTLE_MS, RESTORE_WATCHES_MAX,
-  type RestoreWatch,
+  createRestoreWatch, liveBoxReader, OUT_SETTLE_MS, readRestoreArm, RESTORE_SETTLE_MS, RESTORE_WATCHES_MAX, type RestoreWatch,
 } from './restore-watch';
+import { PROMPT_HEAD_MAX_CHARS, promptHead } from './screen-skeleton';
 
 /* A tray-shaped message of one note, whose note line and link line the
    page's other sends share. */
@@ -56,6 +56,7 @@ const SHARED_TAIL = box('[Pasted text #3 +1 lines] My note: reply with the singl
 /* The rows over the box: A's prompt entry, ended by the stop row. */
 const A_STOPPED: StoppedEntry = { head: skeleton('snd_a: notes from the Library tray on page.md.'), skeleton: skeleton(A_TEXT) };
 const UP = '\x1b[A';
+const CTRL_R = '\x12';
 const A_HEAD = promptHead('snd_a: notes from the Library tray on page.md.\n\nmore');
 
 /* A watch armed and entered for `id`, typed at 0 and entered at 100. */
@@ -237,7 +238,7 @@ describe('the restore watch', () => {
     expect(watch.frame(A_BOX, 400)).toEqual([{ id: 'a', kind: 'restored', at: 400 }]);
     /* The user presses Enter on the restored message, and a hook blocks it
        again before Claude Code draws the box empty: the box never reads out. */
-    watch.key('\r', () => false);
+    watch.key('\r', () => false, () => false);
     expect(watch.frame(redrawn(1), 520)).toEqual([]);
     expect(watch.promptHook(500, promptHead('snd_a: notes from the Library tray on page.md.'))).toEqual([]);
     expect(watch.frame(redrawn(1), 570)).toEqual([{ id: 'a', kind: 'restored', at: 520 }]);
@@ -283,6 +284,55 @@ describe('the restore watch', () => {
     ]);
   });
 
+  it("never reports a prompt of the user's that holds a note line, a passage line or the link line, after the box read out", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    expect(watch.frame(box('My note: reply with the single word ok. Then do the same for the intro.'), 400)).toEqual([]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text. Is that still right?"), 450)).toEqual([]);
+    expect(watch.frame(box('Open [page.md:7](library:pg_1#L7) and quote it'), 500)).toEqual([]);
+    /* A box taller than the screen shows its last line with no other mark,
+       or a note line with no last line. */
+    expect(watch.frame(box('[page.md:7](library:pg_1#L7)', { tall: true }), 550)).toEqual([]);
+    expect(watch.frame(box('My note: reply with the single word ok.', { tall: true }), 600)).toEqual([]);
+    /* The message itself still reports. */
+    expect(watch.frame(A_BOX, 700)).toEqual([{ id: 'a', kind: 'restored', at: 700 }]);
+  });
+
+  it("never reads a prompt of the user's that holds a note line, after the message's prompt hook, as the box Claude Code put back", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    expect(watch.promptHook(115, A_HEAD)).toEqual([]);
+    const typed = box('My note: reply with the single word ok. And the intro too?', { draw: 1 });
+    expect(watch.frame(typed, 140)).toEqual([]);
+    expect(watch.settleAt()).toBeNull();
+    expect(watch.frame(typed, 140 + RESTORE_SETTLE_MS)).toEqual([]);
+  });
+
+  it('reads a restored message the user deletes from its end, its last line gone first, as neither held nor out', () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    expect(watch.frame(box(A_TEXT, { tall: true }), 400)).toEqual([{ id: 'a', kind: 'restored', at: 400 }]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text. [Pasted text #1 +1 lines] My note: reply with the single word ok.", { tall: true }), 500)).toEqual([]);
+    expect(watch.frame(box("Passage 1 at page.md:7. The page's text.", { tall: true }), 600)).toEqual([]);
+    expect(watch.frame(box("snd_a: notes from the Library tray on page.md. Passage 1 at page.md:7. The page's text."), 700)).toEqual([]);
+    expect(watch.frame(box('snd_a: notes from the Library tray on page.md.'), 800)).toEqual([]);
+    expect(watch.frame(EMPTY, 900)).toEqual([]);
+  });
+
+  it('lets a send whose note line alone is left once a newer send took the shared last line report nothing', () => {
+    const own = (sendId: string, note: string) => screenMessage([
+      { kind: 'typed', text: `${sendId}: notes from the Library tray on page.md.\n` },
+      { kind: 'pasted', text: 'The page reads one line.\nAnd a second.' },
+      { kind: 'typed', text: `\nMy note: ${note}\n[page.md:7](library:pg_1#L7)` },
+    ])!;
+    const watch = createRestoreWatch();
+    watch.arm({ id: 'a', message: own('snd_a', 'check the older paragraph first.') });
+    watch.arm({ id: 'b', message: own('snd_b', 'reply with the single word ok.') });
+    watch.enter(100);
+    watch.frame(EMPTY, 150);
+    const tail = 'My note: check the older paragraph first. My note: reply with the single word ok. [page.md:7](library:pg_1#L7)';
+    expect(watch.frame(box(tail, { tall: true }), 400)).toEqual([{ id: 'b', kind: 'restored', at: 400 }]);
+  });
+
   it('never reports a box that shows only a paste placeholder of the same line count', () => {
     const watch = entered(createRestoreWatch(), 'a', A);
     watch.frame(EMPTY, 150);
@@ -294,13 +344,13 @@ describe('the restore watch', () => {
     const watch = entered(createRestoreWatch(), 'a', A);
     watch.frame(EMPTY, 150);
     const tall = box('[Pasted text #1 +1 lines] My note: reply with the single word ok. [page.md:7](library:pg_1#L7)', { tall: true });
-    watch.key(UP, () => true);
+    watch.key(UP, () => true, () => false);
     expect(watch.frame(tall, 400)).toEqual([]);
     /* A focus report or a cursor key changes nothing in the box. */
-    watch.key('\x1b[I', () => false);
-    watch.key('\x1b[D', () => false);
+    watch.key('\x1b[I', () => false, () => false);
+    watch.key('\x1b[D', () => false, () => false);
     expect(watch.frame(tall, 450)).toEqual([]);
-    watch.key('x', () => true);
+    watch.key('x', () => true, () => false);
     expect(watch.frame(tall, 500)).toEqual([{ id: 'a', kind: 'restored', at: 500 }]);
   });
 
@@ -309,11 +359,11 @@ describe('the restore watch', () => {
     watch.frame(EMPTY, 150);
     const tall = box('[Pasted text #1 +1 lines] My note: reply with the single word ok. [page.md:7](library:pg_1#L7)', { tall: true });
     let asked = 0;
-    watch.key(UP, () => { asked += 1; return false; });
+    watch.key(UP, () => { asked += 1; return false; }, () => false);
     expect(asked).toBe(1);
     expect(watch.frame(tall, 400)).toEqual([{ id: 'a', kind: 'restored', at: 400 }]);
     /* An Up once the box is empty again recalls from history. */
-    watch.key(UP, () => true);
+    watch.key(UP, () => true, () => false);
     watch.frame(EMPTY, 450);
     expect(watch.frame(tall, 500)).toEqual([]);
   });
@@ -323,7 +373,7 @@ describe('the restore watch', () => {
     watch.frame(EMPTY, 150);
     /* The user's Up while the hook runs recalls an earlier message of the
        page, whose note and link lines A shares, under its History label. */
-    watch.key(UP, () => true);
+    watch.key(UP, () => true, () => false);
     const earlier = 'snd_old: notes from the Library tray on page.md. My note: reply with the single word ok. [page.md:7](library:pg_1#L7)';
     expect(watch.frame(box(earlier, { recalled: true, draw: 1 }), 400)).toEqual([]);
     expect(watch.frame(box(earlier, { recalled: true, draw: 2 }), 440)).toEqual([]);
@@ -333,13 +383,125 @@ describe('the restore watch', () => {
     expect(watch.frame(box(`${earlier} ${A_TEXT}`, { tall: true, draw: 4 }), 3100)).toEqual([{ id: 'a', kind: 'restored', at: 3100 }]);
   });
 
+  it("reads a Ctrl+R match accepted with Tab or Esc as a recall, with no label, until a key after the accept edits the box", () => {
+    for (const accept of ['\t', '\x1b']) {
+      const watch = entered(createRestoreWatch(), 'a', A);
+      watch.frame(EMPTY, 150);
+      /* The search's query, a Backspace and a second Ctrl+R. */
+      for (const key of [CTRL_R, 's', 'n', '\x7f', CTRL_R]) watch.key(key, () => false, () => false);
+      expect(watch.frame(box(A_TEXT, { recalled: true, draw: 1 }), 400)).toEqual([]);
+      watch.key(accept, () => false, () => false);
+      /* Claude Code 2.1.337 draws the accepted match with no "History"
+         label and no search footer. */
+      expect(watch.frame(box(A_TEXT, { draw: 2 }), 500)).toEqual([]);
+      /* A focus report and Shift+Tab's mode cycle edit nothing. */
+      watch.key('\x1b[I', () => false, () => false);
+      watch.key('\x1b[Z', () => false, () => false);
+      expect(watch.frame(box(A_TEXT, { draw: 3 }), 900)).toEqual([]);
+      watch.key('x', () => false, () => false);
+      expect(watch.frame(box(`${A_TEXT}x`, { draw: 4 }), 1000), accept).toEqual([{ id: 'a', kind: 'restored', at: 1000 }]);
+    }
+  });
+
+  it('reads Ctrl+R as a recall whatever the box held, until an Enter', () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    watch.frame(box('my own draft'), 200);
+    watch.key(CTRL_R, () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { recalled: true, draw: 1 }), 400)).toEqual([]);
+    watch.key('\t', () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { draw: 2 }), 450)).toEqual([]);
+    /* The user's Enter submits the match, and a blocking hook puts it back
+       at once, within RESTORE_SETTLE_MS of the box drawn empty. */
+    watch.key('\r', () => false, () => false);
+    watch.frame(EMPTY, 1000);
+    expect(watch.frame(box(A_TEXT, { draw: 3 }), 1020)).toEqual([{ id: 'a', kind: 'restored', at: 1020 }]);
+  });
+
+  it("reads the box past an accepted Ctrl+R match's own showings, so a message a blocking hook puts back after it reports", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    /* The user searches while A's blocking hook runs, and accepts an
+       earlier message of the page, whose note and link lines A shares. */
+    watch.key(CTRL_R, () => false, () => false);
+    const earlier = 'snd_old: notes from the Library tray on page.md. My note: reply with the single word ok. [page.md:7](library:pg_1#L7)';
+    expect(watch.frame(box(earlier, { recalled: true, draw: 1 }), 400)).toEqual([]);
+    watch.key('\t', () => false, () => false);
+    expect(watch.frame(box(earlier, { draw: 2 }), 450)).toEqual([]);
+    expect(watch.frame(box(earlier, { draw: 3 }), 900)).toEqual([]);
+    /* The hook blocks A, and Claude Code puts it back after the match. */
+    expect(watch.frame(box(`${earlier} ${A_TEXT}`, { draw: 4 }), 3100)).toEqual([{ id: 'a', kind: 'restored', at: 3100 }]);
+  });
+
+  it("ends Ctrl+R's search at the Ctrl+C that closes it, so a message Up then takes back from the queue reports, tall or not", () => {
+    for (const restored of [A_BOX, SHARED_TAIL]) {
+      const watch = entered(createRestoreWatch(), 'a', A);
+      /* A waits in the queue under the running turn, and the box shows only
+         its dim hint. */
+      watch.frame(EMPTY, 150);
+      for (const key of [CTRL_R, 'z', 'z']) watch.key(key, () => false, () => false);
+      expect(watch.frame(box('an earlier prompt', { recalled: true, draw: 1 }), 400)).toEqual([]);
+      /* Claude Code 2.1.337 closes the search at a Ctrl+C and puts back the
+         box as it was, while the turn runs on. */
+      watch.key('\x03', () => false, () => false);
+      expect(watch.frame(EMPTY, 440)).toEqual([]);
+      /* Up on the queued message, which is no recall from history. */
+      watch.key(UP, () => false, () => false);
+      expect(watch.frame(restored, 800)).toEqual([{ id: 'a', kind: 'restored', at: 800 }]);
+    }
+  });
+
+  it("ends an accepted Ctrl+R match's recall at Up while a message waits in the queue, so the tall box Up puts it back in reports", () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    /* A waits in the queue under the running turn. */
+    watch.frame(EMPTY, 150);
+    watch.key(CTRL_R, () => false, () => true);
+    expect(watch.frame(box('an earlier prompt', { recalled: true, draw: 1 }), 400)).toEqual([]);
+    watch.key('\t', () => false, () => true);
+    expect(watch.frame(box('an earlier prompt', { draw: 2 }), 450)).toEqual([]);
+    /* The "Queued" row over the box says Up takes A back: Claude Code puts
+       it over the match, in a box whose top rule is out of sight. */
+    watch.key(UP, () => false, () => true);
+    const tall = box('[Pasted text #1 +1 lines] My note: reply with the single word ok. [page.md:7](library:pg_1#L7) an earlier prompt', { tall: true });
+    expect(watch.frame(tall, 800)).toEqual([{ id: 'a', kind: 'restored', at: 800 }]);
+  });
+
+  it('keeps Up after an accepted Ctrl+R match a recall from history when nothing waits in the queue, though the box is no empty one', () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    watch.key(CTRL_R, () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { recalled: true, draw: 1 }), 400)).toEqual([]);
+    watch.key('\t', () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { draw: 2 }), 450)).toEqual([]);
+    /* Up recalls A's message from history in a box whose "History" label
+       is out of sight. */
+    watch.key(UP, () => false, () => false);
+    expect(watch.frame(SHARED_TAIL, 800)).toEqual([]);
+    expect(watch.frame(SHARED_TAIL, 1200)).toEqual([]);
+  });
+
+  it('keeps an accepted Ctrl+R match a recall through an Esc, which leaves the match in the box', () => {
+    const watch = entered(createRestoreWatch(), 'a', A);
+    watch.frame(EMPTY, 150);
+    watch.key(CTRL_R, () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { recalled: true, draw: 1 }), 400)).toEqual([]);
+    watch.key('\t', () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { draw: 2 }), 500)).toEqual([]);
+    /* At an idle writer the Esc shows "esc again to clear" under the match;
+       at a working one it stops the turn and Claude Code sends a queued
+       message as the next turn. Neither puts a message in the box. */
+    watch.key('\x1b', () => false, () => false);
+    expect(watch.frame(box(A_TEXT, { draw: 3 }), 535)).toEqual([]);
+    expect(watch.frame(box(A_TEXT, { draw: 3 }), 1600)).toEqual([]);
+  });
+
   it('reads no recall from a history key while no watch runs, and a new arm ends one', () => {
     const watch = createRestoreWatch();
     let asked = 0;
-    watch.key(UP, () => { asked += 1; return true; });
+    watch.key(UP, () => { asked += 1; return true; }, () => false);
     expect(asked).toBe(0);
     entered(watch, 'a', A);
-    watch.key(UP, () => true);
+    watch.key(UP, () => true, () => false);
     entered(watch, 'b', B, 300);
     watch.frame(EMPTY, 350);
     expect(watch.frame(SHARED_TAIL, 400)).toEqual([{ id: 'b', kind: 'restored', at: 400 }]);
@@ -382,7 +544,7 @@ describe('the restore watch', () => {
     /* The user's own Enter went in after A's: a later stop row that ends
        with A's last line is the user's prompt's. */
     const userEnter = entered(createRestoreWatch(), 'a', A);
-    userEnter.key('\r', () => false);
+    userEnter.key('\r', () => false, () => false);
     expect(userEnter.frame(box('', { stopped: [bare] }), 300)).toEqual([]);
     expect(userEnter.frame(box('', { stopped: [bare, A_STOPPED] }), 400)).toEqual([{ id: 'a', kind: 'stopped', at: 400 }]);
     /* Another prompt's hook started after A's Enter. */
@@ -420,7 +582,7 @@ describe('the restore watch', () => {
       { id: 'a', kind: 'hooks_done', at: 1600 }, { id: 'a', kind: 'restored', at: 1600 },
     ]);
     const later = entered(createRestoreWatch(), 'a', A);
-    later.key('\r', () => false);
+    later.key('\r', () => false, () => false);
     expect(later.frame(box('', { hooks: true, draw: 1 }), 150)).toEqual([]);
   });
 
@@ -461,6 +623,16 @@ describe("the live mirror's box reader", () => {
     await new Promise<void>((resolve) => term.write('\x1b[3;3Hsnd_b', resolve));
     expect(read()).not.toBe(first);
     expect(read()?.skeleton).toBe('sndb');
+  });
+
+  it('reads the box again when its cells change only between dim and plain', async () => {
+    const term = await terminal(40, 6, `${RULE}\r\n❯ \x1b[2mPlease add a test for this\x1b[22m\r\n${RULE}\r\n  footer`);
+    const read = liveBoxReader(term);
+    expect(read()?.skeleton).toBe('');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3HPlease add a test for this`, resolve));
+    expect(read()?.skeleton).toBe('Pleaseaddatestforthis');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3H\x1b[2mPlease add a test for this\x1b[22m`, resolve));
+    expect(read()?.skeleton).toBe('');
   });
 
   it('reads null with no input box on the screen', async () => {

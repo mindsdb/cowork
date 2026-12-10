@@ -9,6 +9,12 @@ import { refusedFileState, restoreVersion, type PageFileState } from './pages';
 import { useReadOnlyReason } from './PageFileLines';
 import { clockTime, useVersionLabels } from './versionLabels';
 import { useVersionList } from './useVersionList';
+import { saveFailure, type SaveFailure } from './usePageSave';
+
+/* The refusals of a restore the dialog names by the reasons the page bar
+   gives a save: the page's folder is read-only, the disk is full, or
+   another process holds the Library's store. */
+const RESTORE_REASONS: ReadonlySet<SaveFailure> = new Set(['page_file_read_only', 'disk_full', 'store_busy']);
 
 interface VersionsPanelProps {
   pageId: string;
@@ -27,6 +33,9 @@ interface VersionsPanelProps {
   /* The writer's session. A `session` version another session saved names
      that session's agent. */
   writerSessionId: string | null;
+  /* The version an open edit's draft started from, which the list marks
+     "You · your edit starts here". Absent while the page shows in Read. */
+  editBase?: number;
   onCompare: (version: number, head: number) => void;
   /* A restore saved a new head: the page reads it again. */
   onRestored: () => void;
@@ -40,12 +49,12 @@ const rowClass = 'grid w-full gap-0.5 rounded-[9px] border border-solid border-l
 /* Every version of the page, newest first. The selected version, unless it
    is the head, offers a diff against the head and a restore under the list. */
 export function VersionsPanel({
-  pageId, headVersion, connected, readOnlyReason, agent, writerSessionId, onCompare, onRestored, onFileRefused,
+  pageId, headVersion, connected, readOnlyReason, agent, writerSessionId, editBase, onCompare, onRestored, onFileRefused,
 }: VersionsPanelProps) {
   const { t } = useTranslation('factoryLibrary');
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
-  const labels = useVersionLabels({ agent, writerSessionId });
+  const labels = useVersionLabels({ agent, writerSessionId, editBase });
   const { versions, loadedAt, failed, reload } = useVersionList(pageId, headVersion, connected);
   const [selected, setSelected] = useState<{ pageId: string; version: number } | null>(null);
   const [confirming, setConfirming] = useState<{ pageId: string; version: number } | null>(null);
@@ -154,22 +163,30 @@ function RestoreConfirm({
   const titleId = useId();
   const [restoring, setRestoring] = useState(false);
   const [failed, setFailed] = useState(false);
+  /* The reason a refused restore names, which trying again may clear. */
+  const [refusal, setRefusal] = useState<SaveFailure | null>(null);
   /* The file state a refusal named. Trying again can't help until the file
      changes, so the dialog shows why and holds Restore back. */
   const [refusedBy, setRefusedBy] = useState<PageFileState | null>(null);
   const refusedReason = useReadOnlyReason(refusedBy);
+  /* One id for every try of this restore, so a try that got no answer and
+     landed anyway answers the next try with the version it made. */
+  const [restoreId] = useState(() => crypto.randomUUID());
   async function restore() {
     setRestoring(true);
     setFailed(false);
+    setRefusal(null);
     try {
-      await restoreVersion(pageId, version, head);
+      await restoreVersion(pageId, version, head, restoreId);
     } catch (error) {
       setRestoring(false);
       const state = refusedFileState(error);
+      const reason = saveFailure(error);
       if (state) {
         setRefusedBy(state);
         onFileRefused();
-      } else setFailed(true);
+      } else if (RESTORE_REASONS.has(reason)) setRefusal(reason);
+      else setFailed(true);
       return;
     }
     onRestored();
@@ -184,6 +201,8 @@ function RestoreConfirm({
       </p>
       {refusedReason && <Alert role="alert" variant="warning">{t('file.readOnly', { reason: refusedReason })}</Alert>}
       {failed && <Alert role="alert" variant="danger">{t('history.restoreFailed', { version })}</Alert>}
+      {refusal && <Alert role="alert" variant="danger">
+        {t('history.restoreRefused', { version, reason: t('edit.reasons.' + refusal) })}</Alert>}
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel} disabled={restoring}>{t('history.cancel')}</Button>
         <Button variant="primary" onClick={restore} disabled={restoring || !connected || refusedReason !== null}>

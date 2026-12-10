@@ -14,6 +14,7 @@ import {
   HOSTED_TAB_VISIBILITY_PATH,
   HOSTED_TABS_RESTORABLE_PATH,
   REPAIR_MCP_SHIM_PATH,
+  SIDELOAD_PATH,
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
@@ -38,6 +39,7 @@ import {
   type LaunchFailedReason,
   type PluginSkill,
   type RelaunchAnswer,
+  type SideloadAnswer,
   type RelaunchRefusal,
   type RelaunchRequest,
   type RestorableTab,
@@ -155,6 +157,10 @@ export interface LaunchClient {
   goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
   repairMcpShim(): Promise<CallResult>;
+  /* Whether the user's last managed settings lock the sideload flags, and
+     whether `projectId` has no repository. null when no proven sidecar
+     answered with a readable body. */
+  sideload(projectId: string | null): Promise<SideloadAnswer | null>;
   setVisible(sessionId: string, visible: boolean, launchSeq?: number): Promise<CallResult>;
   revokeTokens(sessionId: string, launchSeq: number): Promise<CallResult>;
   launchFailed(sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<CallResult>;
@@ -226,7 +232,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
-  if (!pluginSkills) return null;
+  if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -243,6 +249,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     start_line: b.start_line,
     memory_md: b.memory_md,
     plugin_skills: pluginSkills,
+    sideload_locked: b.sideload_locked,
   };
 }
 
@@ -312,7 +319,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!stringOrNull(b.model) || typeof b.conversation_empty !== 'boolean') return null;
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
-  if (!pluginSkills) return null;
+  if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -321,7 +328,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], model: b.model, conversation_empty: b.conversation_empty, memory_md: b.memory_md,
-    plugin_skills: pluginSkills, tab_open: b.tab_open, ports: { ...b.ports },
+    plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
   if (b.harness === 'claude_code') {
@@ -350,6 +357,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     start_line: startLine, trust_step: trustStep, ask_first: askFirst, pick_hint: pickHint,
     ultracode: false, resume_model: null, permission_pick: null, permission_mode: null,
   };
+}
+
+export function parseSideloadAnswer(body: unknown): SideloadAnswer | null {
+  if (!isRecord(body) || typeof body.sideload_locked !== 'boolean' || typeof body.project_folder !== 'boolean') return null;
+  return { sideload_locked: body.sideload_locked, project_folder: body.project_folder };
 }
 
 /* Each skill becomes a folder under plugin/skills, so a name is one lowercase
@@ -581,6 +593,12 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     revokeTokens: (sessionId, launchSeq) =>
       call('DELETE', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, undefined, launchHeaders(launchSeq)),
     repairMcpShim: () => call('POST', REPAIR_MCP_SHIM_PATH, undefined),
+    async sideload(projectId) {
+      const query = projectId === null ? '' : '?' + new URLSearchParams({ project_id: projectId });
+      const response = await send('GET', SIDELOAD_PATH + query, undefined, { [FACTORY_SIGNED_IN_HEADER]: '1' });
+      if (!response?.ok) return null;
+      return parseSideloadAnswer(await readJson(response));
+    },
     setVisible: (sessionId, visible, seq) => call('PUT', sessionPath(HOSTED_TAB_VISIBILITY_PATH, sessionId), { tab_open: visible }, launchHeaders(seq)),
     launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
       reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,

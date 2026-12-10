@@ -11,6 +11,8 @@
  * holds the launch until it clears.
  */
 
+import type { FlowAgent } from './factory-contract';
+
 export const LAUNCH_CHECK_CODES = [
   'cli_missing',
   'sidecar_waiting',
@@ -28,6 +30,7 @@ export const LAUNCH_CHECK_CODES = [
   'codex_project_server_url_private',
   'codex_server_name_unaddressable',
   'codex_server_name_reserved',
+  'sideload_no_worktree',
 ] as const;
 
 export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
@@ -116,4 +119,19 @@ export type LaunchCheck =
   /* The system file, the user's config.toml or the folder's
      .codex/config.toml names a server `cowork` or `cowork_hooks`, which
      Codex would merge into Cowork's server of that name. */
-  | { readonly code: 'codex_server_name_reserved'; readonly level: 'refusal'; readonly detail: { readonly name: string } };
+  | { readonly code: 'codex_server_name_reserved'; readonly level: 'refusal'; readonly detail: { readonly name: string } }
+  /* Managed settings set disableSideloadFlags, and the agent runs in its
+     Project's own folder, which Cowork doesn't own, so it starts without
+     Cowork's skills and MCP entry. */
+  | { readonly code: 'sideload_no_worktree'; readonly level: 'warning' };
+
+/* The checks that depend on the start's LaunchCheckContext. The window
+   reads them per project, apart from the others, which it reads once. */
+export const PROJECT_CHECK_CODES: readonly LaunchCheckCode[] = ['sideload_no_worktree'];
+
+/* What the launch checks know of the start the window shows: the project an
+   agent starts in, which decides the folder it gets, and the agent. */
+export interface LaunchCheckContext {
+  readonly projectId: string;
+  readonly flowAgent: FlowAgent;
+}

@@ -146,6 +146,7 @@
   },
   "handoff": {
     "approvePlan": "プランを承認",
+    "approvePlanQuestion": "{agent}のプランを承認しますか？",
     "estimate": "{low}～{high} 時間",
     "noteLimit": "4,000 文字以内で入力してください。",
     "openWorkItem": "作業項目を開く",
@@ -329,6 +330,7 @@
       "answered": "回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
+      "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
       "answerUnconfirmed": "どちらの応答が適用されたか確認できませんでした",
       "restarted": "Coworkが再起動しました",
@@ -348,6 +350,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "planRevised": "プランが修正されました",
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
@@ -393,6 +396,16 @@
       "answeredSentence": "あなた: {answer} 調査結果に書き戻しました。",
       "closed": "この質問はすでに閉じています。",
       "fileRefused": "Coworkはこの調査結果のファイルに書き込めません。調査結果を開いて確認してください。"
+    },
+    "anton": {
+      "asks": "Antonからの質問：{question}",
+      "asked": "Antonが質問しました：{question}",
+      "waitsQuestion": "Antonはあと{minutes, plural, other {#分}}待ち、その後は回答なしでターンを終了します · 「時間を延長」で5分追加されます",
+      "waitsApproval": "Antonはあと{minutes, plural, other {#分}}待ち、その後は変更なしで続行します · 「時間を延長」で5分追加されます",
+      "moreTime": "時間を延長",
+      "moreTimeFailed": "Coworkは時間を延長できませんでした。",
+      "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
+      "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
     }
   },
   "reader": {
@@ -604,7 +617,8 @@
       "claude_below_2_1_310": "サブエージェントとキャッシュ書き込みをすべて記録するには、Claude Codeを更新してください",
       "claude_below_2_1_337": "{agent}の確認に受信トレイから答えるには、Claude Codeの更新が必要です。",
       "effort_env_exported": "シェルがCLAUDE_CODE_EFFORT_LEVELを設定しているため、{agent}に選んだeffortより優先されます。",
-      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。"
+      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
+      "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
@@ -645,7 +659,8 @@
       "spawn_failed": "{cli}が開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました"
+      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます"
     }
   },
   "workspace": {
@@ -702,7 +717,7 @@
   "tray": {
     "button": "トレイ",
     "buttonNotes": "トレイ、{count, plural, other {# 件のメモ}}",
-    "buttonSent": "トレイ、送信済み {count} 件",
+    "buttonSent": "トレイ、{count, plural, other {送信済み # 件}}",
     "title": "トレイ",
     "notesTab": "メモ",
     "sentTab": "送信済み",
@@ -819,7 +834,6 @@
         "resolved": "解決済み"
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
-      "stoppedByHook": "あなたのフックが応答前に {agent} を止めました。{agent} は Cowork のメッセージを持ったままで、メモに対応するかもしれません。メモはトレイに戻りましたが、送り直すと二重に届く可能性があります。",
       "resolve": "解決済みにする",
       "takeBack": "トレイに戻す",
       "resolved": "解決済み"

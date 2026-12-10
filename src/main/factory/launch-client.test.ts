@@ -39,6 +39,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    sideload_locked: false,
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -202,6 +203,8 @@ describe('parseGoCheckAnswer', () => {
     ['plugin skill markdown', { plugin_skills: [{ name: 'findings-format', markdown: 7 }] }],
     ['plugin skill twice', { plugin_skills: [{ name: 'a', markdown: '' }, { name: 'a', markdown: '' }] }],
     ['plugin skill count', { plugin_skills: Array.from({ length: 33 }, (_, i) => ({ name: `s${i}`, markdown: '' })) }],
+    ['sideload_locked', { sideload_locked: 'true' }],
+    ['missing sideload_locked', { sideload_locked: undefined }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
   });
@@ -322,6 +325,22 @@ describe('the engine opening', () => {
 });
 
 describe('the other launch calls', () => {
+  it("reads the sideload lock and the project's folder, signed in, and reads any other body as no answer", async () => {
+    const fetch = vi.fn(async () => json(200, { sideload_locked: true, project_folder: false }));
+    expect(await client(fetch).sideload('proj alpha')).toEqual({ sideload_locked: true, project_folder: false });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${TARGET.origin}/api/v1/factory/sideload?project_id=proj+alpha`);
+    expect(init.method).toBe('GET');
+    expect(init.headers).toMatchObject({ ...TARGET.headers, [FACTORY_SIGNED_IN_HEADER]: '1' });
+    expect(await client(vi.fn(async () => json(200, {}))).sideload(null)).toBeNull();
+    expect(await client(vi.fn(async () => json(200, { sideload_locked: true }))).sideload(null)).toBeNull();
+    expect(await client(vi.fn(async () => json(200, { sideload_locked: true, project_folder: 'yes' }))).sideload(null)).toBeNull();
+    expect(await client(vi.fn(async () => json(500, { sideload_locked: true, project_folder: true }))).sideload(null)).toBeNull();
+    const bare = vi.fn(async () => json(200, { sideload_locked: false, project_folder: false }));
+    await client(bare).sideload(null);
+    expect((bare.mock.calls[0] as unknown as [string])[0]).toBe(`${TARGET.origin}/api/v1/factory/sideload`);
+  });
+
   it('registers the token hashes with the launch seq', async () => {
     const fetch = vi.fn(async () => new Response(null, { status: 204 }));
     const hashes = { hooks: 'a'.repeat(64), mcp: 'b'.repeat(64), telemetry: 'c'.repeat(64) };
@@ -386,7 +405,9 @@ describe('the other launch calls', () => {
   });
 
   it("reads the hosted tab's 404 launch_ended apart from its other refusals", async () => {
-    const spawn = { harness_session_id: SESSION, pid: 4242, cwd: '/w', worktree: null, extra_dirs: [], resume_effort: null, permission_pick: null };
+    const spawn = {
+      harness_session_id: SESSION, pid: 4242, cwd: '/w', worktree: null, extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags',
+    } as const;
     const put = (status: number, body?: unknown) => client(vi.fn(async () => (body === undefined ? new Response(null, { status }) : json(status, body))))
       .putHostedTab(SESSION, spawn);
     expect(await put(204)).toEqual({ ok: true });
@@ -400,7 +421,7 @@ describe('the other launch calls', () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
     const c = client(fetch);
     await c.putHostedTab(SESSION, { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
-      extra_dirs: [], resume_effort: null, permission_pick: null }, seq);
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' }, seq);
     await c.setVisible(SESSION, false, seq);
     await c.hostedTabExit(SESSION, { pid: 17, exit_code: null, quitting: true }, seq);
     const base = `${TARGET.origin}/api/v1/factory/hosted-tabs/${SESSION}`;
@@ -442,7 +463,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: false, ports: { PORT: 41000 },
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
 }
@@ -633,6 +654,7 @@ describe('parseRelaunchAnswer', () => {
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
+    ['missing sideload_locked', { sideload_locked: undefined }],
     ['tab_open', { tab_open: null }],
     ['missing ports', { ports: undefined }],
     ['port number', { ports: { PORT: 80 } }],

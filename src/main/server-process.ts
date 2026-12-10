@@ -1987,9 +1987,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
            hooks (hook-taps.ts). */
         const relay = await installWarmHookShim(
           accountDataRootAtSpawn,
-          (sessionId, hook) => {
+          (sessionId, hook, end) => {
             claudeHookSeen(sessionId, hook);
-            terminalInputCounter().claudeHook(sessionId, hook);
+            /* A PreToolUse's answer waits for Cowork's Enter on its way to
+               the pty, and a PermissionRequest's end may close its call's
+               ask (redirects.ts, hook-relay.ts). */
+            return terminalInputCounter().claudeHook(sessionId, hook, end);
           },
         );
         if (relay) {

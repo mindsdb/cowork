@@ -7,7 +7,6 @@ import { startLineForHarness, type StartLineHeads } from '../../../../shared/fac
 import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { settingsStopStart } from '../../../../shared/factory-permission';
 import { hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
@@ -21,6 +20,7 @@ import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
 import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
 import { HostedStartComposer } from './HostedStartComposer';
+import type { ShownChecks } from './useHostedPreflight';
 import { PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
@@ -35,7 +35,8 @@ export interface ProposalRecovery {
  * and the folder its agent starts in on Claude Code. */
 type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
 
-export type AnswerAsk = (askId: string, body: AskAnswer, warnings?: readonly LaunchCheck[], branch?: BranchTarget, worktree?: WorktreeTarget,
+/* `shownChecks`: the checks a Start click showed, which its launch options carry. */
+export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
@@ -189,8 +190,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }, () => undefined);
     return () => { live = false; };
   }, [startable, askId, answered, handoffGo, proposal.flow_agent]);
-  async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    warnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) {
+  async function start(finalPick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) {
     const id = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
     const seq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
     if (!startable || !id || !seq) throw new StartRequestError(t('startBox.answerFailed'));
@@ -219,7 +220,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, acknowledgedWarnings: warnings, ...launchHarness(finalPick, codexCheckouts),
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts),
           ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
@@ -230,8 +231,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         setSentRoute(target);
         try {
           /* The trailing arguments go only when set. */
-          result = await (codexCheckouts ? onAnswer(id, body, warnings, branch.target, worktree, codexCheckouts)
-            : onAnswer(id, body, warnings, branch.target, ...(worktree ? [worktree] as const : [])));
+          result = await (codexCheckouts ? onAnswer(id, body, shownChecks, branch.target, worktree, codexCheckouts)
+            : onAnswer(id, body, shownChecks, branch.target, ...(worktree ? [worktree] as const : [])));
         } catch (cause) {
           /* The sidecar starts a coordinator's proposal only on Claude Code,
              the one harness this card offers it, and only on a Draft whose
@@ -295,7 +296,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         repository change updates on the hand-off alone. */}
     <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
       agentFolder={(target ? target.agent_folder : ask?.agent_folder) ?? null}
-      agent={agent} startable={startable}
+      agent={agent} flowAgent={proposal.flow_agent} startable={startable}
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}

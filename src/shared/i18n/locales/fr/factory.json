@@ -106,6 +106,7 @@
   },
   "handoff": {
     "approvePlan": "Approuver le plan",
+    "approvePlanQuestion": "Approuver le plan de {agent} ?",
     "estimate": "{low} à {high} heures",
     "noteLimit": "Utilisez au maximum 4 000 caractères.",
     "openWorkItem": "Ouvrir l’élément de travail",
@@ -289,6 +290,7 @@
       "answered": "Répondue",
       "allowed": "Autorisée une fois par vous",
       "answered_in_tab": "L’agent indique qu’il a poursuivi son travail",
+      "answeredInChat": "Répondue dans le chat de l’agent",
       "withdrawn": "Retirée",
       "answerUnconfirmed": "Impossible de confirmer quelle réponse a été prise en compte",
       "restarted": "Cowork a redémarré",
@@ -308,6 +310,7 @@
       "engineWithdrew": "Le moteur a retiré la demande",
       "engineFailed": "Cowork n’a pas pu lancer l’approbation",
       "questionCanceled": "Le moteur a annulé la question",
+      "planRevised": "Le plan a été révisé",
       "notStarted": "Non démarré",
       "workItemChanged": "Non démarré : l’élément de travail a changé",
       "workItemClosed": "Non démarré : l’élément de travail a été fermé",
@@ -353,6 +356,16 @@
       "answeredSentence": "Vous : {answer} Reporté dans le constat.",
       "closed": "Cette question est déjà close.",
       "fileRefused": "Cowork ne peut pas écrire dans le fichier de ce constat. Ouvrez le constat pour le vérifier."
+    },
+    "anton": {
+      "asks": "Anton demande : {question}",
+      "asked": "Anton a demandé : {question}",
+      "waitsQuestion": "Anton attend encore {minutes, plural, one {# min} other {# min}}, puis termine son tour sans réponse · Plus de temps ajoute 5 minutes",
+      "waitsApproval": "Anton attend encore {minutes, plural, one {# min} other {# min}}, puis continue sans la modification · Plus de temps ajoute 5 minutes",
+      "moreTime": "Plus de temps",
+      "moreTimeFailed": "Cowork n’a pas pu ajouter plus de temps.",
+      "expiredQuestion": "Expirée à {time} · Anton a été informé de l’absence de réponse",
+      "expiredApproval": "Expirée à {time} · Anton a continué sans la modification"
     }
   },
   "reader": {
@@ -564,7 +577,8 @@
       "claude_below_2_1_310": "Mettez à jour Claude Code pour enregistrer entièrement les sous-agents et les écritures en cache",
       "claude_below_2_1_337": "Claude Code doit être mis à jour pour que vous puissiez répondre aux demandes de {agent} depuis la Boîte de réception.",
       "effort_env_exported": "Votre shell définit CLAUDE_CODE_EFFORT_LEVEL, qui remplace l’effort choisi pour {agent}.",
-      "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork."
+      "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork.",
+      "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
@@ -605,7 +619,8 @@
       "spawn_failed": "{cli} n’a pas démarré",
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
-      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché"
+      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
+      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement"
     }
   },
   "workspace": {
@@ -662,7 +677,7 @@
   "tray": {
     "button": "Panier",
     "buttonNotes": "Panier, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Panier, {count} envoyés",
+    "buttonSent": "Panier, {count, plural, one {# envoyé} other {# envoyés}}",
     "title": "Panier",
     "notesTab": "Notes",
     "sentTab": "Envoyés",
@@ -779,7 +794,6 @@
         "resolved": "Résolu"
       },
       "notDelivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Vos notes sont de retour dans le panier.",
-      "stoppedByHook": "Un de vos hooks a arrêté {agent} avant sa réponse. Il a toujours le message de Cowork et peut agir sur ces notes, revenues dans le panier. Si vous les renvoyez, il risque de les recevoir deux fois.",
       "resolve": "Résoudre",
       "takeBack": "Retour au panier",
       "resolved": "Résolus"

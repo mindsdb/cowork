@@ -29,6 +29,10 @@ vi.mock('../../code/api', () => ({
   projectResources: () => [],
 }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn(), readLaunchOpening: vi.fn() }));
+/* What a Claude Code Start click with no warnings carries: the project its
+   checks ran with. A Codex engine start runs none, so it carries {}. */
+/* The project and agent the checks ran with; each test's own agent. */
+const shown = { checkContext: { projectId: 'p1', flowAgent: expect.any(String) } };
 beforeEach(() => {
   forgetSettingsCauses();
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
@@ -92,7 +96,7 @@ it("starts a coordinator's later agent through the open hand-off on the same pag
   await userEvent.click(proposed.getByRole('button', { name: /^Start$/ }));
   await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
     opened_seq: 9, start_line: 'Answer it from the notes.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
-  }), undefined, undefined));
+  }), shown, undefined));
 });
 
 /* A routed go that setup holds is the hand-off's: once both asks are
@@ -182,7 +186,7 @@ it('answers an open proposal with the effort currently available in its picker',
   await userEvent.click(start);
   await waitFor(() => expect(answer).toHaveBeenCalledWith('ask1', expect.objectContaining({
     pick: { model: 'claude-haiku-4-5', effort: null, ultracode: false },
-  }), undefined, undefined));
+  }), shown, undefined));
 });
 
 it('starts the proposed agent with the engine picked in its harness menu', async () => {
@@ -210,7 +214,7 @@ it('starts the proposed agent with the engine picked in its harness menu', async
   await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_1', agent));
   expect(answer).toHaveBeenCalledExactlyOnceWith('ask1', {
     decision: 'start', opened_seq: 1, pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false }, memory_level: null,
-  }, undefined, undefined);
+  }, {}, undefined);
 });
 
 it('offers the same concrete Claude catalog and per-model efforts on a retry proposal', async () => {
@@ -310,7 +314,7 @@ it('keeps bare Enter inert and routes Cmd+Enter on a focused proposal through it
   expect(answer).not.toHaveBeenCalled();
   await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
   expect(answer).toHaveBeenCalledExactlyOnceWith('start-12', { decision: 'start', opened_seq: 42,
-    pick: { model: 'opus', effort: 'high', ultracode: false }, memory_level: null }, undefined, undefined);
+    pick: { model: 'opus', effort: 'high', ultracode: false }, memory_level: null }, shown, undefined);
   expect(onStarted).toHaveBeenCalledExactlyOnceWith('wi_12', { workItemId: 'wi_12', sessionId: 's12' });
 });
 
@@ -504,7 +508,7 @@ it('shows the proposed agent and lets the user copy or edit the line before Star
   await user.click(start);
   expect(answer).toHaveBeenCalledExactlyOnceWith('handoff', expect.objectContaining({
     decision: 'start', opened_seq: 42, start_line: line + ' Check the report.', pick: expect.objectContaining({ harness: 'codex_engine' }),
-  }), undefined, undefined);
+  }), {}, undefined);
   view.rerender(<WorkItemStartAsks asks={[{ ...row, opened_seq: 43 }]} workItemId="wi_12" storeKey="owner" projectId="p1" answer={answer} />);
   expect(screen.getByRole('textbox', { name: 'Start line' })).toHaveValue(line);
   expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeVisible();
@@ -635,7 +639,7 @@ it('sends the ask-first pick for an agent whose Claude Code denies every ask', a
   await user.click(start);
   expect(answer).toHaveBeenCalledExactlyOnceWith('answer-gate', expect.objectContaining({
     decision: 'start', pick: { model: null, effort: null, ultracode: false, ask_first: true },
-  }), undefined, undefined);
+  }), shown, undefined);
 });
 
 it('sends the engine mode the card showed after a switch from Claude Code to the engine on Full access', async () => {
@@ -720,7 +724,7 @@ it("sends a coordinator card's ask-first pick through the open hand-off it start
   await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
     opened_seq: 9, start_line: 'Answer it from the notes.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
     pick: { model: null, effort: null, ultracode: false, ask_first: true },
-  }), undefined, undefined));
+  }), shown, undefined));
 });
 
 /* A writer's card shows its permission line, then the check of the branch's
@@ -750,7 +754,7 @@ it('shows the permission line and the folder check on one Build card, and sends 
   await user.click(start);
   await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('build-gate', expect.objectContaining({
     pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false, ask_first: true, engine_permission_mode: 'full_access' },
-  }), undefined, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
+  }), {}, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
   { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: 'build-session' }));
 });
 
@@ -782,7 +786,7 @@ it("reads a coordinator card's setting in the folder of the hand-off it starts t
   await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('Hand-off', expect.objectContaining({
     opened_seq: 9, start_line: 'Build the API part.', coordinator_proposal: { ask_id: 'Coordinator proposal', opened_seq: 5 },
     pick: { model: null, effort: null, ultracode: false, ask_first: true },
-  }), undefined, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
+  }), shown, expect.objectContaining({ workItemId: 'wi_12', flowAgent: 'build' }),
   { workItemId: 'wi_12', flowAgent: 'build', expectedHolder: null, partLabel: 'api' }));
 });
 

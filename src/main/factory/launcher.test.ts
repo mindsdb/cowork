@@ -22,6 +22,7 @@ import { includedByCheckout, readGitBlob } from './git-read';
 import type { FactoryBranch } from './branch';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
+import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
 import {
@@ -44,6 +45,7 @@ import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
 import type { WorktreesResult } from './worktrees';
+import type { SideloadDelivery } from './worktree-sideload';
 import {
   WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeHolder, type WorktreePreview, type WorktreeTarget,
 } from '../../shared/factory-worktree';
@@ -84,11 +86,19 @@ class FakeHost implements PtyHost {
   /* The restore watch each receipted write armed, and the host's restore
      watch updates. */
   readonly arms: Array<RestoreArm | undefined> = [];
+  /* The receipted writes the host was told are Cowork's Enter, and the
+     time from which the host was to refuse each. */
+  readonly enters: string[] = [];
+  readonly enterBys: number[] = [];
   readonly restoreUpdates: RestoreWatchUpdate[] = [];
-  writeWithReceipt(data: string, restore?: RestoreArm): Promise<TerminalWriteReceipt> {
+  writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt> {
     if (this.receipt !== false) this.written.push(data);
     this.receipted.push(data);
     this.arms.push(restore);
+    if (enterBy !== undefined) {
+      this.enters.push(data);
+      this.enterBys.push(enterBy);
+    }
     return Promise.resolve(this.receipt);
   }
   updateRestoreWatch(update: RestoreWatchUpdate): void { this.restoreUpdates.push(update); }
@@ -121,8 +131,8 @@ class FakeHost implements PtyHost {
    waits for the gate set when it starts. */
 class GatedHost extends FakeHost {
   constructor(public gate: Promise<void>) { super(); }
-  override async writeWithReceipt(data: string): Promise<TerminalWriteReceipt> {
-    const receipt = super.writeWithReceipt(data);
+  override async writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt> {
+    const receipt = super.writeWithReceipt(data, restore, enterBy);
     await this.gate;
     return receipt;
   }
@@ -148,6 +158,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     start_line: 'Start work item 12.',
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    sideload_locked: false,
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -197,6 +208,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     conversation_empty: false,
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    sideload_locked: false,
     tab_open: true,
     ports: {},
     start_line: null,
@@ -259,6 +271,7 @@ function harness(options: HarnessOptions = {}): Harness {
     revokeTokens: ok('revokeTokens'),
     launchFailed: ok('launchFailed'),
     repairMcpShim: ok('repairMcpShim'),
+    sideload: vi.fn(async () => null),
     setVisible: ok('setVisible'),
     putHostedTab: ok('putHostedTab'),
     hostedTabExit: ok('hostedTabExit'),
@@ -283,6 +296,7 @@ function harness(options: HarnessOptions = {}): Harness {
   const deps: FactoryLauncherDeps = {
     client: client as unknown as LaunchClient,
     preflight: async () => options.preflight ?? READY,
+    projectChecks: vi.fn(async () => []),
     currentScope: () => 'account:org',
     generation: () => TARGET.generation,
     accountHome: () => ACCOUNT_HOME,
@@ -303,6 +317,13 @@ function harness(options: HarnessOptions = {}): Harness {
     writeFolder: vi.fn(async () => { order.push('writeFolder'); return { ok: true as const }; }),
     rewriteFolder: vi.fn<FactoryLauncherDeps['rewriteFolder']>(async () => { order.push('rewriteFolder'); return { ok: true }; }),
     removeFolder: vi.fn(async () => { order.push('removeFolder'); }),
+    sideload: {
+      deliver: vi.fn<SideloadDelivery['deliver']>(async () => { order.push('sideloadDeliver'); return 'local_entry'; }),
+      clear: vi.fn<SideloadDelivery['clear']>(async () => {}),
+      reclaim: vi.fn<SideloadDelivery['reclaim']>(async () => {}),
+      end: vi.fn<SideloadDelivery['end']>(async () => {}),
+      sweep: vi.fn<SideloadDelivery['sweep']>(async () => {}),
+    },
     restoreWorktrees: vi.fn<FactoryLauncherDeps['restoreWorktrees']>(async () => { order.push('restoreWorktrees'); return PREPARED; }),
     folderExists: vi.fn<FactoryLauncherDeps['folderExists']>(async () => true),
     transcriptPermissionMode: vi.fn<FactoryLauncherDeps['transcriptPermissionMode']>(async () => ({ kind: 'none' })),
@@ -315,7 +336,7 @@ function harness(options: HarnessOptions = {}): Harness {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
       promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
-      stopKeysSince: vi.fn(() => false),
+      stopKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -337,6 +358,11 @@ function harness(options: HarnessOptions = {}): Harness {
 }
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+
+function flagValue(args: readonly string[], flag: string): string | undefined {
+  const at = args.indexOf(flag);
+  return at < 0 ? undefined : args[at + 1];
+}
 
 describe('a launch on a yes', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -419,6 +445,7 @@ describe('a launch on a yes', () => {
       extra_dirs: [OTHER_WORKTREE],
       resume_effort: 'high',
       permission_pick: null,
+      cowork_tools: 'flags',
     }, 41);
     const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', claudeVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
@@ -519,6 +546,220 @@ describe('a launch on a yes', () => {
     expect(own).toMatchObject({ ok: true, agent: { permissionMode: 'acceptEdits' } });
     const picked = await createFactoryLauncher(harness({ keys, answer: { permission_mode: 'plan' } }).deps).launch('ask_1');
     expect(picked).toMatchObject({ ok: true, agent: { permissionMode: 'plan' } });
+  });
+});
+
+describe('a launch under disableSideloadFlags', () => {
+  const LOCKED = { sideload_locked: true } as const;
+  const NO_WORKTREE = [{ code: 'sideload_no_worktree', level: 'warning' }] as const;
+  const PROJECT_FOLDER = '/Users/me/projects/alpha';
+  const IN_PROJECT_FOLDER: WorktreesResult = {
+    ok: true, shellFallback: null,
+    answer: { setup: null, worktrees: [{ worktreeId: null, resourceId: null, path: PROJECT_FOLDER, commit: null, sourceDirty: false, reused: false }] },
+  };
+  const FOLDER = `${ACCOUNT_HOME}/factory/sessions/${SESSION}`;
+
+  it('copies the skills and the entry into the worktree, leaves out both flags and names the session folder in the tab', async () => {
+    const h = harness({ answer: LOCKED });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.deliver).toHaveBeenCalledExactlyOnceWith({
+      sessionId: SESSION, worktree: WORKTREE, skills: yes(SESSION).plugin_skills, claudePath: READY.launch!.cliPath,
+      env: expect.objectContaining({ PATH: '/usr/bin' }),
+    });
+    expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'sideloadDeliver', 'writeFolder', 'fork', 'putHostedTab']);
+    const [start] = h.hosts[0].started;
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(flagValue(start.args, '--settings')).toBe(`${FOLDER}/settings.json`);
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry' }), 41);
+  });
+
+  it("launches without the flags or Cowork's tools when the worktree delivery falls through", async () => {
+    const h = harness({ answer: LOCKED });
+    vi.mocked(h.deps.sideload.deliver).mockResolvedValueOnce('none');
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const [start] = h.hosts[0].started;
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none' }), 41);
+  });
+
+  it("refuses an agent in its Project's folder whose start never showed the warning", async () => {
+    const h = harness({ answer: LOCKED, prepared: IN_PROJECT_FOLDER });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1')).toEqual({
+      ok: false, refusal: { code: 'launch_failed', reason: 'sideload_unconfirmed' },
+    });
+    expect(h.hosts).toHaveLength(0);
+    expect(h.client.launchFailed).toHaveBeenCalledWith(SESSION, 'sideload_unconfirmed', undefined, undefined);
+    expect(h.deps.releaseWorktrees).toHaveBeenCalled();
+  });
+
+  it("starts an agent in its Project's folder without Cowork's tools after Start anyway, and runs the checks for its project", async () => {
+    const preflight = vi.fn(async () => ({ ...READY, checks: [...NO_WORKTREE] }));
+    const h = harness({ answer: LOCKED, prepared: IN_PROJECT_FOLDER, overrides: { preflight } });
+    const result = await createFactoryLauncher(h.deps).launch('ask_1', undefined, {
+      acknowledgedWarnings: [...NO_WORKTREE], checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' },
+    });
+    expect(result.ok).toBe(true);
+    expect(preflight).toHaveBeenCalledWith('claude_code', { projectId: 'proj_alpha', flowAgent: 'start_work' });
+    expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
+    expect(h.deps.sideload.clear).not.toHaveBeenCalled();
+    const [start] = h.hosts[0].started;
+    expect(start.cwd).toBe(PROJECT_FOLDER);
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'none', worktree: null }), 41);
+  });
+
+  it('holds the start for review when the warning shows and the user has not acknowledged it', async () => {
+    const h = harness({ answer: LOCKED, preflight: { ...READY, checks: [...NO_WORKTREE] } });
+    expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, { checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' } })).toEqual({
+      ok: false, refusal: { code: 'checks', checks: [...NO_WORKTREE] },
+    });
+    expect(h.client.goCheck).not.toHaveBeenCalled();
+  });
+
+  it('clears what an earlier locked launch left in the worktree when the lock is gone', async () => {
+    const h = harness();
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.clear).toHaveBeenCalledExactlyOnceWith({
+      sessionId: SESSION, worktree: WORKTREE, claudePath: READY.launch!.cliPath, env: expect.objectContaining({ PATH: '/usr/bin' }),
+    });
+    expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
+    expect(h.hosts[0].started[0].args).toContain('--plugin-dir');
+    /* A local entry an earlier locked launch left for the repository finds
+       this session too. */
+    expect(h.hosts[0].started[0].env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+  });
+
+  it("copies the skills and the entry into the private folder of an agent with no repository, which needs no warning", async () => {
+    const PRIVATE = `${ACCOUNT_HOME}/factory/worktrees/workspaces/${SESSION}/private`;
+    const inPrivateFolder: WorktreesResult = {
+      ok: true, shellFallback: null,
+      answer: { setup: null, worktrees: [{ worktreeId: 'wt_private', resourceId: null, path: PRIVATE, commit: null, sourceDirty: false, reused: false }] },
+    };
+    const h = harness({ answer: LOCKED, prepared: inPrivateFolder });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    expect(h.deps.sideload.deliver).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ sessionId: SESSION, worktree: PRIVATE }));
+    const [start] = h.hosts[0].started;
+    expect(start.cwd).toBe(PRIVATE);
+    expect(start.args).not.toContain('--plugin-dir');
+    expect(start.args).not.toContain('--mcp-config');
+    expect(start.env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry', worktree: 'wt_private' }), 41);
+    expect(h.client.launchFailed).not.toHaveBeenCalled();
+  });
+
+  it('queues the release at once and sends it after the skills and the entry are gone', async () => {
+    let records: LaunchRecovery[] = [];
+    const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
+    const h = harness({ answer: LOCKED, overrides: { recovery } });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    let cleaned!: () => void;
+    vi.mocked(h.deps.sideload.end).mockImplementationOnce(() => new Promise(resolve => { cleaned = resolve; }));
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION));
+    /* Another start saves the pending writes, the release among them, though
+       the cleanup still runs. */
+    expect((await launcher.launch('ask_2', undefined, { expectedOpenedSeq: 7 })).ok).toBe(true);
+    expect(records).toContainEqual({ scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } });
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    cleaned();
+    await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41));
+  });
+
+  it('sweeps the entries no agent uses before it releases an agent this run never started', async () => {
+    const preflight = vi.fn(async () => READY);
+    const h = harness({ overrides: { preflight } });
+    const order: string[] = [];
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async () => { order.push('sweep'); });
+    vi.mocked(h.deps.sideload.end).mockImplementation(async () => { order.push('end'); });
+    vi.mocked(h.deps.releaseWorktrees).mockImplementation(async () => { order.push('release'); return { skipped: null, removed: ['wt_1'], error: null }; });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(order).toEqual(['sweep', 'end', 'release']);
+    expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+    /* The sweep asks for the launch itself, only when it has entries to remove. */
+    expect(preflight).not.toHaveBeenCalled();
+    const [launch] = vi.mocked(h.deps.sideload.sweep).mock.calls[0];
+    expect(await launch()).toEqual({ claudePath: READY.launch!.cliPath, env: expect.objectContaining({ PATH: '/usr/bin', TERM: 'xterm-256color' }) });
+    expect(preflight).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it('gives the sweep no launch when claude is not found, and releases the agent', async () => {
+    const h = harness({ preflight: { ...READY, launch: null } });
+    let found: unknown;
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async (launch) => { found = await launch(); });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(found).toBeNull();
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, undefined);
+  });
+
+  it('still ends and releases the agent when the preflight the sweep asks for fails', async () => {
+    const h = harness({ overrides: { preflight: async () => { throw new Error('the login shell hung'); } } });
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(async (launch) => { await launch(); });
+    expect(await createFactoryLauncher(h.deps).end(SESSION, [])).toEqual({ ok: true });
+    expect(h.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, undefined);
+  });
+
+  it('sweeps before it sends each release a quit saved, so a private folder outlives its entry', async () => {
+    const [second, third] = ['3b2f6a9e-1c44-4d5e-9e8a-000000000002', '3b2f6a9e-1c44-4d5e-9e8a-000000000003'];
+    let records: LaunchRecovery[] = [
+      { scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } },
+      { scope: 'account:org', sessionId: second, operation: { kind: 'unconfirmed', askId: 'ask_2', openedSeq: 7, seq: 43 } },
+      { scope: 'account:org', sessionId: third, operation: {
+        kind: 'row', visible: null, exit: { quitting: true, exit_code: null, pid: 4242 },
+        spawn: { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000004', pid: 4242, cwd: WORKTREE, worktree: 'wt_private',
+          extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'local_entry' },
+      } },
+    ];
+    const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
+    const h = harness({ overrides: { recovery } });
+    h.client.putHostedTab.mockResolvedValueOnce({ ok: false, status: 404, launchEnded: true });
+    let sweepDone!: () => void;
+    const swept = new Promise<void>((resolve) => { sweepDone = resolve; });
+    vi.mocked(h.deps.sideload.sweep).mockImplementation(() => swept);
+    const reconciled = createFactoryLauncher(h.deps).reregisterTokens();
+    await vi.waitFor(() => expect(vi.mocked(h.deps.sideload.sweep).mock.calls.length).toBeGreaterThanOrEqual(3));
+    expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+    sweepDone();
+    await reconciled;
+    await vi.waitFor(() => expect(vi.mocked(h.deps.releaseWorktrees).mock.calls).toEqual(expect.arrayContaining([[SESSION, 41], [second, 43], [third, undefined]])));
+  });
+
+  it('removes the skills and its share of the entry before the worktrees go at a clean exit, and keeps both after a crash', async () => {
+    const clean = harness({ answer: LOCKED });
+    const order: string[] = [];
+    vi.mocked(clean.deps.sideload.end).mockImplementation(async () => { order.push('end'); });
+    vi.mocked(clean.deps.releaseWorktrees).mockImplementation(async () => { order.push('release'); return { skipped: null, removed: ['wt_1'], error: null }; });
+    await createFactoryLauncher(clean.deps).launch('ask_1');
+    clean.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(order).toEqual(['end', 'release']));
+    expect(clean.deps.sideload.end).toHaveBeenCalledWith(SESSION);
+
+    const crashed = harness({ answer: LOCKED });
+    await createFactoryLauncher(crashed.deps).launch('ask_1');
+    crashed.hosts[0].post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(crashed.client.hostedTabExit).toHaveBeenCalled());
+    expect(crashed.deps.sideload.end).not.toHaveBeenCalled();
+  });
+
+  it('delivers again on a restore under the lock and records how', async () => {
+    const h = harness({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, sideload_locked: true }) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    await launcher.launch('ask_1');
+    h.hosts[0].post({ type: 'exit', exitCode: 0, signal: 9 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(h.deps.sideload.deliver).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION, worktree: WORKTREE }));
+    const { args, env } = h.hosts[1].started[0];
+    expect(args).not.toContain('--plugin-dir');
+    expect(env).toMatchObject({ COWORK_SESSION_FOLDER: FOLDER });
+    expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ cowork_tools: 'local_entry' }), 42);
   });
 });
 
@@ -1297,6 +1538,14 @@ describe("a running agent's typing terminal", () => {
     return { h, launcher, host: h.hosts[0] };
   }
 
+  /* Every tab the launcher hosts runs Claude Code, so a tray send's screen
+     checks key on the tab's own harness, never on the sidecar's answer. */
+  it('names Claude Code as the harness of the tab it hosts', async () => {
+    const { launcher } = await running();
+    expect(launcher.typingTerminal(SESSION)?.harness).toBe('claude_code');
+    expect(launcher.stopTerminal(SESSION)?.harness).toBe('claude_code');
+  });
+
   it("writes each chunk with the host's receipt and hands it to the counter as Cowork's own", async () => {
     const { h, launcher, host } = await running();
     const terminal = launcher.typingTerminal(SESSION);
@@ -1328,6 +1577,68 @@ describe("a running agent's typing terminal", () => {
     host.receipt = false;
     await expect(terminal?.write('\r')).resolves.toBe(false);
     expect(h.deps.redirects.coworkEnterRefused).toHaveBeenCalledTimes(2);
+  });
+
+  /* A PreToolUse the relay taps after the Enter's write started waits for
+     its receipt, so the Enter reaches the prompt before a dialog the tool's
+     permission check opens. */
+  it("tells the counter of Cowork's Enter as its write starts, before any await, with the receipt it waits for", async () => {
+    let release!: () => void;
+    const gated = new GatedHost(Promise.resolve());
+    const { h, launcher, host } = await running({ host: () => gated });
+    const terminal = launcher.typingTerminal(SESSION);
+    await terminal?.write('fix the intro');
+    expect(h.deps.redirects.coworkEnterSent).not.toHaveBeenCalled();
+    gated.gate = new Promise<void>((done) => { release = done; });
+    const enter = terminal?.write('\r');
+    expect(h.deps.redirects.coworkEnterSent).toHaveBeenCalledExactlyOnceWith(SESSION, expect.any(Promise));
+    const receipt = vi.mocked(h.deps.redirects.coworkEnterSent).mock.calls[0][1];
+    let landed = false;
+    void receipt.then(() => { landed = true; });
+    await vi.waitFor(() => expect(host.receipted).toEqual(['fix the intro', '\r']));
+    expect(landed).toBe(false);
+    release();
+    await enter;
+    await expect(receipt).resolves.toEqual(HOST_RECEIPT);
+    expect(landed).toBe(true);
+  });
+
+  /* The relay answers a PreToolUse that waits for the Enter's receipt
+     ENTER_RECEIPT_WAIT_MS after its tap at most, and the tap comes no
+     earlier than the Enter's registration. An Enter the host wrote after
+     that could reach the dialog the tool's permission check opens. */
+  it("gives the host Cowork's Enter with a deadline ENTER_WRITE_WINDOW_MS after it registers, even behind a slow earlier write", async () => {
+    let at = Date.UTC(2026, 11, 9, 9, 0);
+    let release!: () => void;
+    const gated = new GatedHost(Promise.resolve());
+    const { h, launcher, host } = await running({ host: () => gated, overrides: { now: () => at } });
+    const terminal = launcher.typingTerminal(SESSION);
+    gated.gate = new Promise<void>((done) => { release = done; });
+    const words = terminal?.write('fix the intro');
+    await vi.waitFor(() => expect(host.receipted).toEqual(['fix the intro']));
+    const registeredAt = at;
+    const enter = terminal?.write('\r');
+    expect(h.deps.redirects.coworkEnterSent).toHaveBeenCalledOnce();
+    at += 5_000;
+    release();
+    await words;
+    await enter;
+    expect(host.enters).toEqual(['\r']);
+    expect(host.enterBys).toEqual([registeredAt + ENTER_WRITE_WINDOW_MS]);
+    expect(ENTER_WRITE_WINDOW_MS).toBeLessThan(ENTER_RECEIPT_WAIT_MS);
+  });
+
+  it("asks the counter whether the writer's tools are pending, and marks Cowork's Enter for the host", async () => {
+    const { h, launcher, host } = await running();
+    const terminal = launcher.typingTerminal(SESSION);
+    expect(terminal?.toolPending()).toBe(false);
+    vi.mocked(h.deps.redirects.toolPending).mockReturnValue(true);
+    expect(terminal?.toolPending()).toBe(true);
+    expect(h.deps.redirects.toolPending).toHaveBeenLastCalledWith(SESSION);
+    await terminal?.write('fix the intro');
+    await terminal?.write('\r');
+    expect(host.receipted).toEqual(['fix the intro', '\r']);
+    expect(host.enters).toEqual(['\r']);
   });
 
   it("keeps the user's keys that come between Enter's write and its receipt", async () => {
@@ -1588,8 +1899,8 @@ describe("a running agent's typing terminal", () => {
     host.post({ type: 'restored', id: 'ts_1', kind: 'stopped', at: 1_500 });
     expect(restored.mock.calls).toEqual([[new Date(1_000), 'restored'], [new Date(1_500), 'stopped']]);
     const hook: ClaudeHookSeen = {
-      event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolCall: null,
-      agentId: null, startedAt: 900, promptHead: 'ts1',
+      event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
+      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1',
     };
     launcher.claudeHook(SESSION, hook);
     launcher.claudeHook(SESSION, { ...hook, agentId: 'a1' });
@@ -1629,10 +1940,7 @@ describe('a relaunch', () => {
     return { h, launcher };
   }
 
-  function flagValue(args: readonly string[], flag: string): string | undefined {
-    const at = args.indexOf(flag);
-    return at < 0 ? undefined : args[at + 1];
-  }
+
 
   it('resumes the conversation with no model, no session id and no start line, and reopens the same Terminal', async () => {
     const { h, launcher } = await exitedAlone();
@@ -1657,7 +1965,7 @@ describe('a relaunch', () => {
     for (const absent of ['--model', '--session-id', '--', 'Start work item 12.']) expect(start.args).not.toContain(absent);
     expect(h.client.putHostedTab).toHaveBeenLastCalledWith(SESSION, {
       harness_session_id: HARNESS_ID, pid: 4242, cwd: WORKTREE, worktree: 'wt_1', extra_dirs: [OTHER_WORKTREE],
-      resume_effort: 'high', permission_pick: null,
+      resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     }, 42);
     /* No turn starts on its own: nothing is typed into the resumed Terminal. */
     expect(h.hosts[1].written).toEqual([]);
@@ -2466,7 +2774,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     let records: LaunchRecovery[] = [{ scope: 'account:org', sessionId: SESSION, operation: {
       kind: 'row', visible: false, exit: { quitting: true, exit_code: null, pid: 4242 },
       spawn: { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000002', pid: 4242, cwd: WORKTREE, worktree: 'wt_1',
-        extra_dirs: [], resume_effort: null, permission_pick: null },
+        extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' },
     } }];
     const recovery = { load: () => records, save: (pending: LaunchRecovery[]) => { records = structuredClone(pending); } };
     const h = harness({ overrides: { recovery } });
@@ -2877,7 +3185,7 @@ describe('hosted launch reconciliation', () => {
 
   it('reconciles each saved launch independently, retaining only the transient failure', async () => {
     const spawn = { harness_session_id: SESSION, pid: 42, cwd: '/work', worktree: null,
-      extra_dirs: [], resume_effort: null, permission_pick: null };
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' as const };
     const exit = { pid: 42, quitting: true, exit_code: null };
     const row = { kind: 'row' as const, visible: false, spawn, exit };
     const legacy: LaunchRecovery = { scope: 'account:org', sessionId: SESSION, operation: row };
@@ -3129,7 +3437,7 @@ describe('the running Claude Code processes the agent list follows', () => {
     expect(changed).toHaveBeenCalledOnce();
     const listed = {
       sessionId: SESSION, launchSeq: 41, pid: 4242, spawnedAt: expect.any(Number), claudePath: '/opt/claude/bin/claude',
-      env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+      env: { ...TAB_ENV, TERM: 'xterm-256color', COLORTERM: 'truecolor', COWORK_SESSION_FOLDER: `${ACCOUNT_HOME}/factory/sessions/${SESSION}` },
     };
     expect(launcher.claudeProcesses()).toEqual([listed]);
     await launcher.setVisible(SESSION, false);
@@ -3338,8 +3646,14 @@ describe('ownership of a writing agent’s folder', () => {
     launcher.write(old, 'old tab', 41);
     expect(h.hosts[0].written).toEqual([]);
     expect(await launcher.reacquireWorktree(old, null)).toEqual(HOLDER_CHANGED);
+    expect(h.deps.sideload.reclaim).not.toHaveBeenCalled();
     expect(await launcher.reacquireWorktree(old, second.agent.sessionId)).toEqual(okCall(true));
     expect(h.deps.signalWriter).toHaveBeenCalledWith(4242, 'SIGCONT');
+    /* The folder's skills are the old holder's again before it runs. */
+    expect(h.deps.sideload.reclaim).toHaveBeenCalledExactlyOnceWith(old);
+    const resumed = vi.mocked(h.deps.signalWriter).mock.calls.findIndex(([pid, signal]) => pid === 4242 && signal === 'SIGCONT');
+    expect(vi.mocked(h.deps.sideload.reclaim).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(h.deps.signalWriter).mock.invocationCallOrder[resumed]);
     launcher.write(old, 'new input', 41);
     await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['new input']));
   });
@@ -3387,6 +3701,7 @@ describe('ownership of a writing agent’s folder', () => {
     expect(h.client.reacquireWorktree).toHaveBeenCalledExactlyOnceWith(old, null);
     expect(sidecar.holder).toBe(old);
     expect(signals(h, 'SIGCONT')).toEqual([[4242, 'SIGCONT']]);
+    expect(h.deps.sideload.reclaim).toHaveBeenCalledExactlyOnceWith(old);
     launcher.write(old, 'x', 41);
     await vi.waitFor(() => expect(h.hosts[0].written).toEqual(['x']));
   });

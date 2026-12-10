@@ -183,13 +183,16 @@ export class FactoryAskNotifier {
     }
 
     const identity = { storeEpoch: this.snapshot!.epoch, openedSeq: ask.opened_seq ?? undefined, openedAt: ask.opened_seq ? undefined : ask.opened_at };
+    /* The ask's own row tells an Anton agent's ask, so a click before the
+       window's first snapshot still opens the agent's Chat. */
+    const anton = ask.source === 'anton_stream' && ask.harness === 'anton' ? { anton: true as const } : {};
     let target: FactoryNotificationTarget;
     if (!itemId) {
-      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined };
+      target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined, ...anton };
     } else if (!ask.session_id || ask.page_id || ask.kind === 'next_agent') {
       target = { ...identity, kind: 'work-item', workItemId: itemId, askId: ask.ask_id };
     } else {
-      target = { ...identity, kind: 'agent', workItemId: itemId, sessionId: ask.session_id, askId: ask.ask_id };
+      target = { ...identity, kind: 'agent', workItemId: itemId, sessionId: ask.session_id, askId: ask.ask_id, ...anton };
     }
     return { opening: event.seq, openedAt: ask.opened_at, id: ask.ask_id, item: itemId, group: itemId ? 'item:' + itemId : 'project:' + ask.project_id,
       banner: { title, body }, target };

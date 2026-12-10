@@ -49,6 +49,9 @@ export const IPC = {
   /* The Factory health pane's read of what `claude --version` and
      `codex --version` print now (src/main/factory/ipc.ts). */
   FACTORY_LIBRARY_FILE_ACTION: 'factory:library-file-action',
+  /* Writes the window's local storage, where the Library keeps its drafts,
+     to disk now (src/main/factory/ipc.ts). */
+  FACTORY_LIBRARY_DRAFTS_FLUSH: 'factory:library-drafts-flush',
   FACTORY_NOTIFICATION_PREFERENCES_GET: 'factory:notification-preferences-get',
   FACTORY_NOTIFICATION_PREFERENCE_SET: 'factory:notification-preference-set',
   FACTORY_NOTIFIER_STATUS: 'factory:notifier-status',
@@ -67,6 +70,7 @@ export const IPC = {
      (src/main/factory/launch-wiring.ts). Data, exit and opened are pushed
      main → renderer; the rest are the window's calls. */
   FACTORY_LAUNCH_PREFLIGHT: 'factory:launch-preflight',
+  FACTORY_LAUNCH_PROJECT_CHECKS: 'factory:launch-project-checks',
   FACTORY_MEMORY_READ: 'factory:memory-read',
   /* The next-agent ask's read of the user's own permission setting. */
   FACTORY_PERMISSION_READ: 'factory:permission-read',

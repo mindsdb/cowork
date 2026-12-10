@@ -44,7 +44,7 @@ const UNNAMED_TAB_KEY = '__unnamed__';
 
 export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null }) {
   const { t } = useTranslation('chat');
-  const { isNarrow } = useBreakpoint();
+  const { isMobile } = useBreakpoint();
 
   // Group cells by their canonical tab id (anton's `name` field).
   // Trim + validate so the empty string and whitespace-only strings
@@ -104,7 +104,10 @@ export function ScratchpadModal({ open, onClose, steps = [], focusStepId = null 
       size="lg"
       width="min(1040px, 94vw)"
       height="82vh"
-      fullBleed={isNarrow}
+      // Full window only on a phone. A desktop window narrowed to tablet width
+      // still draws the macOS window buttons over its top-left corner, where
+      // a full-window header would sit under them.
+      fullBleed={isMobile}
       labelledBy="scratchpad-title"
     >
         {/* Per-cell `step x/y` already says the count, so the title

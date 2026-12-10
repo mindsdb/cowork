@@ -325,8 +325,8 @@ function ProjectDetail({
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
     .sort((a, b) => timestampOfProject(b, []) - timestampOfProject(a, []) || 0);
-  const projectSchedules = (scheduled || [])
-    .filter((s) => (s.project || s.projectName) === project.name);
+  // Schedules name their project only by id.
+  const projectSchedules = (scheduled || []).filter((s) => project.id && s.projectId === project.id);
 
   const [railOpen, setRailOpen] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);

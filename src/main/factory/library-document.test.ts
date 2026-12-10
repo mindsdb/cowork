@@ -166,6 +166,7 @@ describe('documentStoreRequest', () => {
     ['/api/v1/factory/library/preferences', 'PATCH', 'write'],
     [`${PAGES}/pg_1/read`, 'POST', 'write'],
     [`${PAGES}/pg_1/unread`, 'POST', 'write'],
+    [`${PAGES}/pg_1/versions`, 'POST', 'write'],
     [`${PAGES}/pg_1/versions/3/restore`, 'POST', 'write'],
   ])('keeps classifying %s %s as %s', (path, method, expected) => {
     expect(documentStoreRequest(path, method)).toBe(expected);

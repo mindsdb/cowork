@@ -366,7 +366,7 @@ export function isLinearOrGitHubServer(server: McpServerKey): boolean {
   return server.argsNameLinearOrGitHub || [server.name, server.toolServer, server.url, server.command].some(namesLinearOrGitHub);
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
+export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 

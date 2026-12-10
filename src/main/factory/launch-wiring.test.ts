@@ -51,6 +51,7 @@ vi.mock('../coding-resume', async (importOriginal) => ({
 import * as home from '../cowork-home';
 import { WorkspaceStore } from './workspace';
 import type { AgentStops } from './agent-stop';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import { IPC } from '../../shared/ipc-channels';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
@@ -278,6 +279,7 @@ describe('the launch IPC', () => {
   function launcher() {
     return {
       preflight: vi.fn(async () => [{ code: 'effort_env_exported', level: 'warning' }]),
+      projectChecks: vi.fn(async () => [{ code: 'sideload_no_worktree', level: 'warning' }]),
       launch: vi.fn(async () => ({ ok: false, refusal: { code: 'go_unanswered' } })),
       agents: vi.fn(() => [{ sessionId: 's1' }]),
       end: vi.fn(async () => ({ ok: true })),
@@ -301,12 +303,28 @@ describe('the launch IPC', () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop)).toEqual([{ code: 'effort_env_exported', level: 'warning' }]);
+    /* The window's read names no harness, so the launcher reads Claude Code's. */
+    expect(fake.preflight).toHaveBeenCalledExactlyOnceWith(undefined);
+    const context = { projectId: 'proj_alpha', flowAgent: 'start_work' };
+    expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromTop, context)).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+    expect(fake.projectChecks).toHaveBeenCalledExactlyOnceWith(context);
+    /* A malformed context runs no checks. */
+    for (const malformed of [undefined, { projectId: 7, flowAgent: 'start_work' }, { projectId: 'proj_alpha', flowAgent: 'chef' }]) {
+      expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromTop, malformed)).toEqual([]);
+    }
+    expect(fake.projectChecks).toHaveBeenCalledTimes(1);
     expect(await call(IPC.FACTORY_MEMORY_READ, fromTop)).toEqual({ level: 'warning', swap: '32.00M' });
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1');
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, undefined);
-    const options = { expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'effort_env_exported', level: 'warning' }] };
+    const options = {
+      expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }],
+      checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' },
+    };
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, options);
+    fake.launch.mockClear();
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, checkContext: { projectId: '' } });
+    expect(fake.launch).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1')).toMatchObject({ code: 'setup_failed' });
     expect(call(IPC.FACTORY_AGENTS, fromTop)).toEqual([{ sessionId: 's1' }]);
     call(IPC.FACTORY_TERMINAL_PAGE, fromTop, 's1', 4);
@@ -515,6 +533,8 @@ describe('the launch IPC', () => {
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     expect(await call(IPC.FACTORY_LAUNCH, fromSubframe, 'ask_1')).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromSubframe)).toEqual([]);
+    expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromSubframe, { projectId: 'proj_alpha', flowAgent: 'start_work' })).toEqual([]);
+    expect(fake.projectChecks).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_MEMORY_READ, fromSubframe)).toBeNull();
     expect(readFactoryMemory).not.toHaveBeenCalled();
     expect(call(IPC.FACTORY_AGENTS, fromSubframe)).toEqual([]);
@@ -938,7 +958,7 @@ describe('quit recovery storage', () => {
          Code's v4 id, a Codex tab's id of any UUID version, or none on a
          Codex tab whose first id hasn't reached Cowork. */
       const spawn = { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', pid: 4242, cwd: '/w/main', worktree: 'wt_1',
-        extra_dirs: ['/w/other'], resume_effort: 'high', permission_pick: null } satisfies HostedTabSpawned;
+        extra_dirs: ['/w/other'], resume_effort: 'high', permission_pick: null, cowork_tools: 'flags' } satisfies HostedTabSpawned;
       const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
       const spawned = spawnedWith(spawn.harness_session_id);
@@ -958,6 +978,21 @@ describe('quit recovery storage', () => {
       expect(restored.load()).toEqual([]);
       restored.save([]);
       expect(fs.existsSync(journal)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("drops a spawn write whose cowork_tools the sidecar can't take, as an older build saved it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000009', pid: 12, cwd: '/w/repo', worktree: 'wt_1',
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'local_entry' as const };
+    const row = (written: unknown): LaunchRecovery => ({ scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn: written as typeof spawn, exit: null } });
+    const older = { ...spawn, cowork_tools: undefined };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row(spawn), row(older), row({ ...spawn, cowork_tools: 'plugin' })]));
+      expect(launchRecoveryStore(dir).load()).toEqual([row(spawn)]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -990,6 +1025,21 @@ describe('forkFactoryPtyHost', () => {
     expect(sent[0]).toMatchObject({ type: 'write', data: 'ts_1', restore });
     expect(sent[1]).not.toHaveProperty('restore');
     expect(sent.slice(2)).toEqual([{ type: 'restore-hook', startedAt: 900, head: 'ts1' }, { type: 'restore-unwatch', id: 'ts_1' }]);
+  });
+
+  /* The relay answers a PreToolUse that waits for the Enter's receipt after
+     ENTER_RECEIPT_WAIT_MS at most, so the host must not write the Enter
+     past the time the launcher gave it. */
+  it("marks Cowork's Enter for the host, which refuses it while a dialog shows and from its own deadline on, and no other write", () => {
+    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+    vi.mocked(utilityProcess.fork).mockReturnValueOnce(child as unknown as Electron.UtilityProcess);
+    const host = forkFactoryPtyHost();
+    const enterBy = Date.now() + ENTER_WRITE_WINDOW_MS;
+    void host.writeWithReceipt('fix the intro');
+    void host.writeWithReceipt('\r', undefined, enterBy);
+    const sent = child.postMessage.mock.calls.map(([message]) => message);
+    expect(sent[0]).not.toHaveProperty('enter');
+    expect(sent[1]).toMatchObject({ type: 'write', data: '\r', enter: true, expiresAt: enterBy });
   });
 });
 

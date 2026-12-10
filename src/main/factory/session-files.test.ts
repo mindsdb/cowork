@@ -229,6 +229,7 @@ describe('writeSessionFolder', () => {
       permissionMode: 'default',
       extraDirs: [join(home, 'other-repo')],
       startLine: 'Start work',
+      coworkTools: 'flags',
     });
     if (!result.ok) throw new Error(result.refused);
 
@@ -418,13 +419,13 @@ describe('rewriteSessionFolder', () => {
       session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
-      conversation_empty: false, memory_md: '', plugin_skills: [], tab_open: true, ports: {},
+      conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
       start_line: null, trust_step: false, ask_first: false, pick_hint: null,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({
         answer: { ...answer, resume_effort: resumeEffort }, sessionFolder: paths().folder, transcriptMode: { kind: 'none' },
-        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4',
+        newHarnessSessionId: '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4', coworkTools: 'flags',
       });
       if (!args.ok) throw new Error(args.refused);
       const tokens = mintCapabilityTokens();

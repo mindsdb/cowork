@@ -588,6 +588,65 @@ describe('the reader with a tray', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  /* German, Italian and Spanish Mac layouts type ] with Option, and French
+     with Option and Shift, so Chromium reports key ']' with altKey set. On a
+     US layout Option+] types a quote mark, a key of its own. */
+  it('toggles the tray with ] typed with Option, but not with Cmd or Ctrl', () => {
+    const tray = fakeTray();
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    const pane = readerOf(container);
+    pane.focus();
+    fireEvent.keyDown(pane, { key: ']', altKey: true });
+    fireEvent.keyDown(pane, { key: ']', altKey: true, shiftKey: true });
+    expect(tray.onToggle).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(pane, { key: ']', metaKey: true });
+    fireEvent.keyDown(pane, { key: ']', ctrlKey: true, altKey: true });
+    expect(tray.onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps h and n off with Option or Shift held', () => {
+    const tray = fakeTray();
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    const pane = readerOf(container);
+    pane.focus();
+    select(container, 'runs passed');
+    fireEvent.keyDown(pane, { key: 'h', altKey: true });
+    fireEvent.keyDown(pane, { key: 'H', shiftKey: true });
+    fireEvent.keyDown(pane, { key: 'n', altKey: true });
+    fireEvent.keyDown(pane, { key: 'N', shiftKey: true });
+    expect(tray.onHighlight).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  /* Caps Lock turns h into 'H' with no Shift, as Factory's other letter
+     keys read it (FactoryKeysHost). */
+  it('highlights with H and opens the note box with N while Caps Lock is on', () => {
+    const tray = fakeTray();
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    const pane = readerOf(container);
+    pane.focus();
+    select(container, 'runs passed');
+    fireEvent.keyDown(pane, { key: 'H' });
+    expect(tray.onHighlight).toHaveBeenCalledWith(expect.objectContaining({ quote: 'runs passed' }));
+    select(container, 'Every failure');
+    fireEvent.keyDown(pane, { key: 'N' });
+    expect(screen.getByRole('dialog', { name: 'Note on the selection' })).toBeInTheDocument();
+  });
+
+  it('sends nothing on Cmd+Enter or Ctrl+Enter in the note box', async () => {
+    const user = userEvent.setup();
+    const tray = fakeTray();
+    const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} tray={tray} />);
+    readerOf(container).focus();
+    select(container, 'Part b');
+    await user.keyboard('n');
+    const field = screen.getByRole('textbox', { name: 'Note' });
+    await user.type(field, 'Why?');
+    await user.keyboard('{Meta>}{Enter}{/Meta}{Control>}{Enter}{/Control}');
+    expect(tray.onSend).not.toHaveBeenCalled();
+    expect(field).toHaveFocus();
+  });
+
   it('attaches nothing without a tray', async () => {
     const user = userEvent.setup();
     const { container } = render(<LibraryReader pageId="pg" text={TEXT} version={3} loadPage={noPage} />);

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
-import type { FactoryStartPick, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
+import type { FactoryStartPick, FlowAgent, HostedHarness, MemoryLevel } from '../../../../shared/factory-contract';
 import {
   isCheckoutPath, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchResult, type LaunchRefusal, type SetupAction,
 } from '../../../../shared/factory-launch';
@@ -9,7 +9,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { hasRemoteIdentity } from '../../../../shared/factory-worktree';
 import type { AskAgentFolder, SelectedRepository } from '../asks/types';
-import { refreshHostedChecks, setHostedChecks, useHostedPreflight } from './useHostedPreflight';
+import { refreshHostedChecks, setHostedChecks, useHostedPreflight, type ShownChecks } from './useHostedPreflight';
 import { isOlderVersion } from '../../../../shared/factory-cli';
 import { codingApi, projectResources, type RepositoryResource } from '../../code/api';
 import { ComposerFrame } from '../../components/chat/ComposerFrame';
@@ -136,6 +136,8 @@ export function useLaunchOutcome(onStarted: (agent: FactoryAgentInfo) => void) {
    engine start runs no checks, and a Codex tab's checks look for `codex`. */
 interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
   projectId: string | null;
+  /* The agent the card starts, which some checks depend on. */
+  flowAgent: FlowAgent;
   /* An existing opening's exact repository selection, [] included, which the
      repository check reads alone; undefined checks the whole project. */
   repositories?: readonly SelectedRepository[];
@@ -175,12 +177,13 @@ interface HostedStartOptions extends Pick<StartCatalog, 'modelMeta'> {
      again, so the refusal no longer shows. */
   settingsFixed?: boolean;
   onPendingConfirmed?: (agent: FactoryAgentInfo) => void;
-  /* Takes the pick the click sends. null when the caller has nothing to show
-     for the click, such as a start that found the agent already running. A
-     Codex tab's click also names its repository checkouts, which the caller
-     sends as LaunchOptions.codexCheckouts (launchHarness). */
-  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
+  /* Takes the pick the click sends, and the checks it showed, which the
+     caller puts in its launch options. null when the caller has nothing to
+     show for the click, such as a start that found the agent already
+     running. A Codex tab's click also names its repository checkouts, which
+     the caller sends as LaunchOptions.codexCheckouts (launchHarness). */
+  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 }
 
 export interface HostedStart {
@@ -217,7 +220,7 @@ export interface HostedStart {
   reread: () => void;
 }
 
-export function useHostedStart({ projectId, repositories, includeCopy = true, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, agentFolder = null,
+export function useHostedStart({ projectId, flowAgent, repositories, includeCopy = true, pick, modelMeta, savedPick, ready, startOff, startable = true, startLine, agentFolder = null,
   failureMessage, heldRefusal, onReread, settingsFixed = false, onPendingConfirmed, onStart }: HostedStartOptions): HostedStart {
   const supported = factoryLaunch.supportsHostedClaude();
   const engineSupported = factoryLaunch.supportsEngine?.() === true;
@@ -230,7 +233,12 @@ export function useHostedStart({ projectId, repositories, includeCopy = true, pi
      wait for the first read of the Project's. */
   const trustCheckouts = useMemo(() => codexTrustCheckouts(repositoryRead.checkouts, agentFolder), [repositoryRead.checkouts, agentFolder]);
   const checkouts = hosted === 'codex_tab' ? trustCheckouts : NO_CHECKOUTS;
-  const hostedChecks = useHostedPreflight(supported && startable && !engine && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS);
+  /* Some checks depend on the project the agent starts in and the agent,
+     such as whether it gets a folder to load Cowork's skills and tools from.
+     They are Claude Code's alone: a Codex engine start or a Codex tab runs
+     none of them. */
+  const checkContext = projectId && hosted === 'claude_code' && !engine ? { projectId, flowAgent } : undefined;
+  const hostedChecks = useHostedPreflight(supported && startable && !engine && checkouts !== null, hosted, checkouts ?? NO_CHECKOUTS, checkContext);
   const checks = engine ? [] : hostedChecks;
   /* Preflight includes the exact version for every CLI older than 2.1.337.
      Earlier than 2.1.284, Ultracode only works through the xhigh effort flag. */
@@ -291,14 +299,15 @@ export function useHostedStart({ projectId, repositories, includeCopy = true, pi
     setError('');
     setRefusal(null);
     try {
-      const warnings = checks?.filter(check => check.level === 'warning');
+      const warnings = checks?.filter(check => check.level === 'warning') ?? [];
+      const shownChecks: ShownChecks = { ...(warnings.length > 0 && { acknowledgedWarnings: warnings }), ...(checkContext && { checkContext }) };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
-      const result = await onStart(shownPick, sample?.level ?? null, signal, action, warnings?.length ? warnings : undefined,
+      const result = await onStart(shownPick, sample?.level ?? null, signal, action, shownChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
       if (signal.aborted) return;
       if (result && !result.ok) {
         setRefusal(result.refusal);
-        if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts);
+        if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);
       }
     } catch (cause) {
       if (!signal.aborted) setError(cause instanceof StartRequestError ? cause.message : failureMessage);
@@ -307,7 +316,7 @@ export function useHostedStart({ projectId, repositories, includeCopy = true, pi
       if (!signal.aborted) setBusy(false);
     }
   }
-  const reread = () => { setRefusal(null); onReread?.(); refreshHostedChecks(); setRevision(value => value + 1); };
+  const reread = () => { setRefusal(null); onReread?.(); refreshHostedChecks(checkContext); setRevision(value => value + 1); };
   return {
     projectId, supported, engineSupported, engine, busy, gate, canLaunch, canStart, checks: shownChecks, refusal, error, repoCheck, validLine,
     flexibleUltracode, shownPick, incompatibleApproval, waitingForCatalog,
@@ -363,7 +372,9 @@ interface HostedStartProps extends StartCatalog {
   repositories?: readonly SelectedRepository[];
   /* A next-agent ask's agent_folder, for a Codex tab's config check. */
   agentFolder?: AskAgentFolder | null;
+  /* The agent's name as the card shows it, and the agent itself. */
   agent: string;
+  flowAgent: FlowAgent;
   pick: FactoryStartPick;
   onPick: (pick: FactoryStartPick) => void;
   ready: boolean;
@@ -395,16 +406,16 @@ interface HostedStartProps extends StartCatalog {
   heldRefusal?: HeldSetup | SpawnChecks | null;
   onReread?: () => void;
   settingsFixed?: boolean;
-  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-    acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult>;
+  onStart: (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+    shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult>;
 }
 
-export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
+export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
   onPendingConfirmed, heldRefusal, onReread, settingsFixed }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
-    projectId, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
+    projectId, flowAgent, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, submit } = start;

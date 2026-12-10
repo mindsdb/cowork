@@ -16,7 +16,6 @@ import type {
   FactoryCoordinatorReply, FactoryCoordinatorStart, FactoryCoordinatorStartRequest, FactoryStartPick, MemoryLevel,
 } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
@@ -28,6 +27,7 @@ import { useFactoryAsks } from '../asks/useFactoryAsks';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { launchHarness } from '../start/firstStart';
+import type { ShownChecks } from '../start/useHostedPreflight';
 import { DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from '../start/StartPicks';
 import { startCoordinator } from './coordinatorApi';
 import { useCoordinator } from './useCoordinator';
@@ -68,8 +68,8 @@ function focusLost(): boolean {
   return !active || active === document.body || !active.isConnected;
 }
 
-type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action?: SetupAction,
-  acknowledgedWarnings?: readonly LaunchCheck[], codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
+type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
+  shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
 export function CoordinatorPanel({ open, ...props }: CoordinatorPanelProps) {
   if (!open) return null;
@@ -119,10 +119,10 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   }, [sessionId]);
 
   /* `startPick` is the go's: a held go's picks stay frozen, so the panel's picks are its. */
-  async function launch(askId: string, startPick: FactoryStartPick, action?: SetupAction, acknowledgedWarnings?: readonly LaunchCheck[],
+  async function launch(askId: string, startPick: FactoryStartPick, action: SetupAction | undefined, shownChecks: ShownChecks,
     codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult> {
     try {
-      const result = await factoryLaunch.launch(askId, action, { acknowledgedWarnings, ...launchHarness(startPick, codexCheckouts) });
+      const result = await factoryLaunch.launch(askId, action, { ...shownChecks, ...launchHarness(startPick, codexCheckouts) });
       /* A held go launches again as recorded, as ProposalStart's does. */
       setHeld(!result.ok && isHeldRefusal(result.refusal) ? askId : null);
       setRefused(!result.ok && !isHeldRefusal(result.refusal) ? result.refusal : null);
@@ -135,12 +135,12 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   /* The click's start runs to its launch even if the panel closes, since the
      sidecar may record the go before it answers and desktop main owns the
      launch: startCoordinator takes no abort signal. */
-  const start: StartCoordinator = async (startPick, memory, _signal, action, acknowledgedWarnings, codexCheckouts) => {
+  const start: StartCoordinator = async (startPick, memory, _signal, action, shownChecks, codexCheckouts) => {
     startedHere.current = true;
     setStarting(true);
     setRefused(null);
     try {
-      if (held) return await launch(held, startPick, action, acknowledgedWarnings, codexCheckouts);
+      if (held) return await launch(held, startPick, action, shownChecks, codexCheckouts);
       if (action) throw new Error(failureMessage);
       const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
       pending.current = request;
@@ -150,7 +150,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         view.reload();
         return null;
       }
-      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, acknowledgedWarnings, codexCheckouts);
+      return await launch(started.receipt.proposal_ask_id, request.pick, undefined, shownChecks, codexCheckouts);
     } finally {
       setStarting(false);
     }
@@ -279,7 +279,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
   const { t } = useTranslation('factory');
   const cardTitle = useId();
   // The coordinator's worktrees, at each repository's default branch, get no include copy.
-  const launcher = useHostedStart({ projectId, includeCopy: false, pick, modelMeta, ready, failureMessage, onStart });
+  const launcher = useHostedStart({ projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready, failureMessage, onStart });
   const { flexibleUltracode } = launcher;
   useLayoutEffect(() => { onFlexibleUltracode(flexibleUltracode); }, [flexibleUltracode, onFlexibleUltracode]);
   const noCoordinator = useRef<HTMLParagraphElement>(null);
