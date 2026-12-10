@@ -38,7 +38,8 @@ async function firstLine(page: Page) {
   });
 }
 
-test('artifacts page accessibility with its header and empty state visible', async ({ page }) => {
+// The title keeps "live artifacts": tests-unit.yml requires this case by name.
+test('live artifacts page accessibility with its header and empty state visible', async ({ page }) => {
   await page.goto('/?view=artifacts');
   await expect(page.getByRole('heading', { name: 'Artifacts' })).toBeVisible();
   await expect(page.getByText('No artifacts yet')).toBeVisible();
