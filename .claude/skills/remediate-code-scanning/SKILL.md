@@ -137,7 +137,7 @@ Apply source code fixes based on the rule type. Common patterns:
 
 User-controlled input flows into filesystem operations without validation. Fix by:
 - Resolving the path with `os.path.realpath()` or `pathlib.Path.resolve()` and checking it stays within the intended base directory.
-- Example: `if not os.path.realpath(user_path).startswith(os.path.realpath(base_dir)): raise ValueError("path traversal")`
+- Example: `if not Path(user_path).resolve().is_relative_to(Path(base_dir).resolve()): raise ValueError("path traversal")`. A string `startswith` check also admits sibling paths such as `/base-evil`.
 
 #### `py/stack-trace-exposure`
 
