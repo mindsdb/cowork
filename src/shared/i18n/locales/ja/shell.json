@@ -334,6 +334,8 @@
     "changingOrg": "組織を切り替え中",
     "organization": "組織",
     "account": "アカウント",
+    "plan": "{tier, select, free {無料プラン} plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+    "upgradeTo": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
     "settings": "設定",
     "billing": "請求と使用量",
     "members": "メンバー",
@@ -468,7 +470,7 @@
     },
     "handoffHint": "このプロンプトを編集して、準備ができたら送信してください。",
     "signupWelcome": {
-      "fromDesktop": "アカウントの準備ができました。ここからすぐに始めるか、{product} アプリに戻ってサインインしてください。",
+      "fromDesktop": "アカウントの準備ができました。このままブラウザで始めるか、{product} デスクトップアプリを開いてサインインしてください。",
       "dismiss": "閉じる"
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
@@ -588,7 +590,7 @@
       "orgBalance": "組織の残高"
     },
     "balance": "残高",
-    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
+    "askOwner": "組織の管理者に残高の追加を依頼してください。",
     "askOwnerBalanceUse": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "askOwnerBalanceUseFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "manage": "管理",

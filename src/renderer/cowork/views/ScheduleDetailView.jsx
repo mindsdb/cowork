@@ -64,6 +64,7 @@ const RUN_STATUS = {
 // but they did their work up to there, so they read as a warning.
 const STOPPED_SHORT = {
   stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  waiting_for_user: { tone: 'warning', key: 'waitingForUser' },
   writes_refused: { tone: 'warning', key: 'writesRefused' },
 };
 
@@ -154,7 +155,7 @@ export default function ScheduleDetailView({
     finally     { setBusy(false); }
   }
 
-  const { state, canPause, canResume } = scheduleStatus(task);
+  const { state, canPause, canResume, canRun } = scheduleStatus(task);
 
   // Resolve the project name from the stored id (ENG-1255) — the schedule
   // response keys the project by id (a UUID), not a name.
@@ -200,7 +201,7 @@ export default function ScheduleDetailView({
                 {Ico.stop(12)}
                 {busy ? t('scheduleDetail.stopping') : t('scheduleDetail.stopRun')}
               </Button>
-            ) : (
+            ) : canRun && (
               <Button variant="primary" onClick={() => withBusy(() => onRunNow?.(task.id))} disabled={busy}>
                 {Ico.send(14)}
                 {busy ? t('scheduleDetail.running') : t('scheduleDetail.runNow')}

@@ -17,6 +17,7 @@ function lastEnding(task) {
   if (!run) return task.lastError ? 'failed' : null;
   if (run.status !== 'failed') return null;
   if (run.outcome === 'stopped_at_limit') return 'limit';
+  if (run.outcome === 'waiting_for_user') return 'waiting';
   if (run.outcome === 'writes_refused') return 'approval';
   return MAY_HAVE_ACTED.has(run.outcome) ? 'partial' : 'failed';
 }
@@ -31,7 +32,7 @@ function timeLeft(task, now) {
 
 /**
  * @param {object} task a schedule from the server
- * @returns {{ state: string, running: boolean, lastEnding: string | null, canPause: boolean, canResume: boolean }}
+ * @returns {{ state: string, running: boolean, lastEnding: string | null, canPause: boolean, canResume: boolean, canRun: boolean }}
  */
 export function scheduleStatus(task, now = Date.now()) {
   const { state, actions } = task;
@@ -48,5 +49,7 @@ export function scheduleStatus(task, now = Date.now()) {
     lastEnding: lastEnding(task),
     canPause: allows('pause'),
     canResume: allows('resume'),
+    // A disabled task fails before it starts, so the server refuses Run now.
+    canRun: state !== 'disabled',
   };
 }

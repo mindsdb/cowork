@@ -334,6 +334,8 @@
     "changingOrg": "Changement d’organisation",
     "organization": "Organisation",
     "account": "Compte",
+    "plan": "{tier, select, free {Forfait gratuit} plus {Forfait Plus} pro {Forfait Pro} other {Votre forfait}}",
+    "upgradeTo": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Mettre à niveau}}",
     "settings": "Paramètres",
     "billing": "Facturation et utilisation",
     "members": "Membres",
@@ -468,7 +470,7 @@
     },
     "handoffHint": "Modifiez ce prompt, puis envoyez-le quand vous êtes prêt.",
     "signupWelcome": {
-      "fromDesktop": "Votre compte est prêt. Vous pouvez commencer ici, ou revenir dans l’app {product} et vous connecter.",
+      "fromDesktop": "Votre compte est prêt. Commencez ici dans le navigateur, ou ouvrez l’application de bureau {product} et connectez-vous-y.",
       "dismiss": "Fermer"
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
@@ -588,7 +590,7 @@
       "orgBalance": "Le solde de votre organisation"
     },
     "balance": "Solde",
-    "askOwner": "Demandez à un propriétaire de votre organisation d'ajouter des fonds.",
+    "askOwner": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
     "askOwnerBalanceUse": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
     "askOwnerBalanceUseFunds": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
     "manage": "Gérer",

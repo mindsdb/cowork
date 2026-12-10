@@ -334,6 +334,8 @@
     "changingOrg": "Trocando de organização",
     "organization": "Organização",
     "account": "Conta",
+    "plan": "{tier, select, free {Plano gratuito} plus {Plano Plus} pro {Plano Pro} other {Seu plano}}",
+    "upgradeTo": "{tier, select, plus {Assinar o Plus} pro {Fazer upgrade para o Pro} other {Fazer upgrade}}",
     "settings": "Configurações",
     "billing": "Faturamento e uso",
     "members": "Membros",
@@ -468,7 +470,7 @@
     },
     "handoffHint": "Edite este prompt e envie quando estiver pronto.",
     "signupWelcome": {
-      "fromDesktop": "Sua conta está pronta. Você pode começar aqui mesmo ou voltar ao app {product} e entrar.",
+      "fromDesktop": "Sua conta está pronta. Comece aqui no navegador ou abra o app para desktop do {product} e entre por lá.",
       "dismiss": "Dispensar"
     },
     "ownWorkHeading": "No que o {product} deve trabalhar?",
@@ -588,7 +590,7 @@
       "orgBalance": "O saldo da sua organização"
     },
     "balance": "Saldo",
-    "askOwner": "Peça a um proprietário da sua organização para adicionar fundos.",
+    "askOwner": "Peça a um administrador da sua organização para adicionar fundos.",
     "askOwnerBalanceUse": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
     "askOwnerBalanceUseFunds": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
     "manage": "Gerenciar",

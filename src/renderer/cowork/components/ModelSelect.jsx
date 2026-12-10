@@ -99,13 +99,13 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { ChevronRight, Check } from 'lucide-react';
+import { ChevronRight, Check, Split } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { cn } from '../lib/cn';
 import { groupModelOptions, modelMaker } from '../lib/modelCatalog';
 import { USAGE_ACTIONS, balanceKnownEmpty, formatResetTime, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
-import { offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
@@ -441,6 +441,25 @@ function EffortFooter({
   );
 }
 
+/** The fields a Model Router option carries for what it will run:
+    `detail` names the model and effort, on the closed pill in place of the
+    name and beside the name on its menu row; `detailWarning` when the
+    Settings model can't run as it is. */
+export function routerDetailFields(status) {
+  return status ? { detail: status.text, detailWarning: status.warning } : {};
+}
+
+/* Model Router's mark on the pill: a split turned to point right, one request
+   going to one of several models. It says Model Router picked the model, not
+   the person. */
+function RouterMark() {
+  return (
+    <span className="inline-flex shrink-0 rotate-90 text-ink-2" aria-hidden="true">
+      <Icon of={Split} size={16} strokeWidth={2} />
+    </span>
+  );
+}
+
 export function ModelSelect({
   options = [],
   placeholder: placeholderProp,
@@ -462,6 +481,9 @@ export function ModelSelect({
   const isBillingOwner = !!hubRead?.isBillingOwner;
   // An empty wallet needs funds as well as the setting; the tooltips say so (ENG-4707).
   const walletEmpty = balanceKnownEmpty(hubRead);
+  // A member can't add funds: a locked row says why on hover and offers no button.
+  const asksAdmin = asksAdminForFunds(hubRead);
+  const asksOwner = asksOwnerForPlan(hubRead);
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
@@ -481,6 +503,19 @@ export function ModelSelect({
         }
         if (!PLATFORM_UI && o.locked) return { ...o, tag: t('picker.unavailable') };
         // A spent window with balance use off (ENG-4707): paused, and credits alone won't run it.
+        // Only the plan's owner can turn balance use on: anyone else is told
+        // to ask them, with no button. A pick outside the plan says so rather
+        // than "Needs credits", since funds alone won't unlock it.
+        if (balanceOff && asksOwner && (o.windowLocked || (o.locked && o.tierLocked)) && !o.action) {
+          return {
+            ...o,
+            tag: o.windowLocked
+              ? (pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'))
+              : t('picker.notInPlan'),
+            title: t(walletEmpty && asksAdmin ? 'picker.askOwnerBalanceUseFunds' : 'picker.askOwnerBalanceUse'),
+            action: undefined,
+          };
+        }
         if (balanceOff && o.windowLocked && !o.action) {
           return {
             ...o,
@@ -488,6 +523,11 @@ export function ModelSelect({
             title: t(walletEmpty ? 'picker.useBalanceFundsTooltip' : 'picker.useBalanceTooltip'),
             action: creditsAction(t, isBillingOwner, consoleLink, true, walletEmpty),
           };
+        }
+        // A member can't upgrade or add funds: every other locked row reads
+        // "Needs credits", a tier-locked one included, and says on hover to ask an admin.
+        if (o.locked && !o.action && asksAdmin) {
+          return { ...o, tag: t('messages.modelCatalog.needsCredits', { ns: 'projects' }), title: t('picker.askAdmin') };
         }
         if (o.locked && !o.action) {
           // Outside the plan: "Upgrade" to the tier that covers it, beside
@@ -537,7 +577,12 @@ export function ModelSelect({
       ...grouped,
       ...(bottom.length ? [{ key: PIN_BOTTOM, name: null, items: bottom }] : []),
     ];
-  }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
+  }, [options, t, isBillingOwner, asksAdmin, asksOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
+
+  // A row with a `detail` (Model Router: the model it will run) shows it on
+  // the closed pill in place of its name.
+  const selectedOption = options.find((o) => o && o.value === rest.value) || null;
+  const selectedDetail = selectedOption?.detail || null;
 
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick
@@ -701,7 +746,16 @@ export function ModelSelect({
       // Match on the display label OR the raw id — "opus" finds Claude Opus
       // whether typed as alias or name. Pinned entries bypass the filter.
       filter={(item, query, contains) => !!item?.pin || contains(item?.label ?? '', query) || contains(item?.value ?? '', query)}
-      renderValue={(selected) => (
+      // Model Router: one line naming what it will run, under a router mark.
+      // Its name is on the menu row, and on hover.
+      renderValue={(selected) => (selected?.detail ? (
+        <>
+          <RouterMark />
+          <span className={cn('min-w-0 truncate', selected.detailWarning && 'text-warning-text')}>
+            {selected.detail}
+          </span>
+        </>
+      ) : (
         <>
           {selected && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
@@ -717,7 +771,7 @@ export function ModelSelect({
             )}
           </span>
         </>
-      )}
+      ))}
       footer={showEffortFooter ? (
         <EffortFooter
           valueLabel={effortLabel(t, resolvedEffort)}
@@ -744,6 +798,13 @@ export function ModelSelect({
         </div>
       ) : undefined)}
       {...rest}
+      className={cn(rest.className, selectedDetail && 'meta-pill-routed')}
+      {...(selectedDetail ? {
+        'aria-description': `${selectedOption.label}: ${selectedDetail}`,
+        // The line truncates on a narrow composer; hover reads it whole,
+        // with the name the pill no longer shows.
+        title: `${selectedOption.label}: ${selectedDetail}`,
+      } : {})}
       open={comboboxOpen}
       onOpenChange={comboboxOnOpenChange}
       onValueChange={comboboxOnValueChange}

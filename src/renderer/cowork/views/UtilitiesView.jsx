@@ -26,7 +26,7 @@ import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
-import { publishFailureReason } from '../components/artifact/publish/publishErrors';
+import { publishFailure } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
@@ -682,9 +682,13 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     // This list may not say who a published artifact reaches.
     const knowsAccess = artifact.accessMode != null || artifact.accessProtected != null;
     const before = artifact.publishedUrl && !knowsAccess ? UNKNOWN_SHARE_SNAPSHOT : shareSnapshot(artifact);
+    // A throw after the save answered (the list refresh) is not a failed save
+    // request, so it must not be classified like one.
+    let answered = false;
     try {
       setStatus(t('publish.sharing'));
       const result = await publishArtifact(artifact.path);
+      answered = true;
       if (result.url) trackArtifactPublished(result.report_id || artifact.id || '', 'public');
       if (result.url) {
         reportAccessChanged(artifact, {
@@ -699,7 +703,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
-      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
+      reportAccessChangeFailed(artifact, { entry: 'utilities', ...(answered ? { reason: 'error', status: null } : publishFailure(err)) });
       setStatus(err.message || t('publish.failed'));
     }
   };

@@ -33,10 +33,11 @@ function caretAt(el, offset) {
   sel.addRange(range);
 }
 
-function select(el, start, end) {
+/** Select from `start` in `el` to `end` in `to` (`el` itself unless given). */
+function select(el, start, end, to = el) {
   const range = document.createRange();
   range.setStart(el.firstChild, start);
-  range.setEnd(el.firstChild, end);
+  range.setEnd(to.firstChild, end);
   window.getSelection().removeAllRanges();
   window.getSelection().addRange(range);
   act(() => { document.dispatchEvent(new Event('selectionchange')); });
@@ -180,17 +181,18 @@ describe('DocCanvas slash menu', () => {
     await user.type(p, '/');
     const options = () => screen.getAllByRole('option');
     expect(options()[0]).toHaveAttribute('aria-selected', 'true');
-    // The block keeps the focus; a screen reader follows the active item.
-    expect(p).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
-    expect(p).toHaveAttribute('aria-activedescendant', options()[0].id);
+    // The page's editable root keeps the focus; a screen reader follows the active item.
+    const page = screen.getByRole('textbox', { name: 'Plan' });
+    expect(page).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+    expect(page).toHaveAttribute('aria-activedescendant', options()[0].id);
     await user.keyboard('{ArrowDown}');
     expect(options()[1]).toHaveAttribute('aria-selected', 'true');
-    expect(p).toHaveAttribute('aria-activedescendant', options()[1].id);
+    expect(page).toHaveAttribute('aria-activedescendant', options()[1].id);
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(options().at(-1)).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(p).not.toHaveAttribute('aria-activedescendant');
+    expect(page).not.toHaveAttribute('aria-activedescendant');
   });
 
   it('turns the line into the block picked', async () => {
@@ -510,5 +512,171 @@ describe('DocCanvas, from the QA round of 2026-10-26', () => {
     render(<Live initial={docWith([{ id: 'b_1', type: 'paragraph', text: '' }])} onUploadImage={vi.fn()} />);
     await user.type(screen.getByRole('textbox', { name: 'Paragraph' }), '/ima');
     expect(screen.getByRole('option', { name: /Image/ })).toBeInTheDocument();
+  });
+});
+
+describe('DocCanvas selection across blocks', () => {
+  const three = () => docWith([
+    { id: 'b_1', type: 'paragraph', text: 'Hello world' },
+    { id: 'b_2', type: 'heading', level: 2, text: 'Middle' },
+    { id: 'b_3', type: 'paragraph', text: 'Last line' },
+  ]);
+  const root = () => document.querySelector('.doc-blocks');
+
+  /** An edit the browser announces before making it, as it does for every key over a selection. */
+  const announce = (inputType, data) => {
+    const e = new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true });
+    act(() => { root().dispatchEvent(e); });
+    return e;
+  };
+
+  it('puts the blocks in one editable root: text fields are its leaves, the rest are not editable', () => {
+    render(<Live initial={docWith([
+      { id: 'b_1', type: 'task', text: 'Ship it' },
+      { id: 'c_1', type: 'code', lang: 'js', code: 'x()' },
+    ])} />);
+    expect(root().getAttribute('contenteditable')).toBe('true');
+    expect(screen.getByText('Ship it').dataset.docLeaf).toBe('text');
+    expect(screen.getByRole('checkbox').getAttribute('contenteditable')).toBe('false');
+    expect(document.querySelector('[data-block-id="c_1"] .doc-island').getAttribute('contenteditable')).toBe('false');
+    expect(document.querySelector('[data-block-id="b_1"] .doc-gutter').getAttribute('contenteditable')).toBe('false');
+  });
+
+  it('has no editable root when the page is read-only', () => {
+    render(<DocCanvas doc={three()} tab={three().tabs[0]} editable={false} apply={vi.fn()} />);
+    expect(root().hasAttribute('contenteditable')).toBe(false);
+    expect(root().hasAttribute('role')).toBe(false);
+  });
+
+  it('a click on a list mark puts the caret at the start of that item, not of the page', () => {
+    render(<Live initial={docWith([
+      { id: 'b_1', type: 'paragraph', text: 'Intro' },
+      { id: 'b_2', type: 'numbered', text: 'Second item' },
+    ])} />);
+    const mark = document.querySelector('[data-block-id="b_2"] .doc-li__mark');
+    expect(fireEvent.mouseDown(mark, { button: 0 })).toBe(false);
+    const sel = window.getSelection();
+    const at = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    expect(at).toBe(screen.getByText('Second item'));
+    expect(sel.anchorOffset).toBe(0);
+  });
+
+  it('Backspace over a selection from one block into another takes the selection out and joins the two', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    expect(announce('deleteContentBackward').defaultPrevented).toBe(true);
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello line' } },
+      { op: 'delete', target: ['b_2', 'b_3'] },
+    ]);
+    expect(blockIds()).toEqual(['b_1']);
+    expect(screen.getByText('Hello line')).toBeInTheDocument();
+  });
+
+  it('typing over a selection across blocks replaces it with what was typed', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 6, 3, screen.getByText('Middle'));
+    expect(announce('insertText', 'there, ').defaultPrevented).toBe(true);
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello there, dle' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+  });
+
+  it('Enter over a selection across blocks keeps the last block, with what followed', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    announce('insertParagraph');
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello' } },
+      { op: 'update', id: 'b_3', set: { text: ' line' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+    expect(blockIds()).toEqual(['b_1', 'b_3']);
+  });
+
+  it('pasting lines over a selection across blocks puts them between what is left', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    fireEvent.paste(root(), { clipboardData: { files: [], getData: () => '- one\n- two' } });
+    const ops = onOps.mock.calls.at(-1)[0];
+    expect(ops.slice(0, 3)).toEqual([
+      { op: 'update', id: 'b_1', set: { text: 'Hello' } },
+      { op: 'update', id: 'b_3', set: { text: ' line' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+    expect(ops[3]).toEqual({ op: 'insert', position: { after: 'b_1' }, markdown: '- one\n- two' });
+  });
+
+  it('an image pasted over a selection across blocks takes its place', async () => {
+    const onOps = vi.fn();
+    const onUploadImage = vi.fn(async () => 'images/shot.png');
+    render(<Live initial={three()} onOps={onOps} onUploadImage={onUploadImage} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    await act(async () => { fireEvent.paste(root(), { clipboardData: { files: [file], getData: () => '' } }); });
+    expect(onUploadImage).toHaveBeenCalledWith(file);
+    expect(onOps.mock.calls.at(-1)[0]).toEqual([{ op: 'insert', position: { after: 'b_1' },
+      blocks: [expect.objectContaining({ type: 'image', src: 'images/shot.png' })] }]);
+  });
+
+  it('a paste over a selection across blocks with nothing this page can take changes nothing', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    fireEvent.paste(root(), { clipboardData: { files: [file], getData: () => '' } });
+    expect(onOps).not.toHaveBeenCalled();
+  });
+
+  it('a formatting shortcut over a selection across blocks changes nothing', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    const bold = fireEvent.keyDown(root(), { key: 'b', metaKey: true });
+    expect(bold).toBe(false);
+    expect(onOps).not.toHaveBeenCalled();
+  });
+
+  it('a delete at the edge of a block is not left to the browser, which would join the markup', () => {
+    render(<Live initial={three()} />);
+    const last = screen.getByText('Last line');
+    caretAt(last, 0);
+    const del = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true });
+    const middle = screen.getByText('Middle').firstChild;
+    const target = document.createRange();
+    target.setStart(middle, 6);
+    target.setEnd(last.firstChild, 0);
+    del.getTargetRanges = () => [target];
+    act(() => { last.dispatchEvent(del); });
+    expect(del.defaultPrevented).toBe(true);
+  });
+
+  it('Select all takes the block it is in first', () => {
+    render(<Live initial={three()} />);
+    const middle = screen.getByText('Middle');
+    caretAt(middle, 2);
+    fireEvent.keyDown(middle, { key: 'a', metaKey: true });
+    expect(window.getSelection().toString()).toBe('Middle');
+  });
+
+  it('commits what was typed in a block when the selection runs out of it', () => {
+    vi.useFakeTimers();
+    try {
+      const onOps = vi.fn();
+      render(<Live initial={three()} onOps={onOps} />);
+      const first = screen.getByText('Hello world');
+      first.focus();
+      first.textContent = 'Hello world!';
+      fireEvent.input(first);
+      select(first, 2, 2, screen.getByText('Middle'));
+      expect(onOps).toHaveBeenLastCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Hello world!' } }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

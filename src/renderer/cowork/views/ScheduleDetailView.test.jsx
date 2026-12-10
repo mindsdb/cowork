@@ -330,6 +330,16 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
+  it('opens the original conversation when a scheduled run needs an answer', async () => {
+    const lastRun = failed('waiting_for_user');
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    const { props, user } = setup({ task: { ...TASK, lastRun } });
+    const alert = (await screen.findByText('The last run needs your answer')).closest('[role="alert"]');
+    expect(await screen.findAllByText('Needs your answer')).not.toHaveLength(0);
+    await user.click(within(alert).getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
+  });
+
   it('labels a run whose changes went unapproved in the run list', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({
       runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],
@@ -373,11 +383,15 @@ describe('ScheduleDetailView — controls by state', () => {
     expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
   });
 
-  it('says a task that can never run can\'t run, with no switch to resume it', async () => {
-    setup({ task: { ...TASK, state: 'disabled', actions: [] } });
+  it.each([
+    ['recurring', { cadence: 'daily', enabled: false }],
+    ['one-off', { cadence: 'once', enabled: false }],
+  ])('says a %s task that can never run can\'t run, with nothing to resume or run', async (_kind, fields) => {
+    setup({ task: { ...TASK, ...fields, state: 'disabled', actions: [] } });
     const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
     expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
     expect(screen.getByText('Can’t run')).toBeInTheDocument();
   });
 

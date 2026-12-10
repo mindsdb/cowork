@@ -534,9 +534,9 @@ export default function Sidebar({
           title: baseTitle,
           subtitle: t.subtitle,
           updatedAt: t.updatedAt,
-          // Orphan schedules (no project) resolve to "general" —
+          // A run with no project resolves to "general" —
           // matches the server's _run_schedule fallback.
-          projectName: sched?.project || t.projectName || 'general',
+          projectName: t.projectName || 'general',
           // Marker fields the click handler / row renderer key off:
           _scheduleGroup: { scheduleId: sid, runs: 1, baseTitle },
         };
@@ -1254,7 +1254,8 @@ export default function Sidebar({
                 <Tooltip content={t('sidebar.settings')}>
                   <button
                     ref={workspaceReturnFocusRef}
-                    className="chrome-btn--small shrink-0 ml-auto [-webkit-app-region:no-drag]"
+                    // Level with the account row's 36px, not centred on the plan line under it.
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >

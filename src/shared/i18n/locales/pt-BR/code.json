@@ -1025,6 +1025,7 @@
       "noAgent": "Nenhum agente de código está disponível.",
       "modelRestricted": "Um administrador restringiu este modelo. Escolha outro modelo.",
       "addCredits": "Adicione créditos ou escolha um modelo disponível.",
+      "addCreditsMember": "Peça a um administrador da sua organização para adicionar fundos ou escolha um modelo disponível.",
       "noModels": "Nenhum modelo de código está disponível.",
       "chooseModel": "Escolha um modelo para continuar.",
       "chooseFolder": "Escolha uma pasta para continuar.",
@@ -1429,7 +1430,8 @@
     "thisModel": "Este modelo",
     "insufficientCredits": {
       "title": "{model} precisa de créditos",
-      "body": "Adicione créditos ou escolha outro modelo e continue nesta tarefa."
+      "body": "Adicione créditos ou escolha outro modelo e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou escolha outro modelo e continue nesta tarefa."
     },
     "authFailed": {
       "title": "Seu login não corresponde a este servidor",
@@ -1445,27 +1447,36 @@
     },
     "allowanceExhausted": {
       "title": "Sua cota incluída acabou",
-      "body": "Adicione créditos para continuar agora ou aguarde a renovação da cota e continue nesta tarefa."
+      "body": "Adicione créditos para continuar agora ou aguarde a renovação da cota e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde a renovação da cota e continue nesta tarefa."
     },
     "windowExhausted": {
       "title": "O limite do seu plano acabou",
-      "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa."
+      "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até haver mais disponível e continue nesta tarefa."
     },
     "windowBalanceOff": {
       "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
       "body": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "bodyMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "bodyUntil": "Pausado até {time}. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "bodyUntilMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "bodyFunds": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
-      "bodyUntilFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API."
+      "bodyFundsMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+      "bodyUntilFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "bodyUntilFundsMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
     },
     "notInTierBalanceOff": {
       "title": "{model} não está no seu plano",
       "body": "Faça upgrade ou ative o uso do saldo em Cobrança para usá-lo a preços de API.",
-      "bodyFunds": "Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API."
+      "bodyMember": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "bodyFunds": "Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API.",
+      "bodyFundsMember": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
     },
     "freeAirPaused": {
       "title": "Os modelos gratuitos estão pausados",
-      "body": "Eles voltam quando o orçamento diário for reiniciado. Adicione créditos ou escolha outro modelo para continuar agora."
+      "body": "Eles voltam quando o orçamento diário for reiniciado. Adicione créditos ou escolha outro modelo para continuar agora.",
+      "bodyMember": "Eles voltam quando o orçamento diário for reiniciado. Peça a um administrador da sua organização para adicionar fundos ou escolha outro modelo para continuar agora."
     },
     "notStarted": {
       "title": "A tarefa não foi iniciada",
