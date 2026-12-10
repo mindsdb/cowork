@@ -15,6 +15,8 @@ const xterm = vi.hoisted(() => ({
      row the view scrolled to. */
   lines: [] as string[],
   viewportY: 0,
+  /* The view's top row at the bottom; a scroll stops there, as xterm's does. */
+  baseY: 1000,
   scrolledTo: [] as Array<number | 'bottom'>,
   /* How many times the view moved focus into the terminal. */
   focused: 0,
@@ -45,14 +47,18 @@ vi.mock('@xterm/xterm', () => ({
     loadAddon(addon: { activate?: (term: unknown) => void }) { addon.activate?.(this); }
     buffer = { active: {
       get viewportY() { return xterm.viewportY; },
+      get baseY() { return xterm.baseY; },
       get length() { return xterm.lines.length; },
       getLine: (row: number) => row < xterm.lines.length ? { isWrapped: false, translateToString: () => xterm.lines[row] } : undefined,
     } };
     scrollToLine(row: number) {
       xterm.scrolledTo.push(row);
-      xterm.viewportY = row;
+      xterm.viewportY = Math.min(row, xterm.baseY);
     }
-    scrollToBottom() { xterm.scrolledTo.push('bottom'); }
+    scrollToBottom() {
+      xterm.scrolledTo.push('bottom');
+      xterm.viewportY = xterm.baseY;
+    }
     textarea: HTMLTextAreaElement | undefined;
     /* Like xterm, it reads keys in a textarea inside the container, and a
        key its handler lets through reaches onKey and onData. */
@@ -142,6 +148,7 @@ beforeEach(() => {
   xterm.written = [];
   xterm.lines = [];
   xterm.viewportY = 0;
+  xterm.baseY = 1000;
   xterm.scrolledTo = [];
   xterm.focused = 0;
   search.finds = [];
@@ -382,6 +389,36 @@ describe('AgentTerminal', () => {
     fireEvent.keyDown(textarea, findKey('ArrowDown'));
     expect(xterm.scrolledTo).toEqual([3, 0, 3, 'bottom']);
     expect(launch.write).not.toHaveBeenCalled();
+  });
+
+  it('steps up from the bottom to the latest prompt first, then each earlier one, and back down', async () => {
+    xterm.lines = ['', '❯ count n', 'n=1', 'n=2', '', '❯ count m', 'm=1', 'm=2', '', '❯ Say done.', 'done', '', '────────────', '❯ draft', '────────────', ''];
+    xterm.baseY = 10;
+    xterm.viewportY = 10;
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} findable />);
+    await waitFor(() => {
+      fireEvent.keyDown(view.container.querySelector('textarea')!, findKey('ArrowUp'));
+      expect(xterm.scrolledTo).toEqual([8]);
+    });
+    const textarea = view.container.querySelector('textarea')!;
+    for (const key of ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowDown']) fireEvent.keyDown(textarea, findKey(key));
+    expect(xterm.scrolledTo).toEqual([8, 4, 0, 4, 8, 'bottom']);
+  });
+
+  it('steps on from a prompt the view could not scroll to its top at the end of the buffer', async () => {
+    xterm.lines = ['', '❯ count n', 'n=1', 'n=2', '', '❯ count m', 'm=1', 'm=2', '', '❯ Say done.', 'done', '', '────────────', '❯ draft', '────────────', ''];
+    xterm.baseY = 7;
+    xterm.viewportY = 7;
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} findable />);
+    await waitFor(() => {
+      fireEvent.keyDown(view.container.querySelector('textarea')!, findKey('ArrowUp'));
+      expect(xterm.scrolledTo).toEqual([8]);
+    });
+    expect(xterm.viewportY).toBe(7);
+    fireEvent.keyDown(view.container.querySelector('textarea')!, findKey('ArrowUp'));
+    expect(xterm.scrolledTo).toEqual([8, 4]);
   });
 
   it('opens no find bar for a Terminal that offers none, and leaves the find key to the window', async () => {

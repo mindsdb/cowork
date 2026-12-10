@@ -54,13 +54,28 @@ export function promptRows(buffer: IBuffer): number[] {
    it stays in sight. */
 export const PROMPT_CONTEXT_ROWS = 1;
 
-/* The row a jump scrolls to the top of the view, from the view's top row:
-   the prompt before or after the one a jump would put there, or null when
-   none is. */
-export function promptJumpRow(rows: readonly number[], viewportTop: number, direction: -1 | 1): number | null {
+/* The prompt a jump landed on, and the view's top row it left. */
+export interface PromptLanding {
+  readonly prompt: number;
+  readonly viewportTop: number;
+}
+
+/* The row a jump steps from. While the view stays where the last jump left
+   it, that jump's prompt: near the end of the buffer the view can't scroll
+   a prompt to its top. Else, at the bottom, the end of the buffer, so the
+   first step up reaches the latest prompt even when it shows, unless a
+   prompt already sits at the view's top. Else the view's top row. */
+export function promptJumpFrom(rows: readonly number[], viewportTop: number, atBottom: boolean, landed: PromptLanding | null): number {
+  if (landed && landed.viewportTop === viewportTop) return landed.prompt;
   const anchor = viewportTop + PROMPT_CONTEXT_ROWS;
-  const target = direction < 0 ? rows.filter(row => row < anchor).at(-1) : rows.find(row => row > anchor);
-  return target === undefined ? null : Math.max(0, target - PROMPT_CONTEXT_ROWS);
+  return atBottom && !rows.includes(anchor) ? Infinity : anchor;
+}
+
+/* The prompt before or after the row a jump steps from, or null when none
+   is. */
+export function promptJumpTarget(rows: readonly number[], from: number, direction: -1 | 1): number | null {
+  const target = direction < 0 ? rows.filter(row => row < from).at(-1) : rows.find(row => row > from);
+  return target ?? null;
 }
 
 /* Blends `color` over `background` at `alpha`, as the #RRGGBB xterm's

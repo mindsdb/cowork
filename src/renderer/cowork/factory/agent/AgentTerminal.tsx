@@ -6,7 +6,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { TerminalFindBar } from '../../terminal/TerminalFindBar';
-import { promptJumpRow, promptRows, terminalFindKey } from '../../terminal/terminalFind';
+import { PROMPT_CONTEXT_ROWS, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, type PromptLanding } from '../../terminal/terminalFind';
 import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../../terminal/TerminalView';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 
@@ -109,11 +109,18 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
 
 /* Scrolls the terminal to Claude Code's prompt before (-1) or after (1)
    the top of the view, or to the end past the last one. */
-function jumpToPrompt(term: Terminal, direction: -1 | 1): void {
+function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: PromptLanding | null }): void {
   const buffer = term.buffer.active;
-  const row = promptJumpRow(promptRows(buffer), buffer.viewportY, direction);
-  if (row !== null) term.scrollToLine(row);
-  else if (direction > 0) term.scrollToBottom();
+  const rows = promptRows(buffer);
+  const from = promptJumpFrom(rows, buffer.viewportY, buffer.viewportY >= buffer.baseY, landing.current);
+  const prompt = promptJumpTarget(rows, from, direction);
+  if (prompt !== null) {
+    term.scrollToLine(Math.max(0, prompt - PROMPT_CONTEXT_ROWS));
+    landing.current = { prompt, viewportTop: term.buffer.active.viewportY };
+  } else if (direction > 0) {
+    term.scrollToBottom();
+    landing.current = null;
+  }
 }
 
 /* A hosted agent's Terminal over desktop main's buffer, through the shared
@@ -138,6 +145,7 @@ export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly =
   const focusTerminal = useRef<(() => void) | null>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
+  const landing = useRef<PromptLanding | null>(null);
   const [terminal, setTerminal] = useState<{ source: TerminalSource; term: Terminal } | null>(null);
   const [finding, setFinding] = useState(false);
   /* Counts the asks to find, so each one focuses the input again. */
@@ -159,7 +167,7 @@ export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly =
       const target = event.composedPath()[0];
       if (!(target instanceof Node) || !frameRef.current?.contains(target)) return;
       event.preventDefault();
-      jumpToPrompt(term, action === 'previousPrompt' ? -1 : 1);
+      jumpToPrompt(term, action === 'previousPrompt' ? -1 : 1, landing);
     };
     window.addEventListener('keydown', handle);
     return () => window.removeEventListener('keydown', handle);
@@ -185,7 +193,7 @@ export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly =
   };
   return <div ref={frameRef} className="factory-agent__terminal-frame">
     {finding && term && <TerminalFindBar terminal={term} inputRef={findInput} onClose={closeFind}
-      onPrompt={direction => jumpToPrompt(term, direction)} />}
+      onPrompt={direction => jumpToPrompt(term, direction, landing)} />}
     {view}
   </div>;
 }

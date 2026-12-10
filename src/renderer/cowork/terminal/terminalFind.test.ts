@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Terminal } from '@xterm/headless';
 import { describe, expect, it } from 'vitest';
 import type { IBuffer } from '@xterm/xterm';
-import { blendColor, promptJumpRow, promptRows, terminalFindKey, terminalFindShortcut } from './terminalFind';
+import { blendColor, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, terminalFindShortcut } from './terminalFind';
 
 const key = (init: Partial<KeyboardEvent> & { key: string }) => ({ metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...init });
 
@@ -65,18 +65,29 @@ describe('promptRows', () => {
   });
 });
 
-describe('promptJumpRow', () => {
+describe('promptJumpFrom and promptJumpTarget', () => {
   const rows = [10, 40, 90];
-  it('scrolls to the prompt above the top of the view, with a row of context above it', () => {
-    expect(promptJumpRow(rows, 100, -1)).toBe(89);
-    expect(promptJumpRow(rows, 89, -1)).toBe(39);
-    expect(promptJumpRow(rows, 9, -1)).toBeNull();
+  it('steps from the prompt at the top of the view, or from the row under the context row', () => {
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 100, false, null), -1)).toBe(90);
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 89, false, null), -1)).toBe(40);
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 9, false, null), -1)).toBeNull();
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 0, false, null), 1)).toBe(10);
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 9, false, null), 1)).toBe(40);
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 89, false, null), 1)).toBeNull();
   });
 
-  it('scrolls to the prompt below the one at the top of the view', () => {
-    expect(promptJumpRow(rows, 0, 1)).toBe(9);
-    expect(promptJumpRow(rows, 9, 1)).toBe(39);
-    expect(promptJumpRow(rows, 89, 1)).toBeNull();
+  it('steps up from the bottom to the latest prompt, even when it shows', () => {
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 80, true, null), -1)).toBe(90);
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 80, true, null), 1)).toBeNull();
+  });
+
+  it('steps from a prompt that already sits at the top of the view at the bottom', () => {
+    expect(promptJumpTarget(rows, promptJumpFrom(rows, 89, true, null), -1)).toBe(40);
+  });
+
+  it('steps from the last jump\'s prompt while the view stays where that jump left it', () => {
+    expect(promptJumpFrom(rows, 85, true, { prompt: 90, viewportTop: 85 })).toBe(90);
+    expect(promptJumpFrom(rows, 84, false, { prompt: 90, viewportTop: 85 })).toBe(85);
   });
 });
 
