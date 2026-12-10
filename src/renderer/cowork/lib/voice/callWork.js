@@ -11,6 +11,8 @@
 //   that queues behind other work waits for its own queue item's turn.
 // - `askInTask()` is the same for ask_anton in a task that exists: its
 //   `finished` resolves with the answer of the request's own turn.
+// - `sendUntilTurnEnd()` calls back once the request's own turn is over, for
+//   a doc's "Edit with agent", which unlocks the blocks it asked about then.
 
 import { waitForTurnEnd } from './turnEnds';
 
@@ -135,4 +137,22 @@ export async function askInTask(args) {
     return content;
   });
   return { sent, finished };
+}
+
+/**
+ * Sends with `send(onQueued)` (as sendForOwnTurn) and resolves with whether it
+ * was sent; `onTurnEnd()` is called once the request's own turn is over: done,
+ * failed or stopped, taken off the queue before it ran, never sent, or waited
+ * on past the timeout. Without `onTurnEnd` it only sends.
+ */
+export async function sendUntilTurnEnd({ onTurnEnd, send, ...args }) {
+  if (!onTurnEnd) return send();
+  try {
+    const { sent, turn } = await sendForOwnTurn({ ...args, send });
+    turn.then(() => onTurnEnd());
+    return sent;
+  } catch (err) {
+    onTurnEnd();
+    throw err;
+  }
 }

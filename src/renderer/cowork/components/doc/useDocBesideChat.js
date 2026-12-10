@@ -79,11 +79,12 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
   // queue if a turn is running), naming the doc it was made in. [] for its
   // files: none of the composer's staged files are its own. Never the answer
   // to a question the agent is waiting on (skipPendingAnswer): it waits
-  // behind that turn instead, as the artifact viewer's requests do.
+  // behind that turn instead, as the artifact viewer's requests do. Answers
+  // whether it was sent; `ask.onTurnEnd` is called once its own turn is over.
   const askAgent = (ask) => {
-    if (!doc) return;
+    if (!doc) return false;
     const { message, docRequest } = askAgentAbout({ artifactId: doc.artifactId, projectId: doc.projectRef }, ask);
-    onSend(message, [], { docRequest, skipPendingAnswer: true });
+    return onSend(message, [], { docRequest, skipPendingAnswer: true, onTurnEnd: ask.onTurnEnd });
   };
 
   // Stable per conversation: the pane re-reports its view whenever this

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reportTurnEnd } from './turnEnds';
-import { OWN_TURN_WAIT_MS, askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './callWork';
+import { OWN_TURN_WAIT_MS, askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './callWork';
 
 // Stands in for the app's queue: a send into a busy task queues an item, the
 // drain later runs it (watch.ran) and a Stop or removal drops it (sweep).
@@ -148,5 +148,40 @@ describe("ask_anton in a task whose turn is running", () => {
     const caught = late.finished.catch((err) => err);
     await vi.advanceTimersByTimeAsync(OWN_TURN_WAIT_MS + 1);
     expect(await caught).toMatchObject({ timedOut: true });
+  });
+});
+
+describe('a request followed to the end of its own turn', () => {
+  it('calls back when its own turn ends, not the one ahead of it', async () => {
+    const watch = createQueueWatch();
+    const queue = fakeQueue(watch);
+    const onTurnEnd = vi.fn();
+    const sent = await sendUntilTurnEnd({ taskId: 't1', queueWatch: watch, onTurnEnd, send: queue.send('t1', true) });
+    expect(sent).toBe(true);
+    reportTurnEnd(['t1'], { content: 'ahead' });
+    await Promise.resolve();
+    expect(onTurnEnd).not.toHaveBeenCalled();
+    queue.run('t1');
+    reportTurnEnd(['t1'], { error: 'The task was stopped.' });
+    await vi.waitFor(() => expect(onTurnEnd).toHaveBeenCalledTimes(1));
+  });
+
+  it('calls back when it was not sent, or the send threw', async () => {
+    const watch = createQueueWatch();
+    const notSent = vi.fn();
+    await expect(sendUntilTurnEnd({ taskId: 't1', queueWatch: watch, onTurnEnd: notSent, send: async () => false }))
+      .resolves.toBe(false);
+    await vi.waitFor(() => expect(notSent).toHaveBeenCalledTimes(1));
+    const threw = vi.fn();
+    await expect(sendUntilTurnEnd({
+      taskId: 't1', queueWatch: watch, onTurnEnd: threw, send: async () => { throw new Error('no'); },
+    })).rejects.toThrow('no');
+    expect(threw).toHaveBeenCalled();
+  });
+
+  it('only sends without a callback', async () => {
+    const send = vi.fn(async () => true);
+    await expect(sendUntilTurnEnd({ taskId: 't1', queueWatch: createQueueWatch(), send })).resolves.toBe(true);
+    expect(send).toHaveBeenCalledWith();
   });
 });

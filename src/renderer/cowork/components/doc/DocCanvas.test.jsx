@@ -680,3 +680,127 @@ describe('DocCanvas selection across blocks', () => {
     }
   });
 });
+
+describe('DocCanvas blocks the agent is editing', () => {
+  const three = () => docWith([
+    { id: 'b_1', type: 'paragraph', text: 'Hello world' },
+    { id: 'b_2', type: 'heading', level: 2, text: 'Middle' },
+    { id: 'b_3', type: 'paragraph', text: 'Last line' },
+  ]);
+  const root = () => document.querySelector('.doc-blocks');
+  const block = (id) => document.querySelector(`[data-block-id="${id}"]`);
+  const announce = (inputType, data) => {
+    const e = new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true });
+    act(() => { root().dispatchEvent(e); });
+    return e;
+  };
+
+  it('shows a locked block read-only, with a spinner where its handles were', () => {
+    render(<Live initial={three()} locked={new Set(['b_2'])} />);
+    expect(screen.getByText('Middle').getAttribute('contenteditable')).toBe('false');
+    expect(block('b_2')).toHaveClass('doc-block--locked');
+    expect(block('b_2')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status', { name: 'The agent is editing this block' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Options for Heading 2/ })).not.toBeInTheDocument();
+    // The blocks around it are as editable as ever.
+    expect(screen.getByText('Hello world').getAttribute('contenteditable')).toBe('true');
+    expect(screen.getByRole('button', { name: /Options for Paragraph “Hello world”/ })).toBeInTheDocument();
+  });
+
+  it('takes edits again once unlocked', () => {
+    const initial = three();
+    const { rerender } = render(<Live initial={initial} locked={new Set(['b_2'])} />);
+    rerender(<Live initial={initial} locked={new Set()} />);
+    expect(screen.getByText('Middle').getAttribute('contenteditable')).toBe('true');
+    expect(block('b_2')).not.toHaveClass('doc-block--locked');
+    expect(screen.queryByRole('status', { name: 'The agent is editing this block' })).not.toBeInTheDocument();
+  });
+
+  it('a locked block that is not text is read-only too', () => {
+    render(<Live initial={docWith([{ id: 'c_1', type: 'code', language: 'js', code: 'x()' }])} locked={new Set(['c_1'])} />);
+    expect(block('c_1').querySelector('textarea')).toHaveAttribute('readonly');
+  });
+
+  it('Backspace and Delete beside a locked block do not join it', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} locked={new Set(['b_2'])} />);
+    const last = screen.getByText('Last line');
+    last.focus();
+    caretAt(last, 0);
+    fireEvent.keyDown(last, { key: 'Backspace' });
+    const first = screen.getByText('Hello world');
+    first.focus();
+    caretAt(first, 11);
+    fireEvent.keyDown(first, { key: 'Delete' });
+    expect(onOps).not.toHaveBeenCalled();
+    expect(blockIds()).toEqual(['b_1', 'b_2', 'b_3']);
+    expect(screen.getByText('Hello world')).toBeInTheDocument();
+    expect(screen.getByText('Last line')).toBeInTheDocument();
+  });
+
+  it('typing, deleting, cutting, Enter or pasting over a selection that reaches a locked block changes nothing', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} locked={new Set(['b_2'])} />);
+    const intoLocked = () => select(screen.getByText('Hello world'), 5, 3, screen.getByText('Middle'));
+    for (const [type, data] of [['insertText', 'x'], ['deleteContentBackward'], ['deleteByCut'], ['insertParagraph']]) {
+      intoLocked();
+      expect(announce(type, data).defaultPrevented).toBe(true);
+      // Collapsed to its start, so an input method composes nowhere near the locked block.
+      expect(window.getSelection().isCollapsed).toBe(true);
+    }
+    intoLocked();
+    fireEvent.paste(root(), { clipboardData: { files: [], getData: () => 'pasted' } });
+    // A selection over the locked block whole, from the block above to the one below.
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    expect(announce('deleteContentBackward').defaultPrevented).toBe(true);
+    expect(onOps).not.toHaveBeenCalled();
+    expect(blockIds()).toEqual(['b_1', 'b_2', 'b_3']);
+    expect(screen.getByText('Middle')).toBeInTheDocument();
+  });
+
+  it('a selection across blocks that are not locked still edits', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} locked={new Set(['b_3'])} />);
+    select(screen.getByText('Hello world'), 6, 3, screen.getByText('Middle'));
+    announce('insertText', 'there, ');
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello there, dle' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+  });
+
+  it('arrows hop over a locked block', () => {
+    render(<Live initial={three()} locked={new Set(['b_2'])} />);
+    const first = screen.getByText('Hello world');
+    first.focus();
+    caretAt(first, 11);
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    const sel = window.getSelection();
+    const at = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    expect(at.closest('[data-block-id]').dataset.blockId).toBe('b_3');
+  });
+
+  it('offers no formatting over a selection in a locked block', async () => {
+    render(<Live initial={three()} onAskAgent={vi.fn()} locked={new Set(['b_2'])} />);
+    select(screen.getByText('Middle'), 0, 3);
+    await screen.findByRole('toolbar', { name: 'Format' });
+    expect(screen.queryByRole('button', { name: 'Bold' })).not.toBeInTheDocument();
+  });
+
+  it('saves what was typed in the blocks asked about before asking, so the lock does not drop it', async () => {
+    const user = userEvent.setup();
+    const onOps = vi.fn();
+    const onAskAgent = vi.fn();
+    render(<Live initial={docWith([{ id: 'b_1', type: 'paragraph', text: 'Acme is the pick' }])}
+      onOps={onOps} onAskAgent={onAskAgent} />);
+    const p = screen.getByText('Acme is the pick');
+    p.focus();
+    p.textContent = 'Acme is the pick!';
+    fireEvent.input(p);
+    select(p, 0, 4);
+    await user.click(await screen.findByRole('button', { name: /Edit with agent/ }));
+    await user.type(screen.getByRole('textbox', { name: 'Request for the agent' }), 'Say why{Enter}');
+    expect(onOps).toHaveBeenCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Acme is the pick!' } }]);
+    expect(onOps.mock.invocationCallOrder[0]).toBeLessThan(onAskAgent.mock.invocationCallOrder[0]);
+  });
+});

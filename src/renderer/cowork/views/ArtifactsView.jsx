@@ -1432,6 +1432,7 @@ export default function ArtifactsView({
               artifact: viewer,
               ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
               attachments: ask.attachments || [],
+              onTurnEnd: ask.onTurnEnd,
             });
           } : undefined}
         />
