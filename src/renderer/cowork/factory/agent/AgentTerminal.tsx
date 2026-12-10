@@ -1,11 +1,14 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { attestTerminalInput, TerminalDraft } from './inputOrigins';
 import { factoryLaunch, getApiOrigin } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { TerminalFindBar } from '../../terminal/TerminalFindBar';
+import { PROMPT_CONTEXT_ROWS, promptJumpFrom, promptJumpTarget, promptRows, terminalFindKey, type PromptLanding } from '../../terminal/terminalFind';
 import { TerminalView, type TerminalInputWatch, type TerminalSource } from '../../terminal/TerminalView';
+import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 
 /* Feeds the line draft what produced each input: a trusted key, a paste or an
    IME commit. */
@@ -104,6 +107,22 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
   return { source, watchInput: (term, root) => watchTerminalInput(draft, term, root), setReadOnly };
 }
 
+/* Scrolls the terminal to Claude Code's prompt before (-1) or after (1)
+   the top of the view, or to the end past the last one. */
+function jumpToPrompt(term: Terminal, direction: -1 | 1, landing: { current: PromptLanding | null }): void {
+  const buffer = term.buffer.active;
+  const rows = promptRows(buffer);
+  const from = promptJumpFrom(rows, buffer.viewportY, buffer.viewportY >= buffer.baseY, landing.current);
+  const prompt = promptJumpTarget(rows, from, direction);
+  if (prompt !== null) {
+    term.scrollToLine(Math.max(0, prompt - PROMPT_CONTEXT_ROWS));
+    landing.current = { prompt, viewportTop: term.buffer.active.viewportY };
+  } else if (direction > 0) {
+    term.scrollToBottom();
+    landing.current = null;
+  }
+}
+
 /* A hosted agent's Terminal over desktop main's buffer, through the shared
    terminal view. Unmounting closes only the view: the agent keeps running.
    When the agent shows in both panes of the split, only the focused pane
@@ -111,16 +130,70 @@ function agentTerminalSource(sessionId: string, launchSeq: number | undefined): 
    queries. A view that can't open, such as when xterm fails to load, says
    the Terminal is unavailable and offers Retry, which opens the view again.
    A read-only view shows the agent's output and sends none of the user's
-   keys. */
-export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly = false }: { sessionId: string; launchSeq?: number; focused?: boolean; readOnly?: boolean }) {
+   keys.
+
+   A findable Terminal, a Claude Code agent's, opens its find bar on Cmd+F
+   while it shows, and Cmd+↑ and Cmd+↓ in it or its bar step between the
+   prompts Claude Code took (terminalFind.ts). */
+export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly = false, findable = false }: { sessionId: string; launchSeq?: number; focused?: boolean; readOnly?: boolean; findable?: boolean }) {
   const { t } = useTranslation('factory');
   const { source, watchInput, setReadOnly } = useMemo(() => agentTerminalSource(sessionId, launchSeq), [sessionId, launchSeq]);
   /* Before the terminal opens, so no key reaches a read-only view. */
   useLayoutEffect(() => { setReadOnly(readOnly); }, [setReadOnly, readOnly]);
   const [failedSource, setFailedSource] = useState<TerminalSource | null>(null);
+  const terminalRef = useRef<Terminal | null>(null);
+  const focusTerminal = useRef<(() => void) | null>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const landing = useRef<PromptLanding | null>(null);
+  const [terminal, setTerminal] = useState<{ source: TerminalSource; term: Terminal } | null>(null);
+  const [finding, setFinding] = useState(false);
+  /* Counts the asks to find, so each one focuses the input again. */
+  const [findAsks, setFindAsks] = useState(0);
+  const term = terminal?.source === source ? terminal.term : null;
+
+  useEffect(() => {
+    if (!findable || !focused || !term) return;
+    const handle = (event: KeyboardEvent) => {
+      const action = terminalFindKey(event);
+      if (!action || event.defaultPrevented || event.isComposing || dialogOwnsFactoryKeys(event.composedPath()[0])) return;
+      if (action === 'find') {
+        event.preventDefault();
+        setFinding(true);
+        setFindAsks(asks => asks + 1);
+        return;
+      }
+      /* Cmd+↑ and Cmd+↓ move the caret in a field elsewhere on the page. */
+      const target = event.composedPath()[0];
+      if (!(target instanceof Node) || !frameRef.current?.contains(target)) return;
+      event.preventDefault();
+      jumpToPrompt(term, action === 'previousPrompt' ? -1 : 1, landing);
+    };
+    window.addEventListener('keydown', handle);
+    return () => window.removeEventListener('keydown', handle);
+  }, [findable, focused, term]);
+
+  useEffect(() => {
+    if (!finding || findAsks === 0) return;
+    findInput.current?.focus();
+    findInput.current?.select();
+  }, [finding, findAsks]);
+
   if (failedSource === source) return <Alert role="alert" variant="danger"
     actions={<Button size="sm" onClick={() => setFailedSource(null)}>{t('launch.retry')}</Button>}>{t('agent.terminalUnavailable')}</Alert>;
   const processKey = launchSeq === undefined ? sessionId : `${sessionId}:${launchSeq}`;
-  return <TerminalView source={source} foreground="--ink" watchInput={watchInput} focusOnReady={focused} sizesProcess={focused} processKey={processKey}
-    className="factory-agent__terminal" label={t('agent.terminal')} onError={() => setFailedSource(source)} />;
+  const view = <TerminalView source={source} foreground="--ink" watchInput={watchInput} focusOnReady={focused} sizesProcess={focused} processKey={processKey}
+    className="factory-agent__terminal" label={t('agent.terminal')} onError={() => setFailedSource(source)}
+    {...findable && { terminalRef, focusRef: focusTerminal, findKeys: true,
+      onReady: () => { if (terminalRef.current) setTerminal({ source, term: terminalRef.current }); } }} />;
+  if (!findable) return view;
+  const closeFind = () => {
+    setFinding(false);
+    focusTerminal.current?.();
+  };
+  return <div ref={frameRef} className="factory-agent__terminal-frame">
+    {finding && term && <TerminalFindBar terminal={term} inputRef={findInput} onClose={closeFind}
+      onPrompt={direction => jumpToPrompt(term, direction, landing)} />}
+    {view}
+  </div>;
 }

@@ -17,6 +17,18 @@ describe('TerminalBuffer', () => {
     });
   });
 
+  it("keeps each chunk's pty size, and leaves it out of a chunk that came without one", () => {
+    const buffer = new TerminalBuffer();
+    buffer.append('a', { cols: 120, rows: 32 });
+    buffer.append('b');
+    buffer.append('c', { cols: 60, rows: 32 });
+    expect(buffer.page(0).items).toEqual([
+      { seq: 1, data: 'a', size: { cols: 120, rows: 32 } },
+      { seq: 2, data: 'b' },
+      { seq: 3, data: 'c', size: { cols: 60, rows: 32 } },
+    ]);
+  });
+
   it('pages nothing new for a view that drew everything', () => {
     const buffer = new TerminalBuffer();
     buffer.append('a');

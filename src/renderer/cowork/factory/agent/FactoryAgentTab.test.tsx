@@ -396,6 +396,43 @@ describe('an agent in the workspace', () => {
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
   });
 
+  /* A Terminal drawn again from desktop main's buffer at another size loses
+     lines (ENG-5311), so a switch away and back keeps the one it drew. A
+     hosted Claude Code agent shows Terminal alone, so a Codex tab, which still
+     shows Chat, takes the section switch. */
+  it.each([
+    ['a Codex tab', 'codex_tab', true],
+    ['a hosted Claude Code agent', 'claude_code', false],
+  ] as const)("keeps %s's Terminal it drew across a section switch, another workspace tab and another mode", async (_, harness, sections) => {
+    const receipt = { ...AGENT, harness };
+    const inbox = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness }] }));
+    const view = render(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    if (sections) {
+      await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+      expect(screen.getByTestId('terminal')).not.toBeVisible();
+      await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+      expect(screen.getByTestId('terminal')).toBeVisible();
+    } else {
+      expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Terminal']);
+    }
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} active={false} />);
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox} section="terminal" receipt={receipt} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    expect(terminal.mounts).toBe(1);
+  });
+
+  it('mounts an ended agent\'s Terminal again once a records delete cleared its output', async () => {
+    const ended = { ...AGENT, running: false, exitCode: 0 };
+    launch.agents.mockResolvedValue([ended]);
+    const rows = (records_deleted: boolean) => inboxWith(snapshot({ work_items: [item],
+      sessions: [{ ...agentRow, harness: 'claude_code', group: 'stopped', state: 'stopped', records_deleted }] }));
+    const view = render(<FactoryAgentTab {...props} inbox={rows(false)} section="terminal" receipt={ended} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} inbox={rows(true)} section="terminal" receipt={ended} />);
+    await waitFor(() => expect(terminal.mounts).toBe(2));
+  });
+
   it("keeps a hosted Claude Code agent's Terminal when its row says its records were deleted", async () => {
     const inbox = inboxWith(snapshot({ work_items: [item],
       sessions: [{ ...agentRow, harness: 'claude_code', group: 'stopped', state: 'stopped', records_deleted: true }] }));
@@ -929,7 +966,9 @@ describe("the Terminal's lines", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
     expect(screen.getByRole('button', { name: 'Start again' })).toBeDisabled();
     view.rerender(<FactoryAgentTab {...props} active={false} section="terminal" receipt={{ ...CODEX, trustStep: true }} />);
-    expect(band()).toBeNull();
+    /* The Terminal stays mounted while its tab is inactive (useKeptTerminal), and the workspace hides the
+       tab, so the band and its pending Start again are kept. */
+    expect(band()).not.toBeNull();
     view.rerender(<FactoryAgentTab {...props} section="terminal" receipt={{ ...CODEX, trustStep: true }} />);
     await act(async () => {});
     expect(screen.getByRole('button', { name: 'Start again' })).toBeDisabled();

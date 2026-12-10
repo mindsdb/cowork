@@ -511,6 +511,18 @@
     "chat": "Chat",
     "terminal": "Terminale",
     "aboutTerminal": "Informazioni su questo terminale",
+    "find": {
+      "label": "Trova nel terminale",
+      "input": "Trova",
+      "count": "{current, number} di {total, number}",
+      "none": "Nessuna corrispondenza",
+      "many": "Più di {limit, number} corrispondenze",
+      "previousMatch": "Corrispondenza precedente (Maiusc+Invio)",
+      "nextMatch": "Corrispondenza successiva (Invio)",
+      "previousPrompt": "Prompt precedente ({shortcut})",
+      "nextPrompt": "Prompt successivo ({shortcut})",
+      "close": "Chiudi (Esc)"
+    },
     "close": "Chiudi la pagina di {agent}",
     "running": "In esecuzione",
     "exited": "Terminato con codice {code}",

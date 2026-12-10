@@ -1113,6 +1113,12 @@ describe('readPtyHostMessage', () => {
   it.each([
     [{ type: 'started', pid: 12 }, { type: 'started', pid: 12 }],
     [{ type: 'data', data: 'hi' }, { type: 'data', data: 'hi' }],
+    [{ type: 'data', data: 'hi', cols: 120, rows: 32 }, { type: 'data', data: 'hi', size: { cols: 120, rows: 32 } }],
+    [{ type: 'data', data: 'hi', cols: 120 }, { type: 'data', data: 'hi' }],
+    [{ type: 'data', data: 'hi', cols: '120', rows: 32 }, { type: 'data', data: 'hi' }],
+    [{ type: 'data', data: 'hi', cols: 0, rows: 32 }, { type: 'data', data: 'hi' }],
+    [{ type: 'data', data: 'hi', cols: 80.5, rows: 32 }, { type: 'data', data: 'hi' }],
+    [{ type: 'data', data: 'hi', cols: 80, rows: 1001 }, { type: 'data', data: 'hi' }],
     [{ type: 'exit', exitCode: 0 }, { type: 'exit', exitCode: 0 }],
     [{ type: 'exit', exitCode: 0, signal: 9 }, { type: 'exit', exitCode: 0, signal: 9 }],
     [{ type: 'exit', exitCode: 1, signal: 0 }, { type: 'exit', exitCode: 1 }],

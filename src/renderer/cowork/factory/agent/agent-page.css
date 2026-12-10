@@ -72,6 +72,16 @@
   color: var(--ink);
 }
 
+/* A findable Terminal's frame holds its find bar over the terminal's top
+   right corner. */
+.factory-agent__terminal-frame {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* The agent's Terminal sits in its own box under the line and the cards. */
 .factory-agent__terminal {
   flex: 1 1 auto;

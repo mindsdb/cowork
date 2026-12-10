@@ -511,6 +511,18 @@
     "chat": "Chat",
     "terminal": "Terminal",
     "aboutTerminal": "Über dieses Terminal",
+    "find": {
+      "label": "Im Terminal suchen",
+      "input": "Suchen",
+      "count": "{current, number} von {total, number}",
+      "none": "Keine Treffer",
+      "many": "Mehr als {limit, number} Treffer",
+      "previousMatch": "Vorheriger Treffer (Umschalt+Eingabe)",
+      "nextMatch": "Nächster Treffer (Eingabe)",
+      "previousPrompt": "Vorheriger Prompt ({shortcut})",
+      "nextPrompt": "Nächster Prompt ({shortcut})",
+      "close": "Schließen (Esc)"
+    },
     "close": "Seite von {agent} schließen",
     "running": "Läuft",
     "exited": "Mit Code {code} beendet",
