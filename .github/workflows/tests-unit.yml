@@ -298,7 +298,7 @@ jobs:
             --case 'artifact card accessibility with a disabled action and its reason visible' \
             --case 'figure source accessibility with the popover open' \
             --case 'scheduled page accessibility with Run and the menu visible' \
-            --case 'live artifacts page accessibility with its header and empty state visible' \
+            --case 'artifacts page accessibility with its header and empty state visible' \
             --case 'artifact viewer accessibility with the preview open' \
             --case 'picks made in the card and the viewer hold, and the state settles (index)' \
             --case 'picks made in the card and the viewer hold, and the state settles (count)' \
