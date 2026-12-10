@@ -70,6 +70,7 @@ export function WorkItemTitle({ item, navigationActive, onSaved }: {
   } />;
   return <PageHeader title={
     <Input ref={field} value={draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}
+      style={{ height: 44, fontSize: 22, fontWeight: 600, padding: '0 12px' }}
       onChange={setDraft} onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === 'Escape' && !pending.current) {

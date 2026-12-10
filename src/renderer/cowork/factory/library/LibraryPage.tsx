@@ -393,7 +393,7 @@ function Description({
             onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
           <span aria-hidden="true">·</span>
-          <button type="button" className={buttonClass} aria-expanded={history} onClick={() => setHistory(!history)}>
+          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={history} onClick={() => setHistory(!history)}>
             {t('descriptionEdit.history')}</button>
         </div>}
       </div>
