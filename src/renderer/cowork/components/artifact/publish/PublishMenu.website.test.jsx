@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', async (importOriginal) => ({ ...(await importOriginal()), reportShareOpened: vi.fn(), reportLinkCopied: vi.fn(), reportSharePanelShown: vi.fn(), reportCopyWarningAnswered: vi.fn() }));
 const stats = vi.hoisted(() => ({ value: null, calls: [] }));
 vi.mock('../stats/useArtifactStats', () => ({
   useArtifactStats: (artifact, options) => {

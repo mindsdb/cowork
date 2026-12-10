@@ -52,10 +52,10 @@ import { trustedOrgIcon } from './OrgIcon';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
 import { useOrgBrandingName } from '../hooks/useOrgBrandingName';
-import { claimOrgName } from '../lib/orgSharing';
+import { activeOrganizationLabel } from '../lib/orgSharing';
 import { rememberLastOrg, useOrgLanding } from '../lib/orgLanding';
 import { noteOrgSwitchIntent, useOrgChangeTracking } from '../lib/orgChangeTracking';
-import { organizationLabel, orgDisplayName } from '../../../shared/minds-orgs';
+import { organizationLabel } from '../../../shared/minds-orgs';
 import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
@@ -198,20 +198,10 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   const iconFor = (org) => (org ? orgIcons[org.id] ?? org.iconUrl : undefined);
 
   const displayName = user.name || user.username || user.email;
-  // The org's display name from the branding read, for a claim that names
-  // the org by an id (claimOrgName): someone else's personal organization.
   const brandingOrgName = useOrgBrandingName();
-  // The listing wins over the token claim, because the claim carries no display
-  // name: a personal organization's claim name is the raw `personal_<userId>`,
-  // while Keycloak holds the label auth generated for it. `user.org` is the
-  // fallback for the moments the listing has not arrived, and it is already
-  // null rather than the raw slug.
-  //
-  // Both sides go through `organizationLabel`, so a personal organization reads
-  // `Personal` whether or not the listing has landed. Reading `displayName`
-  // directly here is what made the row paint `Personal` and then swap to auth's
-  // long `<email>'s organization` (ENG-2109).
-  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(claimOrgName(user, brandingOrgName), sharedTranslator('app')) : null;
+  const activeOrgName = PLATFORM_UI
+    ? activeOrganizationLabel(activeOrg, user, brandingOrgName, sharedTranslator('app'))
+    : null;
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the
@@ -290,7 +280,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   const listedOrgRows = orgs.map((org) => {
     const isActive = org.id === activeOrg?.id;
     const isPending = org.id === pendingOrgId;
-    const label = organizationLabel(org, sharedTranslator('app'));
+    const label = isActive ? activeOrgName : organizationLabel(org, sharedTranslator('app'));
     return {
       id: `organization-${org.id}`,
       // The org's own icon where it has one, else its initial.
