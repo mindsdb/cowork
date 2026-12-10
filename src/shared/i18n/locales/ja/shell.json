@@ -543,9 +543,13 @@
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
-    "showingMode": "ユースケース: {mode}",
-    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
-    "modeIntro": "{mode}を始めるためのアイデアです。"
+    "howToStart": "どのように始めますか？",
+    "seeFinished": "完成例を見る",
+    "fromPrompt": "またはプロンプトから始める",
+    "useCases": "ユースケース",
+    "backToUseCases": "ユースケースに戻る",
+    "useCaseStarts": "{count, plural, other {#通りの始め方}}",
+    "useCaseExamples": "{count, plural, other {完成例 #件}}"
   },
   "usageGauge": {
     "window": {

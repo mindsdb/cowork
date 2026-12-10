@@ -74,12 +74,14 @@ const EVENTS = {
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
   // The Use Case Gallery column beside Home. Its own names, apart
   // from the console Gallery's gallery_* events, so neither funnel counts the other.
-  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview' } — the column opened ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
+  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview', first_visit, from_link } — the column opened; first_visit = during the person's first visit (no task yet), from_link = the opening a website link made (use_case_start_picked's from_link) ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
   HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
+  HOME_GALLERY_USE_CASE_OPENED: 'home_gallery_use_case_opened', // { use_case, from: 'list'|'search' } — a use case picked from the list at the top of the column's first view, which opens the column on it and selects it in the box
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
+  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click
   // A finished task on Home (lib/finishedTasks, ENG-5106), a task that
   // finished since the person last had it open. The names are kept from the
   // Continue card it replaced, so its dashboards carry on. `state` is how the
@@ -1053,8 +1055,8 @@ export function trackContinueClicked(taskId, { state } = {}) {
   });
 }
 
-export function trackGalleryShown(how) {
-  capture(EVENTS.HOME_GALLERY_SHOWN, { how });
+export function trackGalleryShown(how, { firstVisit = false, fromLink = false } = {}) {
+  capture(EVENTS.HOME_GALLERY_SHOWN, { how, first_visit: firstVisit, from_link: fromLink });
 }
 
 export function trackGalleryClosed(how) {
@@ -1069,12 +1071,20 @@ export function trackGalleryExampleStarted(exampleId, sendsAtOnce) {
   capture(EVENTS.HOME_GALLERY_EXAMPLE_STARTED, { example_id: exampleId, sends_at_once: Boolean(sendsAtOnce) });
 }
 
+export function trackGalleryUseCaseOpened(useCase, from) {
+  capture(EVENTS.HOME_GALLERY_USE_CASE_OPENED, { use_case: useCase, from });
+}
+
 export function trackGallerySearched(queryLength, results) {
   capture(EVENTS.HOME_GALLERY_SEARCHED, { query_length: queryLength, results });
 }
 
 export function trackGalleryUnavailable(reason) {
   capture(EVENTS.HOME_GALLERY_UNAVAILABLE, { reason });
+}
+
+export function trackUseCaseStartPicked(useCase, start, { fromLink = false, where = 'gallery' } = {}) {
+  capture(EVENTS.USE_CASE_START_PICKED, { use_case: useCase, start, from_link: Boolean(fromLink), where });
 }
 
 export function trackExamplePicked(exampleId, list) {

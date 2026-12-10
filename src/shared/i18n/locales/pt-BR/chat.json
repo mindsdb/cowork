@@ -570,6 +570,7 @@
       "pillLabel": "Criar slides",
       "chipLabel": "Slides",
       "placeholder": "Descreva o tema da sua apresentação",
+      "summary": "Uma apresentação pronta para apresentar, compartilhar por link ou imprimir em PDF.",
       "samples": {
         "0": "Criar um painel de vendas trimestrais",
         "1": "Analisar concorrentes e posicionamento",
@@ -577,6 +578,31 @@
         "3": "Pesquisar a oportunidade de mercado para um lançamento",
         "4": "Redigir a atualização desta semana a partir da anterior",
         "5": "Transformar um relatório em uma apresentação"
+      },
+      "starts": {
+        "make": {
+          "label": "Criar uma nova apresentação",
+          "description": "A partir de uma ideia ou de algumas anotações",
+          "heading": "Vamos criar sua apresentação",
+          "placeholder": "Sobre o que é sua apresentação? Cole suas anotações ou anexe um documento"
+        },
+        "improve": {
+          "label": "Melhorar minha apresentação",
+          "description": "Redesenhar, encurtar ou adicionar notas do apresentador",
+          "heading": "Vamos melhorar sua apresentação",
+          "placeholder": "O que deve mudar? Por exemplo: um design mais limpo, reduzir para 10 slides, adicionar notas do apresentador",
+          "attachTitle": "Anexe sua apresentação",
+          "attachHint": "PowerPoint ou PDF",
+          "fallback": "Não tem a apresentação em mãos? Escolha {start}."
+        },
+        "document": {
+          "label": "Transformar um documento em slides",
+          "description": "A partir de um relatório, documento ou artigo",
+          "heading": "Vamos transformar seu documento em slides",
+          "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
+          "attachTitle": "Anexe seu documento",
+          "attachHint": "Word, PDF ou texto, ou cole na caixa"
+        }
       }
     },
     "website": {
@@ -681,7 +707,8 @@
     "own-work": {
       "chipLabel": "Seu trabalho",
       "placeholder": "Cole um texto ou link, ou anexe um arquivo"
-    }
+    },
+    "chooseFile": "Escolher arquivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",

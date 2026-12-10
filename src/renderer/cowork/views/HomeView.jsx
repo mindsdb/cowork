@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart, fallbackLine } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
@@ -26,6 +26,11 @@ import { takeSignupWelcome, SIGNUP_FROM_DESKTOP } from '../lib/signupWelcome';
 import { productName } from '../../lib/deploymentBrand';
 import { getDraft, setDraft } from '../lib/draftStore';
 import i18n, { useTranslation } from '../../lib/i18n';
+
+// A link-style button inside a sentence, as Settings draws one: no padding,
+// so it keeps the sentence's baseline and spacing.
+const INLINE_LINK_BTN =
+  'bg-transparent border-none p-0 cursor-pointer text-accent underline text-[length:inherit] [font-family:inherit]';
 
 // ── Boot choreography ───────────────────────────────────────────────────
 //
@@ -152,17 +157,23 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase]);
 
+  // The text the intro types, fixed when typing starts, so a heading that
+  // changes meanwhile does not switch words mid-type; it shows once the
+  // intro is over.
+  const [typing, setTyping] = useState(null);
+  if (phase === 'typing' && typing === null) setTyping(greeting || greetingFallback());
+  const typingText = typing ?? '';
+
   // 'typing' — per-char timer + tail pause + advance to 'settling'.
   useEffect(() => {
     if (phase !== 'typing') return undefined;
-    const target = greeting || greetingFallback();
-    if (typedCount >= target.length) {
+    if (typedCount >= typingText.length) {
       const t = setTimeout(() => setPhase('settling'), TYPE_TAIL_MS);
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => setTypedCount((n) => n + 1), TYPE_PER_CHAR_MS);
     return () => clearTimeout(t);
-  }, [phase, typedCount, greeting]);
+  }, [phase, typedCount, typingText]);
 
   useEffect(() => {
     if (phase !== 'typing') setTypedCount(0);
@@ -175,7 +186,7 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
     return () => clearTimeout(t);
   }, [phase]);
 
-  return { phase, typedCount };
+  return { phase, typedCount, typingText };
 }
 
 
@@ -387,10 +398,15 @@ export default function HomeView({
   // Whether the gallery exists here at all (not on a phone, the mobile app or
   // a self-hosted web build), apart from whether its list has loaded yet.
   galleryOffered = false,
-  // The box's use case and the gallery's stay one: taking it out of the box
-  // clears the gallery's (onUseCaseCleared), and clearing the gallery's
-  // (useCaseClearRequest, a count that changes) takes it out of the box.
+  // The box's use case and the gallery's stay one. Taking it out of the box,
+  // or a send, starts the gallery over on its list of use cases
+  // (onUseCaseCleared); clearing the gallery's (useCaseClearRequest, a count
+  // that changes) takes it out of the box.
   onUseCaseCleared = null,
+  // The box took a use case without the gallery opening on it (a console
+  // link's example, an example started from the gallery's list): the gallery
+  // moves to it too, without opening, so its button opens on it.
+  onUseCaseSelected = null,
   // Compare (ENG-5106): New task with two models instead of one. `onStart`
   // ({ text, sides }) starts the comparison and answers whether it did; null
   // outside Compare.
@@ -400,6 +416,19 @@ export default function HomeView({
   // untouched use case, nothing typed or attached, leaves the box, and the
   // use case buttons come back.
   useCaseLeaveRequest = 0,
+  // How the person chose to begin with a use case in the gallery: the use
+  // case's id and the start's id (its mode's `starts`). A new pick selects
+  // the use case in the box; while it is there, the start sets the box up.
+  useCaseStartMode = null,
+  useCaseStart = null,
+  // The start no longer applies (the box left its use case: a send, the
+  // chip removed, another use case), so the gallery lets go of it too.
+  onReleaseUseCaseStart = null,
+  // Picks another start for that use case, as the gallery's starts do.
+  onPickUseCaseStart = null,
+  // A use case picked in the gallery's own list ({ modeId }, a new object
+  // each pick): selected in the box, as its button under the box does.
+  useCaseOpenRequest = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -415,8 +444,24 @@ export default function HomeView({
   // Compare's two models, in the model pill's place.
   const comparison = useNewComparison(Boolean(compare), { models, modelMeta });
   const startingComparisonRef = useRef(false);
-  // The gallery's use case chip was cleared: drop the use case from the box,
+  // The person went back from the gallery's use case: drop it from the box,
   // adjusted while rendering when the request changes.
+  // Where the box's use case is set outside the gallery and its pills: the
+  // gallery follows it, and lets go of its own when the box has none.
+  const galleryFollows = (next) => {
+    if (isUseCase(next)) onUseCaseSelected?.(next.id);
+    else if (isUseCase(taskMode)) onUseCaseCleared?.();
+  };
+  // A use case that reached the box while the gallery's list was still
+  // loading: the gallery takes it once it can. Runs before a website link
+  // opens the gallery on its use case, which then sets the link's start.
+  const galleryCatchesUp = useEffectEvent(() => {
+    if (isUseCase(taskMode)) onUseCaseSelected?.(taskMode.id);
+  });
+  const galleryReady = Boolean(onUseCaseSelected);
+  useEffect(() => {
+    if (galleryReady) galleryCatchesUp();
+  }, [galleryReady]);
   const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
   if (useCaseClearRequest !== seenUseCaseClear) {
     setSeenUseCaseClear(useCaseClearRequest);
@@ -427,6 +472,36 @@ export default function HomeView({
     setSeenUseCaseLeave(useCaseLeaveRequest);
     if (isUseCase(taskMode) && releasesUseCase({ draft: getDraft('new'), attachmentCount: attachments?.length })) setTaskMode(null);
   }
+  const [seenUseCaseOpen, setSeenUseCaseOpen] = useState(useCaseOpenRequest);
+  if (useCaseOpenRequest !== seenUseCaseOpen) {
+    setSeenUseCaseOpen(useCaseOpenRequest);
+    const opened = TASK_MODES.find((m) => m.id === useCaseOpenRequest?.modeId);
+    if (opened && !codingModeEnabled) setTaskMode(opened);
+  }
+  const pickedStart = findStart(useCaseStartMode, useCaseStart);
+  const pickedStartKey = pickedStart ? `${useCaseStartMode}:${pickedStart.id}` : null;
+  // Only a pick made while Home is shown selects the use case: a start left
+  // from before a send does not come back when Home is opened again.
+  const [seenStartKey, setSeenStartKey] = useState(pickedStartKey);
+  const [startPlaced, setStartPlaced] = useState(0);
+  if (pickedStartKey !== seenStartKey) {
+    setSeenStartKey(pickedStartKey);
+    const startMode = TASK_MODES.find((m) => m.id === useCaseStartMode);
+    if (pickedStart && !codingModeEnabled) {
+      if (taskMode !== startMode) setTaskMode(startMode);
+      setStartPlaced((n) => n + 1);
+    }
+  }
+  const boxStart = pickedStart && taskMode?.id === useCaseStartMode ? pickedStart : null;
+  const startUsedUp = Boolean(pickedStart) && !boxStart;
+  useEffect(() => {
+    if (startUsedUp) onReleaseUseCaseStart?.();
+  }, [startUsedUp, onReleaseUseCaseStart]);
+  // Asks the box for focus: a start's way out to another start.
+  const [composerFocusRequest, setComposerFocusRequest] = useState(0);
+  // Once a file is in the box the person has their material, so the way out goes.
+  const startFallback = boxStart?.fallback && onPickUseCaseStart && !attachments?.length
+    ? fallbackLine(useCaseStartMode, boxStart) : null;
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -463,13 +538,33 @@ export default function HomeView({
       setGalleryHint(null);
     }
   }, [taskMode]);
+  // A start is a way to begin of its own: an example left in the box untouched
+  // goes with its text, while text the person wrote or edited stays.
+  const [seenStartPlaced, setSeenStartPlaced] = useState(startPlaced);
+  const [exampleDropped, setExampleDropped] = useState(0);
+  if (startPlaced !== seenStartPlaced) {
+    setSeenStartPlaced(startPlaced);
+    if (isUntouchedSample(getDraft('new'))) {
+      setPickedSample(null);
+      setHandoffHint(false);
+      setGalleryHint(null);
+      setExampleDropped((n) => n + 1);
+    }
+  }
+  const emptyBox = useEffectEvent(() => onPrefill?.(''));
+  useEffect(() => {
+    if (exampleDropped) emptyBox();
+  }, [exampleDropped]);
 
   // Task modes (slides/website/app-style prompt scaffolding) don't apply to
   // a Claude Code task — clear any mode left selected from before Coding
   // Mode was turned on, so a stale chip/placeholder/instruction can't ride
   // along into a coding-mode send once the picker itself is hidden below.
+  const codingTakesBox = useEffectEvent(() => galleryFollows(null));
   useEffect(() => {
-    if (codingModeEnabled) setTaskMode(null);
+    if (!codingModeEnabled) return;
+    codingTakesBox();
+    setTaskMode(null);
   }, [codingModeEnabled]);
 
   // Sending a prompt that belongs to an onboarding step completes it no
@@ -594,14 +689,20 @@ export default function HomeView({
       onPrefill?.(text);
       return result;
     }
+    // The box is left with no use case after a send, so the gallery has none
+    // either: opened next, it shows the list of use cases.
+    onUseCaseCleared?.();
     setTaskMode(null);
     setPickedSample(null);
     return result;
   };
 
-  const { phase, typedCount } = useBootPhase({
+  // A start in the box names what the person is doing in Home's heading;
+  // without one, the greeting.
+  const headingText = boxStart?.heading || greetingText;
+  const { phase, typedCount, typingText } = useBootPhase({
     serverOnline, configReady,
-    greeting: greetingText,
+    greeting: headingText,
     skipIntro,
   });
 
@@ -687,8 +788,8 @@ export default function HomeView({
   // 'typing'; full opacity during settling/idle.
   const showText = phase === 'typing' || phase === 'settling' || phase === 'idle';
   const typedText = (phase === 'typing')
-    ? greetingText.slice(0, typedCount)
-    : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : greetingText);
+    ? typingText.slice(0, typedCount)
+    : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : headingText);
 
   // Composer fades in during 'settling' and stays for 'idle'.
   const showInteractiveSurface = phase === 'settling' || phase === 'idle';
@@ -804,6 +905,7 @@ export default function HomeView({
     // The own-work start opens the own-work mode and places nothing.
     const ownWorkOpened = !sample && handoff.start === OWN_WORK_START && Boolean(onPrefill) && !codingModeEnabled;
     if (ownWorkOpened) {
+      galleryFollows(OWN_WORK_MODE);
       setTaskMode(OWN_WORK_MODE);
       ownWorkFromConsoleRef.current = true;
     }
@@ -815,6 +917,7 @@ export default function HomeView({
     const prefilled = Boolean(placed && onPrefill && !codingModeEnabled && !draftIsUsers);
     if (prefilled) {
       if (sample) {
+        galleryFollows(handoff.mode);
         setTaskMode(handoff.mode);
         setPickedSample(sample);
         setHandoffHint(true);
@@ -844,6 +947,7 @@ export default function HomeView({
     if (draft && isUntouchedSample(draft)) onPrefill?.('');
     setPickedSample(null);
     setHandoffHint(false);
+    galleryFollows(OWN_WORK_MODE);
     setTaskMode(OWN_WORK_MODE);
     setOwnWorkVia('checklist');
     onOwnWorkRequestConsumed?.();
@@ -875,6 +979,7 @@ export default function HomeView({
     if (!galleryPick || !composerUsable || !active || codingModeEnabled || !onPrefill) return;
     const { entry } = galleryPick;
     galleryStartRef.current = entry.sample;
+    galleryFollows(entry.mode);
     setTaskMode(entry.mode);
     setPickedSample(entry.sample);
     setHandoffHint(false);
@@ -892,6 +997,7 @@ export default function HomeView({
   // Shows the examples once the composer is usable, like the console handoff.
   useEffect(() => {
     if (!examplesRequest || !composerUsable || codingModeEnabled) return;
+    galleryFollows(FEATURED_EXAMPLES_MODE);
     setTaskMode(FEATURED_EXAMPLES_MODE);
     onExamplesRequestConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1072,8 +1178,10 @@ export default function HomeView({
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}
-              placeholder={taskMode ? taskMode.placeholder : undefined}
+              placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
+              startAttach={boxStart?.attach && !attachments?.length ? boxStart : null}
+              focusRequest={composerFocusRequest}
               onClearTaskMode={() => {
                 if (isUseCase(taskMode)) onUseCaseCleared?.();
                 setTaskMode(null);
@@ -1135,6 +1243,22 @@ export default function HomeView({
             )}
             {comparison.notice && (
               <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
+            )}
+            {startFallback && (
+              <p className="mt-3 mb-0 w-full max-w-[var(--composer-max-width,640px)] text-[13px] text-ink-2">
+                {startFallback.before}
+                <button
+                  type="button"
+                  className={INLINE_LINK_BTN}
+                  onClick={() => {
+                    onPickUseCaseStart(startFallback.target.id);
+                    setComposerFocusRequest((n) => n + 1);
+                  }}
+                >
+                  {startFallback.target.label}
+                </button>
+                {startFallback.after}
+              </p>
             )}
             {galleryHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">

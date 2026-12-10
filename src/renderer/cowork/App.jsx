@@ -36,6 +36,7 @@ import { composerPrefillHandler } from './lib/composerPrefill';
 import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
@@ -2574,8 +2575,7 @@ function AppCore() {
   const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const gallery = useHomeGallery({
-    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
-    wanted: route === 'artifacts',
+    ...homeGalleryInputs({ route, workspaceMode: effectiveWorkspaceMode, isMobile }),
     // Not at phone width, in the browser as in the mobile app (ENG-4923):
     // the gallery is a desktop-sized way in, and a phone's Home has no room.
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
@@ -5899,8 +5899,9 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
-  // Counts the times the gallery's use case chip was cleared, so Home drops
-  // the use case from its box too (HomeView's useCaseClearRequest).
+  // Counts the times the person went back from the gallery's use case to the
+  // use cases, so Home drops the use case from its box too (HomeView's
+  // useCaseClearRequest).
   const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
   // Counts the times the person closed the gallery while it showed a use
   // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
@@ -5930,7 +5931,13 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
+      onClearMode={() => {
+        gallery.clearMode();
+        setUseCaseClearRequest((n) => n + 1);
+      }}
+      pickedStart={gallery.pickedStart}
+      onPickStart={gallery.pickStart}
+      onPickUseCase={gallery.openUseCase}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -8000,9 +8007,8 @@ function AppCore() {
             onGalleryPickHeld={gallery.holdPick}
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
-            onShowUseCase={gallery.available ? gallery.showFor : null}
+            {...homeGalleryProps(gallery)}
             galleryOffered={gallery.offered}
-            onUseCaseCleared={gallery.clearMode}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}

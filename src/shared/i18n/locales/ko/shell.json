@@ -543,9 +543,13 @@
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
     "ownFile": "내 파일 사용",
     "makeSomethingNew": "새로 만들기",
-    "showingMode": "사용 사례: {mode}",
-    "clearMode": "{mode}만이 아니라 모든 사용 사례 보기",
-    "modeIntro": "{mode} 작업을 시작하는 데 도움이 되는 아이디어입니다."
+    "howToStart": "어떻게 시작할까요?",
+    "seeFinished": "완성된 예시 보기",
+    "fromPrompt": "또는 프롬프트로 시작하기",
+    "useCases": "사용 사례",
+    "backToUseCases": "사용 사례로 돌아가기",
+    "useCaseStarts": "{count, plural, other {시작 방법 #가지}}",
+    "useCaseExamples": "{count, plural, other {완성된 예시 #개}}"
   },
   "usageGauge": {
     "window": {

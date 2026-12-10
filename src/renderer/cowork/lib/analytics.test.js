@@ -1249,6 +1249,32 @@ describe('billing + provisioning events (ENG-1533)', () => {
   });
 });
 
+describe('home_gallery_shown', () => {
+  it('says whether the opening came on a first visit and from a website link', async () => {
+    const fetchMock = mockFetch();
+    const { trackGalleryShown } = await importAnalytics();
+
+    trackGalleryShown('mode', { firstVisit: true, fromLink: true });
+
+    const { properties } = await sentEvent(fetchMock, 'home_gallery_shown');
+    expect(properties.how).toBe('mode');
+    expect(properties.first_visit).toBe(true);
+    expect(properties.from_link).toBe(true);
+  });
+
+  it('sends both as false when neither is said', async () => {
+    const fetchMock = mockFetch();
+    const { trackGalleryShown } = await importAnalytics();
+
+    trackGalleryShown('button');
+
+    const { properties } = await sentEvent(fetchMock, 'home_gallery_shown');
+    expect(properties.how).toBe('button');
+    expect(properties.first_visit).toBe(false);
+    expect(properties.from_link).toBe(false);
+  });
+});
+
 describe('upgrade_clicked', () => {
   /* capture() stamps `surface` with the client type after the caller's
      properties, so a card sent as `surface` never reached PostHog. These run
