@@ -20,7 +20,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
   const { rows, error, retry } = usePickRows(projectId, read);
 
   return <FieldSet legend={settings('nav.groups.Factory')}>
-    <div className="divide-y divide-line rounded-md border border-solid border-line px-3">
+    <div className="divide-y divide-solid divide-line rounded-md border border-solid border-line px-3">
       <div className="flex items-center justify-between gap-3 py-3">
         <div>
           <strong className="font-body text-sm text-ink">{settings('nav.items.factoryKinds')}</strong>
@@ -32,6 +32,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
         {error && !rows && <Button size="sm" variant="subtle" onClick={retry}>{t('startBox.retry')}</Button>}
         <Button size="sm" variant="subtle" disabled={disabled} onClick={() => onEdit(projectId)}>{t('projectSettings.editKinds')}</Button>
       </div>
+      <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
       <div className="flex items-center justify-between gap-3 py-3">
         <div>
           <strong className="font-body text-sm text-ink">{t('projectSettings.worktrees')}</strong>
@@ -39,7 +40,6 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
         </div>
         <span className="shrink-0 text-xs text-ink-3">{t('projectSettings.worktreesAlwaysOn')}</span>
       </div>
-      <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
     </div>
   </FieldSet>;
 }

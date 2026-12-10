@@ -29,7 +29,7 @@ export function FactoryProjectMemoryFolderRow({ projectId, disabled }: ProjectMe
        in the board's monospace. */
     const [before, after = ''] = t(own ? 'projectSettings.memoryFolderOwn' : 'projectSettings.memoryFolderDefault',
       { path: PATH_MARK }).split(PATH_MARK);
-    folder = <>{before}<span className="font-mono text-ink-2">{folders.effective}</span>{after}</>;
+    folder = <>{before}<span className="font-mono">{folders.effective}</span>{after}</>;
   }
 
   return (

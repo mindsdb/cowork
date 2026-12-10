@@ -228,7 +228,7 @@ export function FactoryStandardsPane({ memoryMode, canEnableMemory, onMemoryMode
       </div>
 
       <div role="group" aria-labelledby={titleId + '-folder'} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-        <div className="factory-standards__row factory-standards__row--wide grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
+        <div className="factory-standards__row grid items-center border-0 border-b border-solid border-surface-2 py-[13px] last:border-0">
           <div className="min-w-0">
             <h4 id={titleId + '-folder'} className="m-0 text-[13.5px] font-semibold text-ink">{t('standards.folder.title')}</h4>
             <p className="m-0 mt-0.5 text-sm text-ink-3">{t('standards.folder.text')}</p>
