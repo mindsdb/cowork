@@ -127,6 +127,18 @@ describe('DeckExportMenu', () => {
     expect(startCopy).toHaveBeenCalledTimes(2);
   });
 
+  it('offers Try again at once when the chat asks for a model provider', async () => {
+    const startCopy = vi.fn(async () => true);
+    const prompt = deckCopyPrompt(DECK, 'pptx');
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('PowerPoint');
+    rerender(<Harness chatLive chatMessages={[{ role: 'user', content: prompt }]} startCopy={startCopy} />);
+    rerender(<Harness chatMessages={[{ role: 'user', content: prompt }, { role: 'provider_required' }]} startCopy={startCopy} />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Couldn't make the copy/));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+
   it('says so when the copy cannot start', async () => {
     render(<Harness startCopy={vi.fn(async () => false)} frameWindow={{ postMessage: vi.fn() }} />);
     await pick('Google Slides');

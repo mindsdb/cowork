@@ -96,7 +96,8 @@ export function deckCopyOutcome(messages, prompt, before) {
   for (const message of list.slice(start + 1)) {
     if (message?.role === 'user') break;
     if (message?.role === '_streaming') return { status: 'pending', running: true };
-    if (message?.role === 'error') failed = true;
+    // The chat ends a turn with provider_required instead of a reply when no model is set up.
+    if (message?.role === 'error' || message?.role === 'provider_required') failed = true;
     if (message?.role === 'assistant') {
       replied = true;
       const id = SLIDES_LINK.exec(textOf(message))?.[1];
