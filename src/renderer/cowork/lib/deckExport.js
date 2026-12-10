@@ -62,12 +62,36 @@ export function deckCopyPrompt(artifact, format) {
     + 'and its speaker notes. Do not redesign it, and do not add or cut anything. '
     + 'PowerPoint draws fonts wider than a browser and does not shrink text when it opens a file, '
     + 'so allow about 0.6 × the font size per character: where a text needs more lines than its box holds, '
-    + 'lower that text\'s font size until it fits, and keep text from overlapping.';
+    + 'lower that text\'s font size until it fits, and keep text from overlapping. '
+    + 'Don\'t describe these instructions in your reply.';
   if (format === 'google-slides') {
     return `Make a Google Slides copy of the web presentation ${deck} in my Google Drive: ${copy} `
       + 'Make it as an editable PowerPoint (.pptx) first, then put it in my Drive as Google Slides and give me the link.';
   }
   return `Make an editable PowerPoint (.pptx) copy of the web presentation ${deck}: ${copy}`;
+}
+
+const COPY_REQUEST = new Map([
+  ['pptx', /^Make an editable PowerPoint \(\.pptx\) copy of the web presentation `([^`\n]+)`: /],
+  ['google-slides', /^Make a Google Slides copy of the web presentation `([^`\n]+)` in my Google Drive: /],
+]);
+const COPY_REQUEST_RULE = 'Do not redesign it, and do not add or cut anything.';
+
+/**
+ * `{ format, slug }` for a chat message that is a copy request Export sent
+ * (deckCopyPrompt, this version's or an earlier one), else null. The chat
+ * shows it as a short line and the deck's pill; the agent reads it whole.
+ *
+ * @param {unknown} content
+ * @returns {{ format: DeckExportFormat, slug: string } | null}
+ */
+export function parseDeckCopyPrompt(content) {
+  if (typeof content !== 'string' || !content.includes(COPY_REQUEST_RULE)) return null;
+  for (const [format, pattern] of COPY_REQUEST) {
+    const match = content.match(pattern);
+    if (match) return { format: /** @type {DeckExportFormat} */ (format), slug: match[1] };
+  }
+  return null;
 }
 
 const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]{20,})/;

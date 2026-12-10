@@ -22,6 +22,8 @@
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
       "submittedData": "送信したデータ",
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
       "plan": "計画"
     },
     "incomplete": {
