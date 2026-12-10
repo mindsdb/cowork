@@ -16,6 +16,7 @@ const { spies, streams, streamStub } = vi.hoisted(() => {
       streamNewSession: vi.fn(),
       submitAnswer: vi.fn(async () => ({ status: 'accepted' })),
       repairResults: [],
+      renameConversation: vi.fn(async () => ({})),
     },
     streams,
     // Records each stream's handle so a test can finish or fail it.
@@ -115,6 +116,20 @@ vi.mock('./views/ArtifactsView', async () => {
             {`${label} in place`}
           </button>
         ))}
+        <button
+          type="button"
+          onClick={async () => {
+            const { deckCopyPrompt } = await import('./lib/deckExport');
+            const art = targets['repair Z'];
+            const conversationId = (await resolveRepairConversation(art)) || 'conv-fresh';
+            setFollowed(conversationId);
+            spies.repairResults.push(await onAddressWithAgent({
+              artifact: art, prompt: deckCopyPrompt(art, 'pptx'), conversationId, inBackground: true,
+            }));
+          }}
+        >
+          copy Z to PowerPoint
+        </button>
         <button type="button" onClick={() => onOpenConversation(followed)}>open followed chat</button>
         <Followed conversationId={followed} />
       </div>
@@ -126,7 +141,7 @@ vi.mock('./views/ArtifactsView', async () => {
 vi.mock('../platform/host');
 
 import App from './App';
-import { SHORT_REQUEST_TIMEOUT_MS, fetchSessions, fetchSessionResult, fetchProjects, submitAnswer, streamMessage, streamNewSession, tailInFlight } from './api';
+import { SHORT_REQUEST_TIMEOUT_MS, fetchSessions, fetchSessionResult, fetchProjects, submitAnswer, streamMessage, streamNewSession, tailInFlight, renameConversation } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { clearOptimisticConversation, isOptimisticConversation } from './CoworkRouter';
 
@@ -140,6 +155,7 @@ submitAnswer.mockImplementation((...args) => spies.submitAnswer(...args));
 streamMessage.mockImplementation(streamStub(spies.streamMessage));
 streamNewSession.mockImplementation(streamStub(spies.streamNewSession));
 tailInFlight.mockImplementation((...args) => ({ opts: args[args.length - 1], abort: vi.fn() }));
+renameConversation.mockImplementation((...args) => spies.renameConversation(...args));
 
 // The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
 const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
@@ -209,6 +225,7 @@ beforeEach(() => {
   spies.streamMessage.mockClear();
   spies.streamNewSession.mockClear();
   spies.submitAnswer.mockClear();
+  spies.renameConversation.mockClear();
   spies.fetchSessionResult.mockReset();
   spies.fetchSessionResult.mockImplementation(async (id) => (
     TITLES[id] ? loadedTask(id, TITLES[id]) : { status: 'not_found' }
@@ -543,6 +560,30 @@ describe('handing a message to the agent from the open viewer', () => {
     stillOnArtifacts();
     const followed = await screen.findByTestId('followed');
     await waitFor(() => expect(followed).toHaveTextContent('user:fix it'));
+  });
+
+  it("titles a chat Export's copy request starts by its short line, on the server too", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await openLiveArtifacts(user);
+    await user.click(screen.getByRole('button', { name: 'copy Z to PowerPoint' }));
+
+    await waitFor(() => expect(spies.streamNewSession).toHaveBeenCalled());
+    expect(spies.renameConversation).not.toHaveBeenCalled();
+    act(() => streams.at(-1).opts.onEvent({ type: 'response.created', response: { conversation_id: 'conv-fresh' } }));
+    act(() => streams.at(-1).opts.onEvent({ type: 'response.in_progress', response: { conversation_id: 'conv-fresh' } }));
+    expect(spies.renameConversation.mock.calls).toEqual([['conv-fresh', 'Make an editable PowerPoint copy of this deck.']]);
+  });
+
+  it('leaves the title of any other new chat to the server', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await openLiveArtifacts(user);
+    await user.click(screen.getByRole('button', { name: 'repair Z in place' }));
+
+    await waitFor(() => expect(spies.streamNewSession).toHaveBeenCalled());
+    act(() => streams.at(-1).opts.onEvent({ type: 'response.created', response: { conversation_id: 'conv-fresh' } }));
+    expect(spies.renameConversation).not.toHaveBeenCalled();
   });
 
   it("refuses a chat in a project the user can't run, staying put", async () => {
