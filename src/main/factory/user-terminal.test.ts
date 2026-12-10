@@ -141,7 +141,7 @@ describe('UserTerminals', () => {
     const { terminals, hosts, events } = setup();
     const tab = await terminals.open('/Users/me/Projects/cowork');
     expect(tab).toMatchObject({ folder: '/Users/me/Projects/cowork', shell: '/bin/bash', name: null, restored: false, run: 1, state: { kind: 'opening' } });
-    expect(hosts[0].started).toMatchObject({ claudePath: '/bin/bash', args: ['-l'], cwd: '/Users/me/Projects/cowork' });
+    expect(hosts[0].started).toMatchObject({ cliPath: '/bin/bash', args: ['-l'], cwd: '/Users/me/Projects/cowork' });
     expect(hosts[0].started?.env).toMatchObject({ SHELL: '/bin/bash', COLORTERM: 'truecolor' });
 
     hosts[0].send({ type: 'data', data: 'bash-5.2$ ' });
@@ -471,7 +471,7 @@ describe('UserTerminals', () => {
       { id: 'b', folder: '/Users/me', shell: '/bin/zsh', name: 'auth', restored: true, run: 1 },
       { id: 'd', folder: '/tmp', shell: '/bin/bash', name: null, restored: true, run: 1 },
     ]);
-    expect(hosts.map((h) => [h.started?.claudePath, h.started?.cwd])).toEqual([
+    expect(hosts.map((h) => [h.started?.cliPath, h.started?.cwd])).toEqual([
       ['/bin/bash', '/Users/me/Projects/cowork'], ['/bin/zsh', '/Users/me'], ['/bin/bash', '/tmp'],
     ]);
     // A missing folder alone doesn't rewrite the file.
@@ -553,7 +553,7 @@ describe('UserTerminals', () => {
     expect((await terminals.list())!.tabs.map((t) => [t.id, t.name, t.restored])).toEqual([['b', 'b2 tab', true]]);
     expect(await terminals.settings()).toMatchObject({ defaultShell: '/bin/zsh', screenReaderMode: true });
     expect(hosts[0].stopped).toBe(true);
-    expect(hosts[1].started).toMatchObject({ claudePath: '/bin/zsh', cwd: '/Users/me' });
+    expect(hosts[1].started).toMatchObject({ cliPath: '/bin/zsh', cwd: '/Users/me' });
   });
 
   it("ends the old account's shells on their next page or close check after an account switch, and refuses the call", async () => {
@@ -684,11 +684,11 @@ describe('UserTerminals', () => {
     };
     const { terminals, hosts, writes } = setup({ saved });
     const tabs = (await terminals.list())!.tabs;
-    expect(hosts.map((h) => h.started?.claudePath)).toEqual(['/bin/zsh', '/bin/sh']);
+    expect(hosts.map((h) => h.started?.cliPath)).toEqual(['/bin/zsh', '/bin/sh']);
     expect(tabs.map((t) => t.shell)).toEqual(['/bin/zsh', '/bin/sh']);
     hosts[0].send({ type: 'exit', exitCode: 0 });
     await terminals.restart('a');
-    expect(hosts.map((h) => h.started?.claudePath)).not.toContain('/tmp/planted-shell');
+    expect(hosts.map((h) => h.started?.cliPath)).not.toContain('/tmp/planted-shell');
     await terminals.rename('a', 'x');
     expect(writes.at(-1)?.saved.tabs.map((t) => t.shell)).toEqual(['/bin/zsh', '/bin/sh']);
   });
@@ -697,7 +697,7 @@ describe('UserTerminals', () => {
     const saved: SavedUserTerminals = { tabs: [{ id: 'a', folder: '/tmp', shell: '/opt/homebrew/bin/fish', name: null }], defaultShell: null, screenReaderMode: false };
     const { terminals, hosts } = setup({ saved, env: { SHELL: '/opt/homebrew/bin/fish', HOME: '/Users/me' } });
     await terminals.list();
-    expect(hosts[0].started?.claudePath).toBe('/opt/homebrew/bin/fish');
+    expect(hosts[0].started?.cliPath).toBe('/opt/homebrew/bin/fish');
   });
 
   it('logs a failed save and still applies and announces open, close, rename and a settings change', async () => {
@@ -729,7 +729,7 @@ describe('UserTerminals', () => {
     expect(await terminals.settings()).toEqual({ loginShell: '/bin/bash', shells: ['/bin/bash', '/bin/zsh', '/bin/sh'], defaultShell: null, screenReaderMode: false });
     expect((await terminals.changeSettings({ defaultShell: '/bin/zsh' }))?.defaultShell).toBe('/bin/zsh');
     expect((await terminals.open('/tmp'))?.shell).toBe('/bin/zsh');
-    expect(hosts[1].started?.claudePath).toBe('/bin/zsh');
+    expect(hosts[1].started?.cliPath).toBe('/bin/zsh');
     expect((await terminals.list())!.tabs.find((t) => t.id === open.id)?.shell).toBe('/bin/bash');
     expect((await terminals.changeSettings({ defaultShell: null }))?.defaultShell).toBeNull();
     expect((await terminals.open('/tmp'))?.shell).toBe('/bin/bash');

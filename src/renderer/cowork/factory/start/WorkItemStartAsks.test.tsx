@@ -581,9 +581,9 @@ function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk>
 const permissionRow = (text: string) => (_: string, node: Element | null) => node?.tagName === 'SPAN' && node.textContent === text;
 const dontAsk = (agent: string) => `Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from ${agent}.`;
 function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
-  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null, profile: null,
-    unknown: false, configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false,
-    ...fields };
+  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null,
+    fileKeys: ['approval_policy', 'sandbox_mode'], unknown: null, adminFile: null, managed: null, configFile: '/Users/dev/.codex/config.toml',
+    rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
 }
 
 /* The permission line codexReading() gives. */

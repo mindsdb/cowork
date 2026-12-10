@@ -774,7 +774,7 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 describe('Start work in Factory', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
@@ -894,7 +894,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
 describe('Factory\'s keys', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const withProposal = () => {
@@ -1179,7 +1179,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 describe('a notification click', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const withAsks = (...asks) => {

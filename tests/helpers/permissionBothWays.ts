@@ -450,6 +450,8 @@ export function cellSources(layout: CellLayout, version: string): PermissionRead
     mainCheckoutRoot: (folder) => layout.mainCheckoutRoot(folder),
     readGitBlob: (folder, ref, path) => gitBlob(folder, ref, path),
     claudeVersion: async () => version,
+    /* Codex's system and managed files inside the cell, so no cell reads the machine's own. */
+    codexAdminFiles: { system: join(layout.root, 'etc', 'codex', 'config.toml'), managed: join(layout.root, 'etc', 'codex', 'managed_config.toml') },
   };
 }
 

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
+import type { ResumeFailure } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 
 /* Each relaunch's call on desktop main, and the diagnostic a thrown call logs. */
@@ -8,6 +9,9 @@ const FAILURE_CODES = { resumeAgent: 'resume_agent_failed', startAgain: 'start_a
 export interface Relaunch {
   readonly pending: boolean;
   readonly failed: boolean;
+  /* Why the last click launched nothing, as desktop main said, or null
+     when it said nothing, as for a call that threw. */
+  readonly reason: ResumeFailure | null;
   relaunch(): Promise<void>;
 }
 
@@ -24,22 +28,28 @@ export interface Relaunch {
  */
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
   rowLaunchSeq?: number): Relaunch {
-  const [attempt, setAttempt] = useState<{ launchSeq: number | undefined; state: 'pending' | 'failed' } | null>(null);
+  const [attempt, setAttempt] = useState<{
+    launchSeq: number | undefined; state: 'pending' | 'failed'; reason: ResumeFailure | null;
+  } | null>(null);
   const sending = useRef(false);
-  const state = attempt && attempt.launchSeq === launchSeq ? attempt.state : null;
+  const current = attempt && attempt.launchSeq === launchSeq ? attempt : null;
+  const state = current?.state ?? null;
   async function relaunch() {
     if (sending.current || state === 'pending') return;
     sending.current = true;
-    setAttempt({ launchSeq, state: 'pending' });
+    setAttempt({ launchSeq, state: 'pending', reason: null });
     let ok = false;
+    let reason: ResumeFailure | null = null;
     try {
       const sent = rowLaunchSeq === undefined ? factoryLaunch[call]?.(sessionId) : factoryLaunch[call]?.(sessionId, rowLaunchSeq);
-      ok = (await sent)?.ok === true;
+      const result = await sent;
+      ok = result?.ok === true;
+      if (result && !result.ok) reason = result.reason;
     } catch (error) {
       diagnostic('renderer.factory', 'WARNING', FAILURE_CODES[call], error);
     }
     sending.current = false;
-    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed' });
+    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed', reason });
   }
-  return { pending: state === 'pending', failed: state === 'failed', relaunch };
+  return { pending: state === 'pending', failed: state === 'failed', reason: current?.state === 'failed' ? current.reason : null, relaunch };
 }
