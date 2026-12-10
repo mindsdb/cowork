@@ -95,6 +95,16 @@ export function parseDeckCopyPrompt(content) {
   return null;
 }
 
+/**
+ * The chat-namespace key of the short line a copy request shows as, in its
+ * turn and as the title of a chat it starts.
+ *
+ * @param {DeckExportFormat} format
+ */
+export function deckCopyLineKey(format) {
+  return format === 'google-slides' ? 'chatView.turn.deckCopyGoogleSlides' : 'chatView.turn.deckCopyPptx';
+}
+
 const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]{20,})/;
 
 /**
@@ -102,8 +112,10 @@ const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-
  * after the prompt's newest copy (`before` copies of it were already in the
  * chat). The copy is `pending` until its prompt is in the chat (a busy chat
  * queues it) and that turn has replied and stopped. Then `ready` carries the
- * last .pptx the turn produced, `failed` is a turn that ended on an error, and
- * `done` a turn that ended with no .pptx (an answer instead of a file).
+ * last .pptx the turn produced, or the copy an earlier same request made when
+ * this turn updated it instead of making another; `failed` is a turn that
+ * ended on an error, and `done` a turn that ended with no .pptx (an answer
+ * instead of a file).
  * `slidesUrl` is the Google Slides file the turn's replies link to, rebuilt
  * from its id, so only a docs.google.com presentation is ever offered.
  * `running` marks a pending copy whose prompt is in the chat and whose turn
@@ -129,6 +141,15 @@ export function deckCopyOutcome(messages, prompt, before) {
     }
   });
   if (start < 0) return { status: 'pending' };
+  // A copy an earlier request for this deck made: asked again, the agent may
+  // update that file instead of making another, and the turn then shows no new
+  // file. That copy is the one to offer.
+  let earlier = null;
+  let inRequest = false;
+  for (const message of list.slice(0, start)) {
+    if (message?.role === 'user') inRequest = textOf(message) === prompt;
+    else if (inRequest) earlier = lastPptxCard(message) || earlier;
+  }
   let card = null;
   let failed = false;
   let replied = false;
@@ -143,13 +164,21 @@ export function deckCopyOutcome(messages, prompt, before) {
       const id = SLIDES_LINK.exec(textOf(message))?.[1];
       if (id) slidesUrl = `https://docs.google.com/presentation/d/${id}/edit`;
     }
-    for (const step of message?.steps || []) {
-      const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
-      if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
-    }
+    card = lastPptxCard(message) || card;
   }
   if (!replied && !failed) return { status: 'pending', running: true };
   const link = slidesUrl ? { slidesUrl } : {};
   if (card) return { status: 'ready', card, ...link };
+  if (!failed && earlier) return { status: 'ready', card: earlier, ...link };
   return { status: failed ? 'failed' : 'done', ...link };
+}
+
+/** The last .pptx file card a message's steps show, else null. */
+function lastPptxCard(message) {
+  let card = null;
+  for (const step of message?.steps || []) {
+    const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
+    if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
+  }
+  return card;
 }

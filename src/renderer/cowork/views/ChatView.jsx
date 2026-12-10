@@ -20,7 +20,7 @@ import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
-import { parseDeckCopyPrompt } from '../lib/deckExport';
+import { deckCopyLineKey, parseDeckCopyPrompt } from '../lib/deckExport';
 import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
 import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
@@ -371,7 +371,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
   // turn shows a short line and the deck as the same pill.
   const deckCopy = parseDeckCopyPrompt(rawContent);
   const aboutArtifact = deckCopy
-    ? { text: t(deckCopy.format === 'google-slides' ? 'chatView.turn.deckCopyGoogleSlides' : 'chatView.turn.deckCopyPptx'), slug: deckCopy.slug }
+    ? { text: t(deckCopyLineKey(deckCopy.format)), slug: deckCopy.slug }
     : parseQuickEditPrompt(rawContent);
   const content = aboutArtifact ? aboutArtifact.text : rawContent;
   const repair = parseArtifactRepairPrompt(content);
@@ -432,7 +432,8 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <TurnActions
       text={content || ''}
       copyLabel={t('chatView.turn.copyMessage')}
-      onEdit={onEdit ? () => onEdit(content) : null}
+      // Export asks again; an edit would resend the short line without the request.
+      onEdit={onEdit && !deckCopy ? () => onEdit(content) : null}
       onDelete={onDelete}
       isLast={isLast}
       align="right"

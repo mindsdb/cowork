@@ -90,6 +90,16 @@ describe('ChatView quick edits', () => {
     expect(screen.getByRole('dialog', { name: 'Viewer for MindsHub explainer' })).toBeInTheDocument();
   });
 
+  it("offers no Edit on Export's request, which Export asks again, but keeps it on the bar's messages", () => {
+    const label = 'Edit and resend this message';
+    const { unmount } = render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: deckCopyPrompt(CARD, 'pptx') }])} />);
+    expect(screen.getByText('Make an editable PowerPoint copy of this deck.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    unmount();
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: PROMPT }])} />);
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+  });
+
   it('names an unknown artifact by its slug, without opening anything', () => {
     render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: 'hi\n\n(About the artifact `gone-1`.)' }])} />);
     expect(screen.getByText('gone-1')).toBeInTheDocument();

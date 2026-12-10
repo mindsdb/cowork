@@ -62,6 +62,21 @@ describe('deckCopyOutcome', () => {
     expect(out.card).toMatchObject({ slug: 'deck-.PPTX', title: 'Retro' });
   });
 
+  it('offers the copy an earlier same request made when the agent updated it instead', () => {
+    const first = made('pptx', { title: 'Retro (PowerPoint)' });
+    const updated = { role: 'assistant', content: 'Updated the existing copy.' };
+    const chat = [user(prompt), reply(first), user(prompt), updated];
+    expect(deckCopyOutcome(chat, prompt, 1)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
+  });
+
+  it("doesn't offer another deck's copy, or an earlier copy after a failed turn", () => {
+    const other = deckCopyPrompt({ slug: 'budget' }, 'pptx');
+    const said = { role: 'assistant', content: 'Done.' };
+    expect(deckCopyOutcome([user(other), reply(made('pptx')), user(prompt), said], prompt, 0)).toEqual({ status: 'done' });
+    const failed = [user(prompt), reply(made('pptx')), user(prompt), { role: 'error', content: 'boom' }];
+    expect(deckCopyOutcome(failed, prompt, 1)).toEqual({ status: 'failed' });
+  });
+
   it('carries the Google Slides link from the reply, rebuilt from its id', () => {
     const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz_012345';
     const said = { role: 'assistant', content: `Here it is: https://docs.google.com/presentation/d/${id}/edit?usp=drivesdk&x=<b>` };
