@@ -31,6 +31,9 @@ describe('deckCopyPrompt', () => {
     const prompt = deckCopyPrompt({ slug: 'retro-1a2b3c4d', title: 'Retro' }, 'pptx');
     expect(prompt).toContain('PowerPoint (.pptx) copy of the web presentation `retro-1a2b3c4d`');
     expect(prompt).toContain('Do not redesign it');
+    // The copy turn may not read the presentations skill, so the request
+    // itself carries the rule that keeps wrapped titles off the text below.
+    expect(prompt).toContain('shrink text on overflow rather than grow');
   });
 
   it('asks for Google Slides through a .pptx in Drive', () => {

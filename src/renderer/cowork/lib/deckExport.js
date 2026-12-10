@@ -59,7 +59,9 @@ export const isAgentDeckExport = (format) => format === 'pptx' || format === 'go
 export function deckCopyPrompt(artifact, format) {
   const deck = `\`${artifact?.slug || artifact?.title || ''}\``;
   const copy = 'the same slides in the same order, the same text, colours, fonts, layout and images, '
-    + 'and its speaker notes. Do not redesign it, and do not add or cut anything.';
+    + 'and its speaker notes. Do not redesign it, and do not add or cut anything. '
+    + 'PowerPoint breaks lines differently from a browser: make each text box tall enough '
+    + 'for its text, set it to shrink text on overflow rather than grow, and keep text from overlapping.';
   if (format === 'google-slides') {
     return `Make a Google Slides copy of the web presentation ${deck} in my Google Drive: ${copy} `
       + 'Make it as an editable PowerPoint (.pptx) first, then put it in my Drive as Google Slides and give me the link.';
