@@ -1357,6 +1357,16 @@ export const STOP_ALL_NOW_PATH = '/api/v1/factory/agents/stop-all';
 export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
+/* Mirrored as StopHow in cowork-server's cowork/factory/contract.py. "now" is
+   Stop now, which sends the stop key at once; "wrap_up" is Stop, which lets the
+   running turn end and has the agent write its resume card before it stops. */
+export const STOP_HOWS = ['now', 'wrap_up'] as const;
+export type StopHow = typeof STOP_HOWS[number];
+/* Mirrored as WRAP_UP_TEXT in cowork-server's cowork/factory/contract.py.
+   Desktop main types it once into an agent's terminal after its running turn
+   ends. The sidecar recognizes the wrap-up turn by this exact text, so it stays
+   English and never enters a locale catalog. */
+export const WRAP_UP_TEXT = 'Write your resume card, then stop.';
 
 /* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands.
    An Anton command names its conversation in harness_session_id and the turn's

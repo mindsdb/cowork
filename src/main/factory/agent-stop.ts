@@ -1,6 +1,6 @@
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
-  type StopHarness, type StopObservationOutcome,
+  type StopHarness, type StopHow, type StopObservationOutcome,
 } from '../../shared/factory-contract';
 import type { SidecarTarget } from './launch-client';
 import type { TerminalWriteReceipt } from './terminal-typing';
@@ -9,6 +9,8 @@ interface StopCommand {
   session_id: string;
   attempt_id: string;
   harness: StopHarness;
+  /* "wrap_up": type WRAP_UP_TEXT once instead of a key. Absent from older sidecars, which read as "now". */
+  how?: StopHow;
   turn_index: number | null;
   harness_session_id: string | null;
   engine_turn_id: string | null;
