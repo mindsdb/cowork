@@ -177,18 +177,8 @@ export function modelRouterDetail(
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
-  options: ModelRouterOptions = {},
 ): string | null {
-  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault, options)?.text ?? null;
-}
-
-export interface ModelRouterOptions {
-  /** False where a send that names no effort doesn't get the saved one: a
-      hosted organization's turns, which run in the cloud and fall to the
-      model's own default. There the pill names that default. Drop this once
-      cloud turns apply the saved effort, or the pill keeps naming the
-      default after the saved effort starts to run. */
-  savedEffortApplies?: boolean;
+  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault)?.text ?? null;
 }
 
 /**
@@ -207,7 +197,6 @@ export function modelRouterStatus(
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
-  { savedEffortApplies = true }: ModelRouterOptions = {},
 ): ModelRouterStatus | null {
   const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
@@ -261,8 +250,7 @@ export function modelRouterStatus(
   const unpicked = requestDefault && levels
     ? (levels.levels.includes(requestDefault) ? requestDefault : levels.modelDefault)
     : null;
-  const saved = !savedEffortApplies || modelMeta.planningModelStored === false
-    ? null : modelMeta.planningReasoningEffort;
+  const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
   const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
   return { text: effort ? `${name} · ${effortLabel(effort)}` : name, warning: false };
 }
