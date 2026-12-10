@@ -1035,6 +1035,7 @@
       "noAgent": "Nessun agente di codice disponibile.",
       "modelRestricted": "Un amministratore ha limitato questo modello. Scegline un altro.",
       "addCredits": "Aggiungi crediti o scegli un modello disponibile.",
+      "addCreditsMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un modello disponibile.",
       "noModels": "Nessun modello di codice disponibile.",
       "chooseModel": "Scegli un modello per continuare.",
       "chooseFolder": "Scegli una cartella per continuare.",
@@ -1363,6 +1364,7 @@
   },
   "api": {
     "serviceStartFailed": "Impossibile avviare il servizio Code locale.",
+    "serviceStopped": "Hai arrestato il backend locale. Fai clic su «Avvia backend» in Impostazioni › Backend per riavviarlo.",
     "requestFailed": "Richiesta di codice non riuscita ({status})",
     "outdatedBackend": "Questa build desktop è collegata a un backend meno recente che non supporta la modalità codice. Riavvia l’app con la build di cowork-server corrispondente."
   },
@@ -1439,7 +1441,8 @@
     "thisModel": "Questo modello",
     "insufficientCredits": {
       "title": "{model} richiede crediti",
-      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività."
+      "body": "Aggiungi crediti o scegli un altro modello, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello, poi continua in questa attività."
     },
     "authFailed": {
       "title": "Il tuo accesso non corrisponde a questo server",
@@ -1455,23 +1458,31 @@
     },
     "allowanceExhausted": {
       "title": "Hai esaurito la quota inclusa",
-      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività."
+      "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che la quota si rinnovi, poi continua in questa attività."
     },
     "windowBalanceOff": {
       "title": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
       "body": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyUntilMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "bodyFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
-      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API."
+      "bodyFundsMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyUntilFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "notInTierBalanceOff": {
       "title": "{model} non è incluso nel tuo piano",
       "body": "Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
-      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
+      "bodyMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API.",
+      "bodyFundsMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "freeAirPaused": {
       "title": "I modelli gratuiti sono in pausa",
-      "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito."
+      "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito.",
+      "bodyMember": "Riprenderanno quando il budget giornaliero verrà azzerato. Chiedi a un amministratore della tua organizzazione di aggiungere fondi o scegli un altro modello per continuare subito."
     },
     "notStarted": {
       "title": "L’attività non è stata avviata",

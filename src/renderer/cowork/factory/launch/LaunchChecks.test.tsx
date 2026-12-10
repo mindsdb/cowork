@@ -24,6 +24,7 @@ const EVERY_CHECK: LaunchCheck[] = [
   { code: 'claude_below_2_1_310', level: 'warning', detail: { version: '2.1.300' } },
   { code: 'effort_env_exported', level: 'warning' },
   { code: 'shim_missing', level: 'warning', detail: { helpers: ['cowork-mcp'] } },
+  { code: 'sideload_no_worktree', level: 'warning' },
 ];
 
 describe('launchGate', () => {
@@ -57,6 +58,15 @@ describe('LaunchChecks', () => {
     expect(screen.getByText('~/.zshrc exited with code 1, so Build starts with a plain environment and the PATH from launch.', { exact: false })).toBeVisible();
     expect(screen.getByText('Update Claude Code to record subagents and cache writes in full')).toBeVisible();
     for (const item of screen.getAllByRole('listitem')) expect(item.textContent).not.toMatch(/launch\.(checks|refusals|failed)\.|\{\w+\}/);
+  });
+
+  it("warns that the agent starts without skills and Cowork's tools, which leaves Start as Start anyway", () => {
+    const sideload: LaunchCheck = { code: 'sideload_no_worktree', level: 'warning' };
+    render(<LaunchChecks heading agent="Build" checks={[sideload]} />);
+    const line = screen.getByRole('listitem');
+    expect(line).toHaveAttribute('data-level', 'warning');
+    expect(line).toHaveTextContent(/^Skills and Cowork’s tools can’t load: your organization turns off Claude Code’s sideload flags, and this project has no repository to load them from\. Build starts without them\.$/);
+    expect(launchGate([sideload])).toBe('warned');
   });
 
   it('shows the shell error on request', async () => {
@@ -146,6 +156,12 @@ describe('LaunchRefusalNote', () => {
     render(<LaunchRefusalNote agent="Build" refusal={{ code: 'launch_failed', reason }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
+  });
+
+  it('says a start without the sideload warning stopped, and to start again to see it', () => {
+    render(<LaunchRefusalNote agent="Build" refusal={{ code: 'launch_failed', reason: 'sideload_unconfirmed' }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe("Build didn't start: it would start without skills and Cowork’s tools, "
+      + 'and this start didn’t show why. Start again to see the warning.');
   });
 
   it('names the step that failed', () => {

@@ -251,7 +251,10 @@ function deferred<T>() {
 }
 
 
-function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = {}, { isBillingOwner }: { isBillingOwner?: boolean } = {}) {
+function renderCode(
+  overrides: Partial<React.ComponentProps<typeof CodeView>> = {},
+  { isBillingOwner, usage }: { isBillingOwner?: boolean; usage?: Record<string, unknown> } = {},
+) {
   const props: React.ComponentProps<typeof CodeView> = {
     sessions: [],
     selectedId: null,
@@ -266,8 +269,8 @@ function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = 
   };
   const view = <CodeView {...props} />;
   return {
-    ...render(isBillingOwner === undefined ? view : (
-      <HubUsageContext.Provider value={{ usage: { isBillingOwner }, providerType: 'minds-cloud', refresh: () => {} }}>{view}</HubUsageContext.Provider>
+    ...render(isBillingOwner === undefined && !usage ? view : (
+      <HubUsageContext.Provider value={{ usage: usage ?? { isBillingOwner }, providerType: 'minds-cloud', refresh: () => {} }}>{view}</HubUsageContext.Provider>
     )),
     props,
   };
@@ -646,6 +649,38 @@ describe('CodeView session-list reconciliation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
 
     expect(mocks.openCodeExternalUrl).toHaveBeenCalledWith(forOrg(url));
+  });
+
+  it('asks a member who cannot add funds to get an admin to, with no Add credits in the composer lip', () => {
+    const failed: CodingSession = { ...session('task-1'), status: 'failed', run_status: 'failed', last_error: 'The turn failed.' };
+    const allowance: CodingEvent = {
+      schema_version: 1,
+      seq: 1,
+      timestamp: '2026-08-21T09:05:00Z',
+      type: 'error',
+      title: '',
+      text: 'The turn failed.',
+      phase: 'failed',
+      data: { code: 'included_allowance_exhausted', detail: 'upstream 429' },
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: failed,
+      events: [allowance],
+      latestEvents: { error: { latest: allowance } },
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    renderCode(
+      { sessions: [failed], selectedId: failed.id, account: { name: 'Ian', email: 'ian@example.com', orgId: 'org-1', sub: 'u1' } },
+      { usage: { reachable: true, isBillingOwner: false, walletCanConsume: false } },
+    );
+
+    expect(screen.getByText(/Ask an admin of your organization to add funds, or wait for the allowance to reset/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
   });
 
   it('opens project history instead of starting a task when a project is selected', async () => {

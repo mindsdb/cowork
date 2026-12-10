@@ -355,9 +355,21 @@ describe('web mode (no bridge)', () => {
     await expect(host.serverInfo()).resolves.toEqual({
       running: true,
       starting: false,
+      restarting: false,
+      stopping: false,
       port: 3000,
       origin: 'http://localhost:3000',
     });
+  });
+
+  it('has no server state push on the web', async () => {
+    const host = await importHost();
+    expect(host.pushesServerState).toBe(false);
+    const cb = vi.fn();
+    const off = host.onServerState(cb);
+    expect(typeof off).toBe('function');
+    off();
+    expect(cb).not.toHaveBeenCalled();
   });
 
   it('openExternal falls back to window.open with noopener', async () => {
@@ -582,6 +594,8 @@ describe('electron mode (bridge present)', () => {
     expect(host.getOAuthRedirectUri('gmail')).toBeNull();
     await expect(host.serverStart()).resolves.toEqual({ running: true });
     expect(serverStart).toHaveBeenCalledOnce();
+    await host.serverStart({ byPerson: true });
+    expect(serverStart).toHaveBeenLastCalledWith({ byPerson: true });
     await expect(host.oauthConnect({ authUrl: 'a' } as never)).resolves.toMatchObject({ ok: true });
     expect(oauthConnect).toHaveBeenCalledWith({ authUrl: 'a' });
   });
@@ -628,6 +642,27 @@ describe('electron mode (bridge present)', () => {
     expect(host.getPlatform()).toBe('web');
     await expect(host.serverStart()).resolves.toEqual({ running: false, error: 'unsupported' });
     await expect(host.mindshubGetCachedToken()).resolves.toBeNull();
+    // An older shell sends no server state, so the renderer keeps reading /health.
+    expect(host.pushesServerState).toBe(false);
+    expect(() => host.onServerState(() => {})()).not.toThrow();
+  });
+
+  it('serverInfo maps the restart and stop states, and onServerState subscribes through the bridge', async () => {
+    const off = vi.fn();
+    const onServerState = vi.fn(() => off);
+    const serverInfo = vi.fn(async () => ({
+      running: false, starting: false, restarting: true, stopping: false, port: 26866, origin: 'http://127.0.0.1:26866',
+    }));
+    (window as unknown as Record<string, unknown>).antontron = { serverInfo, onServerState };
+    const host = await importHost();
+
+    await expect(host.serverInfo()).resolves.toEqual({
+      running: false, starting: false, restarting: true, stopping: false, port: 26866, origin: 'http://127.0.0.1:26866',
+    });
+    expect(host.pushesServerState).toBe(true);
+    const cb = vi.fn();
+    expect(host.onServerState(cb)).toBe(off);
+    expect(onServerState).toHaveBeenCalledWith(cb);
   });
 
   it('awaitBootReady delegates to the bridge and resolves (ENG-749)', async () => {

@@ -6,7 +6,7 @@
    binary's location are faked. The binary is a small Node script that reads
    the launch hand-off from stdin, answers /health with the proofs of its app
    secret and its pid, and exits when stdin closes, as cowork-server does. */
-import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as net from 'net';
@@ -134,6 +134,15 @@ function alive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
+/** The signals this process sends to `pid` or its group from now on, liveness probes (signal 0) aside. */
+function signalsTo(pid: number): () => unknown[] {
+  const kill = vi.spyOn(process, 'kill');
+  onTestFinished(() => kill.mockRestore());
+  return () => kill.mock.calls
+    .filter(([target, signal]) => Math.abs(Number(target)) === pid && signal !== 0)
+    .map(([, signal]) => signal ?? 'SIGTERM');
+}
+
 async function waitFor(check: () => boolean, ms: number): Promise<boolean> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
@@ -192,13 +201,14 @@ describe.skipIf(process.platform === 'win32')('the server start against real pro
       status: 'ok', owner: 'captured-owner', capabilities: ['coding'], app_secret_protocol: 2, app_secret_proof: 'ab'.repeat(32),
     });
     const listener = await startOtherListener(port, captured);
+    const signals = signalsTo(listener.proc.pid as number);
     const hook = vi.fn();
 
     running = await launch();
     running.setServerStartedHook(hook);
     const result = await running.startServer({ readyTimeoutMs: 20_000 });
-    // Give a stray SIGTERM time to land before reading the listener's state.
-    await new Promise((r) => setTimeout(r, 300));
+    // A stray SIGTERM would still be on its way, so check what was sent too.
+    expect(signals()).toEqual([]);
 
     expect(alive(listener.proc.pid as number)).toBe(true);
     expect(listener.proc.signalCode).toBeNull();
@@ -270,11 +280,12 @@ describe.skipIf(process.platform === 'win32')('the server start against real pro
   it('leaves a same-user listener it did not start running, and starts its own server elsewhere', async () => {
     const port = await preferredPort();
     const listener = await startOtherListener(port);
+    const signals = signalsTo(listener.proc.pid as number);
 
     running = await launch();
     const result = await running.startServer({ readyTimeoutMs: 20_000 });
-    // Give a stray SIGTERM time to land before reading the listener's state.
-    await new Promise((r) => setTimeout(r, 300));
+    // A stray SIGTERM would still be on its way, so check what was sent too.
+    expect(signals()).toEqual([]);
 
     expect(alive(listener.proc.pid as number)).toBe(true);
     expect(listener.proc.signalCode).toBeNull();

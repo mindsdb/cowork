@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ServerControlResult } from '../../../shared/server-status';
 
 const hostMock = vi.hoisted(() => ({
-  serverStart: vi.fn(async () => ({ running: true })),
+  serverStart: vi.fn(async (): Promise<ServerControlResult> => ({ running: true })),
 }));
 
 vi.mock('../../platform/host', () => ({
@@ -109,6 +110,26 @@ describe('coding API boundary', () => {
 
     expect(hostMock.serverStart).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('says the person stopped the local service when it stays down after their Stop', async () => {
+    hostMock.serverStart.mockResolvedValue({ running: false, stoppedByPerson: true });
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(codingApi.projects()).rejects.toThrow('You stopped the local backend. Click "Start backend" in Settings › Backend to bring it back up.');
+    await expect(codingApi.createProject({
+      name: 'Project One',
+      resources: [],
+      connections: [],
+      environment: { variables: {}, port_names: [] },
+      skill_sources: [],
+      default_engine_id: 'codex',
+      default_model: 'gpt-5.6-sol',
+      permission_mode: 'supervised',
+    })).rejects.toThrow('You stopped the local backend.');
+    // The read failed once, and the write never went out.
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('never replays a project write after an ambiguous network failure', async () => {

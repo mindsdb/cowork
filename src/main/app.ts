@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, setServerExitHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, setServerStoreMoveHook } from './server-process';
+import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
@@ -25,7 +25,6 @@ import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecor
 import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
-import { restartSidecarForAgents } from './factory/sidecar-restart';
 import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
 import { endOtherAccountUserTerminals, registerUserTerminalIpc, stopUserTerminals, userTerminalMenuItem } from './factory/user-terminal-wiring';
 import { readDevMode } from './factory/dev-mode';
@@ -52,7 +51,8 @@ import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, r
 import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
-import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, getPickerAccess } from './token-refresh';
+import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, refreshLoopKey, getPickerAccess } from './token-refresh';
+import { resumeOAuthRefreshLoops } from './oauth-refresh-resume';
 import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
@@ -75,7 +75,7 @@ import {
   type SignOutDeps,
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
-import { SERVER_START_CAP_MS } from '../shared/server-status';
+import { SERVER_START_CAP_MS, type ServerControlResult, type ServerStartOptions } from '../shared/server-status';
 import { BUILD_PREVIEW_API_ORIGIN, MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
 import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
@@ -207,7 +207,9 @@ const inAppBrowser = new InAppBrowserHost({
  * The credential step settles the resume barrier too: a sidecar restarting
  * mid-handoff is exactly when a turn is parked waiting for one. The browser
  * step also notices an account or organization switch (the sidecar restarts
- * on other stores) and changes the bridge's key.
+ * on other stores) and changes the bridge's key. The OAuth step starts the
+ * refresh loops of the connections on the store the sidecar now serves, so a
+ * sign-in that moves the sidecar onto another account's data gets them too.
  *
  * The hosted agents' tokens go first. The steps after them can wait on a
  * Keycloak refresh and two loopback pushes, and the running agents' hooks
@@ -219,18 +221,18 @@ setServerStartedHook(composeStartedHook(
   restoreFactoryAgents,
   () => inAppBrowser.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
+  async () => { void resumeOAuthRefreshLoops(); },
   async () => { factoryNotifier?.refresh(); },
 ));
 
-/* A sidecar that dies on its own while hosted agents run starts again, bounded
- * (sidecar-restart.ts), and its started hook registers their tokens again. */
-setServerExitHook(restartSidecarForAgents({
-  quitting: () => appQuitting || quitDrain !== null,
-  agentsRunning: factoryAgentsRunning,
-  starting: isServerStarting,
-  running: isServerRunning,
-  start: startServer,
-}));
+/* Every window follows the sidecar's state, so none keeps showing a backend
+   that died, or one that came back. */
+setServerStateListener((state) => {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    try { win.webContents.send(IPC.SERVER_STATE, state); } catch { /* closing */ }
+  }
+});
 
 /* A move onto another account's or organization's stores ends the hosted
  * agents as a quit does and keeps their rows, as sign-out and the organization
@@ -828,6 +830,9 @@ function createWindow() {
   const sendWindowVisibility = (visible: boolean) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.APP_WINDOW_VISIBILITY, visible);
   };
+  // Windows ends the session: a sidecar that dies now must stay down. Electron
+  // sends powerMonitor's 'shutdown' only on macOS and Linux.
+  mainWindow.on('session-end', endServerSupervision);
   mainWindow.on('hide', () => sendWindowVisibility(false));
   mainWindow.on('minimize', () => sendWindowVisibility(false));
   mainWindow.on('show', () => sendWindowVisibility(true));
@@ -925,6 +930,7 @@ function mindsSignOutDeps(): SignOutDeps {
       void startSignOutSidecarFlush({
         isServerRunning,
         isServerStarting,
+        serverRestartPending,
         stopServer,
         startServer,
         probeConfigReady,
@@ -982,36 +988,27 @@ function setupIPC() {
 
   // Renderer can ask main where the server lives.
   ipcMain.handle('server:get-info', () => ({
-    running: isServerRunning(),
-    starting: isServerStarting(),
+    ...serverState(),
     port: getServerPort(),
     origin: `http://127.0.0.1:${getServerPort()}`,
   }));
 
-  // Toggle the python server up/down. Used by the sidebar footer button.
-  // Returns the new state so the renderer can reflect it without polling.
-  // "Already starting" counts as up — stop it instead of double-spawning.
-  ipcMain.handle('server:toggle', async () => {
-    if (isServerRunning() || isServerStarting()) {
-      await stopServer();
-      return { running: false, port: getServerPort() };
-    }
-    const result = await startServer();
-    return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
+  // A window's Start and Stop: Settings, the sidebar, the offline help, and the
+  // Code view's own recovery, which starts without `byPerson`.
+  ipcMain.handle('server:start', async (_event, request?: ServerStartOptions): Promise<ServerControlResult> => {
+    const result = await startServerForWindow(request);
+    return {
+      running: !!result.ok,
+      port: result.port ?? getServerPort(),
+      error: result.reason,
+      ...(result.stoppedByPerson ? { stoppedByPerson: true } : {}),
+    };
   });
-  ipcMain.handle('server:start', async () => {
-    // Call startServer even when the server runs: a start that finds it
-    // running still runs the post-start hook, which hands the server the
-    // MindsHub credential and the in-app browser's key again. If a start is
-    // already in progress, startServer awaits it.
-    const result = await startServer();
-    return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
-  });
-  ipcMain.handle('server:stop', async () => {
+  ipcMain.handle('server:stop', async (): Promise<ServerControlResult> => {
     // Actually await the child's exit before resolving. The renderer
     // typically follows this with a serverStart() — without the wait,
     // the new python races the dying one for port 26866.
-    await stopServer();
+    await stopServerForPerson();
     return { running: false, port: getServerPort() };
   });
   // Diagnostics — last start error + recent stdout/stderr tail. The
@@ -1211,8 +1208,10 @@ function setupIPC() {
       }
       const saved = await saveRes.json() as { ok: boolean; name?: string };
       const vaultSlug = saved.name || labelName;
+      // A new connect of an account an earlier disconnect revoked.
+      revokedConnections.delete(refreshLoopKey(engine, accountEmail));
 
-      // Same rule as startOrphanRefreshLoops: a connector that never
+      // Same rule as resumeOAuthRefreshLoops: a connector that never
       // refreshes (GitHub) gets no loop, which would otherwise mark it
       // needs_reconnect once its nominal expiry passes.
       if (supportsRefresh) {
@@ -1295,8 +1294,7 @@ function setupIPC() {
     const { engine, name, accountEmail } = opts || {};
     if (!engine || !name || !accountEmail) return { ok: false, reason: 'engine, name, and accountEmail are required.' };
     if (engine === CUSTOM_MCP_ENGINE) return { ok: false, reason: 'Custom MCP servers are disconnected through their own channel.' };
-    const key = `${engine}:${accountEmail}`;
-    revokedConnections.add(key);
+    revokedConnections.add(refreshLoopKey(engine, accountEmail));
     stopRefreshLoop(engine, accountEmail);
     // The refresh_token is the only thing that actually revokes the whole
     // grant with the provider — revoking an access_token (what
@@ -1479,11 +1477,17 @@ function setupIPC() {
     // session served by the previous account's database. The Settings sign-in
     // treats this handler as non-gating and refreshes regardless, and the
     // readiness check reconciles a reload rather than a live document.
+    // A sign-in that lands while the sidecar is still starting waits for that
+    // start, which read the account before this sign-in recorded it. With
+    // nothing running, commitMindsSignIn starts the sidecar on this root.
+    let movedDataRoot = false;
     if (isServerRunning() || isServerStarting()) {
-      if (!(await ensureSidecarOnCurrentAccountRoot())) {
-        diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root');
+      const placement = await placeSidecarOnCurrentAccountRoot();
+      if (placement.kind === 'move-failed') {
+        diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root', placement.reason);
         return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
       }
+      movedDataRoot = placement.kind === 'placed' && placement.movedDataRoot;
     }
 
     const selected = await selectEntitledOrg(token, {
@@ -1513,7 +1517,9 @@ function setupIPC() {
     }
     try {
       const { dataRootChanged } = await commitMindsSignIn();
-      if (dataRootChanged) {
+      // The move above changes the data root before commitMindsSignIn looks,
+      // so it finds the sidecar in place and reports no change.
+      if (dataRootChanged || movedDataRoot) {
         // Reload from main, the same way sign-out does. A sign-in otherwise
         // ends by switching page in the SAME document, so React seeds the
         // composer draft and the settings cache from the previous account
@@ -2039,6 +2045,8 @@ app.whenReady().then(async () => {
      NSWorkspaceWillPowerOffNotification, and reads their answer in
      terminate:, which starts the system's quit and its before-quit. */
   powerMonitor.on('shutdown', () => { quitConfirm.systemShuttingDown(); });
+  // The machine is going down: a sidecar that dies now must stay down.
+  powerMonitor.on('shutdown', endServerSupervision);
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so
@@ -2079,7 +2087,7 @@ app.whenReady().then(async () => {
     // Squirrel.Mac closes every window before it quits to install an update,
     // and emits this first. Without it the hidden-on-close window would refuse
     // to close and the install would stall.
-    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; });
+    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; endServerSupervision(); });
   }
 
   /* Wording matches each platform's file manager so the label isn't a
@@ -2329,9 +2337,6 @@ app.whenReady().then(async () => {
     }
     if (result.ok) {
       diagnostic("main.app", "INFO", "server_running_on_http_127_0_0_1", `[server] running on http://127.0.0.1:${result.port}`);
-      // Resume refresh loops for Google OAuth connections already in the
-      // vault from prior sessions — fire-and-forget, failures are per-entry.
-      startOrphanRefreshLoops().catch(() => {});
     } else {
       diagnostic("main.app", "ERROR", "server_start_failed", `[server] start failed: ${result.reason}`);
     }
@@ -2453,64 +2458,13 @@ app.whenReady().then(async () => {
 });
 
 // Tracks whether we've already drained the python child during this
-const OAUTH_ENGINES = new Set(Object.keys(OAUTH_CREDENTIALS));
-
-async function startOrphanRefreshLoops(): Promise<void> {
-  try {
-    const base = `http://127.0.0.1:${getServerPort()}/api/v1/connectors/connections`;
-    const listRes = await fetch(`${base}/`, { headers: authHeader() });
-    if (!listRes.ok) return;
-    const connections = await listRes.json() as Array<{ engine: string; name: string }>;
-
-    for (const { engine, name } of connections) {
-      if (!OAUTH_ENGINES.has(engine)) continue;
-      try {
-        const detailRes = await fetch(`${base}/${engine}/${name}`, { headers: authHeader() });
-        if (!detailRes.ok) continue;
-        const detail = await detailRes.json() as { method?: string; fields?: Record<string, string> };
-        const fields = detail.fields || {};
-        // Use _method (underscore-prefixed, never masked by the API) rather than
-        // auth_type or token_url which are in secure_keys and come back as sentinels.
-        // 'mcp' (HubSpot, ENG-487) needs this loop just as much as
-        // browser_oauth_builtin connectors — its refresh tokens rotate
-        // (single-use), so skipping it here would silently stop refreshing
-        // until the access token expires and the connection needs a full
-        // reconnect. Live-tested miss, same class as the OAUTH_CONNECT
-        // handler's method-id check above.
-        if (detail.method !== 'browser_oauth_builtin' && detail.method !== 'mcp') continue;
-        if (fields.status === 'needs_reconnect') continue;
-        const accountEmail = fields.account_email;
-        const expiresAt = fields.expires_at;
-        if (!accountEmail || !expiresAt) continue;
-        // Fetch token_url from the spec — it's masked in the vault detail response.
-        const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
-        if (!specRes.ok) continue;
-        const spec = await specRes.json() as Record<string, any>;
-        const oauthBlock = signInMethodForSpec(spec, detail.method)?.oauth;
-        if (oauthBlock?.supports_refresh === false) continue;
-        const tokenUrl = oauthBlock?.token_url;
-        if (!tokenUrl) continue;
-        const refreshToken = await getOAuthRefreshToken(engine, accountEmail);
-        // Without a refresh token the loop only marks the connection
-        // needs_reconnect at expiry, which matters for refresh_token_optional.
-        if (!refreshToken && oauthBlock?.refresh_token_optional !== true) continue;
-        startRefreshLoop(engine, name, accountEmail, expiresAt, tokenUrl, oauthBlock?.token_auth_style, oauthBlock?.refresh_token_optional === true);
-        diagnostic("main.app", "INFO", "token_refresh_resumed_loop_for", `[token-refresh] resumed loop for ${engine}:${accountEmail}`);
-      } catch (err) {
-        diagnostic("main.app", "WARNING", "token_refresh_could_not_resume_loop_for", `[token-refresh] could not resume loop for ${engine}/${name}:`, err);
-      }
-    }
-  } catch (err) {
-    diagnostic("main.app", "WARNING", "token_refresh_orphan_cleanup_failed", '[token-refresh] orphan cleanup failed:', err);
-  }
-}
-
 // Repeated quit events share one drain; only the final app.quit may pass through.
 let quitDrain: Promise<void> | null = null;
 let quitReady = false;
 
 function requestQuitDrain(): Promise<void> {
   appQuitting = true;
+  endServerSupervision();
   quitDrain ??= drainServerForQuit().finally(() => { quitReady = true; });
   return quitDrain;
 }

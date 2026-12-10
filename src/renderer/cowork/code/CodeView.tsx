@@ -54,6 +54,7 @@ import { trackBillingOpened } from '../lib/analytics';
 import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
 import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { asksAdminForFunds, asksOwnerForPlan } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
@@ -330,6 +331,7 @@ export default function CodeView({
     models.find((model) => model.id === session.model)?.name || session.model,
     (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
     balanceKnownEmpty(hubUsage?.usage),
+    { asksAdmin: asksAdminForFunds(hubUsage?.usage), asksOwner: asksOwnerForPlan(hubUsage?.usage) },
   ) : null;
   // The chat composer's usage rule, for this task's model: said before a turn
   // stops, and left out once a billing failure already says why it stopped.

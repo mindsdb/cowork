@@ -20,14 +20,21 @@ export default function BackendSection({
   serverOnline = false,
   serverBusy = false,
   serverBusyKind = 'starting',
+  // The busy state is main restarting a backend that exited unasked. Stop and
+  // Restart stay usable then, so the person can end the loop.
+  serverRestarting = false,
   onStartServer,
   onStopServer,
 }) {
   const { t } = useTranslation('settingsSystem');
+  const { t: tApp } = useTranslation('app');
   const [diag, setDiag] = useState(null);
   const [diagBusy, setDiagBusy] = useState(false);
 
-  // Load diagnostics when the section mounts.
+  // Load diagnostics when the section mounts, and again whenever the backend
+  // goes up, goes down or starts a transition, so the error, the exit code
+  // and the log follow a crash and the restarts after it. A failed read keeps
+  // the last answer on screen.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -35,11 +42,11 @@ export default function BackendSection({
         const data = await host.serverDiagnostics();
         if (!cancelled) setDiag(data || null);
       } catch {
-        if (!cancelled) setDiag(null);
+        // Keep the last answer on screen.
       }
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [serverOnline, serverBusy]);
 
   const refreshDiag = async () => {
     try {
@@ -83,10 +90,16 @@ export default function BackendSection({
     }
   };
 
-  // Scrubbed: this is raw sidecar output and it is about to be on screen.
-  // Memoised because the scrub walks the whole 32KB tail on every render.
-  // Above the web return: a hook must run on every render or none.
+  // The current run's tail, and, while that is empty, the output of the last
+  // backend that exited unasked, which the restarts after it keep. The crash
+  // shows under its own label and time, so its output never reads as a later
+  // failure's log. Scrubbed:
+  // this is raw sidecar output and it is about to be on screen. Memoised
+  // because the scrub walks the whole 32KB tail on every render. Above the web
+  // return: a hook must run on every render or none.
   const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
+  const crash = diag?.lastCrash ?? null;
+  const crashLog = useMemo(() => scrubLog(crash?.log).trim(), [crash?.log]);
 
   // Unreachable from the nav since ENG-932 — `navItemsForHost` drops Backend
   // on web, and `effectiveSection` refuses to resolve to a section the host
@@ -134,6 +147,8 @@ export default function BackendSection({
     && diag?.lastStopIntentional === true
     ? 'stopped'
     : 'failed';
+  // Busy blocks the controls, except a restart's: Stop ends it.
+  const controlsBlocked = serverBusy && !serverRestarting;
 
   const STATUS_META = {
     online: { title: t('backend.status.online.title'), subtitle: t('backend.status.online.subtitle'), iconColor: 'var(--success)', iconBgMix: 'var(--success)' },
@@ -152,13 +167,13 @@ export default function BackendSection({
         </Button>
       </Tooltip>
       {(onStartServer || onStopServer) && state !== 'offline' && (
-        <Button onClick={handleBackendStop} disabled={diagBusy || serverBusy || !onStopServer}>
+        <Button onClick={handleBackendStop} disabled={diagBusy || controlsBlocked || !onStopServer}>
           {(diagBusy && serverBusyKind === 'stopping') ? t('backend.stopping') : t('backend.stop')}
         </Button>
       )}
       {(onStartServer || onStopServer) && (
         <Button variant="primary" onClick={state === 'offline' ? handleBackendStart : handleBackendRestart}
-          disabled={diagBusy || serverBusy || (state === 'offline' ? !onStartServer : !(onStartServer && onStopServer))}
+          disabled={diagBusy || controlsBlocked || (state === 'offline' ? !onStartServer : !(onStartServer && onStopServer))}
         >{diagBusy ? (state === 'offline' ? t('backend.starting') : t('backend.restarting')) : (state === 'offline' ? t('backend.start') : t('backend.restart'))}</Button>
       )}
     </>
@@ -230,6 +245,12 @@ export default function BackendSection({
                 modal (min(820px, 88vh)); still capped + scrollable so a very
                 long log can't push the section controls off-screen. */}
             <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('backend.noLog')}</pre>
+            {!log && crash && crashLog && (
+              <>
+                <div className="section-label mt-2.5 mb-1.5">{tApp('serverStatus.crashLog', { time: new Date(crash.at).toLocaleTimeString() })}</div>
+                <pre className="m-0 py-2.5 px-3 bg-surface-2 border border-solid border-line rounded-lg font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[min(520px,52vh)] overflow-auto whitespace-pre-wrap break-words select-text">{crashLog}</pre>
+              </>
+            )}
           </div>
         </div>
 

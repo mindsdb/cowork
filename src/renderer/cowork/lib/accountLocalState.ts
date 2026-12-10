@@ -40,6 +40,12 @@ const ACCOUNT_SCOPED_PREFIXES = [
   'mindshub-code-terminal:', // TaskTerminal.tsx — per coding session, one each
 ];
 
+// sessionStorage keys holding account data. sessionStorage outlives a
+// same-tab sign-out redirect, so these need clearing too.
+const SESSION_SCOPED_KEYS = [
+  'cowork.artifactAudiences.v1', // useArtifactAudiences.js — who each restricted artifact reaches
+];
+
 function isAccountScoped(key: string): boolean {
   return ACCOUNT_SCOPED_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
@@ -208,6 +214,49 @@ export function purgeOrganizationScopedState(
   } catch {
     return false;
   }
+}
+
+/**
+ * Drop this origin's account-scoped state and its owner markers at sign-out.
+ * Returns how many keys were removed.
+ *
+ * The purges above wait for a different account to sign in, which leaves the
+ * previous account's conversations and drafts readable in a shared browser
+ * until then. Sign-out on web removes them at once instead.
+ */
+export function clearAccountScopedStateForSignOut(): number {
+  let removed = 0;
+  try {
+    const store = globalThis.localStorage;
+    if (store) {
+      // Collect first: removeItem during the index walk reshuffles the keys.
+      const doomed: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key && (isAccountScoped(key) || key === LAST_ACCOUNT_STORAGE_NAME || key === LAST_ORGANIZATION_KEY)) {
+          doomed.push(key);
+        }
+      }
+      for (const key of doomed) store.removeItem(key);
+      removed += doomed.length;
+    }
+  } catch {
+    // Unavailable in some privacy modes; nothing was stored there either.
+  }
+  try {
+    const session = globalThis.sessionStorage;
+    if (session) {
+      for (const key of SESSION_SCOPED_KEYS) {
+        if (session.getItem(key) !== null) {
+          session.removeItem(key);
+          removed += 1;
+        }
+      }
+    }
+  } catch {
+    // Same as above.
+  }
+  return removed;
 }
 
 /**

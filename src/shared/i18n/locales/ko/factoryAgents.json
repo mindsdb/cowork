@@ -98,6 +98,11 @@
       "no_hooks": "Cowork의 후크가 닿지 않습니다"
     }
   },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Cowork의 sideload 플래그 없이 시작되어 Cowork는 터미널만 볼 수 있습니다"
+    }
+  },
   "cost": {
     "line": "{cost} · {time}",
     "conversations": "{count, plural, other {대화 #개}}",

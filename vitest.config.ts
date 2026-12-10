@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
+import DurationSequencer from './tests/shard-sequencer.mjs';
 
 const compilerPreset = reactCompilerPreset();
 
@@ -12,7 +13,8 @@ export default defineConfig({
   define: { __PLATFORM_UI__: 'true', __WEB_BUILD__: 'true' },
   plugins: [react()],
   test: {
-    sequence: { setupFiles: 'list' },
+    // `--shard` splits by recorded time; see tests/shard-sequencer.mjs.
+    sequence: { setupFiles: 'list', sequencer: DurationSequencer },
     /* Vitest never loads the renderer's Vite config, so the document preview
        bundles and their registry are generated here before any test imports them. */
     globalSetup: ['scripts/preview-bundles.mjs'],
@@ -23,7 +25,8 @@ export default defineConfig({
     // `include` = whole src tree, so new untested modules count against them.
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'html', 'json-summary'],
+      // coverage-final.json holds each covered place, for scripts/coverage-parity.mjs.
+      reporter: ['text', 'html', 'json-summary', 'json'],
       include: ['src/**/*.{ts,tsx,js,jsx}'],
       exclude: ['**/*.test.*', '**/*.d.ts', 'src/**/main.tsx', 'src/**/*.config.*'],
       thresholds: {

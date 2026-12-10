@@ -70,21 +70,11 @@ interface AntonTronAPI {
   flushLibraryDrafts?: () => Promise<void>;
   showItemInFolder: (path: string) => Promise<{ ok: boolean; reason?: string }>;
   pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
-  serverInfo: () => Promise<{ running: boolean; starting: boolean; port: number }>;
-  serverStart: () => Promise<{ running: boolean; port?: number; error?: string }>;
-  serverStop: () => Promise<{ running: boolean; port?: number; error?: string }>;
-  serverDiagnostics: () => Promise<{
-    running: boolean;
-    starting: boolean;
-    port: number;
-    lastError: string | null;
-    lastErrorKind: 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear' | null;
-    portHolderPid: number | null;
-    lastExitCode: number | null;
-    lastStartAt: number | null;
-    recentLog: string;
-    lastStopIntentional: boolean | null;
-  }>;
+  serverInfo: () => Promise<import('../shared/server-status').ServerState & { port: number; origin: string }>;
+  serverStart: (opts?: import('../shared/server-status').ServerStartOptions) => Promise<import('../shared/server-status').ServerControlResult>;
+  onServerState: (cb: (state: import('../shared/server-status').ServerState) => void) => () => void;
+  serverStop: () => Promise<import('../shared/server-status').ServerControlResult>;
+  serverDiagnostics: () => Promise<import('../shared/server-status').ServerDiagnostics>;
   oauthConnect: (opts:
     | { engine: string; name?: string }
     | { authUrl: string; tokenUrl: string; clientId: string; clientSecret?: string; scopes: string[]; extraAuthParams?: Record<string, string>; redirectPort?: number }

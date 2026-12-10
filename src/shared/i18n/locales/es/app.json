@@ -282,7 +282,8 @@
       "incompatible": "El backend respondió con normalidad, pero es una versión antigua incompatible; puede que no haya registro de errores.",
       "credentialClear": "El backend se detuvo antes de escribir el motivo, así que no hay registro que enviar.",
       "default": "Todavía no se capturó ningún registro, así que no hay nada que enviar."
-    }
+    },
+    "crashLog": "Salida del backend que se detuvo a las {time}"
   },
   "restartConfirm": {
     "confirm": "Reiniciar de todos modos",

@@ -338,6 +338,8 @@
     "changingOrg": "正在切换组织",
     "organization": "组织",
     "account": "账户",
+    "plan": "{tier, select, free {免费套餐} plus {Plus 套餐} pro {Pro 套餐} other {你的套餐}}",
+    "upgradeTo": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
     "settings": "设置",
     "billing": "账单与用量",
     "members": "成员",
@@ -472,7 +474,7 @@
     },
     "handoffHint": "编辑此提示词，准备好后再发送。",
     "signupWelcome": {
-      "fromDesktop": "你的账户已准备就绪。你可以直接在这里开始，或返回 {product} 应用并登录。",
+      "fromDesktop": "你的账户已准备就绪。直接在浏览器中开始，或打开 {product} 桌面应用并在那里登录。",
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
@@ -590,7 +592,7 @@
       "orgBalance": "你所在组织的余额"
     },
     "balance": "余额",
-    "askOwner": "请让你所在组织的所有者充值。",
+    "askOwner": "请让你所在组织的管理员充值。",
     "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
     "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
     "manage": "管理",
