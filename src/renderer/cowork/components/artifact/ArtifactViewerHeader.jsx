@@ -3,6 +3,7 @@ import Ico from '../Icons';
 import { ReportContentButton } from '../chat/ReportContentButton';
 import { artifactIdentity } from '../../lib/artifactIdentity';
 import { Badge, Button, Menu, Tooltip } from '../ui';
+import { MoreActionsMenu } from './MoreActionsMenu';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
@@ -267,32 +268,17 @@ export function ArtifactViewerHeader({
             URL, and ArtifactViewer's onOpenInBrowserTab opens that same URL
             from the browser-tab arrow, which shows whenever either exists. */}
         {!orgMode && (
-          <Menu
-            ariaLabel={t('header.artifactActions')}
-            align="end"
-            width={190}
-            trigger={
-              <IconButton aria-label={t('header.moreActions')}>
-                {Ico.moreVert(16)}
-              </IconButton>
-            }
-            items={[
-              {
-                label: t('header.reloadPreview'),
-                icon: Ico.reload(14),
-                disabled: !hasActionPath,
-                onClick: onReload,
-              },
-              { divider: true },
-              {
-                label: t('common.delete'),
-                key: 'delete',
-                icon: Ico.trash(14),
-                danger: true,
-                disabled: deleteBusy || !hasActionPath || !canManage,
-                onClick: onTrash,
-              },
-            ].filter((item) => canManage || item.key !== 'delete')}
+          <MoreActionsMenu
+            items={[{
+              key: 'reload',
+              label: t('header.reloadPreview'),
+              icon: Ico.reload(14),
+              disabled: !hasActionPath,
+              onClick: onReload,
+            }]}
+            canManage={canManage}
+            deleteDisabled={deleteBusy || !hasActionPath}
+            onDelete={onTrash}
           />
         )}
         {/* Maximize, then close. One group that never wraps apart, so close
