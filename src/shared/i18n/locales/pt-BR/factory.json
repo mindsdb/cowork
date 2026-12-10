@@ -491,6 +491,18 @@
     "messagesUnchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",
     "chat": "Chat",
     "terminal": "Terminal",
+    "find": {
+      "label": "Localizar no terminal",
+      "input": "Localizar",
+      "count": "{current, number} de {total, number}",
+      "none": "Nenhum resultado",
+      "many": "Mais de {limit, number} resultados",
+      "previousMatch": "Resultado anterior (Shift+Enter)",
+      "nextMatch": "Próximo resultado (Enter)",
+      "previousPrompt": "Prompt anterior ({shortcut})",
+      "nextPrompt": "Próximo prompt ({shortcut})",
+      "close": "Fechar (Esc)"
+    },
     "close": "Fechar a página de {agent}",
     "running": "Em execução",
     "exited": "Encerrado com o código {code}",

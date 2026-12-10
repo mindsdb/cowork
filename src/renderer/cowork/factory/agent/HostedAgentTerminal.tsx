@@ -24,6 +24,7 @@ export function HostedAgentTerminal({ agent, focused }: { agent: HostedAgentInfo
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={agent.name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
     <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}
+      findable={(agent.harness ?? 'claude_code') === 'claude_code'}
       readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)} />
   </>;
 }

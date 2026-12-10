@@ -913,7 +913,7 @@ describe('a running agent', () => {
     const { h, launcher, host } = await running();
     host.post({ type: 'data', data: 'wide', size: { cols: 120, rows: 32 } });
     expect(h.events.at(-1)).toEqual({ type: 'data', sessionId: SESSION, chunk: { seq: 1, data: 'wide', size: { cols: 120, rows: 32 } } });
-    expect(launcher.page(SESSION, 0).items).toEqual([{ seq: 1, data: 'wide', size: { cols: 120, rows: 32 } }]);
+    expect(launcher.page(SESSION, 0)?.items).toEqual([{ seq: 1, data: 'wide', size: { cols: 120, rows: 32 } }]);
   });
 
   it('keeps the output from before the pid in the buffer without sending it live', async () => {

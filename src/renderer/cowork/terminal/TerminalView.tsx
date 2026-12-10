@@ -3,6 +3,7 @@ import type { Terminal } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 import { useTranslation } from '../../lib/i18n';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
+import { terminalFindKey } from './terminalFind';
 import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from './terminalTheme';
 
 /* Where a view's output comes from and its input goes: one process's buffer
@@ -90,6 +91,12 @@ interface TerminalViewProps {
   answersStartupQueries?: boolean;
   /* Gets a function that moves focus into the terminal once it is open. */
   focusRef?: RefObject<(() => void) | null>;
+  /* Gets the terminal once it has drawn the replay, for a caller that adds
+     to it, such as a find bar. */
+  terminalRef?: RefObject<Terminal | null>;
+  /* Lets the find keys (terminalFind.ts) pass to the caller's find bar
+     instead of the process. Read when the terminal opens. */
+  findKeys?: boolean;
   /* Holds the element Cmd+Esc returns focus to, for a caller whose views
      mount again over the same place, such as a tab's Restart. The view starts
      from the element it holds, and writes back each origin it remembers or
@@ -122,7 +129,7 @@ interface TerminalViewProps {
  * leaves the terminal when none did, and the process gets no keystroke. A
  * program that turned on focus reporting gets its focus-out report.
  */
-export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, returnFocusRef, onReady, watchInput, onError }: TerminalViewProps) {
+export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, terminalRef, findKeys = false, returnFocusRef, onReady, watchInput, onError }: TerminalViewProps) {
   const { t } = useTranslation('factory');
   const containerRef = useRef<HTMLDivElement>(null);
   /* The terminal once it has drawn the replay. Screen reader mode reaches it
@@ -135,6 +142,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
   const onReadyRef = useRef(onReady);
   const watchInputRef = useRef(watchInput);
   const onErrorRef = useRef(onError);
+  const findKeysRef = useRef(findKeys);
   const sizesProcessRef = useRef(sizesProcess);
   const resizeProcessRef = useRef<(() => void) | null>(null);
 
@@ -145,6 +153,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
     onReadyRef.current = onReady;
     watchInputRef.current = watchInput;
     onErrorRef.current = onError;
+    findKeysRef.current = findKeys;
   });
 
   useLayoutEffect(() => {
@@ -272,7 +281,9 @@ export function TerminalView({ source, label, className, preface = null, screenR
          focus. */
       container.inert = true;
       fitAddon.fit();
+      const passesFindKeys = findKeysRef.current;
       term.attachCustomKeyEventHandler((event) => {
+        if (passesFindKeys && terminalFindKey(event)) return false;
         const action = terminalKeyAction(event, term.hasSelection());
         if (action === 'terminal') {
           /* xterm always cancels a Tab, but it cancels Shift+Tab only with
@@ -338,6 +349,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
         term.options.screenReaderMode = screenReaderRef.current;
         if (focusOnReadyRef.current && !interrupted) term.focus();
         if (focusRef) focusRef.current = () => term.focus();
+        if (terminalRef) terminalRef.current = term;
         onReadyRef.current?.({ interrupted });
       };
       /* The steps after the replay run outside xterm's write loop, so a
@@ -449,10 +461,11 @@ export function TerminalView({ source, label, className, preface = null, screenR
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
       if (focusRef) focusRef.current = null;
+      if (terminalRef) terminalRef.current = null;
       readyTerminalRef.current = null;
       terminal?.dispose();
     };
-  }, [source, preface, focusRef, returnFocusRef, processKey]);
+  }, [source, preface, focusRef, terminalRef, returnFocusRef, processKey]);
 
   return <div ref={containerRef} role="group" className={className} aria-label={label} />;
 }

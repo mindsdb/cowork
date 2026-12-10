@@ -491,6 +491,18 @@
     "messagesUnchecked": "Les messages de vos autres agents arrivent ici sans vérification.",
     "chat": "Discussion",
     "terminal": "Terminal",
+    "find": {
+      "label": "Rechercher dans le terminal",
+      "input": "Rechercher",
+      "count": "{current, number} sur {total, number}",
+      "none": "Aucun résultat",
+      "many": "Plus de {limit, number} résultats",
+      "previousMatch": "Résultat précédent (Maj+Entrée)",
+      "nextMatch": "Résultat suivant (Entrée)",
+      "previousPrompt": "Prompt précédent ({shortcut})",
+      "nextPrompt": "Prompt suivant ({shortcut})",
+      "close": "Fermer (Échap)"
+    },
     "close": "Fermer la page de {agent}",
     "running": "En cours",
     "exited": "Terminé avec le code {code}",

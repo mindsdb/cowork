@@ -11,6 +11,19 @@ const xterm = vi.hoisted(() => ({
   /* What the key handler answered for the last key pressed. */
   keyHandled: null as boolean | null,
   failToOpen: false,
+  /* The screen and scrollback's rows, the top row of the view, and each
+     row the view scrolled to. */
+  lines: [] as string[],
+  viewportY: 0,
+  scrolledTo: [] as Array<number | 'bottom'>,
+  /* How many times the view moved focus into the terminal. */
+  focused: 0,
+}));
+/* The search addon's finds, and its results listener. */
+const search = vi.hoisted(() => ({
+  finds: [] as Array<[string, string]>,
+  results: null as ((results: { resultIndex: number; resultCount: number }) => void) | null,
+  disposed: 0,
 }));
 const attest = vi.hoisted(() => vi.fn());
 const launch = vi.hoisted(() => ({
@@ -29,7 +42,17 @@ vi.mock('@xterm/xterm', () => ({
     constructor() {
       if (xterm.failToOpen) throw new Error('xterm failed to load');
     }
-    loadAddon() {}
+    loadAddon(addon: { activate?: (term: unknown) => void }) { addon.activate?.(this); }
+    buffer = { active: {
+      get viewportY() { return xterm.viewportY; },
+      get length() { return xterm.lines.length; },
+      getLine: (row: number) => row < xterm.lines.length ? { isWrapped: false, translateToString: () => xterm.lines[row] } : undefined,
+    } };
+    scrollToLine(row: number) {
+      xterm.scrolledTo.push(row);
+      xterm.viewportY = row;
+    }
+    scrollToBottom() { xterm.scrolledTo.push('bottom'); }
     textarea: HTMLTextAreaElement | undefined;
     /* Like xterm, it reads keys in a textarea inside the container, and a
        key its handler lets through reaches onKey and onData. */
@@ -46,7 +69,7 @@ vi.mock('@xterm/xterm', () => ({
         xterm.onData?.(data);
       });
     }
-    focus() {}
+    focus() { xterm.focused += 1; }
     blur() {}
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { xterm.keyHandler = handler; }
     onData(handler: (data: string) => void) { xterm.onData = handler; }
@@ -62,6 +85,19 @@ vi.mock('@xterm/xterm', () => ({
   },
 }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
+vi.mock('@xterm/addon-search', () => ({
+  SearchAddon: class {
+    activate() {}
+    dispose() { search.disposed += 1; }
+    findNext(query: string) { search.finds.push(['next', query]); return true; }
+    findPrevious(query: string) { search.finds.push(['previous', query]); return true; }
+    clearDecorations() {}
+    onDidChangeResults(listener: (results: { resultIndex: number; resultCount: number }) => void) {
+      search.results = listener;
+      return { dispose() {} };
+    }
+  },
+}));
 vi.mock('@xterm/xterm/css/xterm.css', () => ({}));
 vi.mock('./inputOrigins', async (importOriginal) => ({
   ...await importOriginal<typeof import('./inputOrigins')>(),
@@ -82,6 +118,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
   },
 }));
 
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { AgentTerminal } from './AgentTerminal';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
 
@@ -95,8 +132,21 @@ function page(items: TerminalChunk[], nextSeq: number): TerminalPage {
   return { items, firstSeq: items[0]?.seq ?? nextSeq, nextSeq, status: 'running', exitCode: null };
 }
 
+/* A find key as this platform presses it: Cmd on a Mac, Ctrl+Shift
+   elsewhere. */
+function findKey(key: string) {
+  return usesMacShortcuts() ? { key, metaKey: true } : { key, ctrlKey: true, shiftKey: true };
+}
+
 beforeEach(() => {
   xterm.written = [];
+  xterm.lines = [];
+  xterm.viewportY = 0;
+  xterm.scrolledTo = [];
+  xterm.focused = 0;
+  search.finds = [];
+  search.results = null;
+  search.disposed = 0;
   xterm.dispose.mockClear();
   xterm.onData = null;
   xterm.onKey = null;
@@ -287,6 +337,60 @@ describe('AgentTerminal', () => {
     /* The mock passes a key the handler lets through to the agent. */
     textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     expect(launch.write).toHaveBeenCalledWith(SESSION, '\x1b', 7);
+  });
+
+  it("opens a Claude Code agent's find bar, finds as the user types and on Enter, counts the matches, and Esc closes it", async () => {
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} findable />);
+    /* The bar listens once the terminal has drawn its replay. */
+    await waitFor(() => {
+      fireEvent.keyDown(window, findKey('f'));
+      expect(view.getByRole('textbox', { name: 'Find' })).toBeInTheDocument();
+    });
+    const input = view.getByRole('textbox', { name: 'Find' });
+    expect(input).toHaveFocus();
+    expect(view.getByRole('search', { name: 'Find in the terminal' })).toBeVisible();
+    fireEvent.change(input, { target: { value: 'cookie' } });
+    await waitFor(() => expect(search.finds).toEqual([['next', 'cookie']]));
+    act(() => search.results?.({ resultIndex: 1, resultCount: 4 }));
+    expect(view.getByText('2 of 4')).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(search.finds.slice(1)).toEqual([['next', 'cookie'], ['previous', 'cookie']]);
+    act(() => search.results?.({ resultIndex: -1, resultCount: 1000 }));
+    expect(view.getByText('More than 1,000 matches')).toBeVisible();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(view.queryByRole('search')).toBeNull();
+    expect(search.disposed).toBe(1);
+    expect(xterm.focused).toBe(2);
+    expect(launch.write).not.toHaveBeenCalled();
+  });
+
+  it("steps between Claude Code's prompts from the terminal, and the find key reaches neither the agent nor xterm", async () => {
+    xterm.lines = ['', '❯ first ask', 'reply', '', '❯ second ask', 'reply', '────────────', '❯ draft', '────────────'];
+    xterm.viewportY = 5;
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} findable />);
+    await waitFor(() => {
+      fireEvent.keyDown(view.container.querySelector('textarea')!, findKey('ArrowUp'));
+      expect(xterm.scrolledTo).toEqual([3]);
+    });
+    expect(xterm.keyHandled).toBe(false);
+    const textarea = view.container.querySelector('textarea')!;
+    fireEvent.keyDown(textarea, findKey('ArrowUp'));
+    fireEvent.keyDown(textarea, findKey('ArrowDown'));
+    fireEvent.keyDown(textarea, findKey('ArrowDown'));
+    expect(xterm.scrolledTo).toEqual([3, 0, 3, 'bottom']);
+    expect(launch.write).not.toHaveBeenCalled();
+  });
+
+  it('opens no find bar for a Terminal that offers none, and leaves the find key to the window', async () => {
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} />);
+    await waitFor(() => expect(view.container.querySelector('.factory-agent__terminal:not([inert])')).not.toBeNull());
+    await act(async () => {});
+    fireEvent.keyDown(window, findKey('f'));
+    expect(view.queryByRole('search')).toBeNull();
   });
 
   it('stops listening when it unmounts, and leaves the agent running', async () => {

@@ -531,6 +531,18 @@
     "messagesUnchecked": "ほかのエージェントからのメッセージは、ここでは確認されずに届きます。",
     "chat": "チャット",
     "terminal": "ターミナル",
+    "find": {
+      "label": "ターミナル内を検索",
+      "input": "検索",
+      "count": "{current, number} / {total, number}",
+      "none": "一致なし",
+      "many": "{limit, number} 件以上一致",
+      "previousMatch": "前の一致 (Shift+Enter)",
+      "nextMatch": "次の一致 (Enter)",
+      "previousPrompt": "前のプロンプト ({shortcut})",
+      "nextPrompt": "次のプロンプト ({shortcut})",
+      "close": "閉じる (Esc)"
+    },
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",
