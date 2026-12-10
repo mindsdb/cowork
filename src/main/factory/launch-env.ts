@@ -47,6 +47,16 @@ export const TAB_ENV_ADDED: Readonly<Record<string, string>> = {
   CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
 };
 
+/*
+ * Claude Code's classic renderer, which keeps the conversation in the
+ * terminal's scrollback, where the Terminal's find and prompt jumps reach
+ * it. Claude Code starts fullscreen by default for some accounts, and its
+ * fullscreen renderer draws on the alternate screen, which keeps no
+ * scrollback. A user who sets either renderer variable keeps their pick.
+ */
+export const CLASSIC_RENDERER: Readonly<Record<string, string>> = { CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN: '1' };
+const RENDERER_NAMES = ['CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN'];
+
 /* The families a fallback environment drops, since only a startup file's
    value is the user's own. */
 const FALLBACK_DROPPED_PREFIXES = ['ANTHROPIC_', 'OPENAI_'];
@@ -100,7 +110,8 @@ function tabValues(base: NodeJS.ProcessEnv): Record<string, string> {
       env[key] = value;
     }
   }
-  return { ...env, ...TAB_ENV_ADDED };
+  const picksRenderer = Object.keys(env).some((key) => RENDERER_NAMES.includes(foldName(key)));
+  return { ...env, ...TAB_ENV_ADDED, ...(picksRenderer ? {} : CLASSIC_RENDERER) };
 }
 
 /* The terminal claude draws for, as Code mode's terminal sets it. */
@@ -117,7 +128,7 @@ export type PortEnv =
    folds names. */
 export function withWorktreePorts(env: Readonly<Record<string, string>>, ports: Readonly<Record<string, number>>): PortEnv {
   const reserved = new Set(RESERVED_PORT_NAMES.map((name) => name.toLowerCase()));
-  const ours = new Set([...Object.keys(TAB_ENV_ADDED), ...Object.keys(TERMINAL_ENV)].map(foldName));
+  const ours = new Set([...Object.keys(TAB_ENV_ADDED), ...Object.keys(CLASSIC_RENDERER), ...Object.keys(TERMINAL_ENV)].map(foldName));
   const result: Record<string, string> = { ...env };
   for (const [name, port] of Object.entries(ports)) {
     const folded = foldName(name);

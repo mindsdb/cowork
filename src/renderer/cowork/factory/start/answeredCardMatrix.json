@@ -1,5 +1,5 @@
 {
-  "about": "Each state a hand-off's next-agent card can be in once the user can see it, on each harness its Start offers. 'composer' means the card shows its picks with Start or Retry; 'folded' means one answered line; 'header' means the card's heading and summary with neither. 'claimed_held' is a claimed go whose setup then failed. A Codex · MindsHub go has no claimed state: the go check records its session and uses the go in one write, and the reader refuses an engine record that holds a session while approved.",
+  "about": "Each state a hand-off's next-agent card can be in once the user can see it, on each harness its Start offers. 'composer' means the card shows its picks with Start or Retry; 'folded' means one answered line; 'header' means the card's heading and summary with neither. 'claimed_held' is a claimed go whose setup then failed. A Codex · MindsHub go has no claimed state: the go check records its session and uses the go in one write, and the reader refuses an engine record that holds a session while approved. A Codex · your sign-in go, like a Claude Code one, holds its session approved until desktop main confirms its spawn.",
   "cells": [
     { "id": "claude_code/open", "harness": "claude_code", "state": "open", "expected": "composer" },
     { "id": "claude_code/launching", "harness": "claude_code", "state": "launching", "expected": "composer" },
@@ -12,6 +12,13 @@
     { "id": "codex_engine/launching", "harness": "codex_engine", "state": "launching", "expected": "composer" },
     { "id": "codex_engine/held", "harness": "codex_engine", "state": "held", "expected": "composer" },
     { "id": "codex_engine/saved", "harness": "codex_engine", "state": "saved", "expected": "composer" },
-    { "id": "codex_engine/used", "harness": "codex_engine", "state": "used", "expected": "folded" }
+    { "id": "codex_engine/used", "harness": "codex_engine", "state": "used", "expected": "folded" },
+    { "id": "codex_tab/open", "harness": "codex_tab", "state": "open", "expected": "composer" },
+    { "id": "codex_tab/launching", "harness": "codex_tab", "state": "launching", "expected": "composer" },
+    { "id": "codex_tab/held", "harness": "codex_tab", "state": "held", "expected": "composer" },
+    { "id": "codex_tab/saved", "harness": "codex_tab", "state": "saved", "expected": "composer" },
+    { "id": "codex_tab/claimed", "harness": "codex_tab", "state": "claimed", "expected": "folded" },
+    { "id": "codex_tab/claimed_held", "harness": "codex_tab", "state": "claimed_held", "expected": "composer" },
+    { "id": "codex_tab/used", "harness": "codex_tab", "state": "used", "expected": "folded" }
   ]
 }

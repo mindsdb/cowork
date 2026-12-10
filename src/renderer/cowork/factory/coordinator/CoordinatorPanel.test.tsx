@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinator, FactoryCoordinatorStart } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import { openFactoryAgentPage } from '../agent/agentPage';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -31,7 +31,7 @@ vi.mock('./coordinatorApi', async importActual => ({
 }));
 vi.mock('../inbox/useFactoryInbox', () => ({ useFactoryInbox: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ useFactoryAsks: vi.fn() }));
-vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn() }));
+vi.mock('../agent/agentPage', () => ({ openFactoryAgentPage: vi.fn(), openFactoryAgentTerminal: vi.fn() }));
 vi.mock('../agents/agentsRequests', async importActual => ({
   ...await importActual<typeof import('../agents/agentsRequests')>(), readCloseCheck: vi.fn(),
 }));
@@ -358,6 +358,10 @@ describe('with a running coordinator', () => {
     expect(screen.queryByText('No messages yet.')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Merge the two drafts?' })).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Another agent asks' })).toBeNull();
+    /* Its card's Open Terminal opens the coordinator's Terminal, not its page's default section. */
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    expect(openFactoryAgentTerminal).toHaveBeenCalledExactlyOnceWith('coord-1', 'p1');
+    expect(openFactoryAgentPage).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Open its session' }));
     expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('coord-1');
     await userEvent.click(screen.getByRole('button', { name: 'Close the panel' }));

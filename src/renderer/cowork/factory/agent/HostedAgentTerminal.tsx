@@ -1,7 +1,9 @@
-import { useId } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { useId, useState } from 'react';
+import { Info, TriangleAlert } from 'lucide-react';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
+import { homeDir } from '../../../platform/host';
+import Tooltip from '../../components/ui/Tooltip';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
 import { agentTitle } from '../agents/agentsLabels';
@@ -11,6 +13,29 @@ import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
+
+/* One line above a hosted Claude Code agent's Terminal names the version, the
+   picks, the folder and the branch a writer works on. Its info button holds
+   the two notes about this Terminal, on hover or focus, and a click or a key
+   opens them too, so a click never closes what it should show. The page puts
+   it above the agent's open cards. A Codex tab's own lines sit in its
+   Terminal (HostedAgentTerminal). */
+export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; branch?: string | null }) {
+  const { t } = useTranslation('factory');
+  const notesId = useId();
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const notes = `${t('agent.backgroundOff')} ${t('agent.messagesUnchecked')}`;
+  return <p className="factory-agent__line">
+    {agentTopLine(agent, t)} · <span>{agentFolderLine(agent, homeDir, writesCode(agent.flowAgent) ? branch : null)}</span>
+    <Tooltip content={notes} open={aboutOpen} onOpenChange={setAboutOpen} closeOnClick={false}>
+      <button type="button" className="factory-agent__about" aria-label={t('agent.aboutTerminal')} aria-describedby={notesId}
+        aria-expanded={aboutOpen} onClick={() => setAboutOpen(true)}>
+        <Info aria-hidden size={13} />
+      </button>
+    </Tooltip>
+    <span id={notesId} hidden>{notes}</span>
+  </p>;
+}
 
 /* A Codex tab's trust step: Codex opened with Cowork's hook definitions and
    no start line, for the user to trust the hooks in /hooks. Start again
@@ -54,26 +79,24 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
     {codex && startAgain && <TrustStep startAgain={startAgain} />}
-    {/* Claude Code's line also says background sessions are off and what /fork does. */}
-    <p className="factory-agent__note">{t(codex ? 'agent.ownCodex' : 'agent.ownClaudeCode', { agent: name })}</p>
+    {/* A Claude Code agent's notes sit behind its line's info button (HostedAgentLine). */}
+    {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
-    <div className="factory-agent__lines">
-      {/* Claude Code's SendMessage peer messages reach its tab unchecked. Codex
-          has no SendMessage: other agents reach it only through the sidecar's
+    {(codex || agent.setupOutput) && <div className="factory-agent__lines">
+      {/* Codex's top line names its folder, and it has no SendMessage, so no
+          messages note: other agents reach it only through the sidecar's
           mail_send tool. */}
-      {!codex && <p>{t('agent.messagesUnchecked')}</p>}
-      <p className="factory-agent__top-line">{agentTopLine(agent, t)}</p>
-      {/* Codex's top line already names its folder. */}
-      {!codex && <p className="factory-agent__folder">{agentFolderLine(agent, t)}</p>}
+      {codex && <p className="factory-agent__top-line">{agentTopLine(agent, t)}</p>}
       {agent.setupOutput && <details className="factory-agent__setup" open>
         <summary>{t('projectResources.setup', { ns: 'code' })}</summary>
         <pre>{agent.setupOutput}</pre>
       </details>}
-    </div>
+    </div>}
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={agent.name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
     <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}
+      findable={(agent.harness ?? 'claude_code') === 'claude_code'}
       readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)} />
   </>;
 }

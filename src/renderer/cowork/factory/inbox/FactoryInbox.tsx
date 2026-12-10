@@ -28,7 +28,7 @@ import { WorkItemPage } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, matchesRulesFilter } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, matchesRulesFilter, terminalPrompts } from './inboxModel';
 
 export { InboxSidebarSection } from './InboxSidebarSection';
 export { useIgnoredEnvLines } from './EnvNotice';
@@ -107,14 +107,9 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
   const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
-  const prompts = asks.filter(ask => {
-    if (!entry || ask.project_id !== entry.item.project_id || ask.storeEpoch !== inbox.load.snapshot?.epoch) return false;
-    const agent = ask.session_id ? agents.get(ask.session_id) : undefined;
-    if (askWorkItemId(ask, agent) !== id || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
-    if (ask.kind === 'permission') return true;
-    const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
-    return terminalPrompt && !ask.answerable_in.includes('inbox');
-  });
+  const prompts = entry ? terminalPrompts(asks, {
+    projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
+  }) : [];
   const agentName = (sessionId: string) => agents.get(sessionId)?.name;
   /* An agent's request to end counts toward its work item as buildEntries
      counts it, and its card names the agent by its kind, from its row. */

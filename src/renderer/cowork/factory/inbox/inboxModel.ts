@@ -9,7 +9,7 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isOpenMemoryChange, parseAskAgentFolder, parseAskPermission, parseAskProposal,
+  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
   RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -528,6 +528,69 @@ function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[
 
 export function askWorkItemId(ask: FactoryAsk, agent: InboxAgent | undefined) {
   return ask.work_item_id ?? agent?.work_item_id;
+}
+
+export interface TerminalPromptScope {
+  projectId: string;
+  workItemId: string;
+  /* The store the page reads, so an ask from an older store never shows. */
+  epoch: number | undefined;
+  /* The work item's agent for a session, or undefined for any other. */
+  agent: (sessionId: string) => InboxAgent | undefined;
+}
+
+/**
+ * A Claude Code prompt a work item's agents wait on in their terminals: each
+ * permission ask, and each question or plan review the window can't answer.
+ * The work item's page shows them all, and an agent's page shows its own, so
+ * both pages pick them with this one rule.
+ */
+export function terminalPrompts(asks: readonly FactoryAsk[], scope: TerminalPromptScope): FactoryAsk[] {
+  return asks.filter(ask => {
+    if (ask.project_id !== scope.projectId || ask.storeEpoch !== scope.epoch) return false;
+    const agent = ask.session_id ? scope.agent(ask.session_id) : undefined;
+    if (askWorkItemId(ask, agent) !== scope.workItemId || (ask.harness ?? agent?.harness) !== 'claude_code') return false;
+    if (ask.kind === 'permission') return true;
+    const terminalPrompt = (ask.kind === 'question' && !isAgentQuestion(ask)) || ask.kind === 'plan_review';
+    return terminalPrompt && !ask.answerable_in.includes('inbox');
+  });
+}
+
+export interface AgentPageScope {
+  projectId: string;
+  /* The agent's own work item: the page shows no other item's asks. */
+  workItemId: string;
+  epoch: number | undefined;
+  sessionId: string;
+  /* The agent's row, when the snapshot holds it. */
+  agent: InboxAgent | undefined;
+  /* A hosted Claude Code agent's page, which shows its Terminal alone. */
+  terminalOnly: boolean;
+}
+
+export interface AgentPageAsks {
+  /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
+  prompts: FactoryAsk[];
+  /* Every card the page shows: those prompts first, then its open hand-offs,
+     the questions on the pages it wrote and, on a Claude Code page, its open
+     `ask_user` questions. */
+  cards: FactoryAsk[];
+}
+
+/**
+ * The asks an agent's page shows above its Terminal. A notification click
+ * opens the agent only for an ask this rule shows, so the click never lands
+ * on a Terminal without its card.
+ */
+export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope): AgentPageAsks {
+  const { projectId, workItemId, epoch, sessionId, agent, terminalOnly } = scope;
+  const prompts = terminalOnly && agent ? terminalPrompts(asks, {
+    projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
+  }).filter(ask => ask.session_id === sessionId) : [];
+  const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
+    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
+    && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
+  return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }
 
 /**

@@ -187,8 +187,13 @@ export function readPtyHostMessage(raw: unknown): PtyHostMessage | null {
   switch (message.type) {
     case 'started':
       return typeof message.pid === 'number' ? { type: 'started', pid: message.pid } : null;
-    case 'data':
-      return typeof message.data === 'string' ? { type: 'data', data: message.data } : null;
+    case 'data': {
+      if (typeof message.data !== 'string') return null;
+      const { cols, rows } = message;
+      const sized = typeof cols === 'number' && typeof rows === 'number' && Number.isSafeInteger(cols) && Number.isSafeInteger(rows)
+        && cols >= 1 && rows >= 1 && cols <= 1000 && rows <= 1000;
+      return sized ? { type: 'data', data: message.data, size: { cols, rows } } : { type: 'data', data: message.data };
+    }
     case 'exit': {
       if (typeof message.exitCode !== 'number') return null;
       const { signal } = message;
