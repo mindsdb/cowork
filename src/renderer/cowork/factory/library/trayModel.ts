@@ -176,7 +176,9 @@ export type TrayRecipient =
 
 /* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state. The
    sidecar also holds a `working` writer whose ask is still open, which the
-   snapshot's row doesn't show, so writerState reads the open ask beside it. */
+   snapshot's row doesn't show, so writerState reads the open ask beside it.
+   A `stopped` writer, whose turn the user's Stop ended, takes text as an idle
+   one does; `interrupted` and `failed` hold a send until the writer resumes. */
 export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   starting: 'no_input_state',
   waiting_on_trust: 'needs_you',
@@ -187,7 +189,7 @@ export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   limit_reached: 'no_input_state',
   idle: 'idle',
   stopping: 'no_input_state',
-  stopped: 'stopped',
+  stopped: 'idle',
   interrupted: 'stopped',
   failed: 'stopped',
   done: 'tab_gone',
@@ -264,8 +266,8 @@ export function writerState(session: InboxAgent | null, openAsk = false): TrayWr
 }
 
 /* The rows of a writer whose process runs, which factory-m0 can pause:
-   every row but a stopped, failed, interrupted or ended one, at any watch
-   level. */
+   every row but an interrupted, failed or ended one, at any watch level. A
+   Stopped writer's row reads idle, since its process waits at its prompt. */
 const RUNNING_ROWS: ReadonlySet<TrayRowAnswer> = new Set<TrayRowAnswer>(['idle', 'working', 'needs_you', 'no_input_state']);
 
 /* The writer whose branch's folder the tray reads the authority of: a

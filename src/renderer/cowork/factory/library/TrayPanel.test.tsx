@@ -1004,7 +1004,7 @@ describe('the Send menu', () => {
     ['needs_you', 'full', `${WHO} · needs you: your notes stay in the tray`],
     ['waiting_on_trust', 'full', `${WHO} · needs you: your notes stay in the tray`],
     ['waiting_on_approval', 'full', `${WHO} · needs you: your notes stay in the tray`],
-    ['stopped', 'full', `${WHO} · stopped: your notes stay in the tray`],
+    ['stopped', 'full', `${WHO}. It’s idle, so your notes go into its input.`],
     ['interrupted', 'full', `${WHO} · stopped: your notes stay in the tray`],
     ['failed', 'full', `${WHO} · stopped: your notes stay in the tray`],
     ['starting', 'full', `${WHO} · can’t take input right now: your notes stay in the tray`],
@@ -1034,6 +1034,8 @@ describe('the Send menu', () => {
   it.each([
     ['an idle writer that ran while Cowork restarted', snapshot('idle', 'agent_list', 'claude_code', 'sidecar_restarted'), RESTARTED_LINE],
     ['a working writer that ran while Cowork restarted', snapshot('working', 'none', 'claude_code', 'sidecar_restarted'), RESTARTED_LINE],
+    ['a Stopped writer that ran while Cowork restarted', snapshot('stopped', 'agent_list', 'claude_code', 'sidecar_restarted'),
+      RESTARTED_LINE],
     ['a restarted writer with an open ask', snapshot('working', 'agent_list', 'claude_code', 'sidecar_restarted', 'build', ['permission']),
       NEEDS_YOU_LINE],
     ['a restarted writer whose row needs the user', snapshot('needs_you', 'agent_list', 'claude_code', 'sidecar_restarted'), NEEDS_YOU_LINE],
@@ -1084,7 +1086,8 @@ describe('the Send menu', () => {
   });
 
   it.each([
-    ['debug', 'working', 'full'], ['review', 'needs_you', 'full'], ['build', 'starting', 'full'], ['build', 'idle', 'agent_list'],
+    ['debug', 'working', 'full'], ['review', 'needs_you', 'full'], ['build', 'starting', 'full'], ['build', 'stopped', 'full'],
+    ['build', 'idle', 'agent_list'],
   ] as const)('reads a %s writer at %s with watch level %s as paused while factory-m0 holds its input', async (role, state, watch) => {
     worktreeAuthority.mockResolvedValue(FROZEN);
     const { option } = await menuLine(snapshot(state, watch, 'claude_code', null, role));
@@ -1093,7 +1096,7 @@ describe('the Send menu', () => {
 
   it.each([
     ['a writer that writes no code', snapshot('idle', 'full', 'claude_code', null, 'plan'), IDLE_LINE],
-    ['a stopped writer', snapshot('stopped'), `${WHO} · stopped: your notes stay in the tray`],
+    ['an interrupted writer', snapshot('interrupted'), `${WHO} · stopped: your notes stay in the tray`],
     ['a writer whose terminal ended', snapshot('done'), `${WHO} · its terminal is gone: your notes stay in the tray`],
     ['a writer that ended below full watch', snapshot('done', 'agent_list', 'claude_code', 'sidecar_restarted'),
       `${WHO} · its terminal is gone: your notes stay in the tray`],
@@ -1597,7 +1600,8 @@ describe('Send', () => {
       snapshot('working', 'agent_list', 'claude_code', 'sidecar_restarted', 'build', ['rule_proposal']), RESTARTED_WORKING],
     ['the reason’s words for a restarted writer whose row reads starting', restarted('starting'), NO_INPUT_STATE],
     ['the reason’s words for a restarted writer at its usage limit', restarted('limit_reached'), NO_INPUT_STATE],
-    ['the reason’s words for a restarted writer whose row reads stopped', restarted('stopped'), NO_INPUT_STATE],
+    ['a message once it’s idle, for a restarted writer whose row reads stopped', restarted('stopped'), RESTARTED],
+    ['the reason’s words for a restarted writer whose row reads interrupted', restarted('interrupted'), NO_INPUT_STATE],
     ['the cause and a restart for any other cause', snapshot('working', 'agent_list', 'claude_code', 'trust_declined'), UNTRUSTED],
     ['the reason’s words below full with no named cause', snapshot('starting', 'none'), NO_INPUT_STATE],
     ['the reason’s words at full watch', snapshot('limit_reached', 'full'), NO_INPUT_STATE],
