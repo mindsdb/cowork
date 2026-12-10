@@ -659,6 +659,70 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(inboxRow()).not.toHaveAttribute('aria-current');
   });
 
+  it('routes F2, P and D to the active work item and shows a saved title across Factory', async () => {
+    const user = userEvent.setup();
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const patches = [];
+    spies.inboxState = fourGroups();
+    await authFetch.withImplementation(async (url, options) => {
+      if (options?.method !== 'PATCH') return normalRead(url, options);
+      const item = spies.inboxState.work_items.find(row => String(url).endsWith('/factory/work-items/' + row.id));
+      if (!item) return new Response('{}', { status: 404 });
+      const patch = JSON.parse(options.body);
+      patches.push([item.id, patch]);
+      Object.assign(item, patch);
+      return answer(item);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      const sidebar = within(groups());
+      fireEvent.click(await sidebar.findByText('B runs'));
+      fireEvent.click(await sidebar.findByText('A asks'));
+      fireEvent.click(screen.getByRole('tab', { name: 'B runs' }));
+      const pane = within(document.querySelector('[data-factory-key-view]'));
+      const dueChip = pane.getByRole('button', { name: 'Set due date' });
+      act(() => dueChip.focus());
+      await user.keyboard('{F2}');
+      const field = pane.getByRole('textbox', { name: 'Work item title' });
+      expect(field).toHaveFocus();
+      await user.clear(field);
+      await user.type(field, 'Updated import');
+      expect(field).toHaveValue('Updated import');
+      expect(screen.queryByRole('menuitemradio')).toBeNull();
+      expect(pane.queryByLabelText('Due')).toBeNull();
+      await user.keyboard('{Enter}');
+      const renamed = await pane.findByRole('heading', { name: 'Updated import' });
+      expect(patches).toEqual([['wi_2', { title: 'Updated import' }]]);
+      expect(await sidebar.findByText('Updated import')).toBeVisible();
+      expect(screen.getByRole('tab', { name: 'Updated import' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('tab', { name: 'A asks' })).toBeVisible();
+
+      act(() => within(renamed).getByRole('button').focus());
+      await user.keyboard('p');
+      expect(await screen.findByRole('menu')).toBeVisible();
+      await user.keyboard('{Escape}');
+      act(() => within(renamed).getByRole('button').focus());
+      await user.keyboard('d');
+      expect(pane.getByLabelText('Due')).toBeVisible();
+      expect(pane.getByTitle('Set priority (P)')).toBeVisible();
+      expect(pane.getByTitle('Set due date (D)')).toBeVisible();
+      expect(pane.getByTitle('Rename (F2)')).toBeVisible();
+      for (const key of ['e', 'x', 'z', 's']) {
+        expect(fireEvent.keyDown(within(renamed).getByRole('button'), { key })).toBe(true);
+      }
+
+      fireEvent.click(inboxRow());
+      const list = within(await screen.findByTestId('factory-work-items'));
+      const row = await list.findByRole('button', { name: 'Updated import' });
+      act(() => row.focus());
+      for (const key of ['F2', 'p', 'd', 'e', 'x', 'z', 's']) {
+        expect(fireEvent.keyDown(row, { key })).toBe(true);
+      }
+      expect(row).toHaveFocus();
+    });
+  });
+
   it('opens a Library byline\'s work item in Factory\'s Inbox view', async () => {
     spies.inboxState = fourGroups();
     const user = userEvent.setup();
@@ -774,7 +838,7 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 describe('Start work in Factory', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const startWork = () => within(factoryNav()).getByRole('button', { name: /^Start work/ });
@@ -894,7 +958,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
 describe('Factory\'s keys', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const withProposal = () => {
@@ -1179,7 +1243,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 describe('a notification click', { timeout: 30_000 }, () => {
   const launched = {
     sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
-    claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+    cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const withAsks = (...asks) => {

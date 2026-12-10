@@ -1,5 +1,5 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
@@ -161,6 +161,76 @@ function useEditWait(pageId: string) {
   return { begin, take };
 }
 
+/* The Library and the work-item description can both show the same note.
+   Both claim its one edit and wait for an earlier closing save before
+   choosing the version to open. */
+function useEditOpening(
+  pageId: string, page: PageDetail | null, retry: () => void, readOnlyReason: string | null,
+  focusOnOpen: RefObject<boolean>, openEditor: (current: PageDetail, focus: boolean, claim: object) => void,
+  editing: { page: PageDetail; claim: object } | null,
+) {
+  /* The edit session registers as the page's one edit as it mounts, which
+     runs before this, so the claim of the wait that opened it can go. */
+  useEffect(() => {
+    if (editing) releasePageEdit(editing.page.page_id, editing.claim);
+  }, [editing]);
+  const editWait = useEditWait(pageId);
+  /* Opens the edit a wait answered, or lets the wait's claim go. */
+  function settleEditWait(wait: EditWait, current: PageDetail | null, opens: boolean, focus: boolean) {
+    if (!editWait.take(wait)) return;
+    if (current && opens) openEditor(current, focus, wait.claim);
+    else releasePageEdit(wait.pageId, wait.claim);
+  }
+  /* An edit of the page open in another pane or tab finishes first, and
+     the wait for its closing save lets this one open on what it saved. The
+     page claims the edit while it waits, so another page of it that mounts
+     meanwhile leaves the draft to this one. When Edit is pressed in two
+     panes during one wait, the later press holds the claim, and only that
+     pane opens: the other stays in Read. */
+  async function startEditing(from: PageDetail) {
+    finishPageEdit(from.page_id);
+    const wait = editWait.begin(from.page_id);
+    const current = await pageToEdit(from, retry, wait.controller.signal);
+    settleEditWait(wait, current, holdsPageEditClaim(from.page_id, wait.claim), true);
+  }
+  /* A page that opens while the window holds a draft of it opens in Edit,
+     where the draft's restored line and Discard show. It looks once per page,
+     never on a page whose file is read-only, and again after the wait, since
+     a save on its way can take the draft. A draft that an edit open in
+     another pane or tab is writing, or about to open on, isn't one to
+     restore, so the page opens in Read beside that edit. The editor takes
+     focus only in the pane that has the user's. A look whose wait was
+     abandoned, as React's development remount abandons it, looks again. */
+  const draftLook = useRef<{ pageId: string; wait: EditWait | null } | null>(null);
+  useEffect(() => {
+    if (!page) return;
+    const looked = draftLook.current;
+    if (looked?.pageId === page.page_id && !looked.wait?.controller.signal.aborted) return;
+    if (readOnlyReason !== null || !holdsRestorableDraft(page)) {
+      draftLook.current = { pageId: page.page_id, wait: null };
+      return;
+    }
+    const wait = editWait.begin(page.page_id);
+    draftLook.current = { pageId: page.page_id, wait };
+    void pageToEdit(page, retry, wait.controller.signal).then(current => {
+      if (!wait.controller.signal.aborted) draftLook.current = { pageId: page.page_id, wait: null };
+      settleEditWait(wait, current, current !== null && holdsRestorableDraft(current, wait.claim), focusOnOpen.current);
+    });
+  });
+  return startEditing;
+}
+
+/* The editor handles the shortcut while it has focus. This handles the
+   same shortcut on the surrounding controls, including the Versions panel. */
+function saveEditShortcut(event: KeyboardEvent, edit: PageEditView) {
+  const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (event.defaultPrevented || event.key.toLowerCase() !== 's' || !modifier || event.altKey || event.shiftKey) return;
+  const target = event.nativeEvent.composedPath()[0] ?? event.target;
+  if (dialogOwnsFactoryKeys(target) || (target instanceof Element && target.closest('[role="menu"]'))) return;
+  event.preventDefault();
+  void edit.save();
+}
+
 /* The source line of the block at the top of the reader's view, as the
    reader finds its place: the last block, in document order, that starts at
    or above the view's top edge. A reader at its top answers nothing, so Edit
@@ -202,20 +272,25 @@ export interface LibraryTabTarget {
 
 export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
 
-export function WorkItemDescription({ notesPageId, fileRead, onOpenPage, navigationActive = true }: {
-  notesPageId: string; fileRead?: number; onOpenPage?: OpenLibraryTab; navigationActive?: boolean;
-}) {
-  return <Description key={notesPageId} pageId={notesPageId} fileRead={fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} />;
+interface WorkItemDescriptionProps {
+  notesPageId: string;
+  fileRead?: number;
+  onOpenPage?: OpenLibraryTab;
+  navigationActive?: boolean;
+  visible?: boolean;
+  connected?: boolean;
 }
 
-/* A work item's note, in a bordered box under the work item's chips. Its
-   heading is for screen readers only; the box is the focus target after
-   Restore file. Its file lines offer Restore file alone, since the Library
-   keeps a note. The work item's page shows no connection state, so Restore
-   file is always offered, and a failed request shows its line. */
-function Description({ pageId, fileRead, onOpenPage, navigationActive }: {
-  pageId: string; fileRead?: number; onOpenPage?: OpenLibraryTab; navigationActive: boolean;
-}) {
+export function WorkItemDescription(props: WorkItemDescriptionProps) {
+  return <Description key={props.notesPageId} {...props} />;
+}
+
+/* The work item's note uses the Library's editor, file warnings, and
+   Versions panel. The window keys the edit by note, so a new version can
+   refresh its History without replacing the user's draft. */
+function Description({
+  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true,
+}: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
   const box = useRef<HTMLElement>(null);
@@ -246,20 +321,90 @@ function Description({ pageId, fileRead, onOpenPage, navigationActive }: {
       } else setLinkError('pageNotFound');
     } catch { if (!controller.signal.aborted) setLinkError('pageLoadFailed'); }
   }
-  const { lines, confirmModal } = usePageFileLines({
-    page, connected: true, onRestored: retry, focusHeading: () => box.current?.focus(),
-  });
-  return <section ref={box} tabIndex={-1} aria-labelledby={headingId}
-    className="grid gap-2 rounded-[10px] border border-solid border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_50%,var(--bg))] px-3 py-2.5 font-body text-[13.5px] leading-[1.55] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-    {confirmModal}
-    <h2 id={headingId} className="sr-only">{t('description')}</h2>
-    {lines}
-    {linkError && <LoadError message={t('reader.' + linkError, { ns: 'factory' })} />}
-    {error ? <LoadError message={t('pageLoadError')} retry={retry} /> : page
-      ? onOpenPage ? <MarkdownContent text={page.body_markdown} reader readerPageId={page.page_id} onLibraryLink={openNoteLink} />
-        : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
-      : <span role="status">{t('loading')}</span>}
-  </section>;
+  const files = usePageFileLines({ page, connected, onRestored: retry, focusHeading: () => box.current?.focus() });
+  const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object } | null>(null);
+  const [history, setHistory] = useState(false);
+  const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const focusOnOpen = useRef(navigationActive);
+  useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
+  useLayoutEffect(() => {
+    if (!editing && returnFocus.current) {
+      returnFocus.current = false;
+      if (focusOnOpen.current) editButton.current?.focus();
+    }
+  }, [editing]);
+
+  function openEditor(current: PageDetail, focus: boolean, claim: object) {
+    setDiff(null);
+    setEditing({ page: current, focus, claim });
+  }
+  const startEditing = useEditOpening(pageId, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing);
+  function showReader() {
+    setEditing(null);
+    setDiff(null);
+    retry();
+  }
+  async function done(edit: PageEditView) {
+    const outcome = await edit.save();
+    if (outcome.state.kind !== 'clean' && outcome.state.kind !== 'saved') return;
+    returnFocus.current = true;
+    showReader();
+  }
+  function clickBox(event: MouseEvent) {
+    if (!page || files.readOnlyReason || diff || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest('a, button, input, [role="link"], [role="button"], [role="alert"], [role="status"]')) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && selection.rangeCount && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return;
+    void startEditing(page);
+  }
+  function layout(edit: PageEditView | null) {
+    const buttonClass = 'rounded-sm border-0 bg-transparent p-0 text-inherit underline-offset-2 enabled:cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+    const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
+    return <div role="presentation" className="flex min-w-0 gap-3 max-sm:flex-col" onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
+      {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})}>
+      <div className="grid min-w-0 flex-1 content-start gap-1.5">
+        <div role="presentation" onClick={edit ? undefined : clickBox}>
+          <section ref={box} tabIndex={-1} aria-labelledby={headingId}
+            className="grid min-w-0 gap-2 rounded-[10px] border border-solid border-[var(--line)] bg-[color-mix(in_srgb,var(--surface)_50%,var(--bg))] px-3 py-2.5 font-body text-[13.5px] leading-[1.55] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            {files.confirmModal}
+            <h2 id={headingId} className="sr-only">{t('description')}</h2>
+            {files.lines}
+            {linkError && <LoadError message={t('reader.' + linkError, { ns: 'factory' })} />}
+            {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+            {edit ? <>
+              {edit.statusText}
+              <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
+              <div className={diff ? 'hidden' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              <StatusRegion lines={edit.afterBody} />
+            </> : !diff && (page
+              ? onOpenPage ? <MarkdownContent text={page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
+                : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
+              : !error && <span role="status">{t('loading')}</span>)}
+            {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}
+              editBase={edit?.baseVersion} onClose={() => setDiff(null)} />}
+          </section>
+        </div>
+        {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
+          <span>{t('description')} · {t('descriptionEdit.shared')} ·</span>
+          <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
+            onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
+            {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
+          <span aria-hidden="true">·</span>
+          <button type="button" className={BYLINE_LINK_CLASS} aria-expanded={history} onClick={() => setHistory(!history)}>
+            {t('descriptionEdit.history')}</button>
+        </div>}
+      </div>
+      {history && <VersionsPanel pageId={pageId} headVersion={head} connected={connected}
+        readOnlyReason={files.readOnlyReason} agent={null} writerSessionId={null} editBase={edit?.baseVersion}
+        onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
+    </div>;
+  }
+  return editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
+    agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible}
+    onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
 }
 
 /* The byline with its work item title, which opens the work item's page once
@@ -351,18 +496,6 @@ export function LibraryPage({
   const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object; line?: number } | null>(null);
   if (editing && editing.page.page_id !== summary.page_id) setEditing(null);
   const editHandle = useRef<PageEditHandle>(null);
-  /* The edit session registers as the page's one edit as it mounts, which
-     runs before this, so the claim of the wait that opened it can go. */
-  useEffect(() => {
-    if (editing) releasePageEdit(editing.page.page_id, editing.claim);
-  }, [editing]);
-  const editWait = useEditWait(summary.page_id);
-  /* Opens the edit a wait answered, or lets the wait's claim go. */
-  function settleEditWait(wait: EditWait, current: PageDetail | null, opens: boolean, focus: boolean) {
-    if (!editWait.take(wait)) return;
-    if (current && opens) openEditor(current, focus, wait.claim);
-    else releasePageEdit(wait.pageId, wait.claim);
-  }
   /* Where the reader last scrolled to, and where it was when Edit opened,
      so Read opens there again rather than at the line or the scroll top the
      page opened with. A new navigation of the page goes where it says. The
@@ -474,43 +607,7 @@ export function LibraryPage({
     setReadRace(null);
     setEditing({ page: current, focus, claim, line: readerTopLine(article.current) });
   }
-  /* An edit of the page open in another pane or tab finishes first, and
-     the wait for its closing save lets this one open on what it saved. The
-     page claims the edit while it waits, so another page of it that mounts
-     meanwhile leaves the draft to this one. When Edit is pressed in two
-     panes during one wait, the later press holds the claim, and only that
-     pane opens: the other stays in Read. */
-  async function startEditing(from: PageDetail) {
-    finishPageEdit(from.page_id);
-    const wait = editWait.begin(from.page_id);
-    const current = await pageToEdit(from, retry, wait.controller.signal);
-    settleEditWait(wait, current, holdsPageEditClaim(from.page_id, wait.claim), true);
-  }
-  /* A page that opens while the window holds a draft of it opens in Edit,
-     where the draft's restored line and Discard show. It looks once per page,
-     never on a page whose file is read-only, and again after the wait, since
-     a save on its way can take the draft. A draft that an edit open in
-     another pane or tab is writing, or about to open on, isn't one to
-     restore, so the page opens in Read beside that edit. The editor takes
-     focus only in the pane that has the user's. A look whose wait was
-     abandoned, as React's development remount abandons it, looks again. */
-  const draftLook = useRef<{ pageId: string; wait: EditWait | null } | null>(null);
-  const readOnlyReason = files.readOnlyReason;
-  useEffect(() => {
-    if (!page) return;
-    const looked = draftLook.current;
-    if (looked?.pageId === page.page_id && !looked.wait?.controller.signal.aborted) return;
-    if (readOnlyReason !== null || !holdsRestorableDraft(page)) {
-      draftLook.current = { pageId: page.page_id, wait: null };
-      return;
-    }
-    const wait = editWait.begin(page.page_id);
-    draftLook.current = { pageId: page.page_id, wait };
-    void pageToEdit(page, retry, wait.controller.signal).then(current => {
-      if (!wait.controller.signal.aborted) draftLook.current = { pageId: page.page_id, wait: null };
-      settleEditWait(wait, current, current !== null && holdsRestorableDraft(current, wait.claim), focusOnOpen.current);
-    });
-  });
+  const startEditing = useEditOpening(summary.page_id, page, retry, files.readOnlyReason, focusOnOpen, openEditor, editing);
   /* Goes back to the reader after the edit's last save, which reads the
      page again when the save landed a newer version, and names a race the
      save ran in Read. */
@@ -752,14 +849,7 @@ export function LibraryPage({
        the same reason. The workspace's own Cmd-S saves the edit when focus
        is on the body anyway. */
     return <div role="presentation" className="flex h-full min-h-0 w-full min-w-0 flex-1 outline-none" tabIndex={edit ? -1 : undefined}
-      {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => {
-      const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (event.defaultPrevented || event.key.toLowerCase() !== 's' || !modifier || event.altKey || event.shiftKey) return;
-      const target = event.nativeEvent.composedPath()[0] ?? event.target;
-      if (dialogOwnsFactoryKeys(target) || (target instanceof Element && target.closest('[role="menu"]'))) return;
-      event.preventDefault();
-      void edit.save();
-    } : undefined}>
+      {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}>
     <article ref={article} className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
       {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}
       <div role="presentation" className="contents" onKeyDown={event => {

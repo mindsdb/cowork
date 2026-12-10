@@ -135,7 +135,9 @@
   "page": {
     "details": "Détails",
     "detailsSummary": "ticket, branche, PR, créé",
-    "missing": "Cet élément de travail n’est pas dans la boîte de réception."
+    "missing": "Cet élément de travail n’est pas dans la boîte de réception.",
+    "renameHint": "Entrée pour enregistrer · Échap pour annuler",
+    "title": "Titre de l’élément de travail"
   },
   "fields": {
     "number": "Numéro",

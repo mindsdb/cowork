@@ -135,7 +135,9 @@
   "page": {
     "details": "详细信息",
     "detailsSummary": "工单、分支、PR、创建时间",
-    "missing": "此工作项不在收件箱中。"
+    "missing": "此工作项不在收件箱中。",
+    "renameHint": "按 Enter 保存 · 按 Esc 取消",
+    "title": "工作项标题"
   },
   "fields": {
     "number": "编号",

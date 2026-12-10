@@ -1571,7 +1571,8 @@ export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
-export const CODEX_START_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;
+/* Mirrors CODEX_START_EFFORTS in cowork-server's cowork/factory/kind_pick_contract.py. */
+export const CODEX_START_EFFORTS = ['none', 'minimal', ...CODEX_EFFORT_LEVELS] as const;
 
 /* A harness and an effort it takes: one of Claude Code's levels; one of
    Codex's for a Codex tab; for the Codex engine, any effort of

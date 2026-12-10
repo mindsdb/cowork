@@ -17,6 +17,7 @@ import type { InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
 import { dayLabel, sideBarTime, stateLabel, stepLabel } from './inboxLabels';
 import { WorkItemAgents } from './WorkItemAgents';
+import { WorkItemTitle } from './WorkItemTitle';
 import { WorkItemChips } from './WorkItemChips';
 import { useNow } from './useNow';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
@@ -32,6 +33,8 @@ export interface WorkItemPageProps {
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
   navigationActive?: boolean;
+  visible?: boolean;
+  connected?: boolean;
   /* Cowork's composer catalog, which names an Anton agent's model
      (WorkItemAgents), or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
@@ -49,7 +52,7 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
-export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, models, children }: WorkItemPageProps) {
+export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, visible, connected, models, children }: WorkItemPageProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -92,11 +95,11 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
     [t('fields.mode'), t('modes.' + item.mode)],
   ];
   return <article className="w-full min-h-0 flex-1 flex flex-col">
-    <PageHeader title={item.title} />
+    <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load?.retry} />
     <div className="px-8 pb-8 flex flex-col gap-6 min-h-0 flex-1 overflow-y-auto select-text">
       <div className="flex flex-col gap-3">
-        <WorkItemChips item={item} projectName={projectName?.(item.project_id)} />
-        {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} />}
+        <WorkItemChips item={item} navigationActive={navigationActive} projectName={projectName?.(item.project_id)} />
+        {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} />}
       </div>
       {children}
       <WorkItemAgents agents={entry.agents} models={models} />

@@ -78,7 +78,8 @@ export function FactoryTabContent({ route, context, inbox, keysActive, storeKey,
         showList: inbox.showList,
         showTab: tab => open({ kind: 'inbox', listTab: tab }, { atRoot: true }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
-        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} />
+        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories}
+        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />
         {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') &&
           <Button size="sm" variant="subtle" onClick={close}>{t('workspace.closeTab')}</Button>}
       </>;

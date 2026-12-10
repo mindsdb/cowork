@@ -135,7 +135,9 @@
   "page": {
     "details": "Detalhes",
     "detailsSummary": "ticket, branch, PRs, criado",
-    "missing": "Este item de trabalho não está na caixa de entrada."
+    "missing": "Este item de trabalho não está na caixa de entrada.",
+    "renameHint": "Enter salva · Esc cancela",
+    "title": "Título do item de trabalho"
   },
   "fields": {
     "number": "Número",

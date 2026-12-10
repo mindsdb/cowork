@@ -522,9 +522,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'sign_off') {
-      actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
+      actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing,
         onClick: () => void send({ decision: 'sign_off', opened_seq: openedSeq }) };
-      if (writesCode(handoff.flow_agent)) {
+      if (handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent)) {
         sendsBack = true;
         actions.secondary = { label: t('handoff.sendBack'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };

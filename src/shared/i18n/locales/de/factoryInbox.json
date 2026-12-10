@@ -135,7 +135,9 @@
   "page": {
     "details": "Details",
     "detailsSummary": "Ticket, Branch, PRs, erstellt",
-    "missing": "Dieses Arbeitselement ist nicht im Posteingang."
+    "missing": "Dieses Arbeitselement ist nicht im Posteingang.",
+    "renameHint": "Eingabe speichert · Esc bricht ab",
+    "title": "Titel des Arbeitselements"
   },
   "fields": {
     "number": "Nummer",

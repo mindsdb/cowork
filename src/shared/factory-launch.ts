@@ -158,6 +158,10 @@ export interface HostedAgentInfo {
      and no start line. The Terminal shows the trust line with Start again,
      running or exited, and never Resume. */
   readonly trustStep?: boolean;
+  /* A trust step whose Codex lists none of Cowork's hooks, as when its
+     hooks are turned off: the trust line says to turn them on, since Codex
+     offers no trust to pick. */
+  readonly hooksNotListed?: boolean;
   /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
      no conversation id: the go's start line (the relaunch's pick_hint), which
      the agent's own conversation starts with. The Terminal shows it with
@@ -173,7 +177,7 @@ export interface HostedAgentInfo {
   /* null for the coordinator, which works on no work item. */
   readonly workItemId: string | null;
   /* `claude --version` or `codex --version` at the go, or null when it gave none. */
-  readonly claudeVersion: string | null;
+  readonly cliVersion: string | null;
   /* null: the harness default. */
   readonly model: string | null;
   readonly effort: string | null;
@@ -274,6 +278,9 @@ export const RESUME_FAILURES = [
   ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
   'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
   'not_main_frame', 'not_found',
+  /* Start again on a running trust step whose Codex doesn't trust Cowork's
+     hooks, lists none of them, or couldn't say. */
+  'hooks_untrusted', 'hooks_not_listed', 'hooks_unread',
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
@@ -376,12 +383,15 @@ export interface FactoryLaunchBridge {
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string): Promise<ResumeResult>;
-  /* Start again after a Codex tab's trust step: stops the trust process and
-     starts the agent with its start line, in the same Terminal. When this
-     run holds no tab of the agent, as after a restart, `launchSeq` names the
-     launch the agent row reads (InboxAgent.launch_seq), and the sidecar
-     decides whether that launch still owes its start line. An older shell
-     ignores it and answers not_found. */
+  /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
+     hooks, stops the trust process and starts the agent with its start line,
+     or resumes it, in the same Terminal. While Codex doesn't, it answers
+     hooks_untrusted, hooks_not_listed or hooks_unread and leaves the trust
+     step open. When this run holds no tab of the agent, as after a restart,
+     `launchSeq` names the launch the agent row reads
+     (InboxAgent.launch_seq), and the sidecar decides whether that launch
+     still owes its start line. An older shell ignores it and answers
+     not_found. */
   startAgain?(sessionId: string, launchSeq?: number): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;

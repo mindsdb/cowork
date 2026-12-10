@@ -287,5 +287,11 @@
     "reminderExpired": "La hora del recordatorio ya pasó. Elige otra hora.",
     "retryExpired": "Ha pasado demasiado tiempo para volver a intentar esta acción. Revisa las páginas antes de elegir otra acción.",
     "selectionChanged": "Las páginas seleccionadas han cambiado. Revisa la lista y vuelve a seleccionarlas."
+  },
+  "descriptionEdit": {
+    "shared": "tú y los agentes la mantenéis al día",
+    "edit": "haz clic para editar",
+    "done": "Listo",
+    "history": "Historial"
   }
 }
