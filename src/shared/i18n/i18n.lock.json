@@ -17305,6 +17305,40 @@
       "text": "73c4b2306b82"
     }
   },
+  "artifacts:header.deleteOwnerOnlyHint": {
+    "de": {
+      "from": "55a834c80aa9",
+      "text": "845e322f94fd"
+    },
+    "es": {
+      "from": "55a834c80aa9",
+      "text": "ac7236df8d7d"
+    },
+    "fr": {
+      "from": "55a834c80aa9",
+      "text": "4fbf08d2666e"
+    },
+    "it": {
+      "from": "55a834c80aa9",
+      "text": "9a69f35c1c6e"
+    },
+    "ja": {
+      "from": "55a834c80aa9",
+      "text": "4878bb5c7d7d"
+    },
+    "ko": {
+      "from": "55a834c80aa9",
+      "text": "4a3165884de4"
+    },
+    "pt-BR": {
+      "from": "55a834c80aa9",
+      "text": "77592ee2ab65"
+    },
+    "zh-CN": {
+      "from": "55a834c80aa9",
+      "text": "0f0b582b29a3"
+    }
+  },
   "artifacts:header.hideComments": {
     "de": {
       "from": "7ff1ff02ca92",
