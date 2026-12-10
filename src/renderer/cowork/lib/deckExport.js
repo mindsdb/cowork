@@ -112,10 +112,10 @@ const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-
  * after the prompt's newest copy (`before` copies of it were already in the
  * chat). The copy is `pending` until its prompt is in the chat (a busy chat
  * queues it) and that turn has replied and stopped. Then `ready` carries the
- * last .pptx the turn produced, or the copy an earlier same request made when
- * this turn updated it instead of making another; `failed` is a turn that
- * ended on an error, and `done` a turn that ended with no .pptx (an answer
- * instead of a file).
+ * last .pptx the turn produced or changed (an update to an earlier copy shows
+ * as a card too), `failed` is a turn that ended on an error, and `done` a turn
+ * that ended with no .pptx: an answer instead of a file, or a copy the agent
+ * judged already up to date.
  * `slidesUrl` is the Google Slides file the turn's replies link to, rebuilt
  * from its id, so only a docs.google.com presentation is ever offered.
  * `running` marks a pending copy whose prompt is in the chat and whose turn
@@ -141,16 +141,6 @@ export function deckCopyOutcome(messages, prompt, before) {
     }
   });
   if (start < 0) return { status: 'pending' };
-  // A copy an earlier request for this deck made, in this wording or an older
-  // one: asked again, the agent may update that file instead of making
-  // another, and the turn then shows no new file. That copy is the one to offer.
-  const deck = copyRequestDeck(prompt);
-  let earlier = null;
-  let inRequest = false;
-  for (const message of list.slice(0, start)) {
-    if (message?.role === 'user') inRequest = !!deck && copyRequestDeck(textOf(message)) === deck;
-    else if (inRequest) earlier = lastPptxCard(message) || earlier;
-  }
   let card = null;
   let failed = false;
   let replied = false;
@@ -170,23 +160,7 @@ export function deckCopyOutcome(messages, prompt, before) {
   if (!replied && !failed) return { status: 'pending', running: true };
   const link = slidesUrl ? { slidesUrl } : {};
   if (card) return { status: 'ready', card, ...link };
-  if (!failed && earlier) return { status: 'ready', card: earlier, ...link };
   return { status: failed ? 'failed' : 'done', ...link };
-}
-
-/**
- * `<format>:<slug>` for a message that opens as Export's copy request, whatever
- * follows; used only to find the file an earlier request made.
- *
- * @param {unknown} text
- */
-function copyRequestDeck(text) {
-  if (typeof text !== 'string') return null;
-  for (const [format, pattern] of COPY_REQUEST) {
-    const slug = text.match(pattern)?.[1];
-    if (slug) return `${format}:${slug}`;
-  }
-  return null;
 }
 
 /** The last .pptx file card a message's steps show, else null. */

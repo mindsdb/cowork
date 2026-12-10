@@ -3939,6 +3939,12 @@ export async function unpinTask(id) {
 // endpoints. The server's PATCH supports both `title` and `project`
 // in one call; we expose them as separate helpers for clearer call
 // sites.
+/** A chat's current title, or '' when it can't be read. */
+export async function fetchConversationTitle(id) {
+  const data = await req(`/conversations/${encodeURIComponent(id)}`).catch(() => null);
+  return typeof data?.title === 'string' ? data.title : '';
+}
+
 export async function renameConversation(id, title) {
   return req(`/conversations/${encodeURIComponent(id)}`, {
     method: 'PATCH',

@@ -62,28 +62,20 @@ describe('deckCopyOutcome', () => {
     expect(out.card).toMatchObject({ slug: 'deck-.PPTX', title: 'Retro' });
   });
 
-  it('offers the copy an earlier same request made when the agent updated it instead', () => {
-    const first = made('pptx', { title: 'Retro (PowerPoint)' });
-    const updated = { role: 'assistant', content: 'Updated the existing copy.' };
-    const chat = [user(prompt), reply(first), user(prompt), updated];
+  it('is ready with the card of an earlier copy the turn changed', () => {
+    const chat = [user(prompt), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt), reply(made('pptx', { title: 'Retro (PowerPoint)' }))];
     expect(deckCopyOutcome(chat, prompt, 1)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
   });
 
-  it('finds that copy when an older wording of the request made it', () => {
-    const older = 'Make an editable PowerPoint (.pptx) copy of the web presentation `retro`: the same slides.';
-    const chat = [user(older), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt), { role: 'assistant', content: 'Updated it.' }];
-    expect(deckCopyOutcome(chat, prompt, 0)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
+  it("never offers an earlier copy for a turn that made or changed no file", () => {
+    const earlier = [user(prompt), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt)];
+    // The deck changed since and the copy failed in words, or the turn waits on a question: neither is ready.
+    expect(deckCopyOutcome([...earlier, { role: 'assistant', content: "I couldn't create the PowerPoint." }], prompt, 1)).toEqual({ status: 'done' });
+    const asking = { role: 'assistant', content: 'Overwrite the existing copy?', steps: [{ badge: 'AskUser', status: 'in_progress', data: {} }] };
+    expect(deckCopyOutcome([...earlier, asking], prompt, 1).status).not.toBe('ready');
     const slides = deckCopyPrompt({ slug: 'retro' }, 'google-slides');
-    expect(deckCopyOutcome([user(older), reply(made('pptx')), user(slides), { role: 'assistant', content: 'Done.' }], slides, 0))
-      .toEqual({ status: 'done' });
-  });
-
-  it("doesn't offer another deck's copy, or an earlier copy after a failed turn", () => {
-    const other = deckCopyPrompt({ slug: 'budget' }, 'pptx');
-    const said = { role: 'assistant', content: 'Done.' };
-    expect(deckCopyOutcome([user(other), reply(made('pptx')), user(prompt), said], prompt, 0)).toEqual({ status: 'done' });
-    const failed = [user(prompt), reply(made('pptx')), user(prompt), { role: 'error', content: 'boom' }];
-    expect(deckCopyOutcome(failed, prompt, 1)).toEqual({ status: 'failed' });
+    const said = { role: 'assistant', content: "Google Slides couldn't be made." };
+    expect(deckCopyOutcome([user(slides), reply(made('pptx')), user(slides), said], slides, 1)).toEqual({ status: 'done' });
   });
 
   it('carries the Google Slides link from the reply, rebuilt from its id', () => {

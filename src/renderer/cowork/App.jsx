@@ -147,7 +147,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
+         renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          fetchSavedConnection, deleteDatasource, deletePickedFile,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
@@ -245,6 +245,17 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+
+/**
+ * Renames a chat the server has just titled from `sent`. A chat whose title
+ * is anything else (an older chat the message joined) keeps it. A failed read
+ * or rename leaves the server's title.
+ */
+async function retitleNewChat(id, sent, title) {
+  const current = await fetchConversationTitle(id);
+  if (!current || !sent.startsWith(current.replace(/…$/, '').trim().slice(0, 40))) return;
+  await renameConversation(id, title).catch(() => {});
+}
 
 /* A translated sentence with one value shown in bold. The value goes in as a
    marker, so each language keeps its own word order around it. */
@@ -4844,7 +4855,7 @@ function AppCore() {
         // title replaces that once the chat exists.
         if (sid && meta?.title && !retitled) {
           retitled = true;
-          renameConversation(sid, meta.title).catch(() => {});
+          void retitleNewChat(sid, text, meta.title);
         }
         // A preview check is answered here and left out of the steps.
         handleArtifactCheckEvent(ev);
