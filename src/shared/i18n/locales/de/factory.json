@@ -412,7 +412,7 @@
     "memoryFolderUseDefault": "Standard verwenden",
     "memoryFolderLoading": "Gedächtnisordner wird geladen…",
     "memoryFolderFailed": "Der Gedächtnisordner konnte nicht geladen werden.",
-    "memoryFolderChangeFailed": "Der Ordner konnte nicht geändert werden. Versuche es noch einmal.",
+    "memoryFolderChangeFailed": "Der Ordner konnte nicht geändert werden. Versuchen Sie es noch einmal.",
     "memoryFolderDialogTitle": "Gedächtnisordner dieses Projekts auswählen"
   },
   "health": {
@@ -972,7 +972,7 @@
   },
   "standards": {
     "title": "Standards und Lernen",
-    "yours": "Deine Standards",
+    "yours": "Ihre Standards",
     "coding": {
       "title": "Coding-Standards",
       "text": "Build, Review, Debug und PR-Review laden sie bei jedem Start."
@@ -1000,17 +1000,17 @@
       "body": "Agenten laden sie ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
       "confirm": "Leeren"
     },
-    "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürze sie oder teile sie auf Coding-Standards und Review-Regeln auf.",
-    "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuche es gleich noch einmal.",
-    "failed": "Speichern fehlgeschlagen. Versuche es noch einmal.",
+    "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürzen Sie sie, oder teilen Sie sie auf Coding-Standards und Review-Regeln auf.",
+    "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuchen Sie es gleich noch einmal.",
+    "failed": "Speichern fehlgeschlagen. Versuchen Sie es noch einmal.",
     "overCap": "Die Datei auf der Festplatte ist größer, als Agenten laden. Sie laden daher ihre neueste Version, die passt.",
     "loading": "Wird geladen…",
-    "readFailed": "Deine Standards konnten nicht geladen werden.",
+    "readFailed": "Ihre Standards konnten nicht geladen werden.",
     "retry": "Erneut versuchen",
     "learn": {
       "title": "Was Agenten lernen",
       "save": "Speichern, was Agenten lernen",
-      "claudeCode": "Claude Code führt zusätzlich ein eigenes automatisches Gedächtnis. Schalte es in Claude Code mit /memory aus."
+      "claudeCode": "Claude Code führt zusätzlich ein eigenes automatisches Gedächtnis. Schalten Sie es in Claude Code mit /memory aus."
     },
     "folder": {
       "title": "Gedächtnisordner von Claude Code",
@@ -1024,7 +1024,7 @@
     "dialog": {
       "editTitle": "{name} bearbeiten",
       "reimportTitle": "{name} neu importieren",
-      "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis du speicherst, ändert sich nichts.",
+      "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis Sie speichern, ändert sich nichts.",
       "editorLabel": "{name}",
       "now": "Was Agenten jetzt laden",
       "cancel": "Abbrechen",
