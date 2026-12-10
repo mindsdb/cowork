@@ -1522,6 +1522,29 @@ export async function updateFactoryProjectConnections(projectId, changes) {
   return settings;
 }
 
+/* A project's own Library folder (FACTORY_PROJECT_LIBRARY_FOLDER_PATH in
+   src/shared/factory-contract.ts). Each call answers the body as the sidecar
+   sent it, which the row parses (factory/projectSettings/libraryFolder.ts). A
+   refusal rejects with a RefusalError whose `body.detail` names the code. */
+export function fetchFactoryProjectLibraryFolder(projectId, signal) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/library-folder`, { signal });
+}
+
+/* Saves the folder, copies the project's earlier pages into it and lists it.
+   Desktop main adds the window's assertion to this PATCH. */
+export function saveFactoryProjectLibraryFolder(projectId, folder) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/library-folder`, {
+    method: 'PATCH',
+    body: JSON.stringify({ folder }),
+  });
+}
+
+/* "Look for new files": lists the saved folder again. Desktop main adds the
+   window's assertion to this POST. */
+export function listFactoryProjectLibraryFolder(projectId) {
+  return req(`/factory/projects/${encodeURIComponent(projectId)}/library-folder/listing`, { method: 'POST' });
+}
+
 // Delete a project by object (with id) or name string.
 // `othersWork` (ENG-4943): what happens to other people's work in the
 // project. 'return' (the server's default) gives it back to them; 'delete'

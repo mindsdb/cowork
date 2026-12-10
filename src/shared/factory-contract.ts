@@ -954,8 +954,9 @@ export const PROCESS_QUARANTINE_BUCKET_ENV = 'COWORK_PROCESS_QUARANTINE_BUCKET';
    file over it. */
 export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
 
-/* Maximum direct entries in a project's watched Library folders, mirrored
-   by cowork-server in cowork/factory/contract.py. */
+/* Maximum direct entries in one watched Library folder before the sidecar
+   stops watching that folder for the rest of its run. Every other folder
+   stays watched. Mirrored by cowork-server in cowork/factory/contract.py. */
 export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -975,6 +976,128 @@ export const FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH = FACTORY_LIBRARY_ATTA
 
 export function isLibraryCreatePath(path: string): boolean {
   return path === FACTORY_LIBRARY_PAGES_PATH || path === FACTORY_LIBRARY_ATTACHMENT_PATH;
+}
+
+/*
+ * A project's own Library folder, a folder the user keeps that Cowork lists
+ * as the project's pages. GET reads it, PATCH saves it, and a POST to the
+ * listing looks for new files. Desktop main adds FACTORY_SIGNED_IN_HEADER to
+ * the PATCH and the POST (src/main/server-token-listener.ts). The limits, the
+ * over-limit kinds and the refusal codes are mirrored under the same names in
+ * cowork-server's cowork/factory/contract.py, and the routes in its Factory
+ * router; factory-contract.test.ts pins them against the paired sidecar.
+ */
+export const FACTORY_PROJECT_LIBRARY_FOLDER_PATH = '/api/v1/factory/projects/{project_id}/library-folder';
+export const FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/listing';
+
+const LIBRARY_FOLDER_LISTING_ROUTE = new RegExp('^' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH
+  .split('{project_id}')
+  .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('[^/]+') + '$');
+
+/* Whether a request path is a project's "Look for new files" route. */
+export function isLibraryFolderListingPath(path: string): boolean {
+  return LIBRARY_FOLDER_LISTING_ROUTE.test(path);
+}
+
+/* The most Markdown files, at any depth, a project's Library folder may hold.
+   Save refuses a larger folder, and a listing that finds more lists nothing. */
+export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+
+/* The most entries of any kind a walk of a Library folder visits before it
+   stops. Save refuses such a folder as library_folder_too_many_entries, and a
+   listing that visits more lists nothing. */
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+
+/* The limit a listing found the saved folder over, the sidecar's
+   LibraryFolderLimit. A listing over either limit lists no new file. */
+export const LIBRARY_FOLDER_LIMITS = [
+  /* More than LIBRARY_FOLDER_FILE_LIMIT Markdown files. */
+  'markdown_files',
+  /* More than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries of any kind, however
+     few Markdown files. */
+  'entries',
+] as const;
+export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why the sidecar refused to save a Library folder, or to list it. Each is a
+   409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
+export const LIBRARY_FOLDER_REFUSALS = [
+  'library_folder_not_found',
+  'library_folder_link',
+  /* The picked folder is Cowork's data folder, is inside it, or holds it. */
+  'library_folder_data_folder',
+  /* The picked folder is, is inside, or holds a folder a project's agents
+     edit in place: the project's own folder, a folder it lists, or a
+     checkout with no remote. Save takes a folder over a checkout with a
+     remote. */
+  'library_folder_project_folder',
+  'library_folder_in_use',
+  'library_folder_too_large',
+  'library_folder_file_exists',
+  'library_folder_already_set',
+  /* The sidecar may not read the folder or its parent (EACCES, EPERM, or
+     macOS privacy protection), on Save or on a listing. */
+  'library_folder_unreadable',
+  /* The sidecar may not write in the folder: its write check, EROFS, or the
+     copy of an earlier page refused with EACCES, EPERM or EROFS. */
+  'library_folder_unwritable',
+  /* The walk visited more than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries. */
+  'library_folder_too_many_entries',
+  /* An earlier page's file in Cowork's store holds an outside edit Cowork
+     can't keep (a link, not UTF-8, too large, unreadable), so Save can't
+     copy it. */
+  'library_folder_page_file_unkept',
+  /* The picked folder is a folder Factory keeps worktrees in, is inside one,
+     or holds one: the first root, the _cowork-factory folder of each chosen
+     worktrees folder, or a root a worktree recorded. A folder named
+     _cowork-factory, or one inside it, counts for any store. */
+  'library_folder_worktrees_folder',
+] as const;
+export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
+
+/* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
+   extras each code carries: the project whose folder overlaps; the limit the
+   folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
+   or a page's relative path, where an earlier page would be copied or whose
+   file Save can't copy. */
+export type LibraryFolderRefused =
+  | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
+  | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
+  | { readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept'; readonly path: string }
+  | { readonly error: Exclude<LibraryFolderRefusal,
+    | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
+    | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'> };
+
+/* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
+   the project keeps its pages in Cowork's data folder, else the absolute path
+   as saved. The times are ISO 8601: when the folder was saved, last listed,
+   and found over a limit, which a later listing under both limits clears.
+   `over_limit` names that limit: `markdown_files` for more than `file_limit`
+   Markdown files, `entries` for more than `entry_limit` entries of any kind.
+   It is null exactly when `over_limit_at` is. */
+export interface ProjectLibraryFolder {
+  readonly project_id: string;
+  readonly folder: string | null;
+  readonly saved_at: string | null;
+  readonly listed_at: string | null;
+  readonly over_limit_at: string | null;
+  readonly over_limit: LibraryFolderLimit | null;
+  readonly file_limit: number;
+  readonly entry_limit: number;
+}
+
+/* PATCH's body, the sidecar's ProjectLibraryFolderSave: the absolute path of
+   the folder to save. */
+export interface ProjectLibraryFolderSave {
+  readonly folder: string;
+}
+
+/* The answer of a PATCH and of a listing, the sidecar's
+   ProjectLibraryFolderListing: the folder after it, with the count of files the
+   listing added as pages. */
+export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
+  readonly listed: number;
 }
 
 /*

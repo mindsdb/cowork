@@ -22,6 +22,17 @@ export type FactoryProjectConnectionsPatch = Partial<FactoryProjectConnections> 
 export function fetchFactoryProjectConnections(projectId: string, signal?: AbortSignal): Promise<FactoryProjectConnections>;
 export function updateFactoryProjectConnections(projectId: string, changes: FactoryProjectConnectionsPatch): Promise<FactoryProjectConnections>;
 
+/**
+ * A project's own Library folder. Each answers the sidecar's body unchecked;
+ * factory/projectSettings/libraryFolder.ts parses it as ProjectLibraryFolder
+ * (GET) or ProjectLibraryFolderListing (PATCH and the listing's POST). A
+ * refusal rejects with api.js's RefusalError, whose `body.detail` carries a
+ * 409's LibraryFolderRefused.
+ */
+export function fetchFactoryProjectLibraryFolder(projectId: string, signal?: AbortSignal): Promise<unknown>;
+export function saveFactoryProjectLibraryFolder(projectId: string, folder: string): Promise<unknown>;
+export function listFactoryProjectLibraryFolder(projectId: string): Promise<unknown>;
+
 /** A row of GET /projects/: the project's folder is `path`, which a rename moves. */
 export interface ProjectRow {
   id: string;

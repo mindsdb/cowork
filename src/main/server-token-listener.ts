@@ -3,8 +3,8 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_SEARCH_PATH,
-  FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
-  STANDARD_KINDS, WORK_KINDS,
+  FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, isLibraryFolderListingPath, RECORDS_DELETE_CLEANUP_FAILED,
+  SESSION_RECORDS_PATH, STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -183,8 +183,11 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }
 
+/* The requests the sidecar checks the assertion on: every PATCH, a Library
+   folder's Save among them, a Library page's create, a Library folder's
+   "Look for new files", the attachment name check and the tray's writes. */
 function needsFactoryAssertion(method: string, path: string): boolean {
-  return method === 'PATCH' || (method === 'POST' && isLibraryCreatePath(path))
+  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || isLibraryFolderListingPath(path)))
     || (method === 'GET' && path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH) || trayStoreRequest(path, method) === 'write';
 }
 

@@ -56,6 +56,13 @@ export const TRASH_RETENTION_DAYS = 30;
 export const PAGE_FILE_STATES = ['ok', 'missing', 'unreadable', 'not_text', 'too_large', 'link'] as const;
 export type PageFileState = (typeof PAGE_FILE_STATES)[number];
 
+/* Who made the page's file, as the sidecar's `PageFileOrigin` names it
+   (cowork-server, cowork/factory/models.py). `cowork`: Cowork wrote it.
+   `folder`: the file was already in the project's own Library folder, and the
+   listing made it a page. Only a `folder` page's row shows its path. */
+export const PAGE_FILE_ORIGINS = ['cowork', 'folder'] as const;
+export type PageFileOrigin = (typeof PAGE_FILE_ORIGINS)[number];
+
 // The fields used here come from the window's Factory Library page routes.
 export interface PageSummary {
   page_id: string;
@@ -84,6 +91,8 @@ export interface PageSummary {
   /* A link can appear or disappear without changing the head version.
      Absent on sidecars that predate the Library watcher. */
   file_link?: boolean;
+  /* Absent on sidecars before Factory API 85, whose pages are all Cowork's. */
+  file_origin?: PageFileOrigin;
 }
 
 /* How the Library names one page's work item, on the page's row and on the
@@ -307,10 +316,15 @@ export async function readCursor(signal: AbortSignal): Promise<FactoryCursor> {
   return { epoch, as_of_seq };
 }
 
-/* The current stop for this project's page folders, from the sidecar's
-   PageList.watcher_stopped. Older sidecars omit it. */
+/* The stopped watch of this project's page folder with the most direct
+   entries, from the sidecar's PageList.watcher_stopped. Older sidecars omit
+   it. The sidecar stops watching a folder once it holds more than
+   LIBRARY_WATCH_ENTRY_LIMIT direct entries, and keeps watching the others. */
 export interface WatcherStopped {
   entries: number;
+  /* The stopped folder's path relative to the project's Library folder,
+     `/`-separated, or "." for the Library folder itself (cowork-server's
+     WatchedFolder.relative, cowork/factory/library.py). */
   largest_folder: string;
 }
 

@@ -11,7 +11,7 @@ import { usePageImages } from './usePageImages';
 import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
-  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
+  ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_ORIGINS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
   restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
   type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
@@ -51,9 +51,9 @@ const SAVE_FIELDS = {
 const SAVE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 /* Restore file's body. */
 const FILE_RESTORE_FIELDS = { confirmed: true } satisfies Record<keyof FileRestore, true>;
-/* The fields the Library reads to place rows, show file notices and refresh the reader. */
+/* The fields the Library reads to place rows, show file notices and paths, and refresh the reader. */
 const LIST_ITEM_FIELDS = {
-  trashed_at: true, purge_at: true, file_missing: true, file_link: true, remind_later: true,
+  trashed_at: true, purge_at: true, file_missing: true, file_link: true, file_origin: true, remind_later: true,
 } satisfies Partial<Record<keyof PageSummary, true>>;
 const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Partial<Record<keyof PageDetail, true>>;
 
@@ -91,6 +91,8 @@ interface SidecarContract {
   page_detail_fields: string[];
   /* The literals `PageDetail.file_state` allows, or null when it has no such field. */
   file_states: string[] | null;
+  /* The literals a list item's `file_origin` allows, or null when it has no such field. */
+  file_origins: string[] | null;
   file_restore_fields: string[];
   /* Each method and path the Library pages router serves, the path under
      FACTORY_LIBRARY_PAGES_PATH with `{page_id}` for the page. */
@@ -190,6 +192,7 @@ actor = fields.get("concurrent_actor")
 detail = next(route.response_model for route in routes.router.routes
               if isinstance(route, APIRoute) and route.path.endswith("/{page_id}") and "GET" in route.methods).model_fields
 watcher_status = routes.PageList.model_fields["watcher_stopped"].annotation
+origin = contracts.PageListItem.model_fields.get("file_origin")
 print(json.dumps({
     "factory_api_version": FACTORY_API_VERSION,
     "waiting_ask_kinds": sorted(WAITING_ASK_KINDS),
@@ -226,6 +229,7 @@ print(json.dumps({
     "watcher_event_fields": sorted(LibraryWatcherStoppedData.model_fields),
     "page_detail_fields": sorted(detail),
     "file_states": sorted(literals(detail["file_state"].annotation)) if "file_state" in detail else None,
+    "file_origins": sorted(literals(origin.annotation)) if origin else None,
     "file_restore_fields": sorted(routes.FileRestore.model_fields),
     "page_routes": sorted(
         [method, route.path.removeprefix(routes.router.prefix)]
@@ -309,6 +313,7 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.watcher_event_fields).toEqual([...Object.keys(WATCHER_STOP_FIELDS), 'project_id'].sort());
   expect(contract.page_detail_fields).toEqual(expect.arrayContaining([...Object.keys(LIST_ITEM_FIELDS), ...Object.keys(DETAIL_FIELDS)]));
   expect(contract.file_states).toEqual([...PAGE_FILE_STATES].sort());
+  expect(contract.file_origins).toEqual([...PAGE_FILE_ORIGINS].sort());
   expect(contract.file_restore_fields).toEqual(Object.keys(FILE_RESTORE_FIELDS).sort());
 }, 30_000);
 

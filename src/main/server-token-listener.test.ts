@@ -6,7 +6,10 @@ import yaml from 'js-yaml';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
-import { ERROR_CODE_HEADER, FACTORY_RECORDS_PATH, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../shared/factory-contract';
+import {
+  ERROR_CODE_HEADER, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_RECORDS_PATH,
+  RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
+} from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
 import { libraryDocumentScope } from './factory/library-document';
@@ -237,6 +240,29 @@ describe('the server token listener', () => {
     }]);
     expect(post(`http://127.0.0.1:${SERVER_PORT}/api/v1/factory/library/pages/p1`)).toEqual([withToken(TOKEN, PROOF)]);
     expect(post(RESPONSES_URL)).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
+  it("attests a Library folder's Save and its Look for new files, and nothing else on the folder's routes", () => {
+    const frames = guardedFrames();
+    const listener = listenerWith({
+      guard: frames.guard,
+      factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
+    });
+    const folder = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'p%201')}`;
+    const listing = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'p%201')}`;
+    const request = (method: string, url: string) => send(listener, mainWindowFetch(frames.main, { method, url }));
+    const attested = [{
+      requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' },
+    }];
+    expect(request('PATCH', folder)).toEqual(attested);
+    expect(request('POST', listing)).toEqual(attested);
+    expect(request('GET', folder)).toEqual([withToken(TOKEN, PROOF)]);
+    expect(request('POST', folder)).toEqual([withToken(TOKEN, PROOF)]);
+    expect(request('GET', listing)).toEqual([withToken(TOKEN, PROOF)]);
+    expect(request('POST', listing + '/extra')).toEqual([withToken(TOKEN, PROOF)]);
+    expect(request('POST', `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/projects/a/b/library-folder/listing`))
+      .toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: listing }))).toEqual([withToken(TOKEN)]);
   });
 
   describe.each([

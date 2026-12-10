@@ -205,6 +205,10 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, isLibraryFolderListingPath,
+  type LibraryFolderRefusal, type LibraryFolderRefused,
+  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
@@ -1700,7 +1704,7 @@ describe('the factory launch contract with the sidecar', () => {
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
-    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false,
+    asked: null, answered_at: null, trashed_at: null, purge_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
@@ -2204,6 +2208,136 @@ describe('the send record contract with the sidecar', () => {
     ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify(routes.map((route) => route.path)) });
     const served = JSON.parse(output) as Record<string, string[]>;
     for (const route of routes) expect([route.path, served[route.path] ?? []]).toEqual([route.path, expect.arrayContaining([route.method])]);
+  }, 30_000);
+});
+
+/* A project's own Library folder: its routes, limits and refusals, which
+   cowork-server holds under the same names in cowork/factory/contract.py, and
+   its bodies, which it holds in cowork/factory/library_folder.py. A change on
+   one side only turns Save into a 404 or 422, a refusal into the generic
+   failure line, or a Look for new files the sidecar takes without the
+   window's assertion. */
+describe('the Library folder contract with the sidecar', () => {
+  const folderValues = {
+    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+    LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  };
+
+  it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
+    expect(folderValues).toEqual({
+      FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
+      FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
+      LIBRARY_FOLDER_FILE_LIMIT: 10_000,
+      LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
+    });
+    expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
+    expect(LIBRARY_FOLDER_REFUSALS).toEqual([
+      'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
+      'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
+      'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
+      'library_folder_page_file_unkept', 'library_folder_worktrees_folder',
+    ]);
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('gives each refusal code the extras the sidecar sends with it', () => {
+    type Carrying<Extra extends string> = Extract<LibraryFolderRefused, Record<Extra, unknown>>['error'];
+    expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
+    expectTypeOf<Carrying<'path'>>().toEqualTypeOf<'library_folder_file_exists' | 'library_folder_page_file_unkept'>();
+    expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
+      'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
+      | 'library_folder_already_set' | 'library_folder_unreadable' | 'library_folder_unwritable'>();
+  });
+
+  it.each([
+    ['/api/v1/factory/projects/p1/library-folder/listing', true],
+    ['/api/v1/factory/projects/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23/library-folder/listing', true],
+    ['/api/v1/factory/projects/p%2F1/library-folder/listing', true],
+    ['/api/v1/factory/projects/p1/library-folder', false],
+    ['/api/v1/factory/projects//library-folder/listing', false],
+    ['/api/v1/factory/projects/a/b/library-folder/listing', false],
+    ['/api/v1/factory/projects/p1/library-folder/listing/extra', false],
+    ['/api/v1/factory/projects/p1/library-folder/listingx', false],
+    ['/x/api/v1/factory/projects/p1/library-folder/listing', false],
+  ])('reads %s as the listing route: %s', (path, listing) => {
+    expect(isLibraryFolderListingPath(path)).toBe(listing);
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('keeps every field of each body the sidecar reads or writes', () => {
+    expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
+      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
+    expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<'listed'>();
+    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's Library folder routes, limits, refusals and bodies", () => {
+    const saved = {
+      project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
+      listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    } satisfies ProjectLibraryFolder;
+    /* A listing that found the folder over the entry limit, so the sidecar
+       validates a named over-limit kind as well as none. */
+    const listing = {
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0,
+    } satisfies ProjectLibraryFolderListing;
+    const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
+    const refusals = [
+      { error: 'library_folder_link' },
+      { error: 'library_folder_worktrees_folder' },
+      { error: 'library_folder_project_folder', project_name: 'notes' },
+      { error: 'library_folder_in_use', project_name: 'auth' },
+      { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },
+      { error: 'library_folder_file_exists', path: 'findings/a.md' },
+      { error: 'library_folder_unreadable' },
+      { error: 'library_folder_unwritable' },
+      { error: 'library_folder_too_many_entries', limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT },
+      { error: 'library_folder_page_file_unkept', path: 'findings/b.md' },
+    ] satisfies LibraryFolderRefused[];
+    const source = [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.library_folder import (LibraryFolderRefused, ProjectLibraryFolder,',
+      '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
+      'from cowork.factory.library_folder_routes import router',
+      'saved, listing, save, refusals = json.load(sys.stdin)',
+      'def dump(model, body):',
+      '    return model.model_validate(body).model_dump(mode="json")',
+      'print(json.dumps({',
+      '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
+      '  "limits": list(get_args(contract.LibraryFolderLimit)),',
+      '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
+      '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
+      '  "saved": dump(ProjectLibraryFolder, saved),',
+      '  "listing": dump(ProjectLibraryFolderListing, listing),',
+      '  "save": dump(ProjectLibraryFolderSave, save),',
+      '  "refused": [dump(LibraryFolderRefused, body) for body in refusals],',
+      '  "fields": {model.__name__: sorted(model.model_fields) for model in',
+      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
+      '}))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, refusals]), encoding: 'utf8', timeout: 25_000 });
+    const contract = JSON.parse(output);
+    expect(contract.values).toEqual(folderValues);
+    expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
+    expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
+    expect(contract.routes).toEqual([
+      ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
+      ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
+      ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
+    ]);
+    expect(contract.fields).toEqual({
+      ProjectLibraryFolder: Object.keys(saved).sort(),
+      ProjectLibraryFolderListing: Object.keys(listing).sort(),
+      ProjectLibraryFolderSave: Object.keys(save).sort(),
+    });
+    expect(contract.save).toEqual(save);
   }, 30_000);
 });
 
