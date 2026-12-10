@@ -56,6 +56,14 @@ export interface AskQuestion {
 export const RULE_KINDS = ['always', 'never', 'when'] as const;
 export type RuleKind = typeof RULE_KINDS[number];
 
+/** Where a saved rule applies. `repository` is a fact an agent learned about
+    one repository, kept in that repository's lessons. */
+export const RULE_SCOPES = ['global', 'project', 'repository'] as const;
+export type RuleScope = typeof RULE_SCOPES[number];
+
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as RuleItem.
+    A repository fact has slot `lessons` and no quote, quote turn, quote time
+    or rule kind. */
 export interface RuleItem {
   slot: 'profile' | 'rules' | 'lessons';
   text: string;
@@ -63,7 +71,13 @@ export interface RuleItem {
   quote: string | null;
   quote_turn_id: string | null;
   quote_at?: string | null;
-  scope: 'global' | 'project';
+  scope: RuleScope;
+  /** The repository a fact belongs to, such as "github.com/mindsdb/cowork-server"; null for any other rule. */
+  repo: string | null;
+  /** The repository's short name, such as "cowork-server"; null for any other rule. */
+  repo_name: string | null;
+  /** The command the agent ran when it learned the fact; null when none was recorded, and for any other rule. */
+  command: string | null;
   replaces: string | null;
   replaces_kind?: RuleKind | null;
   learned_by_anton: boolean;

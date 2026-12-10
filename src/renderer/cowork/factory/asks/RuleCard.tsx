@@ -107,8 +107,10 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
   const rules = ask.rules ?? [];
   const agent = agentName || t('rules.agent');
   const draft = rules.map((rule, i) => edits[i] ?? { selected: true, editing: false, text: rule.text, kind: rule.rule_kind });
+  const scopeLabel = (rule: RuleItem) => rule.scope === 'repository'
+    ? t('rules.repository', { name: rule.repo_name ?? rule.repo ?? '' }) : t('rules.' + rule.scope);
   const selectedItems = rules.filter(rule => rule.decision === 'save' || rule.decision === 'edit');
-  const savedText = selectedItems.map(rule => `${rule.text} (${t('rules.' + rule.scope)})`).join(' · ');
+  const savedText = selectedItems.map(rule => `${rule.text} (${scopeLabel(rule)})`).join(' · ');
   const pending = ask.rule_publication_pending === true;
   const unavailable = Boolean(ask.disconnected || ask.submitting || busy);
   const disabled = unavailable || !ask.answerable_in.includes('inbox');
@@ -174,6 +176,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       {ask.messages_unchecked && <p>{t('rules.unchecked')}</p>}
       {rules.map((rule, i) => {
         const row = draft[i];
+        const fact = rule.scope === 'repository';
         const tooLong = Array.from(row.text.trim()).length > 2048;
         const changes = rule.replaces ? replacement(rule.replaces, row.text) : null;
         const time = rule.quote_at && new Intl.RelativeTimeFormat(i18n.language, { style: 'short' })
@@ -185,7 +188,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
           <div className="factory-rule-item__body">
             <div className="factory-rule-item__line">
               {row.editing ? <>
-                {rule.rule_kind && <select aria-label={t('rules.kind')} value={row.kind ?? ''} disabled={disabled}
+                {!fact && rule.rule_kind && <select aria-label={t('rules.kind')} value={row.kind ?? ''} disabled={disabled}
                   onChange={event => { const kind = RULE_KINDS.find(k => k === event.target.value); if (kind) patch(i, { kind }); }}>
                   {RULE_KINDS.map(kind => <option key={kind} value={kind}>{t('rules.' + kind)}</option>)}
                 </select>}
@@ -196,12 +199,14 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
                 onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</button>
             </div>
             {tooLong && <p role="alert">{t('rules.tooLong')}</p>}
-            {rule.quote && <blockquote>{rule.quote}</blockquote>}
+            {fact ? <p className="factory-rule-item__command">{rule.command
+              ? <>{t('rules.fromCommand')} <code>{rule.command}</code></> : t('rules.commandNotRecorded')}</p>
+              : rule.quote && <blockquote>{rule.quote}</blockquote>}
             <div className="factory-rule-item__meta">
               {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <button type="button" onClick={() => setSourceIndex(i)}>
                 {t('rules.turnTitle', { agent })}{time && <> · {time}</>}
               </button>}
-              <span className="factory-rule-item__scope">{t('rules.' + rule.scope)}</span>
+              <span className="factory-rule-item__scope">{scopeLabel(rule)}</span>
               <span>{t('rules.reach')}</span>
               {changes && <span className="factory-rule-item__replaces">{t('rules.replaces', { text: '' })}
                 {rule.replaces_kind && <>{rule.replaces_kind !== row.kind ? <del>{t('rules.' + rule.replaces_kind)}</del> : t('rules.' + rule.replaces_kind)}{' '}</>}{changes.oldParts}</span>}

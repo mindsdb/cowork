@@ -1351,7 +1351,7 @@ describe('a History row', () => {
   });
 
   const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', quote: null, quote_turn_id: null,
-    replaces: null, learned_by_anton: false };
+    repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false };
   it.each([
     ['every rule dropped', ['drop', 'drop'], 'Dropped', 'refused'],
     ['a rule edited', ['save', 'edit'], 'Edited and saved', 'go'],
