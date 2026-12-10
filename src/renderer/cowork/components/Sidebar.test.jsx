@@ -979,32 +979,41 @@ describe('Sidebar — Recent tasks', () => {
 });
 
 
-// ENG-5349: before the first task, only what starting one needs.
+// ENG-5349: before the first task, the collapsed rail shows only what starting
+// one needs; the expanded sidebar shows everything. The rail's other icons
+// play in once when the first task arrives.
 describe('the sidebar on a first visit', () => {
-  const hidden = ['Projects', 'Scheduled Tasks', 'Live Artifacts', 'Memory & Skills'];
+  const railHidden = ['Projects', 'Scheduled Tasks', 'Live Artifacts'];
 
-  it('hides the pages that are empty until the first task, and keeps New task and Connect Apps', () => {
+  it('keeps the expanded sidebar whole', () => {
     render(<Sidebar {...baseProps} firstRun />);
-    for (const name of hidden) expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
-    expect(screen.queryByText('Recent tasks')).toBeNull();
-    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
+    for (const name of [...railHidden, 'Memory & Skills']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
   });
 
-  it('does the same on the collapsed rail', () => {
+  it('shows only New task and Connect Apps on the collapsed rail', () => {
     render(<Sidebar {...baseProps} firstRun collapsed onToggleCollapsed={vi.fn()} />);
-    for (const name of ['Projects', 'Scheduled Tasks', 'Live Artifacts']) {
+    for (const name of railHidden) {
       expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
     }
     expect(screen.queryByRole('button', { name: /View all tasks/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
     expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
   });
 
-  it('shows everything again past the first visit', () => {
-    render(<Sidebar {...baseProps} />);
-    expect(screen.getByRole('button', { name: /^Projects/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Live Artifacts/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Memory & Skills/ })).toBeInTheDocument();
+  it('plays the other rail icons in once when the first task arrives', () => {
+    const props = { ...baseProps, collapsed: true, onToggleCollapsed: vi.fn() };
+    const { rerender } = render(<Sidebar {...props} firstRun />);
+    rerender(<Sidebar {...props} firstRun={false} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).toHaveClass('sidebar-rail__group--reveal');
+  });
+
+  it('does not play them in on a load that already has tasks', () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
   });
 });

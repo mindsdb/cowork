@@ -1,4 +1,5 @@
 import { PLATFORM_UI } from '../../lib/deployment';
+import { cn } from '../lib/cn';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
 import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
@@ -453,6 +454,22 @@ export default function Sidebar({
   artifactTipOpen = false,
   onArtifactTipDismiss,
 }) {
+  // The first task just arrived (ENG-5349): the rail's other icons play in,
+  // once, instead of popping in. Only on that change in this visit, never on
+  // a load that already has tasks.
+  const [prevFirstRun, setPrevFirstRun] = useState(firstRun);
+  const [railRevealed, setRailRevealed] = useState(false);
+  if (prevFirstRun !== firstRun) {
+    setPrevFirstRun(firstRun);
+    if (prevFirstRun && !firstRun) setRailRevealed(true);
+  }
+  useEffect(() => {
+    if (!railRevealed) return undefined;
+    // Long enough for the last icon's entrance; after it, a re-mount (the
+    // rail collapsed again later) shows them still.
+    const timer = setTimeout(() => setRailRevealed(false), 1500);
+    return () => clearTimeout(timer);
+  }, [railRevealed]);
   const { t } = useTranslation('shell');
   const codeRoute = activeWorkspace === 'code';
   // Signed-in account identity (null when signed out) — decides whether the
@@ -652,16 +669,19 @@ export default function Sidebar({
         </>
       ) : (
         <>
+          {/* The rail before the first task (ENG-5349) holds New task and
+              Connect Apps only; the rest arrives with the first task, played
+              in once (`railRevealed`). The expanded sidebar always shows all. */}
           {!firstRun && (
-            <>
+            <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 0 }}>
               <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
               <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
               <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
-            </>
+            </div>
           )}
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
           {!firstRun && (
-          <>
+          <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 3 }}>
           <RailMoreMenu
             notices={notices}
             active={['memory', 'skills', 'compare'].includes(activeRoute)}
@@ -683,7 +703,7 @@ export default function Sidebar({
               ? onOpenSchedule?.(task._scheduleGroup.scheduleId)
               : onSelectTask(task.id))}
           />
-          </>
+          </div>
           )}
         </>
       )}
@@ -705,7 +725,11 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      {showsUserMenu && !firstRun && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
+      {showsUserMenu && !firstRun && (
+        <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
+          <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
+        </div>
+      )}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -878,21 +902,16 @@ export default function Sidebar({
             product look like the same action. */}
         {!codeRoute && (
           <div className="nav-list px-2.5 flex flex-col gap-px">
-            {/* Empty until the first task (ENG-5349): hidden till then. */}
-            {!firstRun && (
-              <>
-                <NavItem icon={Ico.folder(16)}  label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')}  active={activeRoute === 'projects'}  badge={showCounters ? (projectsCount  || null) : null} />
-                <NavItem icon={Ico.clock(16)}   label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} badge={showCounters ? (scheduledCount || null) : null} />
-                <NavItem
-                  icon={Ico.fileStack(16)}
-                  label={t('sidebar.nav.artifacts')}
-                  elementRef={artifactsNavRef}
-                  onClick={openArtifacts}
-                  active={activeRoute === 'artifacts'}
-                  badge={showCounters ? (artifactsCount || null) : null}
-                />
-              </>
-            )}
+            <NavItem icon={Ico.folder(16)}  label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')}  active={activeRoute === 'projects'}  badge={showCounters ? (projectsCount  || null) : null} />
+            <NavItem icon={Ico.clock(16)}   label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} badge={showCounters ? (scheduledCount || null) : null} />
+            <NavItem
+              icon={Ico.fileStack(16)}
+              label={t('sidebar.nav.artifacts')}
+              elementRef={artifactsNavRef}
+              onClick={openArtifacts}
+              active={activeRoute === 'artifacts'}
+              badge={showCounters ? (artifactsCount || null) : null}
+            />
             {/* Connect Apps and Data — replaces "Customize". Reuses the
                 `customize` route key so existing in-flight links still
                 work. The page now lists connected apps + datasources in
@@ -955,10 +974,6 @@ export default function Sidebar({
             />
           </>
         ) : (
-        <>
-        {/* Memories and Skills, pinned and recent tasks: nothing to show
-            before the first task (ENG-5349), so hidden till then. */}
-        {!firstRun && (
         <>
         {/* Agent — the agent's own brain: what it remembers (Memories)
             and what it can do (Skills library). Pulled out of the old
@@ -1110,8 +1125,6 @@ export default function Sidebar({
         </Collapsible>
         </>
         )}
-        </>
-        )}
 
         {/* Onboarding tracker — docked above the footer on every screen.
             Hides itself once dismissed (post-completion). */}
@@ -1194,7 +1207,7 @@ export default function Sidebar({
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
             Above the workspace control, which stays docked with the account row. */}
-        {showsUserMenu && !firstRun && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
+        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
