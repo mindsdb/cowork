@@ -88,7 +88,7 @@ describe('coding-pty-host', () => {
     const proc = fakePty();
     spawnMock.mockReturnValue(proc);
 
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: ['--model', 'kimi'], cwd: '/proj', cols: 80, rows: 24, env: { FOO: 'bar' } });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: ['--model', 'kimi'], cwd: '/proj', cols: 80, rows: 24, env: { FOO: 'bar' } });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
 
     expect(spawnMock).toHaveBeenCalledWith('/bin/claude', ['--model', 'kimi'], expect.objectContaining({
@@ -114,7 +114,7 @@ describe('coding-pty-host', () => {
     (process as any).parentPort = parentPort;
     await import('./coding-pty-host');
 
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalled());
 
     expect(parentPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
@@ -127,7 +127,7 @@ describe('coding-pty-host', () => {
     const receipt = (writtenAt: unknown) => ({ type: 'write-receipt', receiptId: 'stop-1', writtenAt });
     sendKey();
     expect(parentPort.postMessage).toHaveBeenLastCalledWith(receipt(false));
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
     proc.write.mockImplementationOnce(() => expect(parentPort.postMessage).not.toHaveBeenCalledWith(receipt(expect.any(String))));
     sendKey();
@@ -144,7 +144,7 @@ describe('coding-pty-host', () => {
   });
 
   describe('the screen mirror', () => {
-    const START = { type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 20, rows: 4, env: {} };
+    const START = { type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 20, rows: 4, env: {} };
     /* The text of each row a screen answer holds, with trailing blanks dropped. */
     const rowsOf = (screen: { rows: Array<Array<{ text: string }>> }) =>
       screen.rows.map((row) => row.map((run) => run.text).join('').trimEnd());
@@ -573,7 +573,7 @@ describe('coding-pty-host', () => {
   it('routes write/resize/kill to the spawned pty', async () => {
     const proc = fakePty();
     spawnMock.mockReturnValue(proc);
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
 
     parentPort.send({ type: 'write', data: 'ls\n' });
@@ -588,7 +588,7 @@ describe('coding-pty-host', () => {
   it("carries the signal in 'exit' only when a signal ended the program", async () => {
     const proc = fakePty();
     spawnMock.mockReturnValue(proc);
-    parentPort.send({ type: 'start', claudePath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
     const lastMessage = () => parentPort.postMessage.mock.calls.at(-1)?.[0];
 
@@ -607,7 +607,7 @@ describe('coding-pty-host', () => {
     parentPort.send({ type: 'resize', cols: 100, rows: 40 });
     expect(proc.resize).not.toHaveBeenCalled();
 
-    parentPort.send({ type: 'start', claudePath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
     proc.resize.mockImplementationOnce(() => { throw new Error('ioctl(2) failed, EBADF'); });
     parentPort.send({ type: 'resize', cols: 100, rows: 40 });
@@ -622,7 +622,7 @@ describe('coding-pty-host', () => {
   it("on a kill, stops claude and posts 'exit' only once claude has exited", async () => {
     const proc = fakePty();
     spawnMock.mockReturnValue(proc);
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
 
     parentPort.send({ type: 'kill' });
@@ -637,7 +637,7 @@ describe('coding-pty-host', () => {
     const proc = fakePty();
     spawnMock.mockReturnValue(proc);
 
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     parentPort.send({ type: 'kill' });
     // Long enough for the mocked import to resolve, as the first test shows.
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -652,7 +652,7 @@ describe('coding-pty-host', () => {
       const proc = fakePty();
       spawnMock.mockReturnValue(proc);
 
-      parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {}, initialInput: 'hi\r' });
+      parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {}, initialInput: 'hi\r' });
       await vi.advanceTimersByTimeAsync(0);
       proc.emitData('output');
       await vi.advanceTimersByTimeAsync(5000);
@@ -673,7 +673,7 @@ describe('coding-pty-host', () => {
     async function startShell() {
       const proc = fakePty();
       spawnMock.mockReturnValue(proc);
-      parentPort.send({ type: 'start', claudePath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
+      parentPort.send({ type: 'start', cliPath: '/bin/zsh', args: ['-l'], cwd: '/proj', cols: 80, rows: 24, env: {} });
       await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
       return proc;
     }

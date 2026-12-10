@@ -11,7 +11,7 @@ import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
 import { patchWorkItem, type WorkItem } from '../workItems';
-import { PRIORITIES } from '../keys/workItemActions';
+import { PRIORITIES, usePageAction } from '../keys/workItemActions';
 import { PriorityMark } from './PriorityMark';
 import { priorityLabel } from './inboxLabels';
 
@@ -21,7 +21,7 @@ function dueDate(due: string, locale: string): string {
   return new Date(due + 'T00:00:00').toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
-export function WorkItemChips({ item, projectName }: { item: WorkItem; projectName?: string }) {
+export function WorkItemChips({ item, projectName, navigationActive }: { item: WorkItem; projectName?: string; navigationActive?: boolean }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const [dateOpen, setDateOpen] = useState(false);
   const [date, setDate] = useState('');
@@ -29,6 +29,13 @@ export function WorkItemChips({ item, projectName }: { item: WorkItem; projectNa
   const running = useRef(false);
   const [failed, setFailed] = useState<Patch | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  function openDate(open: boolean) {
+    setDate(item.due ?? '');
+    setDateOpen(open);
+  }
+  usePageAction('priority', item.id, navigationActive, () => { if (!busy) setMenuOpen(true); });
+  usePageAction('due', item.id, navigationActive, () => { if (!busy) openDate(true); });
 
   async function apply(patch: Patch) {
     if (running.current) return;
@@ -69,7 +76,7 @@ export function WorkItemChips({ item, projectName }: { item: WorkItem; projectNa
   return <div className="grid gap-2">
     <div className="flex flex-wrap items-center gap-2">
       <Menu ariaLabel={t('selection.priority')} align="start" open={menuOpen} onOpenChange={setMenuOpen}
-        trigger={<Button size="sm" disabled={busy} title={t('selection.setPriority')}>
+        trigger={<Button size="sm" disabled={busy} title={t('selection.setPriority') + ' (P)'} aria-keyshortcuts="P">
           <PriorityMark priority={item.priority} />{priority}<ChevronDown aria-hidden size={14} />
         </Button>}
         items={PRIORITIES.map(level => ({
@@ -80,8 +87,8 @@ export function WorkItemChips({ item, projectName }: { item: WorkItem; projectNa
           aria: { role: 'menuitemradio', 'aria-checked': level === item.priority },
           onClick: () => { void apply({ priority: level }); },
         }))} />
-      <Button size="sm" disabled={busy} title={t('selection.setDue')} aria-expanded={dateOpen}
-        onClick={() => { setDate(item.due ?? ''); setDateOpen(!dateOpen); }}>
+      <Button size="sm" disabled={busy} title={t('selection.setDue') + ' (D)'} aria-keyshortcuts="D" aria-expanded={dateOpen}
+        onClick={() => openDate(!dateOpen)}>
         <Calendar aria-hidden size={13} className="text-ink-3" />{due}<ChevronDown aria-hidden size={14} />
       </Button>
       {line && <span className="text-[12.5px] text-ink-3">{line}</span>}

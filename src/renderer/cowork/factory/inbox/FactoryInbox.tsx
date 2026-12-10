@@ -37,13 +37,15 @@ export { useFactoryInbox } from './useFactoryInbox';
 export { WorkItemOpenerProvider } from './workItemOpener';
 export { InboxSnapshotProvider } from './inboxSnapshot';
 
-export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, navigationActive }: StartCatalog & {
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;
   storeKey?: string;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
   onOpenMemories?: () => void;
   onOpenPage?: OpenLibraryTab;
   navigationActive?: boolean;
+  visible?: boolean;
+  connected?: boolean;
   projectName?: (id: string) => string | undefined;
 }) {
   const { asks, load } = inbox;
@@ -120,7 +122,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} navigationActive={navigationActive} models={models}>
+      onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} models={models}>
       {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
       {load.stale && <InboxLoadLine load={load} hasEntries />}

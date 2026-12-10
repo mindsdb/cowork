@@ -204,8 +204,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Votre premier artefact en direct",
-    "body": "Votre premier artefact en direct est prêt. Il se trouve ici. Ouvrez-le quand vous voulez, ou publiez-le pour partager une URL en direct.",
+    "ariaLabel": "Votre premier artefact",
+    "body": "Votre premier artefact est prêt. Il se trouve ici. Ouvrez-le quand vous voulez, ou publiez-le pour partager une URL en direct.",
     "gotIt": "OK",
     "showMe": "Me montrer"
   }

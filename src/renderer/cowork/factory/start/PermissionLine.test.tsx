@@ -15,8 +15,9 @@ function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermission
 }
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
-  return { harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
+  return { harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false,
+    ...fields };
 }
 
 function show(view: PermissionView, flowAgent: FlowAgent = 'build', agent = 'Build', askFirst = false, disabled = false) {
@@ -44,15 +45,29 @@ const engine = (permission: AskPermission | null): PermissionView => ({ kind: 'e
 const reading = (value: ClaudePermissionReading | CodexPermissionReading, copies = true, folderUnknown = false): PermissionView =>
   ({ kind: 'reading', reading: value, copies, folderUnknown });
 const unknownTail = 'Claude Code skips that file, so the agent can’t start until you fix it.';
+const claudeDetail = (agent: string) =>
+  `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
 
 describe('the Claude Code line', () => {
+  /* The card holds a Claude Code agent's pick on unless the user turns it off. */
   it('names bypassPermissions with the warning that the Linear and GitHub tools and git push still ask first', () => {
-    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })));
+    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })), 'build', 'Build', true);
     expect(row('Permissions: bypassPermissions, from your Claude Code settings.')).toBeVisible();
     expect(row('This agent runs without Claude Code’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
       + 'which still ask first.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(claudeDetail('Build'))).toBeVisible();
+  });
+
+  it('says what Ask in the Inbox does under a Claude Code warning only while the pick is on', () => {
+    const { page } = show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })), 'build', 'Build', false);
+    const toggle = screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+    expect(toggle.closest('li')).toHaveAttribute('data-level', 'warning');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
+    page.unmount();
+    show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })), 'build', 'Build', true);
+    expect(screen.getByText(claudeDetail('Build'))).toBeVisible();
   });
 
   it('shows the dontAsk warning, and Ask in the Inbox picks ask-first for this agent', async () => {
@@ -67,11 +82,13 @@ describe('the Claude Code line', () => {
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  /* With no warning, Ask in the Inbox takes a row of its own. */
   it('shows auto mode as a note, word for word, with no warning', () => {
     show(reading(claude({ defaultMode: 'auto', source: 'user' })));
     expect(row('In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks '
       + 'from this agent.').closest('li')).not.toHaveAttribute('data-level');
-    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(document.querySelector('[data-factory-permission] [data-level="warning"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }).closest('li')).toHaveClass('factory-permission__pick');
   });
 
   it('shows the built-in default with the auto note, and a folder’s auto that Claude Code does not apply', () => {
@@ -93,7 +110,8 @@ describe('the Claude Code line', () => {
       notApplied: { mode: 'bypassPermissions', scope: 'project' } })));
     expect(row('Permissions: default, since none of your Claude Code settings files sets a mode that Claude Code applies.')).toBeVisible();
     expect(row('This folder’s .claude/settings.json sets bypassPermissions, which is not applied by Claude Code.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(document.querySelector('[data-factory-permission] [data-level="warning"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }).closest('li')).toHaveClass('factory-permission__pick');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(screen.queryByText(/outranks/)).toBeNull();
   });
@@ -239,35 +257,155 @@ describe('the Claude Code line', () => {
     expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
-  it('drops ask-first once the setting no longer skips asks', () => {
-    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true);
-    expect(onAskFirst).toHaveBeenCalledWith(false);
+  it.each([
+    ['plan', claude({ defaultMode: 'plan', source: 'user' })],
+    ['a settings file that reads as unknown', claude({ unreadable: { scope: 'user', problem: 'not_json' } })],
+  ] as const)('keeps the ask-first pick on %s, which skips no asks, since a Claude Code agent asks first by default', (_label, value) => {
+    const { onAskFirst } = show(reading(value), 'build', 'Build', true);
+    expect(onAskFirst).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('keeps a frozen ask-first pick when the setting stops skipping asks, so a held go’s Retry still matches', () => {
-    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true, true);
+  it.each([
+    ['Claude Code’s built-in default', claude()],
+    ['plan for Build', claude({ defaultMode: 'plan', source: 'user' })],
+  ] as const)('offers Ask in the Inbox in a row of its own on %s, last in the line, and says what it does only while it is on', async (_label, value) => {
+    const user = userEvent.setup();
+    const { onAskFirst, page } = show(reading(value), 'build', 'Build', true);
+    const toggle = screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toBeEnabled();
+    const pickRow = toggle.closest('li')!;
+    expect(pickRow).toHaveClass('factory-permission__pick');
+    expect(pickRow).not.toHaveAttribute('data-level');
+    expect(pickRow.querySelector('svg')).toBeNull();
+    /* The pick and what it does close the list, after any note. */
+    const rows = [...document.querySelectorAll('[data-factory-permission] > li')];
+    expect(rows[rows.length - 2]).toBe(pickRow);
+    expect(rows[rows.length - 1]).toBe(screen.getByText(claudeDetail('Build')));
     expect(onAskFirst).not.toHaveBeenCalled();
+    await user.click(toggle);
+    expect(onAskFirst).toHaveBeenCalledExactlyOnceWith(false);
+    page.unmount();
+    show(reading(value), 'build', 'Build', false);
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
   });
 });
 
 describe('the Codex tab line', () => {
   it('shows the untrusted notice, with no recommendation and nothing to copy', () => {
     show(reading(codex({ approvalPolicy: 'untrusted' })), 'answer', 'Answer');
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from ~/.codex/config.toml.')).toBeVisible();
     expect(screen.queryByText(/^Recommended for/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
   it('names the file under $CODEX_HOME in the untrusted notice', () => {
     show(reading(codex({ approvalPolicy: 'untrusted', codexHomeFromEnv: true })), 'answer', 'Answer');
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from $CODEX_HOME/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from $CODEX_HOME/config.toml.')).toBeVisible();
+  });
+
+  it('names Codex’s system file in the untrusted notice when the policy comes from it, and sends the user to config.toml, which outranks it', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted", which /etc/codex/config.toml sets, and won’t start with it. '
+      + 'Set approval_policy in ~/.codex/config.toml, which outranks that file.')).toBeVisible();
+    expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
+    expect(paste('Paste this at the top of ~/.codex/config.toml to make it your default for every agent.')).toBeVisible();
+  });
+
+  it('names Codex’s managed file in the untrusted notice when the policy comes from it, with nothing to copy', () => {
+    const managed = { path: '/etc/codex/managed_config.toml', keys: ['approval_policy'] } as const;
+    show(reading(codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'managed', path: managed.path }, managed })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted", which /etc/codex/managed_config.toml sets, and won’t start with it. '
+      + 'Only an administrator can change that file.')).toBeVisible();
+    expect(screen.queryByText(/^Recommended for/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('names Codex’s system file when that is the file it couldn’t read, as a line that keeps Start off', () => {
+    show(reading(codex({ unknown: 'unreadable', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } })), 'answer', 'Answer');
+    expect(row('Permissions: unknown, since Cowork couldn’t read /etc/codex/config.toml.').closest('li')).toHaveAttribute('data-level', 'warning');
+  });
+
+  it.each([
+    ['config.toml', null, '~/.codex/config.toml'],
+    ['the managed file', { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const, '/etc/codex/managed_config.toml'],
+  ])('says Codex won’t start on a top-level profile in %s, by the file, with nothing to copy', (_case, adminFile, file) => {
+    show(reading(codex({ unknown: 'legacy_profile', adminFile })), 'answer', 'Answer');
+    expect(row(`Permissions: unknown, since Codex no longer supports profile in ${file} and won’t start with it.`).closest('li'))
+      .toHaveAttribute('data-level', 'warning');
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('names the keys the managed file sets, which a copy into config.toml can’t change', () => {
+    show(reading(codex({ sandboxMode: 'read-only', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] } })), 'answer', 'Answer');
+    expect(row('/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for sandbox_mode.')).toBeVisible();
+  });
+
+  it('says a managed custom profile outranks the sandbox Ask in the Inbox passes, which keeps that profile', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: 'corp', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+    expect(row('With “Ask in the Inbox for this agent”, Codex still runs Answer with default_permissions = "corp". '
+      + '/etc/codex/managed_config.toml, which an administrator sets, outranks the sandbox Cowork passes.')).toBeVisible();
+  });
+
+  it('says what Codex runs Build with after the go under a managed profile, and drops the step it outranks from the recommendation', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: ':read-only', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: -c default_permissions=":read-only" --ask-for-approval on-request.')).toBeVisible();
+    expect(screen.queryByText(/after your go on the plan\./)).toBeNull();
+    expect(row('After your go on the plan, Codex still runs Build with default_permissions = ":read-only". '
+      + '/etc/codex/managed_config.toml, which an administrator sets, outranks -c default_permissions=":workspace".')).toBeVisible();
+    expect(screen.queryByText(/With “Ask in the Inbox for this agent”/)).toBeNull();
+  });
+
+  it('says Codex runs Build read-only after the go under a managed sandbox_mode it holds to read-only', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', sandboxMode: 'danger-full-access', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    expect(row('After your go on the plan, Codex still runs Build read-only. An administrator sets sandbox_mode = "danger-full-access" in '
+      + '/etc/codex/managed_config.toml, and Codex then runs any other sandbox as read-only.')).toBeVisible();
+  });
+
+  it('keeps Build’s step after the go where a managed sandbox_mode lets it apply', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', sandboxMode: 'workspace-write', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request, then --sandbox workspace-write --ask-for-approval on-request '
+      + 'after your go on the plan.')).toBeVisible();
+    expect(screen.queryByText(/^After your go on the plan/)).toBeNull();
+  });
+
+  it('notes nothing more where Ask in the Inbox’s read-only sandbox outranks a managed built-in profile', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: ':danger-full-access', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    expect(screen.queryByText(/With “Ask in the Inbox for this agent”/)).toBeNull();
+  });
+
+  it('says a managed approval_policy outranks the ask-first choice too', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', adminFile: { layer: 'managed', path: '/etc/codex/managed_config.toml' },
+      managed: { path: '/etc/codex/managed_config.toml', keys: ['approval_policy', 'default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(row('/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for approval_policy, default_permissions. '
+      + 'Its approval_policy also outranks “Ask in the Inbox for this agent”.')).toBeVisible();
   });
 
   it('keeps the full-access warning beside the untrusted notice', () => {
     show(reading(codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' })));
     expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
       + 'which still ask first.')).toBeVisible();
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from ~/.codex/config.toml.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
   });
 
@@ -319,7 +457,7 @@ describe('the Codex tab line', () => {
 
   it('copies the read-only recommendation for Answer as TOML that replaces the keys the file sets', async () => {
     const user = userEvent.setup();
-    show(reading(codex({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write' })), 'answer', 'Answer');
+    show(reading(codex({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write', fileKeys: ['approval_policy', 'sandbox_mode'] })), 'answer', 'Answer');
     expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
@@ -329,31 +467,11 @@ describe('the Codex tab line', () => {
 
   it('copies default_permissions in place of sandbox_mode, and names the file under $CODEX_HOME', async () => {
     const user = userEvent.setup();
-    show(reading(codex({ defaultPermissions: ':workspace', codexHomeFromEnv: true, configFile: '/opt/codex/config.toml',
+    show(reading(codex({ defaultPermissions: ':workspace', fileKeys: ['default_permissions'], codexHomeFromEnv: true, configFile: '/opt/codex/config.toml',
       rulesFile: '/opt/codex/rules/default.rules' })), 'answer', 'Answer');
     await user.click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', default_permissions: ':read-only' });
     expect(paste('Replace default_permissions in $CODEX_HOME/config.toml with these lines.')).toBeVisible();
-  });
-
-  it('copies the lines for the active profile’s table, with no table header', async () => {
-    const user = userEvent.setup();
-    show(reading(codex({ profile: 'yolo', approvalPolicy: 'never', sandboxMode: 'danger-full-access' })), 'answer', 'Answer');
-    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
-    const lines = await navigator.clipboard.readText();
-    expect(lines).not.toContain('[');
-    expect(parseToml(lines)).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
-    expect(paste('Set these under [profiles.yolo] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
-  });
-
-  it('quotes a profile name TOML can’t write bare, so the table it names is the profile’s', async () => {
-    const user = userEvent.setup();
-    show(reading(codex({ profile: 'gpt-4.1', approvalPolicy: 'never' })), 'answer', 'Answer');
-    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
-    expect(paste('Set these under [profiles."gpt-4.1"] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
-    const table = [...document.querySelectorAll('.factory-permission__paste code')].map(node => node.textContent).find(text => text?.startsWith('['));
-    const file = `profile = "gpt-4.1"\n${table}\n${await navigator.clipboard.readText()}`;
-    expect(parseToml(file)).toEqual({ profile: 'gpt-4.1', profiles: { 'gpt-4.1': { approval_policy: 'on-request', sandbox_mode: 'read-only' } } });
   });
 
   it('adds one prefix rule per Git verb for Build, for rules/default.rules, and none for git push', async () => {
@@ -428,6 +546,25 @@ describe('the Codex · MindsHub line with no setting on the ask', () => {
     show(engine(null));
     expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+});
+
+/* A Codex tab's and the engine's pick follows the warning, as a Claude Code
+   agent's does not. */
+describe('Ask in the Inbox on a Codex tab or engine line with no warning', () => {
+  it.each([
+    ['a Codex tab', reading(codex())],
+    ['Codex · MindsHub', engine({ engine_mode: 'supervised', skips_asks: false })],
+  ] as const)('drops ask-first on %s once the setting no longer skips asks, and offers no pick', (_label, view) => {
+    const { onAskFirst } = show(view, 'build', 'Build', true);
+    expect(onAskFirst).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(screen.queryByText(/for this agent only/)).toBeNull();
+  });
+
+  it('keeps a frozen ask-first pick when the setting stops skipping asks, so a held go’s Retry still matches', () => {
+    const { onAskFirst } = show(reading(codex()), 'build', 'Build', true, true);
+    expect(onAskFirst).not.toHaveBeenCalled();
   });
 });
 

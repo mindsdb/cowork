@@ -51,12 +51,14 @@ it('hides effort for a listed default model with no advertised levels', () => {
   expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull();
 });
 
-it.each([undefined, modelMeta.modelEfforts])('keeps the default effort editable on a stored list (held efforts: %j)', async heldEfforts => {
+it.each([undefined, { gpt: { efforts: ['high', 'max', 'ultra'] } }])('keeps the default effort editable on a stored list (held efforts: %j)', async heldEfforts => {
   const user = userEvent.setup();
   render(<StartPicks {...props} settings="defaults" modelMeta={{
     modelEfforts: heldEfforts, engineCatalog: { ...modelMeta.engineCatalog, source: 'stored' },
   }} />);
   await user.click(screen.getByRole('button', { name: 'Effort' }));
+  expect(screen.queryByRole('menuitemradio', { name: 'Max' })).toBeNull();
+  expect(screen.queryByRole('menuitemradio', { name: 'Ultra' })).toBeNull();
   await user.click(await screen.findByRole('menuitemradio', { name: 'Xhigh' }));
   expect(props.onChange).toHaveBeenCalledWith({ ...engine, effort: 'xhigh' });
 });
@@ -101,6 +103,26 @@ const hubMeta = {
   modelEfforts: Object.fromEntries(hubIds.filter(id => id !== 'mindshub_air').map(id => [id, levels])),
 };
 
+const storedEngineMeta = {
+  engineCatalog: { defaultModel: 'known-model', models: [], source: 'stored' as const },
+  modelEfforts: { 'known-model': { efforts: ['high', 'max', 'ultra'] } },
+};
+
+it.each([
+  ['gpt-sol-6-1', undefined, ['Low', 'Medium', 'High', 'Xhigh']],
+  ['unknown-model', undefined, []],
+  ['known-model', storedEngineMeta, ['High']],
+] as const)('only offers supported efforts when %s lacks a live catalog entry', async (model, meta, expected) => {
+  render(<StartPicks {...composerProps} engineSupported pick={{ ...engine, model }} modelMeta={meta} />);
+  const button = screen.queryByRole('button', { name: 'Effort' });
+  if (!expected.length) {
+    expect(button).toBeNull();
+    return;
+  }
+  await userEvent.click(button!);
+  expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', ...expected]);
+});
+
 describe('claudeCodeModels', () => {
   it('names the newest pinned model of each Claude family in Claude Code\'s order, under the id it launches', () => {
     expect([...claudeCodeModels(hubModels, hubMeta)]).toEqual([
@@ -138,7 +160,8 @@ describe('Claude Code\'s model menu with MindsHub\'s catalog', () => {
     await user.click(screen.getByRole('combobox', { name: 'Model' }));
     await user.click(screen.getByRole('option', { name: 'Sonnet 5.5' }));
     expect(onChange).toHaveBeenLastCalledWith({ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' });
-    rerender(<StartPicks {...claudeProps} onChange={onChange} pick={{ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' }} />);
+    const meta = { ...hubMeta, modelEfforts: { ...hubMeta.modelEfforts, 'sonnet-5-5': { efforts: [...levels.efforts, 'ultra'] } } };
+    rerender(<StartPicks {...claudeProps} modelMeta={meta} onChange={onChange} pick={{ ...DEFAULT_START_PICK, model: 'claude-sonnet-5-5' }} />);
     await user.click(screen.getByRole('button', { name: 'Effort' }));
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
   });

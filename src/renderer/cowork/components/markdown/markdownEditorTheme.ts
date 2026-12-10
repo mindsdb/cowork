@@ -50,6 +50,12 @@ const editorTheme = /*@__PURE__*/ EditorView.theme({
     fontFamily: 'var(--font-mono, ui-monospace, Menlo, monospace)', fontVariantLigatures: 'none', lineHeight: '1.75',
   },
   '.cm-content': { padding: '18px 22px' },
+  /* The format toolbar sits inside the border, above the source, with a
+     divider line under it. The selectors match CodeMirror's base theme for
+     panels, which this theme follows, so these win. */
+  '&.cm-editor .cm-panels': { backgroundColor: 'transparent', color: 'inherit' },
+  '&.cm-editor .cm-panels-top': { borderBottom: '1px solid var(--line, #1E2A44)' },
+  '.cm-markdown-toolbar': { display: 'flex', alignItems: 'center', gap: '2px', padding: '6px 15px' },
   '.cm-line': { padding: '0' },
   /* A heading sets only its size: the file's blank line between blocks
      spaces it from the line above. */

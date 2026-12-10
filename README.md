@@ -19,7 +19,11 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ## Factory Library
 
+When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
+
 In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
+
+On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. History opens its versions, including edits made outside Cowork.
 
 ## Shared projects
 
@@ -449,19 +453,23 @@ assets/
 
 ### Factory workspace
 
-In Factory, open Inbox, Agents, Library, or Start work from the side bar. Opening the same item again focuses its tab, including when it is in the other pane. Inside a work item, follow an agent or page and use Back or Forward to return. Closing an agent tab leaves its session running. End agent is a separate action on the agent page.
+In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Start work from it, or a work item's row. The work item in view stays marked and expanded in the side bar, with its agents and its three newest findings, and **Show all** opens the Library list for that work item. Each open is a step in the pane's history, and the bar above the pane shows Back, Forward and a breadcrumb that names the work item and the view. Hold Back, or right-click it, for a **Back to** menu of the earlier steps. An item shows in one pane only: opening it while the other pane shows it moves focus there. Leaving an agent's page leaves its session running. End agent is a separate action on the agent page.
 
-The Welcome tab and the Start work tab show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
+Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
 
-Use **Split right** or drag a tab to the other half of the window to work side by side. Drag the divider to resize the panes. Command-click a Library link to open it in the other pane. If its tab already exists, it moves there with its history. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores the tabs, split and selected work item. A temporary load failure offers Retry or Close. A confirmed deletion removes the missing item.
+Welcome and Start work show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
-On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar and ⌘W closes the focused tab. Use ⌘[ and ⌘] for that tab's history. On Windows and Linux use Ctrl for these shortcuts.
+For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
+
+Use **Split to the right** in the bar to work side by side, and drag the divider to resize the panes. Command-click a side bar row or a Library link, or right-click a row and choose **Open in split view**, to open it in the other pane. A view moved there keeps its state, and the first pane steps back to the view before it. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores each pane's history, the split and the active pane. A temporary load failure offers Retry or Back. A confirmed deletion drops the missing item, and its pane shows the step before it.
+
+On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar, ⌘\ splits the workspace and ⌘W closes the split view. Use ⌘[ and ⌘] for the active pane's history. On Windows and Linux use Ctrl for these shortcuts.
 
 ### Search in Factory
 
 Press **Cmd+K** from a Factory view to search your work items by number or title, agents by name or work item, Library pages by title, and messages by subject. Enter `12` or `#12` to see work item 12 first, even if other titles mention its number. Work items stay searchable after they close or leave the Inbox.
 
-Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent tab. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
+Select a result to open and focus its destination. Selecting an ended agent reveals its row in Agents. A message opens its sender’s agent page. Press **Esc** to return to where you opened search. In a list with a search field, press **/** to focus that field.
 
 ### Factory Inbox rows
 

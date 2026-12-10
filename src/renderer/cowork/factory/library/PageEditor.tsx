@@ -19,8 +19,8 @@ import { mergeBase, wholeTextClash } from './mergeBase';
 import { NewerVersionBar } from './NewerVersionBar';
 import { reportClosingSaveFailure } from './closingSaveFailures';
 import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
-import { setTabEditMark, type PageEditMark } from './pageEditMarks';
-import { setTabEditSave } from './pageEditSaves';
+import { setViewEditMark, type PageEditMark } from './pageEditMarks';
+import { setViewEditSave } from './pageEditSaves';
 import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
 import { formatMegabytes } from './sourcePages';
 import type { StatusLine } from './StatusRegion';
@@ -30,7 +30,7 @@ import {
   DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
 } from './usePageSave';
 import { VersionDiff } from './VersionDiff';
-import { WorkspaceTabContext } from '../workspace/workspaceTabContext';
+import { WorkspaceViewContext } from '../workspace/workspaceViewContext';
 
 
 export interface PageEditView {
@@ -102,10 +102,9 @@ interface OpenEdit {
   finish: (handOverRestored: boolean) => void;
 }
 
-/* The open edit session of each page. The workspace can show one page in two
-   panes, or in a work item's tab and in the page's own tab, and each of them
-   could open the page in Edit, with an editor writing the one draft the
-   window keeps of the page. */
+/* The open edit session of each page. The window can mount one page in more
+   than one view, and each of them could open the page in Edit, with an
+   editor writing the one draft the window keeps of the page. */
 const openEdits = new Map<string, OpenEdit>();
 
 /* The pages an edit is about to open on, each with the claim of the wait that
@@ -425,7 +424,7 @@ export function PageEditSession({
 
   /* A save reports its own failure in the save state, so the calls below
      that a timer makes don't wait for it. A restored draft's two minutes run
-     while the page shows, so a page restored in a hidden tab keeps its line
+     while the page shows, so a page restored in a hidden view keeps its line
      and Discard until the user sees them. */
   const restoredShown = opening.kind === 'open' && opening.restoredAt !== null;
   useEffect(() => {
@@ -667,24 +666,24 @@ export function PageEditSession({
 
   const shown: SaveState = restoredShown ? { kind: 'unsaved' } : state;
   const words = statusWords(shown);
-  /* The workspace tab that holds the edit marks a draft that isn't saved. */
-  const tabKey = useContext(WorkspaceTabContext);
+  /* The workspace view that holds the edit marks a draft that isn't saved. */
+  const viewKey = useContext(WorkspaceViewContext);
   const [markOwner] = useState(() => ({}));
   const mark: PageEditMark | null = shown.kind === 'saving' ? 'saving'
     : shown.kind === 'unsaved' || shown.kind === 'failed' ? 'unsaved' : null;
   useEffect(() => {
-    if (tabKey !== null) setTabEditMark(tabKey, markOwner, mark);
-  }, [tabKey, markOwner, mark]);
+    if (viewKey !== null) setViewEditMark(viewKey, markOwner, mark);
+  }, [viewKey, markOwner, mark]);
   useEffect(() => () => {
-    if (tabKey !== null) setTabEditMark(tabKey, markOwner, null);
-  }, [tabKey, markOwner]);
-  /* The tab offers the edit's save to the workspace's Cmd-S, which runs it
+    if (viewKey !== null) setViewEditMark(viewKey, markOwner, null);
+  }, [viewKey, markOwner]);
+  /* The view offers the edit's save to the workspace's Cmd-S, which runs it
      while focus sits outside every view. */
   useEffect(() => {
-    if (tabKey === null) return;
-    setTabEditSave(tabKey, markOwner, () => { void save(); });
-    return () => setTabEditSave(tabKey, markOwner, null);
-  }, [tabKey, markOwner, save]);
+    if (viewKey === null) return;
+    setViewEditSave(viewKey, markOwner, () => { void save(); });
+    return () => setViewEditSave(viewKey, markOwner, null);
+  }, [viewKey, markOwner, save]);
   /* The page's role=status regions hold its lines, so the save state is a
      polite live text of its own. It is in the page from the start, empty
      and with no height while nothing changed: a screen reader reads the

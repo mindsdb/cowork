@@ -12,12 +12,13 @@
 
 /* The highlight names and fallback classes tray.css styles. */
 export const TRAY_MARK = 'library-tray';
+export const TRAY_SENT = 'library-tray-sent-passage';
 export const TRAY_PENDING = 'library-tray-pending';
 
 export interface TrayMarkLayer {
   /* Replaces this layer's marks: one per note the reader found, and the
      passage a note box is open on. */
-  paint(marks: readonly Range[], pending: Range | null): void;
+  paint(marks: readonly Range[], pending: Range | null, sent?: readonly Range[]): void;
   clear(): void;
 }
 
@@ -47,9 +48,10 @@ function highlightLayer(): TrayMarkLayer {
   }
   return {
     clear,
-    paint(marks, pending) {
+    paint(marks, pending, sent = []) {
       clear();
       own = [...marks.map(range => ({ name: TRAY_MARK, range })),
+        ...sent.map(range => ({ name: TRAY_SENT, range })),
         ...(pending ? [{ name: TRAY_PENDING, range: pending }] : [])];
       for (const { name, range } of own) shared(name).add(range);
     },
@@ -71,7 +73,7 @@ function classLayer(): TrayMarkLayer {
   }
   return {
     clear,
-    paint(marks, pending) {
+    paint(marks, pending, sent = []) {
       clear();
       const add = (range: Range, name: string) => {
         const block = blockOf(range);
@@ -80,6 +82,7 @@ function classLayer(): TrayMarkLayer {
         marked.push({ element: block, name });
       };
       marks.forEach(range => add(range, TRAY_MARK));
+      sent.forEach(range => add(range, TRAY_SENT));
       if (pending) add(pending, TRAY_PENDING);
     },
   };

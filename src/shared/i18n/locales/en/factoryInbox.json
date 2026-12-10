@@ -6,7 +6,7 @@
     "list": "In a list",
     "item": "On a work item",
     "ask": "On an ask",
-    "tabs": "Tabs, panes and the Terminal",
+    "panes": "History, panes and the Terminal",
     "destinations": "Inbox, Agents, Library",
     "searchAll": "Search everything",
     "capture": "Capture a to-do",
@@ -33,7 +33,7 @@
     "dismissAsk": "Close it without answering",
     "back": "Back",
     "forward": "Forward",
-    "closeTab": "Close the tab",
+    "closePane": "Close the split view",
     "split": "Split to the right",
     "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
@@ -62,6 +62,13 @@
     "noPriority": "No priority"
   },
   "inbox": "Inbox",
+  "sidebar": {
+    "agentsOn": "Agents on {title}",
+    "findings": "Findings",
+    "findingsFrom": "Findings from {title}",
+    "showAll": "Show all",
+    "openInSplit": "Open in split view"
+  },
   "workItems": "Work items",
   "capture": "Capture a to-do (C)",
   "groups": {
@@ -135,7 +142,9 @@
   "page": {
     "details": "Details",
     "detailsSummary": "ticket, branch, PRs, created",
-    "missing": "This work item isn’t in the Inbox."
+    "missing": "This work item isn’t in the Inbox.",
+    "renameHint": "Enter saves · Esc cancels",
+    "title": "Work item title"
   },
   "fields": {
     "number": "Number",
@@ -235,6 +244,21 @@
     "interrupted": "Interrupted",
     "failed": "Failed",
     "done": "Done"
+  },
+  "sideBarAgentStates": {
+    "starting": "starting",
+    "waiting_on_trust": "waiting on trust",
+    "waiting_on_approval": "waiting on approval",
+    "working": "working",
+    "needs_you": "needs you",
+    "waiting_outside": "waiting outside",
+    "limit_reached": "usage limit",
+    "idle": "idle",
+    "stopping": "stopping",
+    "stopped": "stopped",
+    "interrupted": "interrupted",
+    "failed": "failed",
+    "done": "done"
   },
   "partStates": {
     "proposed": "Proposed",

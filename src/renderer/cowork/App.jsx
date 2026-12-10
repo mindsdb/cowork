@@ -26,7 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
-import { FactoryTabContent } from './factory/workspace/FactoryTabContent';
+import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
@@ -81,6 +81,7 @@ import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
 import ComingSoonModal from './components/ComingSoonModal';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint/SharePointSetupModal';
+import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
@@ -123,6 +124,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
@@ -133,6 +135,7 @@ import { useBootDecisions } from './hooks/useBootDecisions';
 import { usePendingDatasourceRefresh } from './hooks/usePendingDatasourceRefresh';
 import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
+import { useFirstRun } from './lib/firstRun';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useOnAnyFinished } from './hooks/useOnAnyFinished';
@@ -228,7 +231,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './lib/voice/callWork';
+import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
 import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
@@ -720,7 +723,7 @@ export function makeProjectDetailToken() {
 export default function App() {
   return (
     <ToastProvider>
-      <AppCore />
+      <FactoryWorkItemActions><AppCore /></FactoryWorkItemActions>
     </ToastProvider>
   );
 }
@@ -869,8 +872,9 @@ function AppCore() {
   const operateFromCallRef = useRef(null);
   const callScreenRef = useRef({});
   const callWorkRef = useRef(createCallWork());
-  // Queued messages the call waits on (lib/voice/callWork.js): the queue's
-  // drain and every queue write report to it.
+  // Queued messages something waits on (lib/voice/callWork.js): the voice
+  // call's requests, and a doc's "Edit with agent" (sendUntilTurnEnd). The
+  // queue's drain and every queue write report to it.
   const callQueueWatchRef = useRef(createQueueWatch());
   const voiceHistoryRef = useRef([]);
   // Tasks the call's search_tasks found, by id, so open_task can open one
@@ -1110,6 +1114,7 @@ function AppCore() {
   const [kindsEntry, setKindsEntry] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
+  const [teamsBotOpen, setTeamsBotOpen] = useState(false);
   const [customMcpOpen, setCustomMcpOpen] = useState(false);
   const [serverHelpOpen, setServerHelpOpen] = useState(false);
   // Pending delete confirm — task id whose delete is awaiting user
@@ -1486,6 +1491,9 @@ function AppCore() {
       // message gets redirected into answering a gone run. Alias-aware so a
       // tmp->canonical pre-adoption id is cleared too.
       releaseLiveStepsWithAliases(streaming);
+      // The aborted stream's own terminal never runs: whatever waits on this
+      // turn's end (a voice call, a doc's locked blocks) hears it here.
+      reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
       // task idle, so no explicit markInFlightDone. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
@@ -1637,6 +1645,16 @@ function AppCore() {
       const arr = prev[taskId];
       if (!arr || !arr.some((q) => q.id === itemId)) return prev;
       return { ...prev, [taskId]: arr.map((q) => (q.id === itemId ? { ...q, ...patch } : q)) };
+    });
+  };
+  // A deleted chat's queued messages never run: they leave the queue, so
+  // whatever follows them to their turn (queueWatch) stops waiting.
+  const dropQueueOf = (taskId) => {
+    if (!messageQueueRef.current[taskId]) return;
+    updateMessageQueue((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
     });
   };
   const removeFromQueue = (taskId, itemId) => {
@@ -2137,8 +2155,12 @@ function AppCore() {
     const reportsFailure = cid != null ? ownsRows(cid) : ids.some(ownsRows);
     if (reportsFailure && (!recovered || persistedFailure)) trackTurnFailed(cid, event);
     const dropped = !recovered && Boolean(cid) && isDroppedStream(event);
+    // Decided now, in the run that released the recovery: React may run the
+    // updater below only after a held send's stream has registered, and that
+    // stream would then disown the rows this recovery must still settle.
+    const owned = new Set(ids.filter(ownsRows));
     setTasks((prev) => prev.map((t) => {
-      if (!ids.includes(t.id) || !ownsRows(t.id)) return t;
+      if (!owned.has(t.id)) return t;
       if (recovered) {
         // The stream is over, so its live rows go before the merge, which
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
@@ -2280,13 +2302,17 @@ function AppCore() {
   const codeFixtureActive = import.meta.env.DEV
     && new URLSearchParams(window.location.search).has('codeFixture');
   const codeModeEnabled = codeFixtureActive || codeModeAccess.enabled;
+  // A new person's first visit, until their first task (ENG-5349): the
+  // sidebar starts as the rail and shows only what starting a task needs,
+  // the gallery opens, and New task drops the project picker and mode switch.
+  const firstRun = useFirstRun({ tasks, tasksStatus });
   // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
   // routes, and the derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow });
+  } = useSidebarNav({ isNarrow, firstRun });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2624,6 +2650,7 @@ function AppCore() {
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
+    firstRun,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
@@ -3290,16 +3317,28 @@ function AppCore() {
   // path.
   const selectTask = (id) => {
     if (sidebarPopout) setNavPopoutOpen(false);
+    // A doc waiting to dock beside another chat (one that never showed) is
+    // not brought up later, when that chat is opened for something else.
+    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
   };
+  // Nor once the person leaves the chat page before that chat showed.
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    lastRoute.current = route;
+  }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
-  // A preview's Open chat (lib/originChat): shows a chat, and says
-  // beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
+  // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
-    open: (id) => selectTaskRef.current(id),
+    open: (id, { dock } = {}) => {
+      if (dock) setDocToDock({ taskId: id, ...dock });
+      selectTaskRef.current(id);
+    },
     check: (id) => checkOriginChat(id, {
       tasks: tasksRef.current,
       deletedIds: deletedTaskIdsRef.current,
@@ -3813,6 +3852,12 @@ function AppCore() {
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
+    // Microsoft Teams (Bot) saves no credential: its own panel takes the
+    // person's opt-in instead of a connect chat.
+    if (connector.id === TEAMS_BOT_ENGINE) {
+      setTeamsBotOpen(true);
+      return;
+    }
     // SharePoint saves only through its own routes, which check the key with
     // Microsoft first, so it opens its own form instead of a connect chat.
     if (connector.id === SHAREPOINT_ENGINE) {
@@ -4034,7 +4079,7 @@ function AppCore() {
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
-  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+  const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
@@ -4056,9 +4101,9 @@ function AppCore() {
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);
-  // A new object each time Start work (⌘N) runs, so the Start tab's box takes the caret once.
+  // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
-  // In Factory the Terminal draws in the workspace's slot below its tabs and split.
+  // In Factory the Terminal draws in the workspace's slot below its panes.
   const { shown: terminalShown } = useTerminalPanel();
   const [terminalSlot, setTerminalSlot] = useState(null);
   const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
@@ -4238,9 +4283,9 @@ function AppCore() {
     modelProviders: settings.modelProviders,
     modelFamilies: settings.modelFamilies,
     modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
@@ -4414,13 +4459,13 @@ function AppCore() {
   const factorySourceProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspaceTabs.route?.kind === 'agent') {
-      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspaceTabs.route.id);
-      const workItemId = workspaceItems.receipts.get(workspaceTabs.route.id)?.workItemId;
+    if (workspacePanes.route?.kind === 'agent') {
+      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
+      const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
       const project = session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id;
       if (project) return project;
     }
-    if (workspaceTabs.route?.projectId && workspaceTabs.route.kind !== 'library' && workspaceTabs.route.kind !== 'start') return workspaceTabs.route.projectId;
+    if (workspacePanes.route?.projectId && workspacePanes.route.kind !== 'library' && workspacePanes.route.kind !== 'start') return workspacePanes.route.projectId;
     if (leftForFactory === 'code') {
       return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
     }
@@ -4443,13 +4488,13 @@ function AppCore() {
   const startFactoryWork = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setStartFocus({});
-    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
-  // "Update it with an agent" opens the Start tab on the page's project, and
-  // only that tab's box gets the opening.
+  // "Update it with an agent" opens the Start view on the page's project, and
+  // only that view's box gets the opening.
   usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspaceTabs.open({ kind: 'start', projectId });
+    workspacePanes.open({ kind: 'start', projectId });
   });
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
@@ -4463,7 +4508,7 @@ function AppCore() {
   const openFactoryView = (view) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (view === 'inbox') factoryInbox.showList();
-    else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
+    else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
   // Factory's Coordinator row opens the coordinator's panel beside the page,
   // on the project of the place the user came from, or closes it.
@@ -5203,7 +5248,16 @@ function AppCore() {
     // defaults to the task on screen. opts.output and opts.docRequest are
     // this message's doc choices (see enqueueMessage); a drained message
     // brings the doc context it was sent with as opts.docContext.
+    // opts.onTurnEnd is called once this message's own turn is over (a doc's
+    // "Edit with agent" unlocks the blocks it asked about then).
     const targetTask = opts.targetTask || currentTask;
+    if (opts.onTurnEnd) {
+      const { onTurnEnd, ...rest } = opts;
+      return sendUntilTurnEnd({
+        taskId: targetTask?.id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: (onQueued, onStarting) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued, onStarting }),
+      });
+    }
     if (!targetTask) return false;
     const targetProject = projects.find((project) => project.id === targetTask.projectId);
     if (targetProject && !canRunProject(targetProject)) return false;
@@ -5389,6 +5443,8 @@ function AppCore() {
     activeStreamingTaskIdRef.current = id;
     settingUpRef.current.add(id);
     activeStreamProducedRef.current = false; // fresh stream: no events yet
+    // The next turn to end here is this message's own (sendForOwnTurn).
+    opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
     // mid-stream. Marking immediately (rather than waiting for the
     // /in-flight-list poll to discover it) means reconcileTaskMessages
@@ -5736,7 +5792,7 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(request, [], { targetTask: existing, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
@@ -5891,7 +5947,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, [], { targetTask: task, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });
@@ -6234,7 +6290,10 @@ function AppCore() {
       targetTask,
       disabledConnections: next.disabledConnections,
       ...docChoices,
-    })).catch(() => {
+    })).then((sent) => {
+      // Nothing ran: whatever follows this item to its turn's end (queueWatch) stops waiting.
+      if (sent === false) reportTurnEnd([taskId], { error: 'not sent' });
+    }).catch(() => {
       enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
   };
@@ -6371,8 +6430,8 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact }, until that chat shows it
-  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [] }) => {
+  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
+  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
     const target = await resolveRepairConversation({
       artifact,
       tasks: tasksRef.current,
@@ -6393,8 +6452,11 @@ function AppCore() {
       const id = allocateConversationId();
       const placeholderId = `tmp-${Date.now()}`;
       setDocToDock({ taskId: id, placeholderId, artifact });
-      return sendFromApp(message, {
-        project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+      return sendUntilTurnEnd({
+        taskId: id, onTurnEnd, queueWatch: callQueueWatchRef.current,
+        send: () => sendFromApp(message, {
+          project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+        }),
       });
     }
     const loaded = chat;
@@ -6414,7 +6476,7 @@ function AppCore() {
       // waiting on the agent's question, never taken as the answer to it.
       started = await handleSendInTask(message, attachments, {
         targetTask: loaded, docRequest, disabledConnections: loaded.disabledConnections ?? [], skipPendingAnswer: true,
-        holdsOptimistic: true,
+        holdsOptimistic: true, onTurnEnd,
       });
     } finally {
       if (!started) clearOptimisticConversation(target.id);
@@ -6836,6 +6898,7 @@ function AppCore() {
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
       return;
     }
@@ -6847,6 +6910,7 @@ function AppCore() {
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       // Unpin only once the delete has really happened. Run in parallel, a
       // refused delete still committed the unpin server-side, and the
       // restored row came back silently unpinned across reloads.
@@ -7774,7 +7838,7 @@ function AppCore() {
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
   const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
-  const factorySettingsModelMeta = {
+  const factoryModelMeta = {
     ...modelMeta,
     engineCatalog: {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
@@ -7863,7 +7927,7 @@ function AppCore() {
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
-    // Factory's strip and the switch to Factory change workspace only, so the
+    // Factory's bar and the switch to Factory change workspace only, so the
     // user lands back on the Cowork task or Code session they left.
     if (next === 'factory' || (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code'))) {
       changeWorkspace(next);
@@ -7881,7 +7945,7 @@ function AppCore() {
     setHomeCompare(next === 'compare');
     navigate('home');
   };
-  const factoryRouteKind = workspaceTabs.route?.kind;
+  const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
   const factoryCounts = factoryCountsOf(factoryInbox);
   const factorySideBar = {
@@ -7896,14 +7960,17 @@ function AppCore() {
     groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
-      notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT} />,
+      notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
+      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
+        pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
+      onOpen={workspacePanes.open} online={serverOnline} />,
   };
-  const startProps = (projectId, sourceTab, pageUpdate = null, focusRequest = null) => ({
+  const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });
-  const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
+  const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
   // going to both sides (Drive and Notion picks stay with New task).
   const startComparisonFromHome = async ({ text, sides }) => {
@@ -8043,6 +8110,7 @@ function AppCore() {
         } : { display: 'contents' }}
       >
         <Sidebar
+          firstRun={firstRun}
           tasks={tasks}
           notices={notices}
           showCompare={showCompare}
@@ -8192,6 +8260,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            firstRun={firstRun}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -8279,7 +8348,7 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock.artifact : null}
+            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
             onDocDocked={() => setDocToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
@@ -8721,14 +8790,14 @@ function AppCore() {
               {i18n.t('workspace.layoutUnavailable', { ns: 'factory' })}
               <Button size="sm" onClick={factoryRestore.retry}>{i18n.t('load.retry', { ns: 'factoryInbox' })}</Button>
             </div>}
-            <FactoryWorkspace tabs={workspaceTabs} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
+            <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
-              renderRoute={(location, context) => <FactoryTabContent route={location} context={context} keysActive={factoryKeysActive}
+              renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
-                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={modelMeta}
-                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,
+                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
                 onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
@@ -8736,8 +8805,8 @@ function AppCore() {
               coordinator={coordinatorOpen && coordinatorProject ? (
                 <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
                   onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
-                  onOpenPage={(page, otherPane) => workspaceTabs.open({ ...page, kind: 'page' }, { otherPane })}
-                  models={factoryModels} modelMeta={modelMeta} />
+                  onOpenPage={(page, otherPane) => workspacePanes.open({ ...page, kind: 'page' }, { otherPane })}
+                  models={factoryModels} modelMeta={factoryModelMeta} />
               ) : null}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
@@ -8790,7 +8859,7 @@ function AppCore() {
               factoryAccountKey={codeSkillScopeKey}
               factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
               factoryModels={factoryModels}
-              factoryModelMeta={factorySettingsModelMeta}
+              factoryModelMeta={factoryModelMeta}
               onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
@@ -8860,7 +8929,7 @@ function AppCore() {
                 factoryAccountKey={codeSkillScopeKey}
                 factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
                 factoryModels={factoryModels}
-                factoryModelMeta={factorySettingsModelMeta}
+                factoryModelMeta={factoryModelMeta}
                 onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}
@@ -8876,7 +8945,7 @@ function AppCore() {
         <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
-      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openTab={workspaceTabs.open}
+      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
         factoryModels={factoryModels}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
@@ -8886,6 +8955,8 @@ function AppCore() {
       />
 
       {sharePointModals}
+
+      <TeamsBotModal open={teamsBotOpen} onClose={() => setTeamsBotOpen(false)} />
 
       <SharePointSetupModal
         open={sharePointSetupOpen}

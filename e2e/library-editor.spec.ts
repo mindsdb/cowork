@@ -717,3 +717,124 @@ for (const { locale, library, factory, shell, frame, oneLine } of [
     }
   });
 }
+
+const formatButton = (page: Page, name: string) =>
+  page.getByRole('toolbar', { name: 'Format' }).getByRole('button', { name, exact: true });
+
+/* Puts the caret at the start of line `number`, counted from 1. */
+async function goToLine(page: Page, number: number) {
+  await page.keyboard.press('ControlOrMeta+Home');
+  for (let line = 1; line < number; line += 1) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Home');
+}
+
+test('the toolbar sits above the source with its nine buttons, and Bold names its keys', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  const toolbar = page.getByRole('toolbar', { name: 'Format' });
+  await expect(toolbar.getByRole('button')).toHaveText(Array(9).fill(''));
+  const names = await toolbar.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
+  expect(names).toEqual(['Heading', 'Bold', 'Italic', 'Quote', 'Code', 'Link', 'Bulleted list', 'Numbered list', 'Task list']);
+  expect((await box(toolbar)).y).toBeLessThan((await box(firstLine(page))).y);
+  await formatButton(page, 'Bold').hover();
+  /* The hint's popup has no role of its own: find it by its key chip. */
+  const keys = page.locator('kbd', { hasText: /^(⌘|Ctrl\+)B$/ });
+  await expect(keys).toBeVisible();
+  await expect(keys.locator('..')).toHaveText(/^Bold\s*(⌘|Ctrl\+)B$/);
+});
+
+test('Esc then Shift-Tab moves focus from the source to the toolbar, the arrow keys move along it, and Tab goes back', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Tab');
+  await expect(formatButton(page, 'Heading')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(formatButton(page, 'Bold')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editorBox(page)).toBeFocused();
+});
+
+test('a toolbar click and Cmd-B bold the selected words and keep the focus in the text', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('Shift+End');
+  await formatButton(page, 'Bold').click();
+  await afterShellBlur(page);
+  await expect(firstLine(page)).toHaveText('**# Clock test**');
+  await expect(editorBox(page)).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(firstLine(page)).toHaveText('# Clock test');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(firstLine(page)).toHaveText('**# Clock test**');
+});
+
+test('formatting a CRLF page changes only the lines it touches, and Cmd-S keeps every CRLF and the byte order mark', async ({ page }) => {
+  await edit(page, '/?editor=crlf');
+  await goToLine(page, 40);
+  await formatButton(page, 'Bulleted list').click();
+  await goToLine(page, 41);
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.press('Shift+ArrowLeft');
+  await formatButton(page, 'Bold').click();
+  await goToLine(page, 42);
+  await formatButton(page, 'Heading').click();
+  await goToLine(page, 60);
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+ArrowDown');
+  await page.keyboard.press('Shift+End');
+  await formatButton(page, 'Numbered list').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.getByText('Saved, version 2', { exact: true })).toBeVisible();
+
+  const saved = await page.evaluate(async () => {
+    const response = await fetch('/api/v1/factory/library/pages/page-line-endings/versions/1');
+    const stored: PageVersionDetail = await response.json();
+    return { before: stored.body_markdown, after: window.posts[0].body_markdown };
+  });
+  expect(saved.after.startsWith('﻿')).toBe(true);
+  expect(/\r(?!\n)|(?<!\r)\n/.test(saved.after)).toBe(false);
+  const before = saved.before.split('\r\n');
+  const after = saved.after.split('\r\n');
+  expect(after).toHaveLength(before.length + 1);
+  const changed = after.flatMap((text, index) => (text !== before[index < 62 ? index : index - 1] ? [index + 1] : []));
+  expect(changed).toEqual([40, 41, 42, 60, 61, 62, 63]);
+  expect(after[39]).toBe('Line 40: the clock read 40 ms, and the light turned amber.');
+  expect(after[40]).toBe('- Line 41: the clock read 41 **ms**.');
+  expect(after[41]).toBe('## Line 42: the clock read 42 ms.');
+  expect(after.slice(59, 63)).toEqual(['1. Line 60: the clock read 60 ms.', '2. Line 61: the clock read 61 ms.',
+    '3. Line 62: the clock read 62 ms.', '4. ']);
+});
+
+test('a pasted web page arrives as Markdown, and nothing in it loads or runs', async ({ page }) => {
+  const images: string[] = [];
+  page.on('request', request => { if (request.resourceType() === 'image') images.push(request.url()); });
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Hi there');
+    data.setData('text/html', '<p>Hi <b>there</b> <img src=x onerror="document.title=\'ran\'"></p><script>document.title=\'ran\'</script>');
+    document.querySelector('.cm-content')?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(firstLine(page)).toHaveText('Hi **there**# Clock test');
+  await afterShellBlur(page);
+  expect(await page.title()).not.toBe('ran');
+  expect(images.filter(url => url.endsWith('/x'))).toEqual([]);
+});
+
+test('Tab nests a bullet under a numbered item at its text, and Read draws it inside that item', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('1. Run the login test');
+  await page.keyboard.press('Enter');
+  await formatButton(page, 'Bulleted list').click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Repeat it 100 times');
+  await expect(editorBox(page).locator('.cm-line').last()).toHaveText('   - Repeat it 100 times');
+  await option(page, 'Read').click();
+  await expect(page.locator('.library-reader ol li ul li')).toContainText('Repeat it 100 times');
+});

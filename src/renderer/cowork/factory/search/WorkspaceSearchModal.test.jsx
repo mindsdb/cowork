@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
 import { authFetch } from '../../api';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
-import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { WorkspaceSearchModal } from './WorkspaceSearchModal';
 
 vi.mock('../../api', async importOriginal => ({
@@ -25,7 +25,7 @@ const json = results => new Response(JSON.stringify({ results }));
 const input = () => screen.getByRole('combobox');
 
 function setup() {
-  const props = { factory: true, accountKey: 'alice', open: true, openTab: vi.fn(), onClose: vi.fn(),
+  const props = { factory: true, accountKey: 'alice', open: true, openView: vi.fn(), onClose: vi.fn(),
     onSelect: vi.fn(), onSearch: vi.fn(async () => ({ results: [recent] })), recents: [recent] };
   const view = render(<WorkspaceSearchModal {...props} />);
   return { ...view, props };
@@ -60,7 +60,7 @@ it('opens the existing search box with account-scoped results in Factory order a
   expect(option('Messages')).toHaveTextContent('Review asked Build: Which login fixture?');
   expect(option('Messages')).toHaveTextContent('Message · Fix the login flake');
   for (const group of ['Work items', 'Agents', 'Library', 'Messages']) fireEvent.click(option(group));
-  expect(props.openTab.mock.calls.map(([route]) => [route.kind, route.id]))
+  expect(props.openView.mock.calls.map(([route]) => [route.kind, route.id]))
     .toEqual([['workItem', 'wi12'], ['agent', 'a12'], ['page', 'p12'], ['agent', 'review-12']]);
   expect(props.onSelect).not.toHaveBeenCalled();
 });
@@ -111,7 +111,7 @@ it.each(['another account', 'Cowork'])('discards a late result when switching to
   else expect(screen.queryByText(recent.title)).toBeNull();
   await act(async () => reply(json([item])));
   expect(screen.queryByText(item.title)).toBeNull();
-  expect(props.openTab).not.toHaveBeenCalled();
+  expect(props.openView).not.toHaveBeenCalled();
 });
 
 it('starts a fresh lookup when reopening the same query or returning to it after an edit', async () => {
@@ -161,22 +161,22 @@ it.each([
 });
 
 function SearchWorkspace() {
-  const tabs = useWorkspaceTabs('alice');
+  const panes = useWorkspacePanes('alice');
   const [open, setOpen] = useState(false);
   return <>
-    <button onClick={() => tabs.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
-    <FactoryWorkspace tabs={tabs} keysActive onOpenSearch={() => setOpen(true)}
+    <button onClick={() => panes.open({ kind: 'page', id: page.id }, { otherPane: true })}>Open page in split</button>
+    <FactoryWorkspace panes={panes} keysActive onOpenSearch={() => setOpen(true)}
       startBox={<input aria-label="Welcome input" />} renderRoute={route => <p>{route.id}</p>} />
-    <WorkspaceSearchModal factory accountKey="alice" open={open} openTab={tabs.open} onClose={() => setOpen(false)} />
+    <WorkspaceSearchModal factory accountKey="alice" open={open} openView={panes.open} onClose={() => setOpen(false)} />
   </>;
 }
 
-it.each([false, true])('returns focus on cancel and focuses the selected result after opening (split: %s)', async split => {
+it.each([false, true])('returns focus on cancel and focuses the view of the selected result after opening (split: %s)', async split => {
   authFetch.mockResolvedValue(json([page]));
   render(<SearchWorkspace />);
   const user = userEvent.setup();
   if (split) await user.click(screen.getByRole('button', { name: 'Open page in split' }));
-  const origin = split ? screen.getByRole('textbox', { name: 'Welcome input' }) : screen.getByRole('tab', { name: 'Welcome' });
+  const origin = screen.getByRole('textbox', { name: 'Welcome input' });
   await user.click(origin);
   fireEvent.keyDown(origin, { key: 'k', metaKey: true });
   await waitFor(() => expect(input()).toHaveFocus());
@@ -187,10 +187,10 @@ it.each([false, true])('returns focus on cancel and focuses the selected result 
   query('login');
   await screen.findByRole('option');
   await user.keyboard('{Enter}');
-  const target = screen.getByRole('tab', { name: 'Library page' });
+  const target = screen.getByRole('region', { name: 'Library page' });
   await waitFor(() => expect(target).toHaveFocus());
-  expect(target).toHaveAttribute('aria-selected', 'true');
-  expect(screen.getByText(page.id)).toBeVisible();
+  expect(within(target).getByText(page.id)).toBeVisible();
+  expect(screen.getAllByText(page.id)).toHaveLength(1);
 });
 
 it('discards a late Cowork answer and keeps the current query visible', async () => {

@@ -161,7 +161,7 @@ import {
   TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
   type TrayWriter, type TraySendRequest, type TrayScreenRead,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
-  type TrayPrompt, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
+  type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
   FACTORY_TRAY_RELEASE_PATH, FACTORY_TRAY_SEND_NOTES_PATH, TRAY_HOLD_REASONS, TRAY_REMOVED_REASONS, trayReleasePath,
   traySendNotesPath, type TraySendRowNote, type TrayRelease, type TrayNoteEdit, type TrayNotesEdit,
@@ -825,7 +825,7 @@ describe('the factory launch contract with the sidecar', () => {
       engine_permission_mode: 'full_access' } satisfies FactoryStartPick;
     const opening = {
       prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
-        effort: 'medium', ultracode: false, mode: 'manual' },
+        effort: 'ultra', ultracode: false, mode: 'manual' },
       prefill_source: 'kind_of_work_table',
     } satisfies StartPrefill;
     const request = {
@@ -1411,7 +1411,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at'>();
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
-      | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'>();
+      | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
+      | 'passages'>();
+    expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
     expectTypeOf<keyof TrayStaleNotes>().toEqualTypeOf<'notes'>();
@@ -1461,6 +1463,7 @@ describe('the tray contract with the sidecar', () => {
       '  "answer": sorted(tray.TraySendAnswer.model_fields),',
       '  "prompt": sorted(tray.TrayPrompt.model_fields),',
       '  "row": sorted(tray.TraySendRow.model_fields),',
+      '  "passage": sorted(tray.TraySentPassage.model_fields),',
       '  "note": sorted(tray.TrayNote.model_fields),',
       '  "create": sorted(tray.TrayNoteCreate.model_fields),',
       '  "send_note": sorted(tray.TraySendNote.model_fields),',
@@ -1514,10 +1517,12 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
     expect(contract.row).toEqual([
       'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'note_count', 'notes', 'page_id',
-      'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'session_id', 'state', 'updated_at',
+      'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'session_id', 'state',
+      'updated_at',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
+    expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'resolved_version']);
     expect(contract.send_note).toEqual(['line', 'note_id', 'resolved_version']);
     expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
     expect(contract.delivery).toEqual(['after_keys', 'at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);

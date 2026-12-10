@@ -56,6 +56,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	@cd "$(CHECKOUT)" && FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
 	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
+	  src/renderer/cowork/components/markdown/markdownCommands.test.ts src/renderer/cowork/components/markdown/htmlToMarkdown.test.ts \
+	  src/renderer/cowork/components/markdown/MarkdownEditorFormat.test.tsx \
 	  src/renderer/cowork/components/markdown/LazyMarkdownEditor.test.jsx \
 	  src/renderer/cowork/components/artifact/ \
 	  src/renderer/cowork/components/doc/ \

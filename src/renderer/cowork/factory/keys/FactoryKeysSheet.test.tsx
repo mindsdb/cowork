@@ -19,7 +19,7 @@ describe('Factory Keys', () => {
     const sheet = within(await screen.findByRole('dialog', { name: 'Keys' }));
     expect(sheet.getByRole('heading', { level: 2, name: 'Keys' })).toBeVisible();
     expect(sheet.getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
-      'Anywhere in Factory', 'On a Library page', 'In a list', 'On a work item', 'On an ask', 'Tabs, panes and the Terminal',
+      'Anywhere in Factory', 'On a Library page', 'In a list', 'On a work item', 'On an ask', 'History, panes and the Terminal',
     ]);
 
     const groups = [
@@ -28,7 +28,7 @@ describe('Factory Keys', () => {
       ['In a list', 'JK ↵ ⇧J ⌘A / E X Z esc'],
       ['On a work item', 'F2 S P D E X Z'],
       ['On an ask', '⌘↵ Tab esc'],
-      ['Tabs, panes and the Terminal', '⌘[ ⌘] ⌘W ⌘\\ ⌘click ⌘J ⌘T ⌘esc'],
+      ['History, panes and the Terminal', '⌘[ ⌘] ⌘W ⌘\\ ⌘click ⌘J ⌘T ⌘esc'],
     ];
     for (const [name, expected] of groups) {
       const group = within(sheet.getByRole('region', { name }));
@@ -39,7 +39,7 @@ describe('Factory Keys', () => {
     expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');
     const item = within(sheet.getByRole('region', { name: 'On a work item' }));
     expect(item.getByText('Start work on a to-do').nextElementSibling).toHaveTextContent('S');
-    const terminal = within(sheet.getByRole('region', { name: 'Tabs, panes and the Terminal' }));
+    const terminal = within(sheet.getByRole('region', { name: 'History, panes and the Terminal' }));
     expect(terminal.getByText('Open a link in the other pane').nextElementSibling).toHaveTextContent('⌘click');
   });
 

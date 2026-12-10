@@ -49,6 +49,17 @@
   color: var(--ink-3, var(--ink));
 }
 
+/* "Ask in the Inbox for this agent" in a row of its own, on a Claude Code
+   line with no warning: no icon, so the button starts where the text of the
+   rows above it does, and sits at the row's start, not its right end. */
+.factory-permission__pick {
+  padding-left: 22px;
+}
+
+.factory-permission__pick .factory-permission__action {
+  margin-left: 0;
+}
+
 .factory-permission__copy {
   padding-left: 22px;
 }

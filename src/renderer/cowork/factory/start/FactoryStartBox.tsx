@@ -14,7 +14,7 @@ import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
-import { launchHarness, readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
+import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
@@ -253,13 +253,16 @@ function StartDraftForm({
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
-  let shownPick: FactoryStartPick = harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
+  /* A request waiting for its receipt replays its own pick, and an unedited
+     opening shows the sidecar's record. Any other pick is the one a Start box
+     start sends. */
+  let shownPick: FactoryStartPick = startBoxPick(harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK);
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
-  else if (draft.request || manualOpening) shownPick = draft.pick;
+  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
   else if (draftOpening) {
     const { harness: resolvedHarness, model, effort, ultracode } = draftOpening.prefill;
-    shownPick = { ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }), model, effort, ultracode };
+    shownPick = startBoxPick({ ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }), model, effort, ultracode });
   }
   function save(changed: StartDraft) {
     const next = keepingPage(changed);

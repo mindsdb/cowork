@@ -103,6 +103,15 @@ function seededAudience(a) {
   return { ...audience, ownerOnly: audience.ownerOnly === true };
 }
 
+/* Whether a save's answer says the people it was asked to email were emailed:
+   null when it asked nobody, or the answer doesn't say. */
+export function notifiedFromAnswer(r, access) {
+  const notify = access?.notify;
+  const asked = !!notify && ((notify.user_ids?.length || 0) + (notify.emails?.length || 0)) > 0;
+  if (!asked) return null;
+  return typeof r?.notified === 'boolean' ? r.notified : null;
+}
+
 // What a save's answer warns about: a link left live, connections published
 // without credentials.
 function savedNotice(r) {
@@ -147,6 +156,10 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [modified, setModified] = useState(!!artifact?.modified);
   const [phase, setPhase] = useState('idle'); // idle | publishing | updating | unpublishing | activating
   const [error, setError] = useState('');
+  /* Whether the last save's email to the people it added went out: true or
+     false when the server says, null when nobody was to be emailed or the
+     server doesn't say (an older cowork-server). */
+  const [lastNotified, setLastNotified] = useState(null);
   // What the last action left live that the person should know about, such as
   // an old link Cowork couldn't take down (linkLeftLive.js). '' for nothing.
   const [notice, setNotice] = useState('');
@@ -306,6 +319,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     // A throw after the server answered is not a failed request, so it must
     // not be classified like one (a TypeError there is a bug, not the network).
     let answered = false;
+    setLastNotified(null);
     try {
       // Same state machine, different transport. Both land on the server's
       // `publish_artifact`, so the response shape is identical — org mode just
@@ -364,6 +378,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setArtifactKey(next.artifactKey);
       setModified(false);
       setNotice(savedNotice(r));
+      setLastNotified(notifiedFromAnswer(r, access));
       setPendingDatasources([]);
       // The server records the owner before it answers, so every link a
       // publish answers with is on record as this person's.
@@ -676,7 +691,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly, artifactKey, modified,
     allowedTeamIds: teamIds, allowedUserIds: userIds, orgSharing, orgAudience,
     accessLoaded, accessLoadFailed,
-    phase, busy, error, setError, notice, linkOwnerRecorded,
+    phase, busy, error, setError, notice, linkOwnerRecorded, lastNotified,
     pendingDatasources,
     versions, versionsLoading,
     orgMode,

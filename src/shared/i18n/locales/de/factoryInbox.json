@@ -6,7 +6,7 @@
     "list": "In einer Liste",
     "item": "In einem Arbeitselement",
     "ask": "Bei einer Anfrage",
-    "tabs": "Tabs, Bereiche und Terminal",
+    "panes": "Verlauf, Bereiche und Terminal",
     "destinations": "Posteingang, Agenten, Bibliothek",
     "searchAll": "Alles durchsuchen",
     "capture": "To-do erfassen",
@@ -33,7 +33,7 @@
     "dismissAsk": "Ohne Antwort schließen",
     "back": "Zurück",
     "forward": "Vorwärts",
-    "closeTab": "Tab schließen",
+    "closePane": "Geteilte Ansicht schließen",
     "split": "Nach rechts teilen",
     "otherPane": "Link im anderen Bereich öffnen",
     "toggleTerminal": "Terminal ein- oder ausblenden",
@@ -62,6 +62,13 @@
     "noPriority": "Keine Priorität"
   },
   "inbox": "Posteingang",
+  "sidebar": {
+    "agentsOn": "Agenten für {title}",
+    "findings": "Erkenntnisse",
+    "findingsFrom": "Erkenntnisse zu {title}",
+    "showAll": "Alle anzeigen",
+    "openInSplit": "In geteilter Ansicht öffnen"
+  },
   "workItems": "Arbeitselemente",
   "capture": "To-do erfassen (C)",
   "groups": {
@@ -135,7 +142,9 @@
   "page": {
     "details": "Details",
     "detailsSummary": "Ticket, Branch, PRs, erstellt",
-    "missing": "Dieses Arbeitselement ist nicht im Posteingang."
+    "missing": "Dieses Arbeitselement ist nicht im Posteingang.",
+    "renameHint": "Eingabe speichert · Esc bricht ab",
+    "title": "Titel des Arbeitselements"
   },
   "fields": {
     "number": "Nummer",
@@ -235,6 +244,21 @@
     "interrupted": "Unterbrochen",
     "failed": "Fehlgeschlagen",
     "done": "Erledigt"
+  },
+  "sideBarAgentStates": {
+    "starting": "startet",
+    "waiting_on_trust": "wartet auf Vertrauen",
+    "waiting_on_approval": "wartet auf Genehmigung",
+    "working": "arbeitet",
+    "needs_you": "braucht Sie",
+    "waiting_outside": "wartet extern",
+    "limit_reached": "Nutzungslimit",
+    "idle": "inaktiv",
+    "stopping": "wird gestoppt",
+    "stopped": "gestoppt",
+    "interrupted": "unterbrochen",
+    "failed": "fehlgeschlagen",
+    "done": "erledigt"
   },
   "partStates": {
     "proposed": "Vorgeschlagen",

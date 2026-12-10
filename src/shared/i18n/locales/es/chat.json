@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "Este modelo",
       "restrictedTitle": "{model} está restringido",
+      "zdrRestrictedTitle": "{model} no está disponible con la retención cero de datos",
       "unavailableTitle": "{model} no está disponible ahora",
       "askOperatorBody": "Pide a tu operador que revise el modelo configurado y su acceso.",
       "restrictedBody": "Un administrador de tu organización restringió este modelo. Elige otro modelo en Configuración.",
+      "zdrRestrictedBody": "La retención cero de datos está activada en tu organización, así que este modelo no está disponible. Elige otro modelo en Configuración.",
       "needsCreditsTitle": "{model} necesita créditos",
       "needsCreditsBody": "No tienes suficientes créditos para este modelo. Recarga tu saldo para usarlo.",
       "disabledBody": "Este modelo está desactivado en tu espacio de trabajo. Elige otro modelo en Configuración.",
@@ -550,7 +552,7 @@
     "popoverTitle": "De dónde salió {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos en vivo; ábrelo o descárgalo desde ahí",
+    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
     "linkBlocked": "Enlace bloqueado: esquema de URL no compatible",
     "opensInNewWindow": " (se abre en una ventana nueva)",
     "copied": "Copiado",

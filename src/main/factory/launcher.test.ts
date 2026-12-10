@@ -16,7 +16,8 @@ import type { CodexCheckout } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import type { ClaudePermissionMode, CodexPermissionReading } from '../../shared/factory-permission';
 import { createAgentList, wireAgentList, type AgentListRun } from './agent-list';
-import { codexHookFingerprint, codexTrustArgs } from './codex-args';
+import { codexTrustArgs } from './codex-args';
+import type { CodexHookTrust } from './codex-hook-trust';
 import { readCodexLaunchConfig, type CodexAskServer, type CodexFolderTrust, type CodexLaunchConfig, type CodexRefFolder, type CodexTabFolder } from './codex-config';
 import { includedByCheckout, readGitBlob } from './git-read';
 import type { FactoryBranch } from './branch';
@@ -408,7 +409,7 @@ describe('a launch on a yes', () => {
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'writeFolder', 'fork', 'putHostedTab']);
     expect(h.hosts).toHaveLength(1);
     const [start] = h.hosts[0].started;
-    expect(start.claudePath).toBe('/Users/me/.local/bin/claude');
+    expect(start.cliPath).toBe('/Users/me/.local/bin/claude');
     expect(start.cwd).toBe(WORKTREE);
     expect(start.env).toMatchObject({ PATH: '/usr/bin', TERM: 'xterm-256color', COLORTERM: 'truecolor' });
     expect(start.args).toContain('--name');
@@ -448,7 +449,7 @@ describe('a launch on a yes', () => {
       permission_pick: null,
       cowork_tools: 'flags',
     }, 41);
-    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', claudeVersion: '2.1.335',
+    const agent = { sessionId: SESSION, launchSeq: 41, name: 'start-work-12', flowAgent: 'start_work', workItemId: 'wi_12', cliVersion: '2.1.335',
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, permissionMode: null, cwd: WORKTREE, commit: 'abc1234',
       running: true, exitCode: null };
     expect(result).toEqual({ ok: true, agent });
@@ -1963,7 +1964,7 @@ describe('a relaunch', () => {
     expect(contents).toMatchObject({ memoryMd: '# Rules\n', pluginSkills: [{ name: 'findings-format' }] });
     expect(JSON.stringify(contents.settings)).toContain('47311');
     const start = h.hosts[1].started[0];
-    expect(start).toMatchObject({ claudePath: '/Users/me/.local/bin/claude', cwd: WORKTREE, cols: 120, rows: 32 });
+    expect(start).toMatchObject({ cliPath: '/Users/me/.local/bin/claude', cwd: WORKTREE, cols: 120, rows: 32 });
     expect(start.env).toMatchObject({ PATH: '/usr/bin', TERM: 'xterm-256color' });
     expect(flagValue(start.args, '--resume')).toBe(HARNESS_ID);
     expect(flagValue(start.args, '--name')).toBe('start-work-12');
@@ -3583,7 +3584,7 @@ describe('the running Claude Code processes the agent list follows', () => {
     const changed = vi.fn();
     const h = harness({ preflight: WITH_TAB_ENV, overrides: { currentScope: () => scope, claudeProcessesChanged: changed } });
     const launcher = createFactoryLauncher(h.deps);
-    expect(launcher.claudeRunning()).toBe(false);
+    expect(launcher.cliRunning()).toBe(false);
     await launcher.launch('ask_1');
     expect(changed).toHaveBeenCalledOnce();
     const listed = {
@@ -3595,12 +3596,12 @@ describe('the running Claude Code processes the agent list follows', () => {
     expect(launcher.claudeProcesses()).toEqual([listed]);
     scope = 'two';
     expect(launcher.claudeProcesses()).toEqual([]);
-    expect(launcher.claudeRunning()).toBe(true);
+    expect(launcher.cliRunning()).toBe(true);
     scope = 'one';
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     expect(changed).toHaveBeenCalledTimes(2);
     expect(launcher.claudeProcesses()).toEqual([]);
-    expect(launcher.claudeRunning()).toBe(false);
+    expect(launcher.cliRunning()).toBe(false);
   });
 
   it('takes the spawn time from the pty host\u2019s started message, and a new launch of the session takes its own', async () => {
@@ -3637,7 +3638,7 @@ describe('the running Claude Code processes the agent list follows', () => {
       const run = vi.fn(async (): Promise<AgentListRun> => ({ ok: true, stdout: '[]' }));
       const connected = { origin: TARGET.origin, headers: {}, current: () => true };
       const list = createAgentList({
-        processes: () => launcher.claudeProcesses(), running: () => launcher.claudeRunning(), run,
+        processes: () => launcher.claudeProcesses(), running: () => launcher.cliRunning(), run,
         connect: () => connected, fetch: vi.fn(async () => Response.json({ sessions: [] })), homeDir: '/Users/me',
       });
       await vi.advanceTimersByTimeAsync(60_000);
@@ -3959,8 +3960,8 @@ describe('a Codex tab', () => {
     launch: { cliPath: CODEX, tabEnv: { source: 'login_shell', env: { PATH: '/usr/bin', HOME: '/Users/me' } } },
   };
   const READING: CodexPermissionReading = {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: '/Users/me/.codex/config.toml', rulesFile: '/Users/me/.codex/rules/default.rules', codexHomeFromEnv: false,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: '/Users/me/.codex/config.toml', rulesFile: '/Users/me/.codex/rules/default.rules', codexHomeFromEnv: false,
   };
   const CODEX_ANSWER = { harness: 'codex_tab', launch_mode: null, model: 'gpt-6-astra', effort: 'high' } as const;
   const TOKENS = { COWORK_SESSION_TOKEN: 'm'.repeat(43), COWORK_HOOK_TOKEN: 'h'.repeat(43), COWORK_TELEMETRY_TOKEN: 't'.repeat(43) };
@@ -3974,7 +3975,8 @@ describe('a Codex tab', () => {
   function codexConfig(folder: CodexTabFolder | CodexRefFolder | null, over: Partial<CodexLaunchConfig> = {}): CodexLaunchConfig {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
-      folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], reading: READING, ...over,
+      folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
+      retiredSetting: null, invalidSetting: null, reading: READING, ...over,
     };
   }
 
@@ -3993,10 +3995,10 @@ describe('a Codex tab', () => {
 
   /* `checkouts` is the trust of every checkout's main checkout root, by
      either read, or null when neither can read config.toml. */
+  /* `hooks`: whether Codex trusts Cowork's hooks, as hookTrust answers. */
   function codexDeps(options: {
-    trusted?: boolean; userExporter?: boolean; config?: null; rulesFail?: boolean; checkouts?: CodexFolderTrust | null;
+    hooks?: CodexHookTrust; userExporter?: boolean; config?: null; rulesFail?: boolean; checkouts?: CodexFolderTrust | null;
   } = {}): CodexLaunchDeps {
-    let trusted = options.trusted ?? true;
     const checkouts = options.checkouts === undefined ? 'trusted' : options.checkouts;
     return {
       config: vi.fn(async (_env: Readonly<Record<string, string>>, folder: CodexTabFolder | CodexRefFolder | null) => {
@@ -4005,11 +4007,9 @@ describe('a Codex tab', () => {
       }),
       checkoutTrust: vi.fn(async (_env: Readonly<Record<string, string>>, roots: readonly string[]) => (checkouts === null ? null
         : roots.map(() => checkouts))),
-      trust: {
-        trusted: vi.fn(async () => trusted),
-        remember: vi.fn(async () => { trusted = true; }),
-      },
+      hookTrust: vi.fn(async () => options.hooks ?? 'trusted'),
       installHeadersHelper: vi.fn(),
+      installShellHelper: vi.fn(),
       writeRules: vi.fn(async () => (options.rulesFail
         ? { ok: false as const, cause: 'not_a_directory' as const, error: new Error('Not a directory') }
         : { ok: true as const, written: true })),
@@ -4035,7 +4035,7 @@ describe('a Codex tab', () => {
   }
 
   it('opens the trust step on the first Codex go: hook definitions, no start line, no tokens', async () => {
-    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     const preflight = vi.spyOn(h.deps, 'preflight');
     const result = await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(result.ok).toBe(true);
@@ -4045,21 +4045,23 @@ describe('a Codex tab', () => {
     });
     expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'writeFolder', 'fork', 'putHostedTab']);
     const [start] = h.hosts[0].started;
-    expect(start.claudePath).toBe(CODEX);
+    expect(start.cliPath).toBe(CODEX);
     expect(start.args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(Object.keys(start.env).filter((key) => key.startsWith('COWORK_'))).toEqual([]);
-    /* Only Start again records the trust, so closing this step opens it again at the next go. */
-    expect(codex.trust.remember).not.toHaveBeenCalled();
+    /* The go asks the tab's codex, in the tab's environment. */
+    expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
+    /* Codex runs the agent in the trust step once the user trusts the hooks, so its shell check needs the helper too. */
+    expect(codex.installShellHelper).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
     expect(codex.writeRules).toHaveBeenCalledWith({
       folder: WORKTREE, sidecarMade: true, extraDirs: [OTHER_WORKTREE], env: expect.objectContaining({ PATH: '/usr/bin' }),
     });
     expect(Object.keys(vi.mocked(codex.writeRules).mock.calls[0][0].env).filter((key) => key.startsWith('COWORK_'))).toEqual([]);
-    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: true, claudeVersion: '0.174.0', ultracode: false });
+    expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: true, cliVersion: '0.174.0', ultracode: false });
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, permission_pick: null }), 41);
   });
 
   it('passes the ask-first pick and the Linear and GitHub prompts in the trust step too', async () => {
-    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }), answer: { ask_first: true } });
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), answer: { ask_first: true } });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
     const [start] = h.hosts[0].started;
     expect(start.args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: ASK_FIRST }));
@@ -4085,7 +4087,7 @@ describe('a Codex tab', () => {
     expect(start.env).toMatchObject(TOKENS);
     for (const token of Object.values(TOKENS)) expect(start.args.join(' ')).not.toContain(token);
     expect(codex.installHeadersHelper).toHaveBeenCalledWith(ACCOUNT_HOME);
-    expect(codex.trust.remember).not.toHaveBeenCalled();
+    expect(codex.installShellHelper).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
     const [, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
     expect(contents.tokens).toEqual({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43) });
     expect(h.deps.readPermissionKeys).not.toHaveBeenCalled();
@@ -4172,9 +4174,11 @@ describe('a Codex tab', () => {
     }
   });
 
-  it('refuses, before the go, what the one checkout’s project file adds: a reserved or unaddressable name, or a server Codex hasn’t loaded', async () => {
+  it('refuses, before the go, what the one checkout’s project file adds: a reserved or unaddressable name, a server Codex hasn’t loaded, or a setting Codex won’t start on', async () => {
     const unloaded = { file: '/Users/me/src/repo/.codex/config.toml', name: 'github' };
     const secret = { file: '/Users/me/src/wt/.codex/config.toml', name: 'linear' };
+    const retired = { file: '/Users/me/src/wt/.codex/config.toml', key: 'approval_policy', setting: 'approval_policy = "untrusted"', fix: 'remove' } as const;
+    const invalid = { file: '/Users/me/src/wt/.codex/config.toml', key: 'sandbox_mode', setting: 'sandbox_mode = "bogus"', fix: 'remove' } as const;
     for (const [over, checks] of [
       [{ reservedServers: ['cowork'] }, [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }]],
       [{ apps: [{ id: 'connector_lin', tools: [], links: ['acme.ws'] }] },
@@ -4182,6 +4186,9 @@ describe('a Codex tab', () => {
       /* A server only the project file of a folder with no trust entry adds refuses, with no warning beside it. */
       [{ folderTrust: 'unknown', unloadedServer: unloaded }, [{ code: 'codex_project_config_untrusted', level: 'refusal', detail: unloaded }]],
       [{ privateUrlServer: secret }, [{ code: 'codex_project_server_url_private', level: 'refusal', detail: secret }]],
+      /* A setting Codex won't start on, which the go would meet only after it made the branch and the worktree. */
+      [{ retiredSetting: retired }, [{ code: 'codex_config_retired_setting', level: 'refusal', detail: retired }]],
+      [{ invalidSetting: invalid }, [{ code: 'codex_config_invalid_setting', level: 'refusal', detail: invalid }]],
     ] as const satisfies readonly (readonly [Partial<CodexLaunchConfig>, readonly LaunchCheck[]])[]) {
       const { h, codex, launcher } = codexHarness();
       vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, isCheckoutRead(folder) ? over : {}));
@@ -4291,7 +4298,8 @@ describe('a Codex tab', () => {
         codex: {
           ...codexDeps(),
           config: vi.fn(async (env: Readonly<Record<string, string>>, folder: CodexTabFolder | CodexRefFolder | null) => (folder !== null && 'ref' in folder
-            ? readCodexLaunchConfig({ ...env, ...GIT_ENV, CODEX_HOME: codexHome }, dir, folder, diskConfigFiles, join(dir, 'no-system.toml'), readGitBlob, includedByCheckout)
+            ? readCodexLaunchConfig({ ...env, ...GIT_ENV, CODEX_HOME: codexHome }, dir, folder, diskConfigFiles,
+              { system: join(dir, 'no-system.toml'), managed: join(dir, 'no-managed.toml') }, readGitBlob, includedByCheckout)
             : codexConfig(folder))),
         },
         overrides: { mainCheckoutRoot: vi.fn(async () => null) },
@@ -4351,8 +4359,8 @@ describe('a Codex tab', () => {
   });
 
   it('passes a project-only server’s transport ahead of its prompts, in the launch and in the trust step', async () => {
-    for (const trusted of [true, false]) {
-      const { h, codex, launcher } = codexHarness({ codex: codexDeps({ trusted }) });
+    for (const hooks of ['trusted', 'untrusted'] as const) {
+      const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks }) });
       vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, {
         askServers: [{ name: 'linear_proj', tools: [], scope: { kind: 'config' }, transport: { key: 'command', value: './scripts/linear-mcp' } }],
       }));
@@ -4421,12 +4429,38 @@ describe('a Codex tab', () => {
   });
 
   it('refuses the trust step at the spawn in a folder Codex doesn’t trust', async () => {
-    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { folderTrust: folder === null ? null : 'untrusted' }));
     expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
       .toEqual({ ok: false, refusal: { code: 'spawn_checks', checks: [{ code: 'codex_folder_untrusted', level: 'refusal' }] } });
     expect(h.hosts).toEqual([]);
-    expect(codex.trust.remember).not.toHaveBeenCalled();
+    expect(codex.installShellHelper).not.toHaveBeenCalled();
+  });
+
+  it('fails the launch, before anything starts, when the shell check’s helper can’t be written', async () => {
+    for (const hooks of ['trusted', 'untrusted'] as const) {
+      const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks }) });
+      vi.mocked(codex.installShellHelper).mockImplementation(() => { throw new Error('EACCES'); });
+      expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+        .toEqual({ ok: false, refusal: { code: 'launch_failed', reason: 'files_failed' } });
+      expect(h.hosts).toEqual([]);
+    }
+  });
+
+  it('opens the trust step when Codex can’t say whether it trusts Cowork’s hooks', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'unread' }) });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(launcher.agents()[0].hooksNotListed).toBeUndefined();
+  });
+
+  it('opens the trust step marked not listed when Codex lists none of Cowork’s hooks, as when its hooks are turned off', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'not_listed' }) });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }));
+    expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
   });
 
   it('fails the launch when config.toml can’t be read at the spawn', async () => {
@@ -4482,15 +4516,18 @@ describe('a Codex tab', () => {
     expect(h.hosts[0].started[0].args.slice(4, 8)).toEqual(['--sandbox', 'read-only', '--ask-for-approval', 'on-request']);
   });
 
-  it('keeps a Codex tab out of the agent list’s processes, and Stop names its harness', async () => {
-    const { launcher } = codexHarness();
+  it('keeps a Codex tab out of the agent list’s processes, counts it as a running CLI until its exit, and Stop names its harness', async () => {
+    const { h, launcher } = codexHarness();
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(launcher.claudeProcesses()).toEqual([]);
+    expect(launcher.cliRunning()).toBe(true);
     expect(launcher.stopTerminal(SESSION)?.harness).toBe('codex_tab');
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    expect(launcher.cliRunning()).toBe(false);
   });
 
   it('keeps a trust step’s worktrees when the user quits Codex, and offers Start again rather than Resume', async () => {
-    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
@@ -4500,7 +4537,7 @@ describe('a Codex tab', () => {
   });
 
   it('releases a trust step’s kept worktrees at End, once', async () => {
-    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     h.hosts[0].post({ type: 'exit', exitCode: 0 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
@@ -4510,20 +4547,24 @@ describe('a Codex tab', () => {
   });
 
   it('releases a running trust step’s worktrees once at End', async () => {
-    const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     await launcher.end(SESSION, null);
     await vi.waitFor(() => expect(h.deps.releaseWorktrees).toHaveBeenCalled());
     expect(h.deps.releaseWorktrees).toHaveBeenCalledOnce();
   });
 
-  it('Start again stops the trust process, starts Codex with the go’s start line and records the trust', async () => {
+  it('Start again, once Codex trusts Cowork’s hooks, stops the trust process and starts Codex with the go’s start line', async () => {
     const { h, codex, launcher } = codexHarness({
-      codex: codexDeps({ trusted: false }),
+      codex: codexDeps({ hooks: 'untrusted' }),
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, start_line: 'Start work item 12.' }) }),
     });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    /* Start again asks the running trust step's codex, then the relaunch asks again. */
+    expect(codex.hookTrust).toHaveBeenNthCalledWith(2, { codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
+    expect(codex.hookTrust).toHaveBeenCalledTimes(3);
     expect(h.hosts[0].stops).toBeGreaterThan(0);
     expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, expect.objectContaining({ quitting: true }), 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
@@ -4534,22 +4575,49 @@ describe('a Codex tab', () => {
     expect(start.args).toContain('approvals_reviewer="user"');
     expect(start.env).toMatchObject(TOKENS);
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 42, running: true });
-    expect(codex.trust.remember).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ PATH: '/usr/bin' }), codexHookFingerprint(ACCOUNT_HOME));
-    /* The go's rules and Start again's: each start writes the worktree's rules again. */
+    /* The go's rules and helper and Start again's: each start writes them again. */
     expect(codex.writeRules).toHaveBeenCalledTimes(2);
     expect(codex.writeRules).toHaveBeenLastCalledWith(RULES);
+    expect(codex.installShellHelper).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([['untrusted', 'hooks_untrusted'], ['not_listed', 'hooks_not_listed'], ['unread', 'hooks_unread']] as const)(
+    'refuses Start again while Codex says %s of Cowork’s hooks, and keeps the trust step’s Codex open to trust them',
+    async (hooks, reason) => {
+      const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks }) });
+      await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+      expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason });
+      expect(h.hosts[0].stops).toBe(0);
+      expect(h.client.hostedTabExit).not.toHaveBeenCalled();
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+      expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: true });
+      expect(codex.hookTrust).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('Start again on an exited trust step while Codex still doesn’t trust the hooks asks for a Resume, which opens the trust step again', async () => {
+    const { h, codex, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, trust_step: true }) }),
+    });
+    await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+    expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'resume', harness_version: '0.174.0', telemetry: 'cowork' }, 41);
+    expect(h.hosts[1].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+    expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: true });
+    expect(codex.hookTrust).toHaveBeenCalledTimes(2);
   });
 
   it('Start again with no tab in this run relaunches the launch the agent row names, and the sidecar decides', async () => {
     const { h, codex, launcher } = codexHarness({
-      codex: codexDeps({ trusted: false }),
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, start_line: 'Start work item 12.' }) }),
     });
     expect(await launcher.startAgain(SESSION, 43)).toEqual({ ok: true });
     expect(h.client.relaunch).toHaveBeenCalledExactlyOnceWith(SESSION, { intent: 'start_again', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
     expect(h.hosts[0].started[0].args.slice(-3)).toEqual(['--no-daemon', '--', 'Start work item 12.']);
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true, pickHint: null });
-    expect(codex.trust.remember).toHaveBeenCalledOnce();
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
   });
 
@@ -4590,8 +4658,9 @@ describe('a Codex tab', () => {
   });
 
   it('refuses Start again, before the relaunch, in a folder Codex doesn’t trust', async () => {
-    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ trusted: false }) });
+    const { h, codex, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
+    vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
     vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, { folderTrust: folder === null ? null : 'untrusted' }));
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'checks' });
     expect(codex.config).toHaveBeenLastCalledWith(expect.anything(), { cwd: WORKTREE, mainCheckoutRoot: '/Users/me/src/repo' });
@@ -4609,8 +4678,8 @@ describe('a Codex tab', () => {
   it('restores with codex resume and no id: no -m, no start line, the overrides kept', async () => {
     const { h, codex, launcher } = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, resume_effort: null }) }) });
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
-    const { args, claudePath } = h.hosts[0].started[0];
-    expect(claudePath).toBe(CODEX);
+    const { args, cliPath } = h.hosts[0].started[0];
+    expect(cliPath).toBe(CODEX);
     expect(args[0]).toBe('resume');
     expect(args.at(-1)).toBe('--no-daemon');
     for (const absent of ['-m', '--']) expect(args).not.toContain(absent);
@@ -4657,30 +4726,50 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ pickHint: null });
   });
 
-  it('restores a trust step as the trust step, and records no trust', async () => {
-    const { h, codex, launcher } = codexHarness({
-      codex: codexDeps({ trusted: false }),
+  it('restores a trust step as the trust step', async () => {
+    const { h, launcher } = codexHarness({
+      codex: codexDeps({ hooks: 'untrusted' }),
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, trust_step: true }) }),
     });
     await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 });
     expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true });
-    expect(codex.trust.remember).not.toHaveBeenCalled();
   });
 
-  it('records no trust on a restore past the trust step', async () => {
-    const { codex, launcher } = codexHarness({ codex: codexDeps({ trusted: false }), relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id }) }) });
-    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
-    expect(codex.trust.remember).not.toHaveBeenCalled();
-  });
+  it.each(['untrusted', 'not_listed', 'unread'] as const)(
+    'opens the trust step for a relaunch past it while Codex says %s of Cowork’s hooks, and Start again resumes',
+    async (hooks) => {
+      const { h, codex, launcher } = codexHarness({
+        codex: codexDeps({ hooks }),
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, tab_open: false, pick_hint: 'The user picked Plan.' }) }),
+      });
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      expect(codex.hookTrust).toHaveBeenCalledExactlyOnceWith({ codexPath: CODEX, env: expect.objectContaining({ PATH: '/usr/bin' }), accountHome: ACCOUNT_HOME });
+      expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
+      expect(launcher.agents()[0]).toMatchObject({ trustStep: true, pickHint: null });
+      expect(launcher.agents()[0].hooksNotListed).toBe(hooks === 'not_listed' ? true : undefined);
+      /* Quitting Codex there leaves the agent Stopped, not done: the sidecar's launch is a resume's. */
+      h.hosts[0].post({ type: 'exit', exitCode: 0 });
+      await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: 0, pid: 4242 }, 42));
+      expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+      expect(launcher.agents()[0]).toMatchObject({ trustStep: true, running: false, resumable: false });
+      /* Once Codex trusts them, Start again resumes the conversation: the sidecar's answer owes no start line. */
+      vi.mocked(codex.hookTrust).mockResolvedValue('trusted');
+      expect(await launcher.startAgain(SESSION)).toEqual({ ok: true });
+      expect(h.client.relaunch).toHaveBeenLastCalledWith(SESSION, expect.objectContaining({ intent: 'resume' }), 42);
+      expect(h.hosts[1].started[0].args[0]).toBe('resume');
+      expect(launcher.agents()[0]).toMatchObject({ trustStep: false });
+    },
+  );
 
-  it('takes a relaunch’s trust step from the sidecar’s answer and reads no trust marker', async () => {
+  it('resumes a relaunch past the trust step while Codex trusts Cowork’s hooks', async () => {
     const { h, codex, launcher } = codexHarness({
-      codex: codexDeps({ trusted: false }),
+      codex: codexDeps({ hooks: 'trusted' }),
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id }) }),
     });
     expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
-    expect(codex.trust.trusted).not.toHaveBeenCalled();
+    expect(codex.hookTrust).toHaveBeenCalledOnce();
+    expect(codex.installShellHelper).toHaveBeenCalledExactlyOnceWith(ACCOUNT_HOME);
     expect(h.hosts[0].started[0].args[0]).toBe('resume');
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false });
   });

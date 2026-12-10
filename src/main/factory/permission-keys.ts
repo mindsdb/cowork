@@ -370,16 +370,21 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/* The code a failed file call's error carries, such as ENOENT, if any. */
+export function errorCode(error: unknown): string | undefined {
+  return (error as NodeJS.ErrnoException | undefined)?.code;
+}
+
 /* Errors that mean the file isn't there. Any other failure is a file that
    couldn't be read, never an empty one. */
 const MISSING_CODES = new Set(['ENOENT']);
 
 export function isMissingConfig(error: unknown): boolean {
-  return MISSING_CODES.has((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+  return MISSING_CODES.has(errorCode(error) ?? '');
 }
 
 function unreadableReason(error: unknown): UnreadableReason {
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const code = errorCode(error);
   if (code === 'EACCES' || code === 'EPERM') return 'permission_denied';
   if (code === 'EISDIR') return 'not_a_file';
   if (code === 'EFBIG') return 'too_large';

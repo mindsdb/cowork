@@ -1,24 +1,25 @@
 import type { FactorySearchHit } from '../../../../shared/factory-contract';
-import type { WorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import type { WorkspacePanes } from '../workspace/useWorkspacePanes';
 
-export function openFactorySearchResult(result: FactorySearchHit, open: WorkspaceTabs['open']): void {
+/** Opens a ⌘K result as one step in the active pane. */
+export function openFactorySearchResult(result: FactorySearchHit, open: WorkspacePanes['open']): void {
   switch (result.type) {
     case 'work_item':
-      open({ kind: 'workItem', id: result.id }, { atRoot: true });
+      open({ kind: 'workItem', id: result.id });
       break;
     case 'page':
       open({ kind: 'page', id: result.id });
       break;
     case 'agent':
       if (result.group === 'ended') {
-        open({ kind: 'agents', revealAgent: { id: result.id } }, { atRoot: true });
+        open({ kind: 'agents', revealAgent: { id: result.id } });
       } else {
-        open({ kind: 'agent', id: result.id }, { atRoot: true });
+        open({ kind: 'agent', id: result.id });
       }
       break;
     case 'message':
-      /* The agent tab hosts its sender while the Messages pane has no message list. */
-      open({ kind: 'agent', id: result.sender_id }, { atRoot: true });
+      /* The agent's page hosts its sender while the Messages pane has no message list. */
+      open({ kind: 'agent', id: result.sender_id });
       break;
   }
 }
