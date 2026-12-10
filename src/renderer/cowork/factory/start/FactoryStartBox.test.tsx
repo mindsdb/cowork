@@ -1076,6 +1076,33 @@ describe('Ask first', () => {
     }, expect.any(AbortSignal));
   });
 
+  /* A Codex pick keeps the ask-first choice its card recorded: the box adds
+     ask_first only for Claude Code, and never drops the user's own. */
+  it('keeps ask_first on a reopened engine opening the user turned it on for, after a model edit', async () => {
+    host.supportsEngine.mockReturnValue(true);
+    vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
+    host.launch.mockImplementationOnce(async () => {
+      status = { ...status, state: 'open', opened_seq: 38, original_opening: false,
+        pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, ask_first: true } };
+      return { ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } };
+    });
+    vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
+    render(<FactoryStartBox {...props} />);
+    await fill('Test the renderer', 'Tests');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByRole('alert');
+    expect(sentPick()).not.toHaveProperty('ask_first');
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name: /gpt.?other/i }));
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(postFirstStartAnswer).mock.calls[0][2]).toMatchObject({
+      decision: 'start', opened_seq: 38, pick: { harness: 'codex_engine', model: 'gpt-other', ask_first: true },
+    });
+  });
+
   it.each([
     ['Codex · MindsHub', 'codex_engine'],
     ['Codex · your sign-in', 'codex_tab'],

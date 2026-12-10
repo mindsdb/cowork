@@ -1563,6 +1563,9 @@ async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
   await waitFor(() => expect(start).toBeEnabled());
   if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  /* Every cell shows its permission line, apart from a reading that answers
+     nothing, so a cell with no button can't pass on a line that never drew. */
+  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.setting !== 'unreadable_none');
   const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
   const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
   if (cell.action === 'click' && button) await user.click(button);

@@ -46,10 +46,10 @@ export function menuPick(pick: FactoryStartPick): FactoryStartPick {
 /* The pick a Start box start sends. A Claude Code agent the Start box starts
    asks first, in Claude Code's `default` permission mode for its own session,
    which cowork-server's cowork/factory/first_start.py sets from `ask_first`.
-   A Codex pick sends no `ask_first`. */
+   A Codex pick goes as it is: the box adds nothing to it, and a reopened
+   opening keeps the ask-first choice its card recorded. */
 export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
-  if ((pick.harness ?? 'claude_code') === 'claude_code') return { ...pick, ask_first: true };
-  return { ...menuPick(pick), ...(pick.engine_permission_mode !== undefined && { engine_permission_mode: pick.engine_permission_mode }) };
+  return (pick.harness ?? 'claude_code') === 'claude_code' ? { ...pick, ask_first: true } : pick;
 }
 
 export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
