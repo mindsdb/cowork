@@ -16,8 +16,8 @@ import { TASK_MODES } from '../components/taskmodes/taskModes';
 import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
 import { changeLocale } from '../../lib/i18n';
 
-const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
-vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackUseCaseStartPicked }));
+const { trackUseCaseStartPicked, trackGalleryShown } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn(), trackGalleryShown: vi.fn() }));
+vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackUseCaseStartPicked, trackGalleryShown }));
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
@@ -236,13 +236,14 @@ const LIST = {
   }],
 };
 
-function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOnHome = false }) {
+function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOnHome = false, firstRun = false, holdForLink = false }) {
   const [tasks, setTasks] = useState([]);
   const [onHome, setOnHome] = useState(true);
   const [isMobile, setMobile] = useState(false);
   const gallery = useHomeGallery({
     ...homeGalleryInputs({ route: onHome ? 'home' : 'task', workspaceMode: 'cowork', isMobile }),
     tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
+    firstRun: firstRun && tasks.length === 0, holdForLink,
   });
   const [clearRequest, setClearRequest] = useState(0);
   const [leaveRequest, setLeaveRequest] = useState(0);
@@ -871,6 +872,16 @@ describe('Home and the gallery with starts', () => {
         await act(async () => { await changeLocale('en'); });
       }
     });
+  });
+
+  it('a link on a first visit opens the gallery once, on its use case and start', async () => {
+    trackGalleryShown.mockClear();
+    render(<HomeWithGallery props={baseProps()} linkStart="make" firstRun holdForLink />);
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+    expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
   });
 
   it('keeps the start picked while the person types in the box with the gallery open', async () => {

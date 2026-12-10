@@ -35,6 +35,12 @@ export function useHomeGallery({
   // person leaves Home, or when Home is rebuilt while shown, as either leaves
   // the box without a use case (the text stays). Left out, it never does.
   homeShown, homeInstance,
+  // A website link is about to open the column on its use case: until it
+  // does (`showFor` from the link, which makes it the visit's own opening) or
+  // is let go (`letLinkGo`), the column
+  // doesn't open by itself, so the visitor sees it open once, on the link's
+  // use case, and it is reported once, as that opening.
+  holdForLink = false,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.
   wanted = false,
@@ -52,7 +58,9 @@ export function useHomeGallery({
   const [chosen, setOpen] = useState(null);
   // How they last left it, read once: their choice this visit overrides it.
   const [saved] = useState(() => readGalleryOpen());
-  const opensItself = offered && tasksStatus !== 'loading' && opensByItself({ saved, firstRun });
+  const [linkSettled, setLinkSettled] = useState(false);
+  const heldForLink = holdForLink && !linkSettled;
+  const opensItself = offered && tasksStatus !== 'loading' && !heldForLink && opensByItself({ saved, firstRun });
   const open = chosen ?? opensItself;
   const needed = neededState || open;
   // Counts requests to move focus into the column: a new value each time the
@@ -91,9 +99,11 @@ export function useHomeGallery({
 
   useEffect(() => { forgetGallerySettled(); }, []);
 
-  const show = useCallback((how) => {
+  // `remember`: the person opened it, so it opens next time too. An opening
+  // Cowork makes for a link isn't their choice.
+  const show = useCallback((how, { remember = true } = {}) => {
     if (!offered) return;
-    writeGalleryOpen(true);
+    if (remember) writeGalleryOpen(true);
     // Already open (the checklist row clicked beside it): nothing new was shown.
     if (openRef.current) {
       setFocusSearch((n) => n + 1);
@@ -124,12 +134,17 @@ export function useHomeGallery({
 
   // A use case picked under Home's box opens the column on it: its finished
   // examples and its sample prompts (galleryFilter.filterGallery's `mode`).
-  // `start` is how to begin with it, when the opening named one.
-  const showFor = useCallback((modeId, { start = null } = {}) => {
+  // `start` is how to begin with it, when the opening named one. Only a
+  // website link names one, and the link is the opening a held column waits
+  // for, so either makes it the link's (`fromLink`) unless said otherwise.
+  const showFor = useCallback((modeId, { start = null, fromLink = Boolean(start) || heldForLink } = {}) => {
     setPlace({ ...START_PLACE, mode: modeId });
     setPickedStart(typeof start === 'string' && start ? start : null);
-    show('mode');
-  }, [show]);
+    show('mode', { remember: !fromLink });
+  }, [show, heldForLink]);
+
+  // The link that held the column won't open it after all.
+  const letLinkGo = useCallback(() => setLinkSettled(true), []);
 
   // The person went back from the column's use case (its "Use cases" link):
   // it shows the list of use cases again.
@@ -246,6 +261,7 @@ export function useHomeGallery({
     retry: load,
     show,
     showFor,
+    letLinkGo,
     pickStart,
     releaseStart,
     openUseCase,

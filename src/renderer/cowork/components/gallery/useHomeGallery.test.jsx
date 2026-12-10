@@ -319,6 +319,82 @@ describe('useHomeGallery on a first visit, and remembered', () => {
   });
 });
 
+// A website link opens the column on its use case with a start, after Home's
+// intro. On a first visit, or with the column saved open, that is still the
+// one opening the visitor sees and the one reported, and it isn't saved as
+// the person's choice.
+describe('useHomeGallery with a website link on the way', () => {
+  const arrive = async (props) => {
+    const hook = mount({ holdForLink: true, ...props });
+    await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+    return hook;
+  };
+
+  it('on a first visit waits for the link, then opens once on its use case and start, reported as the link\'s opening', async () => {
+    const { result } = await arrive({ firstRun: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(result.current.open).toBe(false);
+    expect(trackGalleryShown).not.toHaveBeenCalled();
+    act(() => result.current.showFor('slides', { start: 'make' }));
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(result.current.pickedStart).toBe('make');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    expect(trackGalleryShown).toHaveBeenCalledWith('mode');
+  });
+
+  it('doesn\'t save the link\'s opening as the person\'s choice', async () => {
+    const { result } = await arrive({ firstRun: true });
+    act(() => result.current.showFor('slides', { start: 'make' }));
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+  });
+
+  it('doesn\'t save the opening a held column waited for, when the link names no start', async () => {
+    const { result } = await arrive({ firstRun: true });
+    act(() => result.current.showFor('slides'));
+    expect(result.current.open).toBe(true);
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+  });
+
+  it('still saves an opening on a use case the person makes', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+  });
+
+  it('opens on the link\'s use case and start when the person last closed the column', async () => {
+    window.localStorage.setItem(GALLERY_OPEN_KEY, '0');
+    const { result } = await arrive();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(result.current.pickedStart).toBe('improve');
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+  });
+
+  it('with the column saved open, lands on the link\'s use case and start, reported once', async () => {
+    window.localStorage.setItem(GALLERY_OPEN_KEY, '1');
+    const { result } = await arrive();
+    expect(result.current.open).toBe(false);
+    act(() => result.current.showFor('slides', { start: 'make' }));
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(result.current.pickedStart).toBe('make');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
+  });
+
+  it('opens by itself as before once the link is let go', async () => {
+    const { result } = await arrive({ firstRun: true });
+    act(() => result.current.letLinkGo());
+    expect(result.current.open).toBe(true);
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+    expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('opensByItself', () => {
   it('follows the saved choice, else opens only on a first visit', () => {
     expect(opensByItself({ saved: true })).toBe(true);
