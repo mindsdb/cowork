@@ -10,6 +10,8 @@
     "loading": "正在加载技能…",
     "notFound": "技能库中没有名为 {skill} 的技能。",
     "loadFailed": "无法加载技能库。",
-    "retry": "重试"
+    "retry": "重试",
+    "adaptNote": "内置技能。自定义后可在同一名称下创建你自己的版本。",
+    "adapt": "自定义"
   }
 }

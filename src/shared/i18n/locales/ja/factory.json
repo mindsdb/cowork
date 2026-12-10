@@ -52,7 +52,26 @@
     "modelId": "モデルID",
     "invalidModel": "先頭は英字にしてください。英数字、ピリオド、ハイフン、アンダースコア、コロン、角括弧が使えます。上限は256文字です。",
     "cancel": "キャンセル",
-    "save": "保存"
+    "save": "保存",
+    "copies": {
+      "title": "あなたのコピー",
+      "updateAvailable": "更新あり",
+      "updateAvailableLine": "あなたの完全なコピーです。コピーした後に組み込み版が変更されました。",
+      "review": "更新を確認",
+      "keepMine": "自分の版を残す",
+      "sourceChangedLine": "組み込み版が変更されました。あなたの版はそれに従うので、変更はすでに反映されています。",
+      "gotIt": "了解",
+      "thinUpToDate": "組み込み版に従い、あなたの変更を加えています。",
+      "copyUpToDate": "組み込み版の完全なコピーです。",
+      "upToDate": "最新",
+      "empty": "まだコピーはありません。組み込みスキルをカスタマイズすると作成されます。",
+      "reviewTitle": "{name}の変更点",
+      "reviewIntro": "コピーした後の組み込み版の変更点です。あなたのコピーはそのまま残ります。",
+      "reviewNoDiff": "コピーした版は保存されていないため、現在の組み込み版を表示しています。",
+      "reviewLoading": "更新を読み込み中…",
+      "reviewError": "更新を読み込めませんでした。",
+      "close": "閉じる"
+    }
   },
   "harnessMenu": {
     "whoRuns": "{agent}の実行元",

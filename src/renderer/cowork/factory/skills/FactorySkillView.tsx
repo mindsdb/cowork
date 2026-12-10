@@ -6,16 +6,19 @@ import Alert from '../../components/ui/Alert';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import { Modal, ModalBody, ModalHeader } from '../../components/ui/Modal';
+import { builtinSkillName } from '../../lib/skillAdaptContract';
 import { useSkills } from '../../lib/skillsStore';
 import { useTranslation } from '../../../lib/i18n';
+import type { SkillsLibraryRequestOptions } from './skillsLibraryRequest';
 
 export interface FactorySkillViewProps {
   /** The resource label selected in Cowork's Skills library or Project settings. */
   label: string;
   /** Returns to the Project settings the skill was opened from. */
   onBack: () => void;
-  /** Opens this skill in Cowork's Skills library, where it is edited. */
-  onEditInSkillsLibrary: (label: string) => void;
+  /** Opens this skill in Cowork's Skills library, where it is edited, or
+   *  adapted when `adapt` asks. */
+  onEditInSkillsLibrary: (label: string, options?: SkillsLibraryRequestOptions) => void;
   /** The title's id, so a dialog around the view can name itself by it. */
   titleId?: string;
 }
@@ -25,7 +28,8 @@ export interface FactorySkillViewProps {
    a Mermaid diagram draws in the sandboxed frame. A skill has no page record
    and no writer, so the view has no tray: no highlight, note or send, and no
    Copy address. Cowork's Skills library edits a skill and keeps its versions,
-   so the view has no Edit of its own. */
+   so the view has no Edit of its own. A Factory built-in the user can adapt
+   offers Adapt instead, which opens the Skills library's Adapt dialog. */
 export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId }: FactorySkillViewProps) {
   const { t } = useTranslation('factorySkills');
   const fallbackId = useId();
@@ -33,7 +37,7 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
   const { skills, catalogueStatus, reload } = useSkills();
   const skill = skills?.find((entry) => entry.label === label)
     ?? skills?.find((entry) => entry.isBuiltin && entry.label === `cowork-factory:${label}`);
-  const displayName = skill?.isBuiltin ? skill.label.replace(/^cowork-factory:/, '') : label;
+  const displayName = skill?.isBuiltin ? builtinSkillName(skill.label) : label;
   // The list keeps its last good answer through a failed refresh, so a skill
   // it still holds shows; only a skill it can't vouch for waits or fails.
   const state = skill ? 'found'
@@ -42,6 +46,7 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
         : 'loading';
   const instructions = skill?.declarative?.trim() ? skill.declarative : '';
   const readOnlyBuiltin = skill?.isBuiltin && skill.capabilities?.canEdit !== true;
+  const canAdapt = skill?.canAdapt === true;
 
   return (
     <article aria-labelledby={headingId} className="mx-auto flex w-full max-w-[720px] flex-col gap-3.5 px-8 pb-10 pt-6">
@@ -59,11 +64,16 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
         <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-solid border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2"
           data-testid="skill-read-only">
           <span className="min-w-0 flex-[1_1_16rem]">
-            {readOnlyBuiltin ? t('library:skills.readOnly.builtin') : t('view.readOnly')}
+            {canAdapt ? t('view.adaptNote')
+              : readOnlyBuiltin ? t('library:skills.readOnly.builtin') : t('view.readOnly')}
           </span>
-          <Button size="sm" variant="default" onClick={() => onEditInSkillsLibrary(skill?.label ?? label)}>
-            {readOnlyBuiltin ? t('code:projectSkills.openSkills') : t('view.edit')}
-          </Button>
+          {canAdapt
+            ? <Button size="sm" variant="default" onClick={() => onEditInSkillsLibrary(skill?.label ?? label, { adapt: true })}>
+              {t('view.adapt')}
+            </Button>
+            : <Button size="sm" variant="default" onClick={() => onEditInSkillsLibrary(skill?.label ?? label)}>
+              {readOnlyBuiltin ? t('code:projectSkills.openSkills') : t('view.edit')}
+            </Button>}
         </div>
         {/* A section like the instructions' own, in the reader's heading and
             paragraph styles, outside the reader so it carries no `doc-` id. */}

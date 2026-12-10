@@ -1002,7 +1002,26 @@
     "modelId": "ID del modelo",
     "invalidModel": "Empieza con una letra. Usa solo letras, números, puntos, guiones, guiones bajos, dos puntos o corchetes. Máximo 256 caracteres.",
     "cancel": "Cancelar",
-    "save": "Guardar"
+    "save": "Guardar",
+    "copies": {
+      "title": "Tus copias",
+      "updateAvailable": "Actualización disponible",
+      "updateAvailableLine": "Tu copia completa. La integrada cambió desde que la copiaste.",
+      "review": "Revisar la actualización",
+      "keepMine": "Conservar la mía",
+      "sourceChangedLine": "La integrada cambió. La tuya la sigue, así que el cambio ya se aplica.",
+      "gotIt": "Entendido",
+      "thinUpToDate": "Sigue a la integrada, con tus cambios.",
+      "copyUpToDate": "Tu copia completa de la integrada.",
+      "upToDate": "al día",
+      "empty": "Aún no hay copias. Adapta una habilidad integrada para crear una.",
+      "reviewTitle": "Qué cambió en {name}",
+      "reviewIntro": "Los cambios de la integrada desde que la copiaste. Tu copia se queda como está.",
+      "reviewNoDiff": "La versión que copiaste no se conserva, así que aquí se muestra la integrada tal como es ahora.",
+      "reviewLoading": "Cargando la actualización…",
+      "reviewError": "No se pudo cargar la actualización.",
+      "close": "Cerrar"
+    }
   },
   "permission": {
     "claudeLine": "Permisos: {mode}, según tu configuración de Claude Code.",

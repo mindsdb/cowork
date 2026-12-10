@@ -215,7 +215,9 @@
       "stoppedSharing": "已停止分享 {name}。",
       "updateFailed": "无法更新技能。",
       "onForEveryone": "已为所有人开启 {name}。",
-      "offForEveryone": "已为所有人关闭 {name}。"
+      "offForEveryone": "已为所有人关闭 {name}。",
+      "reset": "已将 {name} 恢复为内置版本。",
+      "resetFailed": "无法恢复技能。"
     },
     "menu": {
       "disableEveryone": "为所有人停用",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "为所有分享对象关闭 {name}？",
       "message": "在编辑者重新开启之前，Anton 不会在任何人的任务中使用它。"
+    },
+    "adapt": {
+      "button": "自定义",
+      "title": "自定义 {name}",
+      "keepsName": "你的版本沿用名称 {name}，因此加载它的每个智能体都会运行你的版本。",
+      "thin": "基于内置版本（接收其更新）",
+      "thinHint": "你的版本跟随内置版本，只列出你的更改，因此之后的修复仍会生效。",
+      "copy": "完整副本",
+      "copyHint": "你的版本保存全部文本。内置版本更改时，你会看到“有可用更新”，并自行决定。",
+      "continue": "继续",
+      "editorThinHint": "在第一行下面写下你的更改。用 ID 指明步骤，例如 `code`。",
+      "editorCopyHint": "这是内置版本的全部文本。按需修改。"
+    },
+    "reset": {
+      "action": "恢复为内置版本",
+      "title": "将 {name} 恢复为内置版本？",
+      "message": "你对 {name} 的更改将被丢弃，内置版本的文本会恢复。",
+      "confirm": "恢复"
     }
   },
   "connections": {

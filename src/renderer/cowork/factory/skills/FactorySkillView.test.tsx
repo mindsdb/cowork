@@ -188,6 +188,29 @@ describe("Factory's read-only skill view", () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('offers Adapt in place of the read-only note on a built-in the user can adapt', async () => {
+    const user = userEvent.setup();
+    showList([{ ...kickoff, canAdapt: true }]);
+    const { onEditInSkillsLibrary } = renderView();
+
+    const box = screen.getByTestId('skill-read-only');
+    expect(box).toHaveTextContent('Built-in. Adapt it to make your own version under the same name.');
+    expect(screen.queryByText(READ_ONLY)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit in the Skills library' })).toBeNull();
+    await user.click(within(box).getByRole('button', { name: 'Adapt' }));
+    expect(onEditInSkillsLibrary).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', { adapt: true });
+  });
+
+  it('asks the Skills library to adapt the packaged built-in by its own label', async () => {
+    const user = userEvent.setup();
+    showList([{ ...packagedKickoff, canAdapt: true }]);
+    const { onEditInSkillsLibrary } = renderView(kickoff.label);
+
+    expect(screen.queryByText('Built-in skills are read only.')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Adapt' }));
+    expect(onEditInSkillsLibrary).toHaveBeenCalledExactlyOnceWith('cowork-factory:kickoff-ticket', { adapt: true });
+  });
+
   it('leaves out "What it does" when a skill has no description', () => {
     showList([{ ...kickoff, description: '' }]);
     renderView();
@@ -311,6 +334,19 @@ describe('Opening a skill from Factory', { timeout: 20_000 }, () => {
     await user.click(within(dialog).getByRole('button', { name: 'Project settings' }));
     expect(await screen.findByRole('textbox', { name: 'Project name' })).toHaveValue('alpha renamed');
     expect(screen.queryByText(READ_ONLY)).toBeNull();
+  });
+
+  it("closes the skill and opens Cowork's Skills library on it with the Adapt dialog", async () => {
+    const user = userEvent.setup({ delay: null });
+    showList([{ ...kickoff, canAdapt: true }]);
+    render(<FactoryProjectSettingsProvider {...sources}><StubSkillsList /></FactoryProjectSettingsProvider>);
+
+    await user.click(screen.getByRole('button', { name: 'kickoff-ticket' }));
+    const dialog = await screen.findByRole('dialog', { name: 'kickoff-ticket' });
+    await user.click(within(dialog).getByRole('button', { name: 'Adapt' }));
+
+    expect(sources.onOpenSkills).toHaveBeenCalledExactlyOnceWith('kickoff-ticket', { adapt: true });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('closes the skill and opens it in Cowork\'s Skills library by its label', async () => {

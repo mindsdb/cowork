@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { CoworkSkill, SkillCatalogueStatus } from '../../lib/skillsStore';
@@ -80,5 +80,28 @@ describe("Opening a skill in Cowork's Skills library from Factory", () => {
     store.skills = [kickoff, review, skill('deleted-skill', 'Came back.')];
     rerender(<SkillsView />);
     expect(screen.queryByText('Came back.')).toBeNull();
+  });
+
+  it("opens the skill with its Adapt dialog when Factory's Adapt asked", async () => {
+    store.skills = [{ ...kickoff, canAdapt: true }, review];
+    requestSkillsLibrarySkill('kickoff-ticket', { adapt: true });
+    render(<SkillsView />);
+
+    expect(await screen.findByRole('dialog', { name: 'Adapt kickoff-ticket' })).toBeInTheDocument();
+    expect(screen.getByText('Run the kickoff steps.')).toBeInTheDocument();
+  });
+
+  it('opens the skill alone when it was not asked to adapt, or cannot be adapted', async () => {
+    store.skills = [{ ...kickoff, canAdapt: true }, review];
+    requestSkillsLibrarySkill('kickoff-ticket');
+    const { unmount } = render(<SkillsView />);
+    expect(screen.getByText('Run the kickoff steps.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    unmount();
+
+    requestSkillsLibrarySkill('review-own-pr', { adapt: true });
+    render(<SkillsView />);
+    expect(screen.getByText('Review your own pull request.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

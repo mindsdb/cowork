@@ -1002,7 +1002,26 @@
     "modelId": "Identifiant du modèle",
     "invalidModel": "Commencez par une lettre. Utilisez uniquement des lettres, des chiffres, des points, des traits d’union, des tirets bas, des deux-points ou des crochets. Limite : 256 caractères.",
     "cancel": "Annuler",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "copies": {
+      "title": "Vos copies",
+      "updateAvailable": "Mise à jour disponible",
+      "updateAvailableLine": "Votre copie complète. La version intégrée a changé depuis que vous l’avez copiée.",
+      "review": "Examiner la mise à jour",
+      "keepMine": "Garder la mienne",
+      "sourceChangedLine": "La version intégrée a changé. La vôtre la suit, donc la modification s’applique déjà.",
+      "gotIt": "Compris",
+      "thinUpToDate": "Suit la version intégrée, avec vos modifications.",
+      "copyUpToDate": "Votre copie complète de la version intégrée.",
+      "upToDate": "à jour",
+      "empty": "Aucune copie pour l’instant. Adaptez une compétence intégrée pour en créer une.",
+      "reviewTitle": "Ce qui a changé dans {name}",
+      "reviewIntro": "Les modifications de la version intégrée depuis que vous l’avez copiée. Votre copie reste telle quelle.",
+      "reviewNoDiff": "La version que vous avez copiée n’est pas conservée, donc ceci montre la version intégrée telle qu’elle est maintenant.",
+      "reviewLoading": "Chargement de la mise à jour…",
+      "reviewError": "Impossible de charger la mise à jour.",
+      "close": "Fermer"
+    }
   },
   "permission": {
     "claudeLine": "Autorisations : {mode}, d’après vos paramètres Claude Code.",

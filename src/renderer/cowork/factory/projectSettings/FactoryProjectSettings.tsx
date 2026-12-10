@@ -10,6 +10,7 @@ import { Modal, ModalBody, ModalHeader } from '../../components/ui/Modal';
 import type { ModelPickerMeta, ModelPickerSource } from '../../lib/modelPickerOptions';
 import { useTranslation } from '../../../lib/i18n';
 import { FactorySkillDialog } from '../skills/FactorySkillView';
+import type { SkillsLibraryRequestOptions } from '../skills/skillsLibraryRequest';
 
 /* What the dialog reads from the app, the same values App hands CodeView for
    its own Project settings, and App's openers for the pages the dialog's
@@ -22,8 +23,9 @@ export interface FactoryProjectSettingsSources {
   modelMeta: ModelPickerMeta;
   skillScopeKey: string;
   onOpenConnectors: () => void;
-  /** Opens Cowork's Skills page, on the skill with this label when one is given. */
-  onOpenSkills: (label?: string) => void;
+  /** Opens Cowork's Skills page, on the skill with this label when one is
+   *  given, and with its Adapt dialog open when `adapt` asks. */
+  onOpenSkills: (label?: string, options?: SkillsLibraryRequestOptions) => void;
   onOpenProjectKinds?: (projectId: string) => void;
 }
 
@@ -88,9 +90,9 @@ export function FactoryProjectSettingsProvider({
           label={skill.label}
           onClose={closeAll}
           onBack={() => openers.openProjectSettings(skill.projectId)}
-          onEditInSkillsLibrary={(label) => {
+          onEditInSkillsLibrary={(...request) => {
             closeAll();
-            sources.onOpenSkills(label);
+            sources.onOpenSkills(...request);
           }}
         />
       )}

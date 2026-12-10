@@ -342,6 +342,14 @@ export interface MindsHubPeopleLookup extends MindsHubRead {
   unanswered: string[];
   invalid: string[];
 }
+/** POST /skills/{label}/adapt: the caller's own version of a Factory built-in, under its name. */
+export function adaptSkill(label: string, body: import('./lib/skillsStore').SkillAdaptRequest): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** POST /skills/{label}/reset: drops the caller's adapted skill and answers the restored built-in. */
+export function resetSkill(label: string): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** POST /skills/{label}/keep-mine: keeps the caller's adapted skill after the built-in changed. */
+export function keepMySkill(label: string): Promise<import('./lib/skillsStore').CoworkSkill>;
+/** GET /skills/{label}/update: the built-in's changes since the caller's full copy started. */
+export function fetchSkillUpdate(label: string): Promise<import('./lib/skillsStore').SkillUpdate>;
 export function fetchSkillSharingCapabilities(): Promise<import('./lib/sharingContract').SharingCapabilities>;
 export function setSkillAccess(
   slug: string,

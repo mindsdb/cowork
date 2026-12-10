@@ -215,7 +215,9 @@
       "stoppedSharing": "Condivisione di {name} interrotta.",
       "updateFailed": "Impossibile aggiornare la competenza.",
       "onForEveryone": "{name} attivata per tutti.",
-      "offForEveryone": "{name} disattivata per tutti."
+      "offForEveryone": "{name} disattivata per tutti.",
+      "reset": "{name} ripristinata alla versione integrata.",
+      "resetFailed": "Impossibile ripristinare la competenza."
     },
     "menu": {
       "disableEveryone": "Disattiva per tutti",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "Disattivare {name} per tutte le persone con cui è condivisa?",
       "message": "Anton non la userà nelle attività di nessuno finché un editor non la riattiva."
+    },
+    "adapt": {
+      "button": "Adatta",
+      "title": "Adatta {name}",
+      "keepsName": "La tua mantiene il nome {name}, quindi ogni agente che la carica esegue la tua.",
+      "thin": "Parti da quella integrata (riceve i suoi aggiornamenti)",
+      "thinHint": "La tua segue quella integrata ed elenca solo le tue modifiche, così le correzioni successive la raggiungono ancora.",
+      "copy": "Copia completa",
+      "copyHint": "La tua contiene tutto il testo. Quando quella integrata cambia, vedi Aggiornamento disponibile e decidi tu.",
+      "continue": "Continua",
+      "editorThinHint": "Scrivi le tue modifiche sotto la prima riga. Indica un passaggio con il suo id, ad esempio `code`.",
+      "editorCopyHint": "Questo è tutto il testo della versione integrata. Cambia ciò che ti serve."
+    },
+    "reset": {
+      "action": "Ripristina la versione integrata",
+      "title": "Ripristinare la versione integrata di {name}?",
+      "message": "Le tue modifiche a {name} vanno perse e torna il testo della versione integrata.",
+      "confirm": "Ripristina"
     }
   },
   "connections": {

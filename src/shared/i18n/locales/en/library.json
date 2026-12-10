@@ -215,7 +215,9 @@
       "stoppedSharing": "Stopped sharing {name}.",
       "updateFailed": "Could not update skill.",
       "onForEveryone": "Turned {name} on for everyone.",
-      "offForEveryone": "Turned {name} off for everyone."
+      "offForEveryone": "Turned {name} off for everyone.",
+      "reset": "Reset {name} to the built-in.",
+      "resetFailed": "Could not reset skill."
     },
     "menu": {
       "disableEveryone": "Disable for everyone",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "Turn off {name} for everyone it's shared with?",
       "message": "Anton won't use it in anyone's tasks until an editor turns it back on."
+    },
+    "adapt": {
+      "button": "Adapt",
+      "title": "Adapt {name}",
+      "keepsName": "Yours keeps the name {name}, so every agent that loads it runs yours.",
+      "thin": "Start from theirs (gets their updates)",
+      "thinHint": "Yours follows the built-in and lists only your changes, so later fixes still reach it.",
+      "copy": "Full copy",
+      "copyHint": "Yours holds the whole text. When the built-in changes, you see Update available and decide.",
+      "continue": "Continue",
+      "editorThinHint": "Write your changes under the first line. Name a step by its id, such as `code`.",
+      "editorCopyHint": "This is the built-in's whole text. Change what you need."
+    },
+    "reset": {
+      "action": "Reset to the built-in",
+      "title": "Reset {name} to the built-in?",
+      "message": "Your changes to {name} go, and the built-in's text comes back.",
+      "confirm": "Reset"
     }
   },
   "connections": {

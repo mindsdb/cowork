@@ -215,7 +215,9 @@
       "stoppedSharing": "{name} deixou de ser compartilhada.",
       "updateFailed": "Não foi possível atualizar a habilidade.",
       "onForEveryone": "{name} foi ativada para todos.",
-      "offForEveryone": "{name} foi desativada para todos."
+      "offForEveryone": "{name} foi desativada para todos.",
+      "reset": "{name} foi restaurada para a integrada.",
+      "resetFailed": "Não foi possível restaurar a habilidade."
     },
     "menu": {
       "disableEveryone": "Desativar para todos",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "Desativar {name} para todos com quem ela é compartilhada?",
       "message": "O Anton não a usará nas tarefas de ninguém até que um editor a reative."
+    },
+    "adapt": {
+      "button": "Adaptar",
+      "title": "Adaptar {name}",
+      "keepsName": "A sua mantém o nome {name}, então todo agente que a carregar executa a sua.",
+      "thin": "Partir da integrada (recebe as atualizações dela)",
+      "thinHint": "A sua segue a integrada e lista só as suas alterações, então as correções futuras continuam chegando a ela.",
+      "copy": "Cópia completa",
+      "copyHint": "A sua guarda o texto inteiro. Quando a integrada muda, você vê Atualização disponível e decide.",
+      "continue": "Continuar",
+      "editorThinHint": "Escreva suas alterações abaixo da primeira linha. Indique uma etapa pelo id, como `code`.",
+      "editorCopyHint": "Este é o texto inteiro da integrada. Altere o que precisar."
+    },
+    "reset": {
+      "action": "Restaurar a integrada",
+      "title": "Restaurar {name} para a integrada?",
+      "message": "Suas alterações em {name} são descartadas e o texto da integrada volta.",
+      "confirm": "Restaurar"
     }
   },
   "connections": {

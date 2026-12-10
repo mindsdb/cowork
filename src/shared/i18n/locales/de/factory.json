@@ -1002,7 +1002,26 @@
     "modelId": "Modell-ID",
     "invalidModel": "Beginnen Sie mit einem Buchstaben. Erlaubt sind Buchstaben, Ziffern, Punkte, Bindestriche, Unterstriche, Doppelpunkte und eckige Klammern. Maximal 256 Zeichen.",
     "cancel": "Abbrechen",
-    "save": "Speichern"
+    "save": "Speichern",
+    "copies": {
+      "title": "Ihre Kopien",
+      "updateAvailable": "Update verfügbar",
+      "updateAvailableLine": "Ihre vollständige Kopie. Die integrierte Version hat sich geändert, seit Sie sie kopiert haben.",
+      "review": "Update prüfen",
+      "keepMine": "Meine behalten",
+      "sourceChangedLine": "Die integrierte Version hat sich geändert. Ihre folgt ihr, daher gilt die Änderung bereits.",
+      "gotIt": "Verstanden",
+      "thinUpToDate": "Folgt der integrierten Version, mit Ihren Änderungen.",
+      "copyUpToDate": "Ihre vollständige Kopie der integrierten Version.",
+      "upToDate": "aktuell",
+      "empty": "Noch keine Kopien. Passen Sie einen integrierten Skill an, um eine zu erstellen.",
+      "reviewTitle": "Was sich in {name} geändert hat",
+      "reviewIntro": "Die Änderungen der integrierten Version, seit Sie sie kopiert haben. Ihre Kopie bleibt, wie sie ist.",
+      "reviewNoDiff": "Die Version, die Sie kopiert haben, wird nicht aufbewahrt, daher zeigt dies die integrierte Version, wie sie jetzt ist.",
+      "reviewLoading": "Update wird geladen…",
+      "reviewError": "Das Update konnte nicht geladen werden.",
+      "close": "Schließen"
+    }
   },
   "permission": {
     "claudeLine": "Berechtigungen: {mode}, aus Ihren Claude-Code-Einstellungen.",
