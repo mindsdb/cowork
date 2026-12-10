@@ -49,6 +49,9 @@ const FOREGROUND_CHECK_TIMEOUT_MS = 1_000;
 const COMMAND_MAX_CHARS = 40;
 
 let proc: PtyProcess | null = null;
+// The pty's size, sent with each output chunk, so a replay draws the chunk at
+// the size the program drew it for. It changes once the pty took a resize.
+let size: { cols: number; rows: number } | null = null;
 // The headless terminal that mirrors the pty's screen for the tray send's
 // screen check (factory/claude-screen.ts), kept when the start asks for it
 // with `screen`. It gets every output chunk right after main is sent it, and
@@ -238,8 +241,9 @@ parentPort.on('message', async (e) => {
           cwd: msg.cwd,
           env: msg.env,
         });
+        size = { cols: msg.cols, rows: msg.rows };
         proc.onData((data) => {
-          parentPort.postMessage({ type: 'data', data });
+          parentPort.postMessage(size ? { type: 'data', data, cols: size.cols, rows: size.rows } : { type: 'data', data });
           const mirror = screen;
           const at = Date.now();
           writeMirror(data, mirror && restores.size() > 0 ? () => watchChunk(mirror, at) : undefined);
@@ -313,6 +317,7 @@ parentPort.on('message', async (e) => {
           reportError(err, 'resize');
           break;
         }
+        size = { cols: msg.cols, rows: msg.rows };
         resizeMirror(msg.cols, msg.rows);
       }
       break;

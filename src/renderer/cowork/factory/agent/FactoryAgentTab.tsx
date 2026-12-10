@@ -21,6 +21,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { useKeptTerminal } from './keptTerminals';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
 type Section = 'chat' | 'terminal' | 'messages';
@@ -212,6 +213,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
   const resume = useResume(sessionId, hosted?.launchSeq);
+  const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
 
   const retry = () => {
     load.retry();
@@ -251,6 +253,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   const cards = !engine && hasTerminal && inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask))
     && ask.project_id === item?.project_id && ask.work_item_id === workId && ask.session_id === sessionId);
   const openTerminal = () => setSelected('terminal');
+  /* The Terminal stays mounted once it showed, so a switch away and back
+     draws nothing again. A records delete clears an ended agent's output in
+     desktop main, so its Terminal then mounts again over the cleared buffer. */
+  const recordsCleared = Boolean(ends && row?.records_deleted);
   return <section className="factory-agent factory-agent-tab" aria-label={title}>
     <header className="factory-agent-tab__header">
       <h1 className="factory-agent-tab__title">{title}</h1>
@@ -294,8 +300,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
             onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
             : <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
       </TabPanel>
-      {hasTerminal && <TabPanel value="terminal" className="flex min-h-0 flex-1 flex-col">
-        {active && hosted && <HostedAgentTerminal agent={hosted} focused={focused} />}
+      {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} focused={focused && terminalVisible} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {!hosted && registry === 'loaded' && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"

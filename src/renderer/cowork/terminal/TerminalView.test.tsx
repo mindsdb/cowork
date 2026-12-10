@@ -6,6 +6,8 @@ type KeyHandler = (event: KeyboardEvent) => boolean;
 
 const xterm = vi.hoisted(() => ({
   written: [] as string[],
+  /* Each write's data and each resize, in order. */
+  drawn: [] as string[],
   options: {} as Record<string, unknown>,
   /* The class's localizable strings, which the view sets before it builds a
      terminal. */
@@ -87,6 +89,7 @@ vi.mock('@xterm/xterm', () => ({
        through onData while it parses, then calls the write's callback. */
     write(data: string, callback?: () => void) {
       xterm.written.push(data);
+      xterm.drawn.push(data);
       if (xterm.holdWrites) {
         if (callback) xterm.held.push(callback);
         return;
@@ -95,6 +98,11 @@ vi.mock('@xterm/xterm', () => ({
         if (data.includes(CURSOR_QUERY)) this.dataHandler?.(CURSOR_ANSWER);
         callback?.();
       });
+    }
+    resize(cols: number, rows: number) {
+      this.cols = cols;
+      this.rows = rows;
+      xterm.drawn.push(`resize ${cols}x${rows}`);
     }
     dispose() {}
   },
@@ -164,6 +172,7 @@ async function renderSplit(terminal: TerminalSource) {
 
 beforeEach(() => {
   xterm.written = [];
+  xterm.drawn = [];
   xterm.strings.promptLabel = '';
   xterm.strings.tooMuchOutput = '';
   xterm.keyHandler = null;
@@ -549,6 +558,46 @@ describe('TerminalView', () => {
     const onError = vi.fn();
     render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" onError={onError} />);
     await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'xterm failed to load' })));
+  });
+
+  it("replays each chunk at the pty's size when the program wrote it, then fits and sizes the process", async () => {
+    const terminal = source(page([
+      { seq: 1, data: 'a', size: { cols: 120, rows: 32 } },
+      { seq: 2, data: 'b', size: { cols: 60, rows: 32 } },
+      { seq: 3, data: 'c', size: { cols: 60, rows: 32 } },
+      { seq: 4, data: 'd' },
+      { seq: 5, data: 'e', size: { cols: 120, rows: 20 } },
+    ], 5));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(terminal.resize).toHaveBeenCalled());
+    expect(xterm.drawn).toEqual(['resize 120x32', 'a', 'resize 60x32', 'b', 'c', 'd', 'resize 120x20', 'e']);
+    expect(terminal.resize.mock.calls).toEqual([[80, 20]]);
+  });
+
+  it('holds a resize in the replay until xterm has parsed the chunk before it', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 60, rows: 24 } }, { seq: 2, data: 'b', size: { cols: 120, rows: 24 } }], 2));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    expect(xterm.drawn).toEqual(['resize 60x24', 'a']);
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(xterm.drawn).toEqual(['resize 60x24', 'a', 'resize 120x24', 'b']));
+    expect(terminal.resize).not.toHaveBeenCalled();
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 24]]));
+  });
+
+  it('neither fits nor sizes the process while it is hidden, and does once it shows', async () => {
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 120, rows: 32 } }], 1));
+    const shown = (hidden: boolean, sizesProcess: boolean) => <div hidden={hidden}>
+      <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={sizesProcess} />
+    </div>;
+    const view = render(shown(true, true));
+    await waitFor(() => expect(view.container.querySelector('.screen[inert]')).toBeNull());
+    expect(terminal.resize).not.toHaveBeenCalled();
+    view.rerender(shown(false, false));
+    view.rerender(shown(false, true));
+    expect(terminal.resize.mock.calls).toEqual([[80, 32]]);
   });
 
   it('refits and resizes the process when a language change brings a new font', async () => {

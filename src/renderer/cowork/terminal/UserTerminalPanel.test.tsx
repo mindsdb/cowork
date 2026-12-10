@@ -55,6 +55,7 @@ vi.mock('@xterm/xterm', () => ({
         callback?.();
       });
     }
+    resize(cols: number, rows: number) { this.cols = cols; this.rows = rows; }
     dispose() {}
   },
 }));

@@ -381,6 +381,32 @@ describe('an agent in the workspace', () => {
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
   });
 
+  /* A Terminal drawn again from desktop main's buffer at another size loses
+     lines (ENG-5311), so a switch away and back keeps the one it drew. */
+  it('keeps the Terminal it drew across a section switch, another workspace tab and another mode', async () => {
+    const view = render(<FactoryAgentTab {...props} section="terminal" receipt={AGENT} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Chat' }));
+    expect(screen.getByTestId('terminal')).not.toBeVisible();
+    await userEvent.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(screen.getByTestId('terminal')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} section="terminal" receipt={AGENT} active={false} />);
+    view.rerender(<FactoryAgentTab {...props} section="terminal" receipt={AGENT} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    expect(terminal.mounts).toBe(1);
+  });
+
+  it('mounts an ended agent\'s Terminal again once a records delete cleared its output', async () => {
+    const ended = { ...AGENT, running: false, exitCode: 0 };
+    launch.agents.mockResolvedValue([ended]);
+    const rows = (records_deleted: boolean) => inboxWith(snapshot({ work_items: [item],
+      sessions: [{ ...agentRow, harness: 'claude_code', group: 'stopped', state: 'stopped', records_deleted }] }));
+    const view = render(<FactoryAgentTab {...props} inbox={rows(false)} section="terminal" receipt={ended} />);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} inbox={rows(true)} section="terminal" receipt={ended} />);
+    await waitFor(() => expect(terminal.mounts).toBe(2));
+  });
+
   it("keeps a hosted Claude Code agent's Terminal when its row says its records were deleted", async () => {
     const inbox = inboxWith(snapshot({ work_items: [item],
       sessions: [{ ...agentRow, harness: 'claude_code', group: 'stopped', state: 'stopped', records_deleted: true }] }));

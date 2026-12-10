@@ -14,7 +14,7 @@ import {
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
 import { effectiveClaudeMode } from '../../shared/factory-permission';
 import type {
-  EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchResult, ResumeFailure, ResumeResult, SetupAction, TerminalChunk, TerminalPage,
+  EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchResult, ResumeFailure, ResumeResult, SetupAction, TerminalChunk, TerminalPage, TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import {
@@ -128,7 +128,8 @@ import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, 
 /* A message from the pty host (coding-pty-host.ts). */
 export type PtyHostMessage =
   | { readonly type: 'started'; readonly pid: number }
-  | { readonly type: 'data'; readonly data: string }
+  /* `size`: the pty's size when claude wrote the data; an older host omits it. */
+  | { readonly type: 'data'; readonly data: string; readonly size?: TerminalSize }
   /* `signal`: the signal that ended claude, when one did; node-pty then
      reports exitCode 0. */
   | { readonly type: 'exit'; readonly exitCode: number; readonly signal?: number }
@@ -1070,7 +1071,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         onExit(message.signal ? 128 + message.signal : message.exitCode);
       }
       if (message.type === 'data') {
-        const chunk = buffer.append(message.data);
+        const chunk = buffer.append(message.data, message.size);
         if (chunk && ownedTab?.rowState === 'confirmed' && tabs.get(sessionId) === ownedTab && deps.currentScope() === scope) deps.emit({ type: 'data', sessionId, chunk });
       }
       if (message.type === 'restored') ownedTab?.restores.get(message.id)?.(new Date(message.at), message.kind);

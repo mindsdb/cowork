@@ -909,6 +909,13 @@ describe('a running agent', () => {
     return { h, launcher, host: h.hosts[0] };
   }
 
+  it("keeps the pty's size with each chunk the host sends it with", async () => {
+    const { h, launcher, host } = await running();
+    host.post({ type: 'data', data: 'wide', size: { cols: 120, rows: 32 } });
+    expect(h.events.at(-1)).toEqual({ type: 'data', sessionId: SESSION, chunk: { seq: 1, data: 'wide', size: { cols: 120, rows: 32 } } });
+    expect(launcher.page(SESSION, 0).items).toEqual([{ seq: 1, data: 'wide', size: { cols: 120, rows: 32 } }]);
+  });
+
   it('keeps the output from before the pid in the buffer without sending it live', async () => {
     const { h, launcher, host } = await running({ host: () => new FakeHost((self) => {
       self.post({ type: 'data', data: 'Welcome' });

@@ -57,6 +57,7 @@ vi.mock('@xterm/xterm', () => ({
       xterm.written.push(data);
       queueMicrotask(() => callback?.());
     }
+    resize(cols: number, rows: number) { this.cols = cols; this.rows = rows; }
     dispose() { xterm.dispose(); }
   },
 }));
