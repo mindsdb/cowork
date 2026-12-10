@@ -12,10 +12,11 @@ import { WAITING_ASK_KINDS } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
   ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
-  restoreVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
-  type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder,
+  restoreVersion, savePageVersion, TRASH_RETENTION_DAYS, type FileRestore, type PageActor, type PageDetail, type PageFileState, type PageRestore,
+  type PageAction, type PageActionRequest, type PageActionTarget, type PageActionResult, type PageReminder, type PageSave,
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
+import { saveFailure, type SaveFailure } from './usePageSave';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -31,8 +32,8 @@ const READ_FIELDS = {
 /* The fields of a stored version that the Versions panel and the diff read,
    and of the restore's answer. */
 const VERSION_FIELDS = {
-  page_id: true, version: true, sha256: true, base_version: true, actor: true, actor_name: true, summary: true,
-  restored_from: true, created_at: true,
+  page_id: true, version: true, sha256: true, base_version: true, actor: true, actor_name: true, actor_flow_agent: true,
+  summary: true, restored_from: true, created_at: true,
 } satisfies Record<keyof PageVersion, true>;
 const WRITE_RESULT_FIELDS = {
   page_id: true, version: true, concurrent_with: true,
@@ -40,9 +41,14 @@ const WRITE_RESULT_FIELDS = {
 const ACTOR_FIELDS = { kind: true, id: true, name: true } satisfies Record<keyof PageActor, true>;
 const PAGE_LIST_FIELDS = { pages: true, watcher_stopped: true } satisfies Record<keyof PageList, true>;
 const WATCHER_STOP_FIELDS = { entries: true, largest_folder: true } satisfies Record<keyof WatcherStopped, true>;
-/* The list route's answer and the restore route's body. */
+/* The list route's answer, the restore route's body and the save route's body. */
 const VERSION_LIST_FIELDS = { versions: true } satisfies Record<keyof PageVersionList, true>;
-const RESTORE_FIELDS = { base_version: true } satisfies Record<keyof PageRestore, true>;
+const RESTORE_FIELDS = { base_version: true, restore_id: true } satisfies Record<keyof PageRestore, true>;
+const SAVE_FIELDS = {
+  base_version: true, body_markdown: true, save_id: true, summary: true,
+} satisfies Record<keyof PageSave, true>;
+/* A save's id, as the window sends it. */
+const SAVE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 /* Restore file's body. */
 const FILE_RESTORE_FIELDS = { confirmed: true } satisfies Record<keyof FileRestore, true>;
 /* The fields the Library reads to place rows, show file notices and refresh the reader. */
@@ -70,6 +76,7 @@ interface SidecarContract {
   page_version_list_fields: string[];
   page_restore_fields: string[];
   analysis_kinds: string[];
+  page_save_fields: string[];
   deletable_kinds: string[];
   trash_retention_days: number;
   action_receipt_retention_ms: number;
@@ -86,16 +93,31 @@ interface SidecarContract {
   page_routes: [string, string][];
   /* What a write route answers when its Library call refuses with the code
      that keys it, or null when it answers nothing. */
-  refusals: Record<string, { status: number; body: unknown } | null>;
+  refusals: Record<string, SidecarRefusal | null>;
+  /* The same for the save route, which answers each of its refusals with
+     its own status, and for the version restore's refusals it shares. */
+  save_refusals: Record<string, SidecarRefusal | null>;
+  restore_refusals: Record<string, SidecarRefusal | null>;
+  /* What the save route answers, in a desktop launch, to a save without the
+     window's proof: the refusal of the WindowProof check it declares. */
+  window_proof_refusal: SidecarRefusal;
   /* What the page-file route answers when its read refuses with the code that keys it. */
-  file_refusals: Record<'not_found' | 'too_large', { status: number; body: unknown } | null>;
+  file_refusals: Record<'not_found' | 'too_large', SidecarRefusal | null>;
+}
+
+interface SidecarRefusal {
+  status: number;
+  body: unknown;
+  /* The refusal's headers, such as a busy store's Retry-After, when it has any. */
+  headers?: Record<string, string>;
 }
 
 const READ_CONTRACT = `
 import json, typing
 from unittest import mock
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes
 from cowork.factory import library_action_contracts as actions
 from cowork.factory.library_actions import RECEIPT_RETENTION
@@ -121,11 +143,25 @@ def answer(handler, call, error, **arguments):
         try:
             handler(page_id="pg_1", **arguments)
         except HTTPException as raised:
-            return {"status": raised.status_code, "body": {"detail": raised.detail}}
+            answered = {"status": raised.status_code, "body": {"detail": raised.detail}}
+            return {**answered, "headers": raised.headers} if raised.headers else answered
     return None
 
 def refusal(handler, call, code, **arguments):
     return answer(handler, call, LibraryError(code), request=None, **arguments)
+
+def window_proof_refusal():
+    # The save route's answer, in a desktop launch, to a save that carries no
+    # window proof, as FastAPI runs the route's dependencies and sends it.
+    app = FastAPI()
+    app.include_router(routes.router)
+    with mock.patch.object(routes.app_secret, "held_handoff", return_value=object()):
+        response = TestClient(app).post(
+            routes.router.prefix + "/pg_1/versions",
+            json={"base_version": 1, "body_markdown": "x", "save_id": "${SAVE_ID}"},
+        )
+    reason = response.headers.get("X-Cowork-Reason")
+    return {"status": response.status_code, "body": response.json(), "headers": {"X-Cowork-Reason": reason} if reason else {}}
 
 def file_refusal(error):
     return answer(routes.read_library_page_file, "read_page_image", error, path="images/x.png")
@@ -133,7 +169,16 @@ def file_refusal(error):
 def version_refusal(code):
     return refusal(
         routes.restore_library_page_version, "restore_page_version", code,
-        version=1, restore=routes.PageRestore(base_version=1),
+        version=1, restore=routes.PageRestore(base_version=1, restore_id="${SAVE_ID}"),
+    )
+
+#: The details save_page_version raises a refusal with: a body over the limit names its size and the limit.
+SAVE_REFUSAL_DETAILS = {"too_large": {"size": 1, "limit": 1}}
+
+def save_refusal(code):
+    return answer(
+        routes.save_library_page_version, "save_page_version", LibraryError(code, **SAVE_REFUSAL_DETAILS.get(code, {})),
+        request=None, save=routes.PageSave(base_version=1, body_markdown="x", save_id="${SAVE_ID}"),
     )
 
 fields = ReportWrittenData.model_fields
@@ -165,6 +210,7 @@ print(json.dumps({
     "page_version_list_fields": sorted(routes.PageVersionList.model_fields),
     "page_restore_fields": sorted(routes.PageRestore.model_fields),
     "analysis_kinds": sorted(contracts.ANALYSIS_KINDS),
+    "page_save_fields": sorted(routes.PageSave.model_fields),
     "deletable_kinds": sorted(contracts.DELETABLE_KINDS),
     "trash_retention_days": contracts.TRASH_RETENTION.total_seconds() / 86400,
     "page_list_item_fields": sorted(contracts.PageListItem.model_fields),
@@ -185,6 +231,9 @@ print(json.dumps({
         "file_state_changed": refusal(routes.restore_library_page_file, "restore_page_file", "file_state_changed"),
         **{code: version_refusal(code) for code in ("page_file_unreadable", "page_file_not_text", "page_file_too_large", "page_file_link")},
     },
+    "save_refusals": {code: save_refusal(code) for code in typing.get_args(factory.SaveRefusal)},
+    "restore_refusals": {code: version_refusal(code) for code in ("page_file_read_only", "disk_full", "store_busy")},
+    "window_proof_refusal": window_proof_refusal(),
     "file_refusals": {
         "not_found": file_refusal(LibraryError("not_found")),
         "too_large": file_refusal(LibraryError("too_large", max_bytes=LIBRARY_MAX_FILE_BYTES)),
@@ -192,14 +241,41 @@ print(json.dumps({
 }))
 `;
 
+/* Validates the JSON body of a save with the sidecar's PageSave, and its 201
+   answer with PageWriteResult, and prints what each model holds: the fields
+   the save set, and the whole answer. A body or answer the models refuse
+   fails the run. */
+const CHECK_SAVE = `
+import json, sys
+from cowork.factory import library_contracts as contracts, library_routes as routes
+
+sent = json.load(sys.stdin)
+print(json.dumps({
+    "save": routes.PageSave.model_validate_json(sent["save"]).model_dump(mode="json", exclude_unset=True),
+    "answer": contracts.PageWriteResult.model_validate_json(sent["answer"]).model_dump(mode="json"),
+}))
+`;
+
+/* What the save sent, and what the sidecar answered, each as JSON text. */
+interface SaveExchange {
+  save: string;
+  answer: string;
+}
+
 // The paired contract test supplies the sidecar that will serve these pages:
 // FACTORY_SIDECAR_CHECKOUT names a cowork-server checkout.
 const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+
+/* Runs a Python script in the sidecar checkout's environment and answers what it prints. */
+function sidecarPython(script: string, input?: string): string {
+  return execFileSync('uv', [
+    'run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', script,
+  ], { encoding: 'utf8', input });
+}
+
 let read: SidecarContract | undefined;
 function readContract(): SidecarContract {
-  read ??= JSON.parse(execFileSync('uv', [
-    'run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', READ_CONTRACT,
-  ], { encoding: 'utf8' }));
+  read ??= JSON.parse(sidecarPython(READ_CONTRACT));
   return read!;
 }
 
@@ -218,6 +294,7 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
   expect(contract.page_version_list_fields).toEqual(Object.keys(VERSION_LIST_FIELDS).sort());
   expect(contract.page_restore_fields).toEqual(Object.keys(RESTORE_FIELDS).sort());
   expect(contract.analysis_kinds).toEqual([...ANALYSIS_KINDS].sort());
+  expect(contract.page_save_fields).toEqual(Object.keys(SAVE_FIELDS).sort());
   expect(contract.deletable_kinds).toEqual([...DELETABLE_KINDS].sort());
   expect(contract.trash_retention_days).toBe(TRASH_RETENTION_DAYS);
   expect(contract.page_list_item_fields).toEqual(expect.arrayContaining(Object.keys(LIST_ITEM_FIELDS)));
@@ -267,33 +344,48 @@ it.skipIf(!sidecar)('posts and undoes the exact Library action accepted by the p
   fetch.mockClear();
 }, 30_000);
 
-/* The sidecar's 409 for `code`, as the window receives it. */
-function conflict(contract: SidecarContract, code: string): Response {
-  const answer = contract.refusals[code];
-  if (!answer) throw new Error(`The sidecar answered nothing for ${code}`);
-  return Response.json(answer.body, { status: answer.status });
+/* The sidecar's refusal, as the window receives it. */
+function received({ status, body, headers }: SidecarRefusal): Response {
+  return Response.json(body, { status, headers });
 }
 
-it.skipIf(!sidecar)('sends Delete, Restore and Restore file to routes the paired sidecar serves, and reads its 409 bodies', async () => {
+/* The sidecar's refusal for `code`, as the window receives it. */
+function answered(refusals: Record<string, SidecarRefusal | null>, code: string): Response {
+  const answer = refusals[code];
+  if (!answer) throw new Error(`The sidecar answered nothing for ${code}`);
+  return received(answer);
+}
+
+it.skipIf(!sidecar)('sends Delete, Restore, Restore file and Save to routes the paired sidecar serves, and reads its 409 bodies', async () => {
   const contract = readContract();
   vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
   await moveToTrash('pg_1');
   await restoreFromTrash('pg_1');
   await restoreFile('pg_1');
+  const written: PageWriteResult = { page_id: 'pg_1', version: 2, concurrent_with: null };
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(written, { status: 201 }));
+  /* A save as usePageSave builds one: the file's byte order mark and line breaks kept, and a random id. */
+  const save: PageSave = { base_version: 1, body_markdown: '\uFEFF# Plan\r\n\r\nSaved text\r\n', save_id: crypto.randomUUID() };
+  await expect(savePageVersion('pg_1', save)).resolves.toEqual(written);
+  /* The sidecar's PageSave takes the exact body the window sent, and its PageWriteResult the 201 answer. */
+  const exchange: SaveExchange = { save: String(vi.mocked(authFetch).mock.calls.at(-1)?.[1]?.body), answer: JSON.stringify(written) };
+  expect(JSON.parse(sidecarPython(CHECK_SAVE, JSON.stringify(exchange)))).toEqual({ save: JSON.parse(exchange.save), answer: written });
   const sent = vi.mocked(authFetch).mock.calls.map(([url, init]) => [
     init?.method, new URL(String(url)).pathname.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace('/pg_1', '/{page_id}'),
   ]);
-  expect(sent).toEqual([['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/file']]);
+  expect(sent).toEqual([
+    ['DELETE', '/{page_id}'], ['POST', '/{page_id}/restore'], ['POST', '/{page_id}/file'], ['POST', '/{page_id}/versions'],
+  ]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(sent));
 
   const codes = ['kind_not_deletable', 'file_changed', 'file_state_changed', 'page_file_unreadable',
     'page_file_not_text', 'page_file_too_large', 'page_file_link'];
   expect(contract.refusals).toEqual(Object.fromEntries(codes.map(code =>
     [code, { status: 409, body: { detail: { error: code } } }])));
-  vi.mocked(authFetch).mockResolvedValueOnce(conflict(contract, 'kind_not_deletable'));
+  vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, 'kind_not_deletable'));
   await expect(moveToTrash('pg_1')).rejects.toMatchObject({ status: 409, code: 'kind_not_deletable' });
   for (const code of ['file_changed', 'file_state_changed'] as const) {
-    vi.mocked(authFetch).mockResolvedValueOnce(conflict(contract, code));
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
     await expect(restoreFile('pg_1')).resolves.toBe(code);
   }
   const states: [string, PageFileState][] = [
@@ -301,8 +393,8 @@ it.skipIf(!sidecar)('sends Delete, Restore and Restore file to routes the paired
     ['page_file_unreadable', 'unreadable'], ['page_file_not_text', 'not_text'], ['page_file_too_large', 'too_large'],
   ];
   for (const [code, state] of states) {
-    vi.mocked(authFetch).mockResolvedValueOnce(conflict(contract, code));
-    expect(refusedFileState(await restoreVersion('pg_1', 1, 1).catch((error: unknown) => error))).toBe(state);
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.refusals, code));
+    expect(refusedFileState(await restoreVersion('pg_1', 1, 1, SAVE_ID).catch((error: unknown) => error))).toBe(state);
   }
 }, 30_000);
 
@@ -330,4 +422,36 @@ it.skipIf(!sidecar)('reads page images from the route the paired sidecar serves,
   const routes = sent.map(path => ['GET', path.replace(FACTORY_LIBRARY_PAGES_PATH, '').replace(/^\/pg_1\/files\/.+$/, '/{page_id}/files/{path:path}')]);
   expect(routes).toEqual([['GET', '/{page_id}/files/{path:path}'], ['GET', '/{page_id}/files/{path:path}']]);
   expect(contract.page_routes).toEqual(expect.arrayContaining(routes));
+}, 30_000);
+
+it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers as the page bar\'s reason', async () => {
+  const contract = readContract();
+  const statuses: [SaveFailure, number][] = [
+    ['page_file_read_only', 409], ['too_large', 413], ['disk_full', 507], ['store_busy', 503], ['page_file_unreadable', 409],
+    ['page_file_not_text', 409], ['page_file_too_large', 409], ['page_file_link', 409],
+  ];
+  /* Each refusal names its code. A body over the limit also names its size
+     and the limit, and a busy store names its wait in Retry-After. */
+  const answers = (refusals: [SaveFailure, number][]) => Object.fromEntries(refusals.map(([code, status]) => [code, {
+    status, body: { detail: { error: code, ...(code === 'too_large' ? { size: 1, limit: 1 } : {}) } },
+    ...(code === 'store_busy' ? { headers: { 'Retry-After': expect.stringMatching(/^[1-9]\d*$/) } } : {}),
+  }]));
+  expect(contract.save_refusals).toEqual(answers(statuses));
+  const save: PageSave = { base_version: 1, body_markdown: 'Saved text', save_id: SAVE_ID };
+  for (const [code] of statuses) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.save_refusals, code));
+    const refused = await savePageVersion('pg_1', save).catch((error: unknown) => error);
+    expect(saveFailure(refused)).toBe(code);
+  }
+  /* The version restore answers the refusals it shares with the save the same way. */
+  const restored: [SaveFailure, number][] = [['page_file_read_only', 409], ['disk_full', 507], ['store_busy', 503]];
+  expect(contract.restore_refusals).toEqual(answers(restored));
+  for (const [code] of restored) {
+    vi.mocked(authFetch).mockResolvedValueOnce(answered(contract.restore_refusals, code));
+    expect(saveFailure(await restoreVersion('pg_1', 1, 1, SAVE_ID).catch((error: unknown) => error))).toBe(code);
+  }
+  /* A save without the window's proof gets the sidecar's 403, which the bar names. */
+  expect(contract.window_proof_refusal).toMatchObject({ status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } });
+  vi.mocked(authFetch).mockResolvedValueOnce(received(contract.window_proof_refusal));
+  expect(saveFailure(await savePageVersion('pg_1', save).catch((error: unknown) => error))).toBe('window_proof_required');
 }, 30_000);

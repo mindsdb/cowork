@@ -366,6 +366,7 @@ describe('the server token listener', () => {
       ['POST', 'pages/actions'],
       ['POST', 'pages/actions/da97609c-b457-49fd-8602-b32dcbcdc911/undo'],
       ['POST', 'pages/pg_1/versions/2/restore'],
+      ['POST', 'pages/pg_1/versions'],
       ['DELETE', 'pages/pg_1'],
       ['POST', 'pages/pg_1/restore'],
       ['POST', 'pages/pg_1/file'],

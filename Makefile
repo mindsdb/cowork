@@ -55,10 +55,13 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	esac
 	@cd "$(CHECKOUT)" && FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
+	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
+	  src/renderer/cowork/components/markdown/LazyMarkdownEditor.test.jsx \
 	  src/renderer/cowork/components/artifact/ \
 	  src/renderer/cowork/components/doc/ \
 	  src/renderer/cowork/lib/commentsReducer.test.js \
 	  src/renderer/cowork/lib/pathBasename.test.ts src/renderer/cowork/lib/textSlot.test.tsx \
+	  src/renderer/cowork/lib/clickFocus.test.ts src/renderer/cowork/App.keepsClickFocus.test.js \
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
@@ -75,7 +78,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/factory/ \
 	  src/renderer/cowork/terminal/ \
 	  src/renderer/cowork/components/SearchModal.test.jsx src/renderer/cowork/App.shortcuts.test.jsx \
-	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx \
+	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx src/renderer/cowork/components/collection/PageHeader.test.tsx \
 	  src/shared/restart-confirmation.test.ts src/renderer/RestartConfirmHost.test.tsx src/renderer/platform/restart-guard.test.ts \
 	  src/main/updater.apply.test.ts src/main/shell-install-order.test.ts \
 	  src/main/shell-auto-update-runtime.test.ts src/main/shell-auto-update-runtime.boot.test.ts \

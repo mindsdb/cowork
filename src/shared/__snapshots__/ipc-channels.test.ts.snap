@@ -57,6 +57,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_LAUNCH": "factory:launch",
   "FACTORY_LAUNCH_PREFLIGHT": "factory:launch-preflight",
   "FACTORY_LAUNCH_PROJECT_CHECKS": "factory:launch-project-checks",
+  "FACTORY_LIBRARY_DRAFTS_FLUSH": "factory:library-drafts-flush",
   "FACTORY_LIBRARY_FILE_ACTION": "factory:library-file-action",
   "FACTORY_MEMORY_READ": "factory:memory-read",
   "FACTORY_NOTIFICATION_PREFERENCES_GET": "factory:notification-preferences-get",
