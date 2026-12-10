@@ -187,6 +187,14 @@ describe('the side bar groups', () => {
     expect(sideBarGroups(buildEntries(tied)).needs_you.map(entry => entry.item.number)).toEqual([22, 21]);
   });
 
+  it("keeps a work item In progress while its Codex tab's trust step shows, as the Agents list groups it working", () => {
+    const entries = buildEntries(snapshot({
+      work_items: [workItem(1, { session_ids: ['c1'] })],
+      sessions: [agent('c1', 'wi_1', { harness: 'codex_tab', state: 'starting', group: 'working', line_code: 'starting', trust_step: true })],
+    }));
+    expect(entries[0]).toMatchObject({ standing: 'in_progress', terminalWait: null });
+  });
+
   it('lists waits that began at the same time in one order, whatever order the snapshot holds them in', () => {
     const together = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] }), workItem(2, { session_ids: ['t2'] }), workItem(3, { session_ids: ['b3'] })],
