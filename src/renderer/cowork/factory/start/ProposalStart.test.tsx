@@ -79,13 +79,14 @@ const engineEffortCases = [
 ] as const;
 
 describe("a next agent's proposal", () => {
+  /* A Claude Code card asks first unless the user turns the pick off. */
   it("starts a first agent with the card's picks, as before", async () => {
     render(cards(proposed('pr_review')));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByRole('note')).toBeNull();
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
     }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
   });
 
@@ -317,7 +318,9 @@ describe("a next agent's proposal", () => {
 
   /* The Start box's own row: a held go launches again only while its first
      start is still the opening and the picks the card shows. A coordinator's
-     card, with no first start, launches as recorded (the test above). */
+     card, with no first start, launches as recorded (the test above). The
+     go records the pick the card sent, ask_first included, since a Claude
+     Code card asks first by default. */
   it.each([
     ['a later opening', { opened_seq: 38 }, false],
     ['other picks', { pick: { model: 'opus', effort: 'high', ultracode: false } }, false],
@@ -329,7 +332,7 @@ describe("a next agent's proposal", () => {
     } as const;
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
     host.launch.mockResolvedValue(success);
-    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved', ...change });
+    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved', pick: { ...record.pick, ask_first: true }, ...change });
     render(<FactoryAskCards asks={[proposed('start_work')]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
       recoveries={[{ record, held: null, refresh: vi.fn() }]} />);
     await waitFor(() => expect(start()).toBeEnabled());
@@ -414,7 +417,7 @@ describe("a next agent's proposal", () => {
       expect(proposalCard.getByRole('button', { name: 'Not now' })).toBeEnabled();
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined));
     });
@@ -434,7 +437,7 @@ describe("a next agent's proposal", () => {
         { ask_id: 'ask-handoff', opened_seq: 41, work_item_id: 'wi_12', flow_agent: 'review', part_label: 'api' });
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined, { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
     });
