@@ -196,3 +196,48 @@ export async function setMindsApiKey(rootScope: string | null, value: string): P
 export async function deleteMindsApiKey(rootScope: string | null): Promise<void> {
   await deletePassword(SERVICE_NAME, rootScope ? mindsScopedAccountKey(rootScope) : MINDS_ACCOUNT);
 }
+
+// Refresh tokens of signed-out sessions that Keycloak has not yet confirmed
+// ended (see pending-logout.ts). Each token sits under its own account, named
+// by a hash of the token so a single entry stays under the Windows size limit;
+// a small index entry lists them. The `pending-logout:` prefix collides with
+// no other account shape in this service.
+const PENDING_LOGOUT_INDEX = 'pending-logout:index';
+
+function pendingLogoutId(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex').slice(0, 16);
+}
+
+async function readPendingLogoutIndex(): Promise<string[]> {
+  try {
+    const ids = JSON.parse((await getPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX)) ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function listPendingLogouts(): Promise<string[]> {
+  const tokens: string[] = [];
+  for (const id of await readPendingLogoutIndex()) {
+    const token = await getPassword(SERVICE_NAME, `pending-logout:${id}`);
+    if (token) tokens.push(token);
+  }
+  return tokens;
+}
+
+export async function addPendingLogout(token: string): Promise<void> {
+  const id = pendingLogoutId(token);
+  // Token first, index last: a crash in between leaves an orphan entry, never
+  // an index entry with nothing behind it.
+  await setPassword(SERVICE_NAME, `pending-logout:${id}`, token);
+  const ids = await readPendingLogoutIndex();
+  if (!ids.includes(id)) await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify([...ids, id]));
+}
+
+export async function removePendingLogout(token: string): Promise<void> {
+  const id = pendingLogoutId(token);
+  const ids = await readPendingLogoutIndex();
+  await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify(ids.filter((other) => other !== id)));
+  await deletePassword(SERVICE_NAME, `pending-logout:${id}`);
+}

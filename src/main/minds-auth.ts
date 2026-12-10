@@ -13,6 +13,8 @@ import { retryOnTransientLock } from './fs-retry';
 import { registerQuitFlush, registerQuitHold } from './quit-flush';
 import { isMindsBaseUrl } from '../shared/minds-endpoint';
 import { describeFetchError } from './fetch-error';
+import { addPendingLogout, listPendingLogouts, removePendingLogout } from './keychain-service';
+import { endSessionOrHold, startPendingLogoutRetries, type LogoutRequest, type PendingLogoutStore } from './pending-logout';
 import {
   type MindsOrg,
   type MindsOrgList,
@@ -399,35 +401,43 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
 // RP-initiated Keycloak logout. Local clearTokens() is not enough on
 // its own — Keycloak keeps an SSO session cookie in the IdP, so the
 // next "Sign in" silently re-authenticates with the same account.
-// Calling the end-session endpoint revokes the refresh token and
-// kills the IdP-side session so the next login forces a fresh
-// account picker. Must be called BEFORE clearTokens().
+// Calling the logout endpoint revokes the refresh token (and the offline
+// session it belongs to) and kills the IdP-side session so the next login
+// forces a fresh account picker.
 //
-// Hard 3-second timeout: if the IdP is slow or unreachable (the dev
-// gateway has had intermittent outages), the local logout must not
-// hang on the network. Local state cleanup is the user-visible part;
-// the SSO revocation is best-effort.
+// Bounded at 3 seconds so a slow or unreachable IdP never holds sign-out.
+// What Keycloak has not confirmed by then is held in the keychain and sent
+// again until it is (pending-logout.ts), so the revocation is not lost.
 // ENG-498: logout passes the token explicitly — the detached revoke chain
 // runs after clearTokens() has wiped the store.
+const LOGOUT_TIMEOUT_MS = 3_000;
+
+function keycloakLogoutRequest(): LogoutRequest {
+  return {
+    logoutUrl: `${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/logout`,
+    clientId: KEYCLOAK_CLIENT_ID,
+    fetch: timedFetch as typeof fetch,
+    timeoutMs: LOGOUT_TIMEOUT_MS,
+  };
+}
+
+const pendingLogoutStore: PendingLogoutStore = {
+  list: listPendingLogouts,
+  add: addPendingLogout,
+  remove: removePendingLogout,
+};
+
 export async function endKeycloakSession(refreshToken: string | null = getRefreshToken()): Promise<void> {
   if (!refreshToken) return;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    await timedFetch(`${KEYCLOAK_BASE}/realms/${KEYCLOAK_REALM}/protocol/openid-connect/logout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        client_id: KEYCLOAK_CLIENT_ID,
-        refresh_token: refreshToken,
-      }).toString(),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_failed_or_timed_out", '[logout] Keycloak end-session failed or timed out', error);
-  } finally {
-    clearTimeout(timer);
+  const outcome = await endSessionOrHold(refreshToken, keycloakLogoutRequest(), pendingLogoutStore);
+  if (outcome === 'retry') {
+    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_unconfirmed_held_for_retry", '[logout] Keycloak did not confirm the session ended; held for retry');
   }
+}
+
+/** Resend held sign-outs at launch and every few minutes after. */
+export function startPendingKeycloakLogoutRetries(): () => void {
+  return startPendingLogoutRetries(keycloakLogoutRequest, pendingLogoutStore);
 }
 
 // ── Active-organization bootstrap ────────────────────────────────
