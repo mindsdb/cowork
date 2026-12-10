@@ -191,7 +191,10 @@ for (const missing of [false, true]) {
       const drawn = await page.locator('[role="tabpanel"] [data-page-id]').count();
       expect(drawn, `${name.source} draws only the rows in view`).toBeLessThan(60);
     }
-    console.log(`Library at 10,000 pages${which} (ms): ` + timings.map(([step, ms]) => `${step} ${ms.toFixed(0)}`).join(', '));
+    test.info().annotations.push({
+      type: 'timing',
+      description: `Library at 10,000 pages${which} (ms): ` + timings.map(([step, ms]) => `${step} ${ms.toFixed(0)}`).join(', '),
+    });
     for (const [step, ms] of timings) expect(ms, step).toBeLessThan(2000);
   });
 }
