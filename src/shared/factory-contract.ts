@@ -1290,6 +1290,11 @@ export interface TrayDelivery {
   readonly evidence: TrayTakeBackEvidence | null;
 }
 
+/* One passage in send order, with the version and line the reader sent it from. */
+export interface TraySentPassage extends TraySendNote {
+  readonly anchor: TrayAnchor;
+}
+
 /* Mirrored as TraySendRow and TraySendList. */
 export interface TraySendRow {
   readonly send_id: string;
@@ -1307,6 +1312,9 @@ export interface TraySendRow {
   readonly resolved_at: string | null;
   readonly reply: string | null;
   readonly answered_version: number | null;
+  /* Only the page's Sent list includes the passages. The delivery watch
+     and mutation responses omit them. */
+  readonly passages?: readonly TraySentPassage[];
   /* The sidecar closed the send for good: it is `resolved`, or `returned`
      for a reason outside TRAY_REOPENABLE_REASONS (Back to tray,
      `stopped_by_hook`, `not_delivered`, `tab_gone` or a hold before any

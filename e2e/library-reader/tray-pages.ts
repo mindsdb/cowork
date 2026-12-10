@@ -13,7 +13,9 @@
    sends: an Answered one, and a newer one the writer reads at its next
    step, which carries two notes for Back to tray to return. `?tray=blocks`
    shows a page whose heading, list item, quote and table cell each wrap
-   onto a second line, for the marks' numbers. */
+   onto a second line, for the marks' numbers. `?tray=threads` starts with
+   one answered send carrying passages on lines 11 and 15. The reader's
+   saveVersion moves then removes the first passage. */
 import {
   TRAY_OPEN_STATES,
   TRAY_REASONS,
@@ -137,10 +139,20 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
   if (!params.has('tray')) return null;
   const seeded = params.get('tray') === 'sends';
   const back = params.get('tray') === 'back';
+  const thread = params.get('tray') === 'threads';
   const notes: TrayNote[] = seeded ? [RETURNED_NOTE] : [];
   let sends: TraySendRow[] = seeded ? seededSends(seededReason(params))
     : back ? [ANSWERED(), sendRow('send-open', 'next_step', 2, { note_count: OPEN_NOTES.length })] : [];
-  const carried = seeded || back ? SEEDED_CARRIED : {};
+  if (thread) {
+    sends = [sendRow('send-answered', 'answered', 12, {
+      note_count: OPEN_NOTES.length, read_at: minutesAgo(11), answered_at: minutesAgo(9), answered_version: 3,
+      reply: params.has('markup')
+        ? ['The read takes **24 ms**. <b>Raw markup</b>', '<form><input /></form>', '```chartjs', '{}', '```'].join('\n\n')
+        : 'The planner hashes both files again on every turn. Caching the hash removes the extra read.',
+    })];
+  }
+  const carried = thread ? { 'send-answered': OPEN_NOTES.map(note => note.note_id) }
+    : seeded || back ? SEEDED_CARRIED : {};
   function answer(url: URL, init?: RequestInit): Response | null {
     const pageId = url.searchParams.get('page_id');
     const method = init?.method ?? 'GET';
@@ -167,7 +179,13 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
       const closedListed = (row: TraySendRow) => row.state === 'resolved' || returns.has(row.send_id);
       const listed = pageSends.filter(row =>
         (TRAY_OPEN_STATES as readonly TraySendState[]).includes(row.state) || (!openOnly && closedListed(row)));
-      return Response.json({ sends: listed });
+      if (openOnly || !thread) return Response.json({ sends: listed });
+      return Response.json({ sends: listed.map(row => ({
+        ...row,
+        passages: row.state === 'returned' ? [] : OPEN_NOTES.map(({ note_id, anchor }) => ({
+          note_id, anchor, resolved_version: 3, line: anchor.block_line,
+        })),
+      })) });
     }
     /* take_back_send: an open send past `sending` comes back with
        taken_back_by_user, closed for good, and its notes go back in the tray. */

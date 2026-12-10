@@ -319,7 +319,7 @@
       "agentFailed": "El agente falló",
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
-      "inTab": "Responde a esto en la pestaña",
+      "onAgentPage": "Responde a esto en la página del agente",
       "engineWithdrew": "El motor retiró la solicitud",
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
@@ -660,19 +660,18 @@
     }
   },
   "workspace": {
-    "closeTab": "Cerrar pestaña",
     "splitRight": "Dividir a la derecha",
-    "dropHere": "Suelta aquí para abrirla en este panel",
+    "closeSplit": "Cerrar la vista dividida",
     "resizePanes": "Cambiar el tamaño de los paneles",
     "resizeTerminal": "Cambiar el tamaño de la terminal",
     "workItem": "Elemento de trabajo",
     "agent": "Agente",
     "page": "Página de la biblioteca",
     "reconnecting": "Reconectando con Cowork… Las listas conservan los últimos datos cargados.",
-    "restored": "{count, plural, one {Se ha restaurado # pestaña.} other {Se han restaurado # pestañas.}}",
-    "restoredWithTerminals": "Se han restaurado {count, plural, one {# pestaña} other {# pestañas}} y {terminals, plural, one {# terminal} other {# terminales}}.",
+    "restored": "{count, plural, one {Se ha restaurado # panel.} other {Se han restaurado # paneles.}}",
+    "restoredWithTerminals": "Se han restaurado {count, plural, one {# panel} other {# paneles}} y {terminals, plural, one {# terminal} other {# terminales}}.",
     "restoredTerminals": "{count, plural, one {Se ha restaurado # terminal.} other {Se han restaurado # terminales.}}",
-    "gone": "{count, plural, one {Se cerró # pestaña porque se eliminó su elemento.} other {Se cerraron # pestañas porque se eliminaron sus elementos.}}",
+    "gone": "{count, plural, one {Se quitó # vista porque se eliminó su elemento.} other {Se quitaron # vistas porque se eliminaron sus elementos.}}",
     "layoutUnavailable": "No se pudo leer o guardar la disposición del espacio de trabajo.",
     "shortcuts": "Bandeja de entrada {inbox} · Agentes {agents} · Biblioteca {library} · Ocultar la barra lateral {sidebar}",
     "label": "Factory",
@@ -682,10 +681,11 @@
     "rowNotOnBuild": "{label}: aún no está en esta versión",
     "inboxCount": "{count, plural, one {Bandeja de entrada, # solicitud abierta} other {Bandeja de entrada, # solicitudes abiertas}}",
     "agentsCount": "{count, plural, one {Agentes, # en ejecución} other {Agentes, # en ejecución}}",
-    "tabs": "Pestañas",
     "back": "Atrás",
     "forward": "Adelante",
+    "backTo": "Volver a",
     "history": "Historial",
+    "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
     "welcomeTitle": "Empieza tu primer elemento de trabajo",
     "welcomeLead": "Di lo que quieres hacer. Factory lo planifica, pone agentes a trabajar en ello y te pregunta cuando necesita una decisión."
@@ -810,6 +810,7 @@
       "leftover": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede haber palabras de Cowork en la entrada. Vacíala con Ctrl+U, al menos una vez, y envía un mensaje, en vim tras G y A. Luego reenvía tus notas."
     },
     "sent": {
+      "openThread": "Abrir el hilo",
       "emptyTitle": "Aún no has enviado nada.",
       "emptyBody": "Las notas que envíes desde esta página aparecen aquí, con lo que el agente hace con ellas.",
       "loading": "Cargando tus envíos…",
@@ -833,6 +834,10 @@
       "resolve": "Resolver",
       "takeBack": "Devolver a la bandeja",
       "resolved": "Resueltos"
+    },
+    "thread": {
+      "changed": "El texto ha cambiado desde entonces",
+      "resolved": "Resueltos ({count})"
     },
     "noteBox": {
       "label": "Nota sobre la selección",

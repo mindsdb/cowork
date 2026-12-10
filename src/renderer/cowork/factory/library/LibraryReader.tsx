@@ -76,12 +76,11 @@ function lineCount(text: string): number {
 
 /* The block a line falls in: the element with the greatest `data-line` at or
    before it, the first in document order on a tie (a list item before its
-   paragraph). Only the reader's own container is searched, so another pane
-   showing the same page never answers. */
-function blockAtLine(container: HTMLElement, line: number): HTMLElement | null {
+   paragraph). Only the page's Markdown body supplies source lines. */
+function blockAtLine(body: HTMLElement, line: number): HTMLElement | null {
   let best: HTMLElement | null = null;
   let bestLine = 0;
-  container.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
+  body.querySelectorAll<HTMLElement>('[data-line]').forEach((el) => {
     const at = Number(el.getAttribute('data-line'));
     if (at <= line && at > bestLine) {
       best = el;
@@ -89,6 +88,24 @@ function blockAtLine(container: HTMLElement, line: number): HTMLElement | null {
     }
   });
   return best;
+}
+
+/* The source line of the block at the top of the reader's view, as the
+   reader finds its place: the last block, in document order, that starts at
+   or above the view's top edge. A reader at its top answers nothing, so Edit
+   opens at the page's top. An image repeats its fence's data-line inside a
+   diagram's wrapper, which owns the line. */
+export function readerTopLine(article: HTMLElement | null): number | undefined {
+  const reader = article?.querySelector<HTMLElement>('.library-reader');
+  if (!reader || reader.scrollTop <= 0) return undefined;
+  const edge = reader.getBoundingClientRect().top + 1;
+  let line: number | undefined;
+  for (const block of reader.querySelectorAll<HTMLElement>('[data-reader-body] [data-line]')) {
+    if (block.parentElement?.closest('[data-mermaid-source]')) continue;
+    if (block.getBoundingClientRect().top > edge) break;
+    line = Number(block.getAttribute('data-line'));
+  }
+  return line;
 }
 
 /* A block in the reader's view, as the last scroll left it. */
@@ -108,8 +125,8 @@ function viewOffset(container: HTMLElement, block: HTMLElement): number {
    an image can load, either one moving the target or increasing how far the
    browser can scroll to a target near the end. Follow their sizes until the
    reader chooses another place or the page changes. */
-function followDiagramLayout(container: HTMLElement, align: () => void): (() => void) | undefined {
-  return followLayout(container, [...container.querySelectorAll<HTMLElement>('[data-mermaid-source], [data-image-alt]')], align);
+function followDiagramLayout(container: HTMLElement, body: HTMLElement, align: () => void): (() => void) | undefined {
+  return followLayout(container, [...body.querySelectorAll<HTMLElement>('[data-mermaid-source], [data-image-alt]')], align);
 }
 
 /* Calls `align` each time one of `elements` changes size, until the reader
@@ -200,7 +217,7 @@ function lastBlockOn(blocks: HTMLElement[], line: number): HTMLElement | null {
    scroll anchoring keeps only whole pixels of that change. So the block is
    followed while anything in the reader changes size. Returns the call
    that stops it. */
-function keepReadingPlace(container: HTMLElement, place: PlacedBlock[], before: RenderedText, after: RenderedText,
+function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: PlacedBlock[], before: RenderedText, after: RenderedText,
   previousBlocks: HTMLElement[], blocks: HTMLElement[], page: { pageId: string; version: number },
 ): (() => void) | undefined {
   for (const placed of place) {
@@ -224,7 +241,9 @@ function keepReadingPlace(container: HTMLElement, place: PlacedBlock[], before: 
     const kept = block;
     const align = () => { container.scrollTop += viewOffset(container, kept) - placed.offset; };
     align();
-    return followLayout(container, [...container.children] as HTMLElement[], align);
+    // The thread layout wraps the text column; its wrapper may have no box.
+    // A growing header or Markdown block changes the column itself.
+    return followLayout(container, [column, ...Array.from(container.children) as HTMLElement[]], align);
   }
   return undefined;
 }
@@ -307,12 +326,13 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
 
   useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!visible || !container || !ready || appliedSeq.current === target.seq) return;
+    const body = bodyRef.current;
+    if (!visible || !container || !body || !ready || appliedSeq.current === target.seq) return;
     appliedSeq.current = target.seq;
     clearFlash();
     const heading = target.heading;
     if (heading) {
-      if (jump(heading)) return followDiagramLayout(container, () => { jump(heading); });
+      if (jump(heading)) return followDiagramLayout(container, body, () => { jump(heading); });
       container.scrollTop = 0;
       return;
     }
@@ -321,15 +341,15 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       const restore = () => { container.scrollTop = top; };
       restore();
       // A source card can be shorter than the diagram seen on the previous visit.
-      if (top > 0) return followDiagramLayout(container, restore);
+      if (top > 0) return followDiagramLayout(container, body, restore);
       return;
     }
     if (target.line > lineCount(page.text)) {
       const alignEnd = () => { container.scrollTop = container.scrollHeight; };
       alignEnd();
-      return followDiagramLayout(container, alignEnd);
+      return followDiagramLayout(container, body, alignEnd);
     }
-    const block = blockAtLine(container, target.line);
+    const block = blockAtLine(body, target.line);
     if (!block) {
       container.scrollTop = 0;
       return;
@@ -344,7 +364,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
         flash.current = null;
       }, LINE_FLASH_MS),
     };
-    return followDiagramLayout(container, align);
+    return followDiagramLayout(container, body, align);
   }, [target, page, jump, ready, visible]);
 
   /* The page's blocks and text as last rendered, the reader's place in them,
@@ -358,7 +378,8 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   useLayoutEffect(() => {
     const container = scrollRef.current;
     const body = bodyRef.current;
-    if (!visible || !container || !body || !ready) {
+    const column = body?.parentElement;
+    if (!visible || !container || !body || !column || !ready) {
       /* A hidden reader has no place to follow. */
       stopKeepingPlace.current?.();
       stopKeepingPlace.current = undefined;
@@ -378,7 +399,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     if (before && was?.pageId === page.pageId && was.seq === target.seq
       && before.text !== rendered.current.text) {
       stopKeepingPlace.current?.();
-      stopKeepingPlace.current = keepReadingPlace(container, place.current, before, rendered.current, previousBlocks,
+      stopKeepingPlace.current = keepReadingPlace(container, column, place.current, before, rendered.current, previousBlocks,
         blocks.current, { pageId: page.pageId, version: page.version ?? 1 });
     } else if (was?.pageId !== page.pageId || was.seq !== target.seq) {
       /* Another page or a chosen line ends the old version's place. */
@@ -460,17 +481,20 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
           </div>
         )}
         <div ref={scrollRef} className="library-reader" data-page-id={page.pageId} onScroll={onScroll} {...readerTray.containerProps}>
-          <div className="library-reader-column">
-            {header}
-            <div ref={bodyRef}>
-              <ProjectFileLinkContext.Provider value={renderFile}>
-                <LibraryImageContext.Provider value={pageImages}>
-                  <ImageZoomProvider pageId={page.pageId} container={scrollRef}>
-                    <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink} />
-                  </ImageZoomProvider>
-                </LibraryImageContext.Provider>
-              </ProjectFileLinkContext.Provider>
+          <div className={readerTray.threads ? 'library-reader-thread-layout' : 'contents'}>
+            <div className="library-reader-column">
+              {header}
+              <div ref={bodyRef} data-reader-body="">
+                <ProjectFileLinkContext.Provider value={renderFile}>
+                  <LibraryImageContext.Provider value={pageImages}>
+                    <ImageZoomProvider pageId={page.pageId} container={scrollRef}>
+                      <MarkdownContent text={page.text} reader readerPageId={page.pageId} onLibraryLink={openLink} />
+                    </ImageZoomProvider>
+                  </LibraryImageContext.Provider>
+                </ProjectFileLinkContext.Provider>
+              </div>
             </div>
+            {readerTray.threads}
           </div>
           <div ref={tailRef} aria-hidden="true" />
           {readerTray.overlay}

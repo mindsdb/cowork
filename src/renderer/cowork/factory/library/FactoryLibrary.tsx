@@ -42,6 +42,8 @@ interface LibraryProps {
   onRemoved?: (id: string) => void;
   requests?: LibraryRequests;
   initialProjectId?: string | null;
+  /** Opens the list filtered to this work item's pages, as the side bar's "Show all" does. */
+  initialWorkItemId?: string;
   serverOnline: boolean;
 }
 
@@ -81,7 +83,7 @@ export function FactoryLibraryWindow({ loadProjects, ...props }: WindowProps) {
 }
 
 /** The parent keys each Library to the active account and organization. */
-export function FactoryLibrary({ projects, initialProjectId, serverOnline, onOpenPage, onRemoved, requests: supplied }: LibraryProps) {
+export function FactoryLibrary({ projects, initialProjectId, initialWorkItemId, serverOnline, onOpenPage, onRemoved, requests: supplied }: LibraryProps) {
   const { t } = useTranslation('factoryLibrary');
   const requests = useLibraryRequests('standalone', supplied);
   const [selection, setSelection] = useState(initialProjectId);
@@ -89,6 +91,7 @@ export function FactoryLibrary({ projects, initialProjectId, serverOnline, onOpe
   const options = projects.flatMap(row => row.id ? [{ value: row.id, label: projectLabel(row) || row.name }] : []);
   return <ProjectLibrary key={project?.id ?? ''} projectId={project?.id ?? null}
     onOpenPage={onOpenPage} onRemoved={onRemoved} projectName={projectLabel(project) ?? ''} serverOnline={serverOnline} requests={requests}
+    workItemId={project?.id === initialProjectId ? initialWorkItemId : undefined}
     projectSelector={options.length > 1 && <Select ariaLabel={t('project')} variant="quiet"
       value={project?.id ?? ''} options={options} onValueChange={setSelection} />}
     addToLibrary={<AddToLibrary project={project?.id ? { id: project.id } : null} serverOnline={serverOnline} />} />;
@@ -113,6 +116,8 @@ interface ProjectLibraryProps {
   };
   projectId: string | null;
   projectName: string;
+  /** A work item whose pages the list shows on open, through the work item filter. */
+  workItemId?: string;
   serverOnline: boolean;
   projectSelector: ReactNode;
   requests: LibraryRequests;
@@ -249,11 +254,18 @@ function TrashList({ pages, loading, serverOnline, moving, onRestore }: TrashLis
   </CollectionState>;
 }
 
-export function ProjectLibrary({ projectId, projectName, serverOnline, projectSelector, requests, addToLibrary, onOpenPage, onRemoved, workspacePage }: ProjectLibraryProps) {
+export function ProjectLibrary({ projectId, projectName, workItemId, serverOnline, projectSelector, requests, addToLibrary, onOpenPage, onRemoved, workspacePage }: ProjectLibraryProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
   const listen = serverOnline && (workspacePage?.active ?? true);
   const prefs = useLibraryPreferences(projectId, listen, requests.preferences);
+  /* "Show all" sets the work item filter once its preferences load, as a pick in the filter would. */
+  const filteredFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!workItemId || !prefs.ready || filteredFor.current === workItemId) return;
+    filteredFor.current = workItemId;
+    if (prefs.picks.work_item_id !== workItemId) prefs.change({ work_item_id: workItemId });
+  }, [workItemId, prefs]);
   const [showCachedPages, setShowCachedPages] = useState(false);
   if (serverOnline && showCachedPages) setShowCachedPages(false);
   const picks = !serverOnline && showCachedPages ? defaultPreferences : prefs.picks;

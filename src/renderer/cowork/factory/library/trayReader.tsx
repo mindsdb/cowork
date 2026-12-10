@@ -15,7 +15,7 @@
  * the note.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
-import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote } from '../../../../shared/factory-contract';
+import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote, type TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Kbd from '../../components/ui/Kbd';
@@ -24,6 +24,7 @@ import { anchorFromRange, readRenderedSegments, resolveAnchor } from './anchorRe
 import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks';
 import { placeNote, type TrayPlacement, type TrayPlacements } from './trayModel';
 import { offsetsToRange, rangeToOffsets } from './traySelection';
+import { SendThreads, type PlacedThread } from './SendThreads';
 import './tray.css';
 
 /* What the page hands the reader to attach its tray. */
@@ -35,6 +36,10 @@ export interface ReaderTray {
      toolbar stays hidden. */
   connected: boolean;
   notes: readonly TrayNote[];
+  sends?: readonly TraySendRow[];
+  onResolveSend?: (sendId: string) => Promise<boolean>;
+  onOpenVersion?: (version: number) => void;
+  threadTarget?: { sendId: string; seq: number } | null;
   /* Resolves true once the highlight is saved. */
   onHighlight: (anchor: TrayAnchor) => Promise<boolean>;
   /* Resolves true once the note is saved. */
@@ -140,6 +145,8 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   const numbersRef = useRef<HTMLDivElement>(null);
 
   const notes = tray?.notes ?? null;
+  const sends = tray?.sends;
+  const [threadTops, setThreadTops] = useState<ReadonlyMap<string, number | null>>(new Map());
   const pending = noteBox?.anchor ?? null;
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -147,12 +154,17 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     const layer = trayMarkLayer();
     let reported: string | null = null;
     let numbered: NumberedMark[] = [];
+    let firstRanges = new Map<string, Range | null>();
     /* The numbers sit in their own layer beside the page, so the text
        readRenderedText reads never holds them. */
     const numbers = numbersRef.current;
     const container = scrollRef.current;
     const placeNumbers = () => {
       if (numbers && container) paintMarkNumbers(numbers, container, numbered);
+      const tops = new Map(Array.from(firstRanges, ([id, range]) =>
+        [id, range === null ? null : positionOf(container, range).top] as const));
+      setThreadTops(previous => previous.size === tops.size && Array.from(tops).every(([id, top]) => previous.get(id) === top)
+        ? previous : tops);
     };
     const paint = () => {
       const { rendered, segments } = readRenderedSegments(body);
@@ -168,7 +180,22 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       const open = pending && resolveAnchor(pending, rendered);
       const pendingRange = open && (open.outcome === 'found' || open.outcome === 'moved')
         ? offsetsToRange(segments, open) : null;
-      layer.paint(numbered.map(mark => mark.range), pendingRange);
+      const sentRanges: Range[] = [];
+      firstRanges = new Map();
+      for (const send of sends ?? []) {
+        if (send.state === 'returned' || send.page_id !== pageId) continue;
+        const passages = send.passages?.filter(passage => passage.anchor.page_id === pageId) ?? [];
+        passages.forEach((passage, index) => {
+          // A note may move before it is sent. When identical quotes remain,
+          // choose the one nearest the line the writer actually received.
+          const sentAnchor = { ...passage.anchor, block_line: passage.line, version: passage.resolved_version };
+          const placed = resolveAnchor(sentAnchor, rendered);
+          const range = 'start' in placed ? offsetsToRange(segments, placed) : null;
+          if (range) sentRanges.push(range);
+          if (index === 0) firstRanges.set(send.send_id, range);
+        });
+      }
+      layer.paint(numbered.map(mark => mark.range), pendingRange, sentRanges);
       placeNumbers();
       const key = placementKey(byNote);
       if (key !== reported) {
@@ -191,7 +218,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       layer.clear();
       numbers?.replaceChildren();
     };
-  }, [notes, pending, pageId, version, text, ready, bodyRef, scrollRef]);
+  }, [notes, sends, pending, pageId, version, text, ready, bodyRef, scrollRef]);
 
   function selectedAnchor(range: Range): TrayAnchor | null {
     const body = bodyRef.current;
@@ -322,7 +349,15 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
         return saved;
       }} />}
   </>;
-  return { containerProps, overlay };
+  const placed: PlacedThread[] = [];
+  for (const send of sends ?? []) {
+    if (send.page_id !== pageId || send.state === 'returned') continue;
+    const first = send.passages?.find(passage => passage.anchor.page_id === pageId);
+    const top = threadTops.get(send.send_id);
+    if (first && top !== undefined) placed.push({ send, first, top });
+  }
+  const threads = tray && placed.length > 0 ? <SendThreads threads={placed} tray={tray} /> : null;
+  return { containerProps, overlay, threads };
 }
 
 function SelectionToolbar({ at, onHighlight, onNote }: { at: Position; onHighlight: () => void; onNote: () => void }) {

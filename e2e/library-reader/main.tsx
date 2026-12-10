@@ -38,7 +38,7 @@ import { needsWordFixture, QuestionCards } from './needs-word-pages';
 import { InboxSnapshotProvider } from '../../src/renderer/cowork/factory/inbox/inboxSnapshot';
 import { WATCH_CAUSES, type InboxSnapshot } from '../../src/renderer/cowork/factory/inbox/inboxModel';
 import { WorkItemOpenerProvider } from '../../src/renderer/cowork/factory/inbox/workItemOpener';
-import type { PageSummary, WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
+import type { PageSummary, PageVersionDetail, WrittenVersion } from '../../src/renderer/cowork/factory/library/pages';
 import '../../src/renderer/cowork/styles/tailwind.css';
 import '../../src/renderer/cowork/styles/globals.css';
 
@@ -54,6 +54,9 @@ const BODIES: Record<number, string> = {
 };
 
 const params = new URLSearchParams(location.search);
+if (params.get('tray') === 'threads') {
+  BODIES[5] = [INTRO, ADDED, ...FINDINGS.filter((_, index) => index !== 1)].join('\n\n');
+}
 const fixturePage = mermaidFixture(params) ?? imagesFixture(params) ?? needsWordFixture(params);
 const clock = clockFixture(params);
 const editor = editorFixture(params);
@@ -123,6 +126,14 @@ window.fetch = async (input, init) => {
     const file = await imageFile(path, head);
     return file ? new Response(file, { headers: { 'Content-Type': file.type } })
       : Response.json({ detail: 'not_found' }, { status: 404 });
+  }
+  if (params.get('tray') === 'threads' && url.pathname.endsWith('/factory/library/pages/' + SUMMARY.page_id + '/versions/3')) {
+    const detail: PageVersionDetail = {
+      page_id: SUMMARY.page_id, version: 3, sha256: '3', base_version: 2,
+      actor: { kind: 'session', id: 'session-1' }, actor_name: 'Start work',
+      summary: null, restored_from: null, created_at: SUMMARY.updated_at, body_markdown: BODIES[3],
+    };
+    return Response.json(detail);
   }
   if (url.pathname.endsWith('/factory/library/pages/' + SUMMARY.page_id)) {
     if (readsFail) return Response.json({}, { status: 500 });
