@@ -101,26 +101,18 @@ function initializeReply(data: string): Record<string, unknown> | null {
 }
 
 /* Whether `body` holds a success reply to `initialize`: the request's id, a
-   `result` and no `error`, naming the protocol version, the capabilities and
-   the server (name and version). A server answers as plain JSON or as an
-   event stream; in a stream other events (notifications) may come first, and
-   only a complete event counts. */
+   `result` and no `error`, naming the protocol version. That alone tells an
+   MCP server from a web page or a plain API, so a server that leaves out
+   `capabilities` or `serverInfo` still connects. A server answers as plain
+   JSON or as an event stream; in a stream other events (notifications) may
+   come first, and only a complete event counts. */
 function isInitializeAnswer(contentType: string | null, body: string): boolean {
   const text = body.charCodeAt(0) === 0xfeff ? body.slice(1) : body;
   const messages = (contentType ?? '').toLowerCase().includes('text/event-stream') ? new SseParser().push(text) : [text];
   const reply = messages.map(initializeReply).find((message) => message !== null);
   if (!reply || 'error' in reply || !isRecord(reply.result)) return false;
-  const { protocolVersion, capabilities, serverInfo } = reply.result;
-  return (
-    typeof protocolVersion === 'string' &&
-    protocolVersion !== '' &&
-    isRecord(capabilities) &&
-    isRecord(serverInfo) &&
-    typeof serverInfo.name === 'string' &&
-    serverInfo.name !== '' &&
-    typeof serverInfo.version === 'string' &&
-    serverInfo.version !== ''
-  );
+  const { protocolVersion } = reply.result;
+  return typeof protocolVersion === 'string' && protocolVersion !== '';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
