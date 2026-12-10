@@ -15,6 +15,7 @@ vi.mock('../../lib/docViewContext', () => ({
 }));
 
 import { useDocBesideChat } from './useDocBesideChat';
+import { askAgentAbout } from '../../lib/docViewContext';
 
 const created = (id, extra = {}) => ({ type: 'doc.created', artifactId: id, title: `Doc ${id}`, ...extra });
 
@@ -57,5 +58,16 @@ describe('useDocBesideChat', () => {
     const { result } = setup();
     act(() => stream.handlers.onCreated(created('a', { replayed: true })));
     expect(result.current.doc?.artifactId).toBe('a');
+  });
+
+  it('sends "Edit with agent" with its turn-end callback and answers whether it was sent', async () => {
+    askAgentAbout.mockReturnValue({ message: 'Shorter', docRequest: { artifactId: 'a' } });
+    const onSend = vi.fn(async () => true);
+    const { result } = renderHook(() => useDocBesideChat({ taskId: 'c1', projectId: 'p1', streaming: true, onSend }));
+    const onTurnEnd = vi.fn();
+    expect(result.current.askAgent({ blockIds: ['b_1'], request: 'Shorter', onTurnEnd })).toBe(false); // no doc open
+    act(() => result.current.open({ id: 'a', title: 'Doc a' }));
+    await expect(result.current.askAgent({ blockIds: ['b_1'], request: 'Shorter', onTurnEnd })).resolves.toBe(true);
+    expect(onSend).toHaveBeenCalledWith('Shorter', [], { docRequest: { artifactId: 'a' }, skipPendingAnswer: true, onTurnEnd });
   });
 });

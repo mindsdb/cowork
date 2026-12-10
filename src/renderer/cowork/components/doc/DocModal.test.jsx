@@ -2,7 +2,7 @@
 // does, and shares the remembered choice with it. Its panel rail adds tabs and
 // opens the doc's comments.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 vi.mock('./docApi');
 // The doc's comments as the rail and inbox see them; off unless a test turns them on.
@@ -173,7 +173,12 @@ describe('DocModal panel rail', () => {
       tabId: 't_2',
       request: 'Address this comment on the text “Beta”:\n> Say by how much',
       attachments: [],
+      onTurnEnd: expect.any(Function),
     }));
+    // The block the comment is on is the agent's until its turn is over.
+    await waitFor(() => expect(document.querySelector('[data-block-id="b_2"]')).toHaveClass('doc-block--locked'));
+    act(() => onAskAgent.mock.calls[0][0].onTurnEnd());
+    expect(document.querySelector('[data-block-id="b_2"]')).not.toHaveClass('doc-block--locked');
   });
 
   const commentsOn = (more = {}) => ({
