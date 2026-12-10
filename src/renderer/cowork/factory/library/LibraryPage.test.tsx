@@ -344,6 +344,11 @@ it('opens a note link at its fragment in the requested pane and ignores it after
   expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
 });
 
+/* A file from the project's own Library folder, listed at `path`. */
+const folderSource = (page_id: string, title: string, path: string): PageSummary => ({
+  ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+});
+
 /* A file the listing found in the project's own Library folder keeps its own
    name, with no page id in it, so the note's link finds the page by its path
    in the project's list. */
@@ -351,8 +356,7 @@ it('opens a note link to a file from the project\'s own Library folder by its pa
   const open = vi.fn();
   const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Session store](../design/Session%20store.md#L2) [Gone](../design/gone.md)' } as const;
-  const folderPage: PageSummary = { ...summary, page_id: 'pg_folder', kind: 'source', title: 'Session store',
-    path: 'design/Session store.md', file_origin: 'folder', writer_session_id: null, writer_flow_agent: null };
+  const folderPage = folderSource('pg_folder', 'Session store', 'design/Session store.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
   const lists: string[] = [];
   vi.mocked(authFetch).mockImplementation(async url => {
@@ -381,8 +385,7 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
   const open = vi.fn();
   const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
     body_markdown: '[Résumé](../reports/R%C3%A9sum%C3%A9.md)' } as const;
-  const folderPage: PageSummary = { ...summary, page_id: 'pg_folder', kind: 'source', title: 'Résumé',
-    path: 'reports/Résumé.md', file_origin: 'folder', writer_session_id: null, writer_flow_agent: null };
+  const folderPage = folderSource('pg_folder', 'Résumé', 'reports/Résumé.md');
   const target = { ...folderPage, version: 1, body_markdown: 'Résumé.' };
   vi.mocked(authFetch).mockImplementation(async url => {
     const { pathname } = new URL(url);
@@ -394,6 +397,52 @@ it('opens a note link typed in NFC to a file from the project\'s own Library fol
   await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
     { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, false, target));
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* APFS by default opens a name in any case, so a note's link whose path
+   differs from the one listed file's only in case opens that page: no page
+   sits at the link's exact path, and one page shares its folded key
+   (samePagePath). */
+it('opens a note link to a file from the project\'s own Library folder whose path differs only in case', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Runbook](../reports/runbook.md)' } as const;
+  const folderPage = folderSource('pg_folder', 'Runbook', 'Reports/Runbook.md');
+  const target = { ...folderPage, version: 1, body_markdown: 'Runbook.' };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
+    return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, false, target));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* When two listed files' paths differ from the link's only in case, the link
+   can't say which one it means, so it opens neither. */
+it('shows Page not found for a note link whose path two listed files match only in case', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Runbook](../reports/runbook.md)' } as const;
+  const pages = [
+    folderSource('pg_title', 'Title case', 'Reports/Runbook.md'), folderSource('pg_upper', 'Upper case', 'REPORTS/RUNBOOK.md'),
+  ];
+  const reads: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    reads.push(pathname);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, ...pages], watcher_stopped: null });
+    const page = pages.find(listed => pathname.endsWith('/' + listed.page_id));
+    return pathname.endsWith('/p1') ? json(note) : page ? json({ ...page, version: 1, body_markdown: page.title }) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
+  expect(open).not.toHaveBeenCalled();
+  expect(reads.filter(path => path.endsWith('/pg_title') || path.endsWith('/pg_upper'))).toEqual([]);
 });
 
 it.each([

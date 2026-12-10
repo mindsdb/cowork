@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
-  restoreVersion,
+  LibraryHttpError, listPages, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, relativeLinkPageId,
+  restoreFile, restoreFromTrash, restoreVersion,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -138,4 +138,21 @@ it("lists a work item's pages by its id, with no search words, and keeps only th
   const [{ method, url }] = sent();
   expect(method).toBe('GET');
   expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({ project_id: 'project-1', work_item_id: 'item-1' });
+});
+
+/* A file the listing found in the project's own Library folder names no page
+   id, so a link finds its page by path in the project's list: the page at
+   exactly that path first, then the one page whose path matches it under the
+   sidecar's path_key. Two pages that match only that way leave the link
+   without a page. */
+it.each([
+  ['the page at exactly the link\'s path over one in another case', ['notes/Plan.md', 'notes/plan.md'], 'notes/plan.md', 'pg_1'],
+  ['the one page whose path differs from the link\'s only in case', ['notes/Plan.md', 'notes/other.md'], 'notes/plan.md', 'pg_0'],
+  ['no page when two pages differ from the link\'s path only in case', ['notes/Plan.md', 'notes/PLAN.md'], 'notes/plan.md', null],
+  ['no page when no path matches', ['notes/plan.md'], 'notes/plans.md', null],
+] as const)('finds %s', async (_case, paths, path, id) => {
+  const pages = paths.map((pagePath, index) => ({ page_id: `pg_${index}`, project_id: 'project-1', kind: 'source', path: pagePath }));
+  vi.mocked(authFetch).mockImplementation(async () => Response.json({ pages, watcher_stopped: null }));
+  await expect(relativeLinkPageId('project-1', { id: null, path }, signal)).resolves.toBe(id);
+  expect(sent()).toHaveLength(1);
 });

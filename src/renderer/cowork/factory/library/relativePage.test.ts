@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRelativeSource, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
+import { isRelativeSource, pagePathKey, relativePageTarget, resolveLibraryPath, samePagePath } from './relativePage';
 
 const ID = 'pg_0123456789abcdef0123456789abcdef';
 const SOURCE = 'findings/2026-12-03-trace-pg_ffffffffffffffffffffffffffffffff.md';
@@ -80,9 +80,29 @@ describe('resolveLibraryPath', () => {
   });
 });
 
+/* Each key as the sidecar's path_key (cowork/factory/library_contracts.py)
+   makes it from the same path. */
+describe('pagePathKey', () => {
+  it.each([
+    ['Reports/R\u00c9SUM\u00c9.md', 'reports/r\u00e9sum\u00e9.md'],
+    ['reports/Re\u0301sume\u0301.md', 'reports/r\u00e9sum\u00e9.md'],
+    ['Notes/Stra\u00dfe.md', 'notes/strasse.md'],
+    ['NOTES/STRA\u1e9eE.md', 'notes/strasse.md'],
+    ['notes/\u0131.md', 'notes/\u0131.md'],
+    ['notes/I.md', 'notes/i.md'],
+    ['Notes/\u039f\u0394\u039f\u03a3.md', 'notes/\u03bf\u03b4\u03bf\u03c3.md'],
+    ['notes/\u03bf\u03b4\u03bf\u03c2.md', 'notes/\u03bf\u03b4\u03bf\u03c3.md'],
+    ['notes/\uab70.md', 'notes/\u13a0.md'],
+    ['Q4 Review/\ufb01le.MD', 'q4 review/file.md'],
+  ])('keys %s as %s', (path, key) => {
+    expect(pagePathKey(path)).toBe(key);
+  });
+});
+
 describe('samePagePath', () => {
-  it('matches a name in either Unicode normalization, as APFS opens it, and keeps case apart', () => {
+  it('matches a name in any case and either Unicode normalization, as the sidecar\'s path_key keys it', () => {
     expect(samePagePath('reports/Re\u0301sume\u0301.md', 'reports/R\u00e9sum\u00e9.md')).toBe(true);
-    expect(samePagePath('reports/notes.md', 'Reports/notes.md')).toBe(false);
+    expect(samePagePath('reports/notes.md', 'Reports/NOTES.md')).toBe(true);
+    expect(samePagePath('reports/notes.md', 'reports/n\u00f6tes.md')).toBe(false);
   });
 });

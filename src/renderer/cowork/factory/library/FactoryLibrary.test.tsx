@@ -1300,15 +1300,17 @@ it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a 
   expect(state.pages.find(page => page.page_id === linked.page_id)?.read_at).toBeFalsy();
 });
 
+/* A file from the project's own Library folder, listed at `path`. */
+const folderSource = (page_id: string, title: string, path: string): PageSummary => ({
+  ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+});
+
 /* Files the listing found in the project's own Library folder keep their own
    names, at any depth, so a link between them names a path and no page id. */
 it('opens a relative link between files from the project\'s own Library folder by their paths in the list', async () => {
-  const folderPage = (page_id: string, title: string, path: string): PageSummary => ({
-    ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
-  });
-  const from = folderPage('pg_from', 'Login flake', 'reports/2026/login-flake.md');
-  const to = folderPage('pg_to', 'Session store', 'design/Session store.md');
-  const reminded = { ...folderPage('pg_later', 'Later', 'reports/later.md'), remind_later: { until: '2099-01-01T00:00:00Z' } };
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Session store', 'design/Session store.md');
+  const reminded = { ...folderSource('pg_later', 'Later', 'reports/later.md'), remind_later: { until: '2099-01-01T00:00:00Z' } };
   const state = fixture([summary, from, to, reminded]);
   state.bodies.set(from.page_id, '[Store](../../design/Session%20store.md#doc-keys) [Later](../later.md) [Gone](gone.md)');
   state.bodies.set(to.page_id, '## Keys\n\nStore passage');
@@ -1331,11 +1333,8 @@ it('opens a relative link between files from the project\'s own Library folder b
    as the disk spells it, while a link typed on a keyboard is in NFC. APFS
    opens either spelling, so the reader's link opens the page. */
 it('opens a relative link typed in NFC to a file from the project\'s own Library folder whose name is in NFD', async () => {
-  const folderPage = (page_id: string, title: string, path: string): PageSummary => ({
-    ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
-  });
-  const from = folderPage('pg_from', 'Login flake', 'reports/2026/login-flake.md');
-  const to = folderPage('pg_to', 'Résumé', 'reports/Q4 review/Résumé.md');
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Résumé', 'reports/Q4 review/Résumé.md');
   const state = fixture([summary, from, to]);
   state.bodies.set(from.page_id, '[Review](../Q4%20review/R%C3%A9sum%C3%A9.md)');
   state.bodies.set(to.page_id, 'Review passage');
@@ -1344,6 +1343,42 @@ it('opens a relative link typed in NFC to a file from the project\'s own Library
   fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
   expect(await screen.findByText('Review passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* APFS by default opens a name in any case, so the reader's link whose path
+   differs from the one listed file's only in case opens that page: no page
+   sits at the link's exact path, and one page shares its folded key
+   (samePagePath). */
+it('opens a relative link to a file from the project\'s own Library folder whose path differs only in case', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Runbook', 'Reports/Runbook.md');
+  const state = fixture([summary, from, to]);
+  state.bodies.set(from.page_id, '[Open runbook](../runbook.md)');
+  state.bodies.set(to.page_id, 'Runbook passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
+  expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* When two listed files' paths differ from the link's only in case, the link
+   can't say which one it means, so the reader opens neither and stays on the
+   source page. */
+it('keeps a relative link whose path two listed files match only in case on the source page', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const titleCase = folderSource('pg_title', 'Title case', 'Design/Store.md');
+  const upperCase = folderSource('pg_upper', 'Upper case', 'DESIGN/STORE.md');
+  const state = fixture([summary, from, titleCase, upperCase]);
+  state.bodies.set(from.page_id, '[Open store](../../design/store.md)');
+  state.bodies.set(titleCase.page_id, 'Title case passage');
+  state.bodies.set(upperCase.page_id, 'Upper case passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open store' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('../../design/store.md');
+  expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
+  expect(screen.queryByText(/Title case passage|Upper case passage/)).toBeNull();
 });
 
 it('opens an owned page by id across projects and resolves its relative links within its own project', async () => {

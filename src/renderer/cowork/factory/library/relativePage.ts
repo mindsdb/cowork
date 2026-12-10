@@ -2,6 +2,8 @@
    folder. The sidecar stores each page under an immutable path relative to its
    project's Library folder, so both resolve against that path here. */
 
+import { foldCharacter } from '../caseFold';
+
 export interface LibraryPath {
   /** The resolved path's parts, relative to the project's Library folder. */
   parts: string[];
@@ -56,12 +58,27 @@ export function namesPageFile(path: string): boolean {
   }
 }
 
-/* Whether two stored page paths name the same file. APFS opens a name in any
-   Unicode normalization, so a link typed in NFC names a file git wrote in NFD,
-   and a listing stores that file's name as the disk spells it. Case still
-   counts: a case-sensitive volume keeps two names that differ only in case. */
+/* The key two spellings of one stored page path share on a volume that folds
+   case and Unicode normalization, as the sidecar's path_key
+   (cowork/factory/library_contracts.py) makes it: each part decomposed,
+   case-folded, then composed. APFS by default opens a name in any case and
+   any Unicode normalization, so a link typed `Reports/Résumé.md` in NFC names
+   the file git wrote as `reports/Résumé.md` in NFD, and a listing stores that
+   file's name as the disk spells it. The sidecar keys the pages of a project's
+   own Library folder by how that folder's volume compares names, so on a
+   volume that tells case apart, `Both.md` and `both.md` are two pages that
+   share this key. The desktop therefore resolves a link by its exact path
+   first, and by this key only when one page matches it (pages.ts). */
+export function pagePathKey(path: string): string {
+  return path.split('/')
+    .map(part => Array.from(part.normalize('NFD'), foldCharacter).join('').normalize('NFC'))
+    .join('/');
+}
+
+/* Whether two stored page paths share one key under the sidecar's path_key
+   (pagePathKey). */
 export function samePagePath(first: string, second: string): boolean {
-  return first.normalize('NFC') === second.normalize('NFC');
+  return pagePathKey(first) === pagePathKey(second);
 }
 
 /* The page a relative link names: its stored path, and its id when the file's

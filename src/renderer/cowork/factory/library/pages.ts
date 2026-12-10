@@ -370,16 +370,22 @@ export async function listWorkItemPages(projectId: string, workItemId: string, s
 }
 
 /* The id of the page a relative link names: the id its file's name carries,
-   else the id of the page the project lists at the link's path in any Unicode
-   normalization (samePagePath), as for a file the listing found in the
-   project's own Library folder. Reminded pages count, since a link still
-   opens one. Null when the project lists no page there. */
+   else the id of the page the project lists at the link's path, as for a file
+   the listing found in the project's own Library folder. A page at exactly
+   that path comes first, then the one page whose path matches it in any case
+   and Unicode normalization (samePagePath). Reminded pages count, since a
+   link still opens one. Null when the project lists no page there, or two
+   pages that match only that way, since the link can't say which one it
+   means. */
 export async function relativeLinkPageId(
   projectId: string, target: RelativePageTarget, signal: AbortSignal,
 ): Promise<string | null> {
   if (target.id) return target.id;
   const pages = await listPages(projectId, signal, '', undefined, true);
-  return pages.find(page => samePagePath(page.path, target.path))?.page_id ?? null;
+  const exact = pages.find(page => page.path === target.path);
+  if (exact) return exact.page_id;
+  const matches = pages.filter(page => samePagePath(page.path, target.path));
+  return matches.length === 1 ? matches[0].page_id : null;
 }
 
 /* The project's listed pages and the pages in its Trash, in one read. Only
