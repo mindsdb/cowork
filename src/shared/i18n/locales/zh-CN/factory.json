@@ -110,6 +110,8 @@
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
     "ended": "{agent} 已结束，未进行交接。",
     "startNext": "启动{agent}？",
+    "startedOn": "{agent}已在{harness}上启动。",
+    "openStarted": "打开{agent}",
     "runsOn": "{agent} 运行于",
     "startLine": "启动指令",
     "noReport": "未撰写报告",

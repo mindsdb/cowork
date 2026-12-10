@@ -1,0 +1,14 @@
+{
+  "claude_code/open": "composer",
+  "claude_code/launching": "composer",
+  "claude_code/held": "composer",
+  "claude_code/saved": "composer",
+  "claude_code/claimed": "composer",
+  "claude_code/claimed_held": "composer",
+  "claude_code/used": "header",
+  "codex_engine/open": "composer",
+  "codex_engine/launching": "composer",
+  "codex_engine/held": "composer",
+  "codex_engine/saved": "composer",
+  "codex_engine/used": "header"
+}

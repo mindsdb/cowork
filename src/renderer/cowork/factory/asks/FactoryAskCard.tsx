@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import type { StartCatalog } from '../start/StartPicks';
+import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
+import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { DecisionTray } from '../../code/DecisionTray';
@@ -223,6 +224,16 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
     if (elapsed) return 'timeUp';
   }
   return ask.state;
+}
+
+/* The go record of a next-agent ask whose Start started its agent: the go
+   check claimed a session for it, which a reopened ask clears. A go that a
+   setup refusal holds keeps the card's Retry, and a go that never launched
+   keeps its Start. */
+function startedGo(recovery: ProposalRecovery | undefined): (LaunchOpening & { session_id: string }) | null {
+  if (!recovery || recovery.held) return null;
+  const { record } = recovery;
+  return record.session_id ? { ...record, session_id: record.session_id } : null;
 }
 
 function clockTime(at: string) {
@@ -546,6 +557,20 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       className="factory-ask factory-ask--answered-line">
       <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
         <strong>{summary}</strong>{' '}{answeredLine}</p>
+    </article>;
+  }
+  /* An answered next-agent ask whose go started its agent folds into one
+     line that names the agent and the harness it started on. */
+  const started = startedGo(recovery);
+  if (started) {
+    const startedAgent = t('writers.' + started.flow_agent, { ns: 'factoryLibrary' });
+    return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
+      className="factory-ask factory-ask--answered-line">
+      <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
+        <strong>{next ? t('handoff.startNext', { agent: startedAgent }) : summary}</strong>{' '}
+        {t('handoff.startedOn', { agent: startedAgent, harness: t('harnessMenu.' + startHarnessPath(started.pick)) })}</p>
+      <button type="button" className="factory-ask__link shrink-0"
+        onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
     </article>;
   }
   /* The card's keys, and a focus on the card itself, which unfolds it, bubble to

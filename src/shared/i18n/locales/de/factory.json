@@ -110,6 +110,8 @@
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "startNext": "{agent} starten?",
+    "startedOn": "{agent} wurde auf {harness} gestartet.",
+    "openStarted": "{agent} öffnen",
     "runsOn": "{agent} läuft mit",
     "startLine": "Startanweisung",
     "noReport": "Kein Bericht geschrieben",

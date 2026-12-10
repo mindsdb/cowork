@@ -110,6 +110,8 @@
     "invalidStartLine": "Modifiez la ligne de démarrage avant de lancer cet agent.",
     "ended": "{agent} a terminé sans passer le relais.",
     "startNext": "Démarrer {agent} ?",
+    "startedOn": "{agent} a démarré sur {harness}.",
+    "openStarted": "Ouvrir {agent}",
     "runsOn": "{agent} s’exécute avec",
     "startLine": "Instruction de démarrage",
     "noReport": "Aucun rapport rédigé",

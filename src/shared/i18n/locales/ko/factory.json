@@ -150,6 +150,8 @@
     "invalidStartLine": "이 에이전트를 시작하기 전에 시작 문구를 수정하세요.",
     "ended": "{agent} 에이전트가 인계 없이 종료되었습니다.",
     "startNext": "{agent} 시작할까요?",
+    "startedOn": "{agent}을(를) {harness}에서 시작했습니다.",
+    "openStarted": "{agent} 열기",
     "runsOn": "{agent} 실행 환경",
     "startLine": "시작 지시문",
     "noReport": "작성된 보고서 없음",

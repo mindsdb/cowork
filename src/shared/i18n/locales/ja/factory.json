@@ -150,6 +150,8 @@
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "startNext": "{agent}を開始しますか？",
+    "startedOn": "{agent}を{harness}で開始しました。",
+    "openStarted": "{agent}を開く",
     "runsOn": "{agent} の実行環境",
     "startLine": "開始時の指示",
     "noReport": "レポートは作成されていません",
