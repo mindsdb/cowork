@@ -10,7 +10,7 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1
 afterEach(() => { vi.resetAllMocks(); });
 
 const rule: RuleItem = {
-  slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', repo: null, repo_name: null, command: null,
+  slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project',
   quote: 'cap retries at three', quote_turn_id: 'turn-5', quote_at: minutesAgo(12),
   replaces: 'Retry indefinitely.', learned_by_anton: false,
 };
@@ -23,6 +23,7 @@ it('edits one rule and drops the deselected one while preserving the original qu
   const user = userEvent.setup();
   render(<RuleCard {...view} />);
   expect(screen.getByRole('heading', { name: 'Build wants to remember 2 rules' })).toBeVisible();
+  expect(screen.getByText('from what you typed · blocks nothing')).toBeVisible();
   expect(screen.getByText('Build has ended. You can still review these rules.')).toBeVisible();
   expect(screen.getByText('Messages from your other agents arrive unchecked here.')).toBeVisible();
   expect(screen.getByText('Retry indefinitely', { selector: 'del' })).toBeVisible();
@@ -125,7 +126,7 @@ it('marks the old and new kinds when a replacement keeps the same wording', () =
 
 const fact: RuleItem = {
   slot: 'lessons', text: 'Run the server tests with uv run pytest -x.', rule_kind: null, scope: 'repository',
-  repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: 'uv run pytest -x tests/factory',
+  repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: 'uv run pytest -x tests/factory', evidence_seq: 41,
   quote: null, quote_turn_id: null, quote_at: null, replaces: null, learned_by_anton: false,
 };
 
@@ -169,4 +170,21 @@ it('keeps a rule row as it was: quote, kind and scope, with no command line', ()
   expect(screen.getByText('This project')).toBeVisible();
   expect(screen.queryByText('Command not recorded')).toBeNull();
   expect(screen.queryByText(/Repository/)).toBeNull();
+});
+
+it('counts rules and facts apart in the heading, and names the commands in the context line', () => {
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [rule, { ...rule, text: 'Skip retries for writes.' }, fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 2 rules and 1 fact' })).toBeVisible();
+  expect(screen.getByText('from what you typed and the commands it ran · blocks nothing')).toBeVisible();
+  view.unmount();
+  render(<RuleCard {...props()} ask={{ ...card, rules: [fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 fact' })).toBeVisible();
+  expect(screen.getByText('from what you typed and the commands it ran · blocks nothing')).toBeVisible();
+});
+
+it('keeps a rules-only heading and context line as they were', () => {
+  render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
+  expect(screen.getByText('from what you typed · blocks nothing')).toBeVisible();
+  expect(screen.queryByText(/fact|commands it ran/)).toBeNull();
 });

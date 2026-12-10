@@ -336,7 +336,10 @@
   "rules": {
     "count": "{count, plural, one {# Regel zu prüfen} other {# Regeln zu prüfen}}",
     "heading": "{agent} möchte sich {count, plural, one {# Regel} other {# Regeln}} merken",
+    "headingWithFacts": "{agent} möchte sich {rules, plural, one {# Regel} other {# Regeln}} und {facts, plural, one {# Fakt} other {# Fakten}} merken",
+    "headingFacts": "{agent} möchte sich {count, plural, one {# Fakt} other {# Fakten}} merken",
     "context": "aus Ihrer Eingabe · blockiert nichts",
+    "contextWithFacts": "aus deiner Eingabe und den ausgeführten Befehlen · blockiert nichts",
     "memories": "Regeln unter Erinnerungen bearbeiten",
     "ended": "{agent} wurde beendet. Sie können diese Regeln weiterhin prüfen.",
     "unchecked": "Nachrichten von Ihren anderen Agenten kommen hier ungeprüft an.",

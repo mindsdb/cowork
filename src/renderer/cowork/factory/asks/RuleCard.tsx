@@ -155,7 +155,11 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     </div>;
   }
   if (!rules.length) return null;
-  const heading = t('rules.heading', { agent, count: rules.length });
+  const facts = rules.filter(rule => rule.scope === 'repository').length;
+  const ruleCount = rules.length - facts;
+  const heading = !facts ? t('rules.heading', { agent, count: ruleCount })
+    : ruleCount ? t('rules.headingWithFacts', { agent, rules: ruleCount, facts })
+      : t('rules.headingFacts', { agent, count: facts });
   const source = sourceIndex !== null && rules[sourceIndex];
   if (pending) return <article className="factory-rule-card" tabIndex={-1}>
     <p>{t('rules.publishPending')}</p><p>{savedText}</p>
@@ -169,7 +173,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       leading: <Button size="sm" disabled={disabled} onClick={() => void answer(true)}>{t('rules.drop')}</Button>,
     }}>
       <div className="factory-rule-card__head">
-        <h3>{heading}</h3><span>{t('rules.context')}</span>
+        <h3>{heading}</h3><span>{t(facts ? 'rules.contextWithFacts' : 'rules.context')}</span>
         {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t('rules.memories')}</button>}
       </div>
       {agentEnded && <p>{t('rules.ended', { agent })}</p>}
