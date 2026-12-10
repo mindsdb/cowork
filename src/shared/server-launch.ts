@@ -18,6 +18,9 @@
  * exits when the pipe closes, so it doesn't outlive a crashed app. A server
  * too old to know the key ignores it and runs as before.
  *
+ * On macOS, private connector credentials also travel on the pipe. The Mac
+ * launcher requires a compatible server whenever it sends them.
+ *
  * It also holds the security settings desktop main sets in every launch
  * environment (serverSecuritySwitches), which scripts/start-server.mjs
  * mirrors the same way and server-launch.test.ts keeps equal.
@@ -51,6 +54,7 @@ export interface LaunchHandoff {
   readonly windowProof: string;
   /* The HTTP(S) origin desktop main selected for this build. */
   readonly mindsApiOrigin: string;
+  readonly connectorSecrets?: Readonly<Record<string, string>>;
 }
 
 /* Protocol 2 servers ignore fields introduced after their release. */
@@ -61,6 +65,7 @@ export function launchStdinLine(handoff: LaunchHandoff): string {
     window_proof: handoff.windowProof,
     minds_api_origin: handoff.mindsApiOrigin,
     stdin_held_open: true,
+    ...(handoff.connectorSecrets && { connector_secrets: handoff.connectorSecrets }),
   })}\n`;
 }
 
