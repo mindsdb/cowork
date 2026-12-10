@@ -742,6 +742,17 @@ test('the toolbar sits above the source with its nine buttons, and Bold names it
   await expect(keys.locator('..')).toHaveText(/^Bold\s*(⌘|Ctrl\+)B$/);
 });
 
+test('Esc then Shift-Tab moves focus from the source to the toolbar, the arrow keys move along it, and Tab goes back', async ({ page }) => {
+  await edit(page, '/?editor=findings');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Shift+Tab');
+  await expect(formatButton(page, 'Heading')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(formatButton(page, 'Bold')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(editorBox(page)).toBeFocused();
+});
+
 test('a toolbar click and Cmd-B bold the selected words and keep the focus in the text', async ({ page }) => {
   await edit(page, '/?editor=findings');
   await page.keyboard.press('ControlOrMeta+Home');
@@ -792,7 +803,7 @@ test('formatting a CRLF page changes only the lines it touches, and Cmd-S keeps 
   expect(changed).toEqual([40, 41, 42, 60, 61, 62, 63]);
   expect(after[39]).toBe('Line 40: the clock read 40 ms, and the light turned amber.');
   expect(after[40]).toBe('- Line 41: the clock read 41 **ms**.');
-  expect(after[41]).toBe('## - Line 42: the clock read 42 ms.');
+  expect(after[41]).toBe('## Line 42: the clock read 42 ms.');
   expect(after.slice(59, 63)).toEqual(['1. Line 60: the clock read 60 ms.', '2. Line 61: the clock read 61 ms.',
     '3. Line 62: the clock read 62 ms.', '4. ']);
 });

@@ -97,10 +97,10 @@ function editorOwns(target: Document | Element, init: KeyboardEventInit): boolea
    draws them, and a control outside both. */
 function renderEditors() {
   render(<>
-    <div className="cm-content" contentEditable suppressContentEditableWarning tabIndex={0} data-testid="editable">
+    <div className="cm-content" role="textbox" contentEditable suppressContentEditableWarning tabIndex={0} data-testid="editable">
       <div className="cm-line"><span>Editable text</span></div>
     </div>
-    <div className="cm-content" contentEditable={false} suppressContentEditableWarning tabIndex={0} data-testid="read-only">
+    <div className="cm-content" role="textbox" contentEditable={false} suppressContentEditableWarning tabIndex={0} data-testid="read-only">
       <div className="cm-line"><span>Read-only text</span></div>
     </div>
     <button>Outside</button>

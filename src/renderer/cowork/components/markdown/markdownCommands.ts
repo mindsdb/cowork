@@ -117,6 +117,42 @@ function inCodeBlock(state: EditorState, pos: number): boolean {
   return false;
 }
 
+/* Whether any selection's start or end sits strictly inside code: a fenced
+   or indented code block, or an inline code span. A paste there keeps its
+   plain text, since Markdown marks would read as code. */
+export function selectionInCode(state: EditorState): boolean {
+  const tree = syntaxTree(state);
+  return state.selection.ranges.some(range => [range.from, range.to].some(pos => {
+    const inner = tree.resolveInner(pos, 0);
+    for (let node: typeof inner | null = inner; node; node = node.parent) {
+      if (node.name === 'FencedCode' || node.name === 'CodeBlock' || node.name === 'InlineCode') return true;
+    }
+    return false;
+  }));
+}
+
+/* Whether lines `open` and `close` are the opening and closing fences of
+   one fenced code block, read from the syntax tree, so the fences of two
+   neighboring blocks never pass for one block's. */
+function fencesOneBlock(state: EditorState, open: Line, close: Line): boolean {
+  let found = false;
+  syntaxTree(state).iterate({
+    from: open.from,
+    to: open.to,
+    enter: node => {
+      if (node.name !== 'FencedCode') return !found;
+      found ||= state.doc.lineAt(node.from).number === open.number && state.doc.lineAt(node.to).number === close.number;
+      return false;
+    },
+  });
+  return found;
+}
+
+/* Whether the character at `pos` is a letter or a digit. */
+function isWordCharacterAt(state: EditorState, pos: number): boolean {
+  return pos >= 0 && /[\p{L}\p{N}]/u.test(state.sliceDoc(pos, pos + 1));
+}
+
 function run(state: EditorState, dispatch: (tr: Transaction) => void, spec: TransactionSpec): boolean {
   dispatch(state.update(spec, { scrollIntoView: true, userEvent: 'input.format' }));
   return true;
@@ -131,7 +167,7 @@ function toggleFence(state: EditorState, range: SelectionRange): { changes: Chan
   const first = lines[0];
   const last = lines[lines.length - 1];
   const lineBreak = state.lineBreak;
-  if (lines.length >= 3 && FENCE.test(first.text) && FENCE.test(last.text)) {
+  if (lines.length >= 3 && FENCE.test(first.text) && FENCE.test(last.text) && fencesOneBlock(state, first, last)) {
     /* The selection holds its own fences: remove them with their line breaks. */
     const changes = [{ from: first.from, to: first.to + 1 }, { from: last.from - 1, to: last.to }];
     const set = state.changes(changes);
@@ -140,7 +176,7 @@ function toggleFence(state: EditorState, range: SelectionRange): { changes: Chan
   if (first.number > 1 && last.number < state.doc.lines) {
     const above = state.doc.line(first.number - 1);
     const below = state.doc.line(last.number + 1);
-    if (FENCE.test(above.text) && FENCE.test(below.text)) {
+    if (FENCE.test(above.text) && FENCE.test(below.text) && fencesOneBlock(state, above, below)) {
       const changes = [{ from: above.from, to: first.from }, { from: last.to, to: below.to }];
       const set = state.changes(changes);
       return { changes, range: rangeLike(range, set.mapPos(range.from, 1), set.mapPos(range.to, -1)) };
@@ -157,32 +193,41 @@ function toggleFence(state: EditorState, range: SelectionRange): { changes: Chan
 
 /* Bold, Italic and Code: wraps the selection in `mark`, and the same press
    unwraps it, whether the marks sit just inside the selection or just
-   outside it. The words stay selected. Spaces at the selection's edges stay
-   outside the marks. With nothing selected, a pair of marks goes in with the
-   caret between them, and a second press takes the empty pair out again. */
+   outside it. The words stay selected. Spaces and line breaks at the
+   selection's edges stay outside the marks. With nothing selected, a pair
+   of marks goes in with the caret between them, and a second press takes
+   the empty pair out again. An underscore with a letter or digit beyond it
+   is part of a word, as in snake_case, so it never unwraps. */
 function toggleWrap(mark: string): StateCommand {
   return ({ state, dispatch }) => {
     if (state.readOnly) return false;
     const size = mark.length;
+    /* Whether marks that end at `open` and start at `close` delimit the text
+       between them, rather than sit inside a word. */
+    const delimits = (open: number, close: number) =>
+      mark !== '_' || !(isWordCharacterAt(state, open - 1) || isWordCharacterAt(state, close));
     return run(state, dispatch, state.changeByRange(range => {
       const { from, to } = range;
-      const text = state.sliceDoc(from, to);
+      /* Joined with "\n", so each line break counts one, as a position does,
+         whatever the file's own line break. */
+      const text = state.doc.sliceString(from, to);
       if (mark === '`' && touchedLines(state, range).length > 1) return toggleFence(state, range);
       const before = state.sliceDoc(from - size, from);
       const after = state.sliceDoc(to, to + size);
+      const marksOutside = before === mark && after === mark && delimits(from - size, to + size);
       if (range.empty) {
-        if (before === mark && after === mark) {
+        if (marksOutside) {
           return { changes: { from: from - size, to: to + size }, range: EditorSelection.cursor(from - size) };
         }
         return { changes: { from, insert: mark + mark }, range: EditorSelection.cursor(from + size) };
       }
-      if (text.length >= 2 * size && text.startsWith(mark) && text.endsWith(mark)) {
+      if (text.length >= 2 * size && text.startsWith(mark) && text.endsWith(mark) && delimits(from, to)) {
         return {
           changes: [{ from, to: from + size }, { from: to - size, to }],
           range: rangeLike(range, from, to - 2 * size),
         };
       }
-      if (before === mark && after === mark) {
+      if (marksOutside) {
         return {
           changes: [{ from: from - size, to: from }, { from: to, to: to + size }],
           range: rangeLike(range, from - size, to - size),
@@ -217,7 +262,9 @@ export const insertLink: StateCommand = ({ state, dispatch }) => {
     if (isWebAddress(text)) {
       return { changes: { from: range.from, to: range.to, insert: `[](${text})` }, range: EditorSelection.cursor(range.from + 1) };
     }
-    const urlStart = range.from + text.length + 3;
+    /* "[", the words and "](": the words span range.to - range.from
+       positions, whatever line breaks they hold. */
+    const urlStart = range.to + 3;
     return {
       changes: { from: range.from, to: range.to, insert: `[${text}](${URL_PLACEHOLDER})` },
       range: EditorSelection.range(urlStart, urlStart + URL_PLACEHOLDER.length),
@@ -275,14 +322,16 @@ function removeLineFormat(line: Line, shape: LineShape, format: LineFormat): Cha
 }
 
 /* The change that gives one line the format's mark. A list mark replaces
-   another list's mark, and a heading mark another heading's. `number` is the
-   line's place among the selection's lines, for a numbered list. Null when
-   the line already reads that way, so it stays out of the change. */
+   another list's mark, and a heading mark another heading's or a list's.
+   `number` is the line's place among the selection's lines, for a numbered
+   list. Null when the line already reads that way, so it stays out of the
+   change. */
 function addLineFormat(line: Line, shape: LineShape, format: LineFormat, number: number): ChangeSpec | null {
   if (format === 'quote') return { from: line.from, insert: '> ' };
   const at = line.from + shape.lead.length;
   if (format === 'heading') {
-    const existing = shape.marker === null ? HEADING_MARK.exec(shape.body)?.[0].length ?? 0 : 0;
+    const marker = shape.marker;
+    const existing = marker === null ? HEADING_MARK.exec(shape.body)?.[0].length ?? 0 : marker.raw.length + marker.task.length;
     return { from: at, to: at + existing, insert: '## ' };
   }
   const insert = format === 'bulletedList' ? '- ' : format === 'numberedList' ? `${number}. ` : '- [ ] ';
@@ -365,7 +414,12 @@ function nextMarker(marker: ListMarker): string {
 function planEnter(state: EditorState, range: SelectionRange): EnterPlan | null {
   const line = state.doc.lineAt(range.from);
   if (range.to > line.to || inCodeBlock(state, line.from)) return null;
-  const shape = parseLine(line.text);
+  const parsed = parseLine(line.text);
+  /* A mark with no space after it, such as a lone "-" or "2024.", is text
+     the user is still typing, not an empty item, so Enter keeps it. */
+  const shape: LineShape = parsed.marker && !/[ \t]$/.test(parsed.marker.raw)
+    ? { lead: parsed.lead, marker: null, body: parsed.marker.raw + parsed.marker.task + parsed.body }
+    : parsed;
   const quoted = shape.lead.includes('>');
   if (!shape.marker && !quoted) return null;
   const markText = shape.marker ? shape.marker.raw + shape.marker.task : '';

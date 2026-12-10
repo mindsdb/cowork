@@ -87,6 +87,15 @@ describe('htmlToMarkdown from Google Docs', () => {
     expect(htmlToMarkdown(html, '\n')).toBe(['1. Plan', '   - Detail', '2. Ship'].join('\n'));
   });
 
+  it('reads a ul placed directly inside a leveled list in place, so its items stay', () => {
+    const html = googleDoc(
+      `<ul style="${DOCS_LIST}">${docsItem(1, 'disc', 'Run the tests')}` +
+        `<ul style="${DOCS_LIST}">${docsItem(2, 'circle', 'Unit tests')}<li>Browser tests</li></ul>` +
+        `${docsItem(1, 'disc', 'Ship')}</ul>`,
+    );
+    expect(htmlToMarkdown(html, '\n')).toBe(['- Run the tests', '  - Unit tests', '  - Browser tests', '- Ship'].join('\n'));
+  });
+
   it('merges a bold word that Google Docs splits across spans', () => {
     const html = googleDoc(
       `<p dir="ltr" style="${DOCS_PARAGRAPH}">` +
@@ -194,6 +203,10 @@ describe('htmlToMarkdown inline formatting', () => {
     );
   });
 
+  it('encodes a backslash in the address, so it cannot escape the link\'s end', () => {
+    expect(htmlToMarkdown('<p><a href="https://example.com/a\\">word</a></p>', '\n')).toBe('[word](https://example.com/a%5C)');
+  });
+
   it('keeps a mailto: link and drops a link with no text', () => {
     const html = '<p>Write <a href="mailto:team@example.com">us</a><a href="https://example.com"> </a></p>';
     expect(htmlToMarkdown(html, '\n')).toBe('Write [us](mailto:team@example.com)');
@@ -208,6 +221,15 @@ describe('htmlToMarkdown escaping', () => {
   it('escapes Markdown characters in text but not in code', () => {
     const html = '<p><b>Note:</b> 2 * 3, snake_case, [x], a\\b, &lt;div&gt; and <code>a*b</code></p>';
     expect(htmlToMarkdown(html, '\n')).toBe('**Note:** 2 \\* 3, snake\\_case, \\[x\\], a\\\\b, \\<div> and `a*b`');
+  });
+
+  it('escapes an ampersand that would start a character reference, and no other', () => {
+    expect(htmlToMarkdown('<p><b>Escape</b> &amp;amp; and &amp;#38; but not R&amp;D</p>', '\n')).toBe('**Escape** \\&amp; and \\&#38; but not R&D');
+  });
+
+  it('escapes a tilde, which remark-gfm reads as strikethrough', () => {
+    expect(htmlToMarkdown('<p><b>Note</b> it takes ~5 min, not ~10~ min</p>', '\n'))
+      .toBe('**Note** it takes \\~5 min, not \\~10\\~ min');
   });
 
   it('escapes what would start a block at the start of a line', () => {
@@ -257,6 +279,24 @@ describe('htmlToMarkdown blocks', () => {
     expect(htmlToMarkdown(html, '\r\n')).toBe(expected.replaceAll('\n', '\r\n'));
   });
 
+  it('puts each line a site draws as a div inside the code on a line of its own', () => {
+    const html = '<p><b>Install</b></p><pre><code><div class="line"><div>curl -fsSL https://get.example.com | sh</div></div>' +
+      '<div class="line"><div>example init</div></div></code></pre>';
+    expect(htmlToMarkdown(html, '\n')).toBe(['**Install**', '', '```', 'curl -fsSL https://get.example.com | sh', 'example init', '```'].join('\n'));
+  });
+
+  it('keeps a shell prompt and a command\'s output that sit beside the code element', () => {
+    const html = '<p><b>Run</b></p><pre><span class="prompt">$ </span><code>npm i</code>\nadded 3 packages</pre>';
+    expect(htmlToMarkdown(html, '\n')).toBe(['**Run**', '', '```', '$ npm i', 'added 3 packages', '```'].join('\n'));
+  });
+
+  it('keeps a header drawn inside the pre out of the code', () => {
+    const html =
+      '<p>Do <b>this</b>:</p><pre><div class="code-header"><span>bash</span><button>Copy code</button></div>' +
+      '<div><code class="hljs language-bash">npm install</code></div></pre>';
+    expect(htmlToMarkdown(html, '\n')).toBe(['Do **this**:', '', '```bash', 'npm install', '```'].join('\n'));
+  });
+
   it('reads the language from a lang- class on the pre', () => {
     expect(htmlToMarkdown('<pre class="lang-sql">SELECT 1;</pre>', '\n')).toBe('```sql\nSELECT 1;\n```');
   });
@@ -281,6 +321,36 @@ describe('htmlToMarkdown blocks', () => {
   it('takes a table header from its first row when it has no thead', () => {
     const html = '<table><tr><td>h1</td><td>h2</td></tr><tr><td>c</td><td>d</td></tr></table>';
     expect(htmlToMarkdown(html, '\n')).toBe(['| h1 | h2 |', '| --- | --- |', '| c | d |'].join('\n'));
+  });
+
+  it('writes a one-column table, as an email lays out its text, as its blocks', () => {
+    const html =
+      '<table><tr><td><table><tr><td><p>Hi <b>John</b>,</p><p>Thanks for the notes.</p></td></tr></table></td></tr>' +
+      '<tr><td><p>See <a href="https://docs.mindsdb.com">the docs</a>.</p></td></tr></table>';
+    expect(htmlToMarkdown(html, '\n')).toBe(
+      ['Hi **John**,', '', 'Thanks for the notes.', '', 'See [the docs](https://docs.mindsdb.com).'].join('\n'),
+    );
+  });
+
+  it('writes a table\'s caption above it', () => {
+    const html = '<table><caption>Q3 totals</caption><tr><th>Region</th><th>Sales</th></tr><tr><td>East</td><td>10</td></tr></table>';
+    expect(htmlToMarkdown(html, '\n')).toBe(['Q3 totals', '', '| Region | Sales |', '| --- | --- |', '| East | 10 |'].join('\n'));
+  });
+
+  it('keeps an emoji drawn as an image as its alt, and leaves any other image out', () => {
+    const html =
+      '<b>Shipped</b> <img src="https://emoji.example.com/parrot.gif" alt=":partyparrot:"> and <img alt="🎉"> ' +
+      'with <img src="https://example.com/chart.png" alt="Sales chart"><img alt="2024">.';
+    expect(htmlToMarkdown(html, '\n')).toBe('**Shipped** :partyparrot: and 🎉 with .');
+  });
+
+  it('leaves out a column with no text, such as an email\'s logo column, and a row with none', () => {
+    const html =
+      '<table><tr><td><img src="https://example.com/logo.png" alt="Logo"></td><td><p><b>Build passed.</b> All checks ran.</p></td></tr>' +
+      '<tr><td></td><td></td></tr></table>';
+    expect(htmlToMarkdown(html, '\n')).toBe('**Build passed.** All checks ran.');
+    const data = '<table><tr><th>Name</th><th></th><th>Rule</th></tr><tr><td>a</td><td><img src="x"></td><td>b</td></tr></table>';
+    expect(htmlToMarkdown(data, '\n')).toBe(['| Name | Rule |', '| --- | --- |', '| a | b |'].join('\n'));
   });
 
   it('keeps the text of Word HTML and ignores its o:p tags and comments', () => {

@@ -14,8 +14,8 @@ import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@
 
 import MarkdownToolbar from './MarkdownToolbar';
 import {
-  continueMarkdownBlock, FORMAT_COMMANDS, FORMAT_KEYS, linkSelectionTo, nestListItems, unnestListItems,
-  type MarkdownFormat,
+  continueMarkdownBlock, FORMAT_COMMANDS, FORMAT_KEYS, isWebAddress, linkSelectionTo, nestListItems, selectionInCode,
+  unnestListItems, type MarkdownFormat,
 } from './markdownCommands';
 import { htmlToMarkdown } from './htmlToMarkdown';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
@@ -309,14 +309,17 @@ const formatKeys: readonly KeyBinding[] = (Object.entries(FORMAT_KEYS) as [Markd
    carries a web page's, a doc's or an email's formatting arrives as
    Markdown with the file's line break; htmlToMarkdown parses the HTML in a
    document that never joins the page, so nothing in it loads or runs. Text
-   with no formatting, and a copy from a code editor, paste as plain text
-   through CodeMirror's own handler. */
+   with no formatting, a copy from a code editor, any paste into code, and
+   any other paste of one web address go in as plain text through
+   CodeMirror's own handler. */
 function pasteAsMarkdown(separator: LineSeparator): Extension {
   return EditorView.domEventHandlers({
     paste(event, view) {
       const data = event.clipboardData;
-      if (!data || view.state.readOnly) return false;
-      const linked = linkSelectionTo(view.state, data.getData('text/plain'));
+      if (!data || view.state.readOnly || selectionInCode(view.state)) return false;
+      const plain = data.getData('text/plain');
+      const linked = linkSelectionTo(view.state, plain);
+      if (!linked && isWebAddress(plain.trim())) return false;
       const html = data.getData('text/html');
       const fromCodeEditor = data.types ? Array.from(data.types).includes('vscode-editor-data') : false;
       const markdown = linked || !html || fromCodeEditor ? null : htmlToMarkdown(html, separator);

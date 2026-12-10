@@ -1,7 +1,7 @@
 import { normalizeLineBreaks, type LineSeparator } from './markdownEditorText';
 
 /* Markdown from the HTML a paste carries, such as a web page's, a Google
-   Doc's, an email's or Word's. The editor's paste handler calls it with the
+   Doc's or an email's. The editor's paste handler calls it with the
    clipboard's text/html and pastes the plain text instead when it returns
    null.
 
@@ -147,7 +147,14 @@ const DELIMITERS: Record<Emphasis, string> = { strike: '~~', bold: '**', italic:
 /* Collapsible HTML whitespace: space, tab, line feed, carriage return and form feed. */
 const HTML_WHITESPACE = /[ \t\n\r\f]+/g;
 /* Characters that would read as Markdown anywhere in a line. */
-const INLINE_SPECIALS = /[\\*_`[\]<]/g;
+const INLINE_SPECIALS = /[\\*_`~[\]<]/g;
+/* An ampersand that would start a character reference, such as &amp; or &#38;. */
+const ENTITY_START = /&(?=#?[\p{L}\p{N}]+;)/gu;
+/* An emoji's :shortcode:, and an alt that is only emoji: emoji characters
+   and their joiners and modifiers, with at least one pictograph or flag
+   letter, so digits alone never pass. */
+const EMOJI_SHORTCODE = /^:[\w+-]+:$/;
+const EMOJI_ONLY = /^(?=.*[\p{Extended_Pictographic}\p{Regional_Indicator}])[\p{Extended_Pictographic}\p{Emoji_Component}]+$/u;
 /* A line start that would read as a heading, quote, list item, setext
    underline, thematic break or tilde fence. */
 const BLOCK_START = /^(?:#|>|~~~|[-+=](?=[ \t]|$)|[-=][-= \t]*$)/;
@@ -245,6 +252,10 @@ function walkNode(node: Node, ctx: WalkContext, out: BlockBuilder): void {
   const tag = tagOf(node);
   if (tag === 'input') {
     readTaskBox(node, ctx, out);
+    return;
+  }
+  if (tag === 'img') {
+    out.addText(emojiText(node), ctx);
     return;
   }
   if (DROPPED_TAGS.has(tag)) return;
@@ -356,10 +367,11 @@ function fontWeightIsBold(value: string | undefined): boolean | null {
 
 /* The link address Markdown keeps, or null when the link keeps only its
    text. Control characters are removed, as the URL parser removes them, and
-   spaces, parentheses and angle brackets are percent-encoded so the address
-   cannot end the Markdown link early. The encoded address is what the URL
-   parser checks, since it is what the Markdown reader will parse: only an
-   absolute http:, https: or mailto: address passes. */
+   spaces, parentheses, angle brackets and backslashes are percent-encoded so
+   the address cannot end the Markdown link early or escape its end. The
+   encoded address is what the URL parser checks, since it is what the
+   Markdown reader will parse: only an absolute http:, https: or mailto:
+   address passes. */
 function safeHref(raw: string | null): string | null {
   if (raw === null) return null;
   const visible = Array.from(raw)
@@ -374,7 +386,8 @@ function safeHref(raw: string | null): string | null {
     .replaceAll('(', '%28')
     .replaceAll(')', '%29')
     .replaceAll('<', '%3C')
-    .replaceAll('>', '%3E');
+    .replaceAll('>', '%3E')
+    .replaceAll('\\', '%5C');
   if (encoded === '') return null;
   let url: URL;
   try {
@@ -396,21 +409,43 @@ function readTaskBox(input: Element, ctx: WalkContext, out: BlockBuilder): void 
 
 /* The code inside a pre, its text kept exactly: line breaks become line
    feeds, a br is a line break, a no-break space is a space, and the line
-   breaks that end it are removed. */
+   breaks that end it are removed. In a pre that holds one code element, a
+   block beside that element, such as a header with a language label and a
+   Copy button, stays out of the code; text and inline elements beside it,
+   such as a shell prompt or a command's output, stay in. */
 function codeText(pre: Element): string {
-  const text = normalizeLineBreaks(preText(pre), '\n').replaceAll(' ', ' ');
+  const codes = pre.querySelectorAll('code');
+  const code = codes.length === 1 ? codes[0] : null;
+  const besideCode = (element: Element) =>
+    code !== null && BLOCK_TAGS.has(tagOf(element)) && !element.contains(code) && !code.contains(element);
+  const text = normalizeLineBreaks(preText(pre, besideCode), '\n').replaceAll('\u00a0', ' ');
   return text.replace(/\n+$/, '');
 }
 
-function preText(node: Node): string {
+/* A pre's text as it shows: a br is a line break, and a block element, as a
+   site draws each line of code in its own div, sits on lines of its own.
+   An element `skip` names is left out with its text. */
+function preText(node: Node, skip: (element: Element) => boolean): string {
   let text = '';
+  let breakBefore = false;
+  const add = (piece: string) => {
+    if (piece === '') return;
+    if (breakBefore && text !== '' && !text.endsWith('\n') && !piece.startsWith('\n')) text += '\n';
+    breakBefore = false;
+    text += piece;
+  };
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
-      text += child.nodeValue ?? '';
+      add(child.nodeValue ?? '');
     } else if (child instanceof Element) {
       const tag = tagOf(child);
-      if (tag === 'br') text += '\n';
-      else if (!DROPPED_TAGS.has(tag)) text += preText(child);
+      if (tag === 'br') add('\n');
+      else if (DROPPED_TAGS.has(tag) || skip(child)) continue;
+      else if (BLOCK_TAGS.has(tag)) {
+        breakBefore = true;
+        add(preText(child, skip));
+        breakBefore = true;
+      } else add(preText(child, skip));
     }
   }
   return text;
@@ -454,19 +489,39 @@ function plainList(list: Element, ctx: WalkContext): Block[] {
 /* Google Docs' flat lists, nested by each item's aria-level exactly as if
    the lists were nested. Each level's marker comes from the ul or ol that
    holds the item, and a level that switches between them starts a new list
-   at that level. A deeper level nests under the last item before it. */
+   at that level. A deeper level nests under the last item before it. A ul
+   or ol placed directly inside one of the lists is read in place, its items
+   one level below the item before it unless they carry their own
+   aria-level, and other content placed directly in a list joins the item
+   before it, so no text is lost. */
 function leveledLists(lists: Element[], ctx: WalkContext): Block[] {
-  const roots: ListBlock[] = [];
+  const roots: Block[] = [];
   const stack: LevelFrame[] = [];
-  for (const list of lists) {
+  let lastItem: ListItem | null = null;
+  let lastLevel = 0;
+  const visit = (list: Element, fallbackLevel: number): void => {
     const ordered = tagOf(list) === 'ol';
     const start = listStart(list);
     const listCtx = contextFor(list, ctx);
-    for (const li of Array.from(list.children)) {
-      if (tagOf(li) !== 'li') continue;
+    for (const child of Array.from(list.childNodes)) {
+      const tag = child instanceof Element ? tagOf(child) : '';
+      if (child instanceof Element && (tag === 'ul' || tag === 'ol')) {
+        visit(child, lastLevel + 1);
+        continue;
+      }
+      if (!(child instanceof Element) || tag !== 'li') {
+        const stray = new BlockBuilder();
+        walkNode(child, { ...listCtx, task: null }, stray);
+        const blocks = stray.finish();
+        if (blocks.length === 0) continue;
+        if (lastItem === null) roots.push(...blocks);
+        else lastItem.blocks.push(...blocks);
+        continue;
+      }
+      const li = child;
       const item = listItem(li, listCtx);
       if (isEmptyItem(item)) continue;
-      const level = ariaLevel(li);
+      const level = ariaLevel(li) ?? fallbackLevel;
       while ((stack.at(-1)?.level ?? 0) > level) stack.pop();
       let top = stack.at(-1);
       if (top !== undefined && top.level === level && top.list.ordered !== ordered) {
@@ -482,8 +537,11 @@ function leveledLists(lists: Element[], ctx: WalkContext): Block[] {
         stack.push(top);
       }
       top.list.items.push(item);
+      lastItem = item;
+      lastLevel = level;
     }
-  }
+  };
+  for (const list of lists) visit(list, 1);
   return roots;
 }
 
@@ -514,13 +572,17 @@ function listStart(list: Element): number {
   return Number.isInteger(start) && start >= 0 ? start : 1;
 }
 
-function ariaLevel(li: Element): number {
+/* An item's aria-level, or null when it has none that reads as a level. */
+function ariaLevel(li: Element): number | null {
   const level = Number.parseInt(li.getAttribute('aria-level') ?? '', 10);
-  return Number.isInteger(level) && level >= 1 ? level : 1;
+  return Number.isInteger(level) && level >= 1 ? level : null;
 }
 
 /* A table's rows, the thead's rows first, each row's th and td cells as
-   inline text. */
+   inline text, after its caption. A column with no text in any row, such as an email's logo
+   column, is left out, and so is a row left with no text. A table of one
+   column, as an email lays out its text, is layout rather than data, so its
+   cells' blocks stand on their own. */
 function tableBlocks(table: Element, ctx: WalkContext): Block[] {
   const head: Element[] = [];
   const body: Element[] = [];
@@ -531,14 +593,20 @@ function tableBlocks(table: Element, ctx: WalkContext): Block[] {
     else if (tag === 'tbody' || tag === 'tfoot') body.push(...rowsOf(child));
   }
   const cellCtx: WalkContext = { ...ctx, task: null };
-  const rows = [...head, ...body]
-    .map((row) =>
-      Array.from(row.children)
-        .filter((cell) => tagOf(cell) === 'td' || tagOf(cell) === 'th')
-        .map((cell) => flattenBlocks(collectChildren(cell, contextFor(cell, cellCtx)))),
-    )
-    .filter((cells) => cells.length > 0);
-  return rows.length === 0 ? [] : [{ kind: 'table', rows }];
+  const captions = Array.from(table.children)
+    .filter((child) => tagOf(child) === 'caption')
+    .flatMap((caption) => collectChildren(caption, contextFor(caption, cellCtx)));
+  const cells = [...head, ...body]
+    .map((row) => Array.from(row.children).filter((cell) => tagOf(cell) === 'td' || tagOf(cell) === 'th'))
+    .filter((row) => row.length > 0);
+  const grid = cells.map((row) => row.map((cell) => collectChildren(cell, contextFor(cell, cellCtx))));
+  const width = Math.max(0, ...grid.map((row) => row.length));
+  const used = Array.from({ length: width }, (_, column) => grid.some((row) => (row[column]?.length ?? 0) > 0));
+  const kept = grid
+    .map((row) => row.filter((_, column) => used[column]))
+    .filter((row) => row.some((blocks) => blocks.length > 0));
+  if (kept.every((row) => row.length === 1)) return [...captions, ...kept.flatMap((row) => row[0])];
+  return [...captions, { kind: 'table', rows: kept.map((row) => row.map(flattenBlocks)) }];
 }
 
 function rowsOf(section: Element): Element[] {
@@ -592,7 +660,7 @@ function isBlankText(node: Node): boolean {
 /* Whitespace as HTML lays it out outside pre: each run of spaces, tabs and
    line breaks is one space. A no-break space becomes a plain space. */
 function collapseWhitespace(text: string): string {
-  return text.replace(HTML_WHITESPACE, ' ').replaceAll(' ', ' ');
+  return text.replace(HTML_WHITESPACE, ' ').replaceAll('\u00a0', ' ');
 }
 
 function hasText(inline: InlineItem[]): boolean {
@@ -928,6 +996,14 @@ function neighborCharacter(tokens: Token[], from: number, step: 1 | -1): string 
   return '';
 }
 
+/* The text an image stands for when it is an emoji, as chat apps draw a
+   custom or standard emoji: its alt when that is a :shortcode: or emoji
+   alone. Any other image is left out, and so is its alt. */
+function emojiText(image: Element): string {
+  const alt = (image.getAttribute('alt') ?? '').trim();
+  return EMOJI_SHORTCODE.test(alt) || EMOJI_ONLY.test(alt) ? alt : '';
+}
+
 function isWordCharacter(character: string): boolean {
   return character !== '' && WORD_CHARACTER.test(character);
 }
@@ -936,7 +1012,7 @@ function isWordCharacter(character: string): boolean {
    start, what would begin a heading, quote, list item or similar block is
    escaped too. */
 function escapeText(text: string, atLineStart: boolean): string {
-  const escaped = text.replace(INLINE_SPECIALS, '\\$&');
+  const escaped = text.replace(INLINE_SPECIALS, '\\$&').replace(ENTITY_START, '\\&');
   if (!atLineStart) return escaped;
   if (BLOCK_START.test(escaped)) return `\\${escaped}`;
   return escaped.replace(ORDERED_MARKER, '$1\\$2');

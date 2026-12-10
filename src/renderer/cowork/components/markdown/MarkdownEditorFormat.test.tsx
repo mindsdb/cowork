@@ -229,6 +229,33 @@ describe('Pasting into the Markdown editor', () => {
     expect(text()).toBe('one\ntwo\nthree');
   });
 
+  it('pastes as plain text inside a code block and an inline code span', () => {
+    const html = { 'text/plain': 'const a = 1;', 'text/html': '<pre>const a = 1;</pre>' };
+    const { text } = renderEditor({ initialText: '```\n\n```\nRun `x` now.' });
+    select(4, 4);
+    paste(html);
+    expect(text()).toBe('```\nconst a = 1;\n```\nRun `x` now.');
+    const x = text().indexOf('`x`') + 1;
+    select(x, x + 1);
+    paste({ 'text/plain': 'the docs', 'text/html': '<a href="https://docs.mindsdb.com">the docs</a>' });
+    expect(text()).toBe('```\nconst a = 1;\n```\nRun `the docs` now.');
+    const word = text().indexOf('docs');
+    select(word, word + 4);
+    paste({ 'text/plain': 'https://docs.mindsdb.com' });
+    expect(text()).toBe('```\nconst a = 1;\n```\nRun `the https://docs.mindsdb.com` now.');
+  });
+
+  it('pastes a copied address as typed when the clipboard also holds its link', () => {
+    const { text } = renderEditor({ initialText: 'See ' });
+    const link = { 'text/plain': 'https://docs.mindsdb.com', 'text/html': '<a href="https://docs.mindsdb.com">https://docs.mindsdb.com</a>' };
+    select(4, 4);
+    paste(link);
+    expect(text()).toBe('See https://docs.mindsdb.com');
+    select(4, text().length);
+    paste(link);
+    expect(text()).toBe('See https://docs.mindsdb.com');
+  });
+
   it('pastes a copy from a code editor as its plain text', () => {
     const { text } = renderEditor({ initialText: '' });
     select(0, 0);

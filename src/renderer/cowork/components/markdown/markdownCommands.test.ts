@@ -80,6 +80,20 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
       expect(run(toggleBold, 'a« word »b')).toBe('a **«word»** b');
     });
 
+    it('leaves a line break at the selection\'s edges outside the marks, whatever the file\'s line break', () => {
+      /* A triple click selects the line with its break; Shift-Down from a line's start does too. */
+      expect(run(toggleBold, '«word\n»next')).toBe('**«word»**\nnext');
+      expect(run(toggleBold, 'a«\nword»')).toBe('a\n**«word»**');
+      expect(run(toggleItalic, '«one\ntwo\n»three')).toBe('_«one\ntwo»_\nthree');
+    });
+
+    it('leaves the underscores of snake_case alone', () => {
+      expect(run(toggleItalic, 'call my_«var»_name now')).toBe('call my__«var»__name now');
+      expect(run(toggleItalic, 'call my«_var_»name now')).toBe('call my_«_var_»_name now');
+      expect(run(toggleItalic, 'my_‸_name')).toBe('my__‸__name');
+      expect(run(toggleItalic, 'call _«var»_ now')).toBe('call «var» now');
+    });
+
     it('puts a pair of marks around the caret, and takes an empty pair out again', () => {
       expect(run(toggleBold, 'a ‸b')).toBe('a **‸**b');
       expect(run(toggleBold, 'a **‸**b')).toBe('a ‸b');
@@ -88,6 +102,17 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
     it('writes a fenced block around the lines Code selects, and removes it on a second press', () => {
       expect(run(toggleCode, 'intro\n«one\ntwo»\nend')).toBe('intro\n```\n«one\ntwo»\n```\nend');
       expect(run(toggleCode, 'intro\n```\n«one\ntwo»\n```\nend')).toBe('intro\n«one\ntwo»\nend');
+      expect(run(toggleCode, 'intro\n«```\none\n```»\nend')).toBe('intro\n«one»\nend');
+    });
+
+    it('fences prose between two code blocks rather than joining the blocks', () => {
+      const blocks = (middle: string) => `\`\`\`js\na()\n${middle}\n\`\`\`py\nb()\n\`\`\``;
+      expect(run(toggleCode, blocks('```\n«prose one\nprose two»')))
+        .toBe(blocks('```\n```\n«prose one\nprose two»\n```'));
+      /* A selection from one block's closing fence to the next one's opening fence keeps both. */
+      const straddled = run(toggleCode, '```js\na()\n«```\nprose\n```py»\nb()\n```') ?? '';
+      expect(straddled.replace(/[«»]/g, '').split('\n'))
+        .toEqual(expect.arrayContaining(['```js', 'a()', '```', 'prose', '```py', 'b()']));
     });
 
     it('changes nothing in a read-only editor', () => {
@@ -99,6 +124,7 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
   describe('Link', () => {
     it('writes [words](url) with url selected', () => {
       expect(run(insertLink, 'See «the release notes».')).toBe('See [the release notes](«url»).');
+      expect(run(insertLink, '«one\ntwo»')).toBe('[one\ntwo](«url»)');
     });
 
     it('puts a selected web address in the link with the caret between the brackets', () => {
@@ -128,6 +154,13 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
       expect(run(toggleTaskList, '- Read ‸the log')).toBe('- [ ] Read ‸the log');
       expect(run(toggleBulletedList, '- [x] Read ‸the log')).toBe('- Read ‸the log');
       expect(run(toggleNumberedList, '  - Read ‸the log')).toBe('  1. Read ‸the log');
+    });
+
+    it('swaps a list\'s mark for a heading\'s, and a second press removes it', () => {
+      expect(run(toggleHeading, '- Line ‸42')).toBe('## Line ‸42');
+      expect(run(toggleHeading, '3. Line ‸42')).toBe('## Line ‸42');
+      expect(run(toggleHeading, '- [ ] Line ‸42')).toBe('## Line ‸42');
+      expect(run(toggleHeading, '## Line ‸42')).toBe('Line ‸42');
     });
 
     it('adds the mark to the lines that lack it, and skips blank lines in a selection', () => {
@@ -166,6 +199,12 @@ describe.each<LineSeparator>(['\n', '\r\n'])('Markdown commands with %j line bre
       expect(run(continueMarkdownBlock, 'plain‸')).toBeNull();
       expect(run(continueMarkdownBlock, '‸- item')).toBeNull();
       expect(run(continueMarkdownBlock, '```\n- item‸\n```')).toBeNull();
+    });
+
+    it('keeps a mark with no space after it, which the user is still typing', () => {
+      expect(run(continueMarkdownBlock, '-‸')).toBeNull();
+      expect(run(continueMarkdownBlock, '2024.‸')).toBeNull();
+      expect(run(continueMarkdownBlock, '> -‸')).toBe('> -\n> ‸');
     });
   });
 

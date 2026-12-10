@@ -58,12 +58,15 @@ export default function MarkdownToolbar({ onFormat }: MarkdownToolbarProps) {
     setActive(index);
     buttons.current[index]?.focus();
   };
-  /* A press would move the focus to the button and away from the selection. */
+  /* A press on a button or between them would move the focus away from
+     the selection. */
   const keepFocus = (event: MouseEvent) => event.preventDefault();
 
+  /* tabIndex -1 lets script focus the toolbar without a Tab stop of its
+     own: its one Tab stop is the active button. */
   return (
     <div className="cm-markdown-toolbar" role="toolbar" aria-label={t('format.label')} aria-orientation="horizontal"
-      onKeyDown={move}>
+      tabIndex={-1} onKeyDown={move} onMouseDown={keepFocus}>
       {MARKDOWN_FORMATS.map((format, index) => {
         const name = t(`format.${format}`);
         const key = FORMAT_KEYS[format]?.toUpperCase();
@@ -71,7 +74,7 @@ export default function MarkdownToolbar({ onFormat }: MarkdownToolbarProps) {
           <Tooltip key={format} content={key ? <>{name}<kbd style={KEY_HINT_STYLE}>{shortcut(key)}</kbd></> : name}>
             <Button ref={element => { buttons.current[index] = element; }} variant="subtle" size="sm" icon
               aria-label={name} aria-keyshortcuts={key ? `${usesMacShortcuts() ? 'Meta' : 'Control'}+${key}` : undefined}
-              tabIndex={index === active ? 0 : -1} onMouseDown={keepFocus}
+              tabIndex={index === active ? 0 : -1}
               onFocus={() => setActive(index)} onClick={() => onFormat(format)}>
               <Icon of={ICONS[format]} size={14} />
             </Button>
