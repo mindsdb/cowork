@@ -20,6 +20,8 @@ const xterm = vi.hoisted(() => ({
   scrolledTo: [] as Array<number | 'bottom'>,
   /* How many times the view moved focus into the terminal. */
   focused: 0,
+  /* How many times the view cleared its selection. */
+  cleared: 0,
 }));
 /* The search addon's finds, and its results listener. */
 const search = vi.hoisted(() => ({
@@ -78,6 +80,7 @@ vi.mock('@xterm/xterm', () => ({
     focus() { xterm.focused += 1; }
     blur() {}
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { xterm.keyHandler = handler; }
+    clearSelection() { xterm.cleared += 1; }
     onData(handler: (data: string) => void) { xterm.onData = handler; }
     onKey(handler: (event: { key: string; domEvent: KeyboardEvent }) => void) { xterm.onKey = handler; return { dispose() {} }; }
     hasSelection() { return false; }
@@ -151,6 +154,7 @@ beforeEach(() => {
   xterm.baseY = 1000;
   xterm.scrolledTo = [];
   xterm.focused = 0;
+  xterm.cleared = 0;
   search.finds = [];
   search.results = null;
   search.disposed = 0;
@@ -369,6 +373,8 @@ describe('AgentTerminal', () => {
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(view.queryByRole('search')).toBeNull();
     expect(search.disposed).toBe(1);
+    /* The find selected its match, so closing it drops that selection. */
+    expect(xterm.cleared).toBe(1);
     expect(xterm.focused).toBe(2);
     expect(launch.write).not.toHaveBeenCalled();
   });
@@ -419,6 +425,19 @@ describe('AgentTerminal', () => {
     expect(xterm.viewportY).toBe(7);
     fireEvent.keyDown(view.container.querySelector('textarea')!, findKey('ArrowUp'));
     expect(xterm.scrolledTo).toEqual([8, 4]);
+  });
+
+  it("keeps the user's own selection when the find bar closes before it finds anything", async () => {
+    launch.page.mockResolvedValue(page([{ seq: 1, data: 'x' }], 1));
+    const view = render(<AgentTerminal sessionId={SESSION} findable />);
+    await waitFor(() => {
+      fireEvent.keyDown(window, findKey('f'));
+      expect(view.getByRole('textbox', { name: 'Find' })).toBeInTheDocument();
+    });
+    await act(async () => {});
+    fireEvent.keyDown(view.getByRole('textbox', { name: 'Find' }), { key: 'Escape' });
+    expect(view.queryByRole('search')).toBeNull();
+    expect(xterm.cleared).toBe(0);
   });
 
   it('opens no find bar for a Terminal that offers none, and leaves the find key to the window', async () => {

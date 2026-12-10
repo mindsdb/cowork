@@ -56,6 +56,9 @@ export function TerminalFindBar({ terminal, inputRef, onClose, onPrompt }: Termi
   const [results, setResults] = useState<FindResults | null>(null);
   const [search, setSearch] = useState<SearchAddon | null>(null);
   const options = useMemo(() => ({ decorations: decorations() }), []);
+  /* Whether a find selected a match: the addon selects the match it moves
+     to, past the highlight limit too. */
+  const [selection] = useState(() => ({ found: false }));
   const queryRef = useRef(query);
   queryRef.current = query;
 
@@ -72,8 +75,11 @@ export function TerminalFindBar({ terminal, inputRef, onClose, onPrompt }: Termi
     return () => {
       disposed = true;
       addon?.dispose();
+      /* Closing the find drops the match it selected, which xterm would
+         otherwise keep, and paint in the wrong row after a resize. */
+      if (selection.found) terminal.clearSelection();
     };
-  }, [terminal]);
+  }, [terminal, selection]);
 
   /* Each change to the query finds from where the last match was, as a
      browser's find does. */
@@ -84,13 +90,13 @@ export function TerminalFindBar({ terminal, inputRef, onClose, onPrompt }: Termi
       setResults(null);
       return;
     }
-    search.findNext(query, { ...options, incremental: true });
-  }, [search, query, options]);
+    if (search.findNext(query, { ...options, incremental: true })) selection.found = true;
+  }, [search, query, options, selection]);
 
   const step = (direction: -1 | 1) => {
     if (!search || queryRef.current === '') return;
-    if (direction < 0) search.findPrevious(queryRef.current, options);
-    else search.findNext(queryRef.current, options);
+    const found = direction < 0 ? search.findPrevious(queryRef.current, options) : search.findNext(queryRef.current, options);
+    if (found) selection.found = true;
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
