@@ -57,13 +57,14 @@ export function useDeckExport({
   const deckId = String(artifact?.id || '');
   // Where Google Drive can't be connected (no Google sign-in set up, as on a
   // self-hosted install), Google Slides would end on a dead Connect button.
-  const [noDrive, setNoDrive] = useState(false);
+  // Held back until that is known, so a quick click can't reach it.
+  const [drive, setDrive] = useState(/** @type {'unknown' | 'can' | 'cannot'} */ ('unknown'));
   const offered = artifactDeckExports(workspace, artifact);
   const listsSlides = offered.includes('google-slides');
   // A viewer with no agent to ask (a shared artifact's preview) can only print.
   const formats = offered
     .filter((format) => canStartCopy || !isAgentDeckExport(format))
-    .filter((format) => !(noDrive && format === 'google-slides'));
+    .filter((format) => format !== 'google-slides' || drive === 'can');
   const [copyState, setCopy] = useState(/** @type {DeckCopy | null} */ (null));
   const [noticeState, setNotice] = useState(/** @type {DeckNotice | null} */ (null));
   const copy = copyState?.deckId === deckId ? copyState : null;
@@ -201,11 +202,17 @@ export function useDeckExport({
   useEffect(() => {
     if (!listsSlides) return undefined;
     let live = true;
-    // Until it answers, or if it can't, Google Slides stays listed.
+    // A list that can't be read leaves Google Slides offered, as before. A
+    // Drive connection the catalogue doesn't count (a service account) keeps it.
+    const decide = async () => {
+      if (!driveCannotConnect(await fetchOAuthCatalogue())) return 'can';
+      const { connections } = await fetchDatasources();
+      return (connections || []).some((c) => c.engine === 'google_drive') ? 'can' : 'cannot';
+    };
     Promise.resolve()
-      .then(() => fetchOAuthCatalogue())
-      .then((catalogue) => { if (live) setNoDrive(driveCannotConnect(catalogue)); })
-      .catch(() => {});
+      .then(decide)
+      .catch(() => 'can')
+      .then((answer) => { if (live) setDrive(answer); });
     return () => { live = false; };
   }, [listsSlides]);
 

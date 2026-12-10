@@ -103,5 +103,7 @@ describe('driveCannotConnect', () => {
     expect(driveCannotConnect([{ engine: 'google_drive', status: 'available' }])).toBe(false);
     expect(driveCannotConnect([{ engine: 'slack', status: 'needs_config' }])).toBe(false);
     expect(driveCannotConnect(null)).toBe(false);
+    // A status this build doesn't know keeps Google Slides offered.
+    expect(driveCannotConnect([{ engine: 'google_drive', status: 'disabled' }])).toBe(false);
   });
 });
