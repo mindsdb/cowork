@@ -727,7 +727,18 @@
       "stop_pending_ask": "vai parar quando esta ferramenta terminar",
       "stop_pending_limit": "Parada pendente. Se o terminal mostrar “Continuing automatically”, pressione Esc nele para cancelar.",
       "stopped_then_sent": "Parou e depois enviou sua próxima mensagem",
-      "stopped": "Parado"
+      "stopped": "Parado",
+      "stopping_wrap_up": "Parando… escrevendo sua nota",
+      "stop_wrap_up_waits_ask": "O encerramento aguarda esta solicitação",
+      "stop_wrap_up_waits_limit": "O encerramento aguarda o fim do limite de uso",
+      "stop_wrap_up_unfinished": "Encerramento não concluído",
+      "stopped_wrote_note": "Parou às {time} · escreveu sua nota",
+      "stopped_no_note": "Parado, sem nota"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Encerramento não concluído: deixou tarefas em segundo plano em execução antes de escrever sua nota",
+      "recurring_crons": "Encerramento não concluído: agendou uma tarefa recorrente antes de escrever sua nota",
+      "waiting_set": "Encerramento não concluído: definiu uma espera antes de escrever sua nota"
     }
   },
   "tray": {

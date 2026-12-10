@@ -727,7 +727,18 @@
       "stop_pending_ask": "stoppt, sobald dieses Werkzeug fertig ist",
       "stop_pending_limit": "Stopp vorgemerkt. Wenn im Terminal „Continuing automatically“ steht, drücken Sie dort Esc, um abzubrechen.",
       "stopped_then_sent": "Gestoppt und dann Ihre nächste Nachricht gesendet",
-      "stopped": "Gestoppt"
+      "stopped": "Gestoppt",
+      "stopping_wrap_up": "Wird gestoppt… schreibt seine Notiz",
+      "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",
+      "stop_wrap_up_waits_limit": "Der Abschluss wartet, bis das Nutzungslimit endet",
+      "stop_wrap_up_unfinished": "Abschluss nicht beendet",
+      "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
+      "stopped_no_note": "Gestoppt, keine Notiz"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Abschluss nicht beendet: Er hat Hintergrundaufgaben laufen lassen, bevor er seine Notiz schrieb",
+      "recurring_crons": "Abschluss nicht beendet: Er hat eine wiederkehrende Aufgabe geplant, bevor er seine Notiz schrieb",
+      "waiting_set": "Abschluss nicht beendet: Er hat eine Wartezeit gesetzt, bevor er seine Notiz schrieb"
     }
   },
   "tray": {

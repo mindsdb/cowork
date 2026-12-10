@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
-import { TOOLS_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import { TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costCell, harnessLabel, lineTone, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
   workItemLabel,
@@ -16,7 +16,7 @@ const time = (row: InboxAgent) => timeInState(t, inbox, row, NOW, 'en');
    with the reset the sidecar sends in line_args.until. */
 const atLimit = (until: string | null, fields: Partial<InboxAgent> = {}) => agent('w1', 'wi_1', {
   state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(20), last_signal_at: minutesAgo(20),
-  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until }, ...fields,
+  line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until, cause: null }, ...fields,
 });
 const RESET_TONIGHT = '2026-12-04T23:30:00Z';
 
@@ -88,7 +88,7 @@ describe('stateLine for an agent whose chat was deleted', () => {
   });
 
   it('says so in plain ink, and shows only when it ended', () => {
-    expect(stateLine(t, inbox, deleted, NOW)).toBe('Its chat was deleted');
+    expect(stateLine(t, inbox, deleted, NOW, 'en')).toBe('Its chat was deleted');
     expect(lineTone('chat_deleted')).toBe('plain');
     expect(time(deleted)).toBe(clock(minutesAgo(30)));
   });
@@ -102,7 +102,7 @@ describe('stateLine for an Anton agent whose turn was cut off', () => {
   });
 
   it('says the turn was cut off and how to go on, in plain ink', () => {
-    expect(stateLine(t, inbox, cut, NOW)).toBe('Its turn was cut off before it finished. Send a message to continue.');
+    expect(stateLine(t, inbox, cut, NOW, 'en')).toBe('Its turn was cut off before it finished. Send a message to continue.');
     expect(lineTone('turn_cut')).toBe('plain');
   });
 });
@@ -160,7 +160,7 @@ describe('toolsLine', () => {
     const sideloadOff = agent('w1', 'wi_1', { tools_cause: 'sideload_flags' });
     expect(toolsLine(t, sideloadOff)).toBe('Started without Cowork’s sideload flags, so Cowork sees its terminal only');
     expect(watchLine(t, sideloadOff)).toBeNull();
-    expect(stateLine(t, inbox, sideloadOff, NOW)).toBeNull();
+    expect(stateLine(t, inbox, sideloadOff, NOW, 'en')).toBeNull();
   });
 
   it('says nothing for an agent that started with them', () => {
@@ -173,7 +173,7 @@ describe('toolsLine', () => {
 });
 
 describe('stateLine at a usage limit', () => {
-  const line = (row: InboxAgent, now = NOW) => stateLine(t, inbox, row, now);
+  const line = (row: InboxAgent, now = NOW) => stateLine(t, inbox, row, now, 'en');
 
   it('says when the limit resets, as the time alone when that is later today', () => {
     expect(line(atLimit(RESET_TONIGHT))).toBe('Hit a usage limit. Try again at 11:30 PM.');
@@ -244,7 +244,7 @@ describe('timeInState', () => {
     const stopped = (fields: Partial<InboxAgent>) => agent('s1', 'wi_1', { group: 'stopped', state_since: stoppedAt, ...fields });
     expect(time(stopped({ state: 'interrupted', line_code: 'interrupted' }))).toBe(clock(stoppedAt));
     expect(time(stopped({ state: 'failed', line_code: 'failed_exit',
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null } }))).toBe(clock(stoppedAt));
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null } }))).toBe(clock(stoppedAt));
     expect(time(stopped({ state: 'stopped', line_code: 'stopped' }))).toBe(`stopped ${clock(stoppedAt)}`);
     const monday = minutesAgo(3 * 24 * 60);
     expect(time(stopped({ state: 'stopped', line_code: 'stopped', state_since: monday })))
@@ -294,9 +294,9 @@ describe('recordsLine', () => {
   it('says the records were deleted and what stays, under the line that says how the agent ended', () => {
     const failed = agent('f1', 'wi_1', {
       group: 'stopped', state: 'failed', line_code: 'failed_exit', records_deleted: true,
-      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+      line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: null },
     });
-    expect(stateLine(t, inbox, failed, NOW)).toBe('Failed: it exited with code 1');
+    expect(stateLine(t, inbox, failed, NOW, 'en')).toBe('Failed: it exited with code 1');
     expect(recordsLine(t, failed)).toBe('Records deleted · its findings and PRs stay');
   });
 
@@ -319,5 +319,62 @@ describe('lineTone', () => {
       expect(lineTone(code)).toBe('plain');
     }
     expect(lineTone(null)).toBe('plain');
+  });
+});
+
+describe("the lines of Stop's wrap-up", () => {
+  const stoppedAt = minutesAgo(30);
+  const stopped = (fields: Partial<InboxAgent>) => agent('s1', 'wi_1', { group: 'stopped', state: 'stopped', state_since: stoppedAt, ...fields });
+  const wrapUp = (cause: InboxAgent['line_args']['cause']) => stopped({
+    line_code: 'stop_wrap_up_unfinished',
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause },
+  });
+  const line = (row: InboxAgent) => stateLine(t, inbox, row, NOW, 'en');
+
+  it('says when an agent that wrote its note stopped, as a clock time, and shows that time in its time cell', () => {
+    const wrote = stopped({ line_code: 'stopped_wrote_note' });
+    expect(line(wrote)).toBe(`Stopped at ${clock(stoppedAt)} · wrote its note`);
+    expect(time(wrote)).toBe(clock(stoppedAt));
+  });
+
+  it('names the clock time of a stop on an earlier day, where the time cell names its day', () => {
+    const monday = minutesAgo(3 * 24 * 60);
+    const wrote = stopped({ line_code: 'stopped_wrote_note', state_since: monday });
+    expect(line(wrote)).toBe(`Stopped at ${clock(monday)} · wrote its note`);
+    expect(time(wrote)).toBe(new Date(monday).toLocaleDateString('en', { weekday: 'short' }));
+  });
+
+  it('says an agent stopped without a note', () => {
+    expect(line(stopped({ line_code: 'stopped_no_note' }))).toBe('Stopped, no note');
+  });
+
+  it('says what kept a wrap-up from finishing before the agent wrote its note', () => {
+    expect(line(wrapUp('background_tasks')))
+      .toBe('Wrap-up not finished: it left background tasks running before writing its note');
+    expect(line(wrapUp('recurring_crons')))
+      .toBe('Wrap-up not finished: it scheduled a recurring task before writing its note');
+    expect(line(wrapUp('waiting_set'))).toBe('Wrap-up not finished: it set a wait before writing its note');
+    /* A cause this build doesn't name reads as null. */
+    expect(line(wrapUp(null))).toBe('Wrap-up not finished');
+  });
+
+  it.each([...WRAP_UP_CAUSES])('has a line for the cause %s in the catalog', cause => {
+    expect(line(wrapUp(cause))).not.toMatch(/wrapUpCauses/);
+  });
+
+  it('says a wrap-up under way is writing its note, or what it waits on', () => {
+    const working = (line_code: InboxAgent['line_code'], state: InboxAgent['state']) => agent('w1', 'wi_1', { state, line_code });
+    expect(line(working('stopping_wrap_up', 'stopping'))).toBe('Stopping… writing its note');
+    expect(line(working('stop_wrap_up_waits_ask', 'needs_you'))).toBe('Wrap-up waits for this ask');
+    expect(line(working('stop_wrap_up_waits_limit', 'limit_reached'))).toBe('Wrap-up waits for the usage limit to end');
+  });
+
+  it('colors a wrap-up under way as a stop under way, and how it ended as a plain line', () => {
+    for (const code of ['stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit'] as const) {
+      expect(lineTone(code)).toBe('progress');
+    }
+    for (const code of ['stop_wrap_up_unfinished', 'stopped_wrote_note', 'stopped_no_note'] as const) {
+      expect(lineTone(code)).toBe('plain');
+    }
   });
 });

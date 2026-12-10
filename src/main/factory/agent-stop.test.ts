@@ -4,9 +4,12 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
-  FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, type TrayDelivery, type TraySendAnswer,
+  FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
+  type TraySendAnswer,
 } from '../../shared/factory-contract';
-import { createAgentStops, type ClaudeAgentRead, type StopKeyReceipt, type StopTerminal } from './agent-stop';
+import {
+  createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptTerminal, type StopTerminal,
+} from './agent-stop';
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
 import { createRedirectCounter } from './redirects';
@@ -15,10 +18,13 @@ import { createTraySender } from './tray-send';
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
   turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null };
+const wrapUp = { ...cmd, how: 'wrap_up' };
+const TYPED_AT = '2026-12-05T00:00:12.345Z';
 
 function harness(commands = [cmd]) {
   const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
-  const terminal: StopTerminal = { harness: 'claude_code', writeKey };
+  const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ({ writtenAt: TYPED_AT }));
+  const terminal: StopTerminal = { harness: 'claude_code', writeKey, typePrompt };
   const calls: { path: string; body: Record<string, unknown>; init?: RequestInit }[] = [];
   let pending = false;
   let seq = 3;
@@ -50,7 +56,7 @@ function harness(commands = [cmd]) {
     fetch, claudeRow, terminal: () => terminal,
   });
   return {
-    stops, writeKey, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel,
+    stops, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -448,6 +454,205 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     await h.stops.stopNow(id, false);
     expect(h.outcomes()).toEqual(['unconfirmed']);
     expect(h.writeKey).not.toHaveBeenCalled();
+  });
+});
+
+describe('Stop types the wrap-up text once after the running turn ends', () => {
+  it('posts a wrap-up for one agent and for every agent, with neither force nor interrupt_pending', async () => {
+    const h = harness([]);
+    await h.stops.stop(id);
+    await h.stops.stopAll();
+    expect(h.calls.map(c => [c.path, c.body])).toEqual([
+      [STOP_NOW_PATH, { session_id: id, how: 'wrap_up', force: false, interrupt_pending: false }],
+      [STOP_ALL_NOW_PATH, { how: 'wrap_up' }],
+    ]);
+    expect(h.calls[1].init).toMatchObject({ headers: { 'Content-Type': 'application/json' } });
+  });
+
+  it('types the text into an idle Claude Code agent from a ready poll, reports its delivery and watches nothing', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    await expect(h.stops.ready()).resolves.toBe(true);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    expect(h.calls.at(-1)?.body).toEqual({ session_id: id, attempt_id: 'attempt-1', outcome: 'dispatched', at: TYPED_AT });
+    expect(h.claudeRow.mock.calls).toEqual([[id, true], [id, true]]);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+  });
+
+  it('types nothing more when a later ready poll hands over the same attempt', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    await h.stops.ready();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+  });
+
+  it('types nothing more when two ready polls hand over the same attempt at once', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    /* The first poll takes the batch as it starts, so the second gets the attempt again. */
+    const first = h.stops.ready();
+    h.commands.push(wrapUp);
+    await Promise.all([first, h.stops.ready()]);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+  });
+
+  it.each(['busy', 'dialog', 'missing', 'another turn'] as const)('types nothing into a %s Claude row and reports it unconfirmed', async row => {
+    const h = harness([wrapUp]);
+    if (row === 'busy') h.read('busy');
+    if (row === 'dialog') h.read('idle', 'permission');
+    if (row === 'missing') h.failRead();
+    if (row === 'another turn') h.read('idle', null, 2);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it('types nothing when a turn starts between the grant and the final read', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.observe.mockImplementationOnce(async () => { h.read('busy'); return new Response(null, { status: 204 }); });
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed']);
+  });
+
+  it('types once and never again after a lost receipt, reporting no delivery', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValue('unknown');
+    await h.stops.ready();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized']);
+  });
+
+  it('reports a typing that wrote nothing as unconfirmed', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValue(false);
+    await h.stops.ready();
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed']);
+  });
+
+  it.each(['codex_engine', 'anton'])('types nothing for a %s agent, whose text the sidecar queues itself', async engine => {
+    const h = harness([{ ...wrapUp, harness: engine, engine_turn_id: 'turn-1' }]);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it('types once into a Codex tab without reading the agent list', async () => {
+    const h = harness([{ ...wrapUp, harness: 'codex_tab' }]);
+    h.terminal.harness = 'codex_tab';
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(h.claudeRow).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+  });
+
+  it('types nothing into a terminal that runs another harness', async () => {
+    const h = harness([{ ...wrapUp, harness: 'codex_tab' }]);
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  it("refuses a wrap-up reply with a forced command, another session's command, or a forced wrap-up", async () => {
+    const h = harness([{ ...cmd, force: true }]);
+    await expect(h.stops.stop(id)).resolves.toBe(false);
+    h.commands.push({ ...wrapUp, session_id: 'other' });
+    await expect(h.stops.stop(id)).resolves.toBe(false);
+    h.commands.push({ ...cmd, force: true });
+    await expect(h.stops.stopAll()).resolves.toBe(false);
+    h.commands.push({ ...wrapUp, force: true });
+    await expect(h.stops.ready()).resolves.toBe(false);
+    const unknownHow = { ...wrapUp, how: 'later' };
+    h.commands.push(unknownHow);
+    await expect(h.stops.ready()).resolves.toBe(false);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
+  });
+});
+
+describe('typeStopPrompt', () => {
+  /* A terminal whose screen shows the box's words: the user's draft, then
+     what Cowork writes, which Enter clears. */
+  function promptTerminal(draft = '') {
+    let input = draft;
+    let clock = 0;
+    const screen = vi.fn<StopPromptTerminal['screen']>(async () => ({ kind: 'read', screen: inputScreen(input, 80) }));
+    const write = vi.fn<StopPromptTerminal['write']>(async (data) => {
+      input = data === '\r' ? '' : input + data;
+      return { writtenAt: TYPED_AT };
+    });
+    const terminal: StopPromptTerminal = {
+      running: () => true,
+      inputHold: async () => null,
+      submitHeld: () => false,
+      editorMode: async () => 'normal',
+      screen,
+      promptInput: () => ({ kind: 'clear' }),
+      inputMark: () => 0,
+      typedSince: () => false,
+      toolPending: () => false,
+      write,
+    };
+    return { terminal, screen, write, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
+  }
+
+  it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
+    const t = promptTerminal();
+    const receipt = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    expect(receipt).toEqual({ writtenAt: new Date().toISOString() });
+  });
+
+  it("types nothing over the user's draft in a Claude Code box", async () => {
+    const t = promptTerminal('half a thought');
+    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock)).resolves.toBe(false);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['input factory-m0 holds', { inputHold: async () => 'writer_paused' as const }],
+    ["an Enter of the user's the window may hold", { submitHeld: () => true }],
+    ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }],
+    ['a terminal that stopped running', { running: () => false }],
+  ] as const)('types nothing for %s', async (_name, change) => {
+    const t = promptTerminal();
+    await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock)).resolves.toBe(false);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  it("answers unknown when Enter's receipt never came, and false when no write went in", async () => {
+    const lost = promptTerminal();
+    lost.write.mockImplementation(async (data) => (data === '\r' ? 'unknown' : { writtenAt: TYPED_AT }));
+    await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock)).resolves.toBe('unknown');
+    const refused = promptTerminal();
+    refused.write.mockResolvedValue(false);
+    await expect(typeStopPrompt(refused.terminal, 'claude_code', WRAP_UP_TEXT, refused.clock)).resolves.toBe(false);
+  });
+
+  it('types into a Codex tab without reading its screen', async () => {
+    const t = promptTerminal();
+    const receipt = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    expect(t.screen).not.toHaveBeenCalled();
+    expect(receipt).toEqual({ writtenAt: expect.any(String) });
   });
 });
 

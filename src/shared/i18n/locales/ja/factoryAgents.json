@@ -52,7 +52,9 @@
     "actions": "エージェントの操作",
     "tabLater": "このエージェントは、Factoryにタブが追加されるとエージェントタブで開きます。",
     "deleteRecords": "記録を削除…",
-    "deleteRecordsOnceStopped": "記録を削除…（停止後）"
+    "deleteRecordsOnceStopped": "記録を削除…（停止後）",
+    "stop": "停止",
+    "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。"
   },
   "time": {
     "waiting": "{time}待ち",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · 自分のアカウント"
+  },
+  "stopAll": {
+    "action": "すべて停止",
+    "title": "すべてのエージェントを停止しますか？",
+    "body": "各エージェントが現在の状況をメモに書いてから停止し、コーディネーターも停止します。いずれかのエージェントを再開すると、先にコーディネーターが戻ります。",
+    "stopNowCaption": "メモを書かずに、すべてのエージェントをすぐに停止します。",
+    "failed": "Coworkがエージェントを停止できませんでした。もう一度お試しください。"
   }
 }

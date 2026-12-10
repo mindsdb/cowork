@@ -727,7 +727,18 @@
       "stop_pending_ask": "si interromperà al termine di questo strumento",
       "stop_pending_limit": "Interruzione in attesa. Se nel terminale compare «Continuing automatically», premi Esc nel terminale per annullare.",
       "stopped_then_sent": "Interrotto, poi è stato inviato il tuo messaggio successivo",
-      "stopped": "Interrotto"
+      "stopped": "Interrotto",
+      "stopping_wrap_up": "Interruzione in corso… scrive la sua nota",
+      "stop_wrap_up_waits_ask": "La chiusura attende questa richiesta",
+      "stop_wrap_up_waits_limit": "La chiusura attende la fine del limite di utilizzo",
+      "stop_wrap_up_unfinished": "Chiusura non completata",
+      "stopped_wrote_note": "Interrotto alle {time} · ha scritto la sua nota",
+      "stopped_no_note": "Interrotto, nessuna nota"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Chiusura non completata: ha lasciato attività in background in esecuzione prima di scrivere la sua nota",
+      "recurring_crons": "Chiusura non completata: ha pianificato un’attività ricorrente prima di scrivere la sua nota",
+      "waiting_set": "Chiusura non completata: ha impostato un’attesa prima di scrivere la sua nota"
     }
   },
   "tray": {

@@ -61,7 +61,7 @@ import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
 import { createLaunchClient, type LaunchClient, type RestorableTabsResult, type SidecarTarget } from './launch-client';
 import { buildTabEnv } from './launch-env';
-import { createFactoryLauncher, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
+import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
 import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
@@ -76,7 +76,7 @@ import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSession
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
-import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
+import type { TerminalWriteReceipt } from './terminal-typing';
 import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -906,6 +906,11 @@ export function registerFactoryLaunchHandlers(
     return stops?.stopNow(sessionId, force, interruptPending) ?? false;
   });
   ipcMain.handle(IPC.FACTORY_STOP_ALL_NOW, (event) => trusted(event) && (stops?.stopAllNow() ?? false));
+  ipcMain.handle(IPC.FACTORY_STOP, (event, sessionId: unknown) => {
+    if (!trusted(event) || !validStopSessionId(sessionId)) return false;
+    return stops?.stop(sessionId) ?? false;
+  });
+  ipcMain.handle(IPC.FACTORY_STOP_ALL, (event) => trusted(event) && (stops?.stopAll() ?? false));
   ipcMain.handle(IPC.FACTORY_AGENTS, (event) => (trusted(event) ? launcher.agents() : []));
   ipcMain.handle(IPC.FACTORY_END_AGENT, (event, sessionId: unknown, askIds: unknown): Promise<EndAgentResult> | EndAgentResult => {
     if (!trusted(event)) return { ok: false, reason: 'failed' };
@@ -985,11 +990,6 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
     return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
   });
 }
-
-const TYPING_CLOCK: TypingClock = {
-  now: () => performance.now(),
-  sleep: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
-};
 
 let launcher: FactoryLauncher | null = null;
 let launchClient: LaunchClient | null = null;

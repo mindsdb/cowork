@@ -52,7 +52,9 @@
     "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
     "deleteRecords": "Eliminar registros…",
-    "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)"
+    "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
+    "stop": "Detener",
+    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras."
   },
   "time": {
     "waiting": "esperando {time}",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · tu cuenta"
+  },
+  "stopAll": {
+    "action": "Detener todos",
+    "title": "¿Detener todos los agentes?",
+    "body": "Cada agente escribe una nota sobre dónde está y luego se detiene, y el coordinador también se detiene. Al reanudar cualquier agente, primero vuelve el coordinador.",
+    "stopNowCaption": "Detiene todos los agentes de inmediato, sin las notas.",
+    "failed": "Cowork no pudo detener los agentes. Inténtalo de nuevo."
   }
 }

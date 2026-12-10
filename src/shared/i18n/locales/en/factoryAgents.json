@@ -52,7 +52,9 @@
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
     "deleteRecords": "Delete records…",
-    "deleteRecordsOnceStopped": "Delete records… (once it stops)"
+    "deleteRecordsOnceStopped": "Delete records… (once it stops)",
+    "stop": "Stop",
+    "stopHint": "Writes a note on where it is, then stops. You can resume it any time."
   },
   "time": {
     "waiting": "waiting {time}",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · your sign-in"
+  },
+  "stopAll": {
+    "action": "Stop all",
+    "title": "Stop all agents?",
+    "body": "Each agent writes a note on where it is, then stops, and the coordinator stops too. Resuming any agent brings the coordinator back first.",
+    "stopNowCaption": "Stops every agent right away, without the notes.",
+    "failed": "Cowork couldn’t stop the agents. Try again."
   }
 }

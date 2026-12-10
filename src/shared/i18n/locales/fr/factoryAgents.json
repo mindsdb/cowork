@@ -52,7 +52,9 @@
     "actions": "Actions de l’agent",
     "tabLater": "Cet agent s’ouvrira dans son onglet d’agent quand Factory aura des onglets.",
     "deleteRecords": "Supprimer les enregistrements…",
-    "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois arrêté)"
+    "deleteRecordsOnceStopped": "Supprimer les enregistrements… (une fois arrêté)",
+    "stop": "Arrêter",
+    "stopHint": "Écrit une note sur où il en est, puis s’arrête. Vous pouvez le reprendre à tout moment."
   },
   "time": {
     "waiting": "en attente depuis {time}",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · votre compte"
+  },
+  "stopAll": {
+    "action": "Tout arrêter",
+    "title": "Arrêter tous les agents ?",
+    "body": "Chaque agent écrit une note sur où il en est, puis s’arrête, et le coordinateur s’arrête aussi. Reprendre un agent relance d’abord le coordinateur.",
+    "stopNowCaption": "Arrête tous les agents immédiatement, sans les notes.",
+    "failed": "Cowork n’a pas pu arrêter les agents. Réessayez."
   }
 }

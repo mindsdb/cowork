@@ -24,6 +24,8 @@ Object.assign(window, { antontron: {
     agents: async () => [],
     stopNow: async () => false,
     stopAllNow: async () => false,
+    stop: async () => false,
+    stopAll: async () => false,
     page: async () => null,
     async setVisible() {},
     write() {},

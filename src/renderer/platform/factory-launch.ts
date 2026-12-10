@@ -23,6 +23,8 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   agents: async () => [],
   stopNow: async () => false,
   stopAllNow: async () => false,
+  stop: async () => false,
+  stopAll: async () => false,
   page: async () => null,
   write: () => {},
   resize: () => {},
@@ -54,7 +56,8 @@ export function factoryLaunchHost(bridge: FactoryLaunchBridge | undefined): Fact
   /* A shell from before the permission line answers its read with null. */
   const readsPermission = typeof bridge.readPermission === 'function';
   if (supportsStart && checksBranch && readsPermission && typeof bridge.previewWorktree === 'function' && typeof bridge.worktreeAuthority === 'function'
-    && typeof bridge.reacquireWorktree === 'function' && typeof bridge.stopNow === 'function' && typeof bridge.stopAllNow === 'function') return bridge;
+    && typeof bridge.reacquireWorktree === 'function' && typeof bridge.stopNow === 'function' && typeof bridge.stopAllNow === 'function'
+    && typeof bridge.stop === 'function' && typeof bridge.stopAll === 'function') return bridge;
   return {
     ...NO_FACTORY_LAUNCH, ...bridge,
     supportsHostedClaude: supportsStart ? bridge.supportsHostedClaude : NO_FACTORY_LAUNCH.supportsHostedClaude,

@@ -727,7 +727,18 @@
       "stop_pending_ask": "此工具运行结束后停止",
       "stop_pending_limit": "正在等待停止。如果终端显示“Continuing automatically”，请在该终端中按 Esc 键取消。",
       "stopped_then_sent": "已停止，随后发送了你的下一条消息",
-      "stopped": "已停止"
+      "stopped": "已停止",
+      "stopping_wrap_up": "正在停止… 正在写备注",
+      "stop_wrap_up_waits_ask": "收尾正在等待此请求",
+      "stop_wrap_up_waits_limit": "收尾正在等待使用限额结束",
+      "stop_wrap_up_unfinished": "收尾未完成",
+      "stopped_wrote_note": "已于 {time} 停止 · 已写备注",
+      "stopped_no_note": "已停止，无备注"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "收尾未完成：它在写备注前留下了仍在运行的后台任务",
+      "recurring_crons": "收尾未完成：它在写备注前安排了一个周期性任务",
+      "waiting_set": "收尾未完成：它在写备注前设置了一个等待"
     }
   },
   "tray": {

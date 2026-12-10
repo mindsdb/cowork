@@ -36,7 +36,7 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
-  boxStartOf, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readBoxWritten, readInputArea, readScreenTurn,
+  TYPED_BOX_POLL_MS, TYPED_BOX_WAIT_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readBoxWritten, readInputArea, readScreenTurn,
   readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, toolMayAsk, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
@@ -93,7 +93,7 @@ import {
  *    send waits for it, every HELD_SUBMIT_POLL_MS, for up to
  *    HELD_SUBMIT_WAIT_MS. The screen read in step 4 then waits for the
  *    "running UserPromptSubmit hooks" row over the box to clear, every
- *    SCREEN_ENTER_POLL_MS, for up to PROMPT_HOOKS_WAIT_MS from the read that
+ *    TYPED_BOX_POLL_MS, for up to PROMPT_HOOKS_WAIT_MS from the read that
  *    first shows it: Claude Code puts a prompt a hook of the user's blocks
  *    back in the box when the row clears, at the cursor, which would land in
  *    Cowork's words. A row that stays past the wait holds the send with
@@ -152,10 +152,10 @@ import {
  *    than the screen reads as text there. Before Enter the screen must read
  *    `text` and the box must show every part, or for a box taller than the
  *    screen a run of them that ends at their end: it is read again every
- *    SCREEN_ENTER_POLL_MS while it still reads `clear` or shows only a start
+ *    TYPED_BOX_POLL_MS while it still reads `clear` or shows only a start
  *    of them, as Claude Code draws the typed words and a long paste a moment
  *    after the pty takes them, and Enter waits at most
- *    SCREEN_ENTER_WAIT_MS. A box that never shows all of them, or that holds
+ *    TYPED_BOX_WAIT_MS. A box that never shows all of them, or that holds
  *    words Cowork didn't write, as a prompt a blocking hook of the user's
  *    put back after Cowork's words, stops the typing with no Enter, and the
  *    send holds with `input_not_clear`, its detail `screen` and
@@ -194,7 +194,7 @@ import {
  *    box again after each press. Any other box, a key of the user's, or a
  *    write the pty refused stops the presses, and the words stay.
  *    - When Cowork's own Stop for the writer cut the typing short
- *      (stopKeysSince), it reads the box every SCREEN_ENTER_POLL_MS after
+ *      (stopKeysSince), it reads the box every TYPED_BOX_POLL_MS after
  *      the stop, since Claude Code can put the stopped turn's prompt back in
  *      front of Cowork's words more than a second later (round 10's lone Esc
  *      put-backs came up to 1.2 s after the key, and once 1.6 s). Once the
@@ -219,7 +219,7 @@ import {
  *      Enter's deadline passed), the user's next Enter would submit the
  *      words. A box the screen shows takes the presses at once, as above. A
  *      dialog hides the box until the user answers it, so the screen is
- *      read every SCREEN_ENTER_POLL_MS until the dialog goes, up to the
+ *      read every TYPED_BOX_POLL_MS until the dialog goes, up to the
  *      Enter's own bound, and the presses then count the user's keys from
  *      the read that showed the box again. The send holds with
  *      `input_not_clear`, the detail `screen` and the blocker the screen
@@ -273,7 +273,7 @@ import {
  *    open=true), read every OPEN_SENDS_POLL_MS, no longer list it, the
  *    watch reports for the message's turns alone (the sidecar answers such
  *    a report as the send stands and only ends the prompt's turn) until the
- *    message has left the box and the queue: two reads SCREEN_ENTER_POLL_MS
+ *    message has left the box and the queue: two reads TYPED_BOX_POLL_MS
  *    apart, at the close and at each poll, whose box doesn't hold it, that
  *    show no queued entry of it and no "running UserPromptSubmit hooks"
  *    row. Then it ends, as it does when its terminal stops running. A
@@ -344,8 +344,6 @@ const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const PAGE_CHECK_FAILED: TraySendOutcome = { kind: 'failed', failure: 'page_check_failed' };
 /* How often the check before Enter reads the screen again while it shows
    no typed words yet, and how long Enter waits for them in all. */
-const SCREEN_ENTER_POLL_MS = 100;
-const SCREEN_ENTER_WAIT_MS = 1_000;
 /* How often a send looks again for an Enter the window holds while it
    attests the line, and how long it waits in all for it: past the window's
    1.5 s attest and the counter's SUBMIT_HELD_MS. */
@@ -925,12 +923,12 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
   }
 
   /* Whether Cowork's message has left the writer's box and queue, by two
-     reads SCREEN_ENTER_POLL_MS apart: the box shows and doesn't hold it, no
+     reads TYPED_BOX_POLL_MS apart: the box shows and doesn't hold it, no
      queued entry of it shows, and no UserPromptSubmit hooks row, whose
      prompt Claude Code may still put back. */
   async function messageLeft(terminal: TypingTerminal, message: ScreenMessage): Promise<boolean> {
     for (let read = 0; read < 2; read += 1) {
-      if (read > 0) await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+      if (read > 0) await deps.clock.sleep(TYPED_BOX_POLL_MS);
       const screen = screenOf(await readScreen(terminal));
       if (!screen || readBoxMessage(screen, message) !== 'not_held' || readTakeBackScreen(screen, message).queued
         || promptHooksShow(screen)) return false;
@@ -1008,9 +1006,9 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
   }
 
   /* The tab's screen once Claude Code's UserPromptSubmit hooks row (the
-     `prompt_hooks` blocker) cleared: read again every SCREEN_ENTER_POLL_MS
+     `prompt_hooks` blocker) cleared: read again every TYPED_BOX_POLL_MS
      for PROMPT_HOOKS_WAIT_MS from the first read, and once more
-     SCREEN_ENTER_POLL_MS after the row cleared, since Claude Code puts a
+     TYPED_BOX_POLL_MS after the row cleared, since Claude Code puts a
      prompt its hook blocked back in the box as the row clears. The last read
      while the row still shows. */
   async function readScreenPastPromptHooks(terminal: TypingTerminal, editorMode: EditorMode): Promise<ScreenRead> {
@@ -1023,10 +1021,10 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     if (!hooksRun(read)) return read;
     diagnostic(LOGGER, 'INFO', 'factory_tray_waits_for_prompt_hooks');
     while (deps.clock.now() < until) {
-      await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+      await deps.clock.sleep(TYPED_BOX_POLL_MS);
       read = await readScreen(terminal);
       if (!hooksRun(read)) {
-        await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+        await deps.clock.sleep(TYPED_BOX_POLL_MS);
         return readScreen(terminal);
       }
     }
@@ -1040,32 +1038,22 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
      Code may not have drawn the last write yet. Enter, and a write of a
      long typed part after its first (`drawn`), need a screen that shows the
      typed words and a box that shows every part: it reads again every
-     SCREEN_ENTER_POLL_MS, up to SCREEN_ENTER_WAIT_MS, while the box reads
+     TYPED_BOX_POLL_MS, up to TYPED_BOX_WAIT_MS, while the box reads
      empty or shows only a start of them. Enter answers `hold` while the
      screen shows a tool call that may still ask (toolMayAsk). `stopped`
      keeps the verdict that stopped the typing. */
   function screenStep(terminal: TypingTerminal, editorMode: EditorMode, start: string, stopped: { verdict: ScreenVerdict | null }) {
     return async (step: TypingStep, written: readonly WrittenPart[]): Promise<ScreenAnswer> => {
-      const whole = step !== 'write';
-      const until = deps.clock.now() + SCREEN_ENTER_WAIT_MS;
-      let read = await readScreen(terminal);
-      let verdict = verdictOf(read, editorMode);
-      let box = readBoxWritten(screenOf(read), start, written);
-      while (whole && (verdict.kind === 'clear' || (verdict.kind === 'text' && box === 'part')) && deps.clock.now() < until) {
-        await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
-        read = await readScreen(terminal);
-        verdict = verdictOf(read, editorMode);
-        box = readBoxWritten(screenOf(read), start, written);
-      }
-      const shows = whole ? verdict.kind === 'text' : verdict.kind !== 'blocked';
-      const holds = shows && (whole ? box === 'whole' : box !== 'other');
-      if (!holds) {
-        stopped.verdict = verdict;
-        const cause = !shows ? screenCause(verdict) : box === 'part' ? 'part_words' : 'other_words';
+      const check = await checkTypedBox(async () => {
+        const read = await readScreen(terminal);
+        return { screen: screenOf(read), verdict: verdictOf(read, editorMode) };
+      }, step, start, written, deps.clock);
+      if (check.answer === false) {
+        stopped.verdict = check.verdict;
+        const cause = !check.shows ? screenCause(check.verdict) : check.box === 'part' ? 'part_words' : 'other_words';
         diagnostic(LOGGER, 'INFO', `factory_tray_screen_stopped_${step}_${cause}`);
-        return false;
       }
-      return step === 'enter' && toolMayAsk(screenOf(read)) ? 'hold' : true;
+      return check.answer;
     };
   }
 
@@ -1211,7 +1199,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
   }
 
   /* The screen once Cowork's stop could have put the stopped turn's prompt
-     back, read every SCREEN_ENTER_POLL_MS: the first read whose box has read
+     back, read every TYPED_BOX_POLL_MS: the first read whose box has read
      the same for STOP_SETTLED_MS, once that turn showed something, after
      which Claude Code puts nothing back, or once the box changed, as the
      put-back drew. A turn that showed nothing can put its prompt back up to
@@ -1225,7 +1213,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     let changed = false;
     let putBackMayCome: boolean | undefined;
     while (deps.clock.now() - started < STOP_PUT_BACK_MS) {
-      await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+      await deps.clock.sleep(TYPED_BOX_POLL_MS);
       screen = screenOf(await readScreen(terminal));
       putBackMayCome ??= readTakeBackScreen(screen, null).after !== 'output';
       const now = screen ? (readInputArea(screen)?.drawn ?? null) : null;
@@ -1269,7 +1257,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
      Cowork's Enter (enter_refused), and answers whether the box ended empty
      with the verdict of the screen right after the refusal, which names
      what refused it. A dialog hides the box until the user answers it, so
-     the screen is read every SCREEN_ENTER_POLL_MS while one shows, until
+     the screen is read every TYPED_BOX_POLL_MS while one shows, until
      `until`. The user's keys while it showed went to the dialog, so the
      presses then count the keys from the read that showed the box again,
      after one more read, by which a key that came just before it drew. A box no dialog hid
@@ -1285,12 +1273,12 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, mark, screenOf(read), written), verdict };
     let shownFrom = mark;
     while (hidden(read) && deps.clock.now() < until) {
-      await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+      await deps.clock.sleep(TYPED_BOX_POLL_MS);
       shownFrom = terminal.inputMark();
       read = await readScreen(terminal);
     }
     if (hidden(read)) return { cleared: false, verdict };
-    await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+    await deps.clock.sleep(TYPED_BOX_POLL_MS);
     return { cleared: await pressOutCoworkWords(terminal, shownFrom, screenOf(await readScreen(terminal)), written), verdict };
   }
 
@@ -1316,13 +1304,13 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
   }
 
   /* The screen once its input box changed from `before`'s, read every
-     SCREEN_ENTER_POLL_MS for up to CLEAR_REDRAW_WAIT_MS; the last read when
+     TYPED_BOX_POLL_MS for up to CLEAR_REDRAW_WAIT_MS; the last read when
      it didn't change. */
   async function redrawnScreen(terminal: TypingTerminal, before: ScreenSnapshot | null): Promise<ScreenSnapshot | null> {
     const shownBefore = before ? readInputArea(before)?.drawn : undefined;
     let screen = before;
-    for (let waited = 0; waited < CLEAR_REDRAW_WAIT_MS; waited += SCREEN_ENTER_POLL_MS) {
-      await deps.clock.sleep(SCREEN_ENTER_POLL_MS);
+    for (let waited = 0; waited < CLEAR_REDRAW_WAIT_MS; waited += TYPED_BOX_POLL_MS) {
+      await deps.clock.sleep(TYPED_BOX_POLL_MS);
       screen = screenOf(await readScreen(terminal));
       if ((screen ? readInputArea(screen)?.drawn : undefined) !== shownBefore) return screen;
     }

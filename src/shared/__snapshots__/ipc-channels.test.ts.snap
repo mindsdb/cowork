@@ -82,6 +82,8 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_START_AGAIN": "factory:start-again",
   "FACTORY_START_STATE": "factory:start-state",
   "FACTORY_START_STATE_GET": "factory:start-state-get",
+  "FACTORY_STOP": "factory:stop",
+  "FACTORY_STOP_ALL": "factory:stop-all",
   "FACTORY_STOP_ALL_NOW": "factory:stop-all-now",
   "FACTORY_STOP_NOW": "factory:stop-now",
   "FACTORY_TERMINAL_DATA": "factory:terminal-data",

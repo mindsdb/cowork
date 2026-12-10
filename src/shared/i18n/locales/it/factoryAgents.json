@@ -52,7 +52,9 @@
     "actions": "Azioni dell’agente",
     "tabLater": "Questo agente si aprirà nella sua scheda agente quando Factory avrà le schede.",
     "deleteRecords": "Elimina record…",
-    "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)"
+    "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
+    "stop": "Interrompi",
+    "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento."
   },
   "time": {
     "waiting": "in attesa da {time}",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · il tuo account"
+  },
+  "stopAll": {
+    "action": "Interrompi tutti",
+    "title": "Interrompere tutti gli agenti?",
+    "body": "Ogni agente scrive una nota sul punto in cui si trova, poi si ferma, e si ferma anche il coordinatore. Riprendendo un agente, torna prima il coordinatore.",
+    "stopNowCaption": "Interrompe subito ogni agente, senza le note.",
+    "failed": "Cowork non è riuscito a interrompere gli agenti. Riprova."
   }
 }

@@ -4,7 +4,7 @@ import { factoryLaunchHost } from './factory-launch';
 
 describe('factoryLaunchHost', () => {
   it('uses the preload bridge when the shell has one', () => {
-    const bridge = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true } as unknown as FactoryLaunchBridge;
+    const bridge = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), stop: vi.fn(), stopAll: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true } as unknown as FactoryLaunchBridge;
     expect(factoryLaunchHost(bridge)).toBe(bridge);
   });
 
@@ -31,6 +31,21 @@ describe('factoryLaunchHost', () => {
     expect(host.launch).toBe(older.launch);
     await expect(host.stopNow('s1')).resolves.toBe(false);
     await expect(host.stopAllNow()).resolves.toBe(false);
+    await expect(host.stop('s1')).resolves.toBe(false);
+    await expect(host.stopAll()).resolves.toBe(false);
+  });
+
+  it("exposes the shell's Stop calls, and answers Stop with false on a shell that predates it while keeping Stop now", async () => {
+    const members = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true };
+    const full = { ...members, stop: vi.fn(), stopAll: vi.fn() } as unknown as FactoryLaunchBridge;
+    expect(factoryLaunchHost(full)).toBe(full);
+    const older = members as unknown as FactoryLaunchBridge;
+    const host = factoryLaunchHost(older);
+    expect(host.stopNow).toBe(older.stopNow);
+    expect(host.stopAllNow).toBe(older.stopAllNow);
+    expect(host.supportsHostedClaude()).toBe(true);
+    await expect(host.stop('s1')).resolves.toBe(false);
+    await expect(host.stopAll()).resolves.toBe(false);
   });
 
   it('keeps earlier shells’ launch calls and supplies the missing Start box capabilities', async () => {
@@ -70,6 +85,8 @@ describe('factoryLaunchHost', () => {
     await expect(host.launch('ask_1')).resolves.toEqual({ ok: false, refusal: { code: 'checks', checks } });
     await expect(host.stopNow('s1')).resolves.toBe(false);
     await expect(host.stopAllNow()).resolves.toBe(false);
+    await expect(host.stop('s1')).resolves.toBe(false);
+    await expect(host.stopAll()).resolves.toBe(false);
     await expect(host.heldSetup('ask_1')).resolves.toBeNull();
     await expect(host.checkBranch({ workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12' })).resolves.toEqual({ ok: false, error: 'unavailable' });
     await expect(host.endAgent('s1', ['ask_1'])).resolves.toEqual({ ok: false, reason: 'failed' });
@@ -106,7 +123,7 @@ describe('factoryLaunchHost', () => {
   });
 
   it('leaves the restore members absent on a shell whose launcher predates them, so the window calls them with ?.', () => {
-    const bridge = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true } as unknown as FactoryLaunchBridge;
+    const bridge = { launch: vi.fn(), stopNow: vi.fn(), stopAllNow: vi.fn(), stop: vi.fn(), stopAll: vi.fn(), heldSetup: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), previewWorktree: vi.fn(), worktreeAuthority: vi.fn(), reacquireWorktree: vi.fn(), checkBranch: vi.fn(), supportsHostedClaude: () => true } as unknown as FactoryLaunchBridge;
     const host = factoryLaunchHost(bridge);
     expect(host).toBe(bridge);
     expect(host.resumeAgent).toBeUndefined();

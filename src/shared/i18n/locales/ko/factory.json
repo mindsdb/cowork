@@ -767,7 +767,18 @@
       "stop_pending_ask": "이 도구가 완료되면 중지합니다",
       "stop_pending_limit": "중지 대기 중입니다. 터미널에 ‘Continuing automatically’가 표시되면 그곳에서 Esc 키를 눌러 취소하세요.",
       "stopped_then_sent": "중지한 후 다음 메시지를 보냈습니다",
-      "stopped": "중지됨"
+      "stopped": "중지됨",
+      "stopping_wrap_up": "중지 중… 메모 작성 중",
+      "stop_wrap_up_waits_ask": "마무리가 이 요청을 기다리는 중",
+      "stop_wrap_up_waits_limit": "마무리가 사용 한도가 끝나기를 기다리는 중",
+      "stop_wrap_up_unfinished": "마무리가 끝나지 않음",
+      "stopped_wrote_note": "{time}에 중지됨 · 메모를 작성함",
+      "stopped_no_note": "중지됨, 메모 없음"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "마무리가 끝나지 않음: 메모를 작성하기 전에 백그라운드 작업을 실행 중인 채로 두었습니다",
+      "recurring_crons": "마무리가 끝나지 않음: 메모를 작성하기 전에 반복 작업을 예약했습니다",
+      "waiting_set": "마무리가 끝나지 않음: 메모를 작성하기 전에 대기를 설정했습니다"
     }
   },
   "tray": {

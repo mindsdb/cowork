@@ -3117,6 +3117,18 @@ describe('hosted launch reconciliation', () => {
     expect(records).toEqual([]);
   });
 
+  it("types a stop's prompt into no tab but the session's current one", async () => {
+    let seq = 40;
+    const h = harness({ overrides: { newUuid: () => SESSION },
+      go: sessionId => ({ ok: true, target: TARGET, answer: yes(sessionId, { launch_seq: ++seq }) }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect((await launcher.launch('first')).ok).toBe(true);
+    const oldTerminal = launcher.stopTerminal(SESSION);
+    expect((await launcher.launch('second')).ok).toBe(true);
+    await expect(oldTerminal!.typePrompt('Write your resume card, then stop.')).resolves.toBe(false);
+    expect(h.hosts.map(host => host.written)).toEqual([[], []]);
+  });
+
   it('keeps stop keys and delayed callbacks attached to their PTY when the session has a new launch', async () => {
     let seq = 40;
     const h = harness({ overrides: { newUuid: () => SESSION },

@@ -52,7 +52,9 @@
     "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
     "deleteRecords": "Einträge löschen…",
-    "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)"
+    "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)",
+    "stop": "Stoppen",
+    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen."
   },
   "time": {
     "waiting": "wartet seit {time}",
@@ -158,5 +160,12 @@
     "claude_code": "Claude Code",
     "codex_engine": "Codex",
     "codex_tab": "Codex · eigene Anmeldung"
+  },
+  "stopAll": {
+    "action": "Alle stoppen",
+    "title": "Alle Agenten stoppen?",
+    "body": "Jeder Agent schreibt eine Notiz zum aktuellen Stand und stoppt dann, und auch der Koordinator stoppt. Wenn Sie einen Agenten fortsetzen, kommt zuerst der Koordinator zurück.",
+    "stopNowCaption": "Stoppt jeden Agenten sofort, ohne die Notizen.",
+    "failed": "Cowork konnte die Agenten nicht stoppen. Versuchen Sie es erneut."
   }
 }

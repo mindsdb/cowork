@@ -727,7 +727,18 @@
       "stop_pending_ask": "s’arrêtera après l’exécution de cet outil",
       "stop_pending_limit": "Arrêt en attente. Si son terminal affiche « Continuing automatically », appuyez sur Échap dans le terminal pour annuler.",
       "stopped_then_sent": "Arrêté, puis votre message suivant a été envoyé",
-      "stopped": "Arrêté"
+      "stopped": "Arrêté",
+      "stopping_wrap_up": "Arrêt en cours… rédige sa note",
+      "stop_wrap_up_waits_ask": "La clôture attend cette demande",
+      "stop_wrap_up_waits_limit": "La clôture attend la fin de la limite d’utilisation",
+      "stop_wrap_up_unfinished": "Clôture inachevée",
+      "stopped_wrote_note": "Arrêté à {time} · a écrit sa note",
+      "stopped_no_note": "Arrêté, sans note"
+    },
+    "wrapUpCauses": {
+      "background_tasks": "Clôture inachevée : il a laissé des tâches en arrière-plan en cours avant d’écrire sa note",
+      "recurring_crons": "Clôture inachevée : il a programmé une tâche récurrente avant d’écrire sa note",
+      "waiting_set": "Clôture inachevée : il a défini une attente avant d’écrire sa note"
     }
   },
   "tray": {
