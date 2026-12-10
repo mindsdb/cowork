@@ -57,16 +57,6 @@ function detectSlashToken(text, caret) {
   return { start: caret - m[2].length - 1, query: m[2].toLowerCase() };
 }
 
-// The box's text once a send of `sent` went through: empty when the box
-// still holds just those words, and what came after them when the user typed
-// on, or a caller appended text on its own line (`prefill.append`), while
-// the send was on its way. A box whose sent words changed keeps all of it.
-function withoutSent(current, sent) {
-  if (current === sent) return '';
-  if (!current.startsWith(sent)) return current;
-  return current.slice(sent.length).replace(/^\n/, '');
-}
-
 // Selected task-mode chip in the composer toolbar (ENG-1594). One button —
 // the whole chip removes the mode. Both glyphs (mode icon + X) stay in the
 // DOM, absolutely stacked, and cross-fade on hover/focus-visible (touch
@@ -309,8 +299,6 @@ export default function Composer({
   const [gdrivePickerBusy, setGdrivePickerBusy] = useState(false);
   const [notionPickerBusy, setNotionPickerBusy] = useState(false);
   const [busy, setBusy] = useState(false);
-  /* A send is on its way (handleSend). */
-  const busyRef = useRef(false);
   const [error, setError] = useState('');
   const [listening, setListening] = useState(false);
   /** True when the caret is currently inside a fenced block. The boolean
@@ -993,12 +981,7 @@ export default function Composer({
   const handleSend = async () => {
     // What is sent is what is in the box: dictation stops with it.
     if (dictation.active) dictation.stop();
-    // A second Enter, Cmd+Enter or prefill send while this one is on its
-    // way sends nothing, as the Send button already waits on `busy`. The ref
-    // holds in the same tick, before `busy` renders.
-    if (disabled || !sendable || busyRef.current) return;
-    busyRef.current = true;
-    const sent = value;
+    if (disabled || !sendable) return;
     setBusy(true);
     try {
       // Model selection always rides along (it applies to Anton too, not
@@ -1018,9 +1001,7 @@ export default function Composer({
         ? onSend(value.trim(), { harness: effectiveHarness, model: effectiveModelId, ...output })
         : output ? onSend(value.trim(), null, output) : onSend(value.trim());
       await Promise.resolve(result);
-      // Only the sent words leave the box: what the user typed after them,
-      // or text handed back to the box, while the send was on its way stays.
-      setValue((current) => withoutSent(current, sent));
+      setValue('');
       setDocOutput(false);
       // Clear the error only AFTER a successful send. Clearing it up
       // front meant a user hammering Send/Enter on a failing send wiped
@@ -1031,7 +1012,6 @@ export default function Composer({
     } catch (err) {
       setError(err?.message || t('composer.errors.send'));
     } finally {
-      busyRef.current = false;
       setBusy(false);
     }
   };

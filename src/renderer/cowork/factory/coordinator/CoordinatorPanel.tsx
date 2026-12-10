@@ -152,6 +152,12 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
   const draftKey = JSON.stringify(['factory-coordinator', storeKey, projectId]);
+  /* The send on its way: a second Enter joins it rather than typing the
+     words twice, and returned words wait for it, since the Composer clears
+     the box once it settles. `settled` counts the sends that settled, so the
+     returned-words check runs again after each. */
+  const inFlight = useRef<Promise<void> | null>(null);
+  const [settled, setSettled] = useState(0);
 
   /* Text that came back to a coordinator's box goes into this one's draft,
      after what the user typed, with the line of the last to come: what the
@@ -163,7 +169,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
     let live = true;
     let checking = false;
     const check = () => {
-      if (!live || checking) return;
+      if (!live || checking || inFlight.current) return;
       const state = queue.getState();
       const back = returnedTo(state, 'dock').filter(text => returnsHere(text, sessionId, projectId, snapshot, state.snapshot.scope));
       if (back.length === 0) return;
@@ -187,12 +193,23 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       live = false;
       stop();
     };
-  }, [queue, sessionId, projectId, snapshot, draftKey]);
+  }, [queue, sessionId, projectId, snapshot, draftKey, settled]);
 
   /* Send: the box empties once desktop main typed or queued the text. A
      refusal or failure keeps the text in the box, with its line here, since
      the Composer shows its own error only in its attach menu. */
-  async function send(text: string) {
+  function send(text: string): Promise<void> {
+    if (inFlight.current) return inFlight.current;
+    const sending = sendNow(text).finally(() => {
+      inFlight.current = null;
+      /* After the Composer's own clear, which follows this promise in the
+         same task, so the words the check adds stay in the box. */
+      setTimeout(() => { setSettled(count => count + 1); }, 0);
+    });
+    inFlight.current = sending;
+    return sending;
+  }
+  async function sendNow(text: string) {
     if (!sessionId) return;
     setFootLine(null);
     let outcome: SendTypeOutcome;
