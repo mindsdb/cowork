@@ -141,13 +141,14 @@ export function deckCopyOutcome(messages, prompt, before) {
     }
   });
   if (start < 0) return { status: 'pending' };
-  // A copy an earlier request for this deck made: asked again, the agent may
-  // update that file instead of making another, and the turn then shows no new
-  // file. That copy is the one to offer.
+  // A copy an earlier request for this deck made, in this wording or an older
+  // one: asked again, the agent may update that file instead of making
+  // another, and the turn then shows no new file. That copy is the one to offer.
+  const deck = copyRequestDeck(prompt);
   let earlier = null;
   let inRequest = false;
   for (const message of list.slice(0, start)) {
-    if (message?.role === 'user') inRequest = textOf(message) === prompt;
+    if (message?.role === 'user') inRequest = !!deck && copyRequestDeck(textOf(message)) === deck;
     else if (inRequest) earlier = lastPptxCard(message) || earlier;
   }
   let card = null;
@@ -171,6 +172,21 @@ export function deckCopyOutcome(messages, prompt, before) {
   if (card) return { status: 'ready', card, ...link };
   if (!failed && earlier) return { status: 'ready', card: earlier, ...link };
   return { status: failed ? 'failed' : 'done', ...link };
+}
+
+/**
+ * `<format>:<slug>` for a message that opens as Export's copy request, whatever
+ * follows; used only to find the file an earlier request made.
+ *
+ * @param {unknown} text
+ */
+function copyRequestDeck(text) {
+  if (typeof text !== 'string') return null;
+  for (const [format, pattern] of COPY_REQUEST) {
+    const slug = text.match(pattern)?.[1];
+    if (slug) return `${format}:${slug}`;
+  }
+  return null;
 }
 
 /** The last .pptx file card a message's steps show, else null. */
