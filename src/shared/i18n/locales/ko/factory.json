@@ -353,6 +353,7 @@
     },
     "repeatedUnknown": "한 에이전트가 반복해서 요청하고 있습니다",
     "openTerminal": "터미널 열기",
+    "answerBelow": "또는 아래 터미널에서 답하세요. 먼저 한 답이 적용됩니다.",
     "grantQuestion": {
       "command": "{values} 실행할까요?",
       "file_write": "{values}에 쓸까요?",
@@ -531,6 +532,7 @@
     "messagesUnchecked": "다른 에이전트의 메시지는 여기에서 확인 없이 도착합니다.",
     "chat": "채팅",
     "terminal": "터미널",
+    "aboutTerminal": "이 터미널 정보",
     "close": "{agent} 페이지 닫기",
     "running": "실행 중",
     "exited": "코드 {code}(으)로 종료됨",

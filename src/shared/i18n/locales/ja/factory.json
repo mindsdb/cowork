@@ -353,6 +353,7 @@
     },
     "repeatedUnknown": "エージェントが繰り返し確認を求めています",
     "openTerminal": "ターミナルを開く",
+    "answerBelow": "または下のターミナルで答えてください。最初の回答が採用されます。",
     "grantQuestion": {
       "command": "{values} を実行しますか？",
       "file_write": "{values} に書き込みますか？",
@@ -531,6 +532,7 @@
     "messagesUnchecked": "ほかのエージェントからのメッセージは、ここでは確認されずに届きます。",
     "chat": "チャット",
     "terminal": "ターミナル",
+    "aboutTerminal": "このターミナルについて",
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",

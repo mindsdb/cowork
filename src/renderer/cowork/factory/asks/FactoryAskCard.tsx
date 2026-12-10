@@ -34,6 +34,9 @@ export interface AskCardProps extends StartCatalog {
   onOpenPage?: OpenLibraryTab;
   /** Only the visible view announces when the same ask appears in several tabs. */
   announce?: boolean;
+  /** The card sits above its agent's live Terminal: it offers no Open Terminal,
+   * and a card it can answer says the Terminal below takes the answer too. */
+  terminalBelow?: boolean;
 }
 
 function useDeadline(expiresAt: string | null) {
@@ -254,7 +257,7 @@ function optionNaming(id: string, option: AskOption) {
   return { 'aria-labelledby': id, 'aria-describedby': option.description ? id + '-description' : undefined };
 }
 
-export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta }: AskCardProps) {
+export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false }: AskCardProps) {
   const { t } = useTranslation('factory');
   const [folded, setFolded] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -510,7 +513,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
-  const showTerminal = !engine && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
+  const showTerminal = !terminalBelow && !engine && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
+  /* Claude Code's own dialog stays up in the Terminal, and the first answer wins. */
+  const answerBelow = terminalBelow && open && !tabOnly && !movedOn && !elapsed && ask.kind === 'permission';
   /* An engine ask the Inbox can't answer goes to the agent's Chat in Factory. */
   const showAgent = engine && sessionId && open && tabOnly;
   const expiredAt = engine && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
@@ -685,6 +690,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
           onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
       </DecisionTray>
     </article>
+    {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>
   );
 }

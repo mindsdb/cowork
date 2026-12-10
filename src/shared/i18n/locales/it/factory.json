@@ -313,6 +313,7 @@
     },
     "repeatedUnknown": "Un agente sta inviando richieste ripetute",
     "openTerminal": "Apri il terminale",
+    "answerBelow": "Oppure rispondi nel terminale qui sotto. Conta la prima risposta.",
     "grantQuestion": {
       "command": "Eseguire {values}?",
       "file_write": "Scrivere in {values}?",
@@ -491,6 +492,7 @@
     "messagesUnchecked": "I messaggi dei tuoi altri agenti arrivano qui senza controlli.",
     "chat": "Chat",
     "terminal": "Terminale",
+    "aboutTerminal": "Informazioni su questo terminale",
     "close": "Chiudi la pagina di {agent}",
     "running": "In esecuzione",
     "exited": "Terminato con codice {code}",

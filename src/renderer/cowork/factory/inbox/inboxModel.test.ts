@@ -3,7 +3,7 @@ import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import {
-  buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, workItemsTabs,
+  buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs,
 } from './inboxModel';
 
 const titles = (entries: { item: { title: string } }[]) => entries.map(entry => entry.item.title);
@@ -293,4 +293,38 @@ it('joins an existing outside edit when a project gains its first open item', ()
   expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
+});
+
+describe("the asks only a Claude Code agent's Terminal shows", () => {
+  const build = agent('b1', 'wi_2');
+  const scope = { projectId: 'p1', workItemId: 'wi_2', epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
+  const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
+    ask(askId, { session_id: 'b1', work_item_id: 'wi_2', storeEpoch: 1, ...fields });
+  const ids = (asks: ReturnType<typeof ask>[]) => terminalPrompts(asks, scope).map(row => row.ask_id);
+
+  it('takes a permission ask, and a question or plan review only its Terminal can answer', () => {
+    expect(ids([
+      own('permission'),
+      own('tab-question', { kind: 'question', answerable_in: ['tab'] }),
+      own('plan', { kind: 'plan_review', answerable_in: ['tab'] }),
+      own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
+      own('agent-question', { kind: 'question', answerable_in: ['tab'], source: 'mcp', expiry_effect: 'no_answer' }),
+      own('sign-off', { kind: 'sign_off', answerable_in: ['tab'] }),
+    ])).toEqual(['permission', 'tab-question', 'plan']);
+  });
+
+  it("leaves out another store's, another project's, another work item's and another harness's asks", () => {
+    expect(ids([
+      own('older-store', { storeEpoch: 0 }),
+      own('other-project', { project_id: 'p2' }),
+      own('other-item', { work_item_id: 'wi_3' }),
+      own('engine', { harness: 'codex_engine' }),
+      own('kept'),
+    ])).toEqual(['kept']);
+  });
+
+  it("reads the harness from the agent's row when the ask names none", () => {
+    const codex = { ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness: 'codex_tab' as const } : undefined) };
+    expect(terminalPrompts([own('permission')], codex)).toEqual([]);
+  });
 });

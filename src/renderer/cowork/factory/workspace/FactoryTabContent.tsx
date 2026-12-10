@@ -86,7 +86,7 @@ export function FactoryTabContent({ route, context, inbox, keysActive, storeKey,
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
         onOpenCoordinator={onOpenCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined} />;
     case 'agent':
-      return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} active={visible && keysActive} focused={context.active && keysActive}
+      return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}
         inbox={{ ...inbox, showItem: onItem }} receipt={receipt} models={models} modelMeta={modelMeta}
         onStarted={startProps.onStarted} onOutcome={report} onClose={close} onOpenPage={onPage} />;
     // A Library page's tray reads its writer's state from the Inbox snapshot.

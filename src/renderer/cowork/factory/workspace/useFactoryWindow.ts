@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from 'react';
 import type { WorkspaceMode } from '../../../../shared/factory-workspace';
-import { selectedTab, workspaceReducer } from './workspaceModel';
-import { useFactoryInbox } from '../inbox/useFactoryInbox';
+import { paneFor, routeKey, selectedTab, workspaceReducer, type WorkspaceRoute } from './workspaceModel';
+import { useFactoryInbox, type AgentOpening } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
 import { inboxViewFor } from './FactoryTabContent';
 import { useWorkspaceItems } from './useWorkspaceItems';
 import { useNativeWorkspaceClose, useWorkspaceRestore } from './useWorkspaceRestore';
-import { useWorkspaceTabs } from './useWorkspaceTabs';
+import { useWorkspaceTabs, type WorkspaceTabs } from './useWorkspaceTabs';
 
 interface WindowOptions {
   scope: string;
@@ -18,11 +18,30 @@ interface WindowOptions {
   revealSidebar: () => void;
 }
 
+/*
+ * A Claude Code agent's ask notification opens the agent on its Terminal, in
+ * place in its work item's tab from that tab's root, unless the agent has its
+ * own tab open, which takes focus instead. The root carries the notification,
+ * so a click from an older store closes the tab (expireNotifications), and the
+ * agent's visit carries it so its page shows the ask's card first.
+ */
+export function openAgentOpening(tabs: Pick<WorkspaceTabs, 'layout' | 'open'>, next: AgentOpening): void {
+  const agent: WorkspaceRoute = { kind: 'agent', id: next.sessionId, section: 'terminal', notification: next.notification };
+  if (paneFor(tabs.layout, routeKey(agent)) >= 0) {
+    tabs.open(agent, { atRoot: true });
+    return;
+  }
+  const item: WorkspaceRoute = { kind: 'workItem', id: next.workItemId, notification: next.notification };
+  tabs.open(item, { atRoot: true });
+  tabs.open(agent, { sourceKey: routeKey(item), inPlace: true });
+}
+
 export function useFactoryWindow({ scope, enabled, selectedMode, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
   const tabs = useWorkspaceTabs(scope);
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
-    if (next.kind === 'item') tabs.open({ kind: 'workItem', id: next.id, notification: next.notification }, { atRoot: true });
+    if (next.kind === 'agent') openAgentOpening(tabs, next);
+    else if (next.kind === 'item') tabs.open({ kind: 'workItem', id: next.id, notification: next.notification }, { atRoot: true });
     else tabs.open({ kind: 'inbox', notification: next.notification, listTab: next.kind === 'list' ? next.tab : undefined }, { atRoot: true });
   } });
   const epoch = inbox.load.snapshot?.epoch;

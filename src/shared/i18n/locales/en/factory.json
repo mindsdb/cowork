@@ -313,6 +313,7 @@
     },
     "repeatedUnknown": "An agent is asking repeatedly",
     "openTerminal": "Open Terminal",
+    "answerBelow": "Or answer in the Terminal below. The first answer counts.",
     "grantQuestion": {
       "command": "Run {values}?",
       "file_write": "Write to {values}?",
@@ -491,6 +492,7 @@
     "messagesUnchecked": "Messages from your other agents arrive unchecked here.",
     "chat": "Chat",
     "terminal": "Terminal",
+    "aboutTerminal": "About this Terminal",
     "close": "Close {agent}'s page",
     "running": "Running",
     "exited": "Exited with code {code}",

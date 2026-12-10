@@ -62,7 +62,7 @@ export function selectedTab(layout: WorkspaceLayout, index = layout.activePane) 
   return pane?.tabs.find(tab => tab.key === pane.active);
 }
 
-function paneFor(layout: WorkspaceLayout, key: string) {
+export function paneFor(layout: WorkspaceLayout, key: string) {
   return layout.panes.findIndex(pane => pane.tabs.some(tab => tab.key === key));
 }
 

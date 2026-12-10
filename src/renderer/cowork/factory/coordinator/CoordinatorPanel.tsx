@@ -20,7 +20,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
 import Button from '../../components/ui/Button';
-import { openFactoryAgentPage } from '../agent/agentPage';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -234,7 +234,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         {lines.length === 0 && ownAsks.length === 0 && <p className="m-0 text-sm text-ink-3">{t('coordinator.noMessages')}</p>}
         {/* Every ask here is this coordinator's own, so its request to end
             names it by its kind, with a coordinator's lines. */}
-        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentPage} onOpenPage={onOpenPage}
+        {ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage}
           agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
       </>}
     </div>

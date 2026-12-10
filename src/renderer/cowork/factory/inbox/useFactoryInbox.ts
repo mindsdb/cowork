@@ -38,6 +38,17 @@ export type InboxView =
   | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
+/* A Claude Code agent's ask notification, which opens the agent on its
+   Terminal with the ask's card above it: in place in its work item's tab, or
+   in its own tab when one is open (useFactoryWindow). The Inbox's own view
+   stays as it was. */
+export interface AgentOpening {
+  kind: 'agent';
+  sessionId: string;
+  workItemId: string;
+  notification: Extract<FactoryNotificationTarget, { kind: 'agent' }>;
+}
+
 /* Handlers a list spreads on its container, so the pointer or the focus
    inside it holds the rows in place. */
 export interface HoldHandlers {
@@ -77,8 +88,8 @@ export interface FactoryInbox {
 interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
-  /* Brings the Inbox into the main area. */
-  onOpen: (view: InboxView) => void;
+  /* Brings the Inbox, or a Claude Code agent's ask, into the main area. */
+  onOpen: (view: InboxView | AgentOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -163,8 +174,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView) => {
-    setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
+  const show = useCallback((next: InboxView | AgentOpening) => {
+    if (next.kind !== 'agent') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
@@ -176,7 +187,14 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show(OPEN_LIST);
       return;
     }
-    if (target.kind === 'agent' || target.kind === 'work-item') {
+    /* A Claude Code agent's page shows its own terminal asks above its
+       Terminal, so the click opens the agent rather than its work item's
+       page. Before the first snapshot, the harness is unknown, and the work
+       item's page shows the ask. */
+    const harness = target.kind === 'agent' ? known?.sessions.find(row => row.session_id === target.sessionId)?.harness : null;
+    if (target.kind === 'agent' && harness === 'claude_code') {
+      show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.workItemId, notification: target });
+    } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {
       show({ kind: 'coordinator', notification: target });

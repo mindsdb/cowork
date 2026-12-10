@@ -313,6 +313,7 @@
     },
     "repeatedUnknown": "一个智能体正在反复发出请求",
     "openTerminal": "打开终端",
+    "answerBelow": "也可以在下方终端中回答，以先给出的回答为准。",
     "grantQuestion": {
       "command": "运行 {values}？",
       "file_write": "写入 {values}？",
@@ -491,6 +492,7 @@
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
     "chat": "聊天",
     "terminal": "终端",
+    "aboutTerminal": "关于此终端",
     "close": "关闭 {agent} 的页面",
     "running": "运行中",
     "exited": "已退出，代码 {code}",

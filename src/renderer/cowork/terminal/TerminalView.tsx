@@ -3,7 +3,7 @@ import type { Terminal } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 import { useTranslation } from '../../lib/i18n';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
-import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from './terminalTheme';
+import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
 /* Where a view's output comes from and its input goes: one process's buffer
    in desktop main. A caller keeps the same source for the same process, and
@@ -100,6 +100,9 @@ interface TerminalViewProps {
   /* Watches the input, as a hosted agent's Terminal does to register a
      submitted line. Read when the terminal opens. */
   watchInput?: TerminalInputWatch;
+  /* The app color the output draws in: an agent's Terminal uses --ink, as
+     Code mode's terminals do, and the user's own panel --ink-2. */
+  foreground?: TerminalForeground;
   /* Called when the terminal can't open, such as when xterm fails to load,
      or when a step after the replay throws. */
   onError?: (reason: unknown) => void;
@@ -122,7 +125,7 @@ interface TerminalViewProps {
  * leaves the terminal when none did, and the process gets no keystroke. A
  * program that turned on focus reporting gets its focus-out report.
  */
-export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, returnFocusRef, onReady, watchInput, onError }: TerminalViewProps) {
+export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, returnFocusRef, onReady, watchInput, onError, foreground = '--ink-2' }: TerminalViewProps) {
   const { t } = useTranslation('factory');
   const containerRef = useRef<HTMLDivElement>(null);
   /* The terminal once it has drawn the replay. Screen reader mode reaches it
@@ -135,6 +138,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
   const onReadyRef = useRef(onReady);
   const watchInputRef = useRef(watchInput);
   const onErrorRef = useRef(onError);
+  const foregroundRef = useRef(foreground);
   const sizesProcessRef = useRef(sizesProcess);
   const resizeProcessRef = useRef<(() => void) | null>(null);
 
@@ -145,6 +149,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
     onReadyRef.current = onReady;
     watchInputRef.current = watchInput;
     onErrorRef.current = onError;
+    foregroundRef.current = foreground;
   });
 
   useLayoutEffect(() => {
@@ -261,7 +266,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
         minimumContrastRatio: 4.5,
         scrollback: TERMINAL_SCROLLBACK_LINES,
         screenReaderMode: false,
-        theme: terminalTheme({ foreground: '--ink-2' }),
+        theme: terminalTheme({ foreground: foregroundRef.current }),
       });
       terminal = term;
       const fitAddon = new FitAddon();
@@ -380,7 +385,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
          change --font-mono, and a new font changes the cell, so the terminal
          refits and resizes the process. */
       themeObserver = new MutationObserver(() => {
-        term.options.theme = terminalTheme({ foreground: '--ink-2' });
+        term.options.theme = terminalTheme({ foreground: foregroundRef.current });
         const family = terminalFontFamily();
         if (family === term.options.fontFamily) return;
         void loadTerminalFont(family, FACTORY_TERMINAL_FONT_SIZE).then(() => {

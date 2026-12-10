@@ -51,8 +51,9 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
     const agentRoute: WorkspaceRoute = { kind: 'agent', id: agent.sessionId };
     if (tabs.route?.kind === 'start' || tabs.route?.kind === 'welcome' || tabs.route?.kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
+      /* The agent opens in place in its work item's tab, so Back shows the work item's page. */
       open(itemRoute, { sourceKey, atRoot: true });
-      if (tabs.route.kind === 'inbox') open(agentRoute, { sourceKey: routeKey(itemRoute), inPlace: true });
+      open(agentRoute, { sourceKey: routeKey(itemRoute), inPlace: true });
     } else if (tabs.route?.kind === 'workItem' && tabs.route.id === id) {
       open(agentRoute, { sourceKey, inPlace: true });
     } else if (tabs.route?.kind === 'agent') {
