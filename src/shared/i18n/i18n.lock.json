@@ -143482,7 +143482,7 @@
   "factory:worktreesFolder.git": {
     "de": {
       "from": "d6b0540f92a0",
-      "text": "08f804ce8a22"
+      "text": "b1dfb8360370"
     },
     "es": {
       "from": "d6b0540f92a0",
@@ -143618,7 +143618,7 @@
   "factory:worktreesFolder.overlap": {
     "de": {
       "from": "af7cb20acfce",
-      "text": "b6079d9a296c"
+      "text": "e4fd782dd154"
     },
     "es": {
       "from": "af7cb20acfce",
@@ -143720,7 +143720,7 @@
   "factory:worktreesFolder.private": {
     "de": {
       "from": "49ae94c4b8f7",
-      "text": "5c65bdbbffaa"
+      "text": "0637b18b76e1"
     },
     "es": {
       "from": "49ae94c4b8f7",
@@ -143856,7 +143856,7 @@
   "factory:worktreesFolder.saveFailed": {
     "de": {
       "from": "2afb583569a6",
-      "text": "710e0c0c8b60"
+      "text": "ea7bdc463365"
     },
     "es": {
       "from": "2afb583569a6",
@@ -143890,7 +143890,7 @@
   "factory:worktreesFolder.unwritable": {
     "de": {
       "from": "fff6d9440741",
-      "text": "de69409f0256"
+      "text": "a3d201ee2ba9"
     },
     "es": {
       "from": "fff6d9440741",
@@ -143924,7 +143924,7 @@
   "factory:worktreesFolder.worktrees_folder_default_unavailable": {
     "de": {
       "from": "221441e198c0",
-      "text": "96f893fdbefd"
+      "text": "41c07c02665b"
     },
     "es": {
       "from": "221441e198c0",
@@ -143958,7 +143958,7 @@
   "factory:worktreesFolder.worktrees_folder_project_unavailable": {
     "de": {
       "from": "390dca495d03",
-      "text": "28515d33d55b"
+      "text": "298387282859"
     },
     "es": {
       "from": "390dca495d03",

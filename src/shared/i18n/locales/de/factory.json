@@ -404,15 +404,15 @@
     "resetProject": "Standard verwenden",
     "inherited": "Ordner: {folder} (Standard)",
     "own": "Ordner: {folder}",
-    "private": "Wähle einen Ordner außerhalb der Datenordner von Cowork.",
-    "git": "Wähle einen Ordner außerhalb eines Git-Checkouts. Ein Worktree darin würde im Checkout als neue Dateien erscheinen.",
-    "unwritable": "Cowork kann in diesen Ordner nicht schreiben. Wähle einen Ordner, dessen Eigentümer du bist.",
-    "overlap": "Wähle einen Worktree-Ordner, der von den zusätzlichen Ordnern des Projekts getrennt ist.",
+    "private": "Wählen Sie einen Ordner außerhalb der Datenordner von Cowork.",
+    "git": "Wählen Sie einen Ordner außerhalb eines Git-Checkouts. Ein Worktree darin würde im Checkout als neue Dateien erscheinen.",
+    "unwritable": "Cowork kann in diesen Ordner nicht schreiben. Wählen Sie einen Ordner, der Ihnen gehört.",
+    "overlap": "Wählen Sie einen Worktree-Ordner, der von den zusätzlichen Ordnern des Projekts getrennt ist.",
     "readFailed": "Der Worktree-Ordner konnte nicht gelesen werden.",
-    "saveFailed": "Der Worktree-Ordner konnte nicht gespeichert werden. Versuche es erneut.",
+    "saveFailed": "Der Worktree-Ordner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "pickFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",
-    "worktrees_folder_project_unavailable": "Der Worktree-Ordner dieses Projekts fehlt oder kann keine Worktrees aufnehmen. Wähle in den Projekteinstellungen einen anderen.",
-    "worktrees_folder_default_unavailable": "Dein Worktree-Ordner fehlt oder kann keine Worktrees aufnehmen. Wähle unter Einstellungen › Factory › Arbeit einen anderen."
+    "worktrees_folder_project_unavailable": "Der Worktree-Ordner dieses Projekts fehlt oder kann keine Worktrees aufnehmen. Wählen Sie in den Projekteinstellungen einen anderen Ordner.",
+    "worktrees_folder_default_unavailable": "Ihr Worktree-Ordner fehlt oder kann keine Worktrees aufnehmen. Wählen Sie unter Einstellungen › Factory › Arbeit einen anderen Ordner."
   },
   "projectSettings": {
     "worktrees": "Worktrees",
