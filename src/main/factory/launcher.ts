@@ -14,7 +14,8 @@ import {
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
 import { effectiveClaudeMode } from '../../shared/factory-permission';
 import type {
-  EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchResult, ResumeFailure, ResumeResult, SetupAction, TerminalChunk, TerminalPage,
+  EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult, ResumeFailure, ResumeResult,
+  SetupAction, TerminalChunk, TerminalPage,
 } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import {
@@ -28,7 +29,7 @@ import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, type CallResult, type LaunchClient, type TokenHashes } from './launch-client';
+import { relaunchNoReason, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import { autoModeDisabled, isLinearOrGitHubServer, scopedDefaultModes, type ClaudePermissionKeys } from './permission-keys';
 import {
@@ -230,7 +231,10 @@ export type LauncherEvent =
   | { readonly type: 'data'; readonly sessionId: string; readonly chunk: TerminalChunk }
   /* `resumable`: a signal or a non-zero code ended the process without
      Cowork asking, so the page offers Resume. */
-  | { readonly type: 'exit'; readonly sessionId: string; readonly exitCode: number | null; readonly resumable: boolean };
+  | { readonly type: 'exit'; readonly sessionId: string; readonly exitCode: number | null; readonly resumable: boolean }
+  /* One of the Project's extra folders stopped a relaunch, and the agent
+     stays restorable. Only the window hears the folder. */
+  | { readonly type: 'extra_folder_unavailable'; readonly notice: ExtraFolderUnavailable };
 
 // An orderly quit can happen while another account owns the sidecar. Keep
 // only the sidecar operations required to finish that account's cleanup.
@@ -277,6 +281,11 @@ export interface FactoryLauncherDeps {
   /* Whether a directory is at `path`. It rejects when the path can't be
      read, which is not an answer that the folder is gone. */
   readonly folderExists: (path: string) => Promise<boolean>;
+  /* `path` with every link resolved, keeping each component's spelling as
+     the sidecar's Path.resolve() does, so a case-insensitive disk's other
+     spelling of a name reads the same. It rejects when a component is
+     missing or can't be read. */
+  readonly realpath: (path: string) => Promise<string>;
   /* The newest permission mode the conversation's transcript records
      (lastPermissionMode in transcript-mode.ts). */
   readonly transcriptPermissionMode: (harnessSessionId: string, env: Readonly<Record<string, string>>) => Promise<TranscriptMode>;
@@ -399,6 +408,12 @@ export interface FactoryLauncher {
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
   relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
+  /* The current scope's relaunches that one of the Project's extra folders
+     stopped, newest per agent. Each stays until the agent starts again,
+     ends, or the window dismisses it, so a window that opens after a
+     restore still shows it. */
+  extraFoldersUnavailable(): ExtraFolderUnavailable[];
+  dismissExtraFolderUnavailable(sessionId: string): void;
   /* Whether this run holds a live process, or a start under way, for the
      session. */
   holdsSession(sessionId: string): boolean;
@@ -599,6 +614,21 @@ class FoldersNotBack extends Error {
    restorable. `down`: any other failure. */
 type RelaunchEnd = 'ended' | 'kept' | 'down';
 
+/* One of the Project's extra folders is missing, can't be read, or resolves
+   somewhere other than the answer's path. Only the window hears `folder`. */
+class ExtraFolderUnavailableError extends LaunchStepFailed {
+  constructor(readonly folder: string) {
+    super('extra_folder_unavailable');
+  }
+}
+
+/* The window's refusal for the go check's. A refused extra folder names
+   the folder when the sidecar's header held one desktop main could read. */
+function goRefusal(no: Extract<GoCheckNo, { readonly kind: 'refused' }>): LaunchRefusal {
+  if (no.code === 'extra_folder_unavailable' && no.folder !== null) return { code: 'extra_folder_unavailable', folder: no.folder };
+  return { code: 'go_refused', go: no.code };
+}
+
 /* The agent Start would take the branch's folder from is no longer the idle
    one the card showed. */
 class WorktreeBusy extends LaunchStepFailed {
@@ -665,6 +695,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* The launch a failed relaunch closed, per session, which is then the
      session's newest: the next relaunch names it (newestSeq). */
   const closedRelaunchSeqs = new Map<string, number>();
+  /* The relaunches one of the Project's extra folders stopped, per session,
+     with the store each belongs to. Memory only: the folder never goes to
+     disk or a log. */
+  const extraFolderNotices = new Map<string, { readonly scope: string; readonly folder: string }>();
   let stopping = false;
   /* Whether the stop under way keeps the rows (stopAll's keepRows). */
   let keepingRows = false;
@@ -897,6 +931,48 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (tab.rowState === 'superseded') return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
     if (tab.rowState === 'pending') return { ok: false, refusal: { code: 'row_pending', sessionId: tab.info.sessionId } };
     return { ok: true, agent: tab.info };
+  }
+
+  /* Checks the Project's extra folders a launch or a relaunch passes with
+     --add-dir, right before the spawn. Each must still be a folder at the
+     very path the sidecar checked. One that is missing, can't be read
+     (EACCES, EIO or any other failure, which says only that the folder
+     can't be used), or now resolves somewhere else, as when a link replaced
+     one of its components, throws ExtraFolderUnavailableError naming it. */
+  async function checkExtraFolders(sessionId: string, extraFolders: readonly string[]): Promise<void> {
+    for (const folder of extraFolders) {
+      let available: boolean;
+      try {
+        available = await deps.realpath(folder) === folder && await deps.folderExists(folder);
+      } catch (error) {
+        /* The error's type and frames only: its message names the folder. */
+        diagnostic(LOGGER, 'WARNING', 'factory_extra_folder_unreadable', { session_id: sessionId }, error);
+        available = false;
+      }
+      if (!available) throw new ExtraFolderUnavailableError(folder);
+    }
+  }
+
+  /* The checked extra folders the --add-dir line takes after the worktrees.
+     A folder that is the agent's working folder or one of its worktrees, by
+     realpath, or one the list names twice, goes only once. */
+  async function extraFoldersBeside(extraFolders: readonly string[], worktrees: readonly string[]): Promise<string[]> {
+    if (extraFolders.length === 0) return [];
+    const taken = new Set(await Promise.all(worktrees.map((worktree) => deps.realpath(worktree))));
+    const added: string[] = [];
+    for (const folder of extraFolders) {
+      if (taken.has(folder)) continue;
+      taken.add(folder);
+      added.push(folder);
+    }
+    return added;
+  }
+
+  /* Keeps the notice of a relaunch an extra folder stopped, replacing the
+     agent's older one, and tells the window while the store is current. */
+  function extraFolderStopped(scope: string, sessionId: string, folder: string): void {
+    extraFolderNotices.set(sessionId, { scope, folder });
+    if (deps.currentScope() === scope) deps.emit({ type: 'extra_folder_unavailable', notice: { sessionId, folder } });
   }
 
   function argsInput(answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[]): ClaudeArgsInput {
@@ -1273,7 +1349,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
     }
 
-    async function fail(reason: LaunchFailedReason): Promise<LaunchResult> {
+    /* `refusal` is what the window hears, and the sidecar hears only `reason`. */
+    async function fail(reason: LaunchFailedReason, refusal: LaunchRefusal = { code: 'launch_failed', reason }): Promise<LaunchResult> {
       heldSetups.delete(key);
       if (!mayHaveTokens) registrations.delete(sessionId);
       pendingHost?.stop();
@@ -1291,7 +1368,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       await reportFailure(scope, sessionId, reason);
       forgetStarting(sessionId);
-      return { ok: false, refusal: { code: 'launch_failed', reason } };
+      return { ok: false, refusal };
     }
 
     async function proceed(action?: SetupAction): Promise<LaunchResult> {
@@ -1367,7 +1444,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            errors are skipped entirely, not just the invalid settings"), then
            waits at that dialog in the tab, which no ask reaches. */
         if (keys.unreadable.length > 0) throw new LaunchStepFailed('config_unreadable');
-        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, extraDirs));
+        /* The Project's extra folders follow the worktrees on the --add-dir
+           line, and only there: the row's extra_dirs stays worktrees only.
+           A held setup's Retry or Start anyway checks them again. */
+        await checkExtraFolders(sessionId, answer.extra_folders);
+        const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
+        assertActive();
+        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders]));
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
@@ -1398,6 +1481,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (endedSessions.has(sessionId)) return LAUNCH_ENDED;
         return launchResult(spawned.tab);
       } catch (error) {
+        if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
         return await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
       } finally {
         preparing.delete(sessionId);
@@ -1475,7 +1559,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         }
         if (go.no.kind !== 'refused') return unavailable;
         await releaseAndGiveBack();
-        return { ok: false, refusal: { code: 'go_refused', go: go.no.code } };
+        return { ok: false, refusal: goRefusal(go.no) };
       } catch (error) {
         return error instanceof WorktreeBusy ? WORKTREE_BUSY : unavailable;
       } finally {
@@ -1568,7 +1652,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await reportFailure(scope, sessionId, 'go_check_unanswered', askId, expected);
       }
       forgetStarting(sessionId);
-      return { ok: false, refusal: go.no.kind === 'refused' ? { code: 'go_refused', go: go.no.code } : { code: 'go_unanswered' } };
+      return { ok: false, refusal: go.no.kind === 'refused' ? goRefusal(go.no) : { code: 'go_unanswered' } };
     }
     if (expected !== undefined) {
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
@@ -1586,6 +1670,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
     endedSessions.add(sessionId);
+    extraFolderNotices.delete(sessionId);
     // The end closed the launch, so the sidecar answers a launch failure still
     // queued for it with 404 at every retry and every later start. It goes,
     // and so does its saved copy.
@@ -1720,10 +1805,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
-    /* `status` is the restore route's, when its answer is the reason. */
-    const no = (reason: ResumeFailure, status: number | null = null): ResumeResult => {
+    /* `status` is the restore route's, when its answer is the reason.
+       `folder` is the extra folder that stopped the relaunch, which only the
+       window hears, and null when the sidecar's refusal named none. Only a
+       restore keeps a notice: a Resume or a reopen answers the agent's page,
+       which shows the refusal itself. */
+    const no = (reason: ResumeFailure, status: number | null = null, folder: string | null = null): ResumeResult => {
       diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
-      return { ok: false, reason };
+      if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
+      if (folder !== null && options.intent === 'restore') extraFolderStopped(scope, sessionId, folder);
+      return { ok: false, reason, folder };
     };
     const endedNow = () => abort.signal.aborted && endedSessions.has(sessionId);
     const active = () => deps.currentScope() === scope && !stopping && !deps.quitting() && !abort.signal.aborted && !endedSessions.has(sessionId);
@@ -1762,6 +1853,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!active()) return refused('unavailable');
       relaunched = await ask(relaunched.no.newestSeq);
     }
+    /* The sidecar refuses an extra folder before it writes anything, so the
+       agent stays as restorable as it was, and no receipt is due. */
+    if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'extra_folder_unavailable' && !endedNow()) {
+      return no(relaunched.no.code, null, relaunched.no.folder);
+    }
     if (!relaunched.ok) return refused(relaunchNoReason(relaunched.no));
     const { answer } = relaunched;
     closedRelaunchSeqs.delete(sessionId);
@@ -1776,6 +1872,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          process did. A name it can't take fails before any other step. */
       const withPorts = withWorktreePorts(env, answer.ports);
       if (!withPorts.ok) throw new LaunchStepFailed('port_name_reserved');
+      /* The Project's extra folders are the user's own, which the restore
+         route never puts back: one that is missing stops the relaunch here,
+         before any token. The worktrees' realpaths come after foldersBack. */
+      await checkExtraFolders(sessionId, answer.extra_folders);
       const accountHome = deps.accountHome();
       if (!accountHome) throw new LaunchStepFailed('spawn_failed');
       assertActive();
@@ -1793,9 +1893,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          launches in them and the failure is logged. */
       const setup = folders.restored?.answer.setup ?? null;
       if (setup && !setup.ok) diagnostic(LOGGER, 'WARNING', 'factory_relaunch_setup_failed', { session_id: sessionId, intent: options.intent });
+      const extraFolders = await extraFoldersBeside(answer.extra_folders, [answer.cwd, ...answer.extra_dirs]);
       assertActive();
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, env);
-      const built = buildRelaunchArgs({ answer, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid() });
+      const built = buildRelaunchArgs({ answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid() });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionKeysRequest: PermissionKeysRequest = {
         workingFolder: answer.cwd,
@@ -1841,6 +1942,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* claude exited at once, as for a conversation it can't open. Its exit
          receipt closed the launch, and its page offers Resume again. */
       if (spawned.tab.exit) return no('exited');
+      extraFolderNotices.delete(sessionId);
       return { ok: true };
     } catch (error) {
       pendingHost?.stop();
@@ -1852,9 +1954,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          or a restore route that got no answer, keeps the agent restorable. */
       const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
         || notBack?.kind === 'unreachable';
-      const end: RelaunchEnd = endedNow() ? 'ended' : cut ? 'kept' : 'down';
+      /* A missing extra folder is the user's to put back or take off the
+         list, so the agent stays restorable too. */
+      const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
-      return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null);
+      return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null, unavailable);
     }
   }
 
@@ -2132,6 +2237,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         relaunches.delete(sessionId);
         if (preparing.get(sessionId) === abort) preparing.delete(sessionId);
       }
+    },
+    extraFoldersUnavailable() {
+      const scope = deps.currentScope();
+      return [...extraFolderNotices].filter(([, notice]) => notice.scope === scope).map(([sessionId, notice]) => ({ sessionId, folder: notice.folder }));
+    },
+    dismissExtraFolderUnavailable(sessionId) {
+      if (extraFolderNotices.get(sessionId)?.scope === deps.currentScope()) extraFolderNotices.delete(sessionId);
     },
     async stopAll(options = {}) {
       const keepRows = options.keepRows === true;

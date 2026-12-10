@@ -563,7 +563,8 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
-      "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle."
+      "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle.",
+      "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start."
     },
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code didn't start",
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
-      "permission_changed": "the Code Project's permission mode changed after this card showed it"
+      "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
     }
   },
   "workspace": {

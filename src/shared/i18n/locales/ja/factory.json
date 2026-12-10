@@ -603,7 +603,8 @@
       "launch_failed": "{agent}は開始しませんでした: {reason}。",
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
       "coordinator_running": "このプロジェクトでは{agent}がすでに実行中です。",
-      "worktree_busy": "別のエージェントがこのブランチのフォルダーで作業中です。待機状態になってから開始してください。"
+      "worktree_busy": "別のエージェントがこのブランチのフォルダーで作業中です。待機状態になってから開始してください。",
+      "extra_folder_unavailable": "このプロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れないため、{agent}は開始しませんでした。"
     },
     "failed": {
       "config_unreadable": "Coworkがエージェントの権限設定を読み取れませんでした",
@@ -619,7 +620,8 @@
       "spawn_failed": "Claude Codeが開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました"
+      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     }
   },
   "workspace": {

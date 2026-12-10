@@ -563,7 +563,8 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
-      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo."
+      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo.",
+      "extra_folder_unavailable": "Una de las carpetas adicionales de este proyecto falta, se movió o no se puede leer, así que {agent} no se inició."
     },
     "failed": {
       "config_unreadable": "Cowork no pudo leer los permisos del agente",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code no se inició",
       "branch_missing": "Cowork no creó la rama del elemento de trabajo antes de este inicio",
       "port_name_reserved": "un nombre de puerto del proyecto reemplazaría una variable que el agente necesita",
-      "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara"
+      "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara",
+      "extra_folder_unavailable": "una de las carpetas adicionales del proyecto falta, se movió o no se puede leer"
     }
   },
   "workspace": {

@@ -121141,6 +121141,40 @@
       "text": "8a3fd9c73f24"
     }
   },
+  "factory:launch.failed.extra_folder_unavailable": {
+    "de": {
+      "from": "eda5085a490b",
+      "text": "ba5c989d7ec4"
+    },
+    "es": {
+      "from": "eda5085a490b",
+      "text": "456ef2a2298d"
+    },
+    "fr": {
+      "from": "eda5085a490b",
+      "text": "58f238c2045e"
+    },
+    "it": {
+      "from": "eda5085a490b",
+      "text": "63f780a9c634"
+    },
+    "ja": {
+      "from": "eda5085a490b",
+      "text": "dd170c60f60d"
+    },
+    "ko": {
+      "from": "eda5085a490b",
+      "text": "2b6105ada565"
+    },
+    "pt-BR": {
+      "from": "eda5085a490b",
+      "text": "834a3f4dbcdf"
+    },
+    "zh-CN": {
+      "from": "eda5085a490b",
+      "text": "7f5a5502da69"
+    }
+  },
   "factory:launch.failed.files_failed": {
     "de": {
       "from": "4c7ba0274fbc",
@@ -121615,6 +121649,40 @@
     "zh-CN": {
       "from": "850b4d53c968",
       "text": "3ea19236dc04"
+    }
+  },
+  "factory:launch.refusals.extra_folder_unavailable": {
+    "de": {
+      "from": "6d278ac2f4e2",
+      "text": "f21ce0893801"
+    },
+    "es": {
+      "from": "6d278ac2f4e2",
+      "text": "4f3656f71353"
+    },
+    "fr": {
+      "from": "6d278ac2f4e2",
+      "text": "7e4d516e80c4"
+    },
+    "it": {
+      "from": "6d278ac2f4e2",
+      "text": "38426fd001fc"
+    },
+    "ja": {
+      "from": "6d278ac2f4e2",
+      "text": "eb6a0aa38590"
+    },
+    "ko": {
+      "from": "6d278ac2f4e2",
+      "text": "d0892f98dc1b"
+    },
+    "pt-BR": {
+      "from": "6d278ac2f4e2",
+      "text": "546e93dcde57"
+    },
+    "zh-CN": {
+      "from": "6d278ac2f4e2",
+      "text": "527cc71cc2d8"
     }
   },
   "factory:launch.refusals.folder_busy": {

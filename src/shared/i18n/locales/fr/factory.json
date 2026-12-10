@@ -563,7 +563,8 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
-      "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif."
+      "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif.",
+      "extra_folder_unavailable": "L’un des dossiers supplémentaires de ce projet est introuvable, a été déplacé ou est illisible, donc {agent} n’a pas démarré."
     },
     "failed": {
       "config_unreadable": "Cowork n’a pas pu lire les paramètres d’autorisation de l’agent",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code n’a pas démarré",
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
-      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché"
+      "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
+      "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
     }
   },
   "workspace": {

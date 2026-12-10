@@ -563,7 +563,8 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
-      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso."
+      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
+      "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou."
     },
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
@@ -579,7 +580,8 @@
       "spawn_failed": "o Claude Code não iniciou",
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
-      "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou"
+      "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
+      "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
     }
   },
   "workspace": {

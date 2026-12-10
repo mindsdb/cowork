@@ -563,7 +563,8 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
-      "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。"
+      "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。",
+      "extra_folder_unavailable": "此项目的某个额外文件夹缺失、已移动或无法读取，所以 {agent} 没有启动。"
     },
     "failed": {
       "config_unreadable": "Cowork 无法读取代理的权限设置",
@@ -579,7 +580,8 @@
       "spawn_failed": "Claude Code 没有启动",
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
-      "permission_changed": "此卡片显示后，代码项目的权限模式已更改"
+      "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
     }
   },
   "workspace": {

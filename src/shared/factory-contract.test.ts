@@ -70,6 +70,15 @@ import {
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDER_MAX_CHARS,
+  EXTRA_FOLDER_REFUSAL_CODES,
+  EXTRA_FOLDERS_MAX,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  type ExtraFolderRefusalDetail,
+  type ExtraFolders,
+  type ExtraFoldersWrite,
+  type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
   ENGINE_PERMISSION_MODES,
@@ -502,7 +511,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-      'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+      'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
     ]);
     expectTypeOf<RelaunchAnswer['effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
     expectTypeOf<RelaunchAnswer['resume_effort']>().toEqualTypeOf<ClaudeEffortLevel | null>();
@@ -535,7 +544,7 @@ describe('the factory launch contract with the sidecar', () => {
     const answer = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
       harness_session_id: tab.harness_session_id, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
-      model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
+      extra_folders: ['/Users/me/notes'], model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
       permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
     } satisfies RelaunchAnswer;
@@ -571,6 +580,41 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...modes].sort()).toEqual([...PERMISSION_MODE_FLAGS].sort());
     expect(parseRestorableTabs(listDump)).toEqual(list.tabs);
     expect(parseRelaunchAnswer(answerDump, answer.session_id)).toEqual(answer);
+  }, 30_000);
+
+  it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
+    expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
+    expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
+      'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+      'user_config_folder', 'overlaps_project_folder',
+    ]);
+    expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
+    for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');
+    expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* Save's bodies, each validated by the sidecar model that takes it, with
+     the route, the bounds, the refusal codes in Save's order and the folder
+     header read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's extra folders route, bounds, refusals and models", () => {
+    const listed = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', folders: ['/Users/me/notes', '/Users/me/prompts'] } satisfies ExtraFolders;
+    const write = { folders: ['/Users/me/notes'] } satisfies ExtraFoldersWrite;
+    const refused = { code: 'folder_missing', folder: 'notes' } satisfies ExtraFolderRefusalDetail;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused = json.load(sys.stdin)',
+      'for model, body in [(contract.ExtraFolders, listed), (contract.ExtraFoldersWrite, write), (contract.ExtraFolderRefusalDetail, refused)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([contract.FACTORY_PROJECT_EXTRA_FOLDERS_PATH, contract.EXTRA_FOLDERS_MAX, contract.EXTRA_FOLDER_MAX_CHARS,',
+      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -820,7 +864,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }],
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], extra_folders: ['/Users/me/notes'],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };

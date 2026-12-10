@@ -603,7 +603,8 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
-      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요."
+      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요.",
+      "extra_folder_unavailable": "이 프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없어 {agent}이(가) 시작되지 않았습니다."
     },
     "failed": {
       "config_unreadable": "Cowork에서 에이전트의 권한 설정을 읽지 못했습니다",
@@ -619,7 +620,8 @@
       "spawn_failed": "Claude Code가 시작되지 않았습니다",
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
-      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다"
+      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
+      "extra_folder_unavailable": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다"
     }
   },
   "workspace": {

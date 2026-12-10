@@ -67,6 +67,12 @@ export type LaunchRefusal =
   | { readonly code: 'go_unanswered' }
   /* A step after the go check's yes failed; the ask stays open with this. */
   | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
+  /* One of the Project's extra folders is missing, can't be read, or moved,
+     and `folder` names it: the sidecar's go check refused, and the ask
+     stays open, or desktop main's own check right before the spawn did, and
+     the sidecar reopens the ask with launch_failed's reason. Only the window
+     hears the folder. */
+  | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -220,8 +226,23 @@ export const RESUME_FAILURES = [
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
-/* Resume's outcome. `reason` says why nothing launched. */
-export type ResumeResult = { readonly ok: true } | { readonly ok: false; readonly reason: ResumeFailure };
+/* Resume's outcome. `reason` says why nothing launched. A relaunch that one
+   of the Project's extra folders stopped, by the sidecar's refusal or by
+   desktop main's own check, names that folder, or null when the sidecar's
+   refusal named none it could read. */
+export type ResumeResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+
+/* A relaunch that one of the Project's extra folders stopped, as a restore
+   at the start, which opens no page. Desktop main keeps the newest one per
+   agent, in the store it belongs to, until the agent starts again, ends, or
+   the window dismisses it. */
+export interface ExtraFolderUnavailable {
+  readonly sessionId: string;
+  readonly folder: string;
+}
 
 export interface TerminalChunk {
   readonly seq: number;
@@ -317,6 +338,15 @@ export interface FactoryLaunchBridge {
   /* A relaunch that opened no page, as a restore at the start, has its row
      confirmed: a page already open for the session reads the agent again. */
   onRelaunched?(callback: (sessionId: string) => void): () => void;
+  /* The relaunches of the current store that a Project's extra folder
+     stopped, newest per agent, so a window that opens after the restore
+     still shows them. */
+  extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
+  /* Drops the agent's notice until a relaunch is stopped again. */
+  dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
+  /* A relaunch, as a restore at the start, was stopped by one of the
+     Project's extra folders. */
+  onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
   /* Tells main the dialog for the quit ask with this id is drawn, so the
      quit waits for its answer. */
   quitAskShown?(id: string): Promise<void>;

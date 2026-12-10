@@ -343,7 +343,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
   const answer = (sessionId: string) => ({
     session_id: sessionId, launch_seq: 41, name: `${agent}-12`, flow_agent: agent, work_item_id: 'wi_12', harness: 'claude_code',
     launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual',
-    permission_mode: permissionMode, start_line: 'Start work item 12.', memory_md: '', plugin_skills: [],
+    permission_mode: permissionMode, start_line: 'Start work item 12.', memory_md: '', plugin_skills: [], extra_folders: [],
   }) as GoCheckAnswer;
   const client = {
     goCheck: async ({ session_id }: { session_id: string }) => ({
@@ -382,6 +382,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     /* A first launch never relaunches, so it never restores a worktree. */
     restoreWorktrees: async () => { throw new Error('a first launch restores no worktree'); },
     folderExists: async () => true,
+    realpath: async (path) => path,
     transcriptPermissionMode: async () => ({ kind: 'none' }),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
     newUuid: () => `3b2f6a9e-1c44-4d5e-9e8a-${String(++uuid).padStart(12, '0')}`,

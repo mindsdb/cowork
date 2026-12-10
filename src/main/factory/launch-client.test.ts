@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchAnswer, type RelaunchRequest,
+  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchAnswer, type RelaunchRequest,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -39,6 +39,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    extra_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -52,6 +53,22 @@ function client(fetch: typeof globalThis.fetch, sidecar: () => SidecarTarget | n
 }
 
 const request = { ask_id: 'ask_1', session_id: SESSION, telemetry: 'cowork', harness_version: '2.1.336' } as const;
+
+/* A 409 extra_folder_unavailable with these headers. */
+function folderRefusal(headers: Record<string, string>): Response {
+  return new Response(JSON.stringify({ detail: 'extra_folder_unavailable' }), {
+    status: 409, headers: { 'Content-Type': 'application/json', ...headers },
+  });
+}
+
+/* The folder as cowork-server's quote(folder, safe="") encodes it, and the
+   headers no folder can be read from: none, broken percent-encoding, a
+   relative path and a NUL. */
+const ENCODED_FOLDER = '%2FUsers%2Fme%2FNotes%20%C3%A9t%C3%A9';
+const DECODED_FOLDER = '/Users/me/Notes été';
+const UNREADABLE_FOLDER_HEADERS: Record<string, string>[] = [
+  {}, { [ERROR_FOLDER_HEADER]: '%2FUsers%E0%A4%A' }, { [ERROR_FOLDER_HEADER]: 'notes' }, { [ERROR_FOLDER_HEADER]: '%2FUsers%00x' },
+];
 
 describe('the go check', () => {
   it('answers yes for a well-formed answer from the same sidecar run', async () => {
@@ -101,6 +118,15 @@ describe('the go check', () => {
   ] as const)('reads a %i %s as that refusal', async (status, code) => {
     const result = await client(vi.fn(async () => json(status, { detail: code }))).goCheck(request);
     expect(result).toEqual({ ok: false, no: { kind: 'refused', code } });
+  });
+
+  it('reads the folder a 409 extra_folder_unavailable names in its percent-encoded header, and none from a header it cannot read', async () => {
+    const refused = (headers: Record<string, string>) => client(vi.fn(async () => folderRefusal(headers))).goCheck(request);
+    expect(await refused({ [ERROR_FOLDER_HEADER]: ENCODED_FOLDER }))
+      .toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: DECODED_FOLDER } });
+    for (const headers of UNREADABLE_FOLDER_HEADERS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: null } });
+    }
   });
 
   it('reads a 409 whose detail the contract names nowhere as a no', async () => {
@@ -202,8 +228,21 @@ describe('parseGoCheckAnswer', () => {
     ['plugin skill markdown', { plugin_skills: [{ name: 'findings-format', markdown: 7 }] }],
     ['plugin skill twice', { plugin_skills: [{ name: 'a', markdown: '' }, { name: 'a', markdown: '' }] }],
     ['plugin skill count', { plugin_skills: Array.from({ length: 33 }, (_, i) => ({ name: `s${i}`, markdown: '' })) }],
+    ['extra folder', { extra_folders: ['relative/notes'] }],
+    ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
+    ['extra folder type', { extra_folders: [7] }],
+    ['extra folders', { extra_folders: null }],
+    ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {
+    const listed = yes({ extra_folders: ['/Users/me/notes', '/Users/me/prompts'] });
+    expect(parseGoCheckAnswer(listed, SESSION)?.extra_folders).toEqual(['/Users/me/notes', '/Users/me/prompts']);
+    const older: Record<string, unknown> = { ...yes() };
+    delete older.extra_folders;
+    expect(parseGoCheckAnswer(older, SESSION)).toEqual(yes({ extra_folders: [] }));
   });
 
   it('takes a coordinator with no work item, and only the coordinator', () => {
@@ -439,7 +478,7 @@ function restorable(overrides: Partial<RestorableTab> = {}): RestorableTab {
 function relaunched(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
-    harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
+    harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: false, ports: { PORT: 41000 },
@@ -508,12 +547,22 @@ describe('the relaunch', () => {
   });
 
   it.each([
-    ...RELAUNCH_REFUSALS.filter(code => code !== 'session_not_found' && code !== 'mcp_shim_unavailable').map(code => [409, code] as const),
+    ...RELAUNCH_REFUSALS.filter(code => !['session_not_found', 'mcp_shim_unavailable', 'extra_folder_unavailable'].includes(code))
+      .map(code => [409, code] as const),
     [404, 'session_not_found'] as const,
     [503, 'mcp_shim_unavailable'] as const,
   ])('reads a %i %s as that refusal', async (status, code) => {
     const result = await client(vi.fn(async () => json(status, { detail: code }))).relaunch(SESSION, relaunchBody, 41);
     expect(result).toEqual({ ok: false, no: { kind: 'refused', code, status } });
+  });
+
+  it('reads the folder a 409 extra_folder_unavailable names in its percent-encoded header, and none from a header it cannot read', async () => {
+    const refused = (headers: Record<string, string>) => client(vi.fn(async () => folderRefusal(headers))).relaunch(SESSION, relaunchBody, 41);
+    expect(await refused({ [ERROR_FOLDER_HEADER]: ENCODED_FOLDER }))
+      .toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: DECODED_FOLDER } });
+    for (const headers of UNREADABLE_FOLDER_HEADERS) {
+      expect(await refused(headers)).toEqual({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: null } });
+    }
   });
 
   it.each([412, 428])('reads a %i as a launch seq that is not the newest', async (status) => {
@@ -637,7 +686,19 @@ describe('parseRelaunchAnswer', () => {
     ['missing ports', { ports: undefined }],
     ['port number', { ports: { PORT: 80 } }],
     ['port name', { ports: { 'PORT-1': 41000 } }],
+    ['extra folder', { extra_folders: ['relative/notes'] }],
+    ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
+    ['extra folders', { extra_folders: 'not-a-list' }],
+    ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes the Project's extra folders in their order, and reads an answer without them as none", () => {
+    const listed = relaunched({ extra_folders: ['/Users/me/notes', '/Users/me/prompts'] });
+    expect(parseRelaunchAnswer(listed, SESSION)).toEqual(listed);
+    const older: Record<string, unknown> = { ...relaunched() };
+    delete older.extra_folders;
+    expect(parseRelaunchAnswer(older, SESSION)).toEqual(relaunched({ extra_folders: [] }));
   });
 });

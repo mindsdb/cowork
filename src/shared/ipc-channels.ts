@@ -106,6 +106,12 @@ export const IPC = {
   FACTORY_QUIT_ASK_SHOWN: 'factory:quit-ask-shown',
   FACTORY_QUIT_ANSWER: 'factory:quit-answer',
   FACTORY_QUIT_ASK_CLOSED: 'factory:quit-ask-closed',
+  /* A relaunch that one of the Project's extra folders stopped: main pushes
+     it main → renderer, and the window reads the store's kept ones and
+     dismisses one. */
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE: 'factory:extra-folder-unavailable',
+  FACTORY_EXTRA_FOLDERS_UNAVAILABLE: 'factory:extra-folders-unavailable',
+  FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS: 'factory:extra-folder-unavailable-dismiss',
 
   /* The user's own terminal tabs (src/main/factory/user-terminal-wiring.ts).
      Data, changed, toggle and new-tab are pushed main → renderer; the rest

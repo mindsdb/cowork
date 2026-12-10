@@ -3,6 +3,8 @@ import {
   CLAUDE_EFFORT_LEVELS,
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
@@ -74,8 +76,12 @@ export interface LaunchClientDeps {
   readonly callTimeoutMs?: number;
 }
 
+/* A refusal for one of the Project's extra folders names the folder when
+   the sidecar's header holds one desktop main can read, and null when not.
+   The folder goes only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: GoRefusal }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
   /* The yes may have been written: the caller ends that launch. */
@@ -103,7 +109,8 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: RelaunchRefusal; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
   | { readonly kind: 'sidecar_untrusted' }
   | Extract<GoCheckNo, { readonly kind: 'unanswered' | 'unavailable' }>;
@@ -193,6 +200,32 @@ function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 }
 
+/* The Project's extra folders on a go check's or a relaunch's answer. A
+   sidecar that predates the field sends none, which reads as no folders. A
+   present value is a list of at most EXTRA_FOLDERS_MAX absolute, NUL-free
+   paths, or null, which refuses the whole answer, since each becomes an
+   --add-dir. */
+function parseExtraFolders(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
+/* The folder a refusal names in ERROR_FOLDER_HEADER, percent-encoded by the
+   sidecar. null when the header is absent, isn't valid percent-encoding, or
+   decodes to anything but an absolute, NUL-free path. */
+export function refusedFolder(headers: Headers): string | null {
+  const encoded = headers.get(ERROR_FOLDER_HEADER);
+  if (encoded === null) return null;
+  let folder: string;
+  try {
+    folder = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+  return isAbsolutePath(folder) ? folder : null;
+}
+
 /* The agent and its work item: null for the coordinator, which works for its
    whole Cowork project, and a string for every other agent. null for any
    other pairing, which the go check's answer never carries. */
@@ -223,6 +256,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills) return null;
+  const extraFolders = parseExtraFolders(b.extra_folders);
+  if (!extraFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -238,6 +273,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     start_line: b.start_line,
     memory_md: b.memory_md,
     plugin_skills: pluginSkills,
+    extra_folders: extraFolders,
   };
 }
 
@@ -301,6 +337,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills) return null;
+  const extraFolders = parseExtraFolders(b.extra_folders);
+  if (!extraFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -310,6 +348,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     cwd: b.cwd,
     worktree: b.worktree,
     extra_dirs: [...b.extra_dirs],
+    extra_folders: extraFolders,
     model: b.model,
     effort: b.effort,
     ultracode: b.ultracode,
@@ -534,6 +573,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'extra_folder_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
+          }
           return { ok: false, no: { kind: 'refused', code: detail } };
         }
         /* A 5xx can follow a committed yes. */
@@ -604,6 +646,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         const detail = isRecord(json) ? json.detail : undefined;
         if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
         if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+          if (detail === 'extra_folder_unavailable') {
+            return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
+          }
           return { ok: false, no: { kind: 'refused', code: detail, status } };
         }
         if (status === 412 || status === 428) {
