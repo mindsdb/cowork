@@ -211,7 +211,7 @@ export interface CoordinatorRowProps {
    full watch, as a coordinator in a terminal tab sits until its hooks reach
    Cowork, it says what Cowork can't see, such as "Asks show in its
    terminal", and offers Open Terminal beside Open. */
-const WRAP_UP_STOPPED: ReadonlySet<string> = new Set(['stopped_wrote_note', 'stopped_no_note']);
+const WRAP_UP_STOPPED: ReadonlySet<string | null> = new Set(['stopped_wrote_note', 'stopped_no_note']);
 
 export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
