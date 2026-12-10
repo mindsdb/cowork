@@ -590,7 +590,8 @@
       "claude_below_2_1_310": "하위 에이전트와 캐시 쓰기를 모두 기록하려면 Claude Code를 업데이트하세요",
       "claude_below_2_1_337": "받은 편지함에서 {agent}의 요청에 답하려면 Claude Code를 업데이트해야 합니다.",
       "effort_env_exported": "셸이 CLAUDE_CODE_EFFORT_LEVEL을 설정하므로 {agent}에 고른 effort보다 우선합니다.",
-      "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다."
+      "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다.",
+      "sideload_no_worktree": "조직에서 Claude Code의 sideload 플래그를 꺼 두었고 이 프로젝트에는 불러올 저장소가 없어서 스킬과 Cowork의 도구를 불러올 수 없습니다. {agent}은(는) 이것들 없이 시작합니다."
     },
     "refusals": {
       "row_pending": "에이전트가 시작되었습니다. Cowork에서 탭을 저장하고 있습니다.",
@@ -630,7 +631,8 @@
       "spawn_failed": "Claude Code가 시작되지 않았습니다",
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
-      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다"
+      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
+      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요"
     }
   },
   "workspace": {

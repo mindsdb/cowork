@@ -2,11 +2,11 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ANSWER_REFUSALS, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { StartRequestError } from '../start/startRequest';
 import { readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
@@ -721,7 +721,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store]);
 
-  const answer = useCallback(async (askId: string, body: AskAnswer, warnings?: readonly LaunchCheck[], branch?: BranchTarget, worktree?: WorktreeTarget,
+  const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
@@ -755,7 +755,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       const workItemId = opening?.work_item_id;
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
-          expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings, branch, branchApproval: submitted, ...(worktree && { worktree }),
+          expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
           ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
@@ -773,7 +773,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
-        return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings,
+        return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
           ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {

@@ -32,7 +32,7 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 function mount() {
   return renderHook(() => useFactoryWindow({
-    scope: 'account-1', enabled: true, mounted: false, active: true,
+    scope: 'account-1', enabled: true, active: true,
     bringToFront: vi.fn(), dismissDrawer: vi.fn(), revealSidebar: vi.fn(),
   }), { wrapper: ToastProvider });
 }

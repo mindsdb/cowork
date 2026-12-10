@@ -21,7 +21,7 @@ import type {
 } from './shell-update-state';
 import { decideBootShellInstall } from './update-logic';
 import { withUpdateMaintenance } from './update-maintenance';
-import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, startServer, stopServer, withServerMaintenance } from './server-process';
+import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, serverRestartPending, startServer, stopServer, withServerMaintenance } from './server-process';
 import { countRunningTasks } from './running-tasks';
 import { countUserTerminalJobs } from './factory/user-terminal-wiring';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
@@ -387,7 +387,8 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
   return withUpdateMaintenance(() => withServerMaintenance(async () => {
     const active = controller;
     if (!active?.beginInstall(source)) return false;
-    const wasRunning = isServerRunning();
+    // A sidecar waiting to restart counts: the stop below cancels that restart.
+    const wasRunning = isServerRunning() || serverRestartPending();
     let launched = false;
     let resumeWriters: (() => void) | null = null;
     let resumeCloseMarker: (() => void) | null = null;

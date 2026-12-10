@@ -145,7 +145,12 @@ When enabled, main owns one immutable shell-update snapshot:
   the installer throws or reports an `error` event, or the app has not begun
   quitting within 60 seconds, the install is re-armed (`INSTALL_ABORTED`, back
   to `ready-to-install`) and the sidecar is
-  started again, so an app that stays open keeps its backend. The reason stays
+  started again, so an app that stays open keeps its backend. Every stop
+  cancels a pending automatic restart of a sidecar that exited unasked, so an
+  update, an install, or a quit never races one. The install and a server
+  update count a sidecar waiting for that restart as running, so an install
+  that aborts starts it again, and a server update starts the new build itself
+  and rolls it back if it does not come up. The abort's reason stays
   on the snapshot until the next attempt: the sidebar pill reads "Last restart
   attempt failed" with a **Try again** action, and the Settings card says the
   same under its title, so the pill never flips from "Installing…" back to

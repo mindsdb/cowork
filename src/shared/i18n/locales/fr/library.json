@@ -314,6 +314,9 @@
     "title": "Utilitaire"
   },
   "memory": {
+    "draftChanged": "Cette entrée a changé pendant la modification. Comparez votre brouillon au fichier actuel ci-dessous avant d’enregistrer.",
+    "reviewed": "J’ai vérifié le fichier actuel",
+    "listingTimedOut": "Le chargement des mémoires a pris trop de temps.",
     "title": "Mémoire",
     "subtitle": "Profil, règles et leçons que l’agent peut réutiliser d’une tâche à l’autre.",
     "scope": {

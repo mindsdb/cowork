@@ -77,6 +77,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
   }
   return {
     preflight: () => ipc.invoke(IPC.FACTORY_LAUNCH_PREFLIGHT),
+    projectChecks: (context) => ipc.invoke(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, context),
     supportsEngine: () => true,
     supportsHostedClaude: () => hostedAgentsRun(process.platform, process.arch),
     readMemory: () => ipc.invoke(IPC.FACTORY_MEMORY_READ),

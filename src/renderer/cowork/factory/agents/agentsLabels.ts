@@ -1,7 +1,7 @@
 /*
  * The words an Agents row shows: its title, its picks, its state's own line,
- * what Cowork can't see of it, whether its records were deleted, its time in
- * its state, and its cost. `t` is
+ * what Cowork can't see of it, what it started without, whether its records
+ * were deleted, its time in its state, and its cost. `t` is
  * the `factoryAgents` translator and `inbox` the `factoryInbox` one, whose
  * time units, harness names and Ultracode tag the Inbox already shows.
  */
@@ -191,6 +191,14 @@ export function watchLine(t: Translate, agent: InboxAgent): string | null {
   }
   const parts = [asks, unavailable].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
+}
+
+/* "Started without Cowork's sideload flags, so Cowork sees its terminal
+   only", from the row's tools_cause. Its own line beside any watch line: the
+   agent's hooks still reach Cowork, so its state reads as usual. Null for a
+   row that started with them. */
+export function toolsLine(t: Translate, agent: InboxAgent): string | null {
+  return agent.tools_cause ? t('tools.causes.' + agent.tools_cause) : null;
 }
 
 /* "Records deleted · its findings and PRs stay" once the user deleted the

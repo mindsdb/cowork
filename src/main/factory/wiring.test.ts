@@ -61,6 +61,17 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CLI_VERSIONS);
   });
 
+  /* Without it, host.ts's flushLibraryDrafts does nothing, and a Library draft
+     waits on Chromium's own delayed write, which a force-quit can beat. */
+  it('exposes flushLibraryDrafts on the window bridge, wired to its IPC channel', async () => {
+    await import('../preload');
+    const flush = exposed.current?.flushLibraryDrafts as (() => Promise<void>) | undefined;
+
+    expect(flush).toEqual(expect.any(Function));
+    await flush?.();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH);
+  });
+
   it('exposes factoryRecords, wired to its IPC channels', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryRecords as FactoryRecordsBridge | undefined;
@@ -148,6 +159,10 @@ describe('the factory hooks in app.ts', () => {
     expect(setupIpc).toContain('registerFactoryHealthIpc(() => mainWindow);');
   });
 
+  it('registers the Library draft flush with the main window', () => {
+    expect(setupIpc).toContain('registerFactoryDraftIpc(() => mainWindow);');
+  });
+
   it('registers the factory records IPC with the main window', () => {
     expect(setupIpc).toContain('registerFactoryRecordsIpc(() => mainWindow);');
   });
@@ -186,18 +201,6 @@ describe('the factory hooks in app.ts', () => {
     expect(source).toContain(
       '\nsetOrgSwitchAgentSteps({ stopKeepingRows: stopFactoryAgentsKeepingRows, restoreAgain: restoreFactoryAgentsAgain });\n',
     );
-  });
-
-  /* sidecar-restart.test.ts runs the policy; server-process.test.ts runs the
-     hook's firing. */
-  it('starts a sidecar that died on its own again while hosted agents run', () => {
-    const start = source.indexOf('setServerExitHook(restartSidecarForAgents({');
-    const hook = start < 0 ? '' : source.slice(start, source.indexOf('\n}));\n', start));
-    expect(hook).toContain('\n  quitting: () => appQuitting || quitDrain !== null,');
-    expect(hook).toContain('\n  agentsRunning: factoryAgentsRunning,');
-    expect(hook).toContain('\n  starting: isServerStarting,');
-    expect(hook).toContain('\n  running: isServerRunning,');
-    expect(hook).toContain('\n  start: startServer,');
   });
 
   /* quit-confirm.test.ts runs the question itself. */

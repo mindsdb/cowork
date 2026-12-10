@@ -100,6 +100,11 @@
       "no_hooks": "Cowork 的钩子无法到达它"
     }
   },
+  "tools": {
+    "causes": {
+      "sideload_flags": "启动时没有 Cowork 的 sideload 参数，因此 Cowork 只能看到它的终端"
+    }
+  },
   "cost": {
     "line": "{cost} · {time}",
     "conversations": "{count, plural, other {# 个对话}}",

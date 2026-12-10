@@ -100,6 +100,11 @@
       "no_hooks": "Cowork’s hooks don’t reach it"
     }
   },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Started without Cowork’s sideload flags, so Cowork sees its terminal only"
+    }
+  },
   "cost": {
     "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversation} other {# conversations}}",

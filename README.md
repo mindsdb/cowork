@@ -19,7 +19,7 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ## Factory Library
 
-In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash.
+In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
 
 ## Shared projects
 
@@ -453,7 +453,7 @@ In Factory, open Inbox, Agents, Library, or Start work from the side bar. Openin
 
 The Welcome tab and the Start work tab show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
-Use **Split right** or drag a tab to the other half of the window to work side by side. Drag the divider to resize the panes. Command-click a Library link to open it in the other pane. If its tab already exists, it moves there with its history. The desktop app restores the account's tabs, split and selection on relaunch. A temporary load failure offers Retry or Close. A confirmed deletion removes the missing item.
+Use **Split right** or drag a tab to the other half of the window to work side by side. Drag the divider to resize the panes. Command-click a Library link to open it in the other pane. If its tab already exists, it moves there with its history. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores the tabs, split and selected work item. A temporary load failure offers Retry or Close. A confirmed deletion removes the missing item.
 
 On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar and ⌘W closes the focused tab. Use ⌘[ and ⌘] for that tab's history. On Windows and Linux use Ctrl for these shortcuts.
 
@@ -467,9 +467,19 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 When Claude Code reports that managed settings block Cowork’s hooks and Cowork receives no hooks from that agent, its Agents row points to its terminal. Use **Open Terminal** on the row or the work item’s Inbox ask to answer there. Cowork can still show costs from Claude Code’s telemetry. When hooks arrive, the agent returns to full watch.
 
+When the user's last `managed_settings_resolved` shows `disableSideloadFlags`, Claude Code exits 1 on `--plugin-dir` and `--mcp-config`, so the launcher leaves both out and keeps every other argument (`src/main/factory/launch-args.ts`). The agent then gets Cowork's skills and MCP server from the folder the sidecar made for it: a repository's worktree, or the private folder an agent with no repository gets, as on the default Project or for a question work item (`src/main/factory/worktree-sideload.ts`):
+
+- Each skill goes to `<folder>/.claude/skills/cowork-<4 hex of the session id>-<name>/`, beside a `.gitignore` holding `*`, so `git status` stays clean. A name the repository tracks gets a number after it, and Cowork never removes a tracked folder. The folders go when the agent ends. A folder holds only the skills of the agent that holds it: a writer that takes a branch's folder from another agent removes that agent's skills, and the agent gets them back with the folder.
+- One local-scope MCP entry named `cowork` per repository or private folder runs `<cowork home>/bin/cowork-mcp` with no argument. Claude Code files it under the repository's main checkout, so all its worktrees share it, and under a private folder itself. Every hosted Claude Code tab's environment sets `COWORK_SESSION_FOLDER`, and the bridge reads that session's token from the folder it names. A `claude` that Cowork didn't start has no such variable and gets a `cowork` server with no tools.
+- The entry stays while any agent on that repository may come back: a crash keeps it for Resume, and a quit keeps it for the restore. The repository's last agent to end removes it before its folders are released, and the first launch, End or release a quit saved after the app starts removes the entries no agent uses. A `cowork` entry whose command is anything else belongs to someone else, and Cowork never changes it. The agent then starts without Cowork's skills and tools.
+- An agent in its Project's own folder, a plain folder outside Cowork's storage on a Project with no repository, starts without them, since that folder isn't Cowork's. The Start box and the next-agent ask warn that skills and Cowork's tools can't load, except for a writer, which the sidecar refuses such a Project, and the agent starts without them after **Start anyway**. Its Agents row says it started without Cowork's sideload flags. A start that never showed the warning fails with `sideload_unconfirmed`.
+- A launch without the lock removes the Cowork skills its folder still holds, and the entry when no agent uses it.
+
 A Claude Code agent's permission ask offers "Allow once" and "Deny" in the Inbox on Claude Code 2.1.337 and later, and the first answer, from the Inbox or the terminal, wins. Below 2.1.337, Start work warns at launch, and the ask points to the agent's terminal. `CLAUDE_CODE_INBOX_ANSWERS_VERSION` in `src/shared/factory-contract.ts` holds that release, and the sidecar's `cowork/factory/contract.py` holds the same value.
 
 Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, and a PR review has one (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
+
+When a memory slot changes outside Cowork, open Memories or the project’s Rules filter to review the change. Every open work item in the project shows the same card. Keep records the edit. Revert restores the previous Cowork version, or the initial snapshot before the first save. A removed file opens the same card, and its Revert writes the file back. Managed slots offer Keep only.
 
 An open work-item description refreshes when its Library note changes. The Factory Library refreshes an open page after an outside edit. Versions shows the suspected agent when one can be identified. [Library reader and watcher notices](FACTORY-DEV.md#factory-library)
 
@@ -499,6 +509,8 @@ Desktop main makes three values fresh for every launch of the sidecar, each 32 r
 
 The listener and `authHeader()` get the bearer token and the window proof only once the sidecar has proved over `/health` that it holds the app secret, and lose both when it stops or exits on its own. While a start is pending, the listener holds every renderer request to `127.0.0.1:<port>` and lets it go when the start publishes both values, or ends without them (`untilServerStartSettles` in `src/main/server-process.ts`). So no renderer request reaches whatever holds the port during a start, and one the sidecar would refuse for want of a token waits for the token instead. Desktop main's own requests are not held.
 
+When a sidecar that was healthy exits unasked, whatever its exit code, desktop main starts it again. It waits 1, 2, 4, 8, 16, and 30 seconds before restarts 1 to 6. Each restart is a new launch with three new values, and it runs the port-holder checks, the secret proof, and the listener check above. On macOS and Linux the first restart after a crash ends the dead sidecar's process group first. On Windows it can't end the dead launcher's python, which holds the port until it reads its closed stdin, so it waits up to 5 seconds for the port to free. The count runs from the last stop, or from the last time a sidecar stayed up for 2 minutes, and a restart that comes up keeps it. So after six restarts in that span, whether they failed or came up and died again, main starts nothing more until a person starts or restarts the sidecar from Settings > Backend or the offline help. Every stop cancels a pending restart and resets the count. A person's Stop from Settings > Backend or the sidebar also holds the sidecar down against a window's own start, such as the Code view's before its requests, until a person starts it or another start brings it up. The Code view then says that the person stopped the backend. A quit, the quit before an update installs, and the end of the OS session (a shutdown, a restart or a sign-out) end the restarts. A later start that comes up arms them again, for a quit that did not follow, such as a cancelled logout or an update that failed to install. A server update and a MindsHub sign-out count a sidecar waiting for its restart as running: each stops it, which cancels the restart, and starts the sidecar itself. A child that dies during its own start arms no restart, because that start reports its own failure. A restart's started hook registers the hosted agents' tokens again and restores the stopped agents, so Factory agents come back with the sidecar (`scheduleServerRestart` in `src/main/server-process.ts`). Settings > Backend and the offline help show a crashed sidecar's output under its own time while the current log is empty, until a person's next Start.
+
 cowork-server reads its settings from its environment first and from `.env` files second, and the agent's code can write those files. So desktop main and `scripts/start-server.mjs` set four settings in the sidecar's launch environment, after every inherited variable: `COWORK_REQUIRE_AUTH=true`, `COWORK_TENANCY_MODE=local`, `COWORK_TRUST_IDENTITY_HEADERS=false`, and `COWORK_ALLOWED_ORIGINS` as localhost and `127.0.0.1` on the sidecar's port and on the renderer port. `serverSecuritySwitches` in `src/shared/server-launch.ts` builds them, and the script keeps a copy that a test holds equal. A line in `.env` can't change them for a sidecar the app starts. A server started any other way reads them as before, from its environment and then `.env`.
 
 The Claude Code terminal runs with this app's environment minus `COWORK_*` and `MINDSHUB_*`. It also drops what a parent Claude Code session sets on the processes it starts, so a dev who runs this app from inside one doesn't make the terminal a child session: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `AI_AGENT` and `TRACEPARENT`, which it sets on its tools and hooks, and `CLAUDE_CODE_CHROME_MCP_ORG_DENIED`, which it sets on its MCP servers. It drops `CLAUDE_CODE_ENTRYPOINT`, which an IDE extension, the desktop app or the Agent SDK sets on the `claude` it starts, and `CLAUDE_CODE_SSE_PORT`, which an IDE's terminal sets. It drops every `*_FILE_DESCRIPTOR` name, such as `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, since the relaunched `claude` inherits no such descriptor. It drops `CLAUDE_CODE_SANDBOXED`, `CLAUDE_CODE_SESSION_KIND` and `CLAUDE_BG_WORKSPACE_TRUSTED`, which skip the trust prompt. Every other `CLAUDE_CODE_*` name is the user's own setting and reaches the terminal, such as `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` or `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. A user's own `CLAUDE_CODE_SKIP_PROMPT_HISTORY` reaches it too, so transcript saving stays off for that user, and each relaunch then starts a new conversation. The git calls in a task's repository run with this app's environment minus `COWORK_*` and `MINDSHUB_*` only. Desktop main sets no `OPENAI_*` or `ANTHROPIC_*` variable, so the user's own values, such as a provider key or a gateway URL, reach both. On Windows, where variable names ignore case, these names match in any case (`src/main/agent-env.ts`).
@@ -518,7 +530,7 @@ New tasks can't pick Claude Code. A task saved with the `claude-code` harness op
 
 ## IPC Reference
 
-All channels defined in `src/shared/ipc-channels.ts`:
+The main channels, most of them defined in `src/shared/ipc-channels.ts`:
 
 | Channel                                             | Direction | Purpose                                   |
 | --------------------------------------------------- | --------- | ----------------------------------------- |
@@ -534,6 +546,10 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `ui:update-apply`                                   | invoke    | Download and apply a pending UI update    |
 | `ui:update-status`                                  | send      | Update status events (available/reloading)|
 | `server:restart`                                    | invoke    | Restart the FastAPI sidecar               |
+| `server:get-info`                                   | invoke    | The sidecar's state (`running`, `starting`, `restarting`, `stopping`), port, and origin |
+| `server:start`                                      | invoke    | Start the sidecar (`startServerForWindow` in `src/main/server-process.ts`). A person's Start passes `{ byPerson: true }`, which resets the restart count and ends the person's Stop. Without it, as from the Code view, main starts nothing while a person's Stop holds the sidecar down and answers `stoppedByPerson: true`, waits for a pending restart, and starts nothing once the restarts gave up or a stop ended the restart it waited for |
+| `server:stop`                                       | invoke    | A person's Stop (`stopServerForPerson`): stops the sidecar and holds it down against a window's own start until a person starts it, or another start brings it up |
+| `server:state`                                      | send      | The same four state fields, sent to every window on each change, a crash and a restart included |
 | `server:update-status`                              | send      | Server OTA update progress (PyPI check)   |
 | `auth:get-access-token`                             | invoke    | Retrieve current access token             |
 | `auth:logout`                                       | invoke    | Clear auth session                        |
@@ -632,15 +648,23 @@ Four consequences worth knowing:
   `config_ready: false` until main pushes again. The renderer paints that answer
   as "Connect a provider to start chatting", so a signed-in user reads a wiring
   gap as a billing prompt. The sidecar goes down far more often than a launch: an
-  over-the-air update and its rollback, the sidebar's stop/start, and the
-  installer's first start on a fresh machine. Wiring the push into each of those
-  is how one gets missed, so it hangs off the single function they all call.
-  `src/main/app.ts` registers `handOffMindsCredentialToStartedSidecar` with
-  `setServerStartedHook`, and `startServer` awaits it after every successful
-  start (`src/main/server-process.ts`). That hook also releases the wake barrier
-  below, because a sidecar restarting mid-hand-over is exactly when a turn is
-  parked waiting for one. It is awaited rather than fired off,
-  because callers read `/health` as soon as `startServer` resolves. Sign-in and
+  over-the-air update and its rollback, the sidebar's stop/start, the automatic
+  restart after it exits unasked, and the installer's first start on a fresh
+  machine. Wiring the push into each of those is how one gets missed, so it
+  hangs off the single function they all call. `src/main/app.ts` registers
+  `handOffMindsCredentialToStartedSidecar` with `setServerStartedHook`, and
+  `startServer` awaits it after every successful start
+  (`src/main/server-process.ts`). An automatic restart is an ordinary start, so
+  it runs the hook too, which also hands over the in-app browser's key, the MCP
+  connections, and the Factory tokens. It also resumes the refresh loops of the
+  OAuth connections on the store the sidecar serves, once per sidecar run
+  (`src/main/oauth-refresh-resume.ts`). Each loop hands its tokens only to the
+  store it started on, and stops once the sidecar serves another store, since
+  that store may hold another account's connection under the same name. The renderer reads the sidecar as
+  running only once the hook has run, and shows a start until then. That hook
+  also releases the wake barrier below, because a sidecar restarting
+  mid-hand-over is exactly when a turn is parked waiting for one. It is awaited
+  rather than fired off, because callers read `/health` as soon as `startServer` resolves. Sign-in and
   the token-refresh tick push on top of that, since both produce a new credential
   without restarting anything.
 - **A wake can hold your next message for up to 12 seconds.** Sleeping past the
@@ -1540,6 +1564,34 @@ The copy can't stand in for everything. On macOS it no longer carries MindsDB's 
 
 ## CI/CD
 
+### Unit tests
+
+`npm test` runs the Vitest suite in one run, and `npm run test:coverage` adds coverage. CI splits the same suite into five shards. Each `unit-shard` job runs `npm run test:shard -- --shard=<n>/5` with one worker fewer than its runner's cores, Vitest's default, and writes a blob report that holds the shard's results and its raw V8 coverage. The `test` job then checks that every test file `vitest list` names ran in exactly one shard, once per project. It runs `npm run test:merge`, which merges the shards' results into one JUnit report and converts their coverage as a single run would, so the thresholds in `vitest.config.ts` judge the whole suite. The `typecheck` job runs the typecheck and the script checks once for all shards. Each shard restores Vitest's results cache, so the files that took longest last time start first.
+
+[`tests/shard-sequencer.mjs`](tests/shard-sequencer.mjs) splits the files by the seconds in [`tests/unit-durations.json`](tests/unit-durations.json), longest first, onto the shard with the least time so far. A file with no recorded time counts as a median file, so a new test file runs without a refresh. Refresh the times when one shard runs much longer than the others, for example after a long test file lands. Download the `unit-test-results` artifact, the merged JUnit report, from a few recent green runs, and pass the reports to the refresher:
+
+```sh
+gh run download <run-id> -R mindsdb/cowork -n unit-test-results -D unit-times/<run-id>
+npm run test:durations -- unit-times/*/vitest-results.xml
+```
+
+It keeps the median time of each file that still exists. Commit the rewritten `tests/unit-durations.json`.
+
+A shard hands on raw V8 counts rather than an Istanbul map, because merging the shards' maps loses covered places that one run reports. [`tests/shard-coverage.mjs`](tests/shard-coverage.mjs) explains why. To check a merged result against one run at the same commit, compare the two `coverage/coverage-final.json` files place by place, and the two JUnit reports case by case:
+
+```sh
+node scripts/coverage-parity.mjs <one-run>/coverage-final.json <merged>/coverage-final.json
+node scripts/unit-shards.mjs compare-junit <one-run>/vitest-results.xml <merged>/vitest-results.xml
+```
+
+A few tests cover slightly different code from one run to the next, so two single runs can differ by a handful of places too. To run shards locally:
+
+```sh
+npm run test:shard -- --shard=1/2 --reporter=blob --outputFile.blob=unit-shard/blob/blob-1.json
+npm run test:shard -- --shard=2/2 --reporter=blob --outputFile.blob=unit-shard/blob/blob-2.json
+npm run test:merge
+```
+
 ### Test runners
 
 The macOS job runs the quarantine attribute and case-insensitive path tests, checks the native preview sandbox, and builds a fixed CalVer shell for the ten OTA lifecycle tests. The job checks the reported case outcomes so a skipped native assertion fails the job. Linux runs the real Electron quit test with `xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts` after `npm ci` and `npx install-electron --no`.
@@ -1557,7 +1609,7 @@ bash run-device-tests.sh
 
 Open **PR tests** for the result on the PR's merge revision. On an ordinary PR, a label change reuses the newest test result for the same merge revision: an earlier revision run, or an earlier label run that ran its tests fresh. A newer failed or canceled result blocks reuse, and a failed or canceled deploy or installer job does not void a passing test result. If the newest result is still running, CI waits up to 25 minutes for it before running fresh tests. The check for label events runs the verifier from the base branch, so a change to the verifier applies after it merges. New commits cancel superseded revision tests, including a label run's fresh tests. A label run on a revision that a newer commit already replaced skips its fresh tests, and its **PR tests** stays red. Forks run their own tests.
 
-On a `staging` to `main` PR in this repository, CI can use matching staging results for three jobs: the main `test` job, the Windows signing contracts, and the locked-server installer. The `test` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those three results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
+On a `staging` to `main` PR in this repository, CI can use matching staging results for the unit jobs (`typecheck`, the five `unit-shard` jobs and `test`), the Windows signing contracts, and the locked-server installer. The `typecheck` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and the shard bookkeeping tests. The shards and `test` cover Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
 
 A push or an installer label change rebuilds every macOS or Linux platform whose label the PR carries and revokes an outstanding Windows signing approval. Other labels leave installer builds running. A new commit cancels the image build and scan that an earlier commit started. A re-run of an earlier commit's run waits for the current image build and scan instead of canceling them. A new commit does not cancel a label run's build. That build finishes, and its deploy then skips because the head moved. PR environment deploys run one at a time per PR. A deploy that has started can finish, and each queued deploy checks the live PR head, the `deploy` label, and the pin labels before it updates the environment. Adding `redeploy` to a PR that carries `deploy` rebuilds the current revision and redeploys its PR environment. Removing `redeploy` starts no build or deploy, so remove it before adding it again. [PR pipeline](.github/workflows/dev-build-deploy.yml)
 

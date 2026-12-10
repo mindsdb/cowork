@@ -1842,6 +1842,18 @@ function _abortAwareFetch(delayMs, body) {
 describe('req() timeout scoping', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+  it('gives up on a memory listing that never answers', async () => {
+    vi.useFakeTimers();
+    const slow = _abortAwareFetch(2 * SHORT_REQUEST_TIMEOUT_MS, []);
+    vi.stubGlobal('fetch', vi.fn((url, options) => (
+      String(url).includes('/memory/') ? slow(url, options) : Promise.resolve(jsonRes([]))
+    )));
+    const listing = fetchMemory(undefined, { forceFresh: true });
+    const refused = expect(listing).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+    await refused;
+  });
+
   it('does not time out a request that opts out (past the short-timeout window)', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', _abortAwareFetch(12_000, { connected: true }));

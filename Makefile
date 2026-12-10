@@ -55,10 +55,13 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	esac
 	@cd "$(CHECKOUT)" && FACTORY_SIDECAR_CHECKOUT="$(SERVER_CHECKOUT)" npm test -- \
 	  src/renderer/cowork/components/markdown/markdownReader.test.jsx \
+	  src/renderer/cowork/components/markdown/markdownEditorText.test.ts src/renderer/cowork/components/markdown/MarkdownEditor.test.tsx \
+	  src/renderer/cowork/components/markdown/LazyMarkdownEditor.test.jsx \
 	  src/renderer/cowork/components/artifact/ \
 	  src/renderer/cowork/components/doc/ \
 	  src/renderer/cowork/lib/commentsReducer.test.js \
 	  src/renderer/cowork/lib/pathBasename.test.ts src/renderer/cowork/lib/textSlot.test.tsx \
+	  src/renderer/cowork/lib/clickFocus.test.ts src/renderer/cowork/App.keepsClickFocus.test.js \
 	  src/renderer/cowork/components/Composer.modelControl.test.jsx \
 	  src/main/factory/ \
 	  src/main/coding-pty-host.test.ts src/main/coding-mode.test.ts \
@@ -76,7 +79,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/api.answerSource.test.jsx src/renderer/cowork/components/ui/ActionBar.test.tsx \
 	  src/renderer/cowork/terminal/ \
 	  src/renderer/cowork/components/SearchModal.test.jsx src/renderer/cowork/App.shortcuts.test.jsx \
-	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx \
+	  src/renderer/cowork/components/collection/useCollectionShortcut.test.jsx src/renderer/cowork/components/collection/PageHeader.test.tsx \
 	  src/shared/restart-confirmation.test.ts src/renderer/RestartConfirmHost.test.tsx src/renderer/platform/restart-guard.test.ts \
 	  src/main/updater.apply.test.ts src/main/shell-install-order.test.ts \
 	  src/main/shell-auto-update-runtime.test.ts src/main/shell-auto-update-runtime.boot.test.ts \
@@ -95,7 +98,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  src/renderer/cowork/code/DeliveryAutomationMonitor.test.tsx src/renderer/cowork/code/TaskAttentionBar.test.tsx \
 	  src/renderer/cowork/code/CodeView.test.tsx \
 	  src/renderer/cowork/code/TerminalScreen.test.tsx src/renderer/cowork/components/CodingTerminal.test.jsx \
-	  src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
+	  src/renderer/cowork/views/UtilitiesView.permissions.test.jsx src/renderer/cowork/views/settings/settingsNavigation.factory.test.js \
 	  src/renderer/cowork/views/settings/SettingsView.memoryMode.test.jsx src/renderer/cowork/views/settings/SettingsView.factory.test.jsx \
 	  src/renderer/cowork/views/SkillsView.orgSharing.test.jsx src/renderer/cowork/views/SkillsView.permissions.test.jsx \
 	  src/renderer/cowork/views/settings/UpdatesSection.factory.test.jsx \
@@ -139,7 +142,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_factory_mcp.py tests/factory/test_factory_engine_mcp.py \
 	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
 	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
-	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py \
+	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py tests/factory/test_memory_change_versions.py tests/factory/test_memory_change_asks.py \
 	  tests/factory/test_codex_mcp_inventory.py tests/factory/test_native_engine_launch.py tests/factory/test_engine_launch.py tests/factory/test_engine_events.py \
 	  tests/factory/test_library_outside_replay.py \
 	  tests/factory/test_library_watcher.py tests/factory/test_memory_watch.py \

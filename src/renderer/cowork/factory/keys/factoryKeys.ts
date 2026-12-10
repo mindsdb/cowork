@@ -1,11 +1,16 @@
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 
-/** Control chords in a Mac terminal belong to the shell's line editor. */
+/** On a Mac, Control chords belong to a surface that runs a line editor of
+    its own, and only Command chords reach the Factory's shortcuts. A terminal
+    is one such surface: Ctrl-B and Ctrl-N move in the shell's line editor.
+    CodeMirror's content (.cm-content), as in the Library's Markdown editor,
+    counts as a terminal here too, since its standard keymap binds the same
+    chords to emacs motions, such as Ctrl-N for the next line. */
 export function factoryTerminalOwnsControl(event: KeyboardEvent): boolean {
   if (!event.ctrlKey || event.metaKey || !usesMacShortcuts()) return false;
   const source = event.composedPath()[0] ?? event.target;
   const target = source instanceof Element ? source : document.activeElement;
-  return !!target?.closest('.xterm, .factory-agent__terminal, .factory-workspace__terminal');
+  return !!target?.closest('.xterm, .factory-agent__terminal, .factory-workspace__terminal, .cm-content');
 }
 
 /* Text entry, including a terminal's input surface, owns its keystrokes. A

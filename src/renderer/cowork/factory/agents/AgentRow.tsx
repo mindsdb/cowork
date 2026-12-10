@@ -27,7 +27,7 @@ import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
 import { StopNowResult, useStopNow, type StopNowOptions } from '../useStopNow';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, watchLine,
+  agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
   type CostCell, type LineTone,
 } from './agentsLabels';
 import { canDeleteRecords } from './agentsModel';
@@ -126,6 +126,7 @@ export function AgentRow({
   const records = recordsLine(t, agent);
   const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
+  const tools = toolsLine(t, agent);
   const terminal = opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
@@ -168,6 +169,7 @@ export function AgentRow({
     </>}
     actions={<OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
+    {tools && <div className={cn(LINE, 'text-ink-2')}>{tools}</div>}
     {line && <div className="flex min-w-0 items-center gap-2">
       <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
       {lineAction && <ItemActions>

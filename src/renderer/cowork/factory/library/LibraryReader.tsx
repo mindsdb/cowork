@@ -109,10 +109,15 @@ function viewOffset(container: HTMLElement, block: HTMLElement): number {
    browser can scroll to a target near the end. Follow their sizes until the
    reader chooses another place or the page changes. */
 function followDiagramLayout(container: HTMLElement, align: () => void): (() => void) | undefined {
-  const diagrams = container.querySelectorAll('[data-mermaid-source], [data-image-alt]');
-  if (!diagrams.length || typeof ResizeObserver === 'undefined') return;
+  return followLayout(container, [...container.querySelectorAll<HTMLElement>('[data-mermaid-source], [data-image-alt]')], align);
+}
+
+/* Calls `align` each time one of `elements` changes size, until the reader
+   scrolls on its own. Returns the call that stops it. */
+function followLayout(container: HTMLElement, elements: readonly HTMLElement[], align: () => void): (() => void) | undefined {
+  if (!elements.length || typeof ResizeObserver === 'undefined') return;
   const observer = new ResizeObserver(align);
-  diagrams.forEach(diagram => observer.observe(diagram));
+  elements.forEach(element => observer.observe(element));
   const stop = () => {
     observer.disconnect();
     container.removeEventListener('wheel', stop);
@@ -189,9 +194,15 @@ function lastBlockOn(blocks: HTMLElement[], line: number): HTMLElement | null {
    suffix still surround it, so a short heading that a renumbering gave to
    another section never matches. A Mermaid fence with unique source on both
    versions can also be found after an edit changes the text around it. The
-   first block in view, top down, that resolves sets the view. */
+   first block in view, top down, that resolves sets the view. An image or a
+   diagram above it can still change size once it loads, as can the
+   header's status lines about the new version, and the browser's own
+   scroll anchoring keeps only whole pixels of that change. So the block is
+   followed while anything in the reader changes size. Returns the call
+   that stops it. */
 function keepReadingPlace(container: HTMLElement, place: PlacedBlock[], before: RenderedText, after: RenderedText,
-  previousBlocks: HTMLElement[], blocks: HTMLElement[], page: { pageId: string; version: number }): void {
+  previousBlocks: HTMLElement[], blocks: HTMLElement[], page: { pageId: string; version: number },
+): (() => void) | undefined {
   for (const placed of place) {
     const span = blockSpan(before.blocks, placed.line);
     if (!span) continue;
@@ -210,9 +221,12 @@ function keepReadingPlace(container: HTMLElement, place: PlacedBlock[], before: 
     /* Scroll by where the block is now, not by the old scroll offset: the
        browser's own scroll anchoring may already have moved the view when
        React reused the old version's elements for the new one. */
-    container.scrollTop += viewOffset(container, block) - placed.offset;
-    return;
+    const kept = block;
+    const align = () => { container.scrollTop += viewOffset(container, kept) - placed.offset; };
+    align();
+    return followLayout(container, [...container.children] as HTMLElement[], align);
   }
+  return undefined;
 }
 
 /* The Library reader: a page's Markdown with each block's file line, opened
@@ -339,10 +353,17 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   const rendered = useRef<RenderedText | null>(null);
   const place = useRef<PlacedBlock[]>([]);
   const renderedFor = useRef<{ pageId: string; seq: number } | null>(null);
+  const stopKeepingPlace = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stopKeepingPlace.current?.(), []);
   useLayoutEffect(() => {
     const container = scrollRef.current;
     const body = bodyRef.current;
-    if (!visible || !container || !body || !ready) return;
+    if (!visible || !container || !body || !ready) {
+      /* A hidden reader has no place to follow. */
+      stopKeepingPlace.current?.();
+      stopKeepingPlace.current = undefined;
+      return;
+    }
     const before = rendered.current;
     const was = renderedFor.current;
     const previousBlocks = blocks.current;
@@ -356,8 +377,13 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
        or a line the host or a link chose opens where the effect above put it. */
     if (before && was?.pageId === page.pageId && was.seq === target.seq
       && before.text !== rendered.current.text) {
-      keepReadingPlace(container, place.current, before, rendered.current, previousBlocks, blocks.current,
-        { pageId: page.pageId, version: page.version ?? 1 });
+      stopKeepingPlace.current?.();
+      stopKeepingPlace.current = keepReadingPlace(container, place.current, before, rendered.current, previousBlocks,
+        blocks.current, { pageId: page.pageId, version: page.version ?? 1 });
+    } else if (was?.pageId !== page.pageId || was.seq !== target.seq) {
+      /* Another page or a chosen line ends the old version's place. */
+      stopKeepingPlace.current?.();
+      stopKeepingPlace.current = undefined;
     }
     place.current = readingPlace(container, blocks.current);
   }, [target, page, ready, visible]);

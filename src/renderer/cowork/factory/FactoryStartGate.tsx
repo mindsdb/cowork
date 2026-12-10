@@ -29,11 +29,12 @@ export default function FactoryStartGate() {
     setRetrying(true);
     await reportFailure(async () => {
       await host.restartServer();
-      /* The page under the gate may no longer be watching the service, since
-         useServerControl stops polling SERVER_START_CAP_MS + 60 s after it
-         mounts. So a start that now runs reaches the page through a reload,
-         as App.tsx does after an ownership change. A start that failed again
-         keeps the window, and the gate shows the new failure. */
+      /* The page under the gate loaded while the service was down, and an
+         older shell stops reporting the service's state SERVER_START_CAP_MS +
+         60 s after the page mounts. So a start that now runs reaches the page
+         through a reload, as App.tsx does after an ownership change. A start
+         that failed again keeps the window, and the gate shows the new
+         failure. */
       if ((await host.serverInfo()).running) window.location.reload();
     }, 'factory_start_retry_failed');
     setRetrying(false);

@@ -31,6 +31,7 @@ vi.mock('./server-process', async () => {
       }),
     stopServer: () => withServerLifecycle(async () => {}),
     isServerRunning: () => false,
+    serverRestartPending: () => false,
   };
 });
 vi.mock('fs');

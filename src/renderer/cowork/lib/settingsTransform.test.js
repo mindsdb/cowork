@@ -7,6 +7,7 @@ import {
   committedSettingsPatch,
   effectiveRoleModel,
   effectiveRoleProvider,
+  routerPlanningModel,
   recommendedModelOptions,
   mergeRecommendedModels,
   clampBudgetValue,
@@ -28,6 +29,7 @@ import {
   jevClassifySwitch,
   SETTINGS_KEY_MAP,
 } from './settingsTransform';
+import { modelRouterDetail } from './modelPickerOptions';
 
 describe('favicon settings translation', () => {
   it('round-trips the image, commits it, and writes an empty removal', () => {
@@ -1513,5 +1515,55 @@ describe('jev classification setting', () => {
     [{}, 'minds-cloud', { shown: false, available: true, checked: true }],
   ])('for settings %j with coding on %s: %j', (settings, coding, state) => {
     expect(jevClassifySwitch(settings, coding)).toEqual(state);
+  });
+});
+
+
+describe('routerPlanningModel', () => {
+  const pair = { 'minds-cloud': ['mindshub_air', 'kimi', 'kimi'], anthropic: ['claude-sonnet-5', 'claude-haiku-5', ''] };
+
+  it('is the stored planning pick when there is one', () => {
+    expect(routerPlanningModel({ planningModel: 'gpt-6-astra', recommendedPair: pair })).toBe('gpt-6-astra');
+  });
+
+  it("falls back to the model the server starts the planning role on when nothing is stored", () => {
+    expect(routerPlanningModel({ planningModel: null, recommendedPair: pair })).toBe('mindshub_air');
+    expect(routerPlanningModel({ planningProvider: 'anthropic', recommendedPair: pair })).toBe('claude-sonnet-5');
+  });
+
+  it('is empty before the server has said', () => {
+    expect(routerPlanningModel({})).toBe('');
+  });
+
+  it('feeds the Model Router line from the settings an account without a stored pick has', () => {
+    const settings = transformSettingsRows([
+      { key: 'planning_model', value: null, is_set: false, is_sensitive: false },
+    ]);
+    settings.recommendedPair = pair;
+    const models = [{ id: 'mindshub_air', name: 'MindsHub Air' }, { id: 'kimi', name: 'Kimi' }];
+    expect(modelRouterDetail(models, {
+      planningModel: routerPlanningModel(settings),
+      planningProvider: effectiveRoleProvider(settings, 'planning'),
+      modelEnabled: { mindshub_air: true, kimi: true },
+    })).toBe('MindsHub Air');
+  });
+
+  it("shows the start model's own default effort, not the saved one, when nothing is stored", () => {
+    const settings = transformSettingsRows([
+      { key: 'planning_model', value: null, is_set: false, is_sensitive: false },
+      { key: 'planning_reasoning_effort', value: 'low', is_set: true, is_sensitive: false },
+    ]);
+    settings.recommendedPair = { 'minds-cloud': ['kimi', 'kimi', 'kimi'] };
+    const meta = (s) => ({
+      planningModel: routerPlanningModel(s),
+      planningProvider: effectiveRoleProvider(s, 'planning'),
+      planningModelStored: !!effectiveRoleModel(s, 'planning'),
+      planningReasoningEffort: s.planningReasoningEffort,
+      modelEnabled: { kimi: true },
+      modelEfforts: { kimi: { efforts: ['low', 'medium', 'high'], default: 'high' } },
+    });
+    const models = [{ id: 'kimi', name: 'Kimi' }];
+    expect(modelRouterDetail(models, meta(settings))).toBe('Kimi · High');
+    expect(modelRouterDetail(models, meta({ ...settings, planningModel: 'kimi' }))).toBe('Kimi · Low');
   });
 });

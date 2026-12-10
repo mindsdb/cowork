@@ -150,8 +150,8 @@ const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
    the first-start and launch-opening reads, a work item's manual gate, a
-   session's submitted input, an ask's conflict hunks and rule sources, its
-   undo, an Anton ask's More time (cowork-server's more_time,
+   session's submitted input, an ask's conflict hunks, rule sources, memory
+   diff and undo, an Anton ask's More time (cowork-server's more_time,
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
    distinguishes a Start from ordinary answers, and Delete records… on an
@@ -163,7 +163,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   if (method === 'GET') {
     return path === FACTORY_SEARCH_PATH
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/(first-start|launch-opening)$/.test(path)
-      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source)$/.test(path);
+      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
   if (method === 'PUT' || method === 'DELETE') {
     return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)

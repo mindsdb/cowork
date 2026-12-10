@@ -11,8 +11,18 @@ vi.mock('./keychain-service', () => ({
   setRefreshToken: vi.fn(),
 }));
 
+// The store the sidecar serves, which each loop checks before it hands over a token.
+let storeRoot: string | null = null;
+vi.mock('./server-process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./server-process')>()),
+  activeStoreRoot: () => storeRoot,
+}));
+
 import { getRefreshToken, setRefreshToken } from './keychain-service';
-import { parseAppIdFromClientId, refreshAccessTokenNow, startRefreshLoop, stopAllRefreshLoops } from './token-refresh';
+import {
+  hasRefreshLoop, parseAppIdFromClientId, refreshAccessTokenNow, refreshLoopKey, revokedConnections,
+  startRefreshLoop, stopAllRefreshLoops,
+} from './token-refresh';
 import { APP_SECRET_HEADER, clearAppSecret, newAppSecret, setServerTrust } from './app-secret';
 
 // A server that proved the secret is running unless a test says otherwise.
@@ -346,5 +356,96 @@ describe('app-held secrets on the refresh path', () => {
   it('returns null for a forced refresh with no loop running', async () => {
     rotatingProvider();
     expect(await refreshAccessTokenNow('notion', 'nobody@example.com')).toBeNull();
+  });
+});
+
+/* Two stores can each hold a connection of the same name for different
+ * accounts, and the sidecar serves one store at a time. */
+describe('a loop belongs to the store it started on', () => {
+  const TOKEN_URL = 'https://token.example.com/token';
+  const A = '/home/user/.cowork/orgs/a';
+  const B = '/home/user/.cowork/orgs/b';
+
+  afterEach(() => {
+    stopAllRefreshLoops();
+    revokedConnections.clear();
+    storeRoot = null;
+    clearAppSecret();
+    vi.restoreAllMocks();
+  });
+
+  function provider(onRefresh: () => void = () => {}) {
+    vi.mocked(getRefreshToken).mockResolvedValue('rt-1');
+    vi.mocked(setRefreshToken).mockResolvedValue(undefined);
+    const refreshes: string[] = [];
+    const patches: string[] = [];
+    globalThis.fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const href = typeof url === 'string' ? url : url.toString();
+      if (href.includes('/credentials')) {
+        return new Response(JSON.stringify({ client_id: 'cid', client_secret: 'cs' }), { status: 200 });
+      }
+      if (href.endsWith('/token') && init?.method === 'PATCH') {
+        patches.push(href);
+        return new Response('{}', { status: 200 });
+      }
+      if (href === TOKEN_URL) {
+        refreshes.push(href);
+        onRefresh();
+        return new Response(JSON.stringify({ access_token: 'at-2', expires_in: 3600, refresh_token: 'rt-2' }), { status: 200 });
+      }
+      throw new Error(`unexpected fetch: ${href}`);
+    }) as unknown as typeof fetch;
+    return { refreshes, patches };
+  }
+
+  const later = () => new Date(Date.now() + 2 * 60 * 60_000).toISOString();
+
+  it("stops at its first refresh after the sidecar moves to another store, and sends that store nothing", async () => {
+    const { refreshes, patches } = provider();
+    storeRoot = A;
+    startRefreshLoop('google_drive', 'work', 'alice@example.com', later(), TOKEN_URL);
+    expect(hasRefreshLoop('google_drive', 'alice@example.com', 'work')).toBe(true);
+
+    storeRoot = B;
+    expect(await refreshAccessTokenNow('google_drive', 'alice@example.com')).toBeNull();
+
+    expect(refreshes).toEqual([]);
+    expect(patches).toEqual([]);
+    storeRoot = A;
+    expect(hasRefreshLoop('google_drive', 'alice@example.com', 'work')).toBe(false);
+  });
+
+  it('keeps a refresh token the provider rotated while the sidecar moved, and hands the access token to no one', async () => {
+    const { refreshes, patches } = provider(() => { storeRoot = B; });
+    storeRoot = A;
+    startRefreshLoop('google_drive', 'work', 'alice@example.com', later(), TOKEN_URL);
+
+    expect(await refreshAccessTokenNow('google_drive', 'alice@example.com')).toBeNull();
+
+    expect(refreshes).toHaveLength(1);
+    expect(setRefreshToken).toHaveBeenCalledWith('google_drive', 'alice@example.com', 'rt-2');
+    expect(patches).toEqual([]);
+  });
+
+  it("is not another store's connection, nor one of another name", () => {
+    provider();
+    storeRoot = A;
+    startRefreshLoop('google_drive', 'work', 'alice@example.com', later(), TOKEN_URL);
+
+    expect(hasRefreshLoop('google_drive', 'alice@example.com', 'personal')).toBe(false);
+    storeRoot = B;
+    expect(hasRefreshLoop('google_drive', 'alice@example.com', 'work')).toBe(false);
+  });
+
+  it("stops at its first tick when it starts during its account's disconnect", async () => {
+    const { refreshes, patches } = provider();
+    storeRoot = A;
+    revokedConnections.add(refreshLoopKey('google_drive', 'alice@example.com'));
+
+    startRefreshLoop('google_drive', 'work', 'alice@example.com', new Date().toISOString(), TOKEN_URL);
+
+    await vi.waitFor(() => expect(hasRefreshLoop('google_drive', 'alice@example.com', 'work')).toBe(false));
+    expect(refreshes).toEqual([]);
+    expect(patches).toEqual([]);
   });
 });

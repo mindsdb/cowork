@@ -590,7 +590,8 @@
       "claude_below_2_1_310": "サブエージェントとキャッシュ書き込みをすべて記録するには、Claude Codeを更新してください",
       "claude_below_2_1_337": "{agent}の確認に受信トレイから答えるには、Claude Codeの更新が必要です。",
       "effort_env_exported": "シェルがCLAUDE_CODE_EFFORT_LEVELを設定しているため、{agent}に選んだeffortより優先されます。",
-      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。"
+      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
+      "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
@@ -630,7 +631,8 @@
       "spawn_failed": "Claude Codeが開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました"
+      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます"
     }
   },
   "workspace": {

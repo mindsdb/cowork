@@ -550,7 +550,8 @@
       "claude_below_2_1_310": "更新 Claude Code，以完整记录子智能体和缓存写入",
       "claude_below_2_1_337": "Claude Code 需要更新，你才能在收件箱中回答 {agent} 的请求。",
       "effort_env_exported": "你的 shell 设置了 CLAUDE_CODE_EFFORT_LEVEL，它会覆盖为 {agent} 选择的 effort。",
-      "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。"
+      "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。",
+      "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
@@ -590,7 +591,8 @@
       "spawn_failed": "Claude Code 没有启动",
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
-      "permission_changed": "此卡片显示后，代码项目的权限模式已更改"
+      "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请重新启动以查看警告"
     }
   },
   "workspace": {

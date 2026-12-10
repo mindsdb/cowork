@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import type { WorkspaceMode } from '../../../../shared/factory-workspace';
 import { paneFor, routeKey, selectedTab, workspaceReducer, type WorkspaceRoute } from './workspaceModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { useNotificationClicks } from '../inbox/useNotificationClicks';
@@ -10,14 +11,14 @@ import { useWorkspaceTabs } from './useWorkspaceTabs';
 interface WindowOptions {
   scope: string;
   enabled: boolean;
-  mounted: boolean;
+  selectedMode?: WorkspaceMode;
   active: boolean;
   bringToFront: () => void;
   dismissDrawer: () => void;
   revealSidebar: () => void;
 }
 
-export function useFactoryWindow({ scope, enabled, mounted, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
+export function useFactoryWindow({ scope, enabled, selectedMode, active, bringToFront, dismissDrawer, revealSidebar }: WindowOptions) {
   const tabs = useWorkspaceTabs(scope);
   const inbox = useFactoryInbox({ enabled, storeKey: scope, onOpen: next => {
     dismissDrawer();
@@ -42,7 +43,7 @@ export function useFactoryWindow({ scope, enabled, mounted, active, bringToFront
   const persistable = useMemo(() => workspaceReducer(tabs.layout, { type: 'expireNotifications', epoch }), [tabs.layout, epoch]);
   const hasExpired = persistable !== tabs.layout;
   useEffect(() => { if (hasExpired && epoch !== undefined) expireNotifications(epoch); }, [epoch, expireNotifications, hasExpired]);
-  const restore = useWorkspaceRestore({ scopeKey: scope, enabled: enabled && mounted && scope !== 'signed-out',
+  const restore = useWorkspaceRestore({ scopeKey: scope, enabled: Boolean(scope && scope !== 'signed-out'), selectedMode,
     layout: tabs.layout, replaceLayout: tabs.replaceLayout, persistable });
   useNativeWorkspaceClose(active, tabs.close);
   const view = inboxViewFor(tabs.route, inbox.view, inbox.load.snapshot?.epoch);

@@ -1,7 +1,7 @@
 {
   "src/main/app.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 8
@@ -328,13 +328,13 @@
   },
   "src/renderer/cowork/App.jsx": {
     "no-empty": {
-      "count": 6
+      "count": 5
     },
     "no-unused-vars": {
-      "count": 14
+      "count": 13
     },
     "react-hooks/exhaustive-deps": {
-      "count": 11
+      "count": 10
     }
   },
   "src/renderer/cowork/App.sharepointConnect.test.jsx": {
@@ -1572,11 +1572,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useServerControl.js": {
-    "no-empty": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/hooks/useThemeSkin.js": {
     "no-empty": {
       "count": 2
@@ -1934,9 +1929,6 @@
   "src/renderer/cowork/views/UtilitiesView.jsx": {
     "no-unused-vars": {
       "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 1

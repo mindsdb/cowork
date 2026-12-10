@@ -897,6 +897,7 @@
     "addCredits": "Add credits",
     "errors": {
       "creditsRequired": "Add credits to collect viewer analytics.",
+      "creditsRequiredMember": "Viewer analytics need credits. Ask an admin of your organization to add funds.",
       "trackingOff": "Turn on viewer analytics first.",
       "saveFailed": "Could not save the setting."
     }

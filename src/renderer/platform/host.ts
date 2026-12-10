@@ -24,7 +24,9 @@ import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { CodeFolderPickOptions } from '../../shared/code-folder-pick';
-import type { ServerStartErrorKind } from '../../shared/server-status';
+import type {
+  ServerControlResult, ServerCrash, ServerDiagnostics, ServerStartOptions, ServerState,
+} from '../../shared/server-status';
 import type { UpdateCheckSummary } from '../../shared/update-types';
 import type { UpdatePhaseEntry } from '../../shared/update-journal-types';
 import { parseCalVer, compareCalVer } from '../../shared/version';
@@ -251,17 +253,9 @@ export function getOAuthRedirectUri(integration: string): string | null {
 // In web, the FastAPI process IS the host — start/stop are meaningless;
 // info reports the live origin so UI can render "running" state correctly.
 
-export interface ServerInfo {
-  running: boolean;
-  starting: boolean;
+export interface ServerInfo extends ServerState {
   port: number | null;
   origin: string;
-}
-
-export interface ServerControlResult {
-  running: boolean;
-  port?: number | null;
-  error?: string;
 }
 
 export async function serverInfo(): Promise<ServerInfo> {
@@ -270,6 +264,8 @@ export async function serverInfo(): Promise<ServerInfo> {
     return {
       running: !!info?.running,
       starting: !!info?.starting,
+      restarting: !!info?.restarting,
+      stopping: !!info?.stopping,
       port: info?.port ?? null,
       origin: info?.origin || `http://127.0.0.1:${info?.port ?? ANTON_SERVER_PORT}`,
     };
@@ -277,16 +273,31 @@ export async function serverInfo(): Promise<ServerInfo> {
   return {
     running: true,
     starting: false,
+    restarting: false,
+    stopping: false,
     port: window.location.port ? Number(window.location.port) : null,
     origin: window.location.origin,
   };
 }
 
-export async function serverStart(): Promise<ServerControlResult> {
+export async function serverStart(opts?: ServerStartOptions): Promise<ServerControlResult> {
   if (isElectron && typeof bridge.serverStart === 'function') {
-    return bridge.serverStart();
+    return bridge.serverStart(opts);
   }
   return { running: false, error: 'unsupported' };
+}
+
+/* Whether main sends the sidecar's state through onServerState. When it does,
+   that state alone says whether the backend runs, and a slow /health answer
+   no longer reads as a dead backend. False on the web, and on an older shell
+   that an OTA renderer runs on, whose preload has no such push. */
+export const pushesServerState: boolean = isElectron && typeof bridge.onServerState === 'function';
+
+/* Main sends the sidecar's state on every change, a crash and an automatic
+   restart included. It never fires on the web, which has no sidecar. */
+export function onServerState(cb: (state: ServerState) => void): () => void {
+  if (pushesServerState) return bridge.onServerState(cb);
+  return () => {};
 }
 
 export async function serverStop(): Promise<ServerControlResult> {
@@ -296,21 +307,7 @@ export async function serverStop(): Promise<ServerControlResult> {
   return { running: false, error: 'unsupported' };
 }
 
-export interface ServerDiagnostics {
-  running: boolean;
-  starting: boolean;
-  port: number | null;
-  lastError: string | null;
-  /** Discriminant for the failure the panel explains; null when healthy. */
-  lastErrorKind: ServerStartErrorKind | null;
-  /** PID holding the port after a failed start, when one was found. */
-  portHolderPid: number | null;
-  lastExitCode: number | null;
-  lastStartAt: number | null;
-  recentLog: string;
-  /** True when the backend went down because the user asked it to. */
-  lastStopIntentional: boolean | null;
-}
+export type { ServerControlResult, ServerCrash, ServerDiagnostics, ServerStartOptions };
 
 export async function serverDiagnostics(): Promise<ServerDiagnostics> {
   if (isElectron && typeof bridge.serverDiagnostics === 'function') {
@@ -327,6 +324,7 @@ export async function serverDiagnostics(): Promise<ServerDiagnostics> {
     lastStartAt: null,
     recentLog: '',
     lastStopIntentional: null,
+    lastCrash: null,
   };
 }
 
@@ -391,6 +389,13 @@ export const supportsLibraryAttachmentActions = isElectron && bridge.supportsLib
 export async function actOnLibraryAttachment(id: string, action: LibraryFileAction): Promise<LibraryFileProblem | null> {
   if (isElectron && typeof bridge.actOnLibraryAttachment === 'function') return bridge.actOnLibraryAttachment(id, action);
   return 'actionFailed';
+}
+
+/* Writes the window's local storage, where the Library keeps its drafts, to
+   disk now. The web build's storage needs no such write, and a failed one
+   leaves the draft to Chromium's own write a few seconds later. */
+export function flushLibraryDrafts(): void {
+  if (isElectron && typeof bridge.flushLibraryDrafts === 'function') void bridge.flushLibraryDrafts().catch(() => {});
 }
 
 export async function showItemInFolder(path: string): Promise<{ ok: boolean; reason?: string }> {
@@ -2715,6 +2720,8 @@ export const host = {
   accountSessionSync,
   getOAuthRedirectUri,
   serverInfo,
+  pushesServerState,
+  onServerState,
   serverStart,
   serverStop,
   serverDiagnostics,
@@ -2723,6 +2730,7 @@ export const host = {
   openPath,
   showItemInFolder,
   actOnLibraryAttachment,
+  flushLibraryDrafts,
   supportsLibraryAttachmentActions,
   pickCodeFolder,
   detectClaudeCode,

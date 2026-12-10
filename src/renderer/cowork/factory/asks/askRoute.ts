@@ -19,7 +19,7 @@ function askSegment(askId: string): AskSegment {
 }
 
 /** One ask's route under BASE, its id kept in one segment (askSegment). */
-export function askRoute(askId: string, action: 'answer' | 'hunks' | 'undo' | `rules/${number}/source`): string {
+export function askRoute(askId: string, action: 'answer' | 'hunks' | 'undo' | 'memory-change/diff' | `rules/${number}/source`): string {
   const { segment, query } = askSegment(askId);
   return '/factory/asks/' + segment + '/' + action + query;
 }

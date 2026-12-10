@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import type { UpdateAction } from '../shared/update-coordinator';
+import type { ServerStartOptions, ServerState } from '../shared/server-status';
 import type { CodeFolderPickOptions } from '../shared/code-folder-pick';
 import type { TaskWork } from './coding-workspace';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
@@ -92,12 +93,17 @@ contextBridge.exposeInMainWorld('antontron', {
 
   // Anton python server lifecycle
   serverInfo:   () => ipcRenderer.invoke('server:get-info'),
-  serverStart:  () => ipcRenderer.invoke('server:start'),
+  serverStart:  (opts?: ServerStartOptions) => ipcRenderer.invoke('server:start', opts),
   serverStop:   () => ipcRenderer.invoke('server:stop'),
-  serverToggle: () => ipcRenderer.invoke('server:toggle'),
   // Diagnostics — last start error + tail of stdout/stderr. Used
   // by the renderer's "why is the backend offline?" help modal.
   serverDiagnostics: () => ipcRenderer.invoke('server:get-diagnostics'),
+  // Main sends the sidecar's state on every change, a crash and a restart included.
+  onServerState: (cb: (state: ServerState) => void) => {
+    const listener = (_: unknown, state: ServerState) => cb(state);
+    ipcRenderer.on(IPC.SERVER_STATE, listener);
+    return () => ipcRenderer.removeListener(IPC.SERVER_STATE, listener);
+  },
   // PKCE OAuth — accepts either the builtin shape { engine, name } (main
   // handles credentials + full flow) or the BYOK shape { authUrl, ... }
   // (returns tokens to renderer). Returns the resulting tokens or an error.
@@ -188,6 +194,7 @@ contextBridge.exposeInMainWorld('antontron', {
   openPath:     (p: string) => ipcRenderer.invoke('shell:open-path', p),
   supportsLibraryAttachmentActions: process.platform === 'darwin',
   actOnLibraryAttachment: (id: string, action: string) => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_FILE_ACTION, id, action),
+  flushLibraryDrafts: () => ipcRenderer.invoke(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH),
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
   pickCodeFolder: (options?: CodeFolderPickOptions) => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER, options),
 
