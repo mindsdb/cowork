@@ -49,8 +49,10 @@ export interface ModelPickerOption {
   disabled?: boolean;
   /** The wallet or the spent allowance closes this row; ModelSelect adds "Add credits". */
   locked?: boolean;
-  /** An org admin's model rule closes this row; no credits action applies. */
+  /** An org admin's model rule or zero data retention closes this row; no credits action applies. */
   restricted?: boolean;
+  /** Zero data retention is what closes this row. */
+  zdr?: boolean;
   /** A spending budget is used up; no credits action applies. */
   budgetReached?: boolean;
   /** The plan does not cover this model; ModelSelect adds "Upgrade". */
@@ -112,7 +114,7 @@ export function buildModelPickerOptions(
       /* Availability is the only row tag built here: "Needs credits" for the
          wallet or the allowance (ModelSelect swaps it for the plan that
          includes the model on Free, and adds the plan tag on Plus and Pro), "Restricted" for an admin's model rule,
-         "Budget reached" for the org's spent budget, from
+         "Zero data retention" for ZDR, "Budget reached" for the org's spent budget, from
          the helper the Settings builder shares. Version state is a muted note,
          not a pill: pills on most rows pushed long names into an ellipsis. */
       ...unavailableModelFields(modelEnabled, modelDisabledReasons, model.id, modelCoveredByTier),
