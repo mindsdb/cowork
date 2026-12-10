@@ -975,7 +975,8 @@
     "deleting": "삭제 중…",
     "sharedReadOnly": "나와 공유됨 · 읽기 전용",
     "noActivity": "아직 활동 없음",
-    "running": "{count}개 실행 중"
+    "running": "{count}개 실행 중",
+    "inCloud": "MindsHub 클라우드에 있습니다. 브라우저에서 열립니다."
   },
   "sharedProjectFiles": {
     "unavailable": "이 공유 프로젝트를 사용할 수 없습니다. 소유자나 운영자가 액세스 권한을 제거했을 수 있습니다.",

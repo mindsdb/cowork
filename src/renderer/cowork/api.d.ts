@@ -330,6 +330,8 @@ export const cloudApi: Readonly<{
   fetchArtifactsStrict(options?: { projectId?: string; projectPath?: string }): Promise<Array<Record<string, unknown>>>;
   fetchConnector(id: string): Promise<Record<string, unknown>>;
   fetchDatasourceCapabilities(): Promise<DatasourceCapabilities>;
+  /** Where a cloud project opens in the browser. */
+  fetchWebOrigin(): Promise<{ webOrigin: string }>;
   /** The cloud's model catalog, for a cloud task's model picker. */
   fetchRecommendedModels(opts?: { refresh?: boolean; scope?: 'all' | 'minds' }): Promise<RecommendedModels | null>;
   /** A cloud run, read-only: its transcript (null when it can't be read). */

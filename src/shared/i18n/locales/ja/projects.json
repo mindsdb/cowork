@@ -975,7 +975,8 @@
     "deleting": "削除中…",
     "sharedReadOnly": "あなたと共有 · 読み取り専用",
     "noActivity": "まだアクティビティはありません",
-    "running": "{count}件実行中"
+    "running": "{count}件実行中",
+    "inCloud": "MindsHub クラウド上。ブラウザーで開きます。"
   },
   "sharedProjectFiles": {
     "unavailable": "この共有プロジェクトは利用できません。オーナーまたは運営者がアクセス権を削除した可能性があります。",

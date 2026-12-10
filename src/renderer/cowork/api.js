@@ -4605,6 +4605,9 @@ export const cloudApi = Object.freeze({
   // { manifestVersion, datasources: { <connector id>: { methods: { <method>: { available } } } } }.
   // Also the probe for whether this desktop reaches a cloud at all.
   fetchDatasourceCapabilities: () => cloudReq('/capabilities/datasources'),
+  // { webOrigin }: where a cloud project opens in the browser. The desktop
+  // server's own answer (it knows the cloud it forwards to), not the cloud's.
+  fetchWebOrigin: () => cloudAware(() => req('/cloud-origin/')),
 });
 
 // Moving a local artifact to the person's cloud. Desktop-only routes on the

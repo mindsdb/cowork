@@ -975,7 +975,8 @@
     "deleting": "Excluindo…",
     "sharedReadOnly": "Compartilhado com você · Somente leitura",
     "noActivity": "Ainda sem atividade",
-    "running": "{count} em andamento"
+    "running": "{count} em andamento",
+    "inCloud": "Na nuvem do MindsHub. Abre no seu navegador."
   },
   "sharedProjectFiles": {
     "unavailable": "Este projeto compartilhado não está disponível. O proprietário ou o operador pode ter removido o acesso.",

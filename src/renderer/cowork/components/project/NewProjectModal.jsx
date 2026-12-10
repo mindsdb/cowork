@@ -34,6 +34,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { useCloud, showsCloud } from '../../lib/cloudAvailability';
 import { CLOUD_STATE } from '../../lib/cloudErrors';
 import LocationChoice, { LOCATION } from '../cloud/LocationChoice';
+import { CLOUD_PROJECTS_CHANGED } from '../../hooks/useCloudProjects';
 
 // Kept for the Input/Textarea `style` props below: those carry the
 // `.field-input` globals class (which itself declares padding/border/bg), so
@@ -270,6 +271,8 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
           });
         }
       }
+      // The Projects page lists cloud projects too.
+      window.dispatchEvent(new CustomEvent(CLOUD_PROJECTS_CHANGED));
       if (!filesFailed) {
         toastManager.add({ type: 'success', title: t('newProjectModal.createdInCloud', { name: label }) });
       }

@@ -153305,6 +153305,40 @@
       "text": "4fd4f40094d4"
     }
   },
+  "projects:projectCard.inCloud": {
+    "de": {
+      "from": "000907cd3334",
+      "text": "1831ea755632"
+    },
+    "es": {
+      "from": "000907cd3334",
+      "text": "fe8ae8236193"
+    },
+    "fr": {
+      "from": "000907cd3334",
+      "text": "7abc3fb813a5"
+    },
+    "it": {
+      "from": "000907cd3334",
+      "text": "21850c14fa36"
+    },
+    "ja": {
+      "from": "000907cd3334",
+      "text": "2db7870e8e56"
+    },
+    "ko": {
+      "from": "000907cd3334",
+      "text": "14b58163af38"
+    },
+    "pt-BR": {
+      "from": "000907cd3334",
+      "text": "686ae70126fa"
+    },
+    "zh-CN": {
+      "from": "000907cd3334",
+      "text": "d9fdf595732e"
+    }
+  },
   "projects:projectCard.menu": {
     "de": {
       "from": "165048e76118",

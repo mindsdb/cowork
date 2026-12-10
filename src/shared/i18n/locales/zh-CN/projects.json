@@ -975,7 +975,8 @@
     "deleting": "正在删除…",
     "sharedReadOnly": "与你分享 · 只读",
     "noActivity": "暂无活动",
-    "running": "{count} 个正在运行"
+    "running": "{count} 个正在运行",
+    "inCloud": "在 MindsHub 云端。会在浏览器中打开。"
   },
   "sharedProjectFiles": {
     "unavailable": "此共享项目不可用。其所有者或运营方可能已移除访问权限。",

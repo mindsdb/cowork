@@ -18,6 +18,9 @@ import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
 import { isReservedProject } from '../../lib/sharedResourceAccess';
+import { isCloudItem } from '../../lib/cloudItems';
+import ProjectPlaceIcon from '../cloud/ProjectPlaceIcon';
+import CloudBadge from '../cloud/CloudBadge';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
@@ -60,25 +63,27 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
   const [memCount, setMemCount] = useState(null);
   const [artCount, setArtCount] = useState(null);
 
+  // A cloud project's memory and artifacts are the cloud's, not this server's.
+  const cloud = isCloudItem(project);
   useEffect(() => {
-    if (project?.shared || (!project?.id && !project?.path)) return;
+    if (cloud || project?.shared || (!project?.id && !project?.path)) return;
     let cancelled = false;
     fetchMemory(project).then((data) => {
       if (cancelled) return;
       setMemCount(countNonEmptyMemory(data));
     }).catch(() => setMemCount(0));
     return () => { cancelled = true; };
-  }, [project?.id, project?.path, project?.shared]);
+  }, [cloud, project?.id, project?.path, project?.shared]);
 
   useEffect(() => {
-    if (!project?.path) return;
+    if (cloud || !project?.path) return;
     let cancelled = false;
     fetchArtifacts().then((data) => {
       if (cancelled || !Array.isArray(data)) return;
       setArtCount(data.filter((a) => belongsToProject(a, project)).length);
     }).catch(() => setArtCount(0));
     return () => { cancelled = true; };
-  }, [project?.path]);
+  }, [cloud, project?.path]);
 
   return {
     tasks: tasksFor(project, tasks).length,
@@ -106,6 +111,8 @@ export function visibleStats(stats = {}) {
   return out;
 }
 
+const NO_ITEMS = Object.freeze([]);
+
 // The pin and kebab are small ghost icon Buttons, like the kit's item menus.
 // The legacy class keeps their 44px coarse-pointer tap target (globals.css).
 const ACTION_TRIGGER = 'project-action-trigger';
@@ -114,8 +121,8 @@ const ACTION_TRIGGER = 'project-action-trigger';
 function useProjectSlots({
   project,
   isSelected = false,
-  tasks = [],
-  scheduled = [],
+  tasks: givenTasks = [],
+  scheduled: givenScheduled = [],
   pinned = false,
   editing = false,
   // The server is still working through this project's delete. The item stays
@@ -134,6 +141,12 @@ function useProjectSlots({
   viewerEmail = null,
 }) {
   const { t } = useTranslation('projects');
+  // A project in the person's Cowork Cloud (ENG-4938): marked, opened in the
+  // browser, and never matched against this computer's tasks and schedules,
+  // which can name a local project of the same name.
+  const inCloud = isCloudItem(project);
+  const tasks = inCloud ? NO_ITEMS : givenTasks;
+  const scheduled = inCloud ? NO_ITEMS : givenScheduled;
   const stats = useProjectStats(project, { tasks, scheduled });
   const cardStats = visibleStats(stats);
   const summary = activitySummary(project, tasks);
@@ -208,7 +221,7 @@ function useProjectSlots({
           <span className={cn('inline-flex', pinned && 'text-accent')}>{Ico.pin(14)}</span>
         </Button>
       </Tooltip>
-      {!isReserved && (
+      {!isReserved && !inCloud && (
         <Tooltip content={t('projectCard.menu')}>
           <Button
             ref={triggerRef}
@@ -233,14 +246,15 @@ function useProjectSlots({
   const when = summary?.time || '—';
 
   return {
-    leading: Ico.folder(14),
+    leading: <ProjectPlaceIcon cloud={inCloud} className="inline-flex" />,
     title,
     actions: actions || undefined,
-    badges: sharingTag || undefined,
+    badges: (inCloud ? <CloudBadge /> : sharingTag) || undefined,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
     description: deleting ? t('projectCard.deleting')
+      : inCloud ? t('projectCard.inCloud')
       : project.shared ? t('projectCard.sharedReadOnly')
       : summary ? summary.text
       : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
