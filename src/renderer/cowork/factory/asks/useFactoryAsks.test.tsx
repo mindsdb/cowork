@@ -5,6 +5,7 @@ import { authFetch } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
+import type { ShownChecks } from '../start/useHostedPreflight';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -25,6 +26,13 @@ class Stream extends EventTarget {
     this.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({ kind, data, seq, project_id: 'p1', ...envelope }) }));
   }
 }
+
+/* What a Start click shows before a launch: a warning the user starts past,
+   and the project the checks ran with, which the launch options carry. */
+const shown: ShownChecks = {
+  acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }],
+  checkContext: { projectId: 'p1', flowAgent: 'build' },
+};
 
 const open: FactoryAsk = {
   ask_id: 'ask/1', session_id: 's1', agent_name: 'Build', project_id: 'p1', work_item_id: '12',
@@ -669,8 +677,10 @@ it('recovers a committed proposal answer when its response is lost, for the subm
   await act(async () => { await expect(view.result.current.answer(row.ask_id, body)).rejects.toThrow(); });
   expect(hostedLaunch).not.toHaveBeenCalled();
   recovered = actual;
-  await act(async () => { await view.result.current.answer(row.ask_id, body); });
-  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, { expectedOpenedSeq: 12, acknowledgedWarnings: undefined });
+  await act(async () => { await view.result.current.answer(row.ask_id, body, shown); });
+  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext,
+  });
 });
 
 it('takes an engine opening’s source from the event and its card’s close time from the closing event', async () => {
@@ -794,10 +804,10 @@ it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %
   const view = renderHook(() => useFactoryAsks('store'));
   await openStream();
   await act(async () => {
-    await expect(view.result.current.answer(row.ask_id, body, [], branch)).rejects.toThrow('The worktree for this agent is unavailable');
+    await expect(view.result.current.answer(row.ask_id, body, shown, branch)).rejects.toThrow('The worktree for this agent is unavailable');
   });
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
-    expectedOpenedSeq: 12, acknowledgedWarnings: [], branch, branchApproval: body,
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext, branch, branchApproval: body,
     ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }),
   });
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);

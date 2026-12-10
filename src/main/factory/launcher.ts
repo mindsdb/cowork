@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
+  COWORK_SESSION_FOLDER_ENV,
   CLAUDE_EFFORT_LEVELS, type FlowAgent,
   type GoCheckAnswer,
   type HostedTabSpawned,
   type HostedTabExit,
+  type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
   type RelaunchIntent,
@@ -16,7 +18,7 @@ import { effectiveClaudeMode } from '../../shared/factory-permission';
 import type {
   EndAgentResult, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchResult, ResumeFailure, ResumeResult, SetupAction, TerminalChunk, TerminalPage,
 } from '../../shared/factory-launch';
-import type { LaunchCheck } from '../../shared/factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
 import {
   WORKTREE_UNREACHABLE, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening,
   type WorktreePreview, type WorktreeTarget,
@@ -54,6 +56,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TerminalWriteReceipt, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
+import { coworkToolsFor, type SideloadDelivery, type SweepLaunch } from './worktree-sideload';
 
 /*
  * The Claude Code launch on a go. For a writing hand-off, the window supplies
@@ -251,7 +254,11 @@ export interface FactoryLauncherDeps {
   readonly client: LaunchClient;
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
-  readonly preflight: () => Promise<LaunchPreflight>;
+  /* The launch checks; with a context, those that depend on the start's
+     project and agent too. */
+  readonly preflight: (context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+  /* The checks that depend on the start's project and agent alone. */
+  readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
   /* The account data root of the running sidecar, or null. */
   readonly accountHome: () => string | null;
   /* The running sidecar's port, for the telemetry endpoint. */
@@ -270,6 +277,9 @@ export interface FactoryLauncherDeps {
      when it is missing (rewriteSessionFolder in session-files.ts). */
   readonly rewriteFolder: (paths: SessionFilePaths, contents: SessionFolderContents) => Promise<SessionFolderRewrite>;
   readonly removeFolder: (folder: string) => Promise<void>;
+  /* Cowork's skills and MCP entry in the folder the sidecar made for the
+     agent, under disableSideloadFlags (worktree-sideload.ts). */
+  readonly sideload: SideloadDelivery;
   /* Puts a relaunched agent's missing worktrees back at their recorded paths
      (restoreFactoryWorktrees in worktrees.ts). `signal` aborts the call when
      a quit or a sign-out stops the relaunch. */
@@ -359,7 +369,11 @@ export interface FactoryLauncher {
      open, or null when it is gone: its process exited, a newer launch took
      the session, or this app run never hosted it. */
   typingTerminal(sessionId: string): TypingTerminal | null;
+  /* The checks that depend on no project, which the window reads once. */
   preflight(): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the start's project and agent, which the
+     window reads per project. */
+  projectChecks(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   launch(askId: string, action?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   heldSetup(askId: string): Promise<HeldSetup | HeldBranch | null>;
   /* Whether the branch name is free, asked by the next-agent ask. */
@@ -607,6 +621,14 @@ class WorktreeBusy extends LaunchStepFailed {
   }
 }
 
+/* The tab's environment. The shared `cowork` entry has no argument, so its
+   cowork-mcp finds the session folder here, whichever way the agent got
+   Cowork's tools: an agent started with --mcp-config in a repository whose
+   entry an earlier locked launch added may still load the entry. */
+function withSessionFolder(env: Readonly<Record<string, string>>, folder: string): Readonly<Record<string, string>> {
+  return { ...env, [COWORK_SESSION_FOLDER_ENV]: folder };
+}
+
 function needsReview(checks: readonly LaunchCheck[], acknowledged: readonly LaunchCheck[]): boolean {
   return checks.some(check => check.level !== 'warning' || !acknowledged.some(seen => isDeepStrictEqual(seen, check)));
 }
@@ -733,9 +755,40 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return !result.skipped && (result.error === null || result.error === 'unknown_session' || result.error === 'launch_precondition_failed');
   }
 
-  function release(sessionId: string, scope: string, seq?: number): Promise<void> {
-    return write('release/' + JSON.stringify([scope, sessionId, seq]), scope,
-      () => sendRelease(sessionId, seq), () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+  /* Every end of an agent releases its worktrees here. The release is
+     queued at once, so a quit's records keep it, and its send waits for the
+     agent's skills and its share of the MCP entry to go while the folder is
+     still its: the sidecar deletes a private folder, under which its entry
+     is filed. `sideloadGone` is that cleanup, which an End after a restart
+     starts with the sweep. */
+  function release(sessionId: string, scope: string, seq?: number, sideloadGone = deps.sideload.end(sessionId)): Promise<void> {
+    const cleaned = sideloadGone.catch(() => {});
+    const sent = write('release/' + JSON.stringify([scope, sessionId, seq]), scope, async () => {
+      await cleaned;
+      return sendRelease(sessionId, seq);
+    }, () => ({ scope, sessionId, operation: { kind: 'release', seq } }));
+    return Promise.all([cleaned, sent]).then(() => {});
+  }
+
+  /* The claude and the tab environment a launch would use, for a sweep
+     before any launch of this run. */
+  async function sweepLaunch(): Promise<SweepLaunch | null> {
+    const launch = (await deps.preflight()).launch;
+    return launch && { claudePath: launch.claudePath, env: { ...launch.tabEnv.env, ...TERMINAL_ENV } };
+  }
+
+  /* The entries no agent of this run uses go before a release this run
+     didn't start, such as one a quit saved, so a private folder's entry goes
+     before the sidecar deletes the folder it is filed under. It never
+     rejects: a preflight that fails leaves the entries for the next sweep. */
+  function sweepBeforeRelease(): Promise<void> {
+    return deps.sideload.sweep(sweepLaunch).catch(() => {});
+  }
+
+  /* An End for an agent this run never started, as after a quit or a crash. */
+  async function sweepThenEnd(sessionId: string): Promise<void> {
+    await sweepBeforeRelease();
+    await deps.sideload.end(sessionId);
   }
 
   function reportFailure(scope: string, sessionId: string, reason: LaunchFailedReason, askId?: string, expectedOpenedSeq?: number): Promise<void> {
@@ -762,9 +815,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           const revoked = await deps.client.revokeTokens(sessionId, op.seq);
           if (!revoked.ok && !staleLaunch(revoked)) return false;
         }
+        await sweepBeforeRelease();
         return sendRelease(sessionId, op.seq);
       }
-      case 'release': return sendRelease(sessionId, op.seq);
+      case 'release':
+        await sweepBeforeRelease();
+        return sendRelease(sessionId, op.seq);
       case 'row': {
         let launchEnded = false;
         if (op.spawn) {
@@ -773,7 +829,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           launchEnded = !put.ok;
           // The quit kept the worktrees for a restore, and the launch has
           // ended, so they go.
-          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq);
+          if (launchEnded && op.exit?.quitting) await release(sessionId, scope, op.seq, sweepThenEnd(sessionId));
         }
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
@@ -899,7 +955,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { ok: true, agent: tab.info };
   }
 
-  function argsInput(answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[]): ClaudeArgsInput {
+  /* How this launch gives the agent Cowork's tools. Under the lock, the
+     folder the sidecar made for it, a worktree or a private folder, gets the
+     skills and the shared entry, or the agent goes without them when that
+     fails; without it, the folder loses the Cowork skills it still holds.
+     `worktree` is null for a Project's own folder. */
+  async function sideloadTools(
+    sessionId: string, planned: CoworkTools, worktree: string | null, skills: readonly PluginSkill[], claudePath: string,
+    env: Readonly<Record<string, string>>,
+  ): Promise<CoworkTools> {
+    if (worktree === null) return planned;
+    if (planned === 'local_entry') return deps.sideload.deliver({ sessionId, worktree, skills, claudePath, env });
+    if (planned === 'flags') await deps.sideload.clear({ sessionId, worktree, claudePath, env });
+    return planned;
+  }
+
+  function argsInput(
+    answer: GoCheckAnswer, harnessSessionId: string, folder: string, extraDirs: readonly string[], coworkTools: CoworkTools,
+  ): ClaudeArgsInput {
     return {
       name: answer.name,
       harnessSessionId,
@@ -909,6 +982,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ultracode: answer.ultracode,
       permissionMode: answer.permission_mode,
       extraDirs,
+      coworkTools,
       startLine: answer.start_line,
     };
   }
@@ -1162,6 +1236,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const before = currentTab(holder);
     if (deps.quitting() || transferring.has(holder) || (before && !before.frozen)) return;
     const call = await deps.client.reacquireWorktree(holder, null);
+    if (call.kind === 'ok') await deps.sideload.reclaim(holder);
     const tab = currentTab(holder);
     if (call.kind === 'ok' && tab?.frozen && tab.host && deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
   }
@@ -1249,7 +1324,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function launchAfterYes(
     scope: string, askId: string, key: string, answer: GoCheckAnswer, preflight: LaunchPreflight,
     env: Readonly<Record<string, string>>, effectiveEffort: string | null, telemetryChoice: TelemetryChoice, openedSeq: number | undefined,
-    branched: BranchTarget | undefined, target: WorktreeTarget | undefined,
+    branched: BranchTarget | undefined, target: WorktreeTarget | undefined, acknowledged: readonly LaunchCheck[],
   ): Promise<LaunchResult> {
     const sessionId = answer.session_id;
     const accountHome = deps.accountHome();
@@ -1315,7 +1390,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!registration) {
           folder = sessionFolderPath(accountHome, sessionId);
           harnessSessionId = deps.newUuid();
-          const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, []));
+          const check = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, [], 'flags'));
           if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           tokens = deps.mintTokens();
           registration = { scope, sessionId, launchSeq: answer.launch_seq, hashes: capabilityTokenHashes(tokens), generation: null };
@@ -1367,7 +1442,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            errors are skipped entirely, not just the invalid settings"), then
            waits at that dialog in the tab, which no ask reaches. */
         if (keys.unreadable.length > 0) throw new LaunchStepFailed('config_unreadable');
-        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, extraDirs));
+        /* An agent in its Project's own folder starts without Cowork's tools
+           under the lock only after the user saw the check that says so. */
+        const planned = coworkToolsFor(answer.sideload_locked, working.worktreeId);
+        if (planned === 'none' && !acknowledged.some((check) => check.code === 'sideload_no_worktree')) {
+          throw new LaunchStepFailed('sideload_unconfirmed');
+        }
+        const coworkTools = await sideloadTools(sessionId, planned, working.worktreeId === null ? null : working.path,
+          answer.plugin_skills, launch.claudePath, env);
+        assertActive();
+        const args = buildClaudeArgs(argsInput(answer, harnessSessionId, folder, extraDirs, coworkTools));
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
@@ -1379,8 +1463,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         writtenFolder = folder;
         const spawned = await spawnTab({
           scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-          claudePath: launch.claudePath, args: args.args, env: agentEnv, visible: true, announce: true, assertActive,
-          editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+          claudePath: launch.claudePath, args: args.args, env: withSessionFolder(agentEnv, folder), visible: true, announce: true,
+          assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
           forked: (host) => { pendingHost = host; },
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
@@ -1390,7 +1474,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
           },
           row: { harness_session_id: harnessSessionId, cwd: working.path, worktree: working.worktreeId,
-            extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode },
+            extra_dirs: extraDirs, resume_effort: answer.effort, permission_pick: answer.permission_mode, cowork_tools: coworkTools },
         });
         pendingHost = undefined;
         forgetStarting(sessionId);
@@ -1529,7 +1613,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }
       return launchEngine(scope, askId, key, options.engineWorkItemId, expected, branch, options.worktree);
     }
-    const preflight = await deps.preflight();
+    const preflight = await deps.preflight(options.checkContext);
     if (needsReview(preflight.checks, options.acknowledgedWarnings ?? []) || !preflight.launch) {
       return { ok: false, refusal: { code: 'checks', checks: preflight.checks } };
     }
@@ -1574,7 +1658,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       starting.set(sessionId, { scope, sessionId, operation: { kind: 'unconfirmed', askId, openedSeq: expected, seq: go.answer.launch_seq } });
       checkpoint();
     }
-    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch, options.worktree);
+    return launchAfterYes(scope, askId, key, go.answer, preflight, env, shellEffortOverride ?? go.answer.effort, telemetry, expected, branch,
+      options.worktree, options.acknowledgedWarnings ?? []);
   }
 
   async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
@@ -1622,7 +1707,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          relaunch that failed. The release names no launch, and the sidecar
          resolves the launch the end closed. An engine agent's release
          answers unknown_session, which counts as done. */
-      await release(sessionId, scope);
+      await release(sessionId, scope, undefined, sweepThenEnd(sessionId));
     }
     // An End that settles after the quit saved its records saves them again,
     // so the release the quit can't send reaches the next run.
@@ -1795,7 +1880,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (setup && !setup.ok) diagnostic(LOGGER, 'WARNING', 'factory_relaunch_setup_failed', { session_id: sessionId, intent: options.intent });
       assertActive();
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, env);
-      const built = buildRelaunchArgs({ answer, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid() });
+      const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
+        answer.worktree === null ? null : answer.cwd, answer.plugin_skills, launch.claudePath, env);
+      assertActive();
+      const built = buildRelaunchArgs({ answer, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const permissionKeysRequest: PermissionKeysRequest = {
         workingFolder: answer.cwd,
@@ -1823,8 +1911,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         ?? tabs.get(sessionId)?.info.commit ?? null;
       const spawned = await spawnTab({
         scope, askId: null, launchSeq: answer.launch_seq, registration, telemetry: files.telemetry,
-        claudePath: launch.claudePath, args: built.args, env: withPorts.env, visible: answer.tab_open, announce: options.announce, assertActive,
-        editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
+        claudePath: launch.claudePath, args: built.args, env: withSessionFolder(withPorts.env, folder), visible: answer.tab_open,
+        announce: options.announce, assertActive, editorModeRequest: { ...permissionKeysRequest, flagSettingsFile: paths.settings },
         forked: (host) => { pendingHost = host; },
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
@@ -1832,7 +1920,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           permissionMode: built.permissionMode ?? startingMode(keys, preflight.harnessVersion), cwd: answer.cwd, commit,
         },
         row: { harness_session_id: built.harnessSessionId, cwd: answer.cwd, worktree: answer.worktree,
-          extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick },
+          extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools },
       });
       pendingHost = undefined;
       await spawned.registrationWrite;
@@ -1880,6 +1968,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   return {
     async preflight() { return (await deps.preflight()).checks; },
+    projectChecks: (context) => deps.projectChecks(context),
     async heldSetup(askId) {
       const scope = deps.currentScope();
       if (!scope) return null;
@@ -1931,6 +2020,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const resume = async (): Promise<WorktreeCall<true>> => {
         const call = await deps.client.reacquireWorktree(sessionId, expectedHolder);
         if (call.kind !== 'ok') return call;
+        await deps.sideload.reclaim(sessionId);
         if (!active()) return WORKTREE_UNREACHABLE;
         const tab = currentTab(sessionId);
         if (tab?.frozen && tab.host) {

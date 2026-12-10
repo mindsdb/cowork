@@ -233,6 +233,20 @@ describe('an Agents row', () => {
     expect(screen.getByText('chat view unavailable')).toHaveClass('text-ink-2');
   });
 
+  it("says on its own line that a working agent started without Cowork's skills and tools, beside its watch line", () => {
+    const line = 'Started without Cowork’s sideload flags, so Cowork sees its terminal only';
+    const view = render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working', tools_cause: 'sideload_flags',
+      watch_codes: ['chat_unavailable'] }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
+    expect(within(row).getByText(line)).toHaveClass('text-ink-2');
+    expect(within(row).getByText('chat view unavailable')).toBeVisible();
+    expect(within(row).getByText('running 17 min')).toBeVisible();
+    view.unmount();
+
+    render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
   it('sends the user to a trust prompt in its terminal once, with Open Terminal', () => {
     render(rowOf({
       ...build, state: 'waiting_on_trust', line_code: 'waiting_on_trust', watch_level: 'agent_list',
