@@ -150,8 +150,23 @@ describe('keycloak logout()', () => {
     await logout();
     expect(instance.logout).toHaveBeenCalledTimes(1);
     expect(instance.logout).toHaveBeenCalledWith(
-      expect.objectContaining({ redirectUri: expect.any(String) }),
+      expect.objectContaining({ redirectUri: `${window.location.origin}/` }),
     );
+  });
+});
+
+describe('keycloak sign-in after an auth error', () => {
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    window.sessionStorage.clear();
+  });
+
+  it('signs in through the site root and holds the open page for the return', () => {
+    window.history.replaceState(null, '', '/c/42');
+    instance.onAuthError?.();
+    expect(instance.login).toHaveBeenCalledWith({ redirectUri: `${window.location.origin}/` });
+    expect(JSON.parse(window.sessionStorage.getItem('anton.signInReturnPath') ?? 'null'))
+      .toMatchObject({ path: '/c/42' });
   });
 });
 

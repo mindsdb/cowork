@@ -257,6 +257,22 @@ describe('web-main auth wrapper selection', () => {
     expect(document.documentElement.dataset.shell).toBeUndefined();
   });
 
+  it('signs in from a deep link through the root and returns to that page', async () => {
+    window.sessionStorage.clear();
+    const replace = vi.spyOn(window.history, 'replaceState');
+    try {
+      const first = await renderOnHost('cowork.mindshub.ai', '', '/c/77');
+      expect(first.providerInitOptions).toMatchObject({ redirectUri: 'https://cowork.mindshub.ai/' });
+
+      const callback = '#state=s1&session_state=x&code=c1';
+      await renderOnHost('cowork.mindshub.ai', '', '/', callback);
+      expect(replace).toHaveBeenCalledWith(window.history.state, '', `/c/77${callback}`);
+    } finally {
+      replace.mockRestore();
+      window.sessionStorage.clear();
+    }
+  });
+
   it('renders the development Code fixture without the Keycloak provider', async () => {
     const r = await renderOnHost('localhost', '?codeFixture=completed');
     expect(r.app).toBe(true);

@@ -8,7 +8,7 @@
 //                                              console's help card links here)
 //
 // Like consoleHandoff.js, it is captured before the Keycloak redirect (whose
-// redirectUri is the bare pathname, so the query would not survive login),
+// redirectUri is the site root, so the query would not survive login),
 // stripped from the address bar with replaceState, and consumed once by App.
 // Only the pages and parts listed here are accepted; anything else is dropped.
 

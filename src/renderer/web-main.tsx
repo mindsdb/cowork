@@ -61,6 +61,7 @@ import { applyMobileShellDocument, mobileShell } from './lib/mobileShell';
 import { startMobilePush } from './lib/mobilePush';
 import { MobileShellRoot } from './MobileShellRoot';
 import { isLegacyTenantHost } from './lib/legacyHost';
+import { prepareSignInReturn, signInRedirectUri } from './lib/signInReturn';
 import { loadSkin, seedBrandDefaults } from './lib/skins';
 import { DEPLOYMENT_BRAND } from './lib/deploymentBrand';
 import { applyBrandIcons } from './lib/navBranding';
@@ -103,8 +104,7 @@ captureOAuthCompletion();
 const page = isCustomMcpFinishPage() ? <CustomMcpFinishPage />
   : isOAuthFinishPage() ? <OAuthFinishPage /> : <App />;
 
-// Base URL without query params. Keycloak validates redirect URIs strictly.
-const cleanRedirectUri = `${window.location.protocol}//${window.location.host}${window.location.pathname}`;
+const cleanRedirectUri = signInRedirectUri();
 // In a browser, log in on load. In the mobile app, sign in from the app's own
 // screen through the system browser sheet (MobileShellRoot, lib/mobileAuth.ts).
 const initOptions = keycloakInitOptions(cleanRedirectUri, mobileShellAdapter);
@@ -117,6 +117,7 @@ const legacyTenant = isLegacyTenantHost(window.location.hostname);
 // weakening the canonical web app's Keycloak gate.
 const codeFixture = import.meta.env.DEV && new URLSearchParams(window.location.search).has('codeFixture');
 if (!legacyTenant && !codeFixture) requireWebOrganizationCacheIdentity();
+if (!legacyTenant && !codeFixture && !mobileShell) prepareSignInReturn();
 
 function bindOrganizationCacheTokens(tokens: { token?: string }) {
   // Before the pin below lets the app write this account's caches, which are

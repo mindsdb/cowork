@@ -28,16 +28,14 @@ import { endViewSession } from './viewSession';
 import { isMobileShell } from './mobileShell';
 import { MOBILE_KEYCLOAK_CLIENT_ID, createMobileShellAdapter } from './mobileAuth';
 import { clearMobileSession, getMobileSessionStore, restoreMobileSession, saveMobileSession, serializedMobileSessionStore } from './mobileSession';
+import { rememberSignInReturnPath, signInRedirectUri } from './signInReturn';
 
 // Single source of truth for the Keycloak host lives in mindsUrls.ts so the
 // login flow and the sign-up link (mindsRegisterUrl) always agree on the
 // environment (prod / staging / dev).
 const keycloakUrl = MINDS_KEYCLOAK_URL;
 
-// Base URL without query params for Keycloak redirect (Keycloak validates strictly)
-const redirectUri = typeof window !== 'undefined'
-  ? `${window.location.protocol}//${window.location.host}${window.location.pathname}`
-  : undefined;
+const redirectUri = typeof window !== 'undefined' ? signInRedirectUri() : undefined;
 
 // Web uses the `public-client` (browser redirect + web origins), same as the
 // MindsHub console. `anton-desktop` is the loopback-only PKCE client for the
@@ -56,6 +54,7 @@ keycloak.onAuthError = () => {
   // In the app a login opens the browser sheet. Reopening it on every auth
   // error would loop; the app's sign-in screen asks instead.
   if (isMobileShell) return;
+  rememberSignInReturnPath(window.location.pathname);
   keycloak.login({ redirectUri });
 };
 
