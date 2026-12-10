@@ -720,7 +720,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
     expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
       'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
-      'user_config_folder', 'overlaps_project_folder',
+      'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
     ]);
     expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
     for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');

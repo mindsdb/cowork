@@ -1461,16 +1461,18 @@ export const EXTRA_FOLDER_MAX_CHARS = 1024;
    checks each one. folder_not_absolute: empty, relative, holding NUL, or
    longer than EXTRA_FOLDER_MAX_CHARS. folder_missing: the path doesn't exist
    or can't be read. not_a_folder: the path isn't a folder.
-   inside_private_storage: Cowork's private storage, or a folder inside it, other than the Library folder and the folders inside it.
+   inside_private_storage: Cowork's private storage, or a folder inside it,
+   other than the Library folder and the folders inside it.
    contains_private_storage: a folder that holds Cowork's private storage,
    such as the home folder. user_config_folder: the user's agent settings or
    keys, a folder inside them, or one that holds them.
    overlaps_project_folder: a Project's repository checkout or plain folder,
    or the Factory worktrees folder, a folder inside one, or one that holds
-   one. */
+   one. unsupported_characters: the folder's resolved path holds *, ?, [, ]
+   or ", which a Codex · MindsHub engine can't be given. */
 export const EXTRA_FOLDER_REFUSAL_CODES = [
   'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
-  'user_config_folder', 'overlaps_project_folder',
+  'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
 ] as const;
 export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
 
