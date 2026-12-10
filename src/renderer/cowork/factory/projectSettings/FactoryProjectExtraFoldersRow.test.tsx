@@ -16,7 +16,7 @@ vi.mock('../workPicks/api', async (original) => ({
 }));
 
 import { FactoryProjectKindsRow } from './FactoryProjectKindsRow';
-import { FactoryProjectExtraFoldersRow } from './FactoryProjectExtraFoldersRow';
+import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
 
 const URL_ALPHA = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', 'alpha');
 const NOTES = '/Users/alex/factory-notes';
@@ -121,6 +121,30 @@ describe('FactoryProjectExtraFoldersRow', () => {
     expect(listed()).toEqual(['~/factory-notes']);
     await user.click(screen.getByRole('button', { name: SAVE }));
     expect(sent.at(-1)?.body).toEqual({ folders: [NOTES] });
+  });
+
+  it("hands the dialog's Save the row's own Save while the list is unsaved, which says whether the list saved", async () => {
+    const user = userEvent.setup();
+    let reply: Route = () => refused('folder_missing', PROMPTS);
+    const sent = sidecar({ get: () => answer([NOTES, PROMPTS]), put: (body) => reply(body) });
+    const pendingSaveRef: PendingExtraFoldersSave = { current: null };
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" pendingSaveRef={pendingSaveRef} />);
+    await screen.findByText('factory-prompts');
+    expect(pendingSaveRef.current).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Remove ~/factory-notes' }));
+    let saved: boolean | undefined;
+    await act(async () => { saved = await pendingSaveRef.current?.(); });
+    expect(saved).toBe(false);
+    expect(sent.at(-1)).toEqual({ method: 'PUT', url: URL_ALPHA, body: { folders: [PROMPTS] } });
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(listed()).toEqual(['~/factory-prompts']);
+
+    reply = () => answer([PROMPTS]);
+    await act(async () => { saved = await pendingSaveRef.current?.(); });
+    expect(saved).toBe(true);
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(pendingSaveRef.current).toBeNull();
   });
 
   it('lists a folder picked twice once, and shows no Save for a list back where it was', async () => {

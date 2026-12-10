@@ -5,15 +5,17 @@ import Button from '../../components/ui/Button';
 import { FieldSet } from '../../components/ui/Field';
 import { countKindOverrides, listKindPicks } from '../workPicks/api';
 import { usePickRows } from '../workPicks/pickSettings';
-import { FactoryProjectExtraFoldersRow } from './FactoryProjectExtraFoldersRow';
+import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
 
 interface ProjectKindsProps {
   projectId: string;
   onEdit: (projectId: string) => void;
   disabled?: boolean;
+  /* Set while the Extra folders list is unsaved, for the dialog's Save. */
+  pendingExtraFoldersRef?: PendingExtraFoldersSave;
 }
 
-export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectKindsProps) {
+export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExtraFoldersRef }: ProjectKindsProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
   const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
@@ -39,7 +41,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
         </div>
         <span className="shrink-0 text-xs text-ink-3">{t('projectSettings.worktreesAlwaysOn')}</span>
       </div>
-      <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} />
+      <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
     </div>
   </FieldSet>;
 }

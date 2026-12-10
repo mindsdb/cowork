@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCodingCatalog } from './useCodingCatalog';
@@ -56,6 +56,11 @@ vi.mock('./api', () => ({
   },
 }));
 
+vi.mock('../factory/workPicks/api', async (original) => ({
+  ...await original<typeof import('../factory/workPicks/api')>(), listKindPicks: vi.fn(async () => []),
+}));
+
+import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../shared/factory-contract';
 import { codingApi } from './api';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
 import { resetSkillLibraryCache } from './useSkillLibrary';
@@ -441,6 +446,41 @@ describe('ProjectSettingsModal', () => {
     expect(await screen.findByText('Could not assign this skill.')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Project settings' })).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("saves an unsaved Extra folders list with Save changes first, and stays open when the list is refused", async () => {
+    const user = userEvent.setup();
+    const route = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const notes = '/work/factory-notes';
+    const prompts = '/work/factory-prompts';
+    const puts: unknown[] = [];
+    let reply = () => Response.json({ detail: { code: 'folder_missing', folder: prompts } }, { status: 422 });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (!String(input).endsWith(route)) throw new Error(`Unexpected ${String(input)}`);
+      if ((init?.method ?? 'GET') === 'GET') return Response.json({ project_id: project.id, folders: [notes, prompts] });
+      puts.push(JSON.parse(String(init?.body)));
+      return reply();
+    });
+    const onClose = vi.fn();
+    const onSave = vi.fn(async () => project);
+    try {
+      render(<ProjectSettingsModal open project={project} connections={[]} busy={false} onClose={onClose} onSave={onSave} onOpenProjectKinds={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: /^Remove .*factory-notes$/ }));
+
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await within(screen.getByRole('group', { name: 'Extra folders' })).findByRole('alert')).toBeVisible();
+      expect(puts).toEqual([{ folders: [prompts] }]);
+      expect(onSave).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+
+      reply = () => Response.json({ project_id: project.id, folders: [prompts] });
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(puts).toEqual([{ folders: [prompts] }, { folders: [prompts] }]);
+      expect(onSave).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('uses the first-class Connectors section and routes account management to Connectors', async () => {

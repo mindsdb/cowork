@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -97,17 +97,27 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((folder, index) => folder === b[index]);
 }
 
+/* Where the row leaves Save while its list differs from the saved one, so
+   the dialog's own Save changes saves the list too. It answers whether the
+   list saved; a refusal shows on the row, and the dialog stays open. */
+export type PendingExtraFoldersSave = MutableRefObject<(() => Promise<boolean>) | null>;
+
 /*
  * The Extra folders row in a project's Factory settings: folders outside the
  * project that every agent of the project may read and write, such as a
  * notes or prompts folder. Add extra folder picks one, the X takes one off,
  * and the row's own Save changes saves the whole list, as the Linear team
- * row saves on its own. The sidecar checks each folder on Save. A refusal
- * keeps the picked folders, names the folder it refused and why, and leaves
- * Save on. A saved list shows no Save, so when Save held focus, focus moves
- * to Add extra folder.
+ * row saves on its own. The dialog's Save changes saves an unsaved list
+ * first, through pendingSaveRef. The sidecar checks each folder on Save. A
+ * refusal keeps the picked folders, names the folder it refused and why,
+ * and leaves Save on. A saved list shows no Save, so when Save held focus,
+ * focus moves to Add extra folder.
  */
-export function FactoryProjectExtraFoldersRow({ projectId, disabled }: { projectId: string; disabled?: boolean }) {
+export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSaveRef }: {
+  projectId: string;
+  disabled?: boolean;
+  pendingSaveRef?: PendingExtraFoldersSave;
+}) {
   const { t } = useTranslation('factory');
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -159,7 +169,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled }: { project
     }
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     setSaving(true);
     setProblem(null);
     try {
@@ -167,12 +177,21 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled }: { project
       focusAdd.current = document.activeElement === saveButton.current;
       setLoaded({ kind: 'read', saved: answer.folders });
       setDraft(null);
+      return true;
     } catch (error) {
       setProblem({ action: 'save', failure: extraFoldersFailure(error) });
+      return false;
     } finally {
       setSaving(false);
     }
   };
+
+  /* After every render, so the dialog's Save always runs this render's save. */
+  useEffect(() => {
+    if (!pendingSaveRef) return undefined;
+    pendingSaveRef.current = dirty ? save : null;
+    return () => { pendingSaveRef.current = null; };
+  });
 
   const rowTitle = t('projectSettings.extraFolders.title');
   const saveLabel = saving ? t('code:projectSettings.saving') : t('code:projectSettings.save');

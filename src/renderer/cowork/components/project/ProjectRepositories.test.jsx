@@ -27,6 +27,7 @@ vi.mock('../../../platform/host', () => ({
 
 import ProjectRepositories from './ProjectRepositories';
 import { host } from '../../../platform/host';
+import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../../shared/factory-contract';
 import { listKindPicks } from '../../factory/workPicks/api';
 import { fetchFactoryVersion } from '../../factory/factoryVersion';
 import { refreshFactoryVersion, resetFactoryVersionStoreForTests } from '../../factory/useFactoryVersion';
@@ -427,6 +428,41 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(codingApi.cloneResource).not.toHaveBeenCalled();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /^Hello-World\b/ })).toBeNull();
+  });
+
+  it("saves an unsaved Extra folders list with the dialog's Save changes first, and stays open when the list is refused", async () => {
+    const user = userEvent.setup({ delay: null });
+    listKindPicks.mockResolvedValue([]);
+    const route = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const notes = '/work/factory-notes';
+    const prompts = '/work/factory-prompts';
+    const puts = [];
+    let reply = () => Response.json({ detail: { code: 'folder_missing', folder: prompts } }, { status: 422 });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) !== route) throw new Error(`Unexpected ${input}`);
+      if ((init?.method ?? 'GET') === 'GET') return Response.json({ project_id: project.id, folders: [notes, prompts] });
+      puts.push(JSON.parse(String(init.body)));
+      return reply();
+    });
+    try {
+      render(<ProjectRepositories project={project} connections={[]} onOpenProjectKinds={vi.fn()} />);
+      const dialog = await openDialog(user);
+      await user.click(await within(dialog).findByRole('button', { name: /^Remove .*factory-notes$/ }));
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      expect(await within(within(dialog).getByRole('group', { name: 'Extra folders' })).findByRole('alert')).toBeVisible();
+      expect(puts).toEqual([{ folders: [prompts] }]);
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(codingApi.updateProject).not.toHaveBeenCalled();
+
+      reply = () => Response.json({ project_id: project.id, folders: [prompts] });
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(puts).toEqual([{ folders: [prompts] }, { folders: [prompts] }]);
+      expect(codingApi.updateProject).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 
   it('holds Cancel, Escape and the kinds editor while a clone runs, and lets them go once it lands', async () => {
