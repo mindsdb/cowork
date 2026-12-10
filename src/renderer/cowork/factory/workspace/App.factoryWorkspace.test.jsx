@@ -278,7 +278,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(spies.saveWorkspace).not.toHaveBeenCalled();
   });
 
-  // ENG-5319: a fresh home has no saved Factory window yet.
+  // A fresh home has no saved Factory window yet.
   it('opens a fresh home on Factory\'s Welcome, with the Start box on General', async () => {
     spies.account = 'alice';
     spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });

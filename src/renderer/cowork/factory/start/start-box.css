@@ -203,7 +203,7 @@
   height: 30px;
 }
 
-/* Try it: the sample card under the Start box (ENG-5319). */
+/* Try it: the sample card under the Start box. */
 .factory-try {
   display: flex;
   align-items: flex-start;
