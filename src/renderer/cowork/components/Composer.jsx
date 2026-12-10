@@ -1031,20 +1031,21 @@ export default function Composer({
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
   // bar speaks of the wallet rather than the plan's windows (ENG-4186).
   const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
+  // With hideUsage, no bar shows, so neither memo works anything out.
   const usageWarning = useMemo(
-    () => (hubUsage ? deriveComposerWarning(hubUsage.usage, {
+    () => (hubUsage && !hideUsage ? deriveComposerWarning(hubUsage.usage, {
       providerType: hubUsage.providerType, model, coveredByTier: pickCoveredByTier,
     }) : null),
-    [hubUsage, model, pickCoveredByTier],
+    [hubUsage, hideUsage, model, pickCoveredByTier],
   );
   // What the bar would say for ANY pick, not just the current one. Two things
   // read it: "healthy" for forgetting closed bars, and the height reservation
   // below.
   const anyPickWarning = useMemo(
-    () => (hubUsage?.usage?.reachable
+    () => (hubUsage?.usage?.reachable && !hideUsage
       ? deriveComposerWarning(hubUsage.usage, { providerType: hubUsage.providerType, model: null })
       : null),
-    [hubUsage],
+    [hubUsage, hideUsage],
   );
   // "Healthy" means nothing to WARN about for any pick, not merely that the
   // current paid model hides the free-token warnings.

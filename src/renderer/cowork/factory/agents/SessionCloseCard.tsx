@@ -9,22 +9,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
+import { sessionCloseName, sessionCloseTitle, type SessionCloseAgent } from '../asks/askHeading';
 import type { FactoryAsk } from '../asks/types';
-import type { InboxAgent } from '../inbox/inboxModel';
-import { agentTitle } from './agentsLabels';
-import type { Translate } from '../inbox/inboxLabels';
 import { keepRunning } from './agentsRequests';
 import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
 import '../asks/ask-cards.css';
-
-/* What the card reads of the agent's row to name it. */
-export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
-
-/* The card's question, "End Build?". A Needs you row in the Inbox repeats it
-   under its title. `t` is the factoryAgents namespace. */
-export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
-  return t('end.title', { name: agent ? agentTitle(t, agent) : ask.agent_name ?? '' });
-}
 
 export interface SessionCloseCardProps {
   ask: FactoryAsk;
@@ -60,7 +49,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
   const sessionId = ask.session_id ?? '';
   const open = ask.state === 'open' && sessionId !== '';
   const handle = agent?.name ?? ask.agent_name ?? '';
-  const name = agent ? agentTitle(t, agent) : handle;
+  const name = sessionCloseName(t, ask, agent);
   const check = useCloseCheck(sessionId, open);
   /* A successful answer holds both buttons off until the stream closes the
      ask, so a click in that gap can't reach a request that is gone. */

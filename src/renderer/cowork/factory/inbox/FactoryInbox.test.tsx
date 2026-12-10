@@ -743,6 +743,15 @@ describe('the side bar', () => {
     expect(sidebar.queryByRole('button', { name: 'Capture a to-do (C)' })).toBeNull();
   });
 
+  it('counts no To-dos in their heading while every work item stands elsewhere', async () => {
+    state = fourGroups();
+    state.work_items = state.work_items.filter(item => item.title !== 'D to-do');
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*0$/ })).toBeVisible();
+    expect(sidebar.getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
+  });
+
   it('holds the rows while the pointer is on the groups, counts the change, and applies it on click', async () => {
     render(<Window />);
     await waitFor(() => expect(rowTitles('In progress')).toHaveLength(1));
@@ -917,16 +926,29 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(words));
   });
 
-  it("takes the line, time and place of an entry with an open ask and a terminal wait from the ask", async () => {
+  it("takes the time and place of an entry with an open ask and an older terminal wait from the wait, and its line from the ask", async () => {
     state = trustAndPermission();
     state.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
     state.sessions.push(agent('trust-14', 'wi_14', {
       state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(9),
     }));
     render(<Window />);
-    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
     expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?');
-    expect(within(sideBarRow('wi_14')).getByText('waiting 2 min')).toBeVisible();
+    expect(within(sideBarRow('wi_14')).getByText('waiting 9 min')).toBeVisible();
+  });
+
+  it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
+    state = snapshot({
+      work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
+      sessions: [agent('build-13', 'wi_13', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('review-12', 'wi_12', { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
+      open_asks: [ask('ask-12', { session_id: 'review-12', opened_at: minutesAgo(5), summary: 'Merge into 12?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(agentWords.line.waitingOnTrust));
+    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(waitLine('wi_12')?.textContent).toBe('Merge into 12?');
   });
 
   const proposal: AskProposal = {
@@ -957,6 +979,8 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine('wi_14')).not.toBeNull());
     expect(waitLine('wi_14')!.textContent).toBe(heading.textContent);
     expect(codes(waitLine('wi_14')!)).toEqual(codes(heading));
+    /* An ellipsis may cut the line, so its tooltip holds all of it. */
+    expect(waitLine('wi_14')!.title).toBe(heading.textContent);
   });
 
   it("shows the older of a work item's two open asks", async () => {
@@ -967,6 +991,10 @@ describe('the Needs you line', () => {
   });
 
   it('shows no line under a row in In progress, Idle or To-dos', async () => {
+    /* Lines the Agents list words, so a row that showed any agent's line would fail. */
+    state = fourGroups();
+    state.sessions[1] = { ...state.sessions[1], state: 'starting', line_code: 'starting' };
+    state.sessions[2] = { ...state.sessions[2], line_code: 'trust_not_accepted' };
     render(<Window />);
     await waitFor(() => expect(waitLine('wi_1')?.textContent).toBe('Run npm test?'));
     for (const name of ['In progress', 'Idle', 'To-dos']) expect(rowTitles(name)).toHaveLength(1);

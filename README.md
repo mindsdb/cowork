@@ -1115,22 +1115,23 @@ The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
 by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
 limit closest to running out; in the wide sidebar it is a bar above the account
 row. Factory's side bar draws neither, since the gauge reads the Cowork chat's
-usage, not what Factory's agents spend. Each shows a share left and, once a limit is at 20% or less, when more is
-available. The limits refresh continuously (usage stops counting 5 hours or 7 days
-after it happens), so the time is when room starts to come back, never a full
-refill. While the balance pays for the next task (a model the allowance does not
-cover, a used-up limit the balance carries on past, or an account with no
-allowance), the ring carries a "$" badge, or shows a coin alone when there are no
-limits to draw. Colour means the next task is likely to stop, as the banners do:
-amber at 20% or less and red at 10% or less only when nothing would take over.
-Either gauge opens a panel with what pays, the limits, the balance, the plan offer
-for a personal organization's owner, and Manage usage, which opens Settings >
-Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
-`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
-auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
-figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
-Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
-with `?theme=dark` for the dark pass.
+usage, not what Factory's agents spend. Each shows a share left and, once a limit
+is at 20% or less, when more is available. The limits refresh continuously (usage
+stops counting 5 hours or 7 days after it happens), so the time is when room
+starts to come back, never a full refill. While the balance pays for the next task
+(a model the allowance does not cover, a used-up limit the balance carries on
+past, or an account with no allowance), the ring carries a "$" badge, or shows a
+coin alone when there are no limits to draw. Colour means the next task is likely
+to stop, as the banners do: amber at 20% or less and red at 10% or less only when
+nothing would take over. Either gauge opens a panel with what pays, the limits,
+the balance, the plan offer for a personal organization's owner, and Manage usage,
+which opens Settings > Usage. The pick the gauge reads is App's
+`currentTaskModel`, passed through `HubUsageContext` as `model` and
+`coveredByTier`. Free's two windows come from auth's `plan.windows`; an older auth
+sends none and the gauge shows Free's one figure. `usage_panel_opened` and
+`usage_panel_action` count opens and actions. Open `/usage-gauge-fixture.html`
+under `npm run dev:renderer` for every state, with `?theme=dark` for the dark
+pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the

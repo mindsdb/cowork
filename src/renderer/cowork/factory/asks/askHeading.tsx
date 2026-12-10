@@ -1,15 +1,16 @@
 /*
  * The words at the top of an ask's card: its summary, a hand-off's "Start
- * Review?" and the question the card asks. The Inbox's Needs you row shows
- * the card's first heading under its title, from the same function, so the
- * row and the card always read alike.
+ * Review?", the question the card asks, and End agent's question on an
+ * agent's request to end. The Inbox's Needs you row shows the card's first
+ * heading under its title, from the same functions, so the row and the card
+ * always read alike.
  */
 import { Fragment, type ReactNode } from 'react';
 import { currentLocale } from '../../../lib/i18n';
+import { agentTitle } from '../agents/agentsLabels';
+import type { InboxAgent } from '../inbox/inboxModel';
+import type { Translate } from '../inbox/inboxLabels';
 import { isAntonAsk, type FactoryAsk } from './types';
-
-/* The `factory` translator, as the card and the row pass it. */
-export type AskTranslate = (key: string, values?: Record<string, string>) => string;
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -66,7 +67,7 @@ type Grant = NonNullable<FactoryAsk['grant']>;
 /* A permission ask's question, built from what its grant allows, since a
    Claude Code ask's summary is only its tool's name. Null when the grant
    names nothing to ask about. */
-function grantQuestion(grant: Grant, t: AskTranslate): ReactNode {
+function grantQuestion(grant: Grant, t: Translate): ReactNode {
   const values = (grant.type === 'command' ? [grant.command]
     : grant.type === 'file_write' ? grant.paths
       : grant.type === 'network' ? grant.hosts
@@ -111,7 +112,7 @@ export interface AskHeadings {
  * the Inbox row that repeats the card's first heading (`next`, else
  * `question`) reads what the card shows.
  */
-export function askHeadings(ask: FactoryAsk, t: AskTranslate): AskHeadings {
+export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
   const writer = (flowAgent: string) => t('writers.' + flowAgent, { ns: 'factoryLibrary' });
   const handoff = ask.handoff;
   const ended = handoff?.kind === 'ended' ? t('handoff.ended', { agent: writer(handoff.flow_agent) }) : null;
@@ -125,4 +126,30 @@ export function askHeadings(ask: FactoryAsk, t: AskTranslate): AskHeadings {
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
     question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
   };
+}
+
+/* What a request to end an agent reads of the agent's row to name it. */
+export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
+
+/* The agent a request to end names: by its kind when the caller knows its
+   row, else by the ask's agent_name. */
+export function sessionCloseName(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+  return agent ? agentTitle(t, agent) : ask.agent_name ?? '';
+}
+
+/* End agent's question on an agent's request to end, "End Build?". */
+export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+  return t('end.title', { ns: 'factoryAgents', name: sessionCloseName(t, ask, agent) });
+}
+
+/**
+ * The first heading of `ask`'s card: End agent's question on a request to end
+ * an agent (SessionCloseCard), else "Start Review?" over a proposed next
+ * agent, else the question (FactoryAskCard). FactoryAskCards picks the card by
+ * the same kind, so a kind that gets its own card changes both.
+ */
+export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undefined, t: Translate): ReactNode {
+  if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
+  const { next, question } = askHeadings(ask, t);
+  return next ?? question;
 }

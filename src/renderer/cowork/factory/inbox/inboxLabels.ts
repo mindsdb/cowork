@@ -100,7 +100,7 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
    min", "Idle since Mon" or "added Mon". */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
-    case 'needs_you': return t(entry.terminalWait ? 'row.waitingInTerminal' : 'row.waiting', { time: duration(t, entry.since, now) });
+    case 'needs_you': return t(entry.asks.length ? 'row.waiting' : 'row.waitingInTerminal', { time: duration(t, entry.since, now) });
     case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });

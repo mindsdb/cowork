@@ -154,17 +154,22 @@ describe('Factory in the side bar: the usage gauge', () => {
     getAccessTokenMock.mockResolvedValue(null);
   });
 
-  it.each([false, true])('draws the gauge in Cowork and none in Factory, beside the same account (collapsed = %s)', async collapsed => {
+  it.each([false, true])('draws the gauge in Cowork and Code and none in Factory, beside the same account (collapsed = %s)', async collapsed => {
     const account = collapsed ? 'Account' : /Hazem Ahmed/;
     const view = render(sidebar({ collapsed }));
     await screen.findByRole('button', { name: account });
     /* Collapsed, the gauge is the rail's ring; wide, the bar above the account row. */
-    expect(gauge()).toHaveClass(collapsed ? 'usage-gauge__rail-btn' : 'usage-gauge__bar');
+    const drawn = collapsed ? 'usage-gauge__rail-btn' : 'usage-gauge__bar';
+    expect(gauge()).toHaveClass(drawn);
 
     view.rerender(sidebar({ collapsed, activeWorkspace: 'factory' }));
     expect(screen.getByText(collapsed ? 'Factory rail' : 'Factory body')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
     expect(gauge()).toBeNull();
+
+    view.rerender(sidebar({ collapsed, activeWorkspace: 'code' }));
+    expect(screen.getByRole('button', { name: account })).toBeInTheDocument();
+    expect(gauge()).toHaveClass(drawn);
   });
 });
 

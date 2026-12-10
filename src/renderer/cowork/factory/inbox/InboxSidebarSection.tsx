@@ -5,18 +5,17 @@
  * area.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, useEffect, useRef, useState, type ReactNode } from 'react';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { StatusDot } from '../../components/collection';
-import { askHeadings, type AskTranslate } from '../asks/askHeading';
+import { askCardHeading } from '../asks/askHeading';
 import { stateLine } from '../agents/agentsLabels';
-import { sessionCloseTitle } from '../agents/SessionCloseCard';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
-import { sideBarGroups, SIDE_BAR_GROUPS, type InboxEntry, type LineCode, type SideBarGroup } from './inboxModel';
+import { sideBarGroups, SIDE_BAR_GROUPS, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTime, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { ProgressLine, showsProgress } from './ProgressLine';
@@ -33,25 +32,23 @@ export function WaitingDot() {
   return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
 }
 
-/* The prompts in its terminal that an agent waits on with no ask, which the
-   Agents list words in its line (stateLine). */
-const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
-
 /* The line under a Needs you row's title: the first heading of its oldest
-   ask's card (sessionCloseTitle for a request to end an agent, else
-   askHeadings), else the Agents list's line for the prompt its
-   longest-waiting agent answers in its terminal. A row whose agent waits on
-   an ask that counts toward another work item shows none. A row in any other
-   group has neither an ask nor a terminal wait, so it shows none either. */
-function waitLine(entry: InboxEntry, now: number, factory: AskTranslate, agents: Translate, inbox: Translate): ReactNode {
+   ask's card (askCardHeading), else the Agents list's line for the prompt
+   its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
+   A row whose agents wait only on asks that count toward other work items
+   shows none. A row in any other group has neither, so it shows none either. */
+function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
   const ask = entry.asks.at(0);
-  if (ask?.kind === 'session_close') return sessionCloseTitle(agents, ask, entry.agents.find(a => a.session_id === ask.session_id));
-  if (ask) {
-    const { next, question } = askHeadings(ask, factory);
-    return next ?? question;
-  }
-  const agent = entry.terminalWait;
-  return agent?.line_code && TERMINAL_PROMPTS.has(agent.line_code) ? stateLine(agents, inbox, agent, now) : null;
+  if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
+  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now) : null;
+}
+
+/* A line's words without their markup, for its tooltip. */
+function nodeText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
+  return '';
 }
 
 function Row({ entry, now, active, onOpen, keys }: { entry: InboxEntry; now: number; active: boolean; onOpen: () => void; keys?: WorkItemListKeys }) {
@@ -72,8 +69,8 @@ function Row({ entry, now, active, onOpen, keys }: { entry: InboxEntry; now: num
           {entry.standing === 'needs_you' ? <WaitingDot /> : <span className="w-[7px] shrink-0" />}
           <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
         </span>
-        {/* One line, under the title's text and 1 px below it, a step brighter than the progress line. A command in it is monospace in the line's own color. */}
-        {line && <span data-wait-line="" className="-mt-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap pl-[15px] text-xs leading-[15px] text-ink-2 [&_code]:font-mono [&_code]:font-normal">
+        {/* One line, under the title's text and 1 px below it, a step brighter than the progress line. A command in it is monospace in the line's own color. Its tooltip holds the whole line, which an ellipsis may cut. */}
+        {line && <span data-wait-line="" title={nodeText(line)} className="-mt-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap pl-[15px] text-xs leading-[15px] text-ink-2 [&_code]:font-mono [&_code]:font-normal">
           {line}
         </span>}
         {/* A time too long to share the line with the step, such as "waiting in its terminal 5 min", wraps to the next line, right-aligned, so the step keeps its width. */}

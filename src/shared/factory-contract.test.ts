@@ -177,7 +177,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
   type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -1576,15 +1576,20 @@ describe('the Agents list contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from typing import get_args',
-      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode',
-      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)]))',
+      'from cowork.factory.contract import SessionState',
+      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode, state_group',
+      'prompts = [s for s in get_args(SessionState) if s != "needs_you" and state_group(state=s) == "needs_you"]',
+      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)] + [prompts]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [groups, harnesses, causes, codes, lines] = JSON.parse(output) as string[][];
+    const [groups, harnesses, causes, codes, lines, prompts] = JSON.parse(output) as string[][];
     expect([...AGENT_GROUPS].sort()).toEqual(groups.sort());
     expect([...AGENT_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...WATCH_CAUSES].sort()).toEqual(causes.sort());
     expect([...WATCH_CODES].sort()).toEqual(codes.sort());
     expect([...LINE_CODES].sort()).toEqual(lines.sort());
+    /* A prompt the sidecar adds to its needs-you group would put a row under
+       Needs you with no line until the side bar learns to name it. */
+    expect([...TERMINAL_PROMPTS].sort()).toEqual(prompts.sort());
   }, 30_000);
 
   /* The window reads records_deleted off each row (inboxModel.ts). A field
