@@ -65,6 +65,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
+| Fact (what an agent learned about one repository, in Memories) | Hecho | Fato | FR *fait*, DE *Fakt*, IT *fatto*, JA 事実, KO 사실, ZH 事实 |
 
 ## Japanese (`ja`)
 

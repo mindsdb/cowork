@@ -322,7 +322,15 @@
       "global": "Globale",
       "deployment": "Deployment",
       "projectMemory": "Memoria del progetto",
-      "project": "Progetto · {name}"
+      "project": "Progetto · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "Ancora nessun fatto.",
+      "remove": "Rimuovi",
+      "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
+      "outside": "Aggiunto fuori da {product}",
+      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository."
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",

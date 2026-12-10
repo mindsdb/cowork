@@ -322,7 +322,15 @@
       "global": "Global",
       "deployment": "Bereitstellung",
       "projectMemory": "Projektgedächtnis",
-      "project": "Projekt · {name}"
+      "project": "Projekt · {name}",
+      "repository": "Repository · {name}"
+    },
+    "repository": {
+      "noFacts": "Noch keine Fakten.",
+      "remove": "Entfernen",
+      "removeFailed": "Der Fakt konnte nicht entfernt werden. Versuchen Sie es erneut.",
+      "outside": "Außerhalb von {product} hinzugefügt",
+      "loadFailed": "Was Agenten über Ihre Repositorys gelernt haben, konnte nicht geladen werden."
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",

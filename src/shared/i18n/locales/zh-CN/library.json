@@ -322,7 +322,15 @@
       "global": "全局",
       "deployment": "部署",
       "projectMemory": "项目记忆",
-      "project": "项目 · {name}"
+      "project": "项目 · {name}",
+      "repository": "仓库 · {name}"
+    },
+    "repository": {
+      "noFacts": "暂无事实。",
+      "remove": "移除",
+      "removeFailed": "无法移除此事实，请重试。",
+      "outside": "在 {product} 之外添加",
+      "loadFailed": "无法加载智能体对你的仓库所学到的内容。"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
