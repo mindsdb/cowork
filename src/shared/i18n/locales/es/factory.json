@@ -480,6 +480,41 @@
         "overlaps_project_folder": "{folder} es, contiene o está dentro de la carpeta de un proyecto o de la carpeta de árboles de trabajo de Cowork. Los agentes trabajan ahí en sus propios árboles de trabajo. Elige otra carpeta.",
         "unsupported_characters": "{folder} tiene un carácter que Cowork no puede pasar a sus agentes: * ? [ ] o \". Cambia el nombre de la carpeta o elige otra."
       }
+    },
+    "libraryFolder": {
+      "title": "Carpeta de la biblioteca",
+      "dataFolder": "Carpeta: carpeta de datos de Cowork",
+      "folder": "Carpeta: {path}",
+      "change": "Cambiar carpeta…",
+      "hint": "Cowork muestra los archivos Markdown de esta carpeta como páginas y guarda aquí las páginas nuevas. Nunca hace commit ni push de la carpeta.",
+      "look": "Buscar archivos nuevos",
+      "looking": "Buscando…",
+      "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
+      "overLimit": "Esta carpeta ahora tiene más de {limit, number} archivos Markdown, así que Cowork dejó de listar los nuevos.",
+      "overEntryLimit": "Esta carpeta ahora tiene más de {limit, number} archivos y carpetas, así que Cowork dejó de listar los nuevos.",
+      "loading": "Cargando la carpeta de la biblioteca…",
+      "loadFailed": "No se pudo cargar la carpeta de la biblioteca.",
+      "lookFailed": "No se pudieron buscar archivos nuevos. Inténtalo de nuevo.",
+      "refusals": {
+        "notFound": "Cowork no encuentra esta carpeta. Elige otra carpeta.",
+        "link": "Esta carpeta es un enlace. Elige la carpeta a la que apunta.",
+        "dataFolder": "Esta es la carpeta de datos de Cowork, una carpeta dentro de ella o una carpeta que la contiene. Elige una carpeta propia.",
+        "worktreesFolder": "Factory guarda árboles de trabajo en esta carpeta, en una carpeta dentro de ella o en una carpeta que la contiene. Elige otra carpeta.",
+        "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye y de sus repositorios sin remoto.",
+        "inUse": "Otro proyecto, {project}, usa esta carpeta, una carpeta dentro de ella o una carpeta que la contiene. Elige otra carpeta.",
+        "tooLarge": "Esta carpeta tiene más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",
+        "fileExists": "Esta carpeta ya contiene {path}, donde Cowork copiaría una página anterior. Mueve ese archivo o elige otra carpeta.",
+        "alreadySet": "Este proyecto ya tiene una carpeta de la biblioteca.",
+        "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla o elige otra carpeta.",
+        "unwritable": "Cowork no puede guardar archivos en esta carpeta. Comprueba que Cowork pueda escribir en ella o elige otra carpeta.",
+        "tooManyEntries": "Esta carpeta tiene más de {limit, number} archivos y carpetas. Elige una carpeta más pequeña, como las notas de un proyecto.",
+        "pageFileUnkept": "Cowork no puede leer el archivo de una página anterior, {path}, para copiarlo aquí. Abre esa página en la biblioteca y vuelve a intentarlo."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork no encuentra esta carpeta. Vuelve a ponerla en su sitio y busca archivos nuevos otra vez.",
+        "link": "Esta carpeta ahora es un enlace. Sustituye el enlace por la carpeta y busca archivos nuevos otra vez.",
+        "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla y busca archivos nuevos otra vez."
+      }
     }
   },
   "health": {

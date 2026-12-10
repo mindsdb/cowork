@@ -480,6 +480,41 @@
         "overlaps_project_folder": "{folder} è, contiene o si trova nella cartella di un progetto o nella cartella degli alberi di lavoro di Cowork. Lì gli agenti lavorano nei propri alberi di lavoro. Scegli un’altra cartella.",
         "unsupported_characters": "{folder} contiene un carattere che Cowork non può passare ai suoi agenti: * ? [ ] o \". Rinomina la cartella o scegline un’altra."
       }
+    },
+    "libraryFolder": {
+      "title": "Cartella della libreria",
+      "dataFolder": "Cartella: cartella dei dati di Cowork",
+      "folder": "Cartella: {path}",
+      "change": "Cambia cartella…",
+      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Non esegue mai commit né push della cartella.",
+      "look": "Cerca nuovi file",
+      "looking": "Ricerca…",
+      "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
+      "overLimit": "Questa cartella ora contiene più di {limit, number} file Markdown, quindi Cowork ha smesso di elencare quelli nuovi.",
+      "overEntryLimit": "Questa cartella ora contiene più di {limit, number} file e cartelle, quindi Cowork ha smesso di elencare quelli nuovi.",
+      "loading": "Caricamento della cartella della libreria…",
+      "loadFailed": "Impossibile caricare la cartella della libreria.",
+      "lookFailed": "Impossibile cercare nuovi file. Riprova.",
+      "refusals": {
+        "notFound": "Cowork non trova questa cartella. Scegli un’altra cartella.",
+        "link": "Questa cartella è un collegamento. Scegli la cartella a cui punta.",
+        "dataFolder": "Questa è la cartella dei dati di Cowork, una cartella al suo interno o una cartella che la contiene. Scegli una tua cartella.",
+        "worktreesFolder": "Factory conserva i worktree in questa cartella, in una cartella al suo interno o in una cartella che la contiene. Scegli un’altra cartella.",
+        "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca e dei suoi repository senza remoto.",
+        "inUse": "Un altro progetto, {project}, usa questa cartella, una cartella al suo interno o una cartella che la contiene. Scegli un’altra cartella.",
+        "tooLarge": "Questa cartella contiene più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
+        "fileExists": "Questa cartella contiene già {path}, dove Cowork copierebbe una pagina precedente. Sposta quel file o scegli un’altra cartella.",
+        "alreadySet": "Questo progetto ha già una cartella della libreria.",
+        "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla o scegli un’altra cartella.",
+        "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
+        "tooManyEntries": "Questa cartella contiene più di {limit, number} file e cartelle. Scegli una cartella più piccola, come le note di un solo progetto.",
+        "pageFileUnkept": "Cowork non riesce a leggere il file di una pagina precedente, {path}, per copiarlo qui. Apri quella pagina nella raccolta, poi riprova."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork non trova questa cartella. Rimettila al suo posto, poi ripeti la ricerca di nuovi file.",
+        "link": "Questa cartella ora è un collegamento. Sostituisci il collegamento con la cartella, poi ripeti la ricerca di nuovi file.",
+        "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla, poi ripeti la ricerca di nuovi file."
+      }
     }
   },
   "health": {

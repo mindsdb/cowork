@@ -210,6 +210,7 @@ import {
   type LibraryFolderRefusal, type LibraryFolderRefused,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
 } from './factory-contract';
+import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
@@ -2337,7 +2338,10 @@ describe('the Library folder contract with the sidecar', () => {
       ProjectLibraryFolderListing: Object.keys(listing).sort(),
       ProjectLibraryFolderSave: Object.keys(save).sort(),
     });
+    expect(parseLibraryFolder(contract.saved)).toEqual(saved);
+    expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
     expect(contract.save).toEqual(save);
+    expect(contract.refused.map(parseRefusal)).toEqual(refusals);
   }, 30_000);
 });
 
