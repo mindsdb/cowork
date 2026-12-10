@@ -717,3 +717,110 @@ test('the kind chip, the byline link and a header that grows leave the toolbar, 
     .toBeGreaterThanOrEqual(0.5);
   expectRaisedAtEnd(await numberPlace(page), 'capitals');
 });
+
+const threadFixture = '/?tray=threads&theme=dark&item=1';
+const pageTitle = 'Why the planner re-reads every file';
+const writerReply = 'The planner hashes both files again on every turn. Caching the hash removes the extra read.';
+
+async function openThreadTray(page: Page) {
+  await page.getByRole('button', { name: /^Tray(?:,|$)/ }).click();
+  const tray = page.getByRole('complementary', { name: 'Tray' });
+  await tray.locator('[data-tray-tab="sent"]').click();
+  return tray;
+}
+
+/* This capture also runs on the previous reader with the same fixture records. */
+test('the writer thread fixture opens the findings page and its Answered row', async ({ page }) => {
+  await page.goto(threadFixture);
+  await expect(page.locator('.library-reader')).toContainText('adds about 24 ms');
+  const shots = process.env.LIBRARY_THREAD_SHOTS;
+  if (shots) {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.screenshot({ path: `${shots}/reader.png` });
+  }
+  const tray = await openThreadTray(page);
+  await expect(tray.locator('[data-send-id="send-answered"]')).toContainText('Answered');
+  if (shots) await page.screenshot({ path: `${shots}/sent.png` });
+});
+
+test('the writer thread follows the first sent passage across edits and resolves in the tray', async ({ page }) => {
+  await page.goto(threadFixture);
+  const thread = page.locator('article[data-send-thread="send-answered"]');
+  await expect(thread).toHaveCount(1);
+  await expect(thread).toContainText(writerReply);
+  const marked = () => page.evaluate(() => Array.from(CSS.highlights.get('library-tray-sent-passage') ?? [],
+    range => ({ quote: range.toString(), line: range.startContainer.parentElement?.closest('[data-line]')?.getAttribute('data-line') })));
+  await expect.poll(marked).toEqual([{ quote: 'adds about 24 ms', line: '11' }, { quote: 'adds about 36 ms', line: '15' }]);
+
+  const tray = await openThreadTray(page);
+  const sent = tray.locator('[data-send-id="send-answered"]');
+  await expect(sent).toContainText(writerReply);
+  const reader = page.locator('.library-reader');
+  await reader.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(thread).not.toBeInViewport();
+  await sent.getByRole('button', { name: 'Open the thread' }).click();
+  await expect(thread).toBeInViewport();
+  await expect(thread).toBeFocused();
+
+  const saveNext = () => page.evaluate(() => (window as unknown as { saveVersion(): void }).saveVersion());
+  await saveNext();
+  await expect.poll(marked).toEqual([{ quote: 'adds about 24 ms', line: '17' }, { quote: 'adds about 36 ms', line: '21' }]);
+  await thread.getByRole('button', { name: 'Start work saved version 3' }).click();
+  const history = page.getByRole('dialog', { name: pageTitle });
+  await expect(history).toContainText('Version 3');
+  await expect(history.getByRole('heading', { name: 'Summary', exact: true })).toHaveCount(0);
+  await expect(history).toContainText('adds about 24 ms');
+  await page.keyboard.press('Escape');
+
+  await saveNext();
+  await expect(page.getByRole('heading', { name: 'Text changed since' })).toBeVisible();
+  await expect.poll(marked).toEqual([{ quote: 'adds about 36 ms', line: '17' }]);
+  await thread.getByRole('button', { name: 'Version 3', exact: true }).click();
+  await expect(history).toContainText('adds about 24 ms');
+  await page.keyboard.press('Escape');
+
+  await thread.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(thread).toBeHidden();
+  const resolved = page.getByRole('button', { name: /Resolved.*1/ });
+  await expect(resolved).toHaveAttribute('aria-expanded', 'false');
+  const reopenedTray = await openThreadTray(page);
+  const resolvedSends = reopenedTray.getByRole('button', { name: /Resolved/ });
+  await resolvedSends.click();
+  await expect(sent).toBeVisible();
+  await expect(sent.getByRole('button', { name: 'Resolve', exact: true })).toHaveCount(0);
+});
+
+test('the writer thread and Sent row render a reply as inactive Markdown', async ({ page }) => {
+  await page.goto(threadFixture + '&markup=1');
+  const thread = page.locator('article[data-send-thread="send-answered"]');
+  const tray = await openThreadTray(page);
+  for (const view of [thread, tray.locator('[data-send-id="send-answered"]')]) {
+    await expect(view.locator('strong').filter({ hasText: /^24 ms$/ })).toHaveCount(1);
+    await expect(view.locator('pre code')).toContainText('{}');
+    await expect(view.locator('b').filter({ hasText: 'Raw markup' })).toHaveCount(0);
+    await expect(view.locator('form, input, canvas, iframe')).toHaveCount(0);
+  }
+});
+
+test('the writer thread fits beside its passage in a 600 pixel pane', async ({ page }) => {
+  await page.setViewportSize({ width: 600, height: 800 });
+  await page.goto(threadFixture);
+  const card = page.locator('article[data-send-thread="send-answered"]');
+  await expect(card).toContainText(writerReply);
+  await card.scrollIntoViewIfNeeded();
+  const placement = () => card.evaluate(el => {
+    const reader = el.closest('.library-reader')!;
+    const first = Array.from(CSS.highlights.get('library-tray-sent-passage') ?? [])[0] as Range | undefined;
+    if (!first) return null;
+    const marked = first.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return {
+      below: Math.abs(box.top - marked.top), beside: box.left >= marked.right,
+      fits: box.right <= reader.getBoundingClientRect().right + 1 && reader.scrollWidth <= reader.clientWidth + 1,
+    };
+  });
+  await expect.poll(async () => {
+    const box = await placement();
+    return box !== null && box.below <= 8 && box.beside && box.fits;
+  }).toBe(true);
+});

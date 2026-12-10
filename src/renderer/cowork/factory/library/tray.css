@@ -211,3 +211,50 @@ body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
    border (E-Sends-Back's .sdi.att, rgba(251,191,36,0.35) on the dark
    theme's amber). */
 .library-tray-sent[data-attention] { border-color: color-mix(in srgb, var(--warning) 35%, transparent); }
+
+::highlight(library-tray-sent-passage) { text-decoration: underline dashed var(--accent); }
+.library-reader .library-tray-sent-passage { text-decoration: underline dashed var(--accent); }
+
+.library-reader-thread-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(32%, 210px));
+  column-gap: 8px;
+  padding-inline-end: 12px;
+}
+.library-reader-thread-layout > .library-reader-column { align-self: start; width: min(640px, calc(100% - 32px)); }
+.library-thread-margin { min-width: 0; padding-block-end: 24px; }
+.library-thread-stack, .library-thread-group { display: grid; align-content: start; gap: 8px; }
+.library-thread-group { margin-block-start: 8px; }
+.library-thread-group h3 { margin: 0; font-size: 13px; color: var(--ink-2); }
+.library-send-thread {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.library-send-thread:focus-visible { outline: 2px solid var(--accent); }
+.library-send-thread > blockquote {
+  margin: 0;
+  padding-inline-start: 8px;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--ink-3);
+}
+.library-thread-answer { min-width: 0; overflow-x: auto; }
+.library-thread-answer > strong { color: var(--ink); }
+.library-thread-version {
+  justify-self: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}

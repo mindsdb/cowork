@@ -16,7 +16,7 @@ export const FACTORY_VERSION_PATH = '/factory/version';
 /* The Factory API version this build's Factory panes are written against.
    Mirrors FACTORY_API_VERSION in cowork-server's
    cowork/factory/schemas.py; factoryVersion.test.js pins it. */
-export const EXPECTED_FACTORY_API_VERSION = 35;
+export const EXPECTED_FACTORY_API_VERSION = 39;
 
 /* The longest branch name the body may carry. Mirrors _BRANCH_MAX_CHARS in
    cowork-server's cowork/factory/checkout.py, which counts code points as

@@ -107,7 +107,7 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
       const source = event.composedPath()[0];
       const target = source instanceof Element ? source : document.activeElement;
       const inPage = target === document.body || target === document.documentElement || (!!target && root.contains(target));
-      const inFactoryNav = globalKey && target?.closest('[data-factory-key-strip], .workspace-mode-switcher, .factory-sidebar, [data-factory-inbox-sidebar], [data-factory-destination]');
+      const inFactoryNav = globalKey && target?.closest('[data-factory-key-bar], .workspace-mode-switcher, .factory-sidebar, [data-factory-inbox-sidebar], [data-factory-destination]');
       if (!inPage && !inFactoryNav) return;
       if (key === '?') {
         event.preventDefault();

@@ -3,8 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { savedWorkspace, type SavedWorkspace } from '../../../../shared/factory-workspace';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { initialWorkspace, workspaceReducer } from './workspaceModel';
-import { useRestoredTabs } from './useRestoredTabs';
-import { useWorkspaceTabs } from './useWorkspaceTabs';
+import { useRestoredPanes } from './useRestoredPanes';
+import { useWorkspacePanes } from './useWorkspacePanes';
 import { useNativeWorkspaceClose, useWorkspaceRestore } from './useWorkspaceRestore';
 
 type Read = { scope: string; layout: SavedWorkspace | null };
@@ -12,7 +12,7 @@ const host = vi.hoisted(() => ({
   read: vi.fn<() => Promise<Read>>(),
   save: vi.fn<(scope: string, layout: SavedWorkspace) => Promise<void>>(),
   captureClose: vi.fn<(active: boolean) => Promise<void>>(),
-  onCloseTab: vi.fn<(callback: () => void) => () => void>(),
+  onClosePane: vi.fn<(callback: () => void) => () => void>(),
 }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(),
@@ -41,42 +41,52 @@ function pending<T>() {
 const saved = savedWorkspace(workspaceReducer(initialWorkspace(), {
   type: 'open', route: { kind: 'workItem', id: '12' }, options: {},
 }));
+const steps = (layout: { panes: { history: { kind: string; id?: string }[] }[] }, pane = 0) =>
+  layout.panes[pane].history.map(route => route.id ? `${route.kind}:${route.id}` : route.kind);
 function mount() {
   return renderHook(({ scopeKey }) => {
-    const tabs = useWorkspaceTabs(scopeKey);
-    const restore = useWorkspaceRestore({ enabled: true, scopeKey, layout: tabs.layout, replaceLayout: tabs.replaceLayout });
-    return { tabs, restore };
+    const panes = useWorkspacePanes(scopeKey);
+    const restore = useWorkspaceRestore({ enabled: true, scopeKey, layout: panes.layout, replaceLayout: panes.replaceLayout });
+    return { panes, restore };
   }, { initialProps: { scopeKey: 'first' } });
 }
 
-it('hydrates before saving and keeps an arrival during restore in front of the saved item', async () => {
+it('hydrates before saving and keeps an arrival during restore as a step after the saved item', async () => {
   const reply = pending<Read>();
   host.read.mockReturnValue(reply.promise);
   const { result } = mount();
   expect(result.current.restore.loading).toBe(true);
-  act(() => result.current.tabs.open({ kind: 'page', id: '9' }));
+  expect(result.current.restore.restoredPanes).toBeNull();
+  act(() => result.current.panes.open({ kind: 'page', id: '9' }));
   expect(host.save).not.toHaveBeenCalled();
   await act(async () => reply.resolve({ scope: 'account', layout: saved }));
-  expect(result.current.restore.restoredKeys).toEqual(['welcome', 'workItem:12']);
-  expect(result.current.tabs.route?.id).toBe('9');
-  expect(result.current.tabs.layout.panes[0].tabs.map(tab => tab.key)).toEqual(['welcome', 'workItem:12', 'page:9']);
-  await waitFor(() => expect(host.save).toHaveBeenCalledWith('account', savedWorkspace(result.current.tabs.layout)));
+  expect(result.current.restore.restoredPanes).toBe(1);
+  expect(result.current.panes.route?.id).toBe('9');
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:12', 'page:9']);
+  await waitFor(() => expect(host.save).toHaveBeenCalledWith('account', savedWorkspace(result.current.panes.layout)));
 });
 
-it('holds the restore toast while the saved layout loads, then counts its tabs and the terminal tabs once', async () => {
+it('reads no saved file as no panes restored', async () => {
+  host.read.mockResolvedValue({ scope: 'account', layout: null });
+  const { result } = mount();
+  await waitFor(() => expect(result.current.restore.restoredPanes).toBe(0));
+  expect(steps(result.current.panes.layout)).toEqual(['welcome']);
+});
+
+it('holds the restore toast while the saved layout loads, then counts its panes and the terminal tabs once', async () => {
   const reply = pending<Read>();
   host.read.mockReturnValue(reply.promise);
   const inbox = { load: { snapshot: { work_items: [{ id: '12' }] }, stale: false, failed: false, loading: false } } as FactoryInbox;
   const { result } = renderHook(() => {
-    const tabs = useWorkspaceTabs('first');
-    const restore = useWorkspaceRestore({ enabled: true, scopeKey: 'first', layout: tabs.layout, replaceLayout: tabs.replaceLayout });
-    useRestoredTabs('first', tabs, inbox, restore.restoredKeys, true, true);
+    const panes = useWorkspacePanes('first');
+    const restore = useWorkspaceRestore({ enabled: true, scopeKey: 'first', layout: panes.layout, replaceLayout: panes.replaceLayout });
+    useRestoredPanes('first', panes, inbox, restore.restoredPanes, true, true);
     return restore;
   });
-  expect(result.current.restoredKeys).toBeNull();
+  expect(result.current.restoredPanes).toBeNull();
   expect(toasts.add).not.toHaveBeenCalled();
   await act(async () => reply.resolve({ scope: 'account', layout: saved }));
-  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restoredWithTerminals:2+3', description: undefined });
+  expect(toasts.add).toHaveBeenCalledExactlyOnceWith({ title: 'workspace.restoredWithTerminals:1+3', description: undefined });
 });
 
 it.each([true, false])('retains the requested ask when the disk layout matches the early open = %s', async matches => {
@@ -84,9 +94,10 @@ it.each([true, false])('retains the requested ask when the disk layout matches t
   host.read.mockReturnValue(reply.promise);
   const { result } = mount();
   const target = { kind: 'agent' as const, workItemId: '12', sessionId: 'build', askId: 'approval', storeEpoch: 3 };
-  act(() => result.current.tabs.open({ kind: 'workItem', id: '12', notification: target }, { atRoot: true }));
-  await act(async () => reply.resolve({ scope: 'account', layout: matches ? saved : initialWorkspace() }));
-  expect(result.current.tabs.route?.notification).toEqual(target);
+  act(() => result.current.panes.open({ kind: 'workItem', id: '12', notification: target }));
+  await act(async () => reply.resolve({ scope: 'account', layout: savedWorkspace(matches ? saved : initialWorkspace()) }));
+  expect(result.current.panes.route?.notification).toEqual(target);
+  expect(steps(result.current.panes.layout)).toEqual(['welcome', 'workItem:12']);
 });
 
 it('keeps the live visit identity when a direct read finishes before the matching disk layout', async () => {
@@ -94,39 +105,57 @@ it('keeps the live visit identity when a direct read finishes before the matchin
   host.read.mockReturnValue(reply.promise);
   const { result } = mount();
   const opened = { kind: 'page' as const, id: 'plan' };
-  act(() => result.current.tabs.open(opened));
-  const disk = savedWorkspace(result.current.tabs.layout);
+  act(() => result.current.panes.open(opened));
+  const live = result.current.panes.layout;
+  const disk = savedWorkspace(live);
   await act(async () => reply.resolve({ scope: 'account', layout: disk }));
-  expect(result.current.tabs.route).toBe(opened);
+  expect(result.current.panes.route).toBe(opened);
+  /* The live layout stays, so the page counts no second open. */
+  expect(result.current.panes.layout).toBe(live);
 });
 
 it('reports a serialization failure and keeps the current window usable', async () => {
   host.read.mockResolvedValue({ scope: 'account', layout: null });
   const { result } = mount();
   await waitFor(() => expect(result.current.restore.loading).toBe(false));
-  act(() => result.current.tabs.open({ kind: 'page', id: 'p', line: NaN }));
+  act(() => result.current.panes.open({ kind: 'page', id: 'p', line: NaN }));
   expect(result.current.restore.failed).toBe(true);
   expect(host.save).not.toHaveBeenCalled();
-  act(() => result.current.tabs.close());
+  act(() => result.current.panes.removePage('p'));
   await waitFor(() => expect(result.current.restore.failed).toBe(false));
 });
 
-it('honors a direct early open and a split even if that work item was saved on a nested route', async () => {
-  const old = savedWorkspace(workspaceReducer(saved, {
-    type: 'open', route: { kind: 'agent', id: 'build' }, options: { inPlace: true },
-  }));
+it('replays an early open and a split onto a saved layout that showed an agent after the work item', async () => {
+  const old = savedWorkspace(workspaceReducer(workspaceReducer(initialWorkspace(), {
+    type: 'open', route: { kind: 'workItem', id: '12' }, options: {},
+  }), { type: 'open', route: { kind: 'agent', id: 'build' }, options: {} }));
   const reply = pending<Read>();
   host.read.mockReturnValue(reply.promise);
   const { result } = mount();
   act(() => {
-    result.current.tabs.open({ kind: 'workItem', id: '12' });
-    result.current.tabs.open({ kind: 'page', id: 'plan' }, { otherPane: true });
-    result.current.tabs.focus(0, 'workItem:12');
+    result.current.panes.open({ kind: 'workItem', id: '12' });
+    result.current.panes.open({ kind: 'page', id: 'plan' }, { otherPane: true });
+    result.current.panes.focus(0);
   });
   await act(async () => reply.resolve({ scope: 'account', layout: old }));
-  expect(result.current.tabs.route).toMatchObject({ kind: 'workItem', id: '12' });
-  expect(result.current.tabs.layout.panes.map(pane => pane.active)).toEqual(['workItem:12', 'page:plan']);
-  expect(result.current.tabs.layout.activePane).toBe(0);
+  expect(result.current.panes.route).toMatchObject({ kind: 'workItem', id: '12' });
+  expect(steps(result.current.panes.layout, 0)).toEqual(['welcome', 'workItem:12', 'agent:build', 'workItem:12']);
+  expect(steps(result.current.panes.layout, 1).at(-1)).toBe('page:plan');
+  expect(result.current.panes.layout.activePane).toBe(0);
+});
+
+it('restores a saved split, with each pane on its own step and the active pane kept', async () => {
+  const item = workspaceReducer(initialWorkspace(), { type: 'open', route: { kind: 'workItem', id: '12' }, options: {} });
+  const split = workspaceReducer(workspaceReducer(item, { type: 'split' }), {
+    type: 'open', route: { kind: 'page', id: 'plan' }, options: {},
+  });
+  host.read.mockResolvedValue({ scope: 'account', layout: savedWorkspace(split) });
+  const { result } = mount();
+  await waitFor(() => expect(result.current.restore.restoredPanes).toBe(2));
+  expect(steps(result.current.panes.layout, 0)).toEqual(['welcome', 'workItem:12']);
+  expect(steps(result.current.panes.layout, 1)).toEqual(['inbox', 'page:plan']);
+  expect(result.current.panes.layout.activePane).toBe(1);
+  expect(result.current.panes.route).toMatchObject({ kind: 'page', id: 'plan' });
 });
 
 it('ignores a delayed read from the old store and never writes Welcome over the new one', async () => {
@@ -134,21 +163,21 @@ it('ignores a delayed read from the old store and never writes Welcome over the 
   host.read.mockReturnValueOnce(old.promise).mockResolvedValueOnce({ scope: 'second', layout: saved });
   const { result, rerender } = mount();
   rerender({ scopeKey: 'second' });
-  await waitFor(() => expect(result.current.tabs.route?.id).toBe('12'));
+  await waitFor(() => expect(result.current.panes.route?.id).toBe('12'));
   await act(async () => old.resolve({ scope: 'first', layout: null }));
-  expect(result.current.tabs.route?.id).toBe('12');
+  expect(result.current.panes.route?.id).toBe('12');
   expect(host.save).not.toHaveBeenCalled();
 });
 
-it('saves a rapid close even if its preceding open has not finished saving', async () => {
+it('saves a rapid step back even if its preceding open has not finished saving', async () => {
   host.read.mockResolvedValue({ scope: 'first', layout: null });
   const write = pending<void>();
   host.save.mockReturnValueOnce(write.promise);
   const { result } = mount();
   await waitFor(() => expect(result.current.restore.loading).toBe(false));
-  act(() => result.current.tabs.open({ kind: 'page', id: '9' }));
-  act(() => result.current.tabs.close());
-  expect(host.save.mock.calls.map(([, layout]) => layout.panes[0].active)).toEqual(['page:9', 'welcome']);
+  act(() => result.current.panes.open({ kind: 'page', id: '9' }));
+  act(() => result.current.panes.history(-1));
+  expect(host.save.mock.calls.map(([, layout]) => layout.panes[0].index)).toEqual([1, 0]);
   await act(async () => write.resolve());
 });
 
@@ -159,8 +188,8 @@ it('retries an unavailable read without overwriting the saved file, and retries 
   await waitFor(() => expect(result.current.restore.failed).toBe(true));
   expect(host.save).not.toHaveBeenCalled();
   act(() => result.current.restore.retry());
-  await waitFor(() => expect(result.current.tabs.route?.id).toBe('12'));
-  act(() => result.current.tabs.open({ kind: 'agents' }));
+  await waitFor(() => expect(result.current.panes.route?.id).toBe('12'));
+  act(() => result.current.panes.open({ kind: 'agents' }));
   await waitFor(() => expect(result.current.restore.failed).toBe(true));
   act(() => result.current.restore.retry());
   await waitFor(() => expect(result.current.restore.failed).toBe(false));
@@ -170,13 +199,13 @@ it('retries an unavailable read without overwriting the saved file, and retries 
 
 it('subscribes to native Close only while Factory owns the window, using the current callback', () => {
   const unsubscribe = vi.fn();
-  host.onCloseTab.mockReturnValue(unsubscribe);
+  host.onClosePane.mockReturnValue(unsubscribe);
   const first = vi.fn();
   const current = vi.fn();
   const { rerender } = renderHook(({ active, close }) => useNativeWorkspaceClose(active, close),
     { initialProps: { active: true, close: first } });
   rerender({ active: true, close: current });
-  act(() => host.onCloseTab.mock.calls[0][0]());
+  act(() => host.onClosePane.mock.calls[0][0]());
   expect(current).toHaveBeenCalledOnce();
   const dialog = document.createElement('div');
   dialog.setAttribute('role', 'dialog');
@@ -185,7 +214,7 @@ it('subscribes to native Close only while Factory owns the window, using the cur
   document.body.appendChild(dialog);
   field.focus();
   try {
-    act(() => host.onCloseTab.mock.calls[0][0]());
+    act(() => host.onClosePane.mock.calls[0][0]());
     expect(current).toHaveBeenCalledOnce();
   } finally { dialog.remove(); }
   expect(first).not.toHaveBeenCalled();

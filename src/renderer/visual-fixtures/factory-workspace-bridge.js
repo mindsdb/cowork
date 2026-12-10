@@ -64,11 +64,13 @@ window.antontron = hosted || restore || quit ? {
 if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch') {
   window.antontron.factoryWorkspace = {
     read: async () => {
-      const { boardLayout } = await import('./factory-workspace-samples');
-      return { scope: 'fixture', layout: boardLayout('R14-Relaunch') };
+      const { savedBoard } = await import('./factory-workspace-samples');
+      return { scope: 'fixture', layout: savedBoard('R14-Relaunch') };
     },
     save: async () => {},
     captureClose: async () => {},
-    onCloseTab: () => () => {},
+    onClosePane: () => () => {},
   };
+  /* Three terminal tabs came back with the panes, as the board's toast counts them. */
+  window.antontron.userTerminal = { restoredCount: async () => 3 };
 }

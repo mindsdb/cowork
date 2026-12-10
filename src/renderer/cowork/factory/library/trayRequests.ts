@@ -21,6 +21,7 @@ import {
   type TrayNoteList,
   type TrayReturned,
   type TraySendRow,
+  type TraySentPassage,
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import { factoryRouteUrl } from '../factoryRead';
@@ -88,12 +89,23 @@ function noteOf(value: unknown): TrayNote {
   };
 }
 
+function sentPassage(value: unknown, pageId: string): TraySentPassage {
+  const row = record(value);
+  const anchor = anchorOf(row.anchor);
+  const line = count(row.line);
+  const version = count(row.resolved_version);
+  if (anchor.page_id !== pageId || !line || !version) throw new MalformedBody();
+  return { note_id: text(row.note_id), anchor, line, resolved_version: version };
+}
+
 function sendOf(value: unknown): TraySendRow {
   const row = record(value);
-  if (typeof row.closed !== 'boolean') throw new MalformedBody();
+  if (typeof row.closed !== 'boolean' || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
+  const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
-    page_id: text(row.page_id),
+    page_id: pageId,
+    passages: row.passages?.map(passage => sentPassage(passage, pageId)),
     project_id: text(row.project_id),
     session_id: text(row.session_id),
     agent_name: text(row.agent_name),

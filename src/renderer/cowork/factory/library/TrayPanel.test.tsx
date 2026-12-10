@@ -3703,6 +3703,27 @@ describe('the Sent tab', () => {
     expect(rows.at(-1)).toHaveTextContent('To Start work· 1 note5 min ago');
   });
 
+  it('shows the stored answer in its own row and opens the thread even when only a version answered', async () => {
+    const passages = [{ note_id: RUNS.note_id, anchor: RUNS.anchor, resolved_version: 3, line: 3 }];
+    const { panel } = await sentTab({
+      sends: [
+        sendRow('with-reply', 'answered', 1, { passages, reply: '**The fixture resets the clock.**', answered_version: 5 }),
+        sendRow('with-version', 'answered', 2, { passages, answered_version: 4 }),
+        sendRow('no-passages', 'answered', 3, { reply: 'A retained reply without a passage.' }),
+        sendRow('still-working', 'read', 4, { passages }),
+      ],
+    });
+    const [answer, version, historical, working] = panel.getAllByRole('listitem');
+    expect(within(answer).getByText('The fixture resets the clock.').tagName).toBe('STRONG');
+    expect(within(answer).getByRole('button', { name: 'Open the thread' })).toBeEnabled();
+    expect(within(answer).getByText('Start work saved version 5')).toBeInTheDocument();
+    expect(within(version).getByText('Start work saved version 4')).toBeInTheDocument();
+    expect(within(version).getByRole('button', { name: 'Open the thread' })).toBeEnabled();
+    expect(historical).not.toHaveTextContent('A retained reply without a passage.');
+    expect(within(historical).queryByRole('button', { name: 'Open the thread' })).toBeNull();
+    expect(within(working).queryByRole('button', { name: 'Open the thread' })).toBeNull();
+  });
+
   it('reads a read send as working, with no minutes, once the writer stops working', async () => {
     const { panel } = await sentTab({ sends: [sendRow('s4', 'read', 2, { read_at: new Date().toISOString() })] }, snapshot('idle'));
     expect(panel.getByText('Start work is working on your notes')).toBeInTheDocument();

@@ -308,7 +308,7 @@
       "agentFailed": "L’agente non è riuscito",
       "holdLost": "L’agente non è più in attesa",
       "pageSuperseded": "È disponibile una versione più recente della pagina",
-      "inTab": "Rispondi nella scheda",
+      "onAgentPage": "Rispondi nella pagina dell’agente",
       "engineWithdrew": "Il motore ha ritirato la richiesta",
       "engineFailed": "Cowork non è riuscito ad avviare l’approvazione",
       "questionCanceled": "Il motore ha annullato la domanda",
@@ -660,19 +660,18 @@
     }
   },
   "workspace": {
-    "closeTab": "Chiudi scheda",
     "splitRight": "Dividi a destra",
-    "dropHere": "Rilascia per aprire la scheda in questo riquadro",
+    "closeSplit": "Chiudi la vista divisa",
     "resizePanes": "Ridimensiona i riquadri",
     "resizeTerminal": "Ridimensiona il terminale",
     "workItem": "Elemento di lavoro",
     "agent": "Agente",
     "page": "Pagina della libreria",
     "reconnecting": "Riconnessione a Cowork… Gli elenchi mantengono gli ultimi dati caricati.",
-    "restored": "{count, plural, one {È stata ripristinata # scheda.} other {Sono state ripristinate # schede.}}",
-    "restoredWithTerminals": "Sono stati ripristinati {count, plural, one {# scheda} other {# schede}} e {terminals, plural, one {# terminale} other {# terminali}}.",
+    "restored": "{count, plural, one {È stato ripristinato # riquadro.} other {Sono stati ripristinati # riquadri.}}",
+    "restoredWithTerminals": "Sono stati ripristinati {count, plural, one {# riquadro} other {# riquadri}} e {terminals, plural, one {# terminale} other {# terminali}}.",
     "restoredTerminals": "{count, plural, one {È stato ripristinato # terminale.} other {Sono stati ripristinati # terminali.}}",
-    "gone": "{count, plural, one {# scheda è stata chiusa perché il suo elemento è stato eliminato.} other {# schede sono state chiuse perché i loro elementi sono stati eliminati.}}",
+    "gone": "{count, plural, one {# vista è stata rimossa perché il suo elemento è stato eliminato.} other {# viste sono state rimosse perché i loro elementi sono stati eliminati.}}",
     "layoutUnavailable": "Impossibile leggere o salvare la disposizione dell’area di lavoro.",
     "shortcuts": "Posta in arrivo {inbox} · Agenti {agents} · Libreria {library} · Nascondi la barra laterale {sidebar}",
     "label": "Factory",
@@ -682,10 +681,11 @@
     "rowNotOnBuild": "{label}: non ancora in questa versione",
     "inboxCount": "{count, plural, one {Posta in arrivo, # richiesta aperta} other {Posta in arrivo, # richieste aperte}}",
     "agentsCount": "{count, plural, one {Agenti, # in esecuzione} other {Agenti, # in esecuzione}}",
-    "tabs": "Schede",
     "back": "Indietro",
     "forward": "Avanti",
+    "backTo": "Torna a",
     "history": "Cronologia",
+    "whereYouAre": "Dove ti trovi",
     "welcome": "Benvenuto",
     "welcomeTitle": "Inizia il tuo primo elemento di lavoro",
     "welcomeLead": "Di’ cosa vuoi che venga fatto. Factory lo pianifica, ci fa lavorare degli agenti e ti chiede quando serve una decisione."
@@ -810,6 +810,7 @@
       "leftover": "Non inviato: {agent} è stato fermato mentre Cowork scriveva, e nel suo input potrebbero esserci parole di Cowork. Lì premi Ctrl+U almeno una volta finché è vuoto e invia un messaggio, in vim dopo G e A. Poi reinvia le note."
     },
     "sent": {
+      "openThread": "Apri la discussione",
       "emptyTitle": "Ancora niente inviato.",
       "emptyBody": "Le note che invii da questa pagina compaiono qui, con quello che l’agente ne fa.",
       "loading": "Caricamento dei tuoi invii…",
@@ -833,6 +834,10 @@
       "resolve": "Risolvi",
       "takeBack": "Riporta nel vassoio",
       "resolved": "Risolti"
+    },
+    "thread": {
+      "changed": "Il testo è cambiato da allora",
+      "resolved": "Risolti ({count})"
     },
     "noteBox": {
       "label": "Nota sulla selezione",

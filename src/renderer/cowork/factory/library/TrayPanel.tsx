@@ -20,6 +20,7 @@ import { StaleBar } from '../StaleBar';
 import { fileName, isOpenSend, quoteContext, writerSession, type TrayCount, type TrayRecipient, type TrayRowAnswer } from './trayModel';
 import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
 import { clockTime } from './versionLabels';
+import { ThreadReply } from './SendThreads';
 import './tray.css';
 
 const MINUTE = 60_000;
@@ -30,16 +31,16 @@ interface TrayButtonProps {
   count: TrayCount;
   open: boolean;
   onClick: () => void;
-  buttonRef?: Ref<HTMLButtonElement>;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /* "Tray 3" while the page has notes, "Tray 4" for its open sends when it
    has none, else "Tray" alone. */
-export function TrayButton({ count, open, onClick, buttonRef }: TrayButtonProps) {
+export function TrayButton({ count, open, onClick, ref }: TrayButtonProps) {
   const { t } = useTranslation('factory');
   const label = count.kind === 'notes' ? t('tray.buttonNotes', { count: count.count })
     : count.kind === 'sent' ? t('tray.buttonSent', { count: count.count }) : undefined;
-  return <Button ref={buttonRef} size="sm" variant={open ? 'tinted' : 'default'} aria-pressed={open} aria-label={label}
+  return <Button ref={ref} size="sm" variant={open ? 'tinted' : 'default'} aria-pressed={open} aria-label={label}
     onClick={onClick}>
     <span className="inline-flex items-center gap-1.5">
       <Inbox size={14} strokeWidth={1.8} aria-hidden="true" />
@@ -54,6 +55,7 @@ interface TrayPanelProps {
   /* The page's path, whose file name each row's file:line names. */
   path: string;
   onClose: () => void;
+  onOpenThread?: (sendId: string) => void;
 }
 
 /* Where focus goes once an action took away the control that had it: the
@@ -100,7 +102,7 @@ export type TrayFocus = ReturnType<typeof useTrayFocus>;
 const sentTabOf = (focus: TrayFocus) => focus.find('[data-tray-tab="sent"]');
 const notesTabOf = (focus: TrayFocus) => focus.find('[data-tray-tab="notes"]');
 
-export function TrayPanel({ tray, path, onClose }: TrayPanelProps) {
+export function TrayPanel({ tray, path, onClose, onOpenThread }: TrayPanelProps) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const aside = useRef<HTMLElement>(null);
@@ -140,7 +142,7 @@ export function TrayPanel({ tray, path, onClose }: TrayPanelProps) {
           <SendFooter tray={tray} writer={tray.recipient} onSend={send} />
         </TabPanel>
         <TabPanel value="sent" className="flex min-h-0 flex-1 flex-col gap-2.5 pt-2.5">
-          <SentTab tray={tray} focus={focus} />
+          <SentTab tray={tray} focus={focus} onOpenThread={onOpenThread} />
         </TabPanel>
       </Tabs>
     </div>
@@ -450,7 +452,7 @@ function resolvable(send: TraySendRow): boolean {
   return isOpenSend(send) && send.state !== 'sending';
 }
 
-function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
+function SentTab({ tray, focus, onOpenThread }: Pick<TrayPanelProps, 'tray' | 'onOpenThread'> & { focus: TrayFocus }) {
   const { t } = useTranslation('factory');
   const { rows, loadedAt, failed, reload } = tray.sends;
   if (failed) return <LoadFailed message={t('tray.sent.loadError')} retry={reload} />;
@@ -492,7 +494,7 @@ function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
           <ReturnedRow returned={returned} words={returnedWords} />
         </ul>}
         {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
-          {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray}
+          {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} onOpenThread={onOpenThread}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
             onTakeBack={() => takeBack(send.send_id)} />)}
         </ul>}
@@ -526,7 +528,7 @@ const STATE_TONE: Partial<Record<TraySendRow['state'], string>> = {
   typed: CYAN, next_step: CYAN, read: CYAN, answered: 'text-[color:var(--success)]', resolved: 'text-ink-3',
 };
 
-interface SentRowProps {
+interface SentRowProps extends Pick<TrayPanelProps, 'onOpenThread'> {
   send: TraySendRow;
   tray: LibraryTray;
   /* Each open row's actions, which a Resolved row doesn't take. */
@@ -540,9 +542,10 @@ interface SentRowProps {
    A send that came back says why with its return's words (returnWords), as
    the Notes tab does, offers neither, and draws the board's amber attention
    border (.sdi.att). */
-function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
+function SentRow({ send, tray, onResolve, onTakeBack, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
   const { t: tInbox } = useTranslation('factoryInbox');
+  const { t: library } = useTranslation('factoryLibrary');
   const now = useNow();
   const snapshot = useInboxSnapshot();
   const agent = send.agent_name;
@@ -562,6 +565,17 @@ function SentRow({ send, tray, onResolve, onTakeBack }: SentRowProps) {
       <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`}>{state}</p>
+    {!returned && send.state === 'answered' && Boolean(send.passages?.length) && <>
+      {send.reply && <div className="min-w-0 border-0 border-s-2 border-solid border-line ps-2">
+        <ThreadReply text={send.reply} />
+      </div>}
+      {send.answered_version !== null && <p className="m-0 text-[12.5px] text-ink-2">
+        {library('versions.saved', { writer: agent, version: send.answered_version })}
+      </p>}
+      {onOpenThread && <Button size="sm" className="justify-self-start" onClick={() => onOpenThread(send.send_id)}>
+        {t('tray.sent.openThread')}
+      </Button>}
+    </>}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}

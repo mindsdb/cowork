@@ -35,6 +35,13 @@ export interface ProposalRecovery {
  * and the folder its agent starts in on Claude Code. */
 type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
 
+/* The user's own click on "Ask in the Inbox for this agent", with the
+   harness the card showed when they made it. */
+interface AskFirstClick {
+  readonly harness: StartHarness;
+  readonly on: boolean;
+}
+
 /* `shownChecks`: the checks a Start click showed, which its launch options carry. */
 export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
@@ -73,8 +80,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const startLineLabel = useId();
   const [launching, setLaunching] = useState(false);
   const [held, setHeld] = useState(false);
-  /* "Ask in the Inbox for this agent", for the harness the card shows. */
-  const [askFirst, setAskFirst] = useState(false);
+  /* The card's props can bring a new proposal while it shows, on another
+     harness too, so the card keeps only the user's click and its harness. */
+  const [askFirstClick, setAskFirstClick] = useState<AskFirstClick | null>(null);
   /* The hand-off this card's Start answers, kept while the launch runs, so the
      card stays routed once that hand-off closes. The hand-off's own recovery
      holds a go that needs Retry or Start anyway. A writer's folders follow
@@ -99,6 +107,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     ...(proposedHarness !== 'claude_code' && { harness: proposedHarness }),
   };
   const pickedHarness = picked.harness ?? 'claude_code';
+  /* "Ask in the Inbox for this agent" on the harness the card shows: the
+     user's click on that harness, else on for Claude Code, and off for a
+     Codex tab or the engine, whose line offers it only beside a warning. */
+  const askFirst = askFirstClick?.harness === pickedHarness ? askFirstClick.on : pickedHarness === 'claude_code';
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
      harness's, as cowork-server's start_line_for_harness does, so the card
@@ -119,7 +131,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const choosePick = (next: FactoryStartPick) => {
     const nextHarness = next.harness ?? 'claude_code';
     if (nextHarness !== pickedHarness) {
-      setAskFirst(false);
+      /* A switch drops the click, so each harness shows its own default again. */
+      setAskFirstClick(null);
       /* A hand-off's line opens with the sidecar's words for the harness the
          card shows, which name the agent's skills only where they reach. The
          line, edited or not, takes the picked harness's words in their place,
@@ -157,7 +170,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* A settings file the reading names as unknown stops the launch after the
      branch and worktree exist, so Start stays off until it reads again. */
   const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
-  const keepAskFirst = useCallback((on: boolean) => setAskFirst(on), []);
+  const keepAskFirst = useCallback((on: boolean) => setAskFirstClick({ harness: pickedHarness, on }), [pickedHarness]);
   /* A writer's opening is the go's: a routed Start's go is the hand-off's. */
   const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
   const openingSeq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
@@ -313,9 +326,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {/* A hand-off's card heads its checks itself (HostedStartComposer). */}
         {!later && permission && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
         {branch.active && <BranchLine line={branch} agent={agent} projectId={projectId} launching={launching} />}
-        {/* Keyed by harness, so a switch drops the other line's open copies and copy state. */}
+        {/* Keyed by harness, so a switch drops the other line's open copies and
+            copy state. A saved go shows the pick it recorded, which holds
+            ask_first only when it was on. */}
         {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-          flowAgent={proposal.flow_agent} agent={agent} askFirst={approved?.pick.ask_first ?? askFirst} onAskFirst={keepAskFirst}
+          flowAgent={proposal.flow_agent} agent={agent} askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
           disabled={Boolean(approved || held || launching)} />}
         {writerOpening && <WorktreeCheck call={preview.call} agent={agent} onHolderEnded={preview.refresh} />}
         {later && <div className="factory-handoff__line">

@@ -268,7 +268,7 @@ it('loads an existing watcher stop when the Library opens, even if the project h
 });
 
 async function openWatchedPage(mode: string) {
-  if (mode === 'workspace tab') {
+  if (mode === 'page view') {
     render(<FactoryLibraryTab {...workspacePageProps()} />);
   } else {
     render(<FactoryLibrary projects={[project]} serverOnline />);
@@ -278,7 +278,7 @@ async function openWatchedPage(mode: string) {
   await waitFor(() => expect(Stream.instances).toHaveLength(1));
 }
 
-it.each(['Library', 'workspace tab'])('refreshes an outside edit and a link change from the %s without announcing a save by the writer', async mode => {
+it.each(['Library', 'page view'])('refreshes an outside edit and a link change from the %s without announcing a save by the writer', async mode => {
   const state = fixture([summary]);
   await openWatchedPage(mode);
   state.markdown = 'Saved by the agent.';
@@ -304,7 +304,7 @@ it.each(['Library', 'workspace tab'])('refreshes an outside edit and a link chan
   await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
 });
 
-it.each(['Library', 'workspace tab'])('rechecks the open file in the %s when a watcher notification keeps the same version', async mode => {
+it.each(['Library', 'page view'])('rechecks the open file in the %s when a watcher notification keeps the same version', async mode => {
   const state = fixture([summary]);
   await openWatchedPage(mode);
   const notify = () => act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
@@ -2263,13 +2263,13 @@ it('opens a Library list row in the workspace without changing the list view', a
 it('restores a page by ID, marks it read only when shown, and keeps its Versions panel', async () => {
   const state = fixture([summary]);
   const props = { pageId: summary.page_id, requests: new LibraryRequests(), serverOnline: true,
-    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onClose: vi.fn() };
+    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn() };
   const view = render(<FactoryLibraryTab {...props} active={false} />);
   await screen.findByText(state.markdown);
   expect(state.pages[0].read_at).toBeNull();
   view.rerender(<FactoryLibraryTab {...props} active />);
   await waitFor(() => expect(state.pages[0].read_at).not.toBeNull());
-  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title);
+  expect(props.onOutcome).toHaveBeenCalledWith('ready', summary.title, { id: 'wi_12', title: 'Fix login' });
   expect(screen.getByRole('button', { name: 'Versions' })).toBeVisible();
 });
 
@@ -2277,7 +2277,7 @@ it('closes only an absent restored page and retries an unreachable page', async 
   const state = fixture([summary]);
   state.pageErrors[summary.page_id] = 503;
   const props = { pageId: summary.page_id, requests: new LibraryRequests(), serverOnline: true,
-    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onClose: vi.fn() };
+    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn() };
   render(<FactoryLibraryTab {...props} />);
   await screen.findByRole('button', { name: 'Retry' });
   expect(props.onOutcome).toHaveBeenCalledWith('error');
@@ -2289,7 +2289,7 @@ it('closes only an absent restored page and retries an unreachable page', async 
 
 function workspacePageProps() {
   return { pageId: summary.page_id, requests: new LibraryRequests(), serverOnline: true,
-    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onClose: vi.fn(), onRemoved: vi.fn() };
+    onOpenPage: vi.fn(), onOutcome: vi.fn(), onList: vi.fn(), onBack: vi.fn(), onRemoved: vi.fn() };
 }
 
 it('returns a cross-project page reminder to its owning workspace list with its retry and Undo', async () => {
@@ -2388,7 +2388,7 @@ it('removes a confirmed trashed page from the workspace when its open reader ref
   state.pageErrors[summary.page_id] = 503;
   act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
   await waitFor(() => expect(props.onRemoved).toHaveBeenCalledWith(summary.page_id));
-  expect(props.onClose).not.toHaveBeenCalled();
+  expect(props.onBack).not.toHaveBeenCalled();
 });
 
 it('keeps an unlisted private note until its own endpoint confirms removal', async () => {

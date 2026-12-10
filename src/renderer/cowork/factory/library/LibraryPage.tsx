@@ -14,7 +14,7 @@ import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { PageHeader } from '../../components/collection';
 import { isDeletable, pageGroup, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
-import { LibraryReader, type LibraryPageText } from './LibraryReader';
+import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
@@ -22,6 +22,7 @@ import {
 import { relativePageTarget } from './relativePage';
 import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
 import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
+import { HistoricalPage } from './HistoricalPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
 import { LoadError } from './LoadError';
@@ -181,7 +182,7 @@ function useEditOpening(
     if (current && opens) openEditor(current, focus, wait.claim);
     else releasePageEdit(wait.pageId, wait.claim);
   }
-  /* An edit of the page open in another pane or tab finishes first, and
+  /* An edit of the page open in another view finishes first, and
      the wait for its closing save lets this one open on what it saved. The
      page claims the edit while it waits, so another page of it that mounts
      meanwhile leaves the draft to this one. When Edit is pressed in two
@@ -197,7 +198,7 @@ function useEditOpening(
      where the draft's restored line and Discard show. It looks once per page,
      never on a page whose file is read-only, and again after the wait, since
      a save on its way can take the draft. A draft that an edit open in
-     another pane or tab is writing, or about to open on, isn't one to
+     another view is writing, or about to open on, isn't one to
      restore, so the page opens in Read beside that edit. The editor takes
      focus only in the pane that has the user's. A look whose wait was
      abandoned, as React's development remount abandons it, looks again. */
@@ -229,24 +230,6 @@ function saveEditShortcut(event: KeyboardEvent, edit: PageEditView) {
   if (dialogOwnsFactoryKeys(target) || (target instanceof Element && target.closest('[role="menu"]'))) return;
   event.preventDefault();
   void edit.save();
-}
-
-/* The source line of the block at the top of the reader's view, as the
-   reader finds its place: the last block, in document order, that starts at
-   or above the view's top edge. A reader at its top answers nothing, so Edit
-   opens at the page's top. An image repeats its fence's data-line inside a
-   diagram's wrapper, which owns the line. */
-function readerTopLine(article: HTMLElement | null): number | undefined {
-  const reader = article?.querySelector<HTMLElement>('.library-reader');
-  if (!reader || reader.scrollTop <= 0) return undefined;
-  const edge = reader.getBoundingClientRect().top + 1;
-  let line: number | undefined;
-  for (const block of reader.querySelectorAll<HTMLElement>('[data-line]')) {
-    if (block.parentElement?.closest('[data-mermaid-source]')) continue;
-    if (block.getBoundingClientRect().top > edge) break;
-    line = Number(block.getAttribute('data-line'));
-  }
-  return line;
 }
 
 /* Asks, from an event, that the switch option the user pressed takes focus
@@ -487,6 +470,10 @@ export function LibraryPage({
   }, [summary.page_id]);
   const [copyFailedFor, setCopyFailedFor] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [history, setHistory] = useState<{ pageId: string; version: number } | null>(null);
+  const [threadTarget, setThreadTarget] = useState<{ pageId: string; sendId: string; seq: number } | null>(null);
+  if (history && history.pageId !== summary.page_id) setHistory(null);
+  if (threadTarget && threadTarget.pageId !== summary.page_id) setThreadTarget(null);
   const [diff, setDiff] = useState<{ pageId: string; before: number; after: number } | null>(null);
   // A diff belongs to the page it opened on, so leaving that page closes it.
   if (diff && diff.pageId !== summary.page_id) setDiff(null);
@@ -574,7 +561,7 @@ export function LibraryPage({
     pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null, workItemTitle: summary.work_item_title },
   });
-  const trayButton = useRef<HTMLButtonElement>(null);
+  const [trayButton, setTrayButton] = useState<HTMLButtonElement | null>(null);
   const raced = saved?.concurrent_with ?? null;
   /* Moves the page to the Trash, once `saved` ends when it is given. In
      Edit, that is the draft's save: the sidecar refuses a save of a page in
@@ -652,28 +639,27 @@ export function LibraryPage({
      that sits nowhere goes back to what shows in the editor's place, so
      typing and Cmd-S reach the page again: when the page shows again with
      focus on the document's body or still in the panel that hid, and when
-     the shell drops focus from the page's own workspace tab a frame after a
-     mouse click on it. Focus the user moves along the tab strip with the
-     arrow keys moves from tab to tab, never to nowhere, so it stays there.
-     The tab loses focus to nowhere in two other ways, which leave focus
-     where they put it: the window loses focus, as on a switch to another
-     app, and a mouse press on something that takes no focus, such as text,
-     drops focus to the body while the button is down. The shell's drop
-     comes after the button is up. */
+     the shell drops focus from a control in the bar of the page's own pane,
+     such as Forward or the breadcrumb, a frame after a mouse click on it.
+     A bar control loses focus to nowhere in two other ways, which leave
+     focus where they put it: the window loses focus, as on a switch to
+     another app, and a mouse press on something that takes no focus, such
+     as text, drops focus to the body while the button is down. The shell's
+     drop comes after the button is up. */
   const editShown = editing !== null && visible && navigationActive;
   useEffect(() => {
     if (!editShown) return;
     const focused = document.activeElement;
     if (!focused || focused === document.body || focused.closest('[hidden]')) editHandle.current?.focus();
-    const panel = article.current?.closest('[role="tabpanel"]');
-    if (!panel?.id) return;
     let buttonDown = false;
     const pressed = () => { buttonDown = true; };
     const released = () => { buttonDown = false; };
     const dropped = (event: FocusEvent) => {
       if (event.relatedTarget !== null || buttonDown || !document.hasFocus()) return;
-      const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
-      if (tab?.getAttribute('aria-controls') === panel.id) editHandle.current?.focus();
+      /* The page listens only while its pane is active, and a press on the
+         other pane's bar makes that pane active first, so a bar here is the
+         page's own. */
+      if (event.target instanceof Element && event.target.closest('.factory-workspace__bar')) editHandle.current?.focus();
     };
     document.addEventListener('mousedown', pressed, true);
     document.addEventListener('mouseup', released, true);
@@ -740,7 +726,7 @@ export function LibraryPage({
           toolbar={<>
             {viewSwitch}
             <span className="flex flex-wrap items-center justify-end gap-0.5">
-              <TrayButton count={tray.count} open={tray.open} onClick={tray.toggle} buttonRef={trayButton} />
+              <TrayButton count={tray.count} open={tray.open} onClick={tray.toggle} ref={setTrayButton} />
               {versionsButton}
               <Button size="sm" variant="subtle" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
               {moreMenu}
@@ -766,7 +752,8 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={shownDiff ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
-              tray={tray.reader} header={headerInReader ? header : null}
+              tray={{ ...tray.reader, threadTarget,
+                onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
               loadRelativePage={async (path, fromPageId) => {
@@ -871,10 +858,18 @@ export function LibraryPage({
       onRestored={retry} onFileRefused={retry} />}
     {/* The Tray button sits in the header, which scrolls with the reader, so
         focus goes back to it without scrolling the reader to the top. */}
+    {!edit && history && history.pageId === summary.page_id && visible &&
+      <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
+        version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
     {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
+      onOpenThread={sendId => {
+        setDiff(null);
+        tray.close();
+        setThreadTarget(previous => ({ pageId: summary.page_id, sendId, seq: (previous?.seq ?? 0) + 1 }));
+      }}
       onClose={() => {
         tray.close();
-        trayButton.current?.focus({ preventScroll: true });
+        trayButton?.focus({ preventScroll: true });
       }} />}
     </div>;
   }

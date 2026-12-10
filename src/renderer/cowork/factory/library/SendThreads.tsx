@@ -1,0 +1,117 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import type { TraySendRow } from '../../../../shared/factory-contract';
+import { useTranslation } from '../../../lib/i18n';
+import { MarkdownContent } from '../../components/markdown/MarkdownContent';
+import Button from '../../components/ui/Button';
+import Collapsible from '../../components/ui/Collapsible';
+import type { ReaderTray } from './trayReader';
+
+export function ThreadReply({ text }: { text: string }) {
+  return <MarkdownContent reader text={text} size="dense" />;
+}
+
+type Passage = NonNullable<TraySendRow['passages']>[number];
+export interface PlacedThread {
+  send: TraySendRow;
+  first: Passage;
+  /* Null when the resolver could no longer find the first passage. */
+  top: number | null;
+}
+
+function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThread; tray: ReaderTray }) {
+  const { t } = useTranslation('factory');
+  const { t: library } = useTranslation('factoryLibrary');
+  const [resolving, setResolving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function resolve() {
+    if (!tray.onResolveSend) return;
+    setResolving(true);
+    setFailed(false);
+    try {
+      setFailed(!await tray.onResolveSend(send.send_id));
+    } finally {
+      setResolving(false);
+    }
+  }
+  const quote = first.anchor;
+  const savedVersion = send.answered_version;
+  return <article tabIndex={-1} aria-label={quote.quote} data-send-thread={send.send_id} className="library-send-thread">
+    <blockquote>{quote.end_quote === null ? quote.quote : `${quote.quote}…${quote.end_quote}`}</blockquote>
+    {send.reply && <div className="library-thread-answer">
+      <strong>{send.agent_name}</strong>
+      <ThreadReply text={send.reply} />
+    </div>}
+    {savedVersion !== null && <button type="button" className="library-thread-version"
+      onClick={() => tray.onOpenVersion?.(savedVersion)}>
+      {library('versions.saved', { writer: send.agent_name, version: savedVersion })}
+    </button>}
+    {top === null && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
+      {library('history.version', { version: first.resolved_version })}
+    </button>}
+    {failed && <p role="alert">{t('tray.failures.resolve')}</p>}
+    {send.state !== 'resolved' && send.state !== 'sending' && tray.onResolveSend &&
+      <Button size="sm" className="justify-self-end" disabled={!tray.connected || resolving} onClick={() => void resolve()}>
+        {t('tray.sent.resolve')}
+      </Button>}
+  </article>;
+}
+
+const GAP = 8;
+
+/* The margin is outside the page's Markdown body. A thread's words therefore
+   never become candidates when another passage is placed. Cards flow down
+   the margin if two passages are closer than the height of the first card. */
+export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[]; tray: ReaderTray }) {
+  const { t } = useTranslation('factory');
+  const rail = useRef<HTMLDivElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
+  const lastTarget = useRef<ReaderTray['threadTarget']>(null);
+  const anchored = threads.filter(thread => thread.top !== null && thread.send.state !== 'resolved')
+    .sort((a, b) => a.top! - b.top!);
+  const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
+  const resolved = threads.filter(thread => thread.send.state === 'resolved');
+  useLayoutEffect(() => {
+    const holder = cards.current;
+    if (!holder) return;
+    const children = Array.from(holder.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
+    function place() {
+      let end = 0;
+      for (const card of children) {
+        const margin = Math.max(0, Number(card.dataset.top) - end);
+        card.style.marginBlockStart = margin + 'px';
+        end += margin + card.offsetHeight + GAP;
+      }
+    }
+    place();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
+    children.forEach(child => observer?.observe(child));
+    return () => observer?.disconnect();
+  }, [threads]);
+
+  useLayoutEffect(() => {
+    const target = tray.threadTarget;
+    if (!target || (lastTarget.current?.seq === target.seq && lastTarget.current?.sendId === target.sendId)) return;
+    const card = Array.from(rail.current?.querySelectorAll<HTMLElement>('[data-send-thread]') ?? [])
+      .find(node => node.dataset.sendThread === target.sendId);
+    if (!card) return;
+    lastTarget.current = target;
+    card.scrollIntoView({ block: 'center' });
+    card.focus({ preventScroll: true });
+  }, [tray.threadTarget, threads]);
+  return <div className="library-thread-margin" ref={rail}>
+    <div className="library-thread-stack" ref={cards}>
+      {anchored.map(thread => <div key={thread.send.send_id} data-top={thread.top}>
+        <SendThread thread={thread} tray={tray} />
+      </div>)}
+    </div>
+    {orphaned.length > 0 && <section className="library-thread-group">
+      <h3>{t('tray.thread.changed')}</h3>
+      {orphaned.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
+    </section>}
+    {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}>
+      <div className="library-thread-group">
+        {resolved.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
+      </div>
+    </Collapsible>}
+  </div>;
+}

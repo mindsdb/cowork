@@ -308,7 +308,7 @@
       "agentFailed": "Agent fehlgeschlagen",
       "holdLost": "Der Agent wartet nicht mehr",
       "pageSuperseded": "Eine neuere Version der Seite ist verfügbar",
-      "inTab": "Im Tab antworten",
+      "onAgentPage": "Auf der Seite des Agenten antworten",
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
@@ -660,19 +660,18 @@
     }
   },
   "workspace": {
-    "closeTab": "Tab schließen",
     "splitRight": "Nach rechts teilen",
-    "dropHere": "Hier ablegen, um den Tab in diesem Bereich zu öffnen",
+    "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
     "resizeTerminal": "Terminalgröße ändern",
     "workItem": "Arbeitsaufgabe",
     "agent": "Agent",
     "page": "Bibliotheksseite",
     "reconnecting": "Verbindung zu Cowork wird wiederhergestellt… Die Listen zeigen den letzten Stand.",
-    "restored": "{count, plural, one {# Tab wurde wiederhergestellt.} other {# Tabs wurden wiederhergestellt.}}",
-    "restoredWithTerminals": "{count, plural, one {# Tab} other {# Tabs}} und {terminals, plural, one {# Terminal} other {# Terminals}} wurden wiederhergestellt.",
+    "restored": "{count, plural, one {# Bereich wurde wiederhergestellt.} other {# Bereiche wurden wiederhergestellt.}}",
+    "restoredWithTerminals": "{count, plural, one {# Bereich} other {# Bereiche}} und {terminals, plural, one {# Terminal} other {# Terminals}} wurden wiederhergestellt.",
     "restoredTerminals": "{count, plural, one {# Terminal wurde wiederhergestellt.} other {# Terminals wurden wiederhergestellt.}}",
-    "gone": "{count, plural, one {# Tab wurde geschlossen, weil sein Eintrag gelöscht wurde.} other {# Tabs wurden geschlossen, weil ihre Einträge gelöscht wurden.}}",
+    "gone": "{count, plural, one {# Ansicht wurde entfernt, weil ihr Eintrag gelöscht wurde.} other {# Ansichten wurden entfernt, weil ihre Einträge gelöscht wurden.}}",
     "layoutUnavailable": "Das Arbeitsbereichslayout konnte nicht gelesen oder gespeichert werden.",
     "shortcuts": "Posteingang {inbox} · Agenten {agents} · Bibliothek {library} · Seitenleiste ausblenden {sidebar}",
     "label": "Factory",
@@ -682,10 +681,11 @@
     "rowNotOnBuild": "{label}: in diesem Build noch nicht verfügbar",
     "inboxCount": "{count, plural, one {Posteingang, # offene Anfrage} other {Posteingang, # offene Anfragen}}",
     "agentsCount": "{count, plural, one {Agenten, # läuft} other {Agenten, # laufen}}",
-    "tabs": "Tabs",
     "back": "Zurück",
     "forward": "Vorwärts",
+    "backTo": "Zurück zu",
     "history": "Verlauf",
+    "whereYouAre": "Aktueller Ort",
     "welcome": "Willkommen",
     "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
     "welcomeLead": "Sagen Sie, was erledigt werden soll. Factory plant es, lässt Agenten daran arbeiten und fragt Sie, wenn eine Entscheidung nötig ist."
@@ -810,6 +810,7 @@
       "leftover": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und Coworks Worte sind vielleicht in der Eingabe. Leeren Sie sie mit mindestens einem Ctrl+U, schicken Sie eine Nachricht, in vim nach G und A. Senden Sie dann neu."
     },
     "sent": {
+      "openThread": "Thread öffnen",
       "emptyTitle": "Noch nichts gesendet.",
       "emptyBody": "Notizen, die Sie von dieser Seite senden, erscheinen hier, mit dem, was der Agent damit macht.",
       "loading": "Ihre Sendungen werden geladen…",
@@ -833,6 +834,10 @@
       "resolve": "Erledigen",
       "takeBack": "Zurück in die Ablage",
       "resolved": "Erledigt"
+    },
+    "thread": {
+      "changed": "Text inzwischen geändert",
+      "resolved": "Erledigt ({count})"
     },
     "noteBox": {
       "label": "Notiz zur Auswahl",

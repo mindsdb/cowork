@@ -6,7 +6,7 @@
     "list": "Em uma lista",
     "item": "Em um item de trabalho",
     "ask": "Em uma solicitação",
-    "tabs": "Abas, painéis e terminal",
+    "panes": "Histórico, painéis e terminal",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
     "capture": "Registrar um afazer",
@@ -33,7 +33,7 @@
     "dismissAsk": "Fechar sem responder",
     "back": "Voltar",
     "forward": "Avançar",
-    "closeTab": "Fechar a aba",
+    "closePane": "Fechar a visualização dividida",
     "split": "Dividir à direita",
     "otherPane": "Abrir um link no outro painel",
     "toggleTerminal": "Mostrar ou ocultar o terminal",
@@ -62,6 +62,13 @@
     "noPriority": "Sem prioridade"
   },
   "inbox": "Caixa de entrada",
+  "sidebar": {
+    "agentsOn": "Agentes de {title}",
+    "findings": "Resultados",
+    "findingsFrom": "Resultados de {title}",
+    "showAll": "Mostrar tudo",
+    "openInSplit": "Abrir na visualização dividida"
+  },
   "workItems": "Itens de trabalho",
   "capture": "Registrar um afazer (C)",
   "groups": {
@@ -237,6 +244,21 @@
     "interrupted": "Interrompido",
     "failed": "Falhou",
     "done": "Concluído"
+  },
+  "sideBarAgentStates": {
+    "starting": "iniciando",
+    "waiting_on_trust": "aguardando confiança",
+    "waiting_on_approval": "aguardando aprovação",
+    "working": "trabalhando",
+    "needs_you": "precisa de você",
+    "waiting_outside": "aguardando externamente",
+    "limit_reached": "limite de uso",
+    "idle": "inativo",
+    "stopping": "parando",
+    "stopped": "parado",
+    "interrupted": "interrompido",
+    "failed": "falhou",
+    "done": "concluído"
   },
   "partStates": {
     "proposed": "Proposta",
