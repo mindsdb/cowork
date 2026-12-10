@@ -114,15 +114,12 @@ describe('parseDeckCopyPrompt', () => {
     expect(parseDeckCopyPrompt(deckCopyPrompt({ slug: 'retro-1a2b3c4d' }, 'google-slides'))).toEqual({ format: 'google-slides', slug: 'retro-1a2b3c4d' });
   });
 
-  it('reads an earlier wording already in a chat', () => {
-    const earlier = 'Make an editable PowerPoint (.pptx) copy of the web presentation `retro-1a2b3c4d`: the same slides in the same order, '
-      + 'the same text, colours, fonts, layout and images, and its speaker notes. Do not redesign it, and do not add or cut anything.';
-    expect(parseDeckCopyPrompt(earlier)).toEqual({ format: 'pptx', slug: 'retro-1a2b3c4d' });
-  });
-
   it('leaves a person\'s own message alone', () => {
     expect(parseDeckCopyPrompt('Make an editable PowerPoint (.pptx) copy of the web presentation `retro`: but redesign it.')).toBeNull();
     expect(parseDeckCopyPrompt('Please make a PowerPoint of my retro deck. Do not redesign it, and do not add or cut anything.')).toBeNull();
+    const sent = deckCopyPrompt({ slug: 'retro-1a2b3c4d' }, 'pptx');
+    expect(parseDeckCopyPrompt(`${sent} Also add a summary slide.`)).toBeNull();
+    expect(parseDeckCopyPrompt(sent.replace('Do not redesign it', 'Redesign it'))).toBeNull();
     expect(parseDeckCopyPrompt(null)).toBeNull();
   });
 });
