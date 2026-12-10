@@ -20,7 +20,9 @@
       "deleting": "正在删除…",
       "copyMessage": "复制消息",
       "copyResponse": "复制回复",
-      "agentFallback": "智能体"
+      "agentFallback": "智能体",
+      "submittedData": "已提交的数据",
+      "plan": "计划"
     },
     "incomplete": {
       "spendCeiling": "已提前停止：此任务已达到 token 预算上限。",
@@ -74,7 +76,13 @@
       "liveArtifact": "实时产物",
       "deletedBadge": "已删除",
       "share": "分享",
-      "shareTooltip": "选择谁可以打开"
+      "shareTooltip": "选择谁可以打开",
+      "goToLatestTooltip": "滚动到最新版本",
+      "openLink": "打开链接",
+      "openLinkTooltip": "在新标签页中打开产物的链接",
+      "updatedSeeBelow": "已更新。最新版本见下方。",
+      "previewThisVersion": "预览此版本",
+      "hideVersionPreview": "隐藏此版本"
     },
     "kinds": {
       "provider": "提供商",
@@ -92,20 +100,24 @@
       "taskStopped": "任务已停止",
       "providerLimitBody": "已达到提供商的用量上限。开始其他任务前，请联系管理员。",
       "addFunds": "充值",
+      "balanceEmptyAirOnPlan": "你的余额为零，因此无法运行此模型。你的套餐额度仍可用于 MindsHub Air。",
       "switchToAir": "切换到 MindsHub Air",
       "balanceRanOut": "任务完成前你的余额已用完。开始其他任务前，请先充值。",
-      "balanceEmptyAirLeft": "你的余额为零，因此无法运行此模型。MindsHub Air 仍有免费额度可用。",
+      "balanceEmptyAirLeft": "你的余额为零，因此无法运行此模型。MindsHub Air 仍可使用你的免费额度运行。",
+      "askAdmin": "请让你所在组织的管理员充值。",
+      "autoTopUpYouCan": "你也可以设置自动充值。",
       "providerUnavailableTitle": "提供商暂时不可用",
       "providerPausedBody": "提供商已暂停处理请求。请稍后重试，或联系管理员。",
-      "freeAirPausedTitle": "免费的 MindsHub Air 已暂停",
+      "freeAirPausedTitle": "免费模型已暂停",
       "connectProviderTitle": "连接提供商，开始对话",
       "providerSetupRequiredTitle": "需要设置提供商",
-      "connectProviderBody": "从 MindsHub 开始，即可获得 MindsHub Air 的免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥。",
+      "connectProviderBody": "从 MindsHub 开始，即可获得免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥。",
       "providerSetupRequiredBody": "开始任务前，请让运营方配置模型提供商。",
       "startForFree": "免费开始",
       "openSettings": "打开设置",
       "autoTopUpFailedTitle": "自动充值失败",
       "autoTopUpFailedBody": "无法为你的余额充值。请充值或更新付款方式，以便任务继续运行。",
+      "autoTopUpFailedBodyFundsOnly": "无法从你的银行卡扣款。请充值以继续。",
       "rateLimitedTitle": "请求过于频繁",
       "tryAgainIn": "{seconds} 秒后重试",
       "tryAgain": "重试",
@@ -113,24 +125,41 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {你所在组织的每日预算已用完} month {你所在组织的每月预算已用完} year {你所在组织的每年预算已用完} other {你所在组织的预算已用完}}} workspace {{period, select, day {此工作区的每日预算已用完} month {此工作区的每月预算已用完} year {此工作区的每年预算已用完} other {此工作区的预算已用完}}} api_key {{period, select, day {此 API 密钥的每日预算已用完} month {此 API 密钥的每月预算已用完} year {此 API 密钥的每年预算已用完} other {此 API 密钥的预算已用完}}} team {{period, select, day {你所在团队的每日预算已用完} month {你所在团队的每月预算已用完} year {你所在团队的每年预算已用完} other {你所在团队的预算已用完}}} member {{period, select, day {你的每日预算已用完} month {你的每月预算已用完} year {你的每年预算已用完} other {你的预算已用完}}} other {{period, select, day {每日预算已用完} month {每月预算已用完} year {每年预算已用完} other {预算已用完}}}}",
       "viewBudgets": "查看预算",
       "balanceRanOutMobile": "任务完成前你的余额已用完。",
+      "balanceRanOutMember": "任务完成前你的余额已用完。请让你所在组织的管理员充值。",
       "autoTopUpFailedBodyMobile": "无法从你的银行卡扣款。",
+      "autoTopUpFailedBodyMember": "无法从你的银行卡扣款。请让你所在组织的管理员充值或更新付款方式。",
       "connectProviderBodyMobile": "在“设置”中连接你自己的提供商。",
       "windowUsedUpTitle": "套餐额度已用完",
       "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
       "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
       "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。"
+      "windowPausedUntilMember": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。请让你所在组织的管理员充值。",
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "windowPausedMember": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。请让你所在组织的管理员充值。",
+      "windowUsedUpBalanceOffTitle": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
+      "windowPausedUntilBalanceOff": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedUntilBalanceOffMember": "已暂停至 {time}。请让你组织的所有者开启余额使用。",
+      "windowPausedBalanceOff": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedBalanceOffMember": "已暂停至额度重置。请让你组织的所有者开启余额使用。",
+      "windowPausedUntilBalanceOffFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedUntilBalanceOffFundsMember": "已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
+      "windowPausedBalanceOffFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedBalanceOffFundsMember": "已暂停至额度重置。请让你组织的所有者开启余额使用并充值。",
+      "turnOnBalanceUse": "开启余额使用",
+      "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
+      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
     "usageAlert": {
-      "freeLow": "Air 免费额度剩余 {percent}",
-      "freeLowRefills": "Air 免费额度剩余 {percent} · {time} 恢复",
-      "freeUsed": "Air 免费额度已用完 · 正在使用你的余额",
-      "freeUsedUntil": "Air 免费额度已用完 · {time} 前将使用你的余额",
-      "windowLow": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
-      "windowLowResets": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度 · {time} 重置",
+      "freeLow": "免费额度剩余 {percent}",
+      "freeLowRefills": "免费额度剩余 {percent} · {time} 有更多可用",
+      "freeUsed": "免费额度已用完 · 正在使用你的余额",
+      "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
+      "windowLow": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+      "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
       "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
       "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
-      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额"
+      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额",
+      "windowOnWalletIfOn": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 如已在账单中开启余额使用，将按 API 价格从余额支付"
     },
     "reconnect": {
       "couldNotReconnect": "无法重新连接。请尝试退出登录后重新登录。",
@@ -152,16 +181,24 @@
     "model": {
       "thisModel": "此模型",
       "restrictedTitle": "{model} 已受限",
+      "zdrRestrictedTitle": "{model} 在零数据保留模式下不可用",
       "unavailableTitle": "{model} 暂时不可用",
       "askOperatorBody": "请让运营方检查已配置的模型及其访问权限。",
       "restrictedBody": "你所在组织的管理员限制了此模型。请在“设置”中选择其他模型。",
+      "zdrRestrictedBody": "你所在组织已开启零数据保留，因此此模型不可用。请在“设置”中选择其他模型。",
       "needsCreditsTitle": "{model} 需要积分",
       "needsCreditsBody": "你的积分不足以使用此模型。请为余额充值后再使用。",
       "disabledBody": "此模型已在你的工作区中关闭。请在“设置”中选择其他模型。",
       "topUpBalance": "为余额充值",
       "needsCreditsBodyMobile": "你的积分不足以使用此模型。",
+      "needsCreditsBodyMember": "你的积分不足以使用此模型。请让你所在组织的管理员充值。",
       "notInTierTitle": "{model} 不在你的套餐内",
-      "notInTierBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或充值后按 API 价格使用。"
+      "notInTierBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或充值后按 API 价格使用。",
+      "notInTierBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你所在组织的管理员充值。",
+      "notInTierBalanceOffBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用后按 API 价格使用。",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你组织的所有者开启余额使用。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用并充值后按 API 价格使用。",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你组织的所有者开启余额使用并充值。"
     },
     "overloaded": {
       "theModelProvider": "模型提供商",
@@ -242,6 +279,8 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
+    "reconnectNow": "立即重试",
     "nextSteps": {
       "groupLabel": "后续步骤",
       "ownData": "用我自己的数据做同样的事",
@@ -270,6 +309,11 @@
       "fixed": "此任务的模型已固定",
       "model": "模型",
       "connectProvider": "在“设置”中连接提供商后即可选择模型",
+      "loading": "正在加载模型",
+      "loadingTitle": "正在加载模型… 点击重试",
+      "unavailable": "无法加载模型",
+      "unavailableTitle": "点击重试，或在“设置”中检查提供商",
+      "loaded": "模型已加载",
       "choose": "选择模型",
       "select": "选择模型",
       "effort": "推理强度"
@@ -286,11 +330,17 @@
     },
     "dropFiles": "拖放文件以添加附件",
     "addContext": "添加上下文",
+    "docOutput": {
+      "chip": "文档",
+      "remove": "输出：文档。移除",
+      "title": "回答将写成文档。点击可移除。"
+    },
     "menu": {
       "attachFiles": "添加文件或照片",
       "openingGoogleDrive": "正在打开 Google Drive…",
       "addFromGoogleDrive": "从 Google Drive 添加文件",
       "addFromSharePoint": "从 SharePoint 添加文件",
+      "writeAsDoc": "写成文档",
       "browserTitle": "{agent} 可以在此任务中使用浏览器模式。关闭后从你的下一条消息起生效。",
       "browser": "浏览器",
       "browserOff": "为此任务关闭浏览器",
@@ -309,7 +359,11 @@
       "none": "无项目"
     },
     "chooseHarness": "选择运行环境",
-    "voiceCall": "语音通话"
+    "voiceCall": "语音模式",
+    "dictation": {
+      "start": "听写",
+      "stop": "停止听写"
+    }
   },
   "attachmentThumbnail": {
     "open": "打开图片",
@@ -470,7 +524,7 @@
     "popoverTitle": "{figure} 的来源"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "此文件位于“实时产物”面板中，请在那里打开或下载",
+    "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
     "linkBlocked": "链接已拦截：不支持的 URL 协议",
     "opensInNewWindow": "（在新窗口中打开）",
     "copied": "已复制",
@@ -496,7 +550,19 @@
       "missingType": "缺少图表类型",
       "unsupportedType": "不支持的图表类型：“{type}”。支持的类型：{supported}。",
       "invalidJson": "图表规范中的 JSON 无效",
-      "error": "错误：{error}"
+      "error": "错误：{error}",
+      "loading": "正在绘制图表…",
+      "chartLabel": "图表",
+      "diagramLabel": "示意图",
+      "copyImage": "复制为图片",
+      "downloadPng": "下载 PNG",
+      "showSource": "显示源码",
+      "hideSource": "隐藏源码",
+      "tooLarge": "规格超过 {limit} KB",
+      "tooManyDatasets": "数据集过多（{count}），上限为 {limit}",
+      "tooManyPoints": "数据点过多（{count}），上限为 {limit}",
+      "tooManyNodes": "节点过多（{count}），上限为 {limit}",
+      "emptyDiagram": "示意图为空"
     }
   },
   "taskModes": {
@@ -627,7 +693,8 @@
     "delete": "删除",
     "scheduledTask": "定时任务",
     "runs": "{count, plural, other {# 次运行}}",
-    "openLatestRun": "打开最近一次运行"
+    "openLatestRun": "打开最近一次运行",
+    "select": "选择 {title}"
   },
   "taskList": {
     "title": "任务",
@@ -750,10 +817,14 @@
     "phoneWorking": "正在处理…",
     "phoneDone": "已完成。最小化即可查看回答。",
     "phoneMinimize": "最小化",
+    "overlayQuestion": "{agent} 有个问题正在聊天中等待。",
+    "overlayHandOver": "轮到你操作 {site} 了：{reason}。",
+    "overlayHandOverWatching": "轮到你操作 {site} 了：{reason}。完成后 {agent} 会自动继续。",
+    "overlayGoToQuestion": "前往问题",
     "talkTo": "与 {agent} 通话"
   },
   "voiceCall": {
-    "dialogLabel": "与 {agent} 语音通话",
+    "dialogLabel": "语音模式",
     "connecting": "正在连接…",
     "ending": "正在结束…",
     "working": "正在处理…",
@@ -775,7 +846,11 @@
     "allowMicrophone": "请在浏览器中允许使用麦克风，以开始语音通话。",
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
-    "endedReason": "通话已结束（{reason}）。"
+    "endedReason": "通话已结束（{reason}）。",
+    "needsCredits": "你需要为账户添加额度才能使用语音模式。",
+    "needsCreditsMobile": "语音模式需要账户中有额度。",
+    "addCredits": "添加额度",
+    "askAdmin": "请让你所在组织的管理员充值。"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

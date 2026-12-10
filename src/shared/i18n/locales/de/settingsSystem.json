@@ -60,12 +60,15 @@
         "availableHint": "Das Update kann heruntergeladen werden.",
         "workingHint": "Sie können weiterarbeiten, während {product} das Update vorbereitet.",
         "download": "Update herunterladen",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "readyHintWith": "Starten Sie {product} neu, um die Installation des heruntergeladenen Updates abzuschließen ({changes}).",
+        "checkFailedPassive": "Die letzte Suche nach einem App-Update ist fehlgeschlagen{hasMessage, select, yes { ({message})} other {}}. Sie wird automatisch wiederholt."
       },
       "newAppVersion": "Neue App-Version {version}",
       "downloadAgain": "Erneut herunterladen",
       "downloadInstaller": "Installationsprogramm herunterladen",
-      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut."
+      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut.",
+      "applyFailedRetry": "Das Update konnte nicht übernommen werden. Versuchen Sie es erneut, um neu zu starten."
     }
   },
   "backend": {
@@ -163,20 +166,20 @@
       "addFunds": "Guthaben aufladen",
       "setUpAutoTopUp": "Automatisches Aufladen einrichten",
       "manageAutoTopUp": "Automatisches Aufladen verwalten",
-      "updatePaymentMethod": "Zahlungsmethode aktualisieren"
+      "updatePaymentMethod": "Zahlungsmethode aktualisieren",
+      "turnOnBalanceUse": "Guthabennutzung aktivieren"
     },
     "free": {
-      "title": "Gratiskontingent für Air",
-      "badge": "Nur MindsHub Air",
-      "resetsAt": "Nächste Zurücksetzung: {time}",
+      "title": "Gratiskontingent",
+      "badge": "Nur kostenlose Modelle",
+      "resetsAt": "Mehr verfügbar um {time}",
       "unlimited": "Unbegrenzt für dieses Konto.",
-      "used": "{percent} Ihres Kontingents verbraucht",
-      "left": "{percent} übrig",
-      "meterLabel": "Verbrauchtes Gratiskontingent für Air",
-      "usedUpUntil": "Aufgebraucht. MindsHub Air wird von Ihrem Guthaben abgerechnet, bis das Kontingent wieder aufgefüllt wird ({time}).",
-      "usedUp": "Aufgebraucht. MindsHub Air wird von Ihrem Guthaben abgerechnet, bis das Kontingent wieder aufgefüllt wird.",
-      "afterUntil": "Danach nutzt MindsHub Air Ihr Guthaben, bis das Kontingent wieder aufgefüllt wird ({time}).",
-      "after": "Danach nutzt MindsHub Air Ihr Guthaben."
+      "leftOfAllowance": "{percent} Ihres Kontingents übrig",
+      "meterLabel": "Verbleibendes Gratiskontingent",
+      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
+      "usedUp": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis wieder mehr verfügbar ist.",
+      "afterUntil": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
+      "after": "Danach nutzen kostenlose Modelle Ihr Guthaben."
     },
     "autoTopUp": {
       "off": "Automatisches Aufladen ist aus. Aktivieren Sie es, damit Aufgaben weiterlaufen, wenn Ihr Guthaben knapp wird.",
@@ -202,16 +205,18 @@
     "balance": {
       "title": "Guthaben",
       "empty": "Leer. Kostenpflichtige Modelle laufen erst wieder, wenn Sie Guthaben aufladen.",
-      "usedBy": "Wird von kostenpflichtigen Modellen genutzt und von MindsHub Air, sobald die Gratis-Tokens aufgebraucht sind.",
+      "usedBy": "Wird von kostenpflichtigen Modellen genutzt und von kostenlosen Modellen, sobald die Gratis-Tokens aufgebraucht sind.",
       "spentRange": "Guthaben verbraucht ({start} – {end})",
       "spentDate": "Guthaben verbraucht ({date})",
       "spentThisPeriod": "Guthaben in diesem Zeitraum verbraucht",
       "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern.",
+      "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "emptyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
     },
     "signIn": {
       "title": "Melden Sie sich an, um Ihre Nutzung zu sehen",
-      "body": "Ihr Gratiskontingent für Air und Ihr Guthaben werden hier angezeigt, sobald Sie bei MindsHub angemeldet sind.",
+      "body": "Ihr Gratiskontingent und Ihr Guthaben werden hier angezeigt, sobald Sie bei MindsHub angemeldet sind.",
       "goToAccount": "Zum Konto"
     },
     "loading": "Nutzung wird geladen…",
@@ -229,11 +234,18 @@
       "ending": "Läuft aus",
       "pastDue": "Zahlung fehlgeschlagen",
       "pastDueBody": "Ihr Plan konnte nicht verlängert werden. Aktualisieren Sie Ihre Karte unter „Verwalten“, um ihn zu behalten.",
-      "windowName": "{window, select, 7d {Wochenkontingent} other {5-Stunden-Kontingent}}",
-      "windowUsed": "{percent} verbraucht",
-      "windowUsedResets": "{percent} verbraucht · wird um {time} zurückgesetzt",
-      "windowMeterLabel": "{window, select, 7d {Wochenkontingent verbraucht} other {5-Stunden-Kontingent verbraucht}}",
-      "afterCap": "Ist eines der Kontingente aufgebraucht, nutzen Aufgaben Ihr Guthaben zu API-Preisen oder pausieren bis zum Zurücksetzen.",
+      "windowName": "{window, select, 7d {Wochenlimit} other {Sitzungslimit}}",
+      "windowLeft": "{percent} übrig",
+      "windowLeftMore": "{percent} übrig · Mehr verfügbar um {time}",
+      "windowUsedUp": "Aufgebraucht",
+      "windowUsedUpMore": "Aufgebraucht · Mehr verfügbar um {time}",
+      "windowPaused": "{window, select, 7d {Pausiert · Wartet auf das Wochenlimit} other {Pausiert · Wartet auf das Sitzungslimit}}",
+      "windowMeterLabel": "{window, select, 7d {Verbleibendes Wochenlimit} other {Verbleibendes Sitzungslimit}}",
+      "afterCap": "Wenn Sie ein Limit erreichen, laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
+      "afterCapIfOn": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist, es sei denn, Sie haben die Guthabennutzung unter Abrechnung aktiviert. Dann laufen sie zu API-Preisen weiter.",
+      "afterCapBalanceOff": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung unter Abrechnung, damit sie zu API-Preisen weiterlaufen.",
+      "afterCapBalanceOffMember": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "refresh": "{windows, select, 5h {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden. Es wird nicht an einem festen Tag zurückgesetzt.} 7d {Das Wochenlimit zählt Ihre Nutzung der letzten 7 Tage. Es wird nicht an einem festen Tag zurückgesetzt.} other {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.}}",
       "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
       "manage": "Verwalten"
     }

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 // ENG-3998: a page description wraps at its column edge, not at a fixed
 // width. happy-dom has no layout, so this needs a real browser. Set
@@ -11,7 +12,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 const PAGES = [
   { view: 'scheduled', title: 'Scheduled Tasks', action: 'Schedule task' },
-  { view: 'artifacts', title: 'Live Artifacts', action: null },
+  { view: 'artifacts', title: 'Artifacts', action: null },
 ] as const;
 
 // Room for the next word that didn't fit, at 13.5px.
@@ -36,6 +37,14 @@ async function firstLine(page: Page) {
     return { chars: text.length, right, wraps: false };
   });
 }
+
+// The title keeps "live artifacts": tests-unit.yml requires this case by name.
+test('live artifacts page accessibility with its header and empty state visible', async ({ page }) => {
+  await page.goto('/?view=artifacts');
+  await expect(page.getByRole('heading', { name: 'Artifacts' })).toBeVisible();
+  await expect(page.getByText('No artifacts yet')).toBeVisible();
+  expect(await axeViolations(page, '#root')).toEqual([]);
+});
 
 for (const { view, title, action } of PAGES) {
   for (const width of [1440, 800, 390]) {

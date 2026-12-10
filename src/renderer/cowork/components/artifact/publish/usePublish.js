@@ -21,6 +21,7 @@ import {
   fetchArtifactStatus,
   listArtifactVersions,
   activateArtifactVersion,
+  fetchPendingDatasources,
 } from '../../../api';
 import { trackArtifactPublished } from '../../../lib/analytics';
 import { useOrgMode } from '../../../../lib/orgMode';
@@ -30,7 +31,14 @@ import {
   republishArtifact,
   setArtifactAccess,
 } from '../../../lib/artifactWorkspaceApi';
-import { publishFailureReason, publishRefusalMessage } from './publishErrors';
+import {
+  isDatasourceApprovalError,
+  pendingDatasourcesFromError,
+  isMissingKeyError,
+  publishFailure,
+  publishRefusalMessage,
+  unapprovedDatasourcesNotice,
+} from './publishErrors';
 import {
   UNKNOWN_SHARE_SNAPSHOT,
   publishedPageId,
@@ -44,6 +52,7 @@ import i18n from '../../../../lib/i18n';
 const tr = (key, vars) => i18n.t(`publish.errors.${key}`, { ns: 'artifacts', ...vars });
 import { republishNotice, stopSharingNotice } from './linkLeftLive';
 import { useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../../../hooks/useOrgSharing';
+import { useDesktopOrgAudience } from '../../../hooks/useDesktopOrgAudience';
 import { isOrgSharingOn, isOwnerOnlyAccess } from '../../../lib/orgSharing';
 import { readArtifactAudience, readAudienceAnswer, readAudienceRequest } from '../../../lib/sharingContract';
 
@@ -54,7 +63,7 @@ function friendlyPublishError(e) {
   const refusal = publishRefusalMessage(e);
   if (refusal) return refusal;
   const msg = e?.message || String(e);
-  if (/minds[_ ]?api[_ ]?key/i.test(msg)) return tr('mindsApiKey');
+  if (isMissingKeyError(e)) return tr('mindsApiKey');
   return tr('sharingFailed', { message: msg });
 }
 
@@ -92,6 +101,21 @@ function seededAudience(a) {
   const audience = readArtifactAudience(a);
   if (!audience) return UNKNOWN_AUDIENCE;
   return { ...audience, ownerOnly: audience.ownerOnly === true };
+}
+
+/* Whether a save's answer says the people it was asked to email were emailed:
+   null when it asked nobody, or the answer doesn't say. */
+export function notifiedFromAnswer(r, access) {
+  const notify = access?.notify;
+  const asked = !!notify && ((notify.user_ids?.length || 0) + (notify.emails?.length || 0)) > 0;
+  if (!asked) return null;
+  return typeof r?.notified === 'boolean' ? r.notified : null;
+}
+
+// What a save's answer warns about: a link left live, connections published
+// without credentials.
+function savedNotice(r) {
+  return [republishNotice(r), unapprovedDatasourcesNotice(r)].filter(Boolean).join(' ');
 }
 
 // `entry` is where the person opened sharing from, for the sharing events.
@@ -132,6 +156,10 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [modified, setModified] = useState(!!artifact?.modified);
   const [phase, setPhase] = useState('idle'); // idle | publishing | updating | unpublishing | activating
   const [error, setError] = useState('');
+  /* Whether the last save's email to the people it added went out: true or
+     false when the server says, null when nobody was to be emailed or the
+     server doesn't say (an older cowork-server). */
+  const [lastNotified, setLastNotified] = useState(null);
   // What the last action left live that the person should know about, such as
   // an old link Cowork couldn't take down (linkLeftLive.js). '' for nothing.
   const [notice, setNotice] = useState('');
@@ -145,6 +173,11 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const [versionsLoading, setVersionsLoading] = useState(false);
 
   const targetPath = publishTargetPath(artifact);
+
+  // Connections whose credentials the next desktop full-stack publish would
+  // send for the first time. Shown in the dialog; its buttons approve them.
+  const [pendingDatasources, setPendingDatasources] = useState([]);
+  const pendingRequestRef = useRef(0);
   // Names the artifact on screen: its path on desktop, project and id in org
   // mode. The ref is written during render so a switch is seen before any
   // refresh() response from the previous artifact lands.
@@ -153,6 +186,24 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     : targetPath;
   const identityKeyRef = useRef(identityKey);
   identityKeyRef.current = identityKey;
+
+  // Applied only while it is the latest request for the artifact on screen, so
+  // a slow answer for the previous artifact never fills this one's list.
+  const loadPendingDatasources = useCallback(async () => {
+    const request = ++pendingRequestRef.current;
+    const identity = identityKeyRef.current;
+    const isCurrent = () => request === pendingRequestRef.current
+      && identity === identityKeyRef.current;
+    if (orgMode || !targetPath) { setPendingDatasources([]); return; }
+    let list;
+    try {
+      list = await fetchPendingDatasources(targetPath);
+    } catch {
+      // The server still refuses an unapproved publish with the list (409).
+      list = [];
+    }
+    if (isCurrent()) setPendingDatasources(list);
+  }, [orgMode, targetPath]);
 
   const seededIdentityRef = useRef(identityKey);
   // Re-sync when the artifact identity changes (opening a different one
@@ -195,6 +246,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     if (!sameArtifact) {
       setNotice('');
       setLinkOwnerRecorded(artifact?.linkOwnerRecorded ?? null);
+      setPendingDatasources([]);
     }
   }, [identityKey, artifact?.path, artifact?.publishedUrl, artifact?.accessMode, artifact?.accessProtected, artifact?.modified]);
 
@@ -221,6 +273,9 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const teams = useMindsHubTeams(sharingOn);
   const orgName = useSharingOrgName(sharingOn);
   const orgSharing = { ...sharing, teams, orgName };
+  // Desktop: "Everyone at ‹org›" alone, read while a viewer or doc share is
+  // open (the Share button names it too). MindsHub mode uses `orgSharing`.
+  const orgAudience = useDesktopOrgAudience(!orgMode && enabled);
   /* Who the artifact reaches as this render knows it, for the sharing
      analytics: what a save started from. Unknown until its access is read. */
   const teamListRef = useRef([]);
@@ -245,7 +300,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   // `access` is the payload `buildAccessPayload` makes, sent as is, so its
   // `notify` (the newly added people to email) reaches the server whichever
   // route carries it.
-  const publish = useCallback(async (access) => {
+  const publish = useCallback(async (access, { approvedDatasources = [] } = {}) => {
     if (phase !== 'idle' || !canAct) return false;
     /* A read already in flight answers with the access from before this save,
        so it must not land after the save's answer and undo it. */
@@ -261,13 +316,18 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     setPhase('publishing');
     setError('');
     setNotice('');
+    // A throw after the server answered is not a failed request, so it must
+    // not be classified like one (a TypeError there is a bug, not the network).
+    let answered = false;
+    setLastNotified(null);
     try {
       // Same state machine, different transport. Both land on the server's
       // `publish_artifact`, so the response shape is identical — org mode just
       // addresses the artifact by identity instead of by path.
       const r = orgMode
         ? await setArtifactAccess(artifact, access)
-        : await publishArtifact(targetPath, access);
+        : await publishArtifact(targetPath, access, { approvedDatasources });
+      answered = true;
       if (!r?.url) throw new Error(tr('noUrl'));
       // Server is authoritative (it degrades an empty restricted/password
       // selection back to public); fall back to the requested access.
@@ -317,15 +377,18 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       setAccessLoaded(true);  // publish response is authoritative for the list
       setArtifactKey(next.artifactKey);
       setModified(false);
-      setNotice(republishNotice(r));
+      setNotice(savedNotice(r));
+      setLastNotified(notifiedFromAnswer(r, access));
+      setPendingDatasources([]);
       // The server records the owner before it answers, so every link a
       // publish answers with is on record as this person's.
       setLinkOwnerRecorded(true);
       onChange?.({ ...artifact, ...next });
       return true;
     } catch (e) {
-      reportAccessChangeFailed(artifact, { entry, reason: publishFailureReason(e) });
+      reportAccessChangeFailed(artifact, { entry, ...(answered ? { reason: 'error', status: null } : publishFailure(e)) });
       if (isCurrent()) {
+        if (!orgMode && isDatasourceApprovalError(e)) setPendingDatasources(pendingDatasourcesFromError(e));
         setError(friendlyPublishError(e));
         // The save dropped the open-time read above; with the access still
         // unread, that read runs again once the phase is idle, so the panel
@@ -343,27 +406,33 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
 
   // Publish changes: the draft goes live at the same link, with the access it
   // has. In MindsHub mode too (ENG-4595), through the workspace route.
-  const update = useCallback(async () => {
+  const update = useCallback(async (opts) => {
+    const approvedDatasources = Array.isArray(opts?.approvedDatasources) ? opts.approvedDatasources : [];
     if (phase !== 'idle' || !canAct) return false;
+    const identity = identityKey;
     setPhase('updating');
     setError('');
     setNotice('');
     try {
-      const r = orgMode ? await republishArtifact(artifact) : await updateArtifact(targetPath);
+      const r = orgMode ? await republishArtifact(artifact) : await updateArtifact(targetPath, { approvedDatasources });
       setModified(false);
-      setNotice(republishNotice(r));
+      setNotice(savedNotice(r));
+      setPendingDatasources([]);
       setLinkOwnerRecorded(true);
       const url = r?.url || publishedUrl;
       if (url) setPublishedUrl(url);
       onChange?.({ ...artifact, modified: false, publishedUrl: url });
       return true;
     } catch (e) {
+      if (!orgMode && identity === identityKeyRef.current && isDatasourceApprovalError(e)) {
+        setPendingDatasources(pendingDatasourcesFromError(e));
+      }
       setError(publishRefusalMessage(e) ?? tr('updateFailed', { message: String(e?.message || e) }));
       return false;
     } finally {
       setPhase('idle');
     }
-  }, [phase, canAct, orgMode, targetPath, publishedUrl, artifact, onChange]);
+  }, [phase, canAct, orgMode, targetPath, identityKey, publishedUrl, artifact, onChange]);
 
   /* Resolves to { ok, notice }: whether the artifact stopped pointing at its
      page, and what to tell the person when the page itself stays live. The
@@ -398,6 +467,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   // no-op when nothing actually changed (no needless parent re-render).
   const refresh = useCallback(async () => {
     if (phase !== 'idle' || !canAct) return;
+    void loadPendingDatasources();
     // A response is applied only if it is still the latest request for the
     // artifact on screen. Without this, A's slow read landing after the viewer
     // moved to B writes A's recipients into B's editable list (ENG-3070).
@@ -525,7 +595,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       allowedTeamIds: nextTeams,
       allowedUserIds: nextUsers,
     });
-  }, [phase, canAct, orgMode, targetPath, identityKey, modified, publishedUrl, accessMode, accessEmails, orgAllowed, ownerOnly, teamIds, userIds, artifact, onChange]);
+  }, [phase, canAct, orgMode, targetPath, identityKey, modified, publishedUrl, accessMode, accessEmails, orgAllowed, ownerOnly, teamIds, userIds, artifact, onChange, loadPendingDatasources]);
 
   // Fetch the publish history for the rollback UI. Lazy: the panel calls this
   // when it opens, not on every render. Any error (404 / older server / not
@@ -619,9 +689,10 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
 
   return {
     publishedUrl, accessMode, accessPassword, accessEmails, orgAllowed, ownerOnly, artifactKey, modified,
-    allowedTeamIds: teamIds, allowedUserIds: userIds, orgSharing,
+    allowedTeamIds: teamIds, allowedUserIds: userIds, orgSharing, orgAudience,
     accessLoaded, accessLoadFailed,
-    phase, busy, error, setError, notice, linkOwnerRecorded,
+    phase, busy, error, setError, notice, linkOwnerRecorded, lastNotified,
+    pendingDatasources,
     versions, versionsLoading,
     orgMode,
     // The artifact this controller acts on, and where sharing was opened

@@ -257,9 +257,15 @@
     "noCredits": "Nessun credito disponibile.",
     "topUp": "Ricarica il saldo →",
     "addFunds": "Aggiungi fondi →",
+    "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
     "slowDown": "{sentence} Non è un problema di crediti.",
     "budgetReached": "Un budget è esaurito. {detail}",
-    "viewBudgetsArrow": "Visualizza i budget →"
+    "viewBudgetsArrow": "Visualizza i budget →",
+    "planLimit": "Limite del piano raggiunto.",
+    "planLimitFunds": "Limite del piano raggiunto e il tuo saldo è a zero.",
+    "turnOnBalanceUse": "Attiva uso del saldo →",
+    "askOwnerBalanceUse": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+    "askOwnerBalanceUseFunds": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
   },
   "providers": {
     "title": "Provider LLM",
@@ -330,11 +336,28 @@
     "notConfigured": "{provider} non è configurato: aggiungi le sue credenziali in «Provider LLM» qui sopra oppure scegli un altro provider.",
     "unknownNotConfigured": "Questo provider non è configurato. Aggiungilo in «Provider LLM» qui sopra.",
     "failed": "L’ultimo test di {provider} non è riuscito: controllalo in «Provider LLM» qui sopra oppure scegli un altro provider.",
+    "failedHosted": "L’ultimo test di {provider} non è riuscito. Riprova tra un momento.",
     "modelUnavailable": "{model} non è disponibile. Scegli un altro modello o contatta l’amministratore.",
     "modelRestricted": "{model} è limitato da un amministratore della tua organizzazione. Scegli un altro modello.",
+    "modelZdrRestricted": "{model} non è conforme a ZDR e la conservazione zero dei dati è attiva per la tua organizzazione. Scegli un altro modello.",
     "modelNeedsCredits": "{model} richiede crediti. {link} per usarlo.",
+    "modelNeedsCreditsMember": "{model} richiede crediti. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
     "modelNeedsCreditsNoLink": "{model} richiede crediti.",
     "topUpBalance": "Ricarica il saldo",
+    "modelPausedBalanceOff": "{model} è in pausa fino alle {time}. {link} per continuare a usarlo.",
+    "modelPausedBalanceOffMember": "{model} è in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+    "modelPausedBalanceOffNoTime": "{model} è in pausa finché la quota del piano non si rinnova. {link} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTimeMember": "{model} è in pausa finché la quota del piano non si rinnova. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+    "modelNotInPlanBalanceOff": "{model} non è incluso nel tuo piano. {link} per usarlo con il saldo.",
+    "modelNotInPlanBalanceOffMember": "{model} non è incluso nel tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+    "modelPausedBalanceOffFunds": "{model} è in pausa fino alle {time} e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
+    "modelPausedBalanceOffFundsMember": "{model} è in pausa fino alle {time} e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} è in pausa finché la quota del piano non si rinnova e il saldo è vuoto. {link} e {funds} per continuare a usarlo.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} è in pausa finché la quota del piano non si rinnova e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+    "modelNotInPlanBalanceOffFunds": "{model} non è incluso nel tuo piano e il saldo è vuoto. {link} e {funds} per usarlo con il saldo.",
+    "modelNotInPlanBalanceOffFundsMember": "{model} non è incluso nel tuo piano e il saldo è vuoto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+    "turnOnBalanceUse": "Attiva uso del saldo",
+    "addFundsInline": "aggiungi fondi",
     "modelBudgetReached": "Impossibile eseguire {model}: un budget che lo copre è esaurito.",
     "viewBudgets": "Visualizza i budget",
     "imageModelNeedsMindsHub": "La generazione di immagini funziona con MindsHub. Aggiungilo in Provider LLM per scegliere un modello per le immagini.",
@@ -364,6 +387,14 @@
     "actFirst": {
       "title": "Prima agisci, poi chiedi",
       "subtitle": "Procede con impostazioni ragionevoli e dichiara le ipotesi nel testo, invece di fermarsi a chiedere."
+    },
+    "inlineVisuals": {
+      "title": "Grafici e widget nelle risposte",
+      "subtitle": "Disegna grafici, diagrammi e piccole pagine interattive dentro le risposte. Disattiva per limitare le risposte a testo, tabelle e artefatti completi."
+    },
+    "proactiveMode": {
+      "title": "Suggerisci i prossimi passi",
+      "subtitle": "Dopo un lavoro concreto, l’agente può chiudere con una breve idea su cosa fare dopo, come inviare un report o tenere aggiornata una dashboard."
     }
   },
   "advanced": {
@@ -388,12 +419,14 @@
     },
     "jev": {
       "title": "Risposte rapide con Jev",
-      "subtitle": "Jev, il modello decisionale di MindsHub, legge ogni messaggio e la conversazione recente per decidere se il modello scelto può rispondere direttamente, e verifica se {agent} ha finito il lavoro. Disattivalo per far passare ogni messaggio da {agent}."
+      "subtitle": "Jev, il modello decisionale di MindsHub, legge ogni messaggio e la conversazione recente per decidere se il modello scelto può rispondere direttamente, e verifica se {agent} ha finito il lavoro. Disattivalo per far passare ogni messaggio da {agent}.",
+      "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva. Ogni messaggio passa da {agent}."
     },
     "jevClassify": {
       "title": "Usa Jev per la classificazione",
       "subtitle": "Consente a {agent} di suddividere molti testi in categorie, o di rispondere a una domanda sì/no su ciascuno, con Jev, il modello decisionale di MindsHub, invece del modello scelto. Più veloce ed economico per grandi quantità. Disattivalo per etichettare i testi con il modello scelto.",
-      "unavailable": "Disponibile solo quando il modello di codice è su MindsHub."
+      "unavailable": "Disponibile solo quando il modello di codice è su MindsHub.",
+      "zdrUnavailable": "Disattivato finché la conservazione zero dei dati è attiva."
     }
   },
   "desktop": {
@@ -510,6 +543,8 @@
     "agentTitle": "Agente vocale",
     "agentHelp": "Parla con {agent} dal pulsante di chiamata. Disattivo nasconde i pulsanti di chiamata e termina la chiamata in corso.",
     "voiceTitle": "Voce",
-    "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce."
-  }
+    "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
+    "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva."
+  },
+  "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

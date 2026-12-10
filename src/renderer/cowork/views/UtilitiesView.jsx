@@ -26,10 +26,11 @@ import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
-import { publishFailureReason } from '../components/artifact/publish/publishErrors';
+import { publishFailure } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
+import { isWidgetArtifact } from '../lib/artifactKinds';
 import { STOCK_SHORT_NAME } from '../../../shared/product-name';
 import { useConfirm } from '../components/ConfirmModal';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -419,6 +420,20 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 />
               </div>
             </>
+          ) : totalFiles === 0 ? (
+            /* Nothing remembered yet (ENG-5106): what goes here and how it
+               gets here, in plain words, instead of a prompt to pick nothing. */
+            <div className="h-full flex items-center justify-center">
+              <Alert variant="info" title={t('memory.emptyHelp.title')} className="max-w-[520px]">
+                <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
+                <ul className="my-2 pl-5">
+                  <li>{t('memory.emptyHelp.profile')}</li>
+                  <li>{t('memory.emptyHelp.rules')}</li>
+                  <li>{t('memory.emptyHelp.lessons')}</li>
+                </ul>
+                <p className="m-0">{t('memory.emptyHelp.howTo', { product: PRODUCT_NAME })}</p>
+              </Alert>
+            </div>
           ) : (
             <div className="h-full flex items-center justify-center">
               <EmptyState description={t('memory.selectHint')} />
@@ -667,9 +682,13 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     // This list may not say who a published artifact reaches.
     const knowsAccess = artifact.accessMode != null || artifact.accessProtected != null;
     const before = artifact.publishedUrl && !knowsAccess ? UNKNOWN_SHARE_SNAPSHOT : shareSnapshot(artifact);
+    // A throw after the save answered (the list refresh) is not a failed save
+    // request, so it must not be classified like one.
+    let answered = false;
     try {
       setStatus(t('publish.sharing'));
       const result = await publishArtifact(artifact.path);
+      answered = true;
       if (result.url) trackArtifactPublished(result.report_id || artifact.id || '', 'public');
       if (result.url) {
         reportAccessChanged(artifact, {
@@ -684,7 +703,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
-      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
+      reportAccessChangeFailed(artifact, { entry: 'utilities', ...(answered ? { reason: 'error', status: null } : publishFailure(err)) });
       setStatus(err.message || t('publish.failed'));
     }
   };
@@ -695,6 +714,10 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
     setStatus(ok ? t('publish.copied') : t('publish.copyFailed'));
   };
 
+  // A widget (ENG-4684) is input collected in the chat, not a deliverable:
+  // nothing offers to share it, whatever list the server sends.
+  const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
+
   return (
     <div className="p-[28px] flex flex-col gap-[10px]">
       {!data.publishReady && (
@@ -702,7 +725,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           {t('publish.notReady')}
         </Alert>
       )}
-      {(data.artifacts || []).length ? (data.artifacts || []).map((artifact) => (
+      {artifacts.length ? artifacts.map((artifact) => (
         <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
           <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">

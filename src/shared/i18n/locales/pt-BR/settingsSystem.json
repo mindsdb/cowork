@@ -60,12 +60,15 @@
         "availableHint": "A atualização está pronta para ser baixada.",
         "workingHint": "Você pode continuar trabalhando enquanto o {product} prepara a atualização.",
         "download": "Baixar atualização",
-        "retry": "Tentar novamente"
+        "retry": "Tentar novamente",
+        "readyHintWith": "Reinicie o {product} para concluir a instalação da atualização baixada ({changes}).",
+        "checkFailedPassive": "A última verificação de atualização do app falhou{hasMessage, select, yes { ({message})} other {}}. Ela será tentada novamente por conta própria."
       },
       "newAppVersion": "Nova versão do app {version}",
       "downloadAgain": "Baixar novamente",
       "downloadInstaller": "Baixar instalador",
-      "applyFailed": "Não foi possível aplicar a atualização. Tente novamente."
+      "applyFailed": "Não foi possível aplicar a atualização. Tente novamente.",
+      "applyFailedRetry": "Não foi possível aplicar a atualização. Tente novamente para reiniciar."
     }
   },
   "backend": {
@@ -163,20 +166,20 @@
       "addFunds": "Adicionar fundos",
       "setUpAutoTopUp": "Configurar recarga automática",
       "manageAutoTopUp": "Gerenciar recarga automática",
-      "updatePaymentMethod": "Atualizar forma de pagamento"
+      "updatePaymentMethod": "Atualizar forma de pagamento",
+      "turnOnBalanceUse": "Ativar uso do saldo"
     },
     "free": {
-      "title": "Cota gratuita do Air",
-      "badge": "Somente MindsHub Air",
-      "resetsAt": "Renova às {time}",
+      "title": "Cota gratuita",
+      "badge": "Somente modelos gratuitos",
+      "resetsAt": "Mais disponível às {time}",
       "unlimited": "Ilimitado nesta conta.",
-      "used": "{percent} da sua cota usados",
-      "left": "Restam {percent}",
-      "meterLabel": "Cota gratuita do Air usada",
-      "usedUpUntil": "Esgotada. O MindsHub Air está sendo cobrado do seu saldo até a renovação às {time}.",
-      "usedUp": "Esgotada. O MindsHub Air está sendo cobrado do seu saldo até a renovação.",
-      "afterUntil": "Depois disso, o MindsHub Air usa seu saldo até a renovação às {time}.",
-      "after": "Depois disso, o MindsHub Air usa seu saldo."
+      "leftOfAllowance": "Resta {percent} da sua cota",
+      "meterLabel": "Cota gratuita restante",
+      "usedUpUntil": "Esgotada. Os modelos gratuitos agora usam seu saldo até haver mais disponível às {time}.",
+      "usedUp": "Esgotada. Os modelos gratuitos agora usam seu saldo até haver mais disponível.",
+      "afterUntil": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
+      "after": "Depois disso, os modelos gratuitos usam seu saldo."
     },
     "autoTopUp": {
       "off": "A recarga automática está desativada. Ative-a para que as tarefas continuem rodando quando seu saldo ficar baixo.",
@@ -202,16 +205,18 @@
     "balance": {
       "title": "Saldo",
       "empty": "Vazio. Os modelos pagos não serão executados até você adicionar fundos.",
-      "usedBy": "Usado pelos modelos pagos, e pelo MindsHub Air quando os tokens gratuitos acabam.",
+      "usedBy": "Usado pelos modelos pagos, e pelos modelos gratuitos quando os tokens gratuitos acabam.",
       "spentRange": "de crédito gasto de {start} a {end}",
       "spentDate": "de crédito gasto {date}",
       "spentThisPeriod": "de crédito gasto neste período",
       "notOwner": "Somente o responsável pelo faturamento da sua organização pode adicionar fundos ou alterar a recarga automática.",
+      "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+      "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "emptyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
     },
     "signIn": {
       "title": "Entre para ver seu uso",
-      "body": "Sua cota gratuita do Air e seu saldo aparecem aqui depois que você entrar no MindsHub.",
+      "body": "Sua cota gratuita e seu saldo aparecem aqui depois que você entrar no MindsHub.",
       "goToAccount": "Ir para Conta"
     },
     "loading": "Carregando uso…",
@@ -229,11 +234,18 @@
       "ending": "Terminando",
       "pastDue": "Falha no pagamento",
       "pastDueBody": "Não foi possível renovar seu plano. Atualize seu cartão em Gerenciar para mantê-lo.",
-      "windowName": "{window, select, 7d {Cota semanal} other {Cota de 5 horas}}",
-      "windowUsed": "{percent} usados",
-      "windowUsedResets": "{percent} usados · renova às {time}",
-      "windowMeterLabel": "{window, select, 7d {Cota semanal usada} other {Cota de 5 horas usada}}",
-      "afterCap": "Ao esgotar qualquer uma das cotas, as tarefas usam seu saldo a preços de API ou ficam pausadas até a renovação.",
+      "windowName": "{window, select, 7d {Limite semanal} other {Limite da sessão}}",
+      "windowLeft": "Resta {percent}",
+      "windowLeftMore": "Resta {percent} · Mais disponível às {time}",
+      "windowUsedUp": "Esgotado",
+      "windowUsedUpMore": "Esgotado · Mais disponível às {time}",
+      "windowPaused": "{window, select, 7d {Pausado · Aguardando o limite semanal} other {Pausado · Aguardando o limite da sessão}}",
+      "windowMeterLabel": "{window, select, 7d {Limite semanal restante} other {Limite da sessão restante}}",
+      "afterCap": "Ao atingir um limite, as tarefas continuam com seu saldo a preços de API, ou pausam até haver mais disponível.",
+      "afterCapIfOn": "Ao atingir um limite, as tarefas pausam até haver mais disponível, a menos que você tenha ativado o uso do saldo em Cobrança, que as mantém a preços de API.",
+      "afterCapBalanceOff": "Ao atingir um limite, as tarefas pausam até haver mais disponível. Ative o uso do saldo em Cobrança para mantê-las a preços de API.",
+      "afterCapBalanceOffMember": "Ao atingir um limite, as tarefas pausam até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "refresh": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",
       "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
       "manage": "Gerenciar"
     }

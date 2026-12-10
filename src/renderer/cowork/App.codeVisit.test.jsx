@@ -50,7 +50,6 @@ vi.mock('../platform/host', async (importOriginal) => {
       onUpdateStatus: () => () => {},
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
     },
@@ -81,10 +80,13 @@ vi.mock('./lib/analytics', async (importOriginal) => ({
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
 const workspace = (name) => screen.findByRole('button', { name });
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();
   spies.codeModeEnabled = true;
   spies.trackCodeViewOpened.mockReset();

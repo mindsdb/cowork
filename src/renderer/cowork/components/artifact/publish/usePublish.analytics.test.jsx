@@ -281,6 +281,32 @@ describe('on Desktop', () => {
     expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'owned_by_other' }));
   });
 
+  it('records Everyone at the organization as an organization-wide share', async () => {
+    setOrgMode(false);
+    apiMock.publishArtifact.mockResolvedValue({
+      url: 'https://share/abc', accessMode: 'restricted', accessEmails: [], orgAllowed: true, ownerOnly: false, result: { report_id: 'rep-1' },
+    });
+    const published = { ...LOCAL, publishedUrl: 'https://share/abc', accessMode: 'restricted', ownerOnly: true };
+    const { result } = renderHook(() => usePublish(published, { enabled: true }));
+
+    await act(async () => { await result.current.publish({ mode: 'restricted', emails: [], org_allowed: true, owner_only: false }); });
+
+    expect(changed()).toEqual([expect.objectContaining({
+      after: expect.objectContaining({ audience: 'organization', orgWide: true }),
+    })]);
+  });
+
+  it('records a refused Everyone share as refused, and nothing as shared', async () => {
+    setOrgMode(false);
+    apiMock.publishArtifact.mockRejectedValue(Object.assign(new Error('not allowed'), { status: 403, code: SHARE_ORG_REQUIRED_CODE }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+
+    await act(async () => { await result.current.publish({ mode: 'restricted', emails: [], org_allowed: true, owner_only: false }); });
+
+    expect(analytics.trackArtifactAccessChanged).not.toHaveBeenCalled();
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'share_org_not_allowed' }));
+  });
+
   it('records nothing when a save fails, except the failure', async () => {
     apiMock.publishArtifact.mockRejectedValue(new Error('network down'));
     const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
@@ -289,7 +315,43 @@ describe('on Desktop', () => {
 
     expect(analytics.trackArtifactAccessChanged).not.toHaveBeenCalled();
     expect(analytics.trackArtifactPublished).not.toHaveBeenCalled();
-    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'error' }));
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'error', status: null }));
+  });
+
+  it('records a server failure with its status, and an unanswered request as no_response', async () => {
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('Service temporarily unavailable'), { status: 503 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'server_error', status: 503 }));
+
+    apiMock.publishArtifact.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'no_response', status: null }));
+  });
+
+  it('records the server refusing a publish with no key as missing_key, and shows its sentence as before', async () => {
+    const sentence = 'Configure your provider API key in Settings before publishing';
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error(sentence), { status: 400 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'missing_key', status: 400 }));
+    expect(result.current.error).toContain(sentence);
+  });
+
+  it('shows its own sentence, not the raw one, when a MindsHub key is missing', async () => {
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('MINDS_API_KEY is not configured'), { status: 400 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.error).not.toContain('MINDS_API_KEY');
+  });
+
+  it('does not record a bug after a save the server answered as an unanswered request', async () => {
+    apiMock.publishArtifact.mockResolvedValueOnce({ url: 'https://share/x', accessMode: 'public', result: { report_id: 'rep-9' } });
+    const onChange = () => { throw new TypeError('cannot read properties of undefined'); };
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true, onChange }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'error', status: null }));
   });
 });
 

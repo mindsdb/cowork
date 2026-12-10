@@ -257,9 +257,15 @@
     "noCredits": "Kein Guthaben verfügbar.",
     "topUp": "Guthaben aufladen →",
     "addFunds": "Guthaben aufladen →",
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
     "slowDown": "{sentence} Das liegt nicht am Guthaben.",
     "budgetReached": "Ein Budget ist aufgebraucht. {detail}",
-    "viewBudgetsArrow": "Budgets anzeigen →"
+    "viewBudgetsArrow": "Budgets anzeigen →",
+    "planLimit": "Plan-Limit erreicht.",
+    "planLimitFunds": "Plan-Limit erreicht und Ihr Guthaben ist leer.",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren →",
+    "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
   },
   "providers": {
     "title": "LLM-Anbieter",
@@ -330,11 +336,28 @@
     "notConfigured": "{provider} ist nicht konfiguriert – fügen Sie die Zugangsdaten oben unter „LLM-Anbieter“ hinzu oder wählen Sie einen anderen Anbieter.",
     "unknownNotConfigured": "Dieser Anbieter ist nicht konfiguriert. Fügen Sie ihn oben unter „LLM-Anbieter“ hinzu.",
     "failed": "{provider} ist beim letzten Test fehlgeschlagen – prüfen Sie ihn oben unter „LLM-Anbieter“ oder wählen Sie einen anderen Anbieter.",
+    "failedHosted": "{provider} ist beim letzten Test fehlgeschlagen. Versuchen Sie es gleich noch einmal.",
     "modelUnavailable": "{model} ist nicht verfügbar. Wählen Sie ein anderes Modell oder wenden Sie sich an Ihren Administrator.",
     "modelRestricted": "{model} wurde von einem Administrator Ihrer Organisation eingeschränkt. Wählen Sie ein anderes Modell.",
+    "modelZdrRestricted": "{model} ist nicht ZDR-konform, und Zero Data Retention ist für Ihre Organisation aktiviert. Wählen Sie ein anderes Modell.",
     "modelNeedsCredits": "{model} benötigt Guthaben. {link}, um es zu nutzen.",
+    "modelNeedsCreditsMember": "{model} benötigt Guthaben. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
     "modelNeedsCreditsNoLink": "{model} benötigt Guthaben.",
     "topUpBalance": "Laden Sie Ihr Guthaben auf",
+    "modelPausedBalanceOff": "{model} ist bis {time} pausiert. {link}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffMember": "{model} ist bis {time} pausiert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "modelPausedBalanceOffNoTime": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert. {link}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffNoTimeMember": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "modelNotInPlanBalanceOff": "{model} ist nicht in Ihrem Plan enthalten. {link}, um es über Ihr Guthaben zu nutzen.",
+    "modelNotInPlanBalanceOffMember": "{model} ist nicht in Ihrem Plan enthalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "modelPausedBalanceOffFunds": "{model} ist bis {time} pausiert, und Ihr Guthaben ist leer. {link} und {funds}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffFundsMember": "{model} ist bis {time} pausiert, und Ihr Guthaben ist leer. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert, und Ihr Guthaben ist leer. {link} und {funds}, um es weiter zu nutzen.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} ist pausiert, bis sich das Kontingent Ihres Plans erneuert, und Ihr Guthaben ist leer. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+    "modelNotInPlanBalanceOffFunds": "{model} ist nicht in Ihrem Plan enthalten, und Ihr Guthaben ist leer. {link} und {funds}, um es über Ihr Guthaben zu nutzen.",
+    "modelNotInPlanBalanceOffFundsMember": "{model} ist nicht in Ihrem Plan enthalten, und Ihr Guthaben ist leer. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
+    "addFundsInline": "Guthaben aufladen",
     "modelBudgetReached": "{model} kann nicht ausgeführt werden, weil ein Budget dafür aufgebraucht ist.",
     "viewBudgets": "Budgets anzeigen",
     "imageModelNeedsMindsHub": "Die Bildgenerierung läuft über MindsHub. Füge MindsHub unter LLM-Anbieter hinzu, um ein Bildmodell auszuwählen.",
@@ -364,6 +387,14 @@
     "actFirst": {
       "title": "Erst handeln, dann fragen",
       "subtitle": "Mit sinnvollen Standardwerten arbeiten und Annahmen direkt nennen, statt anzuhalten und nachzufragen."
+    },
+    "inlineVisuals": {
+      "title": "Diagramme und Widgets in Antworten",
+      "subtitle": "Diagramme und kleine interaktive Seiten direkt in Antworten zeichnen. Deaktivieren Sie dies, damit Antworten nur Text, Tabellen und vollständige Artefakte enthalten."
+    },
+    "proactiveMode": {
+      "title": "Nächste Schritte vorschlagen",
+      "subtitle": "Nach echter Arbeit kann der Agent mit einer kurzen Idee für den nächsten Schritt enden, etwa einen Bericht zu senden oder ein Dashboard aktuell zu halten."
     }
   },
   "advanced": {
@@ -388,12 +419,14 @@
     },
     "jev": {
       "title": "Schnelle Antworten mit Jev",
-      "subtitle": "Jev, das Entscheidungsmodell von MindsHub, liest jede Nachricht und den aktuellen Gesprächsverlauf, um zu entscheiden, ob Ihr gewähltes Modell direkt antworten kann, und prüft, ob {agent} seine Arbeit abgeschlossen hat. Deaktivieren Sie die Option, damit jede Nachricht von {agent} bearbeitet wird."
+      "subtitle": "Jev, das Entscheidungsmodell von MindsHub, liest jede Nachricht und den aktuellen Gesprächsverlauf, um zu entscheiden, ob Ihr gewähltes Modell direkt antworten kann, und prüft, ob {agent} seine Arbeit abgeschlossen hat. Deaktivieren Sie die Option, damit jede Nachricht von {agent} bearbeitet wird.",
+      "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist. Jede Nachricht wird von {agent} bearbeitet."
     },
     "jevClassify": {
       "title": "Jev für die Klassifizierung verwenden",
       "subtitle": "Lässt {agent} viele Texte in Kategorien einordnen oder zu jedem eine Ja/Nein-Frage beantworten – mit Jev, dem Entscheidungsmodell von MindsHub, statt mit Ihrem gewählten Modell. Schneller und günstiger bei großen Mengen. Deaktivieren Sie die Option, damit Texte mit Ihrem gewählten Modell eingeordnet werden.",
-      "unavailable": "Nur verfügbar, wenn das Coding-Modell über MindsHub läuft."
+      "unavailable": "Nur verfügbar, wenn das Coding-Modell über MindsHub läuft.",
+      "zdrUnavailable": "Deaktiviert, solange Zero Data Retention aktiviert ist."
     }
   },
   "desktop": {
@@ -510,6 +543,8 @@
     "agentTitle": "Sprachagent",
     "agentHelp": "Sprechen Sie über die Anruftaste mit {agent}. Aus blendet die Anruftasten aus und beendet einen laufenden Anruf.",
     "voiceTitle": "Stimme",
-    "voiceHelp": "Wählen Sie eine aus, um sie zu hören. {agent} sagt in jeder neuen Stimme einen kurzen Satz."
-  }
+    "voiceHelp": "Wählen Sie eine aus, um sie zu hören. {agent} sagt in jeder neuen Stimme einen kurzen Satz.",
+    "zdrSubtitle": "Deaktiviert, solange Zero Data Retention aktiviert ist."
+  },
+  "zdrUnknownSubtitle": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal."
 }

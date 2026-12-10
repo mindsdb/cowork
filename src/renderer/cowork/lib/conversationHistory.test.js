@@ -397,6 +397,13 @@ describe('hydrateMessagesFromServerEvents', () => {
     expect(err.requestId).toBe('corr-abc');
   });
 
+  it('carries the plan stop fields onto a reloaded error bubble (ENG-4707)', () => {
+    const out = hydrateMessagesFromServerEvents([
+      { role: 'assistant', content: '', events: [{ type: 'response.failed', code: 'model_not_in_tier', error: 'x', required_tier: 'pro', balance_use: 'off' }] },
+    ]);
+    expect(out.find((m) => m.role === 'error')).toMatchObject({ requiredTier: 'pro', balanceUse: 'off', allowanceWindow: null });
+  });
+
   it('appends a provider_required bubble after a config failure', () => {
     const out = hydrateMessagesFromServerEvents([
       { role: 'assistant', content: '', events: [{ type: 'response.failed', code: 'config_required', error: 'Configure ANTON_API_KEY' }] },

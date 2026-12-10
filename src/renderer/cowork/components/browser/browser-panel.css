@@ -18,6 +18,14 @@
 .browser-panel__loading { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--ink-3); font-size: 12px; }
 .browser-panel__heading-text { min-width: 0; }
 
+/* The overlay pane's foot, saying a question is waiting behind it: below the
+   stage, so it takes height rather than floating over the page (the
+   desktop's page is a native view nothing in the app can draw above). Wraps
+   on a narrow panel so the button is never clipped. */
+.browser-panel__wait-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 10px 15px; border-top: 1px solid var(--line); background: var(--surface); }
+.browser-panel__wait-strip p { margin: 0; flex: 1 1 12rem; min-width: 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
+body[data-skin="8bit"] .browser-panel__wait-strip { border-top: 2px solid var(--ink); }
+
 /* The desktop pane's status line: the site, the task's tabs and the latest
    download. The page itself is a native view the app places over the stage. */
 .browser-panel__status { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 4px 12px 4px 15px; border-bottom: 1px solid var(--line); color: var(--ink-3); font-size: 11.5px; overflow: hidden; }
@@ -55,8 +63,10 @@
   .browser-panel { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 }
 
+/* A phone's full-screen pane starts below the status bar and home bar, so
+   its X is never under the clock, where iOS takes the tap. */
 @media (max-width: 700px) {
-  .browser-panel { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; }
+  .browser-panel { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
 }
 
 /* The blank page before the agent has opened one (BlankBrowserPanel). */
@@ -74,7 +84,11 @@ body[data-skin="8bit"] .browser-panel__blank-input { border: 2px solid var(--ink
 .browser-panel-scrim.is-floating { position: fixed; z-index: 50; inset: 0; display: block; border: 0; background: rgba(0, 0, 0, .34); backdrop-filter: blur(2px); }
 .browser-panel.is-floating { position: fixed; z-index: 51; top: 9px; right: 9px; bottom: 9px; width: min(92vw, 900px); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-3); overflow: hidden; }
 @media (max-width: 700px) {
-  .browser-panel.is-floating { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; }
+  .browser-panel.is-floating { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+}
+/* A finger-sized X on touch screens. */
+@media (pointer: coarse) {
+  .browser-panel__actions > button { min-width: 40px; min-height: 40px; }
 }
 
 /* The blank page's address bar, under the header. */
@@ -130,7 +144,7 @@ body[data-skin="8bit"] .browser-panel__address { border: 2px solid var(--ink); b
    After the media queries above, so it wins over their fixed panel. */
 .browser-panel.is-docked {
   position: relative; inset: auto; z-index: auto; flex: none; width: auto;
-  height: min(50dvh, 520px); margin: 0; border: 0; border-bottom: 1px solid var(--line);
+  height: min(50dvh, 520px); margin: 0; padding: 0; border: 0; border-bottom: 1px solid var(--line);
   border-radius: 0; box-shadow: none; overflow: hidden;
   transition: height 240ms cubic-bezier(.4, 0, .2, 1);
 }

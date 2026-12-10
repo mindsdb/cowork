@@ -5,9 +5,11 @@ import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../../../../lib/deployment', () => ({ PLATFORM_UI: false }));
-vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', async (importOriginal) => ({ ...(await importOriginal()), reportShareOpened: vi.fn(), reportLinkCopied: vi.fn(), reportSharePanelShown: vi.fn(), reportCopyWarningAnswered: vi.fn() }));
 const host = vi.hoisted(() => ({ openExternal: vi.fn() }));
 vi.mock('../../../../platform/host', () => ({
+  // Console links read the signed-in account (useConsoleLink).
+  getAccessToken: () => Promise.resolve(null),
   host: { ...host, isWeb: true, isElectron: false, getApiOrigin: () => 'http://localhost' },
 }));
 const stats = vi.hoisted(() => ({ value: null, calls: [] }));

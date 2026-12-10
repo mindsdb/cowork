@@ -21,9 +21,10 @@ import OverflowMenu from '../components/OverflowMenu';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { fetchScheduleRuns } from '../api';
 import ScheduleTaskModal from '../components/schedule/ScheduleTaskModal';
-import { scheduleState, scheduleStatusBadge } from '../components/schedule/ScheduleStatusBadge';
+import { scheduleStatusBadge } from '../components/schedule/ScheduleStatusBadge';
+import { scheduleStatus } from '../lib/scheduleStatus';
 import ScheduleRunAlert from '../components/schedule/ScheduleRunAlert';
-import { missedRunText } from '../lib/scheduleCopy';
+import { lateRunText, missedRunText, ranLate } from '../lib/scheduleCopy';
 import { dateLocale, describeWhen, timeZoneLabel, whenFromDate } from '../lib/scheduleWhen';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { relativeTime } from '../lib/formatTime';
@@ -59,7 +60,13 @@ const RUN_STATUS = {
 };
 // A run that stopped at a limit is failed on the server, but did its work up
 // to there: it reads as a warning, and its reason names the limit.
-const STOPPED_AT_LIMIT = { tone: 'warning', key: 'stoppedAtLimit' };
+// Runs that ended short on purpose, by their outcome: failed on the server,
+// but they did their work up to there, so they read as a warning.
+const STOPPED_SHORT = {
+  stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  waiting_for_user: { tone: 'warning', key: 'waitingForUser' },
+  writes_refused: { tone: 'warning', key: 'writesRefused' },
+};
 // How posting a run's result to the owner's Teams chat went (scheduleDetail.teamsDelivery.*).
 const TEAMS_DELIVERY = ['sending', 'delivered', 'failed', 'unknown'];
 const TEAMS_POLL_MS = 3000;
@@ -71,7 +78,7 @@ const msg = (key, vars) => i18n.t(`scheduleDetail.${key}`, { ns: 'projects', ...
 // time is shown in this computer's zone, so that is the zone it names.
 function scheduleSentence(task) {
   if (!task.nextRunAt || Number.isNaN(new Date(task.nextRunAt).getTime())) return '';
-  return msg('sentence', { when: describeWhen(whenFromDate(task.nextRunAt, task.cadence, task.timezone)), zone: timeZoneLabel(task.timezone) });
+  return msg('sentence', { when: describeWhen(whenFromDate(task.nextRunAt, task.cadence, task.timezone, task.recurrence)), zone: timeZoneLabel(task.timezone) });
 }
 
 function nextRunText(task, state) {
@@ -82,20 +89,12 @@ function nextRunText(task, state) {
   return when ? msg('nextRun', { when }) : null;
 }
 
-// A one-off with no time left to run at: it ran, it was missed, or it was
-// paused and its time has passed since. Resuming any of these would be refused.
-function oneOffWithoutTime(task, state) {
-  if (task.cadence !== 'once') return false;
-  if (state === 'done' || state === 'missed') return true;
-  const at = Date.parse(task.nextRunAt);
-  return state === 'paused' && Number.isFinite(at) && at <= Date.now();
-}
-
 export default function ScheduleDetailView({
   task,
   projects = [],
   models = [],
   modelMeta,
+  connectors,
   onBack,                   // → setRoute('scheduled')
   onOpenRunSession,         // (sessionId) → navigate to that conversation
   onUpdate,                 // (id, payload) → server PUT
@@ -178,7 +177,7 @@ export default function ScheduleDetailView({
     finally     { setBusy(false); }
   }
 
-  const state = scheduleState(task);
+  const { state, canPause, canResume, canRun } = scheduleStatus(task);
 
   // Resolve the project name from the stored id (ENG-1255) — the schedule
   // response keys the project by id (a UUID), not a name.
@@ -189,7 +188,6 @@ export default function ScheduleDetailView({
   const sentence = scheduleSentence(task);
   const next = nextRunText(task, state);
   const shown = showAll ? runs : runs.slice(0, RUNS_SHOWN);
-  const canToggle = !oneOffWithoutTime(task, state);
 
   return (
     <div className="scroll-clean flex-1 overflow-y-auto flex flex-col font-[family-name:var(--font-body)]">
@@ -205,10 +203,9 @@ export default function ScheduleDetailView({
         )}
         actions={(
           <>
-            {/* A one-off that has run, was missed, or is paused past its
-                time has no time left to resume to (the server refuses):
-                Run now, or Edit for a new time. */}
-            {canToggle && (
+            {/* A one-off with no time left offers Run now, or Edit for a
+                new time. */}
+            {(canPause || canResume) && (
               <Switch
                 checked={state === 'active'}
                 onCheckedChange={(on) => withBusy(async () => {
@@ -226,7 +223,7 @@ export default function ScheduleDetailView({
                 {Ico.stop(12)}
                 {busy ? t('scheduleDetail.stopping') : t('scheduleDetail.stopRun')}
               </Button>
-            ) : (
+            ) : canRun && (
               <Button variant="primary" onClick={() => withBusy(() => onRunNow?.(task.id))} disabled={busy}>
                 {Ico.send(14)}
                 {busy ? t('scheduleDetail.running') : t('scheduleDetail.runNow')}
@@ -291,9 +288,8 @@ export default function ScheduleDetailView({
             <ListNotice>{t('scheduleDetail.noRuns')}</ListNotice>
           )}
           {shown.map((run) => {
-            const status = run.status === 'failed' && run.outcome === 'stopped_at_limit'
-              ? STOPPED_AT_LIMIT
-              : RUN_STATUS[run.status] || RUN_STATUS.cancelled;
+            const status = (run.status === 'failed' && STOPPED_SHORT[run.outcome])
+              || RUN_STATUS[run.status] || RUN_STATUS.cancelled;
             const look = { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
@@ -305,6 +301,11 @@ export default function ScheduleDetailView({
                 meta={(
                   <span className="inline-flex items-center gap-3">
                     {formatDuration(run.durationMs) && <span>{formatDuration(run.durationMs)}</span>}
+                    {ranLate(run) && (
+                      <Tooltip content={lateRunText(absoluteTime(run.slotAt))}>
+                        <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranLate')}</span>
+                      </Tooltip>
+                    )}
                     {TEAMS_DELIVERY.includes(run.teamsDelivery) && (
                       <span>{t(`scheduleDetail.teamsDelivery.${run.teamsDelivery}`)}</span>
                     )}
@@ -346,6 +347,7 @@ export default function ScheduleDetailView({
         projects={projects}
         models={models}
         modelMeta={modelMeta}
+        connectors={connectors}
         agentLabel={agentLabel}
       />
 

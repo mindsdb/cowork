@@ -56,7 +56,6 @@ vi.mock('../platform/host', async (importOriginal) => {
       onUpdateStatus: () => () => {},
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
       mindshubLogin: (...args) => spies.mindshubLogin(...args),
@@ -82,10 +81,17 @@ vi.mock('./lib/analytics', () => ({
   trackAddonAdded: vi.fn(),
   trackAddonQueued: vi.fn(),
   trackAddonOverridden: vi.fn(),
+  trackGalleryShown: vi.fn(),
+  trackGalleryClosed: vi.fn(),
+  trackGalleryExampleOpened: vi.fn(),
+  trackGalleryExampleStarted: vi.fn(),
+  trackGallerySearched: vi.fn(),
+  trackGalleryUnavailable: vi.fn(),
 }));
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { FIRST_TASK_KEY } from './lib/firstRun';
 
 /** Mounts App and runs the SSO sign-in from the settings header. */
 async function signIn(user) {
@@ -95,6 +101,8 @@ async function signIn(user) {
 }
 
 beforeEach(() => {
+  // An existing user: past the first visit's short sidebar and Home (ENG-5349).
+  localStorage.setItem(FIRST_TASK_KEY, '1');
   __resetDraftsForTests();
   spies.trackKeyProvisioningRefused.mockClear();
   spies.mindshubLogin.mockReset().mockResolvedValue({ ok: true });

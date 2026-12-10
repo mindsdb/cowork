@@ -1024,7 +1024,9 @@
       "noComputer": "No computer can run this task.",
       "noAgent": "No coding agent is available.",
       "modelRestricted": "An admin restricted this model. Choose another model.",
+      "zdrRestricted": "Zero data retention is on and this model is not ZDR-compliant. Choose another model.",
       "addCredits": "Add credits or choose an available model.",
+      "addCreditsMember": "Ask an admin of your organization to add funds, or choose an available model.",
       "noModels": "No coding models are available.",
       "chooseModel": "Choose a model to continue.",
       "chooseFolder": "Choose a folder to continue.",
@@ -1420,13 +1422,17 @@
     "moreOptions": "More options",
     "dismiss": "Dismiss",
     "viewBudgets": "View budgets",
-    "allowWrites": "Allow edits"
+    "allowWrites": "Allow edits",
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "viewUsage": "View usage",
+    "turnOnBalanceUse": "Turn on balance use"
   },
   "composerNotices": {
     "thisModel": "This model",
     "insufficientCredits": {
       "title": "{model} needs credits",
-      "body": "Add credits or choose another model, then continue in this task."
+      "body": "Add credits or choose another model, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or choose another model, then continue in this task."
     },
     "authFailed": {
       "title": "Your sign-in does not match this server",
@@ -1436,17 +1442,41 @@
       "title": "{model} is not available",
       "body": "Choose another model, then continue in this task."
     },
+    "zdrRestricted": {
+      "title": "{model} isn't available under zero data retention",
+      "body": "Zero data retention is on for your organization, so this model isn't available. Choose another model, then continue in this task."
+    },
     "rateLimited": {
       "title": "MindsHub is receiving requests too quickly",
       "body": "This turn stopped. Wait a moment, then continue in this task."
     },
     "allowanceExhausted": {
       "title": "Your included allowance is used up",
-      "body": "Add credits to continue now, or wait for the allowance to refill, then continue in this task."
+      "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or wait for the allowance to reset, then continue in this task."
+    },
+    "windowBalanceOff": {
+      "title": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
+      "body": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
+      "bodyUntil": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyUntilMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
+      "bodyFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
+      "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyUntilFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} isn't in your plan",
+      "body": "Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "bodyMember": "Ask an owner of your organization to turn on balance use.",
+      "bodyFunds": "Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "bodyFundsMember": "Ask an owner of your organization to turn on balance use and add funds."
     },
     "freeAirPaused": {
-      "title": "Free MindsHub Air is paused",
-      "body": "It resumes when the daily budget resets. Add credits or choose another model to continue now."
+      "title": "Free models are paused",
+      "body": "They resume when the daily budget resets. Add credits or choose another model to continue now.",
+      "bodyMember": "They resume when the daily budget resets. Ask an admin of your organization to add funds, or choose another model to continue now."
     },
     "notStarted": {
       "title": "Task did not start",
@@ -1633,6 +1663,7 @@
       "label": "Default",
       "title": "Let {product} choose for each task’s folder and computer."
     },
+    "initializeAndStart": "Initialize Git and start task",
     "initializeGit": "Initialize Git",
     "initializeFailed": "Could not initialize Git. Try again.",
     "unavailable": "No workspace mode is available for this folder.",

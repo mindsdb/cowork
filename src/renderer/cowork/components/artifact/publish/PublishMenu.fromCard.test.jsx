@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../../../../lib/deployment', () => ({ PLATFORM_UI: true }));
-vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', async (importOriginal) => ({ ...(await importOriginal()), reportShareOpened: vi.fn(), reportLinkCopied: vi.fn(), reportSharePanelShown: vi.fn(), reportCopyWarningAnswered: vi.fn() }));
 
 import { PublishMenu } from './PublishMenu';
 
@@ -22,8 +22,9 @@ function makeController(overrides = {}) {
   };
 }
 
-// The trigger and the footer both read "Share"; the footer's is the panel's.
-const footerShare = () => within(screen.getByText('Share to the Web').parentElement).getByRole('button', { name: 'Share' });
+// The trigger, the panel header and the footer all read "Share"; the
+// footer's button is the panel's.
+const footerShare = () => within(screen.getByTestId('publish-menu-body').parentElement).getByRole('button', { name: 'Share' });
 const checked = () => screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true');
 
 describe('a first share opened from the chat card', () => {
@@ -31,6 +32,7 @@ describe('a first share opened from the chat card', () => {
     const ctrl = makeController();
     render(<PublishMenu openRequest={{}} controller={ctrl} />);
 
+    expect(screen.queryByTestId('access-dropdown')).toBeNull();
     expect(checked()).toEqual([]);
     expect(footerShare()).toBeDisabled();
     fireEvent.click(footerShare());
@@ -42,12 +44,13 @@ describe('a first share opened from the chat card', () => {
     render(<PublishMenu openRequest={{}} controller={ctrl} />);
 
     fireEvent.click(screen.getByRole('radio', { name: /Only me/ }));
+    expect(checked().map((r) => r.getAttribute('aria-label') || r.textContent)).toEqual([expect.stringMatching(/Only me/)]);
     expect(footerShare()).toBeEnabled();
     fireEvent.click(footerShare());
-    expect(ctrl.publish).toHaveBeenCalledWith(expect.objectContaining({ mode: 'restricted' }));
+    expect(ctrl.publish).toHaveBeenCalledWith(expect.objectContaining({ mode: 'restricted' }), expect.anything());
   });
 
-  it('hands back to the header once that panel closes: a reopen starts on Public, as the header does', () => {
+  it('hands back to the header once that panel closes: a reopen starts with nothing picked, as the header does', () => {
     const onRequestClosed = vi.fn();
     render(<PublishMenu openRequest={{}} onRequestClosed={onRequestClosed} controller={makeController()} />);
 
@@ -55,18 +58,19 @@ describe('a first share opened from the chat card', () => {
     expect(onRequestClosed).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(screen.getByRole('radio', { name: /Public/ })).toHaveAttribute('aria-checked', 'true');
+    expect(checked()).toEqual([]);
     fireEvent.mouseDown(screen.getByTestId('publish-menu-outside-dismiss'));
     expect(onRequestClosed).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('the viewer\'s own Share', () => {
-  it('keeps starting a first share on Public', () => {
+  it('starts a first share with nothing picked, the same as from the chat card', () => {
     render(<PublishMenu controller={makeController({ entry: 'viewer' })} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(screen.getByRole('radio', { name: /Public/ })).toHaveAttribute('aria-checked', 'true');
-    expect(footerShare()).toBeEnabled();
+    expect(checked()).toEqual([]);
+    expect(screen.getAllByRole('radio').at(-1)).toHaveAccessibleName(/^Only me/);
+    expect(footerShare()).toBeDisabled();
   });
 });

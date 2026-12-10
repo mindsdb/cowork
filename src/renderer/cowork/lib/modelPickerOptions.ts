@@ -1,5 +1,8 @@
 import { MODEL_ROUTER_ID, isModelLocked, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
 import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
+import { effortLabel, effortLevelsFor, resolveEffort } from '../code/reasoning';
+import { offersBilling } from './billingLinks';
+import i18n from '../../lib/i18n';
 
 
 export interface ModelPickerSource {
@@ -19,7 +22,21 @@ export interface ModelPickerMeta {
   modelCoveredByTier?: Record<string, CoveringTier>;
   /** Per-model reasoning effort levels the gateway advertises: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default?: string }>;
+  /** Settings → Model Router → Planning model: what a send on Model Router runs. */
+  planningModel?: string;
+  /** The planning role's provider type ('minds-cloud' for MindsHub). */
+  planningProvider?: string;
+  /** False when `planningModel` is the role's start model, not a stored pick. */
+  planningModelStored?: boolean;
+  /** The effort saved beside the planning model; the server applies it to a send that names none. */
+  planningReasoningEffort?: string;
   onRefresh?: () => Promise<unknown> | unknown;
+  /** The MindsHub list is empty while App re-fetches it; the composer's model pill reads "Loading models". */
+  modelsLoading?: boolean;
+  /** App's re-fetches have run their backoff without a list; the pill reads "Couldn't load models". */
+  modelsUnavailable?: boolean;
+  /** Re-fetches only the MindsHub listing, for a click on either pill above. */
+  onRetryModels?: () => Promise<unknown> | unknown;
 }
 
 export interface ModelPickerOption {
@@ -32,18 +49,25 @@ export interface ModelPickerOption {
   disabled?: boolean;
   /** The wallet or the spent allowance closes this row; ModelSelect adds "Add credits". */
   locked?: boolean;
-  /** An org admin's model rule closes this row; no credits action applies. */
+  /** An org admin's model rule or zero data retention closes this row; no credits action applies. */
   restricted?: boolean;
+  /** Zero data retention is what closes this row. */
+  zdr?: boolean;
   /** A spending budget is used up; no credits action applies. */
   budgetReached?: boolean;
   /** The plan does not cover this model; ModelSelect adds "Upgrade". */
   tierLocked?: boolean;
+  /** Locked because a plan window is spent. */
+  windowLocked?: boolean;
   /** The paid tier that covers a tier-locked model, when known. */
   requiredTier?: 'plus' | 'pro';
   /** The cheapest plan covering this model, when known. */
   coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
+  /** What the row stands for right now (Model Router: the model it will run):
+      shown on the closed pill in place of the label, and beside it on the row. */
+  detail?: string;
 }
 
 /** Keep a configured/current model usable while a live catalog is empty or no
@@ -87,9 +111,10 @@ export function buildModelPickerOptions(
     return {
       value: model.id,
       label: model.name,
-      /* Availability is the only row tag: "Needs credits" for the
-         wallet or the allowance, "Restricted" for an admin's model rule,
-         "Budget reached" for the org's spent budget, from
+      /* Availability is the only row tag built here: "Needs credits" for the
+         wallet or the allowance (ModelSelect swaps it for the plan that
+         includes the model on Free, and adds the plan tag on Plus and Pro), "Restricted" for an admin's model rule,
+         "Zero data retention" for ZDR, "Budget reached" for the org's spent budget, from
          the helper the Settings builder shares. Version state is a muted note,
          not a pill: pills on most rows pushed long names into an ellipsis. */
       ...unavailableModelFields(modelEnabled, modelDisabledReasons, model.id, modelCoveredByTier),
@@ -124,4 +149,122 @@ export function offeredModelId(
 ): string | null {
   if (!modelId || modelId === MODEL_ROUTER_ID) return modelId || null;
   return offered.some((model) => model.id === modelId) ? modelId : MODEL_ROUTER_ID;
+}
+
+
+/* The chat model the server falls back to: the first one the availability
+   map marks enabled, in the map's order (the gateway's ranking). Only chat
+   models count; the map also carries image models. */
+function firstRunnableModel(
+  list: ModelPickerSource[],
+  modelEnabled: Record<string, boolean> = {},
+): ModelPickerSource | null {
+  const byId = new Map(list.map((model) => [model.id, model]));
+  for (const [id, enabled] of Object.entries(modelEnabled || {})) {
+    if (enabled === true && byId.has(id)) return byId.get(id) as ModelPickerSource;
+  }
+  return null;
+}
+
+/** Model Router's line, and whether it warns: the Settings model can't run
+    as it is (another model answers, or none can). */
+export interface ModelRouterStatus {
+  text: string;
+  warning: boolean;
+}
+
+/** The line's text alone. */
+export function modelRouterDetail(
+  models: ModelPickerSource[] = [],
+  modelMeta: ModelPickerMeta = {},
+  pickedEffort: string | null = null,
+  requestDefault: string | null = null,
+  options: ModelRouterOptions = {},
+): string | null {
+  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault, options)?.text ?? null;
+}
+
+export interface ModelRouterOptions {
+  /** False where a send that names no effort doesn't get the saved one: a
+      hosted organization's turns, which run in the cloud and fall to the
+      model's own default. There the pill names that default. Drop this once
+      cloud turns apply the saved effort, or the pill keeps naming the
+      default after the saved effort starts to run. */
+  savedEffortApplies?: boolean;
+}
+
+/**
+ * What a send on Model Router will run, for the line on its pill: the
+ * planning model and the effort the server applies to it ("GPT-6 Astra ·
+ * Medium"). When that model can't run, the model that answers instead and
+ * why ("MindsHub Air · GPT-6 Astra needs credits"), or, with nothing left
+ * that can run, the model and why ("GPT-6 Astra · Needs credits"). So the
+ * pill never shows a model as ready when it isn't. A custom id typed for
+ * one's own provider shows as its id; on MindsHub, an id the availability
+ * map doesn't list can't run, as the server treats it. Null when no planning
+ * model is known or the catalog hasn't loaded.
+ */
+export function modelRouterStatus(
+  models: ModelPickerSource[] = [],
+  modelMeta: ModelPickerMeta = {},
+  pickedEffort: string | null = null,
+  requestDefault: string | null = null,
+  { savedEffortApplies = true }: ModelRouterOptions = {},
+): ModelRouterStatus | null {
+  const stored = modelMeta?.planningModel;
+  const list = (models || []).filter(Boolean);
+  // Before the catalog loads, a raw id would flash in place of the name.
+  if (!stored || list.length === 0) return null;
+  // Login-era pins carry a retired "latest:" prefix; the server probes them bare.
+  const id = stored.replace(/^latest:/, '');
+  const name = list.find((model) => model.id === id)?.name || id;
+  const enabledMap = modelMeta.modelEnabled || {};
+  // On MindsHub the server treats an id missing from a non-empty availability
+  // map as not served (a stale or foreign pin) and answers with another model.
+  const notServed = modelMeta.planningProvider === 'minds-cloud'
+    && Object.keys(enabledMap).length > 0 && !(id in enabledMap);
+  // The availability map and the server's fallback are MindsHub's alone: a
+  // model on one's own key runs, or fails, as itself.
+  const onOwnKey = !!modelMeta.planningProvider && modelMeta.planningProvider !== 'minds-cloud';
+  const lock = (onOwnKey ? {}
+    : notServed
+      ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
+      : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier)
+  ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean; unserved?: boolean };
+  if (lock.tag) {
+    // The mobile app names no purchase, as on the picker row.
+    const unbillable = !offersBilling() && (lock.locked || lock.budgetReached);
+    // The server doesn't refuse a Model Router send on a model that can't run:
+    // it answers with the first model in the availability map that can
+    // (cowork-server `_resolved_model`, wallet_aware), so name that one.
+    const running = firstRunnableModel(list, modelMeta.modelEnabled);
+    if (running) {
+      const reason = lock.restricted ? 'restricted'
+        : (unbillable || lock.unserved) ? 'unavailable'
+        : lock.budgetReached ? 'budget'
+        : 'credits';
+      return {
+        text: i18n.t('messages.modelCatalog.modelRouter.fallback', {
+          ns: 'projects', running: running.name, model: name, reason,
+        }),
+        warning: true,
+      };
+    }
+    const tag = unbillable ? i18n.t('picker.unavailable', { ns: 'models' }) : lock.tag;
+    return { text: `${name} · ${tag}`, warning: true };
+  }
+  const levels = effortLevelsFor(id, modelMeta.modelEfforts);
+  // A task's own effort pick still goes out under Model Router, and the server
+  // applies it over Settings. A surface whose server sets its own level when
+  // none is sent (`requestDefault`: the quick edit's "medium", else the
+  // model's default) does the same. Otherwise the saved effort, which belongs
+  // to the stored pick: the server applies it only while that pick is the
+  // model running, else the model's own default.
+  const unpicked = requestDefault && levels
+    ? (levels.levels.includes(requestDefault) ? requestDefault : levels.modelDefault)
+    : null;
+  const saved = !savedEffortApplies || modelMeta.planningModelStored === false
+    ? null : modelMeta.planningReasoningEffort;
+  const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
+  return { text: effort ? `${name} · ${effortLabel(effort)}` : name, warning: false };
 }

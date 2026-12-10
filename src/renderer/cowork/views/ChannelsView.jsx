@@ -16,6 +16,7 @@ import { iconSize } from '../components/ui/Icon';
 import { Badge, Button, Field, Tooltip } from '../components/ui';
 import ChannelBindings from './ChannelBindings';
 import { useTranslation } from '../../lib/i18n';
+import { publicAsset } from '../../lib/publicAsset';
 import {
   fetchChannelPlugins,
   fetchChannelStatus,
@@ -94,7 +95,7 @@ function ChannelLogo({ type, size = 26 }) {
     <span className="channels-logo" style={{ width: size, height: size }} aria-hidden="true">
       {failed ? Ico.chats(iconSize(size * 0.6)) : (
         <img
-          src={`logos/${type}.svg`}
+          src={publicAsset(`logos/${type}.svg`)}
           alt=""
           width={Math.round(size * 0.62)}
           height={Math.round(size * 0.62)}
@@ -280,12 +281,16 @@ function ChannelCard({ plugin, status, onChanged }) {
               label={<>{f.label}{isSet ? <Badge variant="muted" size="xs">{t('channels.fieldSet')}</Badge> : null}</>}
               required={f.required}
               error={fieldErrors[f.name]}
+              // The description says what belongs in the field. As a placeholder
+              // it was cut off once it outgrew the input (the 8-Bit typeface is
+              // wider) and vanished on the first keystroke.
+              help={f.description || undefined}
             >
               <input
                 type={f.secret ? 'password' : 'text'}
                 className="channels-input"
                 value={draft[f.name] ?? (f.secret ? '' : (stored ?? ''))}
-                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : (f.description || '')}
+                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : undefined}
                 onChange={(e) => setField(f.name, e.target.value)}
                 autoComplete="off"
                 spellCheck={false}

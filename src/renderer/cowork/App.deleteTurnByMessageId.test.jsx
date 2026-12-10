@@ -88,7 +88,6 @@ vi.mock('../platform/host', async (importOriginal) => {
       onUpdateStatus: () => () => {},
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
       removeCodingTask: vi.fn(async () => ({})),
@@ -156,6 +155,7 @@ let alertSpy;
 const originalAlert = window.alert;
 
 afterEach(() => {
+  vi.useRealTimers();
   window.alert = originalAlert;
   // The form store is module state; an open form would leak into later tests.
   clearDataVaultForm('conv-a');
@@ -591,7 +591,9 @@ describe('deleting a turn that gets a reply while the confirm dialog is open', (
 
 describe('deleting a turn while a failed turn is still being recovered', () => {
   it('waits for the recovery, so the recovered page cannot land on top of the delete', async () => {
-    const user = userEvent.setup();
+    // Fake setTimeout that follows the wall clock, so a settle time is a clock move, not a sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     spies.fetchSessionResult.mockResolvedValue({
       status: 'ok',
       task: baseTask({ messages: [
@@ -618,7 +620,7 @@ describe('deleting a turn while a failed turn is still being recovered', () => {
 
     spies.fetchSessionResult.mockResolvedValue({ status: 'ok', task: baseTask({ messages: [] }) });
     await deleteTurn(user, screen.getAllByRole('button', { name: 'Delete' })[0]);
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     expect(spies.deleteConversationTurn).not.toHaveBeenCalled();
     // In flight while it waits: dimmed, and no second delete can be started.
     expect(screen.getByText('First question').closest('[aria-busy="true"]')).not.toBeNull();
@@ -635,7 +637,7 @@ describe('deleting a turn while a failed turn is still being recovered', () => {
 
     await waitFor(() => expect(spies.deleteConversationTurn).toHaveBeenCalledWith('conv-a', 'a1'));
     await waitFor(() => expect(screen.queryByText('First question')).toBeNull());
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     expect(screen.queryByText('First question')).toBeNull();
     expect(screen.queryByText('New question')).toBeNull();
   });
@@ -1002,7 +1004,9 @@ describe('a late reopen page that ends before rows the client added since', () =
   }
 
   it('keeps a turn that completed while the read was out', async () => {
-    const user = userEvent.setup();
+    // Fake setTimeout that follows the wall clock, so a settle time is a clock move, not a sleep.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { composer, release } = await reopenHeld(user, firstTurn);
     await user.click(composer);
     await user.keyboard('New question');
@@ -1015,7 +1019,7 @@ describe('a late reopen page that ends before rows the client added since', () =
     await screen.findByText('New answer');
 
     await release(baseTask({ messages: firstTurn }));
-    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     expect(screen.getByText('New question')).toBeInTheDocument();
     expect(screen.getByText('New answer')).toBeInTheDocument();

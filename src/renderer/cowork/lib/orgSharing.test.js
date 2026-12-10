@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../platform/host', () => ({ host: { isWeb: true } }));
 
 import {
+  AUDIENCE_CHOICE,
+  ARTIFACT_AUDIENCE_ORDER,
+  artifactAudienceChoice,
   artifactSection,
   groupArtifactsBySection,
   artifactShareState,
@@ -22,14 +25,15 @@ import {
   orgShareLockReason,
   skillAlwaysOnLock,
   canEditSkill,
-  groupSkillsBySection,
+  groupSkillsByOwner,
+  isOwnSkill,
+  skillAudienceChoice,
   isPrivateAccess,
   isSkillAlwaysOn,
   sameSkillAccessPayload,
   sameSkillAudience,
   skillAccess,
   skillAccessPayload,
-  skillAudienceBadge,
   shareableTeams,
   namesDefaultTeam,
   withoutDefaultTeam,
@@ -40,32 +44,82 @@ import {
   mindsHubFailureText,
   mindsHubRetryHelps,
   sharingOrgName,
+  claimOrgName,
   MINDSHUB_THROTTLED,
+  isOrgAudienceOn,
 } from './orgSharing';
 import { firstMindsHubFailure, readArtifactAudience, readMindsHubFailure } from './sharingContract';
 
 const skill = (label, extra = {}) => ({ label, isBuiltin: false, ...extra });
 
-describe('groupSkillsBySection', () => {
-  it('orders the sections and leaves empty ones out', () => {
-    const groups = groupSkillsBySection([
-      skill('org-one', { section: 'org' }),
-      skill('mine-one', { section: 'mine' }),
-      skill('team-one', { section: 'team' }),
-      skill('creator', { isBuiltin: true }),
-    ], { orgName: 'Acme' });
+/* ENG-5106: the Skills page groups by whose a skill is, as the Artifacts
+   page does; who it reaches is its tag. */
+describe('groupSkillsByOwner', () => {
+  const own = (label, extra = {}) => skill(label, { owner: { id: 'me', isOwner: true }, ...extra });
+  const theirs = (label, extra = {}) => skill(label, { owner: { id: 'ana', isOwner: false }, ...extra });
 
-    expect(groups.map((g) => g.title)).toEqual(['Yours', 'My teams', 'Everyone at Acme', 'Built-in']);
-    // No section claims its skills are applied to every task.
-    expect(groups.every((g) => !('hint' in g))).toBe(true);
+  it('lists Yours, Shared by others, then Built-in, whatever each reaches, empty ones left out', () => {
+    const groups = groupSkillsByOwner([
+      theirs('org-one', { section: 'org' }),
+      own('mine-team', { section: 'team' }),
+      own('mine-one', { section: 'mine' }),
+      skill('creator', { isBuiltin: true }),
+    ]);
+    expect(groups.map((g) => [g.title, g.skills.map((s) => s.label)])).toEqual([
+      ['Yours', ['mine-team', 'mine-one']],
+      ['Shared by others', ['org-one']],
+      ['Built-in', ['creator']],
+    ]);
+    expect(groupSkillsByOwner([own('a')]).map((g) => g.id)).toEqual(['mine']);
+    expect(groupSkillsByOwner([])).toEqual([]);
   });
 
-  it('puts a skill without a section with the caller\'s own, and names an unnamed org generically', () => {
-    const groups = groupSkillsBySection([skill('legacy'), skill('o', { section: 'org' })]);
-    expect(groups.map((g) => [g.title, g.skills.map((s) => s.label)])).toEqual([
-      ['Yours', ['legacy']],
-      ['Everyone in the organization', ['o']],
-    ]);
+  it("reads ownership from the server's flag, else from the owner's email it sends only to the owner", () => {
+    expect(isOwnSkill(skill('a', { owner: { id: 'me', email: 'me@x.com', isOwner: false } }))).toBe(false);
+    expect(isOwnSkill(skill('a', { owner: { id: 'me', email: 'me@x.com' } }))).toBe(true);
+    expect(isOwnSkill(skill('a', { owner: { id: 'ana' } }))).toBe(false);
+    // A managed skill, nobody's, is someone else's to the caller.
+    expect(isOwnSkill(skill('a', { owner: {} }))).toBe(false);
+  });
+});
+
+describe('skillAudienceChoice', () => {
+  const teams = [{ id: 't0', display_name: 'All members', is_default: true }, { id: 't1', display_name: 'Platform' }];
+  const access = (over) => ({ orgAllowed: false, allowedTeamIds: [], allowedUserIds: [], ...over });
+  const own = (a) => skill('s', { owner: { isOwner: true }, access: access(a) });
+
+  it('tags a skill as its artifact would be: Only you, Restricted or Everyone', () => {
+    expect(skillAudienceChoice(own({}), { teams })).toBe(AUDIENCE_CHOICE.PRIVATE);
+    expect(skillAudienceChoice(own({ allowedTeamIds: ['t1'] }), { teams })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(skillAudienceChoice(own({ allowedUserIds: ['u1'] }), { teams })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(skillAudienceChoice(own({ orgAllowed: true }), { teams })).toBe(AUDIENCE_CHOICE.ORG);
+    // The default team is everyone at the org.
+    expect(skillAudienceChoice(own({ allowedTeamIds: ['t0'] }), { teams })).toBe(AUDIENCE_CHOICE.ORG);
+  });
+
+  it("never tags someone else's skill Only you: it reached the caller", () => {
+    expect(skillAudienceChoice(skill('s', { owner: { isOwner: false }, access: access({}) }), { teams })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+});
+
+/* The account menu and Settings name the active organization from the token
+   claim until the listing lands, and keep that name when it never does. */
+describe('the organization the token claim names', () => {
+  const own = { org: 'Personal', orgId: 'o2', orgIsPersonal: true };
+
+  it("keeps the name the owner gave their personal organization", () => {
+    expect(claimOrgName(own, 'TosterORG')).toBe('TosterORG');
+  });
+
+  it('shows Personal when branding returns the generated personal slug', () => {
+    expect(claimOrgName({ ...own, sub: 'user-1' }, 'personal_user-1')).toBe('Personal');
+  });
+
+  it('reads Personal for a personal organization with a generated name, or none yet', () => {
+    expect(claimOrgName(own)).toBe('Personal');
+    expect(claimOrgName(own, '  ')).toBe('Personal');
+    expect(claimOrgName(own, 'Personal Organization')).toBe('Personal');
+    expect(claimOrgName(own, "dana@example.com's organization")).toBe('Personal');
   });
 });
 
@@ -93,6 +147,16 @@ describe('the org name sharing copy uses', () => {
     expect(sharingOrgName(null, { org: null, orgId: null, orgIsPersonal: false })).toBeNull();
     // A personal organization on the list names none, whatever the claim says.
     expect(sharingOrgName(org({ isPersonal: true, name: 'personal_u1' }), claim)).toBeNull();
+  });
+
+  /* Someone else's personal organization: its claim name is an id, so the
+     branding read's name stands in, and nothing does without it. */
+  it('names an id-named claim from the branding read', () => {
+    const claim = { org: 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb', orgId: 'o3', orgIsPersonal: false };
+    expect(sharingOrgName(null, claim, 'Acme')).toBe('Acme');
+    expect(sharingOrgName(null, claim)).toBeNull();
+    expect(sharingOrgName(null, claim, '  ')).toBeNull();
+    expect(sharingOrgName(null, { org: 'acme', orgId: 'o1', orgIsPersonal: false }, 'Branded')).toBe('acme');
   });
 
   /* The claim's personal rule is its own flag, not the label: a company
@@ -157,30 +221,6 @@ describe('a MindsHub read that got no answer', () => {
     expect(firstMindsHubFailure(['mindshub_refused', null])).toBe('mindshub_refused');
     expect(firstMindsHubFailure([null, undefined])).toBeNull();
     expect(firstMindsHubFailure([])).toBeNull();
-  });
-});
-
-describe('skillAudienceBadge', () => {
-  const teams = [{ id: 't1', display_name: 'Platform' }];
-  it.each([
-    [{ orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] }, null],
-    [{ orgAllowed: true, allowedTeamIds: ['t1'], allowedUserIds: ['u1'] }, 'Everyone at Acme'],
-    [{ orgAllowed: false, allowedTeamIds: ['t1'], allowedUserIds: [] }, 'Team: Platform'],
-    [{ orgAllowed: false, allowedTeamIds: ['t-other'], allowedUserIds: [] }, '1 team'],
-    [{ orgAllowed: false, allowedTeamIds: ['t1', 't2'], allowedUserIds: ['u1'] }, '2 teams · 1 person'],
-    [{ orgAllowed: false, allowedTeamIds: [], allowedUserIds: ['u1', 'u2', 'u3'] }, '3 people'],
-  ])('labels %j as %s', (access, label) => {
-    expect(skillAudienceBadge(skill('s', { access }), { teams, orgName: 'Acme' })).toBe(label);
-  });
-
-  it('reads a skill shared with the default team as everyone at the org', () => {
-    const withDefault = [{ id: 't0', display_name: 'All members', is_default: true }, ...teams];
-    const badge = (allowedTeamIds) => skillAudienceBadge(
-      skill('s', { access: { orgAllowed: false, allowedTeamIds, allowedUserIds: [] } }), { teams: withDefault, orgName: 'Acme' },
-    );
-    expect(badge(['t0'])).toBe('Everyone at Acme');
-    expect(badge(['t0', 't1'])).toBe('Everyone at Acme');
-    expect(badge(['t1'])).toBe('Team: Platform');
   });
 });
 
@@ -386,14 +426,6 @@ describe('recipient field helpers', () => {
   });
 });
 
-describe('groupSkillsBySection with empty sections', () => {
-  it('shows only the sections that hold a skill', () => {
-    const groups = groupSkillsBySection([{ label: 'a', isBuiltin: false }], { orgName: 'Acme' });
-    expect(groups.map((g) => [g.id, g.skills.length])).toEqual([['mine', 1]]);
-    expect(groupSkillsBySection([], { orgName: 'Acme' })).toEqual([]);
-  });
-});
-
 describe('local search', () => {
   it('folds case and accents', () => {
     expect(foldForSearch('  José LÓPEZ ')).toBe('jose lopez');
@@ -453,43 +485,141 @@ describe('Share or Shared', () => {
 
 
 // Artifacts are grouped as skills are, by the server's skill rule (ENG-4455).
-describe('artifactSection and groupArtifactsBySection', () => {
+describe('artifactSection and groupArtifactsBySection (ENG-4647)', () => {
   const art = (id, extra = {}) => ({ id, title: id, capabilities: { role: 'owner' }, ...extra });
   const theirs = { capabilities: { role: 'reviewer' } };
-  const TEAMS = [{ id: 't-all', display_name: 'All members', is_default: true }, { id: 't-1', display_name: 'Platform' }];
 
-  it('puts the caller\'s own by audience (everyone or default team, a team, else theirs) and anyone else\'s as shared with them', () => {
-    expect(artifactSection(art('a', { orgAllowed: true }))).toBe('org');
-    expect(artifactSection(art('b', { allowedTeamIds: ['t-all'] }), { teams: TEAMS })).toBe('org');
-    expect(artifactSection(art('c', { allowedTeamIds: ['t-1'] }), { teams: TEAMS })).toBe('team');
+  it('groups by whose an artifact is, whoever it reaches', () => {
+    // The caller's own, whoever it reaches: Yours.
+    expect(artifactSection(art('a', { orgAllowed: true }))).toBe('mine');
+    expect(artifactSection(art('b', { allowedTeamIds: ['t-all'] }))).toBe('mine');
+    expect(artifactSection(art('c', { allowedTeamIds: ['t-1'] }))).toBe('mine');
     expect(artifactSection(art('d', { accessEmails: ['x@example.com'] }))).toBe('mine');
-    expect(artifactSection(art('e', { ...theirs, accessEmails: ['me@example.com'] }))).toBe('shared_with_me');
-    expect(artifactSection(art('f', { capabilities: { role: 'reviewer', ownerUnknown: true } }))).toBe('shared_with_me');
-    // Someone else's, shared with a team or everyone: still shared with me.
-    expect(artifactSection(art('g', { ...theirs, allowedTeamIds: ['t-1'] }), { teams: TEAMS })).toBe('shared_with_me');
+    expect(artifactSection(art('e', { publishedUrl: 'https://x', accessMode: 'public' }))).toBe('mine');
+    // Someone else's, however it reached the caller: Shared by others.
+    expect(artifactSection(art('f', { ...theirs, accessEmails: ['me@example.com'] }))).toBe('shared_with_me');
+    expect(artifactSection(art('g', { capabilities: { role: 'reviewer', ownerUnknown: true } }))).toBe('shared_with_me');
     expect(artifactSection(art('h', { ...theirs, orgAllowed: true }))).toBe('shared_with_me');
   });
 
-  it('counts an audience the card does not know by its owner alone', () => {
-    expect(artifactSection(art('g', { allowedTeamIds: null }))).toBe('mine');
-    expect(artifactSection(art('h', { ...theirs, allowedTeamIds: null }))).toBe('shared_with_me');
-  });
-
-  it('lists the caller\'s own first, then what they share, and what others shared last', () => {
+  it('puts every artifact in exactly one of two groups, the caller\'s own first', () => {
     const groups = groupArtifactsBySection([
       art('theirs-1', theirs),
       art('org-1', { orgAllowed: true }),
       art('mine-1'),
       art('team-1', { allowedTeamIds: ['t-1'] }),
-      art('mine-2'),
-    ], { orgName: 'Acme', teams: TEAMS });
-
-    expect(groups.map((g) => [g.id, g.artifacts.map((a) => a.id)])).toEqual([
-      ['mine', ['mine-1', 'mine-2']],
-      ['team', ['team-1']],
-      ['org', ['org-1']],
-      ['shared_with_me', ['theirs-1']],
+      art('public-1', { publishedUrl: 'https://x', accessMode: 'public' }),
     ]);
+
+    expect(groups.map((g) => [g.id, g.title, g.artifacts.map((a) => a.id)])).toEqual([
+      ['mine', 'Yours', ['org-1', 'mine-1', 'team-1', 'public-1']],
+      ['shared_with_me', 'Shared by others', ['theirs-1']],
+    ]);
+  });
+
+  it('leaves out an empty group', () => {
+    expect(groupArtifactsBySection([art('mine-1')]).map((g) => g.id)).toEqual(['mine']);
+    expect(groupArtifactsBySection([])).toEqual([]);
   });
 });
 
+
+describe('a public website', () => {
+  const site = {
+    publishedUrl: 'https://k3x9-staging.mindshub.co/', accessMode: 'website', accessProtected: false,
+    accessEmails: [], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [],
+  };
+
+  it('reads as shared publicly, whatever its empty audience says', () => {
+    expect(artifactShareState(site)).toEqual({
+      shared: true, kind: 'public', hint: 'Public link: anyone with the URL can open it',
+    });
+  });
+
+  it('needs no audience read to say so', () => {
+    expect(artifactShareState(site, { orgSharing: true, audienceKnown: false })).toMatchObject({ shared: true, kind: 'public' });
+  });
+});
+
+describe('artifactAudienceChoice (ENG-4647)', () => {
+  const TEAMS = [{ id: 't-all', display_name: 'All members', is_default: true }, { id: 't-1', display_name: 'Platform' }];
+  const live = { publishedUrl: 'https://x.test/a' };
+  const mine = (extra = {}) => ({ capabilities: { role: 'owner' }, ...extra });
+  const theirs = (extra = {}) => ({ capabilities: { role: 'reviewer' }, ...extra });
+  const restricted = (extra = {}) => ({
+    ...live, accessMode: 'restricted', ownerOnly: false, orgAllowed: false, allowedTeamIds: [], allowedUserIds: [], accessEmails: [], ...extra,
+  });
+
+  it('counts the caller\'s own artifact not shared yet as only theirs, whatever its kind', () => {
+    expect(artifactAudienceChoice(mine({ kind: 'html' }))).toBe(AUDIENCE_CHOICE.PRIVATE);
+    expect(artifactAudienceChoice(mine({ kind: 'xlsx' }))).toBe(AUDIENCE_CHOICE.PRIVATE);
+  });
+
+  it('reads public and password-protected links from their mode', () => {
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'public' }))).toBe(AUDIENCE_CHOICE.PUBLIC);
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'password' }))).toBe(AUDIENCE_CHOICE.PASSWORD);
+    expect(artifactAudienceChoice(mine({ ...live, accessProtected: true }))).toBe(AUDIENCE_CHOICE.PASSWORD);
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'website' }))).toBe(AUDIENCE_CHOICE.WEBSITE);
+    expect(artifactAudienceChoice(theirs({ ...live, accessMode: 'website' }), { orgMode: true })).toBe(AUDIENCE_CHOICE.WEBSITE);
+  });
+
+  it('tells a restricted link apart by who it reaches', () => {
+    expect(artifactAudienceChoice(mine(restricted({ ownerOnly: true })))).toBe(AUDIENCE_CHOICE.PRIVATE);
+    expect(artifactAudienceChoice(mine(restricted({ orgAllowed: true })))).toBe(AUDIENCE_CHOICE.ORG);
+    expect(artifactAudienceChoice(mine(restricted({ allowedTeamIds: ['t-all'] })), { teams: TEAMS })).toBe(AUDIENCE_CHOICE.ORG);
+    expect(artifactAudienceChoice(mine(restricted({ allowedTeamIds: ['t-1'] })), { teams: TEAMS })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(artifactAudienceChoice(mine(restricted({ accessEmails: ['a@b.com'] })))).toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+
+  it('uses the same rule for someone else\'s artifact, which is never "only you"', () => {
+    expect(artifactAudienceChoice(theirs({ ...live, accessMode: 'public' }))).toBe(AUDIENCE_CHOICE.PUBLIC);
+    expect(artifactAudienceChoice(theirs(restricted({ orgAllowed: true })))).toBe(AUDIENCE_CHOICE.ORG);
+    expect(artifactAudienceChoice(theirs(restricted({ ownerOnly: true })))).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(artifactAudienceChoice(theirs())).toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+
+  it('fails closed: an unknown mode or audience is restricted, never wider', () => {
+    expect(artifactAudienceChoice(mine({ ...live }))).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'org' }))).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'restricted', ownerOnly: null, orgAllowed: null, allowedTeamIds: null, allowedUserIds: null })))
+      .toBe(AUDIENCE_CHOICE.SPECIFIC);
+  });
+
+  it('in MindsHub mode, trusts only an audience the page read from the access route', () => {
+    const card = mine(restricted({ ownerOnly: true }));
+    expect(artifactAudienceChoice(card, { orgMode: true })).toBe(AUDIENCE_CHOICE.SPECIFIC);
+    expect(artifactAudienceChoice({ ...card, audienceRead: true }, { orgMode: true })).toBe(AUDIENCE_CHOICE.PRIVATE);
+  });
+
+  it('lists the levels narrowest first', () => {
+    expect(ARTIFACT_AUDIENCE_ORDER).toEqual(['private', 'specific', 'org', 'password', 'public', 'website']);
+  });
+});
+
+describe('isOrgAudienceOn', () => {
+  it('is on with sharing in MindsHub mode', () => {
+    expect(isOrgAudienceOn({ enabled: true })).toBe(true);
+  });
+  it('is on for a desktop organization audience without org sharing', () => {
+    expect(isOrgAudienceOn({ enabled: false, orgAudience: true })).toBe(true);
+  });
+  it('is off otherwise', () => {
+    expect(isOrgAudienceOn({ enabled: false })).toBe(false);
+    expect(isOrgAudienceOn(null)).toBe(false);
+  });
+});
+
+describe('artifactShareState with a desktop organization audience', () => {
+  const ORG_ONLY = {
+    publishedUrl: 'https://share/abc', accessMode: 'restricted',
+    accessEmails: [], orgAllowed: true, ownerOnly: false,
+  };
+  it('names everyone at the organization', () => {
+    expect(artifactShareState(ORG_ONLY, { orgAudience: true, orgName: 'Acme' })).toMatchObject({
+      shared: true, kind: 'org',
+    });
+  });
+  it('stays a list without the audience, as before', () => {
+    expect(artifactShareState(ORG_ONLY, {})).toMatchObject({ shared: true, kind: 'specific' });
+  });
+});

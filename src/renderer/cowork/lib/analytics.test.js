@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { START_SURFACE_PATTERN, UPGRADE_PLACEMENTS, coworkStartSurface } from '../../lib/startSurface';
 
 // analytics.js reads import.meta.env (POSTHOG_KEY), the __APP_VERSION__ global
 // (APP_VERSION) and host.isElectron (SURFACE) into module-level constants at
@@ -1203,6 +1204,20 @@ describe('billing + provisioning events (ENG-1533)', () => {
     expect(event.properties.outcome).toBe('unknown');
   });
 
+  it('organization_changed carries both kinds and the cause', async () => {
+    const fetchMock = mockFetch();
+    const { trackOrganizationChanged } = await importAnalytics();
+
+    trackOrganizationChanged({ fromKind: 'company', toKind: 'personal', cause: 'outside_app' });
+
+    const event = await sentEvent(fetchMock, 'organization_changed');
+    expect(event.properties).toMatchObject({
+      from_kind: 'company',
+      to_kind: 'personal',
+      cause: 'outside_app',
+    });
+  });
+
   it('token_cap_hit carries the reason so the three credit blocks are distinguishable', async () => {
     const fetchMock = mockFetch();
     const { trackTokenCapHit } = await importAnalytics();
@@ -1231,6 +1246,104 @@ describe('billing + provisioning events (ENG-1533)', () => {
 
     const event = await sentEvent(fetchMock, 'token_cap_hit');
     expect(event.properties.reason).toBe('token_limit');
+  });
+});
+
+describe('upgrade_clicked', () => {
+  /* capture() stamps `surface` with the client type after the caller's
+     properties, so a card sent as `surface` never reached PostHog. These run
+     the real capture() and read the body it posts. */
+  it('names the placement and its start surface, and keeps surface for the desktop client', async () => {
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked('allowance_card', 'plus', 'free');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('allowance_card');
+    expect(properties.start_surface).toBe('cowork_allowance_card');
+    expect(properties.surface).toBe('desktop');
+    expect(properties.tier).toBe('plus');
+    expect(properties.from_tier).toBe('free');
+  });
+
+  it('keeps the placement on the web client, whose surface is web', async () => {
+    hostState.isElectron = false;
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked('allowance_card', 'plus', 'free');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('allowance_card');
+    expect(properties.start_surface).toBe('cowork_allowance_card');
+    expect(properties.surface).toBe('web');
+  });
+
+  it('records a click with no placement as unknown and names no start surface', async () => {
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked(undefined, 'pro', 'plus');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('unknown');
+    expect(properties).not.toHaveProperty('start_surface');
+    expect(properties.surface).toBe('desktop');
+  });
+
+  it('keeps a placement outside UPGRADE_PLACEMENTS but names no start surface for it', async () => {
+    // 'plan-banner' fails START_SURFACE_PATTERN; 'plan_banner' matches it but is not listed.
+    for (const placement of ['plan-banner', 'plan_banner']) {
+      const fetchMock = mockFetch();
+      const { trackUpgradeClicked } = await importAnalytics();
+
+      trackUpgradeClicked(placement, 'pro', 'plus');
+
+      const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+      expect(properties.placement).toBe(placement);
+      expect(properties).not.toHaveProperty('start_surface');
+      expect(properties.tier).toBe('pro');
+    }
+  });
+
+  it('gives each of UPGRADE_PLACEMENTS a cowork_ start surface the subscription service keeps', () => {
+    expect(Object.isFrozen(UPGRADE_PLACEMENTS)).toBe(true);
+    for (const placement of UPGRADE_PLACEMENTS) {
+      expect(coworkStartSurface(placement)).toBe(`cowork_${placement}`);
+      expect(coworkStartSurface(placement)).toMatch(START_SURFACE_PATTERN);
+    }
+  });
+
+  it('every placement a call site sends is in UPGRADE_PLACEMENTS, which the EVENTS vocabulary lists beside unknown', () => {
+    /* The comment on EVENTS.UPGRADE_CLICKED is the list a conversion query
+       is written from, so it names every one of UPGRADE_PLACEMENTS and the
+       'unknown' a click with no placement sends. A call site whose placement
+       is outside UPGRADE_PLACEMENTS ships a link with no start surface, so the
+       click never joins its subscription. Reads the source, because the call
+       sites pass string literals: `upgrade.open(tier, '<placement>')` or
+       `openUpgrade(action, '<placement>')`. */
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const rendererRoot = path.resolve(here, '../..');
+    const vocabularyLine = fs.readFileSync(path.join(here, 'analytics.js'), 'utf8')
+      .split('\n')
+      .find((line) => line.includes('UPGRADE_CLICKED:'));
+    const placementList = vocabularyLine.match(/placement: ((?:'[a-z_]+'\|?)+)/)[1];
+    const vocabulary = new Set([...placementList.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]));
+    expect([...vocabulary].sort()).toEqual([...UPGRADE_PLACEMENTS, 'unknown'].sort());
+
+    const sent = new Set();
+    for (const rel of fs.readdirSync(rendererRoot, { recursive: true })) {
+      if (!/\.(jsx?|tsx?)$/.test(rel) || /\.test\./.test(rel)) continue;
+      const src = fs.readFileSync(path.join(rendererRoot, rel), 'utf8');
+      for (const call of src.matchAll(/(?:\bupgrade\.open|\bopenUpgrade)\([^,()]*,\s*['"]([^'"\n]+)['"]/g)) sent.add(call[1]);
+      for (const call of src.matchAll(/\btrackUpgradeClicked\(\s*['"]([^'"\n]+)['"]/g)) sent.add(call[1]);
+    }
+
+    // Guards the sweep itself: a path or regex that matched nothing would pass.
+    expect(sent.has('allowance_card')).toBe(true);
+    expect(sent.has('usage_bar')).toBe(true);
+    for (const placement of sent) expect(UPGRADE_PLACEMENTS).toContain(placement);
   });
 });
 
@@ -1311,11 +1424,9 @@ describe('chat_turn_failed', () => {
 
 // ─── aid: the join key between anton's cost events and an identified user ────
 //
-// The defect is structural: `turn_completed` carries `aid` on 100% of events
-// and an identified person on 0%; these events are the mirror image. These pin
-// that the key lands, that it is a PROPERTY and never an identity (ENG-713 was
-// an over-merge incident, and `aid` is machine-grain so aliasing on it would be
-// unrecoverable), and that web never carries it.
+// Desktop events carry the installation ID as a property, so a query can
+// associate agent events with a signed-in account. Multiple accounts can share
+// an installation. The ID must never become a person alias or appear on web.
 describe('anton install id (aid) stamping', () => {
   beforeEach(() => {
     hostState.isElectron = true;
@@ -1396,9 +1507,8 @@ describe('anton install id (aid) stamping', () => {
   });
 
   it('stamps it on an IDENTIFIED event — the whole point of the join', async () => {
-    // The key is worthless unless it lands on an event that also knows who the
-    // person is. That pairing is what makes anton's anonymous cost rows
-    // attributable, so it is asserted directly rather than inferred.
+    // The account ID and installation ID on one desktop event let queries
+    // associate Anton's installation-keyed cost rows with the account.
     const event = await captureWith('a1b2c3d4e5f60718', { identified: true });
     expect(event).toBeDefined();
     expect(event.properties.aid).toBe('a1b2c3d4e5f60718');
@@ -2015,10 +2125,23 @@ describe('artifact sharing events', () => {
     const common = { artifact_id: 'a1', artifact_type: 'html', entry: 'list', report_id: 'rep-9', sso_organization_id: 'org-share' };
     expect((await sentEvent(fetchMock, 'artifact_share_opened')).properties).toMatchObject({ ...common, is_shared: null });
     expect((await sentEvent(fetchMock, 'artifact_access_change_failed')).properties)
-      .toMatchObject({ ...common, reason: 'share_org_not_allowed' });
+      .toMatchObject({ ...common, reason: 'share_org_not_allowed', http_status: null });
     expect((await sentEvent(fetchMock, 'artifact_link_copied')).properties).toMatchObject(common);
     expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties)
       .toMatchObject({ ...common, kind: 'export', format: 'pdf' });
+  });
+
+  it('a failed save carries its HTTP status, and nothing it was not given', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactAccessChangeFailed } = await importAnalytics();
+
+    trackArtifactAccessChangeFailed({ artifactId: 'a1', entry: 'viewer', reason: 'server_error', status: 503, message: 'planted-message-9f3' });
+
+    const props = (await sentEvent(fetchMock, 'artifact_access_change_failed')).properties;
+    expect(props).toMatchObject({ reason: 'server_error', http_status: 503 });
+    expect(props).not.toHaveProperty('status');
+    expect(JSON.stringify(props)).not.toMatch(/planted-message-9f3/);
   });
 
   describe('the organization the action ran under', () => {
@@ -2358,11 +2481,11 @@ describe('Compare Models events', () => {
     const { trackComparisonStarted } = await importAnalytics();
     trackComparisonStarted(
       { id: 'cmp-1', title: 'A secret prompt', sourceProjectId: 'p-1', sides: [{ model: 'kimi', reasoningEffort: null }, { model: 'qwen', reasoningEffort: 'xhigh' }] },
-      { fileCount: 2, exampleId: 'website' },
+      { fileCount: 2 },
     );
     const { properties } = await sentEvent(fetchMock, 'comparison_started');
     expect(properties).toMatchObject({
-      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2, example_id: 'website',
+      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2,
     });
     expect(properties.effort_a).toBeUndefined();
     expect(JSON.stringify(properties)).not.toContain('secret');
@@ -2603,5 +2726,45 @@ describe('next steps under an answer', () => {
     analytics.trackNextStepClicked({ step: 'schedule', resultKind: 'research', position: 1 });
     const event = await sentEvent(fetchMock, 'next_step_clicked');
     expect(event.properties).toMatchObject({ step: 'schedule', result_kind: 'research', position: 1 });
+  });
+});
+
+describe('finished tasks on Home', () => {
+  it('names its task on every event, so a turn sent after a click joins it', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueShown('conv-9', { state: 'answer', ageDays: 1 });
+    analytics.trackContinueClicked('conv-9', { action: 'open', state: 'answer' });
+    expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', state: 'answer' });
+  });
+
+  it('leaves out a client placeholder id, which matches nothing on the server', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueClicked('tmp-123', { state: 'answer' });
+    const event = await sentEvent(fetchMock, 'home_continue_clicked');
+    expect(event.properties.conversation_id).toBeUndefined();
+  });
+});
+
+describe('offers of the desktop app on the web', () => {
+  it('desktop_offer_shown names the feature, the entry and what the main button does', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackDesktopOfferShown({ feature: 'local_folder', entry: 'chat_context' });
+    const event = await sentEvent(fetchMock, 'desktop_offer_shown');
+    expect(event.properties).toMatchObject({ feature: 'local_folder', entry: 'chat_context', offer: 'download' });
+    expect(event.properties).not.toHaveProperty('connector_id');
+  });
+
+  it('desktop_offer_download_clicked carries the connector and the download link tag', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackDesktopOfferDownloadClicked({ feature: 'connector', entry: 'connector_directory', connectorId: 'jira' });
+    const event = await sentEvent(fetchMock, 'desktop_offer_download_clicked');
+    expect(event.properties).toMatchObject({
+      feature: 'connector', entry: 'connector_directory', connector_id: 'jira', from: 'cowork-web-connector',
+    });
   });
 });

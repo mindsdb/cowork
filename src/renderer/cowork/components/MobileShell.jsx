@@ -6,7 +6,52 @@ import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
-import { useTranslation } from '../../lib/i18n';
+import DesktopOfferModal from './DesktopOfferModal';
+import { desktopOfferAvailable } from '../lib/desktopOffer';
+import { UsageGaugeBar } from './usage/UsageGauge';
+import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { organizationLabel } from '../../../shared/minds-orgs';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+import { rememberLastOrg } from '../lib/orgLanding';
+
+function MobileOrganizationPicker({ user }) {
+  const { t } = useTranslation('shell');
+  const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
+  const [error, setError] = useState('');
+  if (orgs.length < 2) return null;
+
+  async function selectOrganization(event) {
+    const id = event.target.value;
+    setError('');
+    const result = await switchOrg(id);
+    if (result?.ok || result?.reloadRequired) {
+      rememberLastOrg(user.sub, id);
+    } else {
+      setError(result?.error || t('userMenu.switchOrgFailed'));
+    }
+  }
+
+  return (
+    <div className="px-4 py-2">
+      <label className="flex flex-col gap-1">
+        <span className="section-label">{t('userMenu.organization')}</span>
+        <select
+          className="w-full min-h-11 rounded-lg border border-line bg-surface px-2 text-ink"
+          value={activeOrg?.id ?? ''}
+          onChange={selectOrganization}
+          disabled={switching}
+        >
+          {!activeOrg && <option value="" disabled>{t('userMenu.organization')}</option>}
+          {orgs.map((org) => (
+            <option key={org.id} value={org.id}>{organizationLabel(org, sharedTranslator('app'))}</option>
+          ))}
+        </select>
+      </label>
+      {switching && <span role="status">{t('userMenu.changingOrg')}</span>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -86,6 +131,17 @@ function ListRow({ primary, secondary, onClick, badge }) {
   );
 }
 
+/** Whether `el` takes typed text, so focusing it brings up the keyboard. */
+export function isTextEntry(el) {
+  if (!el || el === document.body) return false;
+  if (el.isContentEditable) return true;
+  if (el.tagName === 'TEXTAREA') return !el.readOnly && !el.disabled;
+  if (el.tagName !== 'INPUT') return false;
+  const type = (el.getAttribute('type') || 'text').toLowerCase();
+  const noKeyboard = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit'];
+  return !noKeyboard.includes(type) && !el.readOnly && !el.disabled;
+}
+
 export default function MobileShell({
   route,
   currentTask,
@@ -114,8 +170,11 @@ export default function MobileShell({
   showThemeToggle = true,
   onToggleTheme,
   // The voice call icon beside the browser's ({label, onClick, live,
-  // disabled}, as VoiceLauncher's `call`); null hides it.
+  // disabled}, as the composer's voiceCall); null hides it.
   callShortcut = null,
+  // The account's wallet can pay for voice (usageWarnings.walletCanPay): the
+  // big round button starts a call instead of opening New task (ENG-4923).
+  callPays = false,
   // The browser icon beside it: opens the task's browser, or the blank one.
   onShowBrowser = null,
   // The signed-in account (useAccountUser): the drawer's footer shows it and
@@ -128,13 +187,29 @@ export default function MobileShell({
   // The drawer's Chat row lists the newest chats; See all opens the rest in place.
   const [allChats, setAllChats] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const { loggingOut, waitNote, logout } = useLogout();
   const [openSection, setOpenSection] = useState(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
+  // Whether a text field in the page has focus, so the keyboard is up.
+  const [typing, setTyping] = useState(false);
 
   // Close the FAB menu whenever the route changes — landing in a new
   // view should never leave the popover floating from the prior one.
   useEffect(() => { setFabMenuOpen(false); }, [route]);
+
+  // The round button tucks away while the person types (ENG-5288): the
+  // keyboard shrinks the screen and the button, pinned bottom-right, lands on
+  // the composer's Send. A call is still one tap away in the top bar.
+  useEffect(() => {
+    const sync = () => setTyping(isTextEntry(document.activeElement));
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
+    return () => {
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
+    };
+  }, []);
 
   // Close FAB menu on Escape (keyboard users + iPad with kb).
   useEffect(() => {
@@ -221,7 +296,11 @@ export default function MobileShell({
   //                   tasks, not by an explicit "+ artifact" action.
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
-  const showFab = !['task', 'settings', 'artifacts'].includes(route);
+  // Also hidden while typing (see `typing`).
+  const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
+  // With credits for voice, the round button is the call's (ENG-4923): New
+  // task stays in the drawer, and the top bar drops its own call button.
+  const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
@@ -246,7 +325,7 @@ export default function MobileShell({
             {Ico.globe(16)}
           </button>
         )}
-        {callShortcut && (
+        {callShortcut && !fabCall && (
           <button
             type="button"
             className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
@@ -273,7 +352,18 @@ export default function MobileShell({
 
       <div className="mshell__body">{children}</div>
 
-      {showFab && (
+      {fabCall && (
+        <button
+          type="button"
+          className={`mshell__fab mshell__fab--call${fabCall.live ? ' is-live' : ''}`}
+          aria-label={fabCall.label}
+          onClick={fabCall.onClick}
+        >
+          {Ico.voice(20)}
+        </button>
+      )}
+
+      {showFab && !fabCall && (
         <>
           {/* Tap-outside scrim. Sits below the menu, above page content. */}
           <div
@@ -405,6 +495,22 @@ export default function MobileShell({
             )}
           </div>
 
+          {/* A phone's browser has no sidebar, so Code mode gets its row
+              here. It opens the offer of the desktop app over the drawer;
+              closing the offer leaves the drawer as it was. */}
+          {desktopOfferAvailable() && (
+            <div className="mshell-accordion">
+              <button
+                type="button"
+                className="mshell-accordion__head"
+                aria-haspopup="dialog"
+                onClick={() => setCodeOfferOpen(true)}
+              >
+                <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
+              </button>
+            </div>
+          )}
+
           {SECTIONS.map((section) => {
             const isOpen = openSection === section.key;
             let count = 0;
@@ -428,16 +534,24 @@ export default function MobileShell({
               });
             } else if (section.key === 'scheduled') {
               count = schedulesList.length;
-              content = schedulesList.length === 0 ? (
-                <div className="mshell-empty">{t('mobile.noScheduled')}</div>
-              ) : schedulesList.map((s) => (
-                <ListRow
-                  key={s.id}
-                  primary={s.title || s.name || t('mobile.schedule')}
-                  secondary={s.cron || s.schedule || ''}
-                  onClick={() => handleScheduleTap(s.id)}
-                />
-              ));
+              content = (
+                <>
+                  <ListRow
+                    primary={t('projects:scheduleDetail.allScheduledTasks')}
+                    onClick={() => handleNavigate('scheduled')}
+                  />
+                  {schedulesList.length === 0 ? (
+                    <div className="mshell-empty">{t('mobile.noScheduled')}</div>
+                  ) : schedulesList.map((s) => (
+                    <ListRow
+                      key={s.id}
+                      primary={s.title || s.name || t('mobile.schedule')}
+                      secondary={s.cron || s.schedule || ''}
+                      onClick={() => handleScheduleTap(s.id)}
+                    />
+                  ))}
+                </>
+              );
             } else if (section.key === 'artifacts') {
               count = artifactsList.length;
               content = artifactsList.length === 0 ? (
@@ -518,8 +632,10 @@ export default function MobileShell({
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
             </button>
           </div>
+          {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>
 
+        {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}
         {/* Footer: who is signed in, and Log out, confirmed like the
             desktop account menu's (useLogout). */}
         {accountUser && (
@@ -533,6 +649,11 @@ export default function MobileShell({
           </div>
         )}
       </aside>
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mobile_drawer"
+        onClose={() => setCodeOfferOpen(false)}
+      />
       <ConfirmModal
         open={logoutOpen}
         title={LOGOUT_CONFIRM_COPY.title}

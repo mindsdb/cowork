@@ -19,6 +19,7 @@ declare const Ico: {
   clock: IconRenderer;
   close: IconRenderer;
   code: IconRenderer;
+  columns: IconRenderer;
   computer: IconRenderer;
   copy: IconRenderer;
   cube: IconRenderer;

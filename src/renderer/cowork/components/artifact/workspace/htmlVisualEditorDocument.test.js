@@ -153,6 +153,72 @@ describe('HTML visual editor document', () => {
     expect(result.content).not.toContain('contenteditable="false" data-cowork-editable-id');
   });
 
+  // ENG-5281: on a slide, comments reached any text but inline edit only some.
+  // A bullet with an icon, and text right inside a <header>, <article> or
+  // <footer>, were left out.
+  it('makes a slide\'s icon bullets and section-level text editable', () => {
+    const html = `<html><body><section class="slide">
+      <ul>
+        <li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg> Revenue up 24%</li>
+        <li><img src="up.png" alt=""> New logos: 48</li>
+        <li><svg viewBox="0 0 16 16"><title>Done</title><path d="M2 8l4 4 8-8"/></svg></li>
+      </ul>
+      <header class="slide-header">Roadmap <small>2027</small></header>
+      <article class="card">Ship the mobile app<br>and voice mode</article>
+      <footer class="deck-footer"><span class="page">4 / 4</span> MindsHub</footer>
+    </section></body></html>`;
+
+    const { content } = createHtmlVisualEditorDocument(html, { token: 'test-token' });
+    const editable = [...new DOMParser().parseFromString(content, 'text/html')
+      .querySelectorAll('[data-cowork-editable-id]')]
+      .map((element) => element.textContent.replace(/\s+/g, ' ').trim());
+
+    expect(editable).toEqual([
+      'Revenue up 24%',
+      'New logos: 48',
+      'Roadmap 2027',
+      'Ship the mobile appand voice mode',
+      '4 / 4 MindsHub',
+    ]);
+  });
+
+  it('leaves a <nav>\'s links editable one by one', () => {
+    const html = '<html><body><nav><a href="#s1">Intro</a> · <a href="#s2">Plan</a></nav></body></html>';
+    const { content } = createHtmlVisualEditorDocument(html, { token: 'test-token' });
+    const editable = [...new DOMParser().parseFromString(content, 'text/html')
+      .querySelectorAll('[data-cowork-editable-id]')].map((element) => element.tagName.toLowerCase());
+
+    expect(editable).toEqual(['a', 'a']);
+  });
+
+  it('keeps an icon through an edit of the text beside it', () => {
+    const html = '<ul><li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 24%</li></ul>';
+    const next = applyHtmlVisualEdit(
+      html,
+      'cowork-edit-0',
+      '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 31%',
+    );
+
+    expect(next).toBe('<ul><li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 31%</li></ul>');
+  });
+
+  it('keeps an icon\'s drawing and drops anything executable in it', () => {
+    const edited = sanitizeHtmlVisualEdit(
+      '<img src="logo.png" alt="Logo" onerror="steal()">'
+      + '<img src="javascript:steal()">'
+      + '<svg viewBox="0 0 16 16" onload="steal()"><script>steal()</script>'
+      + '<foreignObject><p>html</p></foreignObject><animate attributeName="href" to="javascript:steal()"></animate>'
+      + '<linearGradient id="g"><stop offset="0"></stop></linearGradient>'
+      + '<a href="javascript:steal()"><text>x</text></a><path d="M0 0"></path></svg> Label',
+    );
+
+    expect(edited).toBe(
+      '<img src="logo.png" alt="Logo"><img>'
+      + '<svg viewBox="0 0 16 16"><linearGradient id="g"><stop offset="0"></stop></linearGradient>'
+      + '<path d="M0 0"></path></svg> Label',
+    );
+  });
+
   it('fails safely when an obsolete element id is submitted', () => {
     expect(() => applyHtmlVisualEdit('<h1>Hello</h1>', 'cowork-edit-4', 'Goodbye'))
       .toThrow('no longer available');

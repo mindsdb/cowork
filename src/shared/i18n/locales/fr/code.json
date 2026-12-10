@@ -1024,7 +1024,9 @@
       "noComputer": "Aucun ordinateur ne peut exécuter cette tâche.",
       "noAgent": "Aucun agent de code n’est disponible.",
       "modelRestricted": "Un administrateur a restreint ce modèle. Choisissez-en un autre.",
+      "zdrRestricted": "La conservation zéro des données est activée et ce modèle n'est pas conforme ZDR. Choisissez-en un autre.",
       "addCredits": "Ajoutez des crédits ou choisissez un modèle disponible.",
+      "addCreditsMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un modèle disponible.",
       "noModels": "Aucun modèle de code n’est disponible.",
       "chooseModel": "Choisissez un modèle pour continuer.",
       "chooseFolder": "Choisissez un dossier pour continuer.",
@@ -1420,13 +1422,17 @@
     "moreOptions": "Plus d’options",
     "dismiss": "Ignorer",
     "viewBudgets": "Voir les budgets",
-    "allowWrites": "Autoriser les modifications"
+    "allowWrites": "Autoriser les modifications",
+    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
+    "viewUsage": "Voir l’utilisation",
+    "turnOnBalanceUse": "Activer l’utilisation du solde"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",
     "insufficientCredits": {
       "title": "{model} nécessite des crédits",
-      "body": "Ajoutez des crédits ou choisissez un autre modèle, puis continuez dans cette tâche."
+      "body": "Ajoutez des crédits ou choisissez un autre modèle, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un autre modèle, puis continuez dans cette tâche."
     },
     "authFailed": {
       "title": "Votre connexion ne correspond pas à ce serveur",
@@ -1436,17 +1442,41 @@
       "title": "{model} n’est pas disponible",
       "body": "Choisissez un autre modèle, puis continuez dans cette tâche."
     },
+    "zdrRestricted": {
+      "title": "{model} n’est pas disponible avec la conservation zéro des données",
+      "body": "La conservation zéro des données est activée pour votre organisation, ce modèle n'est donc pas disponible. Choisissez un autre modèle, puis poursuivez cette tâche."
+    },
     "rateLimited": {
       "title": "MindsHub reçoit trop de requêtes à la fois",
       "body": "Ce tour s’est arrêté. Patientez un instant, puis continuez dans cette tâche."
     },
     "allowanceExhausted": {
       "title": "Votre quota inclus est épuisé",
-      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez que le quota soit renouvelé, puis continuez dans cette tâche."
+      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez la réinitialisation du quota, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez la réinitialisation du quota, puis continuez dans cette tâche."
+    },
+    "windowBalanceOff": {
+      "title": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}",
+      "body": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyMember": "En pause jusqu’à sa réinitialisation. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyUntil": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyUntilMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyFunds": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "bodyFundsMember": "En pause jusqu’à sa réinitialisation. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
+      "bodyUntilFunds": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "bodyUntilFundsMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} n’est pas inclus dans votre forfait",
+      "body": "Changez de forfait ou activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs API.",
+      "bodyMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyFunds": "Changez de forfait, ou activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs API.",
+      "bodyFundsMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
     },
     "freeAirPaused": {
-      "title": "MindsHub Air gratuit est en pause",
-      "body": "Il reprendra à la réinitialisation du budget quotidien. Ajoutez des crédits ou choisissez un autre modèle pour continuer maintenant."
+      "title": "Les modèles gratuits sont en pause",
+      "body": "Ils reprendront à la réinitialisation du budget quotidien. Ajoutez des crédits ou choisissez un autre modèle pour continuer maintenant.",
+      "bodyMember": "Ils reprendront à la réinitialisation du budget quotidien. Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un autre modèle pour continuer maintenant."
     },
     "notStarted": {
       "title": "La tâche n’a pas démarré",
@@ -1633,6 +1663,7 @@
       "label": "Par défaut",
       "title": "Laisser {product} choisir selon le dossier et l’ordinateur de chaque tâche."
     },
+    "initializeAndStart": "Initialiser Git et démarrer la tâche",
     "initializeGit": "Initialiser Git",
     "initializeFailed": "Impossible d’initialiser Git. Réessayez.",
     "unavailable": "Aucun mode d’espace de travail n’est disponible pour ce dossier.",
