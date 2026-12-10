@@ -4170,8 +4170,9 @@ function AppCore() {
     modelEfforts: settings.modelEfforts,
     // The effort saved beside the planning model in Settings. A turn with no
     // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
+    // the server falls back to this one while the planning model is the one
+    // running, so the composer's effort pill reads it to show the level that
+    // will run.
     planningReasoningEffort: settings.planningReasoningEffort,
     planningModel: planningModelId,
     planningProvider: planningProviderType,
