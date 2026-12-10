@@ -69,6 +69,7 @@ export default function DocColumn({ side, narrow, areaRef }) {
         projectRef={doc.projectRef}
         artifactId={doc.artifactId}
         title={doc.title}
+        initialTab={doc.tabId}
         expanded={side.expanded}
         fillsWindow={narrow}
         onToggleExpand={narrow ? undefined : side.toggleExpand}

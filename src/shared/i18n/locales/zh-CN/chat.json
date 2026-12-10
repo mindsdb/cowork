@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "此模型",
       "restrictedTitle": "{model} 已受限",
+      "zdrRestrictedTitle": "{model} 在零数据保留模式下不可用",
       "unavailableTitle": "{model} 暂时不可用",
       "askOperatorBody": "请让运营方检查已配置的模型及其访问权限。",
       "restrictedBody": "你所在组织的管理员限制了此模型。请在“设置”中选择其他模型。",
+      "zdrRestrictedBody": "你所在组织已开启零数据保留，因此此模型不可用。请在“设置”中选择其他模型。",
       "needsCreditsTitle": "{model} 需要积分",
       "needsCreditsBody": "你的积分不足以使用此模型。请为余额充值后再使用。",
       "disabledBody": "此模型已在你的工作区中关闭。请在“设置”中选择其他模型。",
@@ -522,7 +524,7 @@
     "popoverTitle": "{figure} 的来源"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "此文件位于“实时产物”面板中，请在那里打开或下载",
+    "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
     "linkBlocked": "链接已拦截：不支持的 URL 协议",
     "opensInNewWindow": "（在新窗口中打开）",
     "copied": "已复制",
@@ -568,6 +570,7 @@
       "pillLabel": "制作幻灯片",
       "chipLabel": "幻灯片",
       "placeholder": "描述你的演示主题",
+      "summary": "一份完成的演示文稿，可直接演示、通过链接分享或打印为 PDF。",
       "samples": {
         "0": "制作季度销售业绩仪表板",
         "1": "分析竞争格局与市场定位",
@@ -575,6 +578,32 @@
         "3": "调研新产品上市的市场机会",
         "4": "根据上周的更新起草本周更新",
         "5": "把报告做成演示文稿"
+      },
+      "starts": {
+        "make": {
+          "label": "新建演示文稿",
+          "description": "从一个想法或几条笔记开始",
+          "heading": "来制作你的演示文稿",
+          "placeholder": "你的演示是关于什么的？粘贴笔记或附加文档"
+        },
+        "improve": {
+          "label": "改进我的演示文稿",
+          "description": "重新设计、精简或添加演讲者备注",
+          "heading": "来改进你的演示文稿",
+          "placeholder": "需要改什么？例如：更简洁的设计、压缩到 10 页、添加演讲者备注",
+          "attachTitle": "附加你的演示文稿",
+          "attachHint": "PowerPoint 或 PDF",
+          "fallback": "手头没有演示文稿？改选“{start}”。",
+          "phoneFallback": "演示文稿不在这部手机上？改为描述它"
+        },
+        "document": {
+          "label": "把文档做成幻灯片",
+          "description": "从报告、文档或文章开始",
+          "heading": "把你的文档变成幻灯片",
+          "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
+          "attachTitle": "附加你的文档",
+          "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"
+        }
       }
     },
     "website": {
@@ -679,7 +708,8 @@
     "own-work": {
       "chipLabel": "你的工作",
       "placeholder": "粘贴文本或链接，或附加文件"
-    }
+    },
+    "chooseFile": "选择文件"
   },
   "taskRows": {
     "openProject": "打开 {project}",

@@ -339,6 +339,7 @@
     "failedHosted": "{provider} a échoué à son dernier test. Réessayez dans un instant.",
     "modelUnavailable": "{model} est indisponible. Choisissez un autre modèle ou contactez votre administrateur.",
     "modelRestricted": "{model} est restreint par un administrateur de votre organisation. Choisissez un autre modèle.",
+    "modelZdrRestricted": "{model} n'est pas conforme ZDR, et la conservation zéro des données est activée pour votre organisation. Choisissez un autre modèle.",
     "modelNeedsCredits": "{model} nécessite des crédits. {link} pour l’utiliser.",
     "modelNeedsCreditsMember": "{model} nécessite des crédits. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
     "modelNeedsCreditsNoLink": "{model} nécessite des crédits.",
@@ -390,6 +391,10 @@
     "inlineVisuals": {
       "title": "Graphiques et widgets dans les réponses",
       "subtitle": "Dessiner des graphiques, des diagrammes et de petites pages interactives dans les réponses. Désactivez pour limiter les réponses au texte, aux tableaux et aux artefacts complets."
+    },
+    "proactiveMode": {
+      "title": "Suggérer les prochaines étapes",
+      "subtitle": "Après un vrai travail, l’agent peut terminer par une courte idée de la suite, comme envoyer un rapport ou tenir un tableau de bord à jour."
     }
   },
   "advanced": {
@@ -414,12 +419,14 @@
     },
     "jev": {
       "title": "Réponses rapides avec Jev",
-      "subtitle": "Jev, le modèle de décision de MindsHub, lit chaque message et la conversation récente pour déterminer si le modèle choisi peut répondre directement, et vérifie si {agent} a terminé son travail. Désactivez-le pour que chaque message passe par {agent}."
+      "subtitle": "Jev, le modèle de décision de MindsHub, lit chaque message et la conversation récente pour déterminer si le modèle choisi peut répondre directement, et vérifie si {agent} a terminé son travail. Désactivez-le pour que chaque message passe par {agent}.",
+      "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée. Chaque message passe par {agent}."
     },
     "jevClassify": {
       "title": "Utiliser Jev pour la classification",
       "subtitle": "Permet à {agent} de classer de nombreux textes par catégorie, ou de répondre à une question oui/non sur chacun, avec Jev, le modèle de décision de MindsHub, au lieu du modèle choisi. Plus rapide et moins coûteux pour les gros volumes. Désactivez-le pour étiqueter les textes avec le modèle choisi.",
-      "unavailable": "Disponible uniquement lorsque le modèle de code fonctionne sur MindsHub."
+      "unavailable": "Disponible uniquement lorsque le modèle de code fonctionne sur MindsHub.",
+      "zdrUnavailable": "Désactivé tant que la conservation zéro des données est activée."
     }
   },
   "desktop": {
@@ -536,6 +543,8 @@
     "agentTitle": "Agent vocal",
     "agentHelp": "Parlez avec {agent} depuis le bouton d’appel. Désactivé masque les boutons d’appel et termine l’appel en cours.",
     "voiceTitle": "Voix",
-    "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix."
-  }
+    "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix.",
+    "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée."
+  },
+  "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."
 }

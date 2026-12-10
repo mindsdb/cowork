@@ -364,7 +364,8 @@
     "nav": {
       "projects": "Progetti",
       "scheduled": "Attività pianificate",
-      "artifacts": "Artefatti live",
+      "artifacts": "Artefatti",
+      "artifactsHint": "Documenti e artefatti",
       "connectedApps": "App e dati connessi",
       "connectApps": "Connetti app e dati",
       "allTasks": "Tutte le attività",
@@ -420,7 +421,7 @@
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
     "noScheduled": "Nessuna attività pianificata.",
     "schedule": "Pianificazione",
-    "noArtifacts": "Nessun artefatto live.",
+    "noArtifacts": "Nessun artefatto.",
     "viewAllArtifacts": "Visualizza tutti gli artefatti",
     "total": "{count} in totale",
     "noTasks": "Ancora nessuna attività.",
@@ -542,9 +543,13 @@
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo",
-    "showingMode": "Caso d'uso: {mode}",
-    "clearMode": "Mostra tutti i casi d'uso, non solo {mode}",
-    "modeIntro": "Idee per iniziare con {mode}."
+    "howToStart": "Come vuoi iniziare?",
+    "seeFinished": "Guardane uno finito",
+    "fromPrompt": "Oppure parti da un prompt",
+    "useCases": "Casi d'uso",
+    "backToUseCases": "Torna ai casi d'uso",
+    "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
   },
   "usageGauge": {
     "window": {

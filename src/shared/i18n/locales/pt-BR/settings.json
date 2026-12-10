@@ -339,6 +339,7 @@
     "failedHosted": "{provider} falhou no último teste. Tente novamente em instantes.",
     "modelUnavailable": "{model} não está disponível. Escolha outro modelo ou fale com seu administrador.",
     "modelRestricted": "Um administrador da sua organização restringiu {model}. Escolha outro modelo.",
+    "modelZdrRestricted": "{model} não é compatível com ZDR, e a retenção zero de dados está ativada na sua organização. Escolha outro modelo.",
     "modelNeedsCredits": "{model} precisa de créditos. {link} para usá-lo.",
     "modelNeedsCreditsMember": "{model} precisa de créditos. Peça a um administrador da sua organização para adicionar fundos.",
     "modelNeedsCreditsNoLink": "{model} precisa de créditos.",
@@ -390,6 +391,10 @@
     "inlineVisuals": {
       "title": "Gráficos e widgets nas respostas",
       "subtitle": "Desenha gráficos, diagramas e pequenas páginas interativas dentro das respostas. Desative para manter as respostas em texto, tabelas e artefatos completos."
+    },
+    "proactiveMode": {
+      "title": "Sugerir próximos passos",
+      "subtitle": "Depois de um trabalho real, o agente pode terminar com uma ideia curta do que fazer a seguir, como enviar um relatório ou manter um painel atualizado."
     }
   },
   "advanced": {
@@ -414,12 +419,14 @@
     },
     "jev": {
       "title": "Respostas rápidas com Jev",
-      "subtitle": "Jev, o modelo de decisão do MindsHub, lê cada mensagem e a conversa recente para decidir se o modelo escolhido pode respondê-la diretamente, e verifica se {agent} terminou o trabalho. Desative para que {agent} processe cada mensagem."
+      "subtitle": "Jev, o modelo de decisão do MindsHub, lê cada mensagem e a conversa recente para decidir se o modelo escolhido pode respondê-la diretamente, e verifica se {agent} terminou o trabalho. Desative para que {agent} processe cada mensagem.",
+      "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada. {agent} processa cada mensagem."
     },
     "jevClassify": {
       "title": "Usar Jev para classificação",
       "subtitle": "Permite que {agent} classifique muitos textos em categorias, ou responda a uma pergunta de sim ou não sobre cada um, com Jev, o modelo de decisão do MindsHub, em vez do modelo escolhido. Mais rápido e barato para grandes volumes. Desative para rotular os textos com o modelo escolhido.",
-      "unavailable": "Disponível apenas quando o modelo de código roda no MindsHub."
+      "unavailable": "Disponível apenas quando o modelo de código roda no MindsHub.",
+      "zdrUnavailable": "Desativado enquanto a retenção zero de dados estiver ativada."
     }
   },
   "desktop": {
@@ -536,6 +543,8 @@
     "agentTitle": "Agente de voz",
     "agentHelp": "Converse com {agent} pelo botão de chamada. Desativado oculta os botões de chamada e encerra a chamada em andamento.",
     "voiceTitle": "Voz",
-    "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova."
-  }
+    "voiceHelp": "Escolha uma para ouvi-la. {agent} diz uma frase curta em cada voz nova.",
+    "zdrSubtitle": "Desativado enquanto a retenção zero de dados estiver ativada."
+  },
+  "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."
 }

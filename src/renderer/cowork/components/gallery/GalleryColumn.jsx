@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Ico from '../Icons';
 import { ActionBar, Button, Card, Input, Tabs, TabList, Tab } from '../ui';
 import { Crumb, CrumbSep } from '../ui/Crumb';
@@ -10,6 +10,8 @@ import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
 import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
 import { Icon } from '../ui/Icon';
 import { samplePicture } from './samplePictures';
+import UseCaseStarts from './UseCaseStarts';
+import UseCaseList from './UseCaseList';
 
 /* What a card reads, in the reader's language. A sample's own words are
    Cowork's and translated (sampleLabel, the use case's name). An example's
@@ -27,7 +29,7 @@ function useEnglish() {
   return !i18n.language || i18n.language.startsWith('en');
 }
 import { runMinutes, startsNow, takesOwnFile } from './galleryRules';
-import { trackGalleryExampleOpened, trackGallerySearched } from '../../lib/analytics';
+import { trackGalleryExampleOpened, trackGallerySearched, trackGalleryUseCaseOpened } from '../../lib/analytics';
 
 // How long a typed search must hold before it is recorded, so one search is
 // one event rather than one per keystroke.
@@ -51,23 +53,6 @@ function Meta({ entry }) {
   return <span className="text-[12px] text-ink-3">{parts.join(' · ')}</span>;
 }
 
-/* A use case's sample prompt (galleryFilter.sampleEntries) has no finished
-   example to picture: it gets the use case's icon on the accent-tinted tile
-   its chip in the box wears, the same size as an example's thumbnail. The
-   arrow says a click fills the box, as the samples under it did. */
-function SamplePicture({ entry }) {
-  const glyph = samplePicture(entry.sample);
-  const icon = glyph ? <Icon of={glyph} size={20} /> : (Ico[entry.mode.icon] ?? Ico.sparkle)(20);
-  return (
-    <span
-      aria-hidden="true"
-      className="w-[104px] h-[64px] rounded-md shrink-0 grid place-items-center border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface-2))] text-accent"
-    >
-      {icon}
-    </span>
-  );
-}
-
 function Row({ entry, onOpen, highlighted = false }) {
   const english = useEnglish();
   return (
@@ -75,19 +60,46 @@ function Row({ entry, onOpen, highlighted = false }) {
       type="button"
       data-entry-id={entry.id}
       onClick={onOpen}
-      className={`group w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
+      className={`w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
     >
-      {entry.isSample ? <SamplePicture entry={entry} /> : <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />}
+      <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
       <span className="min-w-0 flex-1 flex flex-col gap-1">
         <span className="text-[14px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
-      {entry.isSample && (
-        <span aria-hidden="true" className="inline-flex shrink-0 text-ink-4 group-hover:text-ink-2">{Ico.arrowUpLeft(14)}</span>
-      )}
     </button>
   );
 }
+
+/* On a use case, a finished example is a card with its picture, and a sample
+   prompt a compact row: what the use case made, then what fills the box. */
+function FinishedCard({ entry, onOpen }) {
+  const english = useEnglish();
+  return (
+    <Card as="button" interactive flat padding="snug" data-entry-id={entry.id} onClick={onOpen} className="flex w-full items-center gap-3 text-left font-[inherit]">
+      <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />
+      <span className="min-w-0 flex-1 flex flex-col gap-1">
+        <span className="text-[14px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
+        <Meta entry={entry} />
+      </span>
+    </Card>
+  );
+}
+
+function PromptRow({ entry, onOpen }) {
+  const glyph = samplePicture(entry.sample);
+  return (
+    <Card as="button" interactive flat padding="snug" data-entry-id={entry.id} onClick={onOpen} className="group flex w-full items-center gap-3 text-left font-[inherit]">
+      <span aria-hidden="true" className="inline-flex shrink-0 text-ink-3">
+        {glyph ? <Icon of={glyph} size={16} /> : (Ico[entry.mode.icon] ?? Ico.sparkle)(16)}
+      </span>
+      <span className="min-w-0 flex-1 text-[13.5px] text-ink leading-snug">{sampleLabel(entry.sample)}</span>
+      <span aria-hidden="true" className="inline-flex shrink-0 text-ink-4 group-hover:text-ink-2">{Ico.arrowUpLeft(14)}</span>
+    </Card>
+  );
+}
+
+const sectionTitle = 'm-0 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3';
 
 function AnswerBlocks({ answer }) {
   const text = useMemo(() => answerMarkdown(answer), [answer]);
@@ -139,7 +151,7 @@ function Example({ entry, openExternal }) {
   );
 }
 
-function Detail({ entry, position, total, query, onBack, onStep, onCategory, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
+function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
@@ -171,9 +183,9 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-3">
         <nav aria-label={t('gallery.breadcrumb')} className="-ml-1.5 flex items-center min-w-0">
-          <Crumb label={t('gallery.title')} onClick={onBack} />
+          <Crumb label={t('gallery.title')} onClick={onGallery} />
           <CrumbSep />
-          <Crumb label={entry.category} onClick={() => onCategory(entry.category)} />
+          <Crumb label={crumb.label} onClick={crumb.onClick} />
         </nav>
         <Example entry={entry} openExternal={openExternal} />
         <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
@@ -219,11 +231,17 @@ export default function GalleryColumn({
   place: placeProp = null, onPlaceChange = null,
   // 'panel' beside Home, drawn like the sidebar; 'sheet' over Home on a phone.
   variant = 'panel',
-  // The person cleared the use case the column was opened on (its chip's ×),
-  // so Home drops it from the box too.
+  // The person went back from the use case the column was opened on to the
+  // use cases, so Home drops it from the box too.
   onClearMode = null,
   // Keeps the bottom-right corner clear for the app's Appearance button.
   reserveCorner = false,
+  // How the person begins with the use case the column is on (its mode's
+  // `starts`): the picked one's id, and the pick.
+  pickedStart = null, onPickStart = null,
+  // Opens the column on a use case from its first view's list, as the use
+  // case's button under Home's box does (useHomeGallery.openUseCase).
+  onPickUseCase = null,
 }) {
   const { t } = useTranslation('shell');
   const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
@@ -241,10 +259,18 @@ export default function GalleryColumn({
   const [focusDetail, setFocusDetail] = useState(0);
   const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
+  const backRef = useRef(null);
   const asideRef = useRef(null);
   const listRef = useRef(null);
   const statusRef = useRef(null);
   const focusOnLoadRef = useRef(false);
+  // Where focus lands in the list view: the search box, or on a use case,
+  // which has none, its way back to the use cases.
+  const landing = () => (placeRef.current.mode ? backRef.current : searchRef.current);
+  const [focusSearchAfterBack, setFocusSearchAfterBack] = useState(0);
+  useEffect(() => {
+    if (focusSearchAfterBack) searchRef.current?.focus();
+  }, [focusSearchAfterBack]);
 
   // When the gallery opens, move the cursor into it so Escape and the arrows work.
   // If an example is open, it covers the search box, so use the example's title.
@@ -258,7 +284,7 @@ export default function GalleryColumn({
       focusOnLoadRef.current = true;
       statusRef.current?.focus();
     } else if (openId) setFocusDetail((n) => n + 1);
-    else searchRef.current?.focus();
+    else landing()?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
 
@@ -272,7 +298,7 @@ export default function GalleryColumn({
     const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])]
       .filter((el) => el.dataset.entryId === focusList.id);
     const row = focusList.startHere ? rows[0] : rows[rows.length - 1];
-    (row ?? searchRef.current)?.focus();
+    (row ?? landing())?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusList]);
 
@@ -285,7 +311,7 @@ export default function GalleryColumn({
     const active = document.activeElement;
     if (active && active !== document.body && !asideRef.current?.contains(active)) return;
     if (placeRef.current.openId) setFocusDetail((n) => n + 1);
-    else searchRef.current?.focus();
+    else landing()?.focus();
   }, [manifest]);
   const retry = () => {
     focusOnLoadRef.current = true;
@@ -298,7 +324,13 @@ export default function GalleryColumn({
     [manifest, query, category, mode],
   );
   // The use case the column was opened on, when it was (useHomeGallery.showFor).
-  const modeLabel = mode ? nameOfUseCase(TASK_MODES.find((m) => m.id === mode)) || null : null;
+  const useCase = mode ? TASK_MODES.find((m) => m.id === mode) ?? null : null;
+  const modeLabel = useCase ? nameOfUseCase(useCase) || null : null;
+  const backToUseCases = () => {
+    update({ mode: null, category: ALL_CATEGORIES, openId: null, openedFrom: null });
+    onClearMode?.();
+    setFocusSearchAfterBack((n) => n + 1);
+  };
 
   // One search is one event: keyed on the text alone, so a tab clicked while
   // searching does not record it again. The count is the one at settle time.
@@ -312,8 +344,15 @@ export default function GalleryColumn({
   }, [query, searching]);
 
   const list = view?.list ?? [];
+  const finished = useCase ? list.filter((entry) => !entry.isSample) : [];
+  const prompts = useCase ? list.filter((entry) => entry.isSample) : [];
+  const finishedId = useId();
+  const promptsId = useId();
+  // What an opened example steps through: on a use case its finished examples
+  // only, since a sample prompt has no example to open and fills the box.
+  const steps = useCase ? finished : list;
   const opened = openId ? manifest?.entries.find((entry) => entry.id === openId) ?? null : null;
-  const index = opened ? list.findIndex((entry) => entry.id === opened.id) : -1;
+  const index = opened ? steps.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
     // A sample prompt has no finished example to show: it fills the box.
@@ -335,12 +374,12 @@ export default function GalleryColumn({
   // Safari doesn't focus a clicked button, so focus on the page counts too.
   const step = (delta) => {
     const landing = index + delta;
-    const next = list[landing];
+    const next = steps[landing];
     if (!next) return;
     const active = document.activeElement;
     const losesFocus = !active || active === document.body || Number(active.dataset?.step) === delta;
     open(next, 'step');
-    if (losesFocus && (landing === 0 || landing === list.length - 1)) setFocusDetail((n) => n + 1);
+    if (losesFocus && (landing === 0 || landing === steps.length - 1)) setFocusDetail((n) => n + 1);
   };
 
   const onKeyDown = (event) => {
@@ -368,11 +407,18 @@ export default function GalleryColumn({
         <Detail
           entry={opened}
           position={index + 1}
-          total={list.length}
+          total={steps.length}
           query={view?.searching ? query.trim() : ''}
           onBack={() => leave()}
+          // On a use case the gallery crumb is the way back to the gallery's
+          // list, as "Use cases" is.
+          onGallery={modeLabel ? backToUseCases : undefined}
           onStep={step}
-          onCategory={(next) => leave({ category: next, query: '' })}
+          crumb={modeLabel
+            // On a use case the crumb is the use case, so it goes back to every
+            // section of it rather than to a category tab it has none of.
+            ? { label: modeLabel, onClick: () => leave() }
+            : { label: opened.category, onClick: () => leave({ category: opened.category, query: '' }) }}
           onStart={onStart}
           homeState={{ filesAttached, setupNeeded }}
           onOwnWork={onOwnWork}
@@ -385,15 +431,32 @@ export default function GalleryColumn({
       {/* The list stays mounted under an opened example, so Back returns to the
           same search, tab and scroll position. */}
       <div className={`flex-1 min-h-0 flex flex-col ${opened ? 'hidden' : ''}`}>
+        {modeLabel ? (
+          <div className="px-4 pt-3 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <Button ref={backRef} variant="subtle" size="sm" className="-ml-1.5" aria-label={t('gallery.backToUseCases')} onClick={backToUseCases}>
+                {Ico.chevLeft(14)} {t('gallery.useCases')}
+              </Button>
+              <Button icon size="sm" variant="subtle" className="-mr-1.5" aria-label={t('gallery.hide')} onClick={() => onHide('button')}>{Ico.close(14)}</Button>
+            </div>
+            <div className="flex flex-col gap-2" data-testid="use-case-header">
+              <div className="flex items-center gap-3">
+                <span aria-hidden="true" className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] text-accent">
+                  {(Ico[useCase.icon] ?? Ico.sparkle)(18)}
+                </span>
+                <h2 id="home-gallery-title" className="m-0 text-[19px] font-semibold text-ink">{modeLabel}</h2>
+              </div>
+              {useCase.summary && <p className="m-0 text-[13px] leading-snug text-ink-2">{useCase.summary}</p>}
+            </div>
+          </div>
+        ) : (
         <div className="px-4 pt-4 flex flex-col gap-3">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-3">
               <h2 id="home-gallery-title" className="m-0 text-[17px] font-semibold text-ink">{t('gallery.title')}</h2>
               <Button icon size="sm" variant="subtle" className="-mr-1.5" aria-label={t('gallery.hide')} onClick={() => onHide('button')}>{Ico.close(14)}</Button>
             </div>
-            <p className="m-0 text-[13px] leading-snug text-ink-2">
-              {modeLabel ? t('gallery.modeIntro', { mode: modeLabel }) : t('gallery.intro', { product: productName('Cowork') })}
-            </p>
+            <p className="m-0 text-[13px] leading-snug text-ink-2">{t('gallery.intro', { product: productName('Cowork') })}</p>
           </div>
           {manifest && (
             <>
@@ -407,25 +470,6 @@ export default function GalleryColumn({
                 leading={Ico.search(14)}
                 wrapperClassName="w-full"
               />
-              {modeLabel && (
-                <div className="flex items-center gap-2 text-[12.5px] text-ink-2" data-testid="gallery-mode-filter">
-                  <span>{t('gallery.showingMode', { mode: modeLabel })}</span>
-                  <Button
-                    icon
-                    size="sm"
-                    variant="subtle"
-                    aria-label={t('gallery.clearMode', { mode: modeLabel })}
-                    onClick={() => {
-                      update({ mode: null, category: ALL_CATEGORIES });
-                      onClearMode?.();
-                    }}
-                  >
-                    {Ico.close(12)}
-                  </Button>
-                </div>
-              )}
-              {/* On a use case the list is already that use case: no tabs. */}
-              {!modeLabel && (
               <Tabs value={category} onValueChange={setCategory}>
                 <TabList className="flex-wrap gap-[6px] border-b-0" aria-label={t('gallery.tabsLabel')}>
                   {tabs.map((tab) => {
@@ -438,11 +482,23 @@ export default function GalleryColumn({
                   })}
                 </TabList>
               </Tabs>
-              )}
             </>
           )}
         </div>
+        )}
         <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+          {useCase && onPickStart && (
+            <UseCaseStarts mode={useCase} picked={pickedStart} onPick={onPickStart} />
+          )}
+          {manifest && onPickUseCase && (
+            <UseCaseList
+              items={view.useCases}
+              onPick={(modeId) => {
+                trackGalleryUseCaseOpened(modeId, view.searching ? 'search' : 'list');
+                onPickUseCase(modeId);
+              }}
+            />
+          )}
           {!manifest && (
             <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
               <p className="m-0 text-[13px] text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>
@@ -459,9 +515,21 @@ export default function GalleryColumn({
               <h3 className="m-0 px-2 pt-3 text-[11px] font-semibold tracking-[0.06em] uppercase text-ink-3">{t('gallery.allExamples')}</h3>
             </>
           )}
-          {manifest && list.map((entry) => (
+          {manifest && !useCase && list.map((entry) => (
             <Row key={entry.id} entry={entry} onOpen={() => open(entry, view.searching ? 'search' : 'list')} />
           ))}
+          {manifest && useCase && finished.length > 0 && (
+            <section aria-labelledby={finishedId} className="px-2 pt-1 pb-2 flex flex-col gap-2">
+              <h3 id={finishedId} className={sectionTitle}>{t('gallery.seeFinished')}</h3>
+              {finished.map((entry) => <FinishedCard key={entry.id} entry={entry} onOpen={() => open(entry, 'list')} />)}
+            </section>
+          )}
+          {manifest && useCase && prompts.length > 0 && (
+            <section aria-labelledby={promptsId} className="px-2 pt-1 pb-2 flex flex-col gap-2">
+              <h3 id={promptsId} className={sectionTitle}>{t('gallery.fromPrompt')}</h3>
+              {prompts.map((entry) => <PromptRow key={entry.id} entry={entry} onOpen={() => open(entry, 'list')} />)}
+            </section>
+          )}
           {manifest && list.length === 0 && (
             <p className="m-0 px-2 text-[13px] text-ink-2">{t('gallery.noResults', { product: productName('Cowork') })}</p>
           )}

@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "이 모델",
       "restrictedTitle": "{model} 사용이 제한되었습니다",
+      "zdrRestrictedTitle": "데이터 무보존이 켜져 있어 {model}을(를) 사용할 수 없습니다",
       "unavailableTitle": "지금은 {model}을(를) 사용할 수 없습니다",
       "askOperatorBody": "운영자에게 설정된 모델과 액세스 권한을 확인해 달라고 요청하세요.",
       "restrictedBody": "조직의 관리자가 이 모델을 제한했습니다. 설정에서 다른 모델을 선택하세요.",
+      "zdrRestrictedBody": "조직에서 데이터 무보존이 켜져 있어 이 모델을 사용할 수 없습니다. 설정에서 다른 모델을 선택하세요.",
       "needsCreditsTitle": "{model}을(를) 사용하려면 크레딧이 필요합니다",
       "needsCreditsBody": "이 모델을 사용할 크레딧이 부족합니다. 잔액을 충전한 후 사용하세요.",
       "disabledBody": "워크스페이스에서 이 모델이 꺼져 있습니다. 설정에서 다른 모델을 선택하세요.",
@@ -522,7 +524,7 @@
     "popoverTitle": "{figure}의 출처"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "이 파일은 라이브 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
+    "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
     "linkBlocked": "링크 차단됨: 지원되지 않는 URL 스킴",
     "opensInNewWindow": " (새 창에서 열림)",
     "copied": "복사됨",
@@ -568,6 +570,7 @@
       "pillLabel": "슬라이드 만들기",
       "chipLabel": "슬라이드",
       "placeholder": "프레젠테이션 주제를 설명하세요",
+      "summary": "바로 발표하고, 링크로 공유하거나 PDF로 인쇄할 수 있는 완성된 프레젠테이션.",
       "samples": {
         "0": "분기별 영업 실적 대시보드 만들기",
         "1": "경쟁 환경과 포지셔닝 분석하기",
@@ -575,6 +578,32 @@
         "3": "제품 출시를 위한 시장 기회 조사하기",
         "4": "지난주 업데이트를 바탕으로 이번 주 업데이트 초안 작성하기",
         "5": "보고서를 프레젠테이션으로 만들기"
+      },
+      "starts": {
+        "make": {
+          "label": "새 프레젠테이션 만들기",
+          "description": "아이디어나 간단한 메모에서",
+          "heading": "프레젠테이션을 만들어 봐요",
+          "placeholder": "어떤 프레젠테이션인가요? 메모를 붙여넣거나 문서를 첨부하세요"
+        },
+        "improve": {
+          "label": "내 프레젠테이션 개선하기",
+          "description": "디자인 변경, 분량 줄이기, 발표자 노트 추가",
+          "heading": "프레젠테이션을 개선해 봐요",
+          "placeholder": "무엇을 바꿀까요? 예: 더 깔끔한 디자인, 10장으로 줄이기, 발표자 노트 추가",
+          "attachTitle": "프레젠테이션 첨부",
+          "attachHint": "PowerPoint 또는 PDF",
+          "fallback": "지금 프레젠테이션이 없나요? 대신 {start}를 선택하세요.",
+          "phoneFallback": "프레젠테이션이 이 휴대폰에 없나요? 대신 설명해 주세요"
+        },
+        "document": {
+          "label": "문서를 슬라이드로 만들기",
+          "description": "보고서, 문서, 기사에서",
+          "heading": "문서를 슬라이드로 바꿔 봐요",
+          "placeholder": "문서를 여기에 붙여넣거나 첨부하고, 누구를 위한 발표인지 알려 주세요",
+          "attachTitle": "문서 첨부",
+          "attachHint": "Word, PDF, 텍스트 또는 입력란에 붙여넣기"
+        }
       }
     },
     "website": {
@@ -679,7 +708,8 @@
     "own-work": {
       "chipLabel": "내 작업",
       "placeholder": "텍스트나 링크를 붙여 넣거나 파일을 첨부하세요"
-    }
+    },
+    "chooseFile": "파일 선택"
   },
   "taskRows": {
     "openProject": "{project} 열기",

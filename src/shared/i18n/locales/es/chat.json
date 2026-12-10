@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "Este modelo",
       "restrictedTitle": "{model} está restringido",
+      "zdrRestrictedTitle": "{model} no está disponible con la retención cero de datos",
       "unavailableTitle": "{model} no está disponible ahora",
       "askOperatorBody": "Pide a tu operador que revise el modelo configurado y su acceso.",
       "restrictedBody": "Un administrador de tu organización restringió este modelo. Elige otro modelo en Configuración.",
+      "zdrRestrictedBody": "La retención cero de datos está activada en tu organización, así que este modelo no está disponible. Elige otro modelo en Configuración.",
       "needsCreditsTitle": "{model} necesita créditos",
       "needsCreditsBody": "No tienes suficientes créditos para este modelo. Recarga tu saldo para usarlo.",
       "disabledBody": "Este modelo está desactivado en tu espacio de trabajo. Elige otro modelo en Configuración.",
@@ -522,7 +524,7 @@
     "popoverTitle": "De dónde salió {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos en vivo; ábrelo o descárgalo desde ahí",
+    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
     "linkBlocked": "Enlace bloqueado: esquema de URL no compatible",
     "opensInNewWindow": " (se abre en una ventana nueva)",
     "copied": "Copiado",
@@ -568,6 +570,7 @@
       "pillLabel": "Crear diapositivas",
       "chipLabel": "Diapositivas",
       "placeholder": "Describe el tema de tu presentación",
+      "summary": "Una presentación terminada que puedes presentar, compartir con un enlace o imprimir en PDF.",
       "samples": {
         "0": "Crear un panel de ventas trimestrales",
         "1": "Analizar competidores y posicionamiento",
@@ -575,6 +578,32 @@
         "3": "Investigar la oportunidad de mercado para un lanzamiento",
         "4": "Redactar la actualización de esta semana a partir de la anterior",
         "5": "Convertir un informe en una presentación"
+      },
+      "starts": {
+        "make": {
+          "label": "Crear una presentación nueva",
+          "description": "A partir de una idea o unas notas",
+          "heading": "Hagamos tu presentación",
+          "placeholder": "¿De qué trata tu presentación? Pega tus notas o adjunta un documento"
+        },
+        "improve": {
+          "label": "Mejorar mi presentación",
+          "description": "Rediseñarla, acortarla o añadir notas del orador",
+          "heading": "Mejoremos tu presentación",
+          "placeholder": "¿Qué debería cambiar? Por ejemplo: un diseño más limpio, reducirla a 10 diapositivas, añadir notas del orador",
+          "attachTitle": "Adjunta tu presentación",
+          "attachHint": "PowerPoint o PDF",
+          "fallback": "¿No tienes la presentación a mano? Elige {start}.",
+          "phoneFallback": "¿La presentación no está en este teléfono? Descríbela"
+        },
+        "document": {
+          "label": "Convertir un documento en diapositivas",
+          "description": "A partir de un informe, documento o artículo",
+          "heading": "Convirtamos tu documento en diapositivas",
+          "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
+          "attachTitle": "Adjunta tu documento",
+          "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
       }
     },
     "website": {
@@ -679,7 +708,8 @@
     "own-work": {
       "chipLabel": "Tu trabajo",
       "placeholder": "Pega texto o un enlace, o adjunta un archivo"
-    }
+    },
+    "chooseFile": "Elegir archivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",

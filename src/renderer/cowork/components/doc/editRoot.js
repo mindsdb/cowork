@@ -236,7 +236,9 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   // text: the browser would put the caret at the first spot it can edit, the
   // top of the page. It goes to the start of that block's text instead; a click
   // on a non-text block takes the caret out of the page, as before the root.
-  // So text outside every field (a chart's labels) is not selected by mouse.
+  // So text outside every field (a chart's labels) is not selected by mouse,
+  // nor a field that is not editable now (a block the agent is editing): the
+  // browser would put the caret in the next field, and typing would go there.
   const onMouseDown = (e) => {
     const root = rootRef.current;
     if (e.button === 0 && e.detail >= 3 && known(leafOf(e.target))) {
@@ -247,7 +249,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       return;
     }
     const island = e.button === 0 ? e.target.closest?.('[contenteditable="false"]') : null;
-    if (!island || !root.contains(island) || leafOf(island)) return;
+    if (!island || !root.contains(island) || known(leafOf(island))) return;
     const own = e.target.closest('[contenteditable="true"]');
     if ((own && island.contains(own)) || e.target.closest(CONTROLS)) return;
     e.preventDefault();

@@ -66,13 +66,13 @@ describe('the Model Router pill names the model it will run', () => {
     expect(within(row).getByText('MindsHub Air · GPT-6 Astra needs credits')).toHaveClass('text-warning-text');
   });
 
-  describe('in a hosted organization, where a send without an effort runs at the model default', () => {
+  describe('in a hosted organization, where a send without an effort runs at the saved one too', () => {
     afterEach(() => setOrgMode(false));
 
-    it("names the model's own default effort, which runs, not the saved one, which doesn't", () => {
+    it('names the saved effort, as on Desktop', () => {
       setOrgMode(true);
       renderComposer();
-      expect(pill()).toHaveTextContent(/^GPT-6 Astra · High$/);
+      expect(pill()).toHaveTextContent(/^GPT-6 Astra · Medium$/);
     });
 
     it("still names an effort picked for the task, which is sent", () => {

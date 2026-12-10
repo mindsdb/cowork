@@ -364,7 +364,8 @@
     "nav": {
       "projects": "プロジェクト",
       "scheduled": "スケジュール済みタスク",
-      "artifacts": "ライブアーティファクト",
+      "artifacts": "アーティファクト",
+      "artifactsHint": "ドキュメントとアーティファクト",
       "connectedApps": "接続済みのアプリとデータ",
       "connectApps": "アプリとデータを接続",
       "allTasks": "すべてのタスク",
@@ -420,7 +421,7 @@
     "taskCount": "{count, plural, other {#件のタスク}}",
     "noScheduled": "スケジュール済みのタスクはありません。",
     "schedule": "スケジュール",
-    "noArtifacts": "ライブアーティファクトはありません。",
+    "noArtifacts": "アーティファクトはありません。",
     "viewAllArtifacts": "すべてのアーティファクトを表示",
     "total": "合計{count}件",
     "noTasks": "タスクはまだありません。",
@@ -542,9 +543,13 @@
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
-    "showingMode": "ユースケース: {mode}",
-    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
-    "modeIntro": "{mode}を始めるためのアイデアです。"
+    "howToStart": "どのように始めますか？",
+    "seeFinished": "完成例を見る",
+    "fromPrompt": "またはプロンプトから始める",
+    "useCases": "ユースケース",
+    "backToUseCases": "ユースケースに戻る",
+    "useCaseStarts": "{count, plural, other {#通りの始め方}}",
+    "useCaseExamples": "{count, plural, other {完成例 #件}}"
   },
   "usageGauge": {
     "window": {
