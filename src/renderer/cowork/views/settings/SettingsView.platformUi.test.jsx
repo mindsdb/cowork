@@ -97,7 +97,8 @@ it('offers the inline charts and widgets toggle, on by default, and saves it off
 
 it('offers Suggest next steps, on by default, and saves it off (ENG-5349)', async () => {
   const save = vi.fn(async () => ({}));
-  const { proactiveMode: _unset, ...withoutIt } = settings;
+  const withoutIt = { ...settings };
+  delete withoutIt.proactiveMode;
   renderSettings(withoutIt, save);
   const toggle = screen.getByRole('switch', { name: 'Suggest next steps' });
   expect(toggle).toBeChecked();
