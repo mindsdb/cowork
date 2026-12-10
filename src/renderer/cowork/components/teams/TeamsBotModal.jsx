@@ -18,12 +18,18 @@ export default function TeamsBotModal({ open, onClose }) {
   const [connection, setConnection] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Each opening starts empty; reset while rendering, as React advises,
+  // rather than in the effect that loads the state.
+  const [loadedOpen, setLoadedOpen] = useState(open);
+  if (loadedOpen !== open) {
+    setLoadedOpen(open);
+    setConnection(null);
+    setError(null);
+  }
 
   useEffect(() => {
     if (!open) return undefined;
     let current = true;
-    setConnection(null);
-    setError(null);
     fetchTeamsBotConnection()
       .then((state) => { if (current) setConnection(state); })
       .catch((err) => { if (current) setError(err?.message || t('teamsBot.unavailable')); });
