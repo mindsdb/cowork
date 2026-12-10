@@ -2275,6 +2275,14 @@ export default function SettingsView({
               aria-label={t('memory.inlineVisuals.title')}
             />
           </Section>
+          {/* ENG-5349: on in Cowork, off in standalone anton. */}
+          <Section title={t('memory.proactiveMode.title')} subtitle={t('memory.proactiveMode.subtitle')}>
+            <Switch
+              checked={settings.proactiveMode ?? true}
+              onCheckedChange={(v) => setSetting('proactiveMode', v)}
+              aria-label={t('memory.proactiveMode.title')}
+            />
+          </Section>
         </SettingsGroup>
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />

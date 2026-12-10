@@ -390,6 +390,10 @@
     "inlineVisuals": {
       "title": "Gráficos e widgets nas respostas",
       "subtitle": "Desenha gráficos, diagramas e pequenas páginas interativas dentro das respostas. Desative para manter as respostas em texto, tabelas e artefatos completos."
+    },
+    "proactiveMode": {
+      "title": "Sugerir próximos passos",
+      "subtitle": "Depois de um trabalho real, o agente pode terminar com uma ideia curta do que fazer a seguir, como enviar um relatório ou manter um painel atualizado."
     }
   },
   "advanced": {

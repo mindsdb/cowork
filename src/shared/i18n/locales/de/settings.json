@@ -390,6 +390,10 @@
     "inlineVisuals": {
       "title": "Diagramme und Widgets in Antworten",
       "subtitle": "Diagramme und kleine interaktive Seiten direkt in Antworten zeichnen. Deaktivieren Sie dies, damit Antworten nur Text, Tabellen und vollständige Artefakte enthalten."
+    },
+    "proactiveMode": {
+      "title": "Nächste Schritte vorschlagen",
+      "subtitle": "Nach echter Arbeit kann der Agent mit einer kurzen Idee für den nächsten Schritt enden, etwa einen Bericht zu senden oder ein Dashboard aktuell zu halten."
     }
   },
   "advanced": {

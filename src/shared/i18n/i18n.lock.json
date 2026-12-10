@@ -171325,6 +171325,74 @@
       "text": "a42f1fdb3725"
     }
   },
+  "settings:memory.proactiveMode.subtitle": {
+    "de": {
+      "from": "b763aad7889f",
+      "text": "cca8048f39a2"
+    },
+    "es": {
+      "from": "b763aad7889f",
+      "text": "9df2d505fd46"
+    },
+    "fr": {
+      "from": "b763aad7889f",
+      "text": "f14cef7e9126"
+    },
+    "it": {
+      "from": "b763aad7889f",
+      "text": "ffae330b8d3e"
+    },
+    "ja": {
+      "from": "b763aad7889f",
+      "text": "0d991470cfa9"
+    },
+    "ko": {
+      "from": "b763aad7889f",
+      "text": "0a4e91812032"
+    },
+    "pt-BR": {
+      "from": "b763aad7889f",
+      "text": "2f629a912bb6"
+    },
+    "zh-CN": {
+      "from": "b763aad7889f",
+      "text": "801acfcab607"
+    }
+  },
+  "settings:memory.proactiveMode.title": {
+    "de": {
+      "from": "38dc4165dc53",
+      "text": "6b75df77dd9e"
+    },
+    "es": {
+      "from": "38dc4165dc53",
+      "text": "19770440d967"
+    },
+    "fr": {
+      "from": "38dc4165dc53",
+      "text": "a88fd988adc1"
+    },
+    "it": {
+      "from": "38dc4165dc53",
+      "text": "78d5522c9b78"
+    },
+    "ja": {
+      "from": "38dc4165dc53",
+      "text": "79010aeb2e27"
+    },
+    "ko": {
+      "from": "38dc4165dc53",
+      "text": "1302d3a5cefc"
+    },
+    "pt-BR": {
+      "from": "38dc4165dc53",
+      "text": "f132c667f555"
+    },
+    "zh-CN": {
+      "from": "38dc4165dc53",
+      "text": "8ef932dfe845"
+    }
+  },
   "settings:memory.title": {
     "de": {
       "from": "c3963aedaac6",

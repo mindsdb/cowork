@@ -4297,6 +4297,7 @@ export const MOCK_DATA = {
     proactiveDashboards: false,
     actFirst: true,
     inlineVisuals: true,
+    proactiveMode: true,
     anthropicApiKey: '',
     openaiApiKey: '',
     providers: [],
