@@ -37,6 +37,7 @@ import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, p
 import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from './components/gallery/homeGalleryWiring';
+import { siteLinkWaiting } from './lib/consoleHandoff';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
@@ -2574,6 +2575,9 @@ function AppCore() {
   // send its first message) once; it says when it took it.
   const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  // A website link opens the gallery on its use case once Home has taken it;
+  // until then the gallery doesn't open by itself.
+  const [linkWaitingAtLoad] = useState(() => siteLinkWaiting());
   const gallery = useHomeGallery({
     ...homeGalleryInputs({ route, workspaceMode: effectiveWorkspaceMode, isMobile }),
     // Not at phone width, in the browser as in the mobile app (ENG-4923):
@@ -2582,6 +2586,7 @@ function AppCore() {
     tasks,
     tasksStatus,
     firstRun,
+    holdForLink: linkWaitingAtLoad,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes

@@ -10,11 +10,11 @@ import HomeView from './HomeView';
 import GalleryColumn from '../components/gallery/GalleryColumn';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from '../components/gallery/homeGalleryWiring';
-import { releasesUseCase } from '../components/gallery/galleryRules';
+import { GALLERY_OPEN_KEY, releasesUseCase } from '../components/gallery/galleryRules';
 import { GALLERY_MANIFEST_TIMEOUT_MS } from '../components/gallery/galleryManifest';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
-import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
+import { captureConsoleHandoff, sampleId, siteLinkWaiting } from '../lib/consoleHandoff';
 import { changeLocale } from '../../lib/i18n';
 
 const { trackUseCaseStartPicked, trackGalleryShown } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn(), trackGalleryShown: vi.fn() }));
@@ -876,16 +876,6 @@ describe('Home and the gallery with starts', () => {
     });
   });
 
-  it('a link on a first visit opens the gallery once, on its use case and start', async () => {
-    trackGalleryShown.mockClear();
-    render(<HomeWithGallery props={baseProps()} linkStart="make" firstRun holdForLink />);
-    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
-    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
-    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
-  });
-
   describe('a website link', () => {
     const arriveFromSite = () => {
       window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&landing=slides&campaign=c1');
@@ -922,12 +912,12 @@ describe('Home and the gallery with starts', () => {
     const GREETING = "Let's knock something off your list";
     const MAKE_HEADING = "Let's make your presentation";
 
-    it('on a fresh load types the start\'s heading, never the greeting, once', async () => {
+    it.each([false, true])('on a fresh load types the start\'s heading, never the greeting, once (first visit: %s)', async (firstVisit) => {
       const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
       arriveFromSite();
       const heading = watchHeading();
       try {
-        render(<StrictMode><HomeWithGallery props={props} /></StrictMode>);
+        render(<StrictMode><HomeWithGallery props={props} firstRun={firstVisit} holdForLink={siteLinkWaiting()} /></StrictMode>);
         await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
         await expectSlidesWithMake();
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
@@ -1111,6 +1101,75 @@ describe('Home and the gallery with starts', () => {
       expect(shown.every((text) => GREETING.startsWith(text))).toBe(true);
       expect(shown[shown.length - 1]).toBe(GREETING);
     }, 15000);
+
+    it('on a first visit opens the gallery once, on Slides with Make, recorded as the link\'s opening and not saved', async () => {
+      trackGalleryShown.mockClear();
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<HomeWithGallery props={props} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+    });
+
+    it('with the gallery last closed, still opens on Slides with Make', async () => {
+      window.localStorage.setItem(GALLERY_OPEN_KEY, '0');
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<HomeWithGallery props={props} holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+    });
+
+    it('a link with no start on a first visit opens on Slides once, and isn\'t saved', async () => {
+      trackGalleryShown.mockClear();
+      window.history.replaceState(null, '', '/?from=site&usecase=slides&landing=slides');
+      captureConsoleHandoff();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      expect(await screen.findByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+    });
+
+    it('a link that is gone by the time Home takes it lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      arriveFromSite();
+      const held = siteLinkWaiting();
+      window.sessionStorage.clear();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={held} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+      expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    });
+
+    it('a link whose gallery list fails lets the gallery open by itself on a first visit, to show the failure', async () => {
+      trackGalleryShown.mockClear();
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+    });
+
+    it('a link Home doesn\'t apply (Code mode) lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true, codingModeEnabled: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+    });
+
+    it('a link the person moves on from before the list loads lets the gallery open by itself on a first visit', async () => {
+      trackGalleryShown.mockClear();
+      let loaded;
+      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { loaded = () => resolve({ ok: true, json: async () => LIST }); })));
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await screen.findByRole('button', { name: 'Remove Slides mode' });
+      await userEvent.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+      await act(async () => { loaded(); });
+      await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+      expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    });
 
     it('arriving while Home is closed still opens on Slides with Make once Home opens', async () => {
       const props = { ...baseProps(), galleryOffered: true };

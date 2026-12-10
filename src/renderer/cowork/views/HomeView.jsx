@@ -403,6 +403,9 @@ export default function HomeView({
   // The gallery's list failed to load, so the gallery can't hand anything over.
   // It counts only where the gallery is offered: a phone doesn't wait on it.
   galleryFailed = false,
+  // A website link won't open the gallery after all (gone, not applied, the
+  // person moved on, or the list failed): it may open by itself again.
+  onLinkLetGo = null,
   // The box's use case and the gallery's stay one. Taking it out of the box,
   // or a send, starts the gallery over on its list of use cases
   // (onUseCaseCleared); clearing the gallery's (useCaseClearRequest, a count
@@ -900,6 +903,8 @@ export default function HomeView({
       setHandoffHint(false);
       setTaskMode(handoff.mode);
       setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, opens: siteArrivalOpens({ galleryOffered }) });
+    } else {
+      onLinkLetGo?.();
     }
     setEntryAttribution(SITE_ENTRY_SOURCE, null, null, arrival);
     if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
@@ -919,12 +924,16 @@ export default function HomeView({
     // The person moved on (another use case, a send) before the list loaded.
     if (taskMode?.id !== siteArrival.modeId) {
       siteGalleryDoneRef.current = true;
+      onLinkLetGo?.();
       return;
     }
+    // Its list failed: the gallery shows that, and the link still opens it on
+    // the use case if a retry loads it.
+    if (galleryFailed) onLinkLetGo?.();
     if (!onShowUseCase || !active) return;
     siteGalleryDoneRef.current = true;
     onShowUseCase(siteArrival.modeId, { start: siteArrival.start });
-  }, [siteArrival, taskMode, onShowUseCase, active]);
+  }, [siteArrival, taskMode, onShowUseCase, active, galleryFailed, onLinkLetGo]);
   // On a phone the link's start is offered on Home itself, above the box.
   // Handed over once, so a later visit is normal Home.
   const siteHomeStartDoneRef = useRef(false);
@@ -940,7 +949,10 @@ export default function HomeView({
     handoffTakenRef.current = true;
     const handoff = takeConsoleHandoff();
     // The link expired or was used elsewhere since it was read: its start won't come.
-    if (handoff?.entrySource !== SITE_ENTRY_SOURCE) setArrivalHeading(null);
+    if (handoff?.entrySource !== SITE_ENTRY_SOURCE) {
+      setArrivalHeading(null);
+      onLinkLetGo?.();
+    }
     if (!handoff) return;
     if (handoff.entrySource === SITE_ENTRY_SOURCE) {
       applySiteArrival(handoff);
