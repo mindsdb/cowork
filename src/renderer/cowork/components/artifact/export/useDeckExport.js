@@ -28,6 +28,8 @@ import { postPreviewPrint } from '../usePreviewView';
 
 const tr = (key, vars) => i18n.t(`deckExport.${key}`, { ns: 'artifacts', ...vars });
 
+/** How long Google Slides waits for the Drive answer before it is offered anyway. */
+const DRIVE_CHECK_MS = 5_000;
 /** How long a message without an action stays under the button. */
 const NOTICE_MS = 6_000;
 /** A copy whose chat this viewer can't see ends here, with a pointer to the chat. */
@@ -209,11 +211,13 @@ export function useDeckExport({
       const { connections } = await fetchDatasources();
       return (connections || []).some((c) => c.engine === 'google_drive') ? 'can' : 'cannot';
     };
+    // An answer that never comes offers it too, as a failed read does.
+    const timer = window.setTimeout(() => { if (live) setDrive('can'); }, DRIVE_CHECK_MS);
     Promise.resolve()
       .then(decide)
       .catch(() => 'can')
-      .then((answer) => { if (live) setDrive(answer); });
-    return () => { live = false; };
+      .then((answer) => { if (live) { window.clearTimeout(timer); setDrive(answer); } });
+    return () => { live = false; window.clearTimeout(timer); };
   }, [listsSlides]);
 
   useEffect(() => {
