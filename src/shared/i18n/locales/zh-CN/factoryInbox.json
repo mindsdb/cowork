@@ -320,11 +320,22 @@
       "lessons": "经验",
       "profile": "个人资料"
     },
+    "standardTitle": {
+      "coding": "你的编码规范在 Cowork 外部被更改",
+      "writing": "你的写作风格在 Cowork 外部被更改",
+      "review": "你的审查规则在 Cowork 外部被更改"
+    },
+    "standard": {
+      "coding": "编码规范",
+      "writing": "写作风格",
+      "review": "审查规则"
+    },
     "writer": "此 Mac 上的一个程序",
     "message": {
       "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
       "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",
-      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。"
+      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。",
+      "standards": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的{slot}。你可以保留更改，也可以恢复到上一版本。"
     },
     "see": "查看更改",
     "hide": "隐藏更改",

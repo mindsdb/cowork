@@ -429,6 +429,18 @@ it.each([
   expect(screen.getByText('Nothing remembered yet')).toBeVisible();
 });
 
+it('lists no slot for an outside edit of a standard', async () => {
+  api.fetchMemory.mockResolvedValue({ sections: [] });
+  const change = { ask_id: 'standard', kind: 'memory_change', project_id: 'project-1', state: 'open',
+    storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+    memory_change: { scope: 'standards', slot: 'coding', external_version_id: '3', initial_snapshot: false, diff: '' } };
+  const inbox = { asks: [change], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+  render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+  expect(await screen.findByText('Nothing remembered yet')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /coding/i })).toBeNull();
+});
+
 it('shows a pending decision once on an existing, empty project slot', async () => {
   api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: '' }));
   const change = { ask_id: 'empty', kind: 'memory_change', project_id: entry.projectId, state: 'open',

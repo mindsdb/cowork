@@ -320,11 +320,22 @@
       "lessons": "Lektionen",
       "profile": "Profil"
     },
+    "standardTitle": {
+      "coding": "Deine Programmierstandards wurden außerhalb von Cowork geändert",
+      "writing": "Dein Schreibstil wurde außerhalb von Cowork geändert",
+      "review": "Deine Review-Regeln wurden außerhalb von Cowork geändert"
+    },
+    "standard": {
+      "coding": "Programmierstandards",
+      "writing": "Schreibstil",
+      "review": "Review-Regeln"
+    },
     "writer": "Ein Programm auf diesem Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
       "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
-      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen."
+      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen.",
+      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} deinen Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her."
     },
     "see": "Änderung anzeigen",
     "hide": "Änderung ausblenden",

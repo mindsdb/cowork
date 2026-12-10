@@ -2,7 +2,7 @@ import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ENGINE_PERMISSION_MODES, EVENT_SOURCES, FIRST_AGENTS, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, harnessOffers,
   type EnginePermissionMode, type HarnessEffort,
-  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StartHarness,
+  type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness,
 } from '../../../../shared/factory-contract';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
@@ -70,10 +70,19 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
-export interface MemoryChange {
-  slot: RuleItem['slot'];
-  scope: 'global' | 'project' | 'managed';
+/** Where the changed file sits: a memory tier, or the user's standards in
+    Cowork's home. Mirrors MemoryChangeScope in cowork-server's
+    cowork/factory/ask_records.py. */
+export type MemoryChangeScope = MemoryChange['scope'];
+
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    A standard changes only in the standards scope, and a memory slot only in a memory tier. */
+export type MemoryChange = MemoryChangeFields & (
+  | { slot: RuleItem['slot']; scope: 'global' | 'project' | 'managed' }
+  | { slot: StandardKind; scope: 'standards' }
+);
+
+interface MemoryChangeFields {
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;

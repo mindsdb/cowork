@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import {
+  RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
+} from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -1300,6 +1302,32 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
       '/asks/{ask_id}/memory-change/diff', ['GET']]);
+  }, 30_000);
+
+  /* A standard's outside edit names its kind in the standards scope, and the
+     sidecar refuses a standard in a memory tier and a memory slot in the
+     standards scope, as the Inbox's parser does. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s outside-edit scopes', () => {
+    const change = { scope: 'standards', slot: 'coding', external_version_id: '4', diff: '+line', initial_snapshot: false,
+      suspected_writer: null, changed_at: null,
+    } satisfies MemoryChange;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_records import MemoryChange, MemoryChangeScope',
+      'change = json.load(sys.stdin)',
+      'MemoryChange.model_validate(change)',
+      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}]:',
+      '    try:',
+      '        MemoryChange.model_validate(bad)',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took a mixed scope", bad))',
+      'print(json.dumps(get_args(MemoryChangeScope)))',
+    ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
+    const scopes: MemoryChangeScope[] = ['global', 'project', 'managed', 'standards'];
+    expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {

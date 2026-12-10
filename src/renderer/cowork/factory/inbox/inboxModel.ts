@@ -13,7 +13,7 @@ import {
   RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
+import { SESSION_STATES, STANDARD_KINDS, type SessionState } from '../../../../shared/factory-contract';
 import type { WorkItem } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 
@@ -435,8 +435,12 @@ function ask(value: unknown): FactoryAsk {
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
-    oneOf(['profile', 'rules', 'lessons'], change.slot);
-    oneOf(['project', 'global', 'managed'], change.scope);
+    /* A standard changes only in the standards scope, and a memory slot only in a memory tier. */
+    if (change.scope === 'standards') oneOf(STANDARD_KINDS, change.slot);
+    else {
+      oneOf(['profile', 'rules', 'lessons'], change.slot);
+      oneOf(['project', 'global', 'managed'], change.scope);
+    }
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);
