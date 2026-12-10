@@ -2,9 +2,9 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
-  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_SEARCH_PATH,
-  FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, isLibraryFolderListingPath, RECORDS_DELETE_CLEANUP_FAILED,
-  SESSION_RECORDS_PATH, STANDARD_KINDS, WORK_KINDS,
+  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath,
+  RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -147,6 +147,7 @@ function routePattern(template: string, placeholder: string): RegExp {
 
 const SESSION_RECORDS_ROUTE = routePattern(SESSION_RECORDS_PATH, '{session_id}');
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
+const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
 
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
@@ -187,7 +188,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
    folder's Save among them, a Library page's create, a Library folder's
    "Look for new files", the attachment name check and the tray's writes. */
 function needsFactoryAssertion(method: string, path: string): boolean {
-  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || isLibraryFolderListingPath(path)))
+  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)))
     || (method === 'GET' && path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH) || trayStoreRequest(path, method) === 'write';
 }
 

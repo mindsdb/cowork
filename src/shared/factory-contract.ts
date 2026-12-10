@@ -990,16 +990,6 @@ export function isLibraryCreatePath(path: string): boolean {
 export const FACTORY_PROJECT_LIBRARY_FOLDER_PATH = '/api/v1/factory/projects/{project_id}/library-folder';
 export const FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/listing';
 
-const LIBRARY_FOLDER_LISTING_ROUTE = new RegExp('^' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH
-  .split('{project_id}')
-  .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  .join('[^/]+') + '$');
-
-/* Whether a request path is a project's "Look for new files" route. */
-export function isLibraryFolderListingPath(path: string): boolean {
-  return LIBRARY_FOLDER_LISTING_ROUTE.test(path);
-}
-
 /* The most Markdown files, at any depth, a project's Library folder may hold.
    Save refuses a larger folder, and a listing that finds more lists nothing. */
 export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;

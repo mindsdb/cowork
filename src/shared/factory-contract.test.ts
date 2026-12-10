@@ -206,7 +206,7 @@ import {
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
   FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, isLibraryFolderListingPath,
+  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
   type LibraryFolderRefusal, type LibraryFolderRefused,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
 } from './factory-contract';
@@ -2249,20 +2249,6 @@ describe('the Library folder contract with the sidecar', () => {
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
       | 'library_folder_already_set' | 'library_folder_unreadable' | 'library_folder_unwritable'>();
-  });
-
-  it.each([
-    ['/api/v1/factory/projects/p1/library-folder/listing', true],
-    ['/api/v1/factory/projects/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23/library-folder/listing', true],
-    ['/api/v1/factory/projects/p%2F1/library-folder/listing', true],
-    ['/api/v1/factory/projects/p1/library-folder', false],
-    ['/api/v1/factory/projects//library-folder/listing', false],
-    ['/api/v1/factory/projects/a/b/library-folder/listing', false],
-    ['/api/v1/factory/projects/p1/library-folder/listing/extra', false],
-    ['/api/v1/factory/projects/p1/library-folder/listingx', false],
-    ['/x/api/v1/factory/projects/p1/library-folder/listing', false],
-  ])('reads %s as the listing route: %s', (path, listing) => {
-    expect(isLibraryFolderListingPath(path)).toBe(listing);
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */

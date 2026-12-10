@@ -265,6 +265,28 @@ describe('the server token listener', () => {
     expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: listing }))).toEqual([withToken(TOKEN)]);
   });
 
+  /* The listing's project id is one path segment, as the sidecar's route
+     reads it, so only a POST to the listing itself carries the assertion. */
+  it.each([
+    ['/api/v1/factory/projects/p1/library-folder/listing', true],
+    ['/api/v1/factory/projects/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23/library-folder/listing', true],
+    ['/api/v1/factory/projects/p%2F1/library-folder/listing', true],
+    ['/api/v1/factory/projects/p1/library-folder', false],
+    ['/api/v1/factory/projects//library-folder/listing', false],
+    ['/api/v1/factory/projects/a/b/library-folder/listing', false],
+    ['/api/v1/factory/projects/p1/library-folder/listing/extra', false],
+    ['/api/v1/factory/projects/p1/library-folder/listingx', false],
+    ['/x/api/v1/factory/projects/p1/library-folder/listing', false],
+  ])('reads a POST to %s as a Look for new files: %s', (path, listing) => {
+    const frames = guardedFrames();
+    const listener = listenerWith({
+      guard: frames.guard,
+      factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
+    });
+    const [sent] = send(listener, mainWindowFetch(frames.main, { method: 'POST', url: `http://127.0.0.1:${SERVER_PORT}${path}` }));
+    expect(sent.requestHeaders?.[FACTORY_SIGNED_IN_HEADER]).toBe(listing ? '1' : undefined);
+  });
+
   describe.each([
     [`http://127.0.0.1:${SERVER_PORT}`, null],
     ['http://localhost:5173', '5173'],
