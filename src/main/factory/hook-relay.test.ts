@@ -9,8 +9,10 @@ import {
   canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim,
   reinstallHookShim, startHookRelay,
 } from './hook-relay';
+import { codexShellHookCommand } from './codex-args';
+import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
 import type { HookRunEnd } from './cowork-hook';
-import { installHookShim } from './hook-shim';
+import { installCodexShellHelper, installHookShim } from './hook-shim';
 import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
@@ -535,6 +537,65 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
 
     it('exits 0 quietly in the cold form', async () => {
       await runsQuietly(() => installHookShim(home, process.execPath, helper));
+    });
+
+    /* Codex runs the shell check's hook command (codexShellHookCommand())
+       with sh, as it runs every command hook. */
+    function runCheck(command: string): string {
+      return execFileSync('/bin/sh', ['-c', codexShellHookCommand(home)], {
+        input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }),
+        encoding: 'utf8', env: { PATH: '/usr/bin:/bin' },
+      });
+    }
+    const HIDDEN_PUSH = {
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: plainFormReason({ command: 'git push', nested: false, shellValue: 'none' }) },
+    };
+
+    /* The shell check runs in its own helper, past cowork-hook and its
+       relay, whose client answers only Claude's hooks. */
+    async function checksShell(install: () => void): Promise<void> {
+      let requests = 0;
+      sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });
+      install();
+      installCodexShellHelper(home, process.execPath, helper);
+      expect(JSON.parse(runCheck("sh -c 'git push'"))).toEqual(HIDDEN_PUSH);
+      expect(runCheck('git status')).toBe('');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(requests).toBe(0);
+    }
+
+    it('answers the shell check beside the relay form', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await checksShell(() => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }));
+    });
+
+    it('answers the shell check beside the cold form', async () => {
+      await checksShell(() => installHookShim(home, process.execPath, helper));
+    });
+
+    /* Another checkout that starts a sidecar on the same Cowork home writes
+       cowork-hook again, pointing at its own build's helper. A build from
+       before the shell check prints nothing for an argument it doesn't
+       read and exits 0, which Codex takes as no objection. */
+    it('keeps the shell check while cowork-hook runs an older build’s helper', async () => {
+      const older = join(tools, 'older-cowork-hook.js');
+      writeFileSync(older, 'process.stdin.resume();\n');
+      await checksShell(() => installHookShim(home, process.execPath, older));
+      expect(execFileSync(join(home, 'bin', 'cowork-hook'), ['codex-shell'], { input: '{}', encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })).toBe('');
+    });
+
+    it.each([
+      ['its helper is gone', (bin: string) => installCodexShellHelper(home, process.execPath, join(bin, 'gone.js'))],
+      ['its Electron is gone', (bin: string) => installCodexShellHelper(home, join(bin, 'gone'), helper)],
+      ['its helper fails', (bin: string) => {
+        const failing = join(bin, 'failing.js');
+        writeFileSync(failing, 'process.exit(1);\n');
+        installCodexShellHelper(home, process.execPath, failing);
+      }],
+    ])('denies each command with the check’s own reason when %s, since Codex runs a command whose hook fails', (_case, install) => {
+      install(tools);
+      expect(JSON.parse(runCheck('git status'))).toEqual(UNCHECKED_DENY);
+      expect(JSON.parse(runCheck("sh -c 'git push'"))).toEqual(UNCHECKED_DENY);
     });
   });
 });

@@ -92,7 +92,7 @@ describe("the pty host's receipt", () => {
     const parentPort = new FakeParentPort();
     (process as unknown as { parentPort: FakeParentPort }).parentPort = parentPort;
     await import('../coding-pty-host');
-    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'start', cliPath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
     await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
 
     vi.useFakeTimers({ now: NOW });

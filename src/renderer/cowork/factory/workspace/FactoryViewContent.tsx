@@ -79,7 +79,8 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
         showList: inbox.showList,
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
-        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} />
+        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories}
+        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />
         {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') && <div className="factory-workspace__view-actions">
           <Button size="sm" onClick={load.retry}>{t('load.retry', { ns: 'factoryInbox' })}</Button>
           <Button size="sm" variant="subtle" onClick={back}>{t('workspace.back')}</Button>

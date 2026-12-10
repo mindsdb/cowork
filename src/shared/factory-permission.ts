@@ -132,21 +132,52 @@ export interface ClaudePermissionReading {
   readonly configDirFromEnv: boolean;
 }
 
+/* Why Cowork can't tell the keys Codex applies (codexPermissionKeys() in
+   src/main/factory/permission-reading.ts). */
+export type CodexUnknownCause =
+  /* A file is there but couldn't be read, decoded or parsed, or a key has a
+     type Codex refuses. */
+  | 'unreadable'
+  /* A file sets a top-level `profile`, which Codex 0.175.0 no longer
+     supports and won't start on. */
+  | 'legacy_profile';
+
+/* A file an administrator sets for every Codex session on the Mac: the
+   system file /etc/codex/config.toml, beneath the user's config.toml, or
+   the managed file /etc/codex/managed_config.toml, over every other file. */
+export interface CodexAdminFile {
+  readonly layer: 'system' | 'managed';
+  readonly path: string;
+}
+
 export interface CodexPermissionReading {
   readonly harness: 'codex_tab';
-  /* approval_policy as set, 'granular' for a table, or null when unset. */
+  /* approval_policy as Codex applies it from its config files, merged
+     (codexPermissionKeys() in permission-reading.ts), 'granular' for a
+     table, or null when unset. */
   readonly approvalPolicy: string | null;
+  /* The sandbox as Codex applies it: from the highest file that sets
+     sandbox_mode or default_permissions, as the one of the two that file
+     applies. The other is null. */
   readonly sandboxMode: string | null;
   /* default_permissions: a built-in profile name such as :workspace, or the
      name of a [permissions.<name>] table. */
   readonly defaultPermissions: string | null;
-  /* The `profile = "<name>"` whose [profiles.<name>] table sets the keys
-     above over the top-level ones, or null when none is active. */
-  readonly profile: string | null;
-  /* config.toml is there but couldn't be read, decoded or parsed, a key has
-     a type Codex refuses, or its profile isn't defined. Every key is then
-     null. */
-  readonly unknown: boolean;
+  /* The keys of the three that `configFile` itself sets at its top level, in
+     the copy's order: a copy replaces them there. A key only the system file
+     sets isn't one, since a key at the top of `configFile` outranks it. */
+  readonly fileKeys: readonly CodexConfigKey[];
+  /* Why Cowork can't tell what Codex applies, or null when it can. Every
+     key is null when it can't. */
+  readonly unknown: CodexUnknownCause | null;
+  /* The administrator's file the line names in place of `configFile`: the
+     reading is unknown because of that file, or Codex takes approval_policy
+     from it. null otherwise. */
+  readonly adminFile: CodexAdminFile | null;
+  /* The managed file and the keys of the three it sets, which outrank
+     `configFile`, so a copy pasted there can't change them, or null when it
+     sets none. */
+  readonly managed: { readonly path: string; readonly keys: readonly CodexConfigKey[] } | null;
   /* <codex folder>/config.toml and <codex folder>/rules/default.rules, where
      the codex folder is $CODEX_HOME when the login shell sets it, else
      ~/.codex. Absolute. */
@@ -281,7 +312,8 @@ const CODEX_PROFILES: Readonly<Record<CodexSandboxMode, CodexProfile>> = {
 };
 
 /* A Codex setting Cowork recommends: a sandbox, or the matching profile when
-   the user's config uses default_permissions, always with on-request. */
+   the config uses default_permissions (namesProfile()), always with
+   on-request. */
 export type CodexSetting =
   | { readonly kind: 'sandbox'; readonly sandboxMode: CodexSandboxMode; readonly approvalPolicy: 'on-request' }
   | { readonly kind: 'profile'; readonly defaultPermissions: CodexProfile; readonly approvalPolicy: 'on-request' };
@@ -304,29 +336,90 @@ const CODEX_SANDBOXES = {
   build_part: { start: 'workspace-write', afterPlanGo: null },
 } as const satisfies Record<PermissionAgent, { readonly start: CodexSandboxMode; readonly afterPlanGo: CodexSandboxMode | null }>;
 
-function codexSetting(sandboxMode: CodexSandboxMode, usesProfiles: boolean): CodexSetting {
-  return usesProfiles
+/* The built-in default_permissions profiles each sandbox tightens: each
+   reads the whole disk, as the sandbox does, and writes more than it. A
+   custom [permissions.<name>] profile can limit what it reads, which no
+   sandbox does, and nothing tightens :read-only. */
+const SANDBOX_TIGHTENS: Readonly<Record<CodexSandboxMode, ReadonlySet<string>>> = {
+  'read-only': new Set([':workspace', ':danger-full-access']),
+  'workspace-write': new Set([':danger-full-access']),
+};
+
+/* Whether the launch names `sandboxMode` as a default_permissions profile,
+   for a user whose sandbox comes from default_permissions. Codex 0.175.0
+   takes the managed file's default_permissions over the launch's `-c
+   default_permissions`, and takes --sandbox over it. So under a managed
+   default_permissions the profile form keeps the administrator's profile,
+   and the sandbox form goes only where it tightens that profile
+   (SANDBOX_TIGHTENS). */
+function namesProfile(reading: CodexPermissionReading, sandboxMode: CodexSandboxMode): boolean {
+  if (reading.defaultPermissions === null) return false;
+  if (!reading.managed?.keys.includes('default_permissions')) return true;
+  return !SANDBOX_TIGHTENS[sandboxMode].has(reading.defaultPermissions);
+}
+
+function codexSetting(sandboxMode: CodexSandboxMode, reading: CodexPermissionReading): CodexSetting {
+  return namesProfile(reading, sandboxMode)
     ? { kind: 'profile', defaultPermissions: CODEX_PROFILES[sandboxMode], approvalPolicy: 'on-request' }
     : { kind: 'sandbox', sandboxMode, approvalPolicy: 'on-request' };
 }
 
-/* Codex no longer supports `approval_policy = "untrusted"` and may not start
-   with it, so the ask shows no recommendation, only the notice. */
+/* Codex 0.175.0 no longer supports `approval_policy = "untrusted"` and won't
+   start with it, so the ask shows the notice. */
 function retiredApprovalPolicy(reading: CodexPermissionReading): boolean {
   return reading.approvalPolicy === 'untrusted';
 }
 
-/* The recommendation, or null where the ask shows none: on the retired
-   policy, and on a config.toml it couldn't read, whose form is unknown. */
+/* The recommendation, or null where the ask shows none: on a file it
+   couldn't read, whose form is unknown, and on the retired policy, unless
+   the system file sets it, which a copy into config.toml outranks. A user
+   whose sandbox comes from default_permissions gets the profile form, except
+   where the sandbox form tightens a managed profile (namesProfile()). */
 export function codexRecommendation(agent: PermissionAgent, reading: CodexPermissionReading): CodexRecommendation | null {
-  if (reading.unknown || retiredApprovalPolicy(reading)) return null;
-  const usesProfiles = reading.defaultPermissions !== null;
+  if (reading.unknown !== null) return null;
+  if (retiredApprovalPolicy(reading) && reading.adminFile?.layer !== 'system') return null;
   const { start, afterPlanGo } = CODEX_SANDBOXES[agent];
   return {
     harness: 'codex_tab',
-    start: codexSetting(start, usesProfiles),
-    afterPlanGo: afterPlanGo === null ? null : codexSetting(afterPlanGo, usesProfiles),
+    start: codexSetting(start, reading),
+    afterPlanGo: afterPlanGo === null ? null : codexSetting(afterPlanGo, reading),
   };
+}
+
+/* The sandbox Codex 0.175.0 runs when the managed file sets sandbox_mode
+   to `managed` and the launch passes `--sandbox <flag>`: the flag's own when
+   it is that value or read-only, else read-only. */
+export function codexSandboxUnderManaged(managed: string, flag: string): string {
+  return flag === managed || flag === 'read-only' ? flag : 'read-only';
+}
+
+/* What the managed file does to a setting Cowork recommends: the sandbox
+   "Ask in the Inbox for this agent" passes at the start (codexAskFirstArgs()
+   in src/main/factory/codex-args.ts), or the one it recommends after the go
+   on the plan. The line notes either. */
+export type CodexManagedSandbox =
+  /* The managed file's default_permissions, `profile`, outranks the
+     setting's `-c default_permissions`, so the agent runs with that profile. */
+  | { readonly kind: 'profile'; readonly profile: string }
+  /* The managed file's sandbox_mode, `sandboxMode`, holds --sandbox to that
+     value or read-only (codexSandboxUnderManaged()), so the agent runs
+     read-only. */
+  | { readonly kind: 'read_only'; readonly sandboxMode: string };
+
+/* How the managed file changes `setting`, one of codexRecommendation()'s,
+   or null when the agent runs with it. The managed file is the highest
+   layer, so when it sets default_permissions, the reading's
+   default_permissions is its value, and when it sets sandbox_mode alone,
+   the reading's sandbox_mode is. */
+export function codexManagedSandbox(setting: CodexSetting, reading: CodexPermissionReading): CodexManagedSandbox | null {
+  const keys = reading.managed?.keys ?? [];
+  if (setting.kind === 'profile') {
+    const profile = reading.defaultPermissions;
+    return keys.includes('default_permissions') && profile !== null && profile !== setting.defaultPermissions ? { kind: 'profile', profile } : null;
+  }
+  const sandboxMode = reading.sandboxMode;
+  if (!keys.includes('sandbox_mode') || sandboxMode === null) return null;
+  return codexSandboxUnderManaged(sandboxMode, setting.sandboxMode) === setting.sandboxMode ? null : { kind: 'read_only', sandboxMode };
 }
 
 export type PermissionRecommendation = ClaudeRecommendation | CodexRecommendation;
@@ -364,10 +457,6 @@ export type PermissionCopy =
   /* config.toml lines for a file that already sets `keys` at the top level:
      they replace those lines. */
   | { readonly kind: 'codex_replace'; readonly text: string; readonly file: string; readonly keys: readonly CodexConfigKey[] }
-  /* config.toml lines for the active profile's table: set them under
-     [profiles.<profile>], in place of the lines there. The text has no table
-     header, since a second header for one table breaks the file. */
-  | { readonly kind: 'codex_profile'; readonly text: string; readonly file: string; readonly profile: string }
   /* rules/default.rules lines: add them to the file. */
   | { readonly kind: 'codex_rules'; readonly text: string; readonly file: string };
 
@@ -413,20 +502,10 @@ export function claudeConfigCommandCopy(agent: PermissionAgent, reading: ClaudeP
   return { kind: 'claude_command', text: `/config ${CLAUDE_CONFIG_MODE_KEY}=${claudeRecommendation(agent).start}`, file: reading.settingsFile };
 }
 
-/* The config.toml keys the reading found set, in the copy's order. */
-function codexKeysSet(reading: CodexPermissionReading): CodexConfigKey[] {
-  const set: [CodexConfigKey, string | null][] = [
-    ['approval_policy', reading.approvalPolicy],
-    ['sandbox_mode', reading.sandboxMode],
-    ['default_permissions', reading.defaultPermissions],
-  ];
-  return set.filter(([, value]) => value !== null).map(([key]) => key);
-}
-
 /* The config.toml lines for the agent's starting recommendation, or null
-   when the ask shows none: for the active profile's table when a profile is
-   set, else in place of the top-level keys the file sets, else for the top
-   of a file that sets none of them. */
+   when the ask shows none: in place of the top-level keys the user's file
+   sets, else for the top of a user's file that sets none of them, which
+   outranks the keys the system file sets. */
 export function codexConfigCopy(agent: PermissionAgent, reading: CodexPermissionReading): PermissionCopy | null {
   const recommendation = codexRecommendation(agent, reading);
   if (recommendation === null) return null;
@@ -434,9 +513,7 @@ export function codexConfigCopy(agent: PermissionAgent, reading: CodexPermission
   const lines = stringifyToml(start.kind === 'profile'
     ? { approval_policy: start.approvalPolicy, default_permissions: start.defaultPermissions }
     : { approval_policy: start.approvalPolicy, sandbox_mode: start.sandboxMode });
-  if (reading.profile !== null) return { kind: 'codex_profile', text: lines, file: reading.configFile, profile: reading.profile };
-  const keys = codexKeysSet(reading);
-  if (keys.length > 0) return { kind: 'codex_replace', text: lines, file: reading.configFile, keys };
+  if (reading.fileKeys.length > 0) return { kind: 'codex_replace', text: lines, file: reading.configFile, keys: reading.fileKeys };
   return { kind: 'codex_top', text: lines, file: reading.configFile };
 }
 
@@ -491,7 +568,7 @@ export type ClaudeSettingKind =
 
 /* What the line says about the user's Codex setting. */
 export type CodexSettingKind =
-  /* config.toml couldn't be read or parsed. */
+  /* Cowork can't tell what Codex applies (CodexPermissionReading.unknown). */
   | { readonly kind: 'unknown' }
   /* never with danger-full-access, or never with the :danger-full-access
      profile: the warning that the Linear and GitHub tools run with no ask
@@ -549,7 +626,7 @@ function claudeSettingKind(reading: ClaudePermissionReading): ClaudeSettingKind 
 }
 
 function codexSettingKind(reading: CodexPermissionReading): CodexSettingKind {
-  if (reading.unknown) return { kind: 'unknown' };
+  if (reading.unknown !== null) return { kind: 'unknown' };
   const never = reading.approvalPolicy === 'never';
   const fullAccess = reading.sandboxMode === 'danger-full-access' || reading.defaultPermissions === ':danger-full-access';
   const customProfile = reading.defaultPermissions !== null && !reading.defaultPermissions.startsWith(':');

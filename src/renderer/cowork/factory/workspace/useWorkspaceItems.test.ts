@@ -16,7 +16,7 @@ vi.mock('../../../platform/host', async importActual => ({
 
 const next: HostedAgentInfo = {
   harness: 'claude_code', sessionId: 'review', workItemId: '12', flowAgent: 'review', name: 'review-12',
-  claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+  cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
   cwd: '/project', commit: null, running: true, exitCode: null,
 };
 const steps = (layout: WorkspaceLayout, pane = layout.activePane) =>

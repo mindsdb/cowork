@@ -98,6 +98,15 @@ export function coworkMcpPath(accountHome: string): string {
   return join(accountHome, 'bin', 'cowork-mcp');
 }
 
+/* The helper a Codex tab's shell check runs (installCodexShellHelper() in
+   hook-shim.ts). No build before the shell check writes a file by this
+   name, so another checkout's older build can't swap it for a helper that
+   answers nothing. */
+export const CODEX_SHELL_HELPER = 'cowork-codex-shell';
+export function coworkCodexShellPath(accountHome: string): string {
+  return join(accountHome, 'bin', CODEX_SHELL_HELPER);
+}
+
 /* The helper a Codex tab's telemetry runs for its Authorization header
    (hook-shim.ts installs it). */
 export function coworkOtelHeadersPath(accountHome: string): string {

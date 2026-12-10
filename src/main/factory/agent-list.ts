@@ -84,7 +84,8 @@ export type AgentViewConnection = Pick<StopConnection, 'origin' | 'headers' | 'c
 export interface AgentListDeps {
   /* The current store's running `claude` processes whose tab the sidecar confirmed. */
   processes(): readonly ClaudeProcess[];
-  /* Whether any `claude` desktop main launched still runs, in any store. */
+  /* Whether any CLI desktop main launched, `claude` or `codex`, still runs,
+     in any store. */
   running(): boolean;
   run(claudePath: string, env: Readonly<Record<string, string>>): Promise<AgentListRun>;
   connect(): AgentViewConnection | null;
@@ -221,12 +222,12 @@ export function runClaudeAgents(claudePath: string, env: Readonly<Record<string,
    agent stops whose Claude Code reads it answers, wired as desktop main runs
    them (launch-wiring.ts). */
 export function wireAgentList(
-  launcher: Pick<FactoryLauncher, 'claudeProcesses' | 'claudeRunning' | 'stopTerminal'>,
+  launcher: Pick<FactoryLauncher, 'claudeProcesses' | 'cliRunning' | 'stopTerminal'>,
   wiring: Pick<AgentListDeps, 'run' | 'fetch' | 'homeDir'> & { connect(): StopConnection | null },
 ): { readonly list: AgentList; readonly stops: AgentStops } {
   const list = createAgentList({
     processes: () => launcher.claudeProcesses(),
-    running: () => launcher.claudeRunning(),
+    running: () => launcher.cliRunning(),
     run: wiring.run,
     connect: () => wiring.connect(),
     fetch: wiring.fetch,

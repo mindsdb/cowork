@@ -142,7 +142,9 @@
   "page": {
     "details": "詳細",
     "detailsSummary": "チケット、ブランチ、PR、作成日",
-    "missing": "この作業項目は受信トレイにありません。"
+    "missing": "この作業項目は受信トレイにありません。",
+    "renameHint": "Enter で保存 · Esc でキャンセル",
+    "title": "作業項目のタイトル"
   },
   "fields": {
     "number": "番号",

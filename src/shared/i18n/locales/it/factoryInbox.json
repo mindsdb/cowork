@@ -142,7 +142,9 @@
   "page": {
     "details": "Dettagli",
     "detailsSummary": "ticket, branch, PR, creato",
-    "missing": "Questo elemento di lavoro non è nella posta in arrivo."
+    "missing": "Questo elemento di lavoro non è nella posta in arrivo.",
+    "renameHint": "Invio salva · Esc annulla",
+    "title": "Titolo dell’elemento di lavoro"
   },
   "fields": {
     "number": "Numero",

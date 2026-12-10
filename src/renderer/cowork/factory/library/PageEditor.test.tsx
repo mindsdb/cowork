@@ -15,7 +15,7 @@ import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
-import { LibraryPage } from './LibraryPage';
+import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import { PageEditSession } from './PageEditor';
 import { clearPageDraft, flushPageDrafts } from './pageDraft';
 import type { StatusLine } from './StatusRegion';
@@ -1066,6 +1066,79 @@ it('saves an untouched restored draft on an older version as the new head when t
   await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
   await settle();
   expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+});
+
+it('keeps an outside version and a typed description when the work item rereads the note mid-edit', async () => {
+  const user = userEvent.setup();
+  const itemNote = { ...note, page_id: 'description-external' };
+  const state = sidecar(itemNote, ['First sentence.']);
+  const page = render(<WorkItemDescription notesPageId={itemNote.page_id} fileRead={1} />);
+  const body = await screen.findByText('First sentence.');
+  await user.click(body);
+  const editor = await openEditor();
+  append(editor, '\nTyped in the work item.');
+  agentSaves(state, 'First sentence.\nOutside line.', { actor: { kind: 'external', id: null } });
+  page.rerender(<WorkItemDescription notesPageId={itemNote.page_id} fileRead={2} />);
+  expect(await screen.findByText('An edit outside Cowork saved version 2 while you were editing.')).toBeInTheDocument();
+  expect(editorView()).toBe(editor);
+  expect(editor.state.sliceDoc()).toBe('First sentence.\nTyped in the work item.');
+  expect(screen.getByRole('button', { name: 'Show diff' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Merge' })).toBeVisible();
+  pressSave();
+  expect(await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.')).toBeInTheDocument();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'First sentence.\nTyped in the work item.' }]);
+  expect(state.versions.slice(-2).map(v => [v.actor.kind, v.body])).toEqual([
+    ['external', 'First sentence.\nOutside line.'], ['user', 'First sentence.\nTyped in the work item.'],
+  ]);
+  await user.click(screen.getByRole('button', { name: 'History' }));
+  const panel = await screen.findByRole('complementary', { name: 'Versions' });
+  expect(await within(panel).findByText('Version 3')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull());
+  expect(await screen.findByText('First sentence. Typed in the work item.')).toBeInTheDocument();
+  const history = screen.getByRole('complementary', { name: 'Versions' });
+  const saved = (await within(history).findByText('Version 3')).closest('li')!;
+  expect(within(saved).getByText('You', { exact: true })).toBeVisible();
+  const outside = within(history).getByText('Version 2').closest('li')!;
+  expect(within(outside).getByText('Your editor · changed outside Cowork', { exact: true })).toBeVisible();
+  expect(state.saves).toHaveLength(1);
+});
+
+it('leaves selections in the reader, opens with the footer keyboard control, and stays in Edit until Done saves', async () => {
+  const user = userEvent.setup();
+  const itemNote = { ...note, page_id: 'description-done' };
+  const state = sidecar(itemNote, ['Select this sentence.']);
+  render(<WorkItemDescription notesPageId={itemNote.page_id} />);
+  const text = await screen.findByText('Select this sentence.');
+  const selection = window.getSelection()!;
+  const range = document.createRange();
+  range.selectNodeContents(text);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  try {
+    fireEvent.click(text);
+    await settle();
+    expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  } finally {
+    selection.removeAllRanges();
+  }
+  await user.tab();
+  expect(screen.getByRole('button', { name: 'click to edit' })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  const editor = await openEditor();
+  append(editor, '\nPending line.');
+  state.failures.push(500);
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  expect(editor.state.sliceDoc()).toBe('Select this sentence.\nPending line.');
+  expect(screen.getByRole('button', { name: 'Done' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  append(editor, '\nLast line.');
+  await user.click(screen.getByRole('button', { name: 'Done' }));
+  expect(await screen.findByText('Select this sentence. Pending line. Last line.')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'click to edit' })).toHaveFocus();
+  expect(screen.getByRole('heading', { name: 'Description' })).toHaveClass('sr-only');
 });
 
 it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {

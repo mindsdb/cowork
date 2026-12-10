@@ -768,6 +768,22 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 });
 
+it('lets Start work send the draft back with a note and keeps PR review at Sign off', async () => {
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  const view = render(list([{ ...draft, summary: '' }]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeDisabled();
+  view.rerender(list([draft]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note for the next run' }), 'Name the audience.');
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+  view.rerender(list([{ ...draft, handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true } }]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
+});
+
 it('offers Rerun and a separate Start confirmation after an agent exits', async () => {
   const ended: FactoryAsk = { ...base, grant: null, kind: 'next_agent', opened_seq: 20, summary: 'Build ended without a hand-off.',
     handoff: { kind: 'ended', flow_agent: 'build', report_written: false },

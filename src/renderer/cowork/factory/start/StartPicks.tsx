@@ -45,6 +45,9 @@ export interface StartCatalog {
 
 type PickContext = 'start' | 'settings' | 'running';
 
+/* Max and Ultra need a model capability from the live MindsHub catalog. */
+const uncataloguedEngineEfforts = CODEX_START_EFFORTS.filter(level => level !== 'max' && level !== 'ultra');
+
 /* The hosted CLI accepts its own moving aliases. When Cowork knows the Claude
    catalog, the menu lists the newest model of each family by name, without the
    maker, with its per-model effort levels; the aliases stand in only without
@@ -110,9 +113,10 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   }
   const engine = pick.harness === 'codex_engine';
   const editingEngine = engine && context === 'settings';
-  // A stored MindsHub list contains only model IDs. Its effort map can still
-  // carry entries from an earlier listing, so the write route checks the pick.
-  if (editingEngine && meta?.engineCatalog?.source === 'stored') return CODEX_START_EFFORTS;
+  /* A stored MindsHub list contains only model IDs. Settings defers the
+     check of the existing lower levels to the write route. */
+  const storedCatalog = meta?.engineCatalog?.source === 'stored';
+  if (editingEngine && storedCatalog) return uncataloguedEngineEfforts;
   const id = editingEngine ? canonicalCodingModel(pick.model ?? meta?.engineCatalog?.defaultModel ?? DEFAULT_CODING_AGENT_MODEL) : pick.model;
   if (!id) return engine ? [] : CLAUDE_EFFORT_LEVELS;
   const catalog = meta?.modelEfforts;
@@ -122,13 +126,14 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   const key = catalog && ids.find(candidate => Object.hasOwn(catalog, candidate));
   if (key) {
     const advertised = effortLevelsFor(key, catalog)?.levels ?? [];
-    return (engine ? CODEX_START_EFFORTS : CLAUDE_EFFORT_LEVELS).filter(level => advertised.includes(level));
+    const engineLevels = storedCatalog ? uncataloguedEngineEfforts : CODEX_START_EFFORTS;
+    return (engine ? engineLevels : CLAUDE_EFFORT_LEVELS).filter(level => advertised.includes(level));
   }
   if (engine) {
-    // A listed model with no effort entry advertises no levels. When the
-    // default model is unknown, the sidecar accepts the Start vocabulary.
+    /* A listed model with no effort entry advertises no levels. Settings
+       keeps the lower efforts editable for an unknown default model. */
     if (editingEngine && meta?.engineCatalog?.models.some(model => model.id === id)) return [];
-    if (editingEngine && !pick.model) return CODEX_START_EFFORTS;
+    if (editingEngine && !pick.model) return uncataloguedEngineEfforts;
     return id === 'gpt-sol-6-1' ? ['low', 'medium', 'high', 'xhigh'] : [];
   }
   return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
@@ -141,10 +146,13 @@ function supportsUltracode(pick: FactoryStartPick, levels: readonly string[], fl
 
 export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], flexible: boolean, context: PickContext = 'start',
   codexModels?: readonly CodexBundledModel[] | null): FactoryStartPick {
-  const levels = effortLevels(pick, meta, context, codexModels);
-  // With a project-default model the engine resolves the model at launch.
-  // Keep its inherited effort visible and clearable until a model is chosen.
-  const allowed = context !== 'settings' && pick.harness === 'codex_engine' && !pick.model ? CODEX_START_EFFORTS : levels;
+  /* A Start pick without a model uses the configured coding model. Keep
+     inherited lower efforts clearable, and check Max/Ultra against that model. */
+  const inherited = context !== 'settings' && pick.harness === 'codex_engine' && !pick.model;
+  const defaultModel = inherited && context === 'start' && meta?.engineCatalog?.defaultModel;
+  const resolved = defaultModel ? { ...pick, model: canonicalCodingModel(defaultModel) } : pick;
+  const levels = effortLevels(resolved, meta, context, codexModels);
+  const allowed = inherited ? [...uncataloguedEngineEfforts, ...levels] : levels;
   const effort = pick.effort && allowed.includes(pick.effort) ? pick.effort : null;
   const ultracode = pick.ultracode && supportsUltracode({ ...pick, effort }, levels, flexible);
   return effort === pick.effort && ultracode === pick.ultracode ? pick : { ...pick, effort, ultracode };

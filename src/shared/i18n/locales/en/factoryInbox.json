@@ -142,7 +142,9 @@
   "page": {
     "details": "Details",
     "detailsSummary": "ticket, branch, PRs, created",
-    "missing": "This work item isn’t in the Inbox."
+    "missing": "This work item isn’t in the Inbox.",
+    "renameHint": "Enter saves · Esc cancels",
+    "title": "Work item title"
   },
   "fields": {
     "number": "Number",

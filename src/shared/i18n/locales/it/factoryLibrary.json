@@ -287,5 +287,11 @@
     "reminderExpired": "L’orario del promemoria è passato. Scegli un altro orario.",
     "retryExpired": "È passato troppo tempo per riprovare questa azione. Controlla le pagine prima di scegliere una nuova azione.",
     "selectionChanged": "Le pagine selezionate sono cambiate. Controlla l’elenco e selezionale di nuovo."
+  },
+  "descriptionEdit": {
+    "shared": "tu e gli agenti la tenete aggiornata",
+    "edit": "fai clic per modificare",
+    "done": "Fine",
+    "history": "Cronologia"
   }
 }

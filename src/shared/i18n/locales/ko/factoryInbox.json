@@ -142,7 +142,9 @@
   "page": {
     "details": "세부 정보",
     "detailsSummary": "티켓, 브랜치, PR, 생성일",
-    "missing": "이 작업 항목은 받은 편지함에 없습니다."
+    "missing": "이 작업 항목은 받은 편지함에 없습니다.",
+    "renameHint": "Enter로 저장 · Esc로 취소",
+    "title": "작업 항목 제목"
   },
   "fields": {
     "number": "번호",

@@ -60,7 +60,7 @@ export function catalogModelName(model: string, models: readonly ModelPickerSour
 export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
   if (agent.harness === 'codex_tab') return t('agent.codexTopLine', { path: agent.cwd });
   const parts = [
-    agent.claudeVersion ? t('agent.claudeCodeVersion', { version: agent.claudeVersion }) : t('agent.claudeCode'),
+    agent.cliVersion ? t('agent.claudeCodeVersion', { version: agent.cliVersion }) : t('agent.claudeCode'),
     agent.model ? modelName(agent.model) : t('agent.defaultModel'),
   ];
   if (agent.effort) parts.push(agent.effort);
