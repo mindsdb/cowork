@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { MemoryChangeCard } from '../factory/asks/MemoryChangeCard';
 import { askProjectionKey, isOpenMemoryChange } from '../factory/asks/types';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
+import { fetchRepositoryMemory, removeRepositoryFact } from '../lib/repositoryMemory';
+import { relativeAge } from '../lib/formatTime';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import { Alert, Button, Card, Field, EmptyState, Select, Input, Textarea } from '../components/ui';
@@ -255,6 +257,23 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
+  const [repositories, setRepositories] = useState([]);
+  const [repositoriesFailed, setRepositoriesFailed] = useState(false);
+  const [repositoryReads, setRepositoryReads] = useState(0);
+
+  // Read what agents learned about each repository again whenever the memory
+  // listing is read, so a fact a rule card just saved shows up with the rest.
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchRepositoryMemory(controller.signal)
+      .then((list) => {
+        if (controller.signal.aborted) return;
+        setRepositories(list);
+        setRepositoriesFailed(false);
+      })
+      .catch(() => { if (!controller.signal.aborted) setRepositoriesFailed(true); });
+    return () => controller.abort();
+  }, [data, repositoryReads]);
 
   // The reset is offered only where the server carries it out. A failed check
   // leaves it hidden: the page itself still works.
@@ -444,7 +463,22 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
                 : Boolean(section.projectName && section.projectName === project?.name)}
             />
           ))}
-          {totalFiles === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
+          {repositories.map((repository) => (
+            <RepositoryFactList
+              key={repository.key}
+              repository={repository}
+              onRemoved={() => setRepositoryReads(n => n + 1)}
+            />
+          ))}
+          {repositoriesFailed && (
+            <div role="alert" className="px-1 text-[12px] text-danger">
+              {t('memory.repository.loadFailed')}{' '}
+              <Button size="sm" variant="subtle" onClick={() => setRepositoryReads(n => n + 1)}>
+                {t('load.retry', { ns: 'factoryInbox' })}
+              </Button>
+            </div>
+          )}
+          {totalFiles === 0 && repositories.length === 0 && <EmptyState size="sm" title={t('memory.empty')} />}
         </Card>
         <div className="scroll-clean overflow-y-auto min-h-0">
           {displayed && changes.filter(ask => matchesChangedSlot(ask, displayed)).map(ask => (
@@ -589,6 +623,73 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
   );
 }
 
+/* One repository's facts, read only: each can be removed, never edited here. */
+function RepositoryFactList({ repository, onRemoved }) {
+  const { t } = useTranslation('library');
+  return (
+    <div className="flex flex-col gap-px">
+      <div className="section-label px-1 pb-1 flex items-center gap-[6px]">
+        <span>{t('memory.scope.repository', { name: repository.name })}</span>
+        <span className="ml-auto text-ink-4 tabular-nums">{repository.facts.length}</span>
+      </div>
+      {repository.facts.length === 0 ? (
+        <div className="px-[6px] py-[2px] text-ink-4 text-[12px]">{t('memory.repository.noFacts')}</div>
+      ) : (
+        <ul className="m-0 p-0 list-none flex flex-col gap-2">
+          {repository.facts.map((fact) => (
+            <RepositoryFactItem key={fact.id} repositoryKey={repository.key} fact={fact} onRemoved={onRemoved} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/* A removed fact stays disabled until the next read drops it, so a second
+   click can't send the removal again. */
+function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
+  const { t } = useTranslation('library');
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const { source } = fact;
+  const origin = [source.agent, source.work_item_title ?? source.work_item_id, relativeAge(source.at)]
+    .filter(Boolean).join(' · ');
+
+  const remove = async () => {
+    setPending(true);
+    setFailed(false);
+    try {
+      await removeRepositoryFact(repositoryKey, fact.id);
+    } catch {
+      setPending(false);
+      setFailed(true);
+      return;
+    }
+    onRemoved();
+  };
+
+  return (
+    <li className="px-[6px] flex flex-col gap-[2px] text-[12.5px] text-ink [overflow-wrap:anywhere]">
+      <span>{fact.text}</span>
+      {source.saved_by === 'outside' ? (
+        <span className="text-[12px] text-ink-3">{t('memory.repository.outside', { product: PRODUCT_NAME })}</span>
+      ) : (
+        <>
+          {origin && <span className="text-[12px] text-ink-3">{origin}</span>}
+          <span className="text-[12px] text-ink-3">
+            {source.command
+              ? <>{t('rules.fromCommand', { ns: 'factoryInbox' })} <code>{source.command}</code></>
+              : t('rules.commandNotRecorded', { ns: 'factoryInbox' })}
+          </span>
+        </>
+      )}
+      <div>
+        <Button size="sm" variant="subtle" disabled={pending} onClick={remove}>{t('memory.repository.remove')}</Button>
+      </div>
+      {failed && <span role="alert" className="text-[12px] text-danger">{t('memory.repository.removeFailed')}</span>}
+    </li>
+  );
+}
 
 function ConnectView({ data, setData, setStatus }) {
   const { t } = useTranslation('library');

@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   resetMemory: vi.fn(),
   saveMemory: vi.fn(),
   deleteMemory: vi.fn(),
+  fetchRepositoryMemory: vi.fn(),
+  removeRepositoryFact: vi.fn(),
 }));
 
 vi.mock('../api', () => ({
@@ -28,6 +30,10 @@ vi.mock('../api', () => ({
   saveDatasource: vi.fn(),
   saveMemory: (...args) => api.saveMemory(...args),
   validateDatasource: vi.fn(),
+}));
+vi.mock('../lib/repositoryMemory', () => ({
+  fetchRepositoryMemory: (...args) => api.fetchRepositoryMemory(...args),
+  removeRepositoryFact: (...args) => api.removeRepositoryFact(...args),
 }));
 vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }));
@@ -76,6 +82,8 @@ beforeEach(() => {
   api.deleteMemory.mockResolvedValue({ status: 'deleted' });
   api.fetchMemoryCapabilities.mockResolvedValue({ canReset: false });
   api.resetMemory.mockResolvedValue({ removed: true });
+  api.fetchRepositoryMemory.mockResolvedValue([]);
+  api.removeRepositoryFact.mockResolvedValue(4);
 });
 
 afterEach(() => {
@@ -558,4 +566,89 @@ it('keeps a selected pending project when a retry supplies a differently ordered
   expect(within(secondSection).getByRole('button', { name: 'Rules' })).toBe(selectedButton);
   fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
   expect(inbox.answer).toHaveBeenCalledWith('second', { decision: 'keep', external_version_id: '2' });
+});
+
+describe('UtilitiesView repository facts', () => {
+  const source = {
+    agent: 'build-12', work_item_id: 'wi_12', work_item_title: 'Fix the export', session_id: 's-1',
+    at: new Date(Date.now() - 12 * 60_000).toISOString(), command: 'uv run pytest -x', saved_by: 'card',
+  };
+  const server = {
+    key: 'github.com/mindsdb/cowork-server', name: 'cowork-server', version: 3, facts: [
+      { id: 'a'.repeat(64), text: 'Run the tests with uv run pytest -x.', source },
+      { id: 'b'.repeat(64), text: 'Migrations live in alembic/.', source: { ...source, work_item_title: null, command: null, saved_by: 'automatically' } },
+      { id: 'c'.repeat(64), text: 'Release from the staging branch.', source: { ...source, saved_by: 'outside' } },
+    ],
+  };
+  const empty = { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [] };
+  const factItem = (text) => screen.getByText(text).closest('li');
+
+  it('lists one section per repository after the project sections, with each fact and where it came from', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [
+      { scope: 'Global', projectName: null, projectId: null, files: [{ ...entry, scope: 'Global', projectId: null, path: 'Global:global:profile', category: 'profile' }] },
+      ...memoryWith(entry).sections,
+    ] });
+    api.fetchRepositoryMemory.mockResolvedValue([server, empty]);
+    render(<UtilitiesView kind="memory" />);
+    expect(await screen.findByText('Repository · cowork-server')).toBeTruthy();
+    const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
+    expect(headings).toEqual(['Global', 'Project · billing', 'Repository · cowork-server', 'Repository · anton']);
+
+    const first = within(factItem('Run the tests with uv run pytest -x.'));
+    expect(first.getByText('build-12 · Fix the export · 12m ago')).toBeTruthy();
+    expect(first.getByText('uv run pytest -x', { selector: 'code' }).parentElement.textContent)
+      .toBe('From a command it ran: uv run pytest -x');
+    const second = within(factItem('Migrations live in alembic/.'));
+    expect(second.getByText('build-12 · wi_12 · 12m ago')).toBeTruthy();
+    expect(second.getByText('Command not recorded')).toBeTruthy();
+    const outside = within(factItem('Release from the staging branch.'));
+    expect(outside.getByText('Added outside Cowork')).toBeTruthy();
+    expect(outside.queryByText(/build-12/)).toBeNull();
+    expect(outside.queryByText(/From a command/)).toBeNull();
+    expect(screen.getByText('No facts yet.')).toBeTruthy();
+    expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Rules/ })).toBeTruthy();
+  });
+
+  it('removes a fact with one call, holds the button while it runs, and reads the list again', async () => {
+    let finish;
+    api.removeRepositoryFact.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    render(<UtilitiesView kind="memory" />);
+    await screen.findByText('Repository · cowork-server');
+    const reads = api.fetchRepositoryMemory.mock.calls.length;
+    api.fetchRepositoryMemory.mockResolvedValue([{ ...server, facts: server.facts.slice(1) }]);
+    const remove = within(factItem('Run the tests with uv run pytest -x.')).getByRole('button', { name: 'Remove' });
+    fireEvent.click(remove);
+    expect(remove).toBeDisabled();
+    fireEvent.click(remove);
+    finish(4);
+    await waitFor(() => expect(screen.queryByText('Run the tests with uv run pytest -x.')).toBeNull());
+    expect(api.removeRepositoryFact).toHaveBeenCalledOnce();
+    expect(api.removeRepositoryFact).toHaveBeenCalledWith(server.key, 'a'.repeat(64));
+    expect(api.fetchRepositoryMemory.mock.calls.length).toBe(reads + 1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows a failed removal beside the fact and lets the person try again', async () => {
+    api.removeRepositoryFact.mockRejectedValue(new Error('409'));
+    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    render(<UtilitiesView kind="memory" />);
+    await screen.findByText('Repository · cowork-server');
+    const item = within(factItem('Run the tests with uv run pytest -x.'));
+    fireEvent.click(item.getByRole('button', { name: 'Remove' }));
+    expect(await item.findByRole('alert')).toHaveTextContent('Could not remove this fact. Try again.');
+    expect(item.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    expect(screen.getByText('Run the tests with uv run pytest -x.')).toBeTruthy();
+  });
+
+  it('says when the repository facts could not be read, and reads them again on Retry', async () => {
+    api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue([server]);
+    render(<UtilitiesView kind="memory" />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not load what agents learned about your repositories.');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Repository · cowork-server')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
