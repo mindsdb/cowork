@@ -115,6 +115,7 @@ function isInitializeAnswer(contentType: string | null, body: string): boolean {
   return typeof protocolVersion === 'string' && protocolVersion !== '';
 }
 
+/** Whether `value` is a plain JSON object (not null, not an array). */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

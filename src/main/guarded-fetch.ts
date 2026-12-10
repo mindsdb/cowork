@@ -299,10 +299,12 @@ function send(
   });
 }
 
+/** Whether `headers` has `name` (lower case), in any case. */
 function hasHeader(headers: Record<string, string>, name: string): boolean {
   return Object.keys(headers).some((key) => key.toLowerCase() === name);
 }
 
+/** Whether `res` is a 2xx event stream, which may stay open after its answer. */
 function isEventStream(res: IncomingMessage): boolean {
   const status = res.statusCode ?? 0;
   return status >= 200 && status < 300 && String(res.headers['content-type'] ?? '').toLowerCase().includes('text/event-stream');
@@ -317,6 +319,7 @@ function contentEncoding(res: IncomingMessage): 'gzip' | 'deflate' | 'br' | 'uns
   return 'unsupported';
 }
 
+/** A fresh streaming decoder for `encoding`. */
 function decoderFor(encoding: 'gzip' | 'deflate' | 'br'): Gunzip | Inflate | BrotliDecompress {
   if (encoding === 'gzip') return createGunzip();
   if (encoding === 'deflate') return createInflate();

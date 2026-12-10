@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { randomBytes } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import * as http from 'node:http';
@@ -354,6 +355,10 @@ describe('decodeBody', () => {
     const decoding = guarded(ok);
     await decoding.fetchFn('https://mcp.example.com/mcp', { decodeBody: true });
     expect(decoding.calls[0].headers).toMatchObject({ 'accept-encoding': 'gzip, deflate, br' });
+    // A body judged as it streams in can't wait for a compressed stream to end.
+    const settling = guarded(ok);
+    await settling.fetchFn('https://mcp.example.com/mcp', { decodeBody: true, settleEarly: true });
+    expect(settling.calls[0].headers).toMatchObject({ 'accept-encoding': 'identity' });
     const own = guarded(ok);
     await own.fetchFn('https://mcp.example.com/mcp', { headers: { 'Accept-Encoding': 'gzip' } });
     expect(own.calls[0].headers).toMatchObject({ 'Accept-Encoding': 'gzip' });
@@ -416,8 +421,13 @@ describe('decodeBody', () => {
   });
 
   it('rejects a compressed body larger than maxBytes as sent', async () => {
-    const noise = Buffer.from(Array.from({ length: 400 }, (_, i) => (i * 7919) % 251));
-    const { fetchFn } = guarded(() => ({ status: 200, headers: { 'content-encoding': 'gzip' }, chunks: [gzipSync(noise)] }), { maxBytes: 100 });
+    // Over the cap as sent, under it once decoded: only the raw count refuses it.
+    // Random bytes don't compress, so gzip makes them larger.
+    const noise = randomBytes(400);
+    const sent = gzipSync(noise);
+    const maxBytes = sent.length - 1;
+    expect(noise.length).toBeLessThan(maxBytes);
+    const { fetchFn } = guarded(() => ({ status: 200, headers: { 'content-encoding': 'gzip' }, chunks: [sent] }), { maxBytes });
     expect(await refusal(fetchFn('https://mcp.example.com/mcp', { decodeBody: true }))).toBe('too_large');
   });
 
@@ -432,8 +442,13 @@ describe('decodeBody', () => {
 
   it('destroys the decoder when it refuses a body as too large as sent', async () => {
     decoders.made.length = 0;
-    const noise = Buffer.from(Array.from({ length: 400 }, (_, i) => (i * 7919) % 251));
-    const { fetchFn } = guarded(() => ({ status: 200, headers: { 'content-encoding': 'gzip' }, chunks: [gzipSync(noise)] }), { maxBytes: 100 });
+    // Over the cap as sent, under it once decoded: only the raw count refuses it.
+    // Random bytes don't compress, so gzip makes them larger.
+    const noise = randomBytes(400);
+    const sent = gzipSync(noise);
+    const maxBytes = sent.length - 1;
+    expect(noise.length).toBeLessThan(maxBytes);
+    const { fetchFn } = guarded(() => ({ status: 200, headers: { 'content-encoding': 'gzip' }, chunks: [sent] }), { maxBytes });
     expect(await refusal(fetchFn('https://mcp.example.com/mcp', { decodeBody: true }))).toBe('too_large');
     expect(decoders.made).toHaveLength(1);
     expect(decoders.made[0].destroyed).toBe(true);
