@@ -286,6 +286,18 @@ describe('DocModal panel rail', () => {
       expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: { artifact: fromChat, tabId: 't_2' } });
     });
 
+    it('only opens the chat on a narrow window, where a docked doc would cover it', async () => {
+      const width = window.innerWidth;
+      window.innerWidth = 800;
+      try {
+        const { chats } = await renderWithChats();
+        const button = within(rail()).getByRole('button', { name: 'Open chat' });
+        await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+        fireEvent.click(button);
+        expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      } finally { window.innerWidth = width; }
+    });
+
     it('is absent inside the chat the doc was made in', async () => {
       const { chats } = await renderWithChats({ conversationId: ORIGIN });
       expect(within(rail()).queryByRole('button', { name: 'Open chat' })).toBeNull();

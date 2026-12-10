@@ -172,6 +172,26 @@ describe('Open chat from a preview in Live Artifacts', () => {
     expect(screen.getByTestId('docked')).toHaveTextContent('none');
   });
 
+  it('drops the doc when the person leaves the chat page before its chat shows', async () => {
+    const user = userEvent.setup();
+    sessions.current = [listed('conv-b', 'Beta task')];
+    let hang = true;
+    vi.mocked(fetchSessionResult).mockImplementation(async (id) => (
+      id === 'conv-a' && hang ? new Promise(() => {}) : loaded(id)
+    ));
+    render(<App />);
+    await openLiveArtifacts(user);
+
+    await user.click(screen.getByRole('button', { name: 'open chat from doc' }));
+    await openLiveArtifacts(user);
+    hang = false;
+
+    await user.click(screen.getByRole('button', { name: 'open doc chat from page' }));
+    await vi.waitFor(() => expect(screen.getByTestId('chat-id')).toHaveTextContent('conv-a'));
+    await settle();
+    expect(screen.getByTestId('docked')).toHaveTextContent('none');
+  });
+
   it('opens the chat alone for a preview that docks nothing', async () => {
     const user = userEvent.setup();
     render(<App />);
