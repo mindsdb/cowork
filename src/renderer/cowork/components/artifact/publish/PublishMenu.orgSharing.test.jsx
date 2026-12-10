@@ -85,7 +85,10 @@ function makeController(overrides = {}) {
 // The access card is a dropdown (ENG-4455): it opens the options as radios,
 // and picking another one starts the change. The access already chosen is
 // edited from "Edit list" (a Specific list), not picked again.
+// A Web artifact only its owner can open opens on the choices as cards
+// ("Who should see it?"), with no dropdown to open.
 async function openPicker(user) {
+  if (await screen.findByRole('radiogroup', { name: 'Who should see it?' }).catch(() => null)) return;
   await user.click(await screen.findByTestId('access-dropdown'));
 }
 
@@ -125,21 +128,25 @@ async function openListEdit(user) {
 const dropdown = () => screen.getByTestId('access-dropdown');
 
 const radio = (name) => screen.getByRole('radio', { name });
+// The panel's own Share button, beside the trigger that also reads "Share".
+const shareButton = () => screen.getAllByRole('button', { name: 'Share' }).at(-1);
 const recipients = () => screen.getByRole('list', { name: 'Recipients' });
 
 describe('PublishMenu with sharing in MindsHub mode', () => {
-  it('offers Only me, Everyone at the org, Specific teams and people, Password, Public in that order', async () => {
+  // Only its owner can open it, so the panel asks who should, Only me last.
+  it('asks who should see it: Everyone at the org, Specific teams and people, Password, Public, Only me in that order', async () => {
     const user = userEvent.setup();
     render(<PublishMenu controller={makeController()} />);
     await openAccessChange(user, null);
 
+    expect(screen.getByText('Who should see it?')).toBeInTheDocument();
     const names = screen.getAllByRole('radio').map((r) => r.textContent);
     expect(names).toEqual([
-      'Only meNobody else can open this',
       'Everyone at AcmeAnyone in your organization',
       'Specific teams and peoplePick teams, colleagues or outside emails',
       expect.stringMatching(/^Password protected/),
       expect.stringMatching(/^Public/),
+      expect.stringMatching(/^Only me/),
     ]);
     // No nested checkboxes.
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -159,7 +166,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     const pub = makeController();
     render(<PublishMenu controller={pub} />);
     await openAccessChange(user, /^Everyone at Acme/);
-    await user.click(screen.getByRole('button', { name: 'Update' }));
+    await user.click(shareButton());
 
     expect(pub.publish).toHaveBeenCalledWith({
       mode: 'restricted',
@@ -168,7 +175,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       allowed_user_ids: [],
       allowed_emails: [],
       owner_only: false,
-    });
+    }, expect.anything());
   });
 
   describe('who may share with everyone at the org', () => {
@@ -183,7 +190,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       expect(await screen.findByText("Your role can't share with everyone in the organization")).toBeInTheDocument();
       await user.click(radio(/^Everyone at Acme/));
       expect(radio(/^Everyone at Acme/)).toHaveAttribute('aria-checked', 'false');
-      expect(screen.queryByRole('button', { name: 'Update' })).toBeNull();
+      expect(shareButton()).toBeDisabled();
       expect(pub.publish).not.toHaveBeenCalled();
     });
 
@@ -194,8 +201,8 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       await openAccessChange(user, /^Everyone at Acme/);
 
       expect(screen.queryByTestId('org-option-locked')).toBeNull();
-      await user.click(screen.getByRole('button', { name: 'Update' }));
-      expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ org_allowed: true, owner_only: false }));
+      await user.click(shareButton());
+      expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ org_allowed: true, owner_only: false }), expect.anything());
     });
 
     // artifacts.share_org decides it, not skills.share_org.
@@ -240,30 +247,19 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     });
   });
 
-  it('shows the recipient field under the dropdown once Specific is picked, never inside the options', async () => {
+  it('opens the people field under Specific once it is picked, with nothing picked at first', async () => {
     const user = userEvent.setup();
     render(<PublishMenu controller={makeController()} />);
     await openAccessChange(user, null);
-    // The options only switch: no field opens among them.
-    expect(screen.queryByTestId('access-editor')).toBeNull();
+    // Nothing is picked, and no field is open, until the person chooses.
+    expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
     expect(screen.queryByRole('combobox')).toBeNull();
+    expect(shareButton()).toBeDisabled();
 
     await user.click(radio(/^Specific teams and people/));
-    // The pick closes the options and drafts Specific in the access view.
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(dropdown()).toHaveAccessibleName('Who can access your app: Specific teams and people');
-    const editor = screen.getByTestId('access-editor');
+    const editor = screen.getByTestId('specific-recipients');
     expect(within(editor).getByRole('combobox', { name: 'Add teams, people or emails' })).toBeInTheDocument();
-    const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(follows(dropdown(), editor)).toBe(true);
-    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
-
-    // Reopened, the options still carry no field.
-    await openPicker(user);
-    expect(radio(/^Specific teams and people/)).toHaveAttribute('aria-checked', 'true');
-    const options = screen.getByRole('radiogroup', { name: 'Who can access your app' });
-    expect(within(options).queryByRole('combobox')).toBeNull();
-    expect(options).not.toContainElement(editor);
+    expect(shareButton()).toBeDisabled();
   });
 
   it('sends teams, people in the org and outside emails apart', async () => {
@@ -278,13 +274,17 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     await user.type(field, 'ana');
     await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
     await user.type(field, 'Zed@Partner.io');
-    await user.click(await screen.findByRole('option', { name: /Invite zed@partner.io/ }));
+    await user.click(await screen.findByRole('option', { name: /^zed@partner.io, Gets access only/ }));
     expect(screen.getByTestId('recipient-summary')).toHaveTextContent('1 team · 1 person · 1 outside Acme');
 
-    await user.click(screen.getByRole('button', { name: 'Update' }));
-    // Two people are added one by one: asked first.
-    expect(pub.publish).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Notify' }));
+    // The people it adds are emailed by default, named beside Share; no
+    // question after it.
+    expect(screen.getByTestId('email-added')).toHaveTextContent('Email these 2 people a link');
+    // Who, on hover: the line itself only counts them.
+    expect(screen.getByTestId('email-added')).toHaveAttribute('title', 'Ana Ruiz, zed@partner.io');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+    await user.click(shareButton());
+    expect(screen.queryByTestId('notify-confirm')).toBeNull();
     expect(pub.publish).toHaveBeenCalledWith({
       mode: 'restricted',
       org_allowed: false,
@@ -294,24 +294,26 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       owner_only: false,
       // Exactly the people this save adds.
       notify: { user_ids: ['u-ana'], emails: ['zed@partner.io'] },
-    });
+    }, expect.anything());
   });
 
-  it('keeps Update disabled until Specific names someone', async () => {
+  it('keeps Share disabled until Specific names someone', async () => {
     const user = userEvent.setup();
     const pub = makeController();
     render(<PublishMenu controller={pub} />);
     await openAccessChange(user);
 
-    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    expect(shareButton()).toBeDisabled();
     expect(screen.getByTestId('recipient-summary')).toHaveTextContent('Add at least one team, person or email.');
     await user.click(screen.getByRole('combobox'));
     await user.click(screen.getByRole('option', { name: /Platform/ }));
-    await user.click(screen.getByRole('button', { name: 'Update' }));
+    // A team alone adds nobody to email.
+    expect(screen.queryByTestId('email-added')).toBeNull();
+    await user.click(shareButton());
 
     expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({
       allowed_team_ids: ['t-platform'], org_allowed: false, owner_only: false,
-    }));
+    }), expect.anything());
   });
 
   it('reads org_allowed with no lists as Everyone at the org', async () => {
@@ -368,7 +370,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     await user.click(screen.getByRole('button', { name: 'Update' }));
     expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({
       org_allowed: false, allowed_team_ids: ['t-platform'],
-    }));
+    }), expect.anything());
   });
 
   it('summarizes Everyone at the org on the summary card', () => {
@@ -402,7 +404,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
 
     expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({
       allowed_user_ids: ['u-bo'], allowed_emails: [], owner_only: false,
-    }));
+    }), expect.anything());
   });
 
   it('offers Specific people by email only without sharing in MindsHub mode', async () => {
@@ -417,18 +419,18 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     const field = screen.getByRole('combobox', { name: 'Add people by email' });
     await user.click(field);
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Update' })).toBeDisabled();
+    expect(shareButton()).toBeDisabled();
 
     await user.type(field, 'Zed@Partner.io{Enter}');
-    await user.click(screen.getByRole('button', { name: 'Update' }));
-    expect(screen.getByTestId('notify-confirm')).toHaveTextContent('Let 1 new person know by email?');
-    expect(screen.getByTestId('notify-confirm')).toHaveTextContent('zed@partner.io');
-    await user.click(screen.getByRole('button', { name: "Don't notify" }));
+    expect(screen.getByTestId('email-added')).toHaveTextContent('Email this person a link');
+    // Unticked, the share emails nobody.
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(shareButton());
     // The org access route takes the org names whatever sharing allows.
     expect(pub.publish).toHaveBeenCalledWith({
       mode: 'restricted', org_allowed: false, owner_only: false,
       allowed_emails: ['zed@partner.io'], allowed_team_ids: [], allowed_user_ids: [],
-    });
+    }, expect.anything());
     expect(within(document.body).queryByText(/Acme/)).toBeNull();
   });
 
@@ -446,7 +448,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     await user.type(screen.getByRole('combobox', { name: 'Add people by email' }), 'zed@partner.io{Enter}');
     await user.click(screen.getByRole('button', { name: 'Update' }));
     await user.click(screen.getByRole('button', { name: "Don't notify" }));
-    expect(pub.publish).toHaveBeenCalledWith({ mode: 'restricted', emails: ['zed@partner.io'], org_allowed: false, owner_only: false });
+    expect(pub.publish).toHaveBeenCalledWith({ mode: 'restricted', emails: ['zed@partner.io'], org_allowed: false, owner_only: false }, expect.anything());
   });
 
   describe('before the sharing capabilities are known', () => {
@@ -523,7 +525,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       expect(pub.publish).toHaveBeenCalledWith({
         mode: 'restricted', org_allowed: false, owner_only: true,
         allowed_emails: [], allowed_team_ids: [], allowed_user_ids: [],
-      });
+      }, expect.anything());
       expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('emails');
     });
   });
@@ -615,25 +617,110 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       expect(pub.publish).toHaveBeenCalledTimes(1);
       expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({
         allowed_user_ids: ['u-bo', 'u-ana'], allowed_emails: ['a@x.io', 'b@x.io', 'c@x.io'],
-      }));
+      }), expect.anything());
       // Don't notify sends no notify at all.
       expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
     });
 
-    it('sends notify with the added people on Notify, on a first share too', async () => {
-      const user = userEvent.setup();
-      const pub = makeController({ publishedUrl: '', ownerOnly: false });
-      render(<PublishMenu controller={pub} />);
-      await user.click(screen.getByText('Share'));
-      await user.click(radio(/^Specific teams and people/));
-      await user.type(screen.getByRole('combobox'), 'ana');
-      await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
-      // The footer's Share, not the trigger.
-      await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));
+    describe('a first share', () => {
+      const orgMode = true;
+      const firstShare = async (user, pub) => {
+        const view = render(<PublishMenu controller={pub} />);
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Specific teams and people/));
+        await user.type(screen.getByRole('combobox'), 'ana');
+        await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
+        return view;
+      };
 
-      expect(screen.getByTestId('notify-confirm')).toHaveTextContent('Let 1 new person know by email?');
-      await user.click(screen.getByRole('button', { name: 'Notify' }));
-      expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'], notify: { user_ids: ['u-ana'], emails: [] } }));
+      it('emails the added people from the ticked box, with no question afterwards', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        expect(screen.getByRole('checkbox', { name: /Email this person a link/ })).toBeChecked();
+        await user.click(shareButton());
+
+        expect(screen.queryByTestId('notify-confirm')).toBeNull();
+        expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'], notify: { user_ids: ['u-ana'], emails: [] } }), expect.anything());
+      });
+
+      it('sends no email when the box is unticked', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        await user.click(screen.getByRole('checkbox', { name: /Email this person a link/ }));
+        await user.click(shareButton());
+
+        expect(screen.queryByTestId('notify-confirm')).toBeNull();
+        expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'] }), expect.anything());
+        expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
+      });
+
+      it('shows the link after sharing a never-published artifact as Only me', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', orgMode });
+        const { rerender } = render(<PublishMenu controller={pub} />);
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Only me/));
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', ownerOnly: true }} />);
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByText('Who should see it?')).toBeNull();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
+      it('shows no result after a failed share, once it is published later', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode, publish: vi.fn(async () => false) });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'] }} />);
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
+      it('forgets a share still saving when the panel closes', async () => {
+        const user = userEvent.setup();
+        let finish;
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode, publish: vi.fn(() => new Promise((r) => { finish = r; })) });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        await user.keyboard('{Escape}');
+        const published = { ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'], lastNotified: true };
+        rerender(<PublishMenu controller={published} />);
+        await act(async () => { finish(true); });
+        await user.click(screen.getByRole('button', { name: /^Share/ }));
+
+        expect(await screen.findByText(/share\/abc/)).toBeInTheDocument();
+        expect(screen.queryByTestId('share-result')).toBeNull();
+      });
+
+      it('starts the email box ticked on every open', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        await user.click(screen.getByRole('checkbox', { name: /Email this person a link/ }));
+        await user.keyboard('{Escape}');
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Specific teams and people/));
+        await user.type(screen.getByRole('combobox'), 'ana');
+        await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
+
+        expect(screen.getByRole('checkbox', { name: /Email this person a link/ })).toBeChecked();
+      });
+
+      it('says who got the email once the artifact is published', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'], lastNotified: true }} />);
+
+        expect(await screen.findByTestId('share-result')).toHaveTextContent('Shared. Ana Ruiz got an email with the link.');
+        expect(screen.queryByText('Who should see it?')).toBeNull();
+      });
     });
 
     it('does not ask when only teams are added', async () => {
@@ -648,7 +735,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       expect(screen.queryByTestId('notify-confirm')).toBeNull();
       expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({
         allowed_team_ids: ['t-platform'], allowed_user_ids: ['u-bo'],
-      }));
+      }), expect.anything());
       expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
     });
 

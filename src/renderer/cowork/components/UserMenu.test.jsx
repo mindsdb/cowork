@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const hostMock = vi.hoisted(() => ({
   host: {
@@ -16,6 +16,7 @@ const analyticsMock = vi.hoisted(() => ({
   trackBillingOpened: vi.fn(),
   trackMenuApiKeysClicked: vi.fn(),
   trackMenuApiDocsClicked: vi.fn(),
+  trackOrganizationChanged: vi.fn(),
 }));
 vi.mock('../lib/analytics', () => analyticsMock);
 
@@ -33,6 +34,7 @@ vi.mock('../hooks/useMindsOrgs', () => ({
 }));
 
 import UserMenu from './UserMenu';
+import { OrgBrandingNameContext } from '../hooks/useOrgBrandingName';
 import { PERSONAL_ORG_LABEL as PERSONAL_LABEL } from '../../../shared/minds-orgs';
 import ToastProvider from './ui/Toast';
 import { AUTH_IMAGE_HOST } from '../../lib/orgBranding';
@@ -135,7 +137,6 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
     // Same shape as the console: who you are on top, which organization below.
     expect(screen.getByText('hazem@example.com')).toBeInTheDocument();
     expect(screen.getByText('Organization')).toBeInTheDocument();
-    expect(screen.getByText('Account')).toBeInTheDocument();
     expect(screen.getAllByText('MindsDB').length).toBeGreaterThan(0);
     for (const label of ['Settings', 'Billing & Usage', 'Members', 'API keys', 'API docs', 'Help & Feedback', 'Logout']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeInTheDocument();
@@ -341,6 +342,26 @@ describe('UserMenu — organization picker', () => {
     };
   };
 
+  it('attributes the reload after automatic landing to the landing switch', () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    withOrgs([ACME, PERSONAL], ACME);
+    renderMenu(<UserMenu user={user} />).unmount();
+    analyticsMock.trackOrganizationChanged.mockClear();
+    withOrgs([ACME, PERSONAL], PERSONAL);
+    const source = renderMenu(<UserMenu user={user} />);
+    expect(orgsMock.switchOrg).toHaveBeenCalledWith(ACME.id);
+    source.unmount();
+    withOrgs([ACME, PERSONAL], ACME);
+    renderMenu(<UserMenu user={user} />);
+    expect(analyticsMock.trackOrganizationChanged.mock.calls).toEqual([
+      [{ fromKind: 'company', toKind: 'personal', cause: 'outside_app' }],
+      [{ fromKind: 'personal', toKind: 'company', cause: 'landing' }],
+    ]);
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
   it('names the active organization from the listing, not from the token claim', () => {
     // A company organization is where the listing genuinely knows more than the
     // claim: the claim carries no display name, so without the listing there is
@@ -377,6 +398,28 @@ describe('UserMenu — organization picker', () => {
     const footer = screen.getByRole('button', { name: /Hazem Ahmed/ }).textContent;
     expect(footer).toContain(PERSONAL_LABEL);
     expect(footer).not.toContain("hazem@example.com's organization");
+  });
+
+  it('keeps the branded name in the footer and switcher when a partial membership listing arrives', () => {
+    const owner = { ...user, org: 'Personal', orgId: PERSONAL.id, orgIsPersonal: true };
+    const menu = () => (
+      <ToastProvider>
+        <OrgBrandingNameContext.Provider value="Northwind">
+          <UserMenu user={owner} />
+        </OrgBrandingNameContext.Provider>
+      </ToastProvider>
+    );
+    const { rerender } = render(menu());
+    const footer = () => screen.getByRole('button', { name: /Hazem Ahmed/ });
+    expect(footer()).toHaveTextContent('Northwind');
+
+    const partial = { ...PERSONAL, displayName: 'Personal' };
+    withOrgs([ACME, partial], partial);
+    rerender(menu());
+    expect(footer()).toHaveTextContent('Northwind');
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Northwind/ })).toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: /acme.example/ })).toBeInTheDocument();
   });
 
   it("shows each organization's own icon, else its initial", () => {
@@ -543,12 +586,35 @@ describe('UserMenu — organization picker', () => {
     }
   });
 
+  /* Someone else's personal organization: the claim names it by its
+     Keycloak id, so the row takes the branding read's name (the console's),
+     the one the sidebar title uses, and never prints the id. */
+  it('names an organization the claim calls by an id from the branding read', () => {
+    withOrgs([], null);
+    const idName = 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb';
+    renderMenu(
+      <OrgBrandingNameContext.Provider value="Acme">
+        <UserMenu user={{ ...user, org: idName }} />
+      </OrgBrandingNameContext.Provider>,
+    );
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Acme/ })).toHaveAttribute('data-disabled');
+    expect(screen.queryByText(idName)).toBeNull();
+  });
+
+  it('hides an id-named organization rather than print the id before branding lands', () => {
+    withOrgs([], null);
+    renderMenu(<UserMenu user={{ ...user, org: 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb' }} />);
+    openMenu();
+    expect(screen.queryByText(/personal_/)).toBeNull();
+  });
+
   it('drops the organization section only when nothing can name one', () => {
     withOrgs([], null);
     renderMenu(<UserMenu user={{ ...user, org: null }} />);
     openMenu();
     expect(screen.queryByText('Organization')).toBeNull();
-    expect(screen.getByText('Account')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Settings/ })).toBeInTheDocument();
   });
 
   it('says so when the switch is refused, and leaves the check where it was', async () => {
@@ -571,7 +637,7 @@ describe('UserMenu — organization picker', () => {
     try {
       withOrgs([ACME, PERSONAL], ACME);
       orgsMock.switchOrg.mockResolvedValue({ ok: false, error: 'MindsHub would not switch. Nothing changed.' });
-      renderMenu(<UserMenu user={user} />);
+      const source = renderMenu(<UserMenu user={user} />);
       // Landing records the company organization in use.
       await waitFor(() => expect(readLastOrgId(user.sub)).toBe('org-acme'));
 
@@ -580,6 +646,14 @@ describe('UserMenu — organization picker', () => {
 
       expect(await screen.findByText('MindsHub would not switch. Nothing changed.')).toBeInTheDocument();
       expect(readLastOrgId(user.sub)).toBe('org-acme');
+
+      source.unmount();
+      analyticsMock.trackOrganizationChanged.mockClear();
+      withOrgs([ACME, PERSONAL], PERSONAL);
+      renderMenu(<UserMenu user={user} />);
+      expect(analyticsMock.trackOrganizationChanged).toHaveBeenCalledExactlyOnceWith({
+        fromKind: 'company', toKind: 'personal', cause: 'outside_app',
+      });
     } finally {
       localStorage.clear();
     }
@@ -629,5 +703,33 @@ describe('UserMenu — organization picker', () => {
     expect(hostMock.openExternal).toHaveBeenCalledWith(
       consoleUrlFor(MINDS_GENERAL_URL, { organizationId: ACME.id, subject: 'user-1' }),
     );
+  });
+});
+
+describe('UserMenu — Perplexity-style account menu (ENG-4923)', () => {
+  it('heads the menu with the name and the email under it', () => {
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByText('Hazem Ahmed')).toBeInTheDocument();
+    expect(within(menu).getByText('hazem@example.com')).toBeInTheDocument();
+  });
+
+  it('opens Display settings from Appearance, and only offers it when it can', () => {
+    const onOpenAppearance = vi.fn();
+    const { unmount } = renderMenu(<UserMenu user={user} onOpenAppearance={onOpenAppearance} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Appearance/ }));
+    expect(onOpenAppearance).toHaveBeenCalledOnce();
+    unmount();
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    expect(screen.queryByRole('menuitem', { name: /Appearance/ })).toBeNull();
+  });
+
+  it('names the current language beside Language', () => {
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Language/ })).toHaveTextContent(/Match system \(English\)/);
   });
 });

@@ -60,3 +60,44 @@ describe.each([
     expect(cluster()).not.toHaveClass('absolute');
   });
 });
+
+/* ENG-5106: who made a project, and when, join the activity line in its
+   type, dot separated; the viewer's own reads "Created by you". */
+describe.each([
+  ['ProjectCard', ProjectCard],
+  ['ProjectRow', ProjectRow],
+])('%s attribution', (_name, Component) => {
+  const project = (createdBy) => ({
+    name: 'roadmap', path: '/p/roadmap',
+    attribution: { createdBy: { email: createdBy }, lastModifiedAt: '2026-12-04T10:30:56Z' },
+  });
+
+  it('reads Created by you for the viewer, in the activity line', () => {
+    render(<Component project={project('me@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
+    const created = screen.getByText(/Created by you/);
+    expect(created.closest('.flex-wrap')).toHaveTextContent('·');
+    expect(screen.queryByText(/me@acme\.com/)).toBeNull();
+  });
+
+  it("names someone else's email", () => {
+    render(<Component project={project('ana@acme.com')} tasks={[]} viewerEmail="me@acme.com" />);
+    expect(screen.getByText(/Created by ana@acme\.com/)).toBeInTheDocument();
+  });
+});
+
+// Schedules name their project only by id; the server sends no project name.
+describe.each([
+  ['ProjectCard', ProjectCard],
+  ['ProjectRow', ProjectRow],
+])('%s schedule count', (_name, Component) => {
+  const project = { id: 'p1', name: 'alpha', path: '/p/alpha' };
+  const scheduled = [
+    { id: 's1', title: 'Daily digest', projectId: 'p1' },
+    { id: 's2', title: 'Weekly report', projectId: 'p2' },
+  ];
+
+  it('counts the schedules whose projectId is the project', () => {
+    render(<Component project={project} tasks={[]} scheduled={scheduled} />);
+    expect(screen.getByText('1 schedule')).toBeInTheDocument();
+  });
+});

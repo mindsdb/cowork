@@ -4,7 +4,10 @@
  * `name` is the slug: the on-disk directory, the URL segment and the lookup
  * key. It comes out of an ASCII allowlist, so a Cyrillic or CJK name sanitized
  * to nothing and the project was created as `untitled-project` (ENG-1676).
- * `display_name` holds what the user actually typed.
+ * `display_name` holds what the user actually typed. In MindsHub mode the
+ * server also sends `display_label` (ENG-4943): the display name, or "General"
+ * for the person's own General, whose slug is `_general-<id>`. It wins. Who a
+ * project is shared with is its `access`, shown as a tag beside the name.
  *
  * NULL on every row created before that column existed, which is why the
  * fallback is not optional — without it every pre-existing project would
@@ -16,6 +19,16 @@
  * to share a display label only because nothing resolves by it.
  */
 export function projectLabel(project) {
+  if (!project) return null;
+  return project.display_label || project.displayLabel || project.display_name || project.name || null;
+}
+
+/**
+ * The name the owner edits when renaming: what they typed, never the
+ * server's `display_label` (ENG-4943), which is not always the name they
+ * gave it (a person's own General reads "General").
+ */
+export function projectEditableName(project) {
   if (!project) return null;
   return project.display_name || project.name || null;
 }

@@ -45,6 +45,11 @@ export const IPC = {
   // launch.
   UPDATE_JOURNAL_DRAIN: 'update:journal-drain',
   UPDATE_JOURNAL_ACK: 'update:journal-ack',
+  // The coordinator's state and apply. The channels above keep emitting for
+  // older renderers.
+  UPDATE_STATE: 'update:state',
+  UPDATE_STATE_GET: 'update:state-get',
+  UPDATE_APPLY: 'update:apply',
 
   // Renderer reports whether a scheduled run is in flight or about to fire;
   // main holds off system sleep while it is (the display may still sleep).
@@ -66,9 +71,6 @@ export const IPC = {
   // account's browser caches are gone before React can seed state from them.
   ACCOUNT_SIGNED_IN_SYNC: 'account:signed-in-sync',
 
-  // Keychain — where the refresh token is stored (file vs macOS keychain)
-  KEYCHAIN_PREF_GET: 'keychain:get',
-  KEYCHAIN_PREF_SET: 'keychain:set',
   USAGE_EVENTS_GET: 'usage-events:get',
   USAGE_EVENTS_SET: 'usage-events:set',
 
@@ -93,6 +95,7 @@ export const IPC = {
   // The chat's Notion page picker: main calls the server with the app secret.
   NOTION_SEARCH_PAGES: 'notion:search-pages',
   NOTION_FETCH_PAGE: 'notion:fetch-page',
+  PUBLISH_WITH_APPROVAL: 'publish:with-approval',
   // Fired by the background token-refresh loop when consecutive failures hit
   // threshold (transient) or a 401 makes the refresh token permanently invalid.
   OAUTH_REFRESH_ERROR: 'oauth:refresh-error',
@@ -128,6 +131,7 @@ export const IPC = {
   // which is what the gateway reads to decide whose credits a turn spends.
   MINDSHUB_LIST_ORGS: 'mindshub:list-orgs',
   MINDSHUB_SWITCH_ORG: 'mindshub:switch-org',
+  MINDSHUB_ARTIFACT_SHARE_PERMISSION: 'mindshub:artifact-share-permission',
   // The org's logo and icon: the renderer sends the URLs it got
   // from org-branding, main returns them as data: URIs and sets the app icon.
   MINDSHUB_BRAND_IMAGES: 'mindshub:brand-images',

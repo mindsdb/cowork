@@ -23,6 +23,7 @@ import { decideBootShellInstall } from './update-logic';
 import { withUpdateMaintenance } from './update-maintenance';
 import { SERVER_STOP_CEILING_MS, forceReapServer, isServerRunning, startServer, stopServer, withServerMaintenance } from './server-process';
 import { countRunningTasks } from './running-tasks';
+import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import type { RestartRequestResult } from '../shared/restart-confirmation';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
@@ -56,6 +57,18 @@ interface DownloadedTargetEvidence {
 type GetWindow = () => BrowserWindow | null;
 
 let controller: ShellAutoUpdater | null = null;
+const snapshotListeners = new Set<(snapshot: ShellUpdateSnapshot) => void>();
+
+/** Called at once with the current snapshot, then on every change. */
+export function onShellAutoUpdateSnapshot(listener: (snapshot: ShellUpdateSnapshot) => void): () => void {
+  snapshotListeners.add(listener);
+  listener(getShellAutoUpdateSnapshot());
+  return () => { snapshotListeners.delete(listener); };
+}
+
+function publishSnapshot(snapshot: ShellUpdateSnapshot): void {
+  snapshotListeners.forEach((listener) => listener(snapshot));
+}
 // Target of a boot auto-install that already failed. Kept until the target
 // changes or installs, and carried into every evidence write for it.
 let priorBootInstallTarget: string | null = null;
@@ -236,6 +249,7 @@ export function configureShellAutoUpdate(options: {
           ? 'not-packaged'
           : 'unsupported-channel-or-platform',
     };
+    publishSnapshot(currentSnapshot);
     return currentSnapshot;
   }
 
@@ -257,7 +271,9 @@ export function configureShellAutoUpdate(options: {
     : null;
   // Stranded evidence stays on disk until the boot check has answered, so a
   // crash in between does not lose the record (settleStrandedEvidence).
-  if (evidence && !strandedTarget) clearEvidence();
+  // Another channel's record is left alone: deleting it would lose that
+  // channel's pending install and its relaunch verdict.
+  if (channelEvidence && !strandedTarget) clearEvidence();
   // A failed install must be remembered even through a launch that never
   // reaches ready-to-install (offline, say), so rewrite its record now. The
   // relaunch verdict goes to the renderer this launch, so mark it reported.
@@ -281,6 +297,7 @@ export function configureShellAutoUpdate(options: {
       currentSnapshot = snapshot;
       writeEvidence(snapshot);
       liveWindow(options.getWindow)?.webContents.send(IPC.SHELL_UPDATE_STATUS, snapshot);
+      publishSnapshot(snapshot);
     },
     onFailure(report) {
       // Full detail, stack included, to the app log ONLY — never the UI (which
@@ -309,6 +326,7 @@ export function configureShellAutoUpdate(options: {
     },
   });
   diagnostic("main.shell-auto-update-runtime", "INFO", "shell_updater_configured_feed_mode", `[shell-updater] configured ${feed.channel} feed (${feed.url}, mode: ${mode})`);
+  publishSnapshot(currentSnapshot);
   return currentSnapshot;
 }
 
@@ -369,8 +387,16 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
     if (!active?.beginInstall(source)) return false;
     const wasRunning = isServerRunning();
     let launched = false;
+    let resumeWriters: (() => void) | null = null;
     try {
       await stopServerForInstall();
+      // macOS quits inside quitAndInstall before before-quit can drain, so
+      // writes still queued for disk are flushed here. New writes stay held
+      // until the app quits or the install is abandoned.
+      resumeWriters = holdQuitWriters();
+      if (!(await runQuitFlushes())) {
+        diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_quit_flush_did_not_finish", '[shell-updater] pending writes did not finish before the install');
+      }
       // Resolves true only once the app has begun quitting. A normal return
       // from electron-updater's quitAndInstall() is not that: the installer
       // can fail and report it as an `error` event, and macOS can fail while
@@ -380,6 +406,7 @@ export async function installShellAutoUpdate(source: ShellInstallSource = 'user'
       active.abortInstall(error);
     }
     if (launched) return true;
+    resumeWriters?.();
     if (wasRunning) await restoreServerAfterAbortedInstall();
     return false;
   }));

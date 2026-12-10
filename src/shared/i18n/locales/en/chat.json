@@ -20,7 +20,9 @@
       "deleting": "Deleting…",
       "copyMessage": "Copy message",
       "copyResponse": "Copy response",
-      "agentFallback": "Agent"
+      "agentFallback": "Agent",
+      "submittedData": "Submitted data",
+      "plan": "Plan"
     },
     "incomplete": {
       "spendCeiling": "Stopped early: this task reached its token budget.",
@@ -74,7 +76,13 @@
       "liveArtifact": "live artifact",
       "deletedBadge": "Deleted",
       "share": "Share",
-      "shareTooltip": "Choose who can open it"
+      "shareTooltip": "Choose who can open it",
+      "goToLatestTooltip": "Scroll to the latest version",
+      "openLink": "Open link",
+      "openLinkTooltip": "Open the artifact's link in a new tab",
+      "updatedSeeBelow": "This was updated. See the latest version below.",
+      "previewThisVersion": "Preview this version",
+      "hideVersionPreview": "Hide this version"
     },
     "kinds": {
       "provider": "Provider",
@@ -92,20 +100,24 @@
       "taskStopped": "Task stopped",
       "providerLimitBody": "The provider's usage limit was reached. Contact your administrator before starting another task.",
       "addFunds": "Add funds",
+      "balanceEmptyAirOnPlan": "Your balance is empty, so this model can't run. Your plan's allowance still covers MindsHub Air.",
       "switchToAir": "Switch to MindsHub Air",
       "balanceRanOut": "Your balance ran out before this task finished. Add funds before starting another task.",
-      "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air still has free allowance left.",
+      "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air can still run on your free allowance.",
+      "askAdmin": "Ask an admin of your organization to add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "providerUnavailableTitle": "The provider is temporarily unavailable",
       "providerPausedBody": "The provider has paused requests. Try again later or contact your administrator.",
-      "freeAirPausedTitle": "Free MindsHub Air is paused",
+      "freeAirPausedTitle": "Free models are paused",
       "connectProviderTitle": "Connect a provider to start chatting",
       "providerSetupRequiredTitle": "Provider setup is required",
-      "connectProviderBody": "Start with MindsHub and get a free allowance on MindsHub Air, then pay as you go. Or add your own API key in Settings.",
+      "connectProviderBody": "Start with MindsHub and get a free allowance, then pay as you go. Or add your own API key in Settings.",
       "providerSetupRequiredBody": "Ask your operator to configure the model provider before starting a task.",
       "startForFree": "Start for free",
       "openSettings": "Open Settings",
       "autoTopUpFailedTitle": "Auto top up failed",
       "autoTopUpFailedBody": "We couldn't add funds to your balance. Add funds or update your payment method to keep tasks running.",
+      "autoTopUpFailedBodyFundsOnly": "We couldn't charge your card. Add funds to keep going.",
       "rateLimitedTitle": "Too many requests too quickly",
       "tryAgainIn": "Try again in {seconds}s",
       "tryAgain": "Try again",
@@ -113,24 +125,41 @@
       "budgetUsedUpTitle": "{scope, select, org {{period, select, day {Your organization's daily budget is used up} month {Your organization's monthly budget is used up} year {Your organization's yearly budget is used up} other {Your organization's budget is used up}}} workspace {{period, select, day {This workspace's daily budget is used up} month {This workspace's monthly budget is used up} year {This workspace's yearly budget is used up} other {This workspace's budget is used up}}} api_key {{period, select, day {This API key's daily budget is used up} month {This API key's monthly budget is used up} year {This API key's yearly budget is used up} other {This API key's budget is used up}}} team {{period, select, day {Your team's daily budget is used up} month {Your team's monthly budget is used up} year {Your team's yearly budget is used up} other {Your team's budget is used up}}} member {{period, select, day {Your daily budget is used up} month {Your monthly budget is used up} year {Your yearly budget is used up} other {Your budget is used up}}} other {{period, select, day {A daily budget is used up} month {A monthly budget is used up} year {A yearly budget is used up} other {A budget is used up}}}}",
       "viewBudgets": "View budgets",
       "balanceRanOutMobile": "Your balance ran out before this task finished.",
+      "balanceRanOutMember": "Your balance ran out before this task finished. Ask an admin of your organization to add funds.",
       "autoTopUpFailedBodyMobile": "We couldn't charge your card.",
+      "autoTopUpFailedBodyMember": "We couldn't charge your card. Ask an admin of your organization to add funds or update the payment method.",
       "connectProviderBodyMobile": "Connect your own provider in Settings.",
       "windowUsedUpTitle": "Plan allowance used up",
       "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until {time}. Add funds to keep going.",
       "windowPaused": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until it resets. Add funds to keep going.",
       "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}.",
-      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets."
+      "windowPausedUntilMember": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}. Ask an admin of your organization to add funds.",
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets.",
+      "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets. Ask an admin of your organization to add funds.",
+      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
+      "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
+      "windowPausedBalanceOff": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOffMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
+      "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
+      "windowPausedBalanceOffFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
+      "turnOnBalanceUse": "Turn on balance use",
+      "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
+      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
     "usageAlert": {
-      "freeLow": "Free Air allowance {percent} left",
-      "freeLowRefills": "Free Air allowance {percent} left · refills at {time}",
-      "freeUsed": "Free Air allowance used up · now using your balance",
-      "freeUsedUntil": "Free Air allowance used up · now using your balance until {time}",
-      "windowLow": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance used",
-      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance used · resets at {time}",
+      "freeLow": "Free allowance {percent} left",
+      "freeLowRefills": "Free allowance {percent} left · more available at {time}",
+      "freeUsed": "Free allowance used up · now using your balance",
+      "freeUsedUntil": "Free allowance used up · now using your balance until {time}",
+      "windowLow": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
+      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left · more available at {time}",
       "windowUsed": "{window, select, 7d {Weekly} other {5-hour}} allowance used up",
       "windowUsedUntil": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · now using your wallet at API rates"
+      "windowOnWallet": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · now using your wallet at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · your wallet pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",
@@ -152,16 +181,24 @@
     "model": {
       "thisModel": "This model",
       "restrictedTitle": "{model} is restricted",
+      "zdrRestrictedTitle": "{model} isn't available under zero data retention",
       "unavailableTitle": "{model} isn't available right now",
       "askOperatorBody": "Ask your operator to check the configured model and its access.",
       "restrictedBody": "An admin in your organization restricted this model. Choose another model in Settings.",
+      "zdrRestrictedBody": "Zero data retention is on for your organization, so this model isn't available. Choose another model in Settings.",
       "needsCreditsTitle": "{model} needs credits",
       "needsCreditsBody": "You don't have enough credits for this model. Top up your balance to use it.",
       "disabledBody": "This model is turned off for your workspace. Choose another model in Settings.",
       "topUpBalance": "Top up balance",
       "needsCreditsBodyMobile": "You don't have enough credits for this model.",
+      "needsCreditsBodyMember": "You don't have enough credits for this model. Ask an admin of your organization to add funds.",
       "notInTierTitle": "{model} isn't in your plan",
-      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates."
+      "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates.",
+      "notInTierBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an admin of your organization to add funds.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use and add funds."
     },
     "overloaded": {
       "theModelProvider": "The model provider",
@@ -242,6 +279,8 @@
       }
     },
     "reconnecting": "Trying to reconnect",
+    "reconnectIn": "Couldn’t reach the task. Trying again in {seconds, plural, one {# second} other {# seconds}}.",
+    "reconnectNow": "Try now",
     "nextSteps": {
       "groupLabel": "Next steps",
       "ownData": "Do this with my own data",
@@ -270,6 +309,11 @@
       "fixed": "Model is fixed for this task",
       "model": "Model",
       "connectProvider": "Connect a provider in Settings to choose a model",
+      "loading": "Loading models",
+      "loadingTitle": "Loading models… Click to try again.",
+      "unavailable": "Couldn't load models",
+      "unavailableTitle": "Click to try again, or check your provider in Settings.",
+      "loaded": "Models loaded",
       "choose": "Choose model",
       "select": "Select model",
       "effort": "Reasoning effort"
@@ -286,11 +330,17 @@
     },
     "dropFiles": "Drop files to attach",
     "addContext": "Add context",
+    "docOutput": {
+      "chip": "Doc",
+      "remove": "Output: Doc. Remove",
+      "title": "The answer will be written as a doc. Click to remove."
+    },
     "menu": {
       "attachFiles": "Attach files or photos",
       "openingGoogleDrive": "Opening Google Drive…",
       "addFromGoogleDrive": "Add files from Google Drive",
       "addFromSharePoint": "Add files from SharePoint",
+      "writeAsDoc": "Write it as a doc",
       "browserTitle": "{agent} can use browser mode in this task. Off applies from your next message.",
       "browser": "Browser",
       "browserOff": "Turn the browser off for this task",
@@ -309,7 +359,11 @@
       "none": "No project"
     },
     "chooseHarness": "Choose harness",
-    "voiceCall": "Voice call"
+    "voiceCall": "Voice mode",
+    "dictation": {
+      "start": "Dictate",
+      "stop": "Stop dictating"
+    }
   },
   "attachmentThumbnail": {
     "open": "Open image",
@@ -470,7 +524,7 @@
     "popoverTitle": "Where {figure} came from"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "This file is in the Live Artifacts panel — open or download it there",
+    "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
     "linkBlocked": "Link blocked: unsupported URL scheme",
     "opensInNewWindow": " (opens in new window)",
     "copied": "Copied",
@@ -496,7 +550,19 @@
       "missingType": "Missing chart type",
       "unsupportedType": "Unsupported chart type: \"{type}\". Supported: {supported}.",
       "invalidJson": "Invalid JSON in chart specification",
-      "error": "ERROR: {error}"
+      "error": "ERROR: {error}",
+      "loading": "Drawing chart…",
+      "chartLabel": "Chart",
+      "diagramLabel": "Diagram",
+      "copyImage": "Copy as image",
+      "downloadPng": "Download PNG",
+      "showSource": "Show source",
+      "hideSource": "Hide source",
+      "tooLarge": "The specification is larger than {limit} KB",
+      "tooManyDatasets": "Too many datasets ({count}); the limit is {limit}",
+      "tooManyPoints": "Too many data points ({count}); the limit is {limit}",
+      "tooManyNodes": "Too many nodes ({count}); the limit is {limit}",
+      "emptyDiagram": "The diagram is empty"
     }
   },
   "taskModes": {
@@ -627,7 +693,8 @@
     "delete": "Delete",
     "scheduledTask": "Scheduled task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "openLatestRun": "Open latest run"
+    "openLatestRun": "Open latest run",
+    "select": "Select {title}"
   },
   "taskList": {
     "title": "Tasks",
@@ -750,10 +817,14 @@
     "phoneWorking": "Working on it…",
     "phoneDone": "Done. Minimize to see the answer.",
     "phoneMinimize": "Minimize",
-    "talkTo": "Talk to {agent}"
+    "talkTo": "Talk to {agent}",
+    "overlayQuestion": "{agent} has a question waiting in the chat.",
+    "overlayHandOver": "Your turn on {site}: {reason}.",
+    "overlayHandOverWatching": "Your turn on {site}: {reason}. {agent} carries on by itself once it's done.",
+    "overlayGoToQuestion": "Go to the question"
   },
   "voiceCall": {
-    "dialogLabel": "Voice call with {agent}",
+    "dialogLabel": "Voice mode",
     "connecting": "Connecting…",
     "ending": "Ending…",
     "working": "Working on it…",
@@ -775,7 +846,11 @@
     "allowMicrophone": "Allow the microphone in your browser to start a voice call.",
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
-    "endedReason": "The call ended ({reason})."
+    "endedReason": "The call ended ({reason}).",
+    "needsCredits": "You need to add credits to your account to use voice mode.",
+    "needsCreditsMobile": "Voice mode needs credits on your account.",
+    "addCredits": "Add credits",
+    "askAdmin": "Ask an admin of your organization to add funds."
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

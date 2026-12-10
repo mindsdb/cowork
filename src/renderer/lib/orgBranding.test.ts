@@ -276,6 +276,21 @@ describe('resolveLook — the order', () => {
     expect(Object.values(look.lockedByOrg).every((v) => v === false)).toBe(true);
   });
 
+  // The collapsed sidebar is a square: it takes the icon of whoever set the
+  // logo, not the wide logo itself.
+  it("tops the collapsed sidebar with the org's icon, not its logo", () => {
+    expect(resolve(org(ORG_LOOK), member()).railIcon).toBe(ICON);
+    // No icon set: the rail falls back to the logo.
+    expect(resolve(org(ORG_LOOK, { iconUrl: null }), member()).railIcon).toBeNull();
+    // The member's own logo is theirs to show as is.
+    expect(resolve(org(ORG_LOOK), member({ navLogo: 'data:image/png;base64,bG9nbw==' })).railIcon).toBeNull();
+    // A deployment brand: its icon.
+    const deployment = { ...STOCK_DEPLOYMENT, logoUrl: '/brand/logo.png', iconUrl: '/brand/icon.png' };
+    expect(resolve(null, member(), deployment).railIcon).toBe('/brand/icon.png');
+    // Stock: nothing, the rail shows the product mark.
+    expect(resolve(null, member()).railIcon).toBeNull();
+  });
+
   it('uses the dark-background logo in dark theme when the org set one', () => {
     const images = { logoDarkUrl: LOGO_DARK };
     expect(resolve(org({ defaultTheme: 'dark' }, images), member()).logo).toBe(LOGO_DARK);

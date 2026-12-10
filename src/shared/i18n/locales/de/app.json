@@ -70,6 +70,7 @@
     "needFolder": "Wählen Sie ein Projekt mit Ordner, bevor Sie Claude Code starten.",
     "needModel": "Wählen Sie ein Modell, bevor Sie Claude Code starten.",
     "noKey": "Kein MindsHub-API-Schlüssel konfiguriert – melden Sie sich mit MindsHub an oder fügen Sie in den Einstellungen einen Schlüssel hinzu, bevor Sie den Code-Modus verwenden.",
+    "noTurnKey": "Der MindsHub-Schlüssel für diese Organisation ist noch nicht verfügbar. Verbinden Sie sich erneut und versuchen Sie es noch einmal.",
     "createFailed": "Die Claude Code-Aufgabe konnte nicht erstellt werden."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Projekt „{name}“ löschen?",
     "messageExternal": "Das Projekt und seine Unterhaltungen werden entfernt. Ihr Ordner {path} bleibt, wo er ist, und Ihre eigenen Dateien darin bleiben unberührt; die Cowork-Ordner skills/ und .anton/ verbleiben jedoch darin. Dies kann nicht rückgängig gemacht werden.",
     "message": "Alle Unterhaltungen, Scratchpad-Ausgaben, Gedächtnisinhalte und Artefakte dieses Projekts werden vom Datenträger entfernt. Dies kann nicht rückgängig gemacht werden.",
+    "messageShared": "Deine Unterhaltungen, Scratchpad-Ausgaben, Erinnerungen und Artefakte in diesem Projekt werden von der Festplatte entfernt. Das kann nicht rückgängig gemacht werden.",
     "confirm": "Projekt löschen",
     "failed": "Dieses Projekt konnte nicht gelöscht werden. Es wurde nichts entfernt; versuchen Sie es erneut."
   },
@@ -169,9 +171,11 @@
     "newVersion": "Neue Version verfügbar{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Der letzte Neustartversuch ist fehlgeschlagen. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
     "abortedHintReason": "Letzter Neustartversuch fehlgeschlagen: {reason}. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
+    "abortedHintAuthDeclined": "macOS hat zum Ersetzen der App eine Administratorfreigabe angefordert, und die Anfrage wurde abgelehnt. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut und bestätigen Sie die Anfrage, um neu zu starten.",
     "debInstallStep": "führen Sie {command} in dem Ordner aus, in den Sie die Datei heruntergeladen haben",
     "otaHint": "Lädt die App neu, um das Update{hasVersion, select, yes { auf {version}} other {}} abzuschließen. Es wird auch automatisch angewendet, wenn Sie die App das nächste Mal öffnen.",
-    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Der Server konnte nach dem Update nicht starten. Starten Sie die App neu, um ihn wiederherzustellen."
   },
   "shellSupport": {
     "tooOld": {
@@ -266,14 +270,18 @@
     "stayQueued": "{agent} kann sie gerade nicht annehmen. Sie bleibt in der Warteschlange."
   },
   "voiceCall": {
-    "backToCall": "Zurück zum Anruf mit {agent}",
-    "onCall": "Im Anruf mit {agent}",
+    "backToCall": "Zurück zum Sprachmodus",
+    "onCall": "Sprachmodus ist aktiv",
     "callBackPending": "{agent} ruft Sie zurück, wenn es erledigt ist",
-    "call": "{agent} anrufen",
+    "call": "Sprachmodus",
     "anotherCall": "Ein anderer Anruf läuft"
   },
   "notion": {
     "connectTitle": "Notion verbinden?",
     "connectMessage": "Sie müssen Ihren Notion-Workspace verbinden, um Seiten aus Notion hinzuzufügen."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
+    "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
   }
 }

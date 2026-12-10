@@ -15,6 +15,7 @@ import { diagnostic } from '../../shared/diagnostics';
 // so call sites can branch / hide affordances.
 
 import type { MindsOrg } from '../../shared/minds-orgs';
+import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
 import type { ServerStartErrorKind } from '../../shared/server-status';
 import type { UpdateCheckSummary } from '../../shared/update-types';
@@ -26,9 +27,43 @@ import {
   type ShellSupportVerdict,
 } from '../../shared/shell-support';
 import { normalizeExternalBrowserUrl } from '../../shared/external-url';
+import {
+  type UpdateAction,
+  applyInFlight,
+  checkFromSummary,
+  createUpdateCoordinator,
+  dispatchApplyStep,
+  offerAfterCheck,
+  otaOfferVersion,
+  resolveApplyAction,
+  shellAutoIsPending,
+  type OtaStatus,
+  type ShellSnapshot,
+  type UpdateCoordinator,
+  type UpdateCoordinatorState,
+} from '../../shared/update-coordinator';
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
+import { keepScreenAwake } from '../lib/screenWakeLock';
+import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
+import {
+  beginCustomMcpSignIn,
+  cancelCustomMcpSignIn,
+  connectedFrom,
+  CUSTOM_MCP_CONNECTION_ID,
+  CUSTOM_MCP_RELAY_TIMEOUT_MS,
+  CUSTOM_MCP_LISTING_TIMEOUT_MS,
+  CUSTOM_MCP_REQUEST_TIMEOUT_MS,
+  customMcpFailure,
+  endCustomMcpSignIn,
+  openLoginPage,
+  unlessCancelled,
+  pollCustomMcpSignIn,
+  toolsFrom,
+  type CustomMcpSignIn,
+  type CustomMcpWebAnswer,
+} from '../cowork/lib/customMcpWebConnect';
 
 const ANTON_SERVER_PORT = 26866;
 
@@ -49,6 +84,10 @@ export const isWeb: boolean = !isElectron;
 // iOS/Android shell's webview. Always also `isWeb`. Use it to hide what makes
 // no sense on a phone (installers, "get the desktop app" offers).
 export { isMobileShell, mobileShell };
+
+// Keep the screen from locking until the returned function is called: the
+// mobile app's plugin, else the browser's Screen Wake Lock, else nothing.
+export { keepScreenAwake };
 
 // Static deployment capability. The user's opt-in is intentionally owned by
 // the renderer and stored per device; this flag only answers whether this
@@ -609,6 +648,12 @@ export async function checkConfigured(): Promise<{
   // Only a server that issues signed draft links reports them; the bridge
   // path never does.
   draftLinks?: boolean;
+  // Only a server that lets owners publish public websites reports them; the
+  // bridge path never does.
+  artifactWebsites?: boolean;
+  // Present only when /health reports it; lib/docsEnabled.ts decides what
+  // its absence (an older server, the bridge) means.
+  docsEnabled?: boolean;
 }> {
   if (isElectron && typeof bridge.checkConfigured === 'function') {
     return bridge.checkConfigured();
@@ -623,6 +668,8 @@ export async function checkConfigured(): Promise<{
     org_mode?: boolean;
     live_apps?: boolean;
     draft_links?: boolean;
+    artifact_websites?: boolean;
+    docs_enabled?: unknown;
   };
   return {
     configured: Boolean(h.config_ready),
@@ -630,8 +677,13 @@ export async function checkConfigured(): Promise<{
     orgMode: Boolean(h.org_mode),
     liveApps: h.live_apps === true,
     draftLinks: h.draft_links === true,
+    artifactWebsites: h.artifact_websites === true,
+    ...(typeof h.docs_enabled === 'boolean' ? { docsEnabled: h.docs_enabled } : {}),
   };
 }
+
+let bootReady: Promise<void> | null = null;
+let bootSettled = false;
 
 // Hold here until main reports the boot sequence has settled — the sidecar start
 // decision plus the boot-time update poll (ENG-749). The caller stays on the
@@ -642,7 +694,15 @@ export async function checkConfigured(): Promise<{
 // resolves at once; `.catch` guards an IPC-level rejection.
 export async function awaitBootReady(): Promise<void> {
   if (!(isElectron && typeof bridge.awaitBootReady === 'function')) return;
-  await Promise.resolve(bridge.awaitBootReady()).catch(() => {});
+  bootReady ??= Promise.resolve(bridge.awaitBootReady()).catch(() => {}).then(() => {
+    // Legacy shells can finish a failed boot install without sending a terminal
+    // progress event. Release that progress before handing off to the chat UI.
+    bootSettled = true;
+    if (!legacyReloadsInFlight && fallbackCoordinator && applyInFlight(fallbackCoordinator.getInput().otaApply)) {
+      fallbackCoordinator.feed({ otaApply: null });
+    }
+  });
+  await bootReady;
 }
 
 export async function validateProvider(
@@ -998,26 +1058,7 @@ function mergeShellUpdate(
   };
 }
 
-export interface ShellAutoUpdateSnapshot {
-  phase: 'disabled' | 'idle' | 'checking' | 'available' | 'downloading' |
-    'ready-to-install' | 'installing' | 'complete' | 'failed';
-  mode: 'auto' | 'manual';
-  channel: 'prod' | 'stable' | 'preview';
-  currentVersion: string;
-  targetVersion?: string;
-  progress?: { transferred: number; total: number; percent: number; bytesPerSecond?: number };
-  recoverable?: boolean;
-  errorCode?: string;
-  errorMessage?: string;
-  disabledReason?: string;
-  trigger?: 'boot' | 'periodic' | 'manual' | 'retry';
-  /** Whether the update downloaded before the last relaunch was applied. Absent
-   *  on older shells. */
-  lastInstall?: { applied: boolean; version: string; expected: string; source?: 'user' | 'boot' };
-  /** Who asked for the current install: a Restart click or the boot install
-   *  of a stranded download. Absent on older shells. */
-  installSource?: 'user' | 'boot';
-}
+export type ShellAutoUpdateSnapshot = ShellSnapshot;
 
 const DISABLED_SHELL_AUTO_UPDATE: ShellAutoUpdateSnapshot = {
   phase: 'disabled',
@@ -1082,14 +1123,166 @@ export async function installShellAutoUpdate(hooks: { onProceed?: () => void } =
   return false;
 }
 
-// On-demand check for a newer UI, server, or shell version. Detection only —
-// never applies; call applyUpdate() (UI/server) or download the installer
-// (shell). Electron-only: the web app has no updater (hosted instances update
-// via redeploy, ENG-852), so it resolves to a benign "up to date" and the
-// Settings control is hidden there.
+// On a shell older than UPDATE_STATE, compose the same state here from the
+// legacy channels, through the same reducer.
+
+let fallbackCoordinator: UpdateCoordinator | null = null;
+let legacyReloadsInFlight = 0;
+function localUpdateState(): UpdateCoordinator {
+  if (!fallbackCoordinator) fallbackCoordinator = createUpdateCoordinator();
+  return fallbackCoordinator;
+}
+
+function shellCarriesUpdateState(): boolean {
+  return isElectron && typeof bridge.getUpdateState === 'function' && typeof bridge.onUpdateState === 'function';
+}
+
+// One bridge subscription shared by every watcher.
+type UpdateStateListener = (state: UpdateCoordinatorState) => void;
+let updateStateFeed: { listeners: Set<UpdateStateListener>; last: UpdateCoordinatorState | null; stop: () => void } | null = null;
+
+function startUpdateStateFeed(): NonNullable<typeof updateStateFeed> {
+  const listeners = new Set<UpdateStateListener>();
+  const feed = { listeners, last: null as UpdateCoordinatorState | null, stop: () => {} };
+  const publish = (state: UpdateCoordinatorState) => {
+    feed.last = state;
+    listeners.forEach((listener) => listener(state));
+  };
+  if (shellCarriesUpdateState()) {
+    let cancelled = false;
+    // The mount-time pull can resolve after a push. Drop older revisions; a
+    // main without revisions lets a push that landed first win.
+    let pushed = false;
+    const isOlder = (state: UpdateCoordinatorState) => {
+      const last = feed.last;
+      if (!last) return false;
+      if (typeof state.revision === 'number' && typeof last.revision === 'number') return state.revision < last.revision;
+      return false;
+    };
+    Promise.resolve(bridge.getUpdateState())
+      .then((state) => {
+        if (cancelled || !state) return;
+        if (isOlder(state)) return;
+        if (pushed && (typeof state.revision !== 'number' || typeof feed.last?.revision !== 'number')) return;
+        publish(state);
+      })
+      .catch(() => {});
+    const off = bridge.onUpdateState((state: UpdateCoordinatorState) => {
+      if (cancelled || isOlder(state)) return;
+      pushed = true;
+      publish(state);
+    });
+    feed.stop = () => { cancelled = true; off(); };
+    return feed;
+  }
+  const local = localUpdateState();
+  const offOta = onUpdateStatus((status) => {
+    // Only the boot gate and a renderer-initiated reload tell us when legacy
+    // progress ends. An unsolicited push outside either can stick forever.
+    const busy = status.phase === 'downloading' || status.phase === 'reloading';
+    if (busy && !legacyReloadsInFlight && (bootSettled || typeof bridge.awaitBootReady !== 'function')) return;
+    local.feed({ ota: status as OtaStatus });
+  });
+  void awaitBootReady();
+  // A push that lands before the mount-time pull is newer, and wins.
+  let shellPushed = false;
+  const offShell = onShellAutoUpdate((snapshot) => { shellPushed = true; local.feed({ shell: snapshot }); });
+  getShellAutoUpdate().then((snapshot) => { if (!shellPushed) local.feed({ shell: snapshot }); }).catch(() => {});
+  getShellUpdate()
+    .then((notice) => {
+      if (notice) local.feed({ shellManual: { version: notice.version, currentVersion: notice.currentVersion, downloadUrl: notice.downloadUrl ?? null } });
+    })
+    .catch(() => {});
+  const offLocal = local.subscribe(publish);
+  feed.last = local.getState();
+  feed.stop = () => { offOta(); offShell(); offLocal(); };
+  return feed;
+}
+
+export function watchUpdateState(cb: UpdateStateListener): () => void {
+  if (!isElectron) return () => {};
+  if (!updateStateFeed) updateStateFeed = startUpdateStateFeed();
+  const feed = updateStateFeed;
+  feed.listeners.add(cb);
+  if (feed.last) cb(feed.last);
+  return () => {
+    feed.listeners.delete(cb);
+    if (feed.listeners.size === 0 && updateStateFeed === feed) {
+      updateStateFeed = null;
+      feed.stop();
+    }
+  };
+}
+
+/** On a shell without UPDATE_APPLY the step is chosen here from the composed
+ *  state and sent over that shell's own channels. */
+export async function applyUpdates(hooks: { onProceed?: () => void; action?: UpdateAction } = {}): Promise<GuardedRestartResult> {
+  if (!isElectron) return false;
+  const named = hooks.action !== undefined ? { action: hooks.action } : {};
+  if (typeof bridge.applyUpdates === 'function') {
+    return guardRestart(options => bridge.applyUpdates({ ...options, ...named }), hooks);
+  }
+  const local = localUpdateState();
+  const state = local.getState();
+  return dispatchApplyStep<GuardedRestartResult>(resolveApplyAction(state, hooks.action), {
+    relaunch: () => installShellAutoUpdate(hooks),
+    reload: () => reloadOnOlderShell(local, otaOfferVersion(local.getInput().otaOffer), state.server.status === 'ready', hooks),
+    retry: async () => {
+      const snapshot = await checkShellAutoUpdate();
+      local.feed({ shell: snapshot });
+      return snapshot;
+    },
+    download: async () => {
+      const snapshot = await downloadShellAutoUpdate();
+      local.feed({ shell: snapshot });
+      return snapshot;
+    },
+  });
+}
+
+/** That shell's main pushes `downloading` only for a server apply, so the
+ *  composed state shows the progress from here. */
+async function reloadOnOlderShell(
+  local: UpdateCoordinator,
+  version: string | undefined,
+  asks: boolean,
+  hooks: { onProceed?: () => void },
+): Promise<GuardedRestartResult> {
+  const showProgress = () => local.feed({ otaApply: { phase: 'downloading', ...(version ? { version } : {}) } });
+  if (!asks) showProgress();
+  legacyReloadsInFlight += 1;
+  try {
+    const result = await applyUpdate({ onProceed: () => { showProgress(); hooks.onProceed?.(); } });
+    if (result === 'cancelled') local.feed({ otaApply: null });
+    else if (result === false) local.feed({ otaApply: { phase: 'error', ...(version ? { version } : {}) } });
+    return result;
+  } catch (error) {
+    local.feed({ otaApply: { phase: 'error', ...(version ? { version } : {}) } });
+    throw error;
+  } finally {
+    legacyReloadsInFlight -= 1;
+  }
+}
+
+function feedCheckSummary(summary: UpdateCheckSummary): void {
+  if (shellCarriesUpdateState() || !summary.ok) return;
+  const local = localUpdateState();
+  local.feed({ otaOffer: offerAfterCheck(local.getInput().otaOffer, checkFromSummary(summary)) });
+  // The summary's shell flag also covers an auto-updater download in flight,
+  // which must not become a stale manual "Download" notice.
+  if (summary.shellUpdateAvailable && summary.shellVersion && !shellAutoIsPending(local.getInput().shell)) {
+    local.feed({ shellManual: { version: summary.shellVersion, downloadUrl: summary.shellDownloadUrl ?? null } });
+  } else if (!summary.shellUpdateAvailable || shellAutoIsPending(local.getInput().shell)) {
+    local.feed({ shellManual: null });
+  }
+}
+
+// Detection only. The web app has no updater, so it resolves to "up to date".
 export async function checkForUpdates(): Promise<UpdateCheckSummary> {
   const summary = await checkForUpdatesUnfiltered();
-  return isElectron && await shellUpdatesBlocked() ? withoutShellOffer(summary) : summary;
+  const visible = isElectron && await shellUpdatesBlocked() ? withoutShellOffer(summary) : summary;
+  feedCheckSummary(visible);
+  return visible;
 }
 
 async function checkForUpdatesUnfiltered(): Promise<UpdateCheckSummary> {
@@ -1184,8 +1377,9 @@ export async function setConnectionAccessMode(
   return null;
 }
 
-// Custom MCP servers added by URL: desktop only, main logs in and holds the
-// keychain entries. Every call answers a refusal object on web or an older shell.
+// Custom MCP servers added by URL. Desktop: main logs in and holds the keychain
+// entries. Web: cowork-server's org-mode routes, with auth holding the login.
+// An older shell answers a refusal object.
 export type CustomMcpFailure = { ok: false; code: string; reason: string };
 export type CustomMcpHostsToConfirm = { ok: false; code: 'confirm_login_hosts'; loginHosts: string[] };
 export interface CustomMcpConnectOpts {
@@ -1199,50 +1393,249 @@ export type CustomMcpConnectResult =
   | { ok: true; id: string; label: string; serverUrl: string; toolsOn: number; toolsUnavailable: boolean }
   | CustomMcpHostsToConfirm
   | CustomMcpFailure;
-export interface CustomMcpTool { name: string; description: string; readOnly: boolean; allowed: boolean }
+// `usable` and `reason` come from the web only; desktop leaves them out.
+export interface CustomMcpTool {
+  name: string;
+  description: string;
+  readOnly: boolean;
+  allowed: boolean;
+  usable?: boolean;
+  reason?: string | null;
+}
 export type CustomMcpSummaryResult = { ok: true; label: string; serverUrl: string } | CustomMcpFailure;
-export type CustomMcpToolsResult = { ok: true; tools: CustomMcpTool[] } | CustomMcpFailure;
-export type CustomMcpSetToolsResult = { ok: true; tools: string[] } | CustomMcpFailure;
+// `revision` (web only) names the list these tools came from; a switch save sends it back.
+export type CustomMcpToolsResult =
+  | { ok: true; tools: CustomMcpTool[]; stale?: boolean; staleCode?: string; revision?: number }
+  | CustomMcpFailure;
+// `saved` and `revision` (web only) are the list as the server stored it.
+export type CustomMcpSetToolsResult = { ok: true; tools: string[]; saved?: CustomMcpTool[]; revision?: number } | CustomMcpFailure;
 export type CustomMcpReconnectResult = { ok: true } | CustomMcpHostsToConfirm | CustomMcpFailure;
 export type CustomMcpDisconnectResult = { ok: true; revoked: boolean } | CustomMcpFailure;
+export type CustomMcpFinishResult = { ok: true; name: string } | CustomMcpFailure;
 
 const CUSTOM_MCP_UNAVAILABLE: CustomMcpFailure = { ok: false, code: 'unavailable', reason: 'Custom MCP servers need the desktop app.' };
+const CUSTOM_MCP_ROUTES = '/api/v1/connectors/custom-mcp';
+
+/** Settles as `promise` does, or rejects once `signal` aborts, so a wait that
+ *  never settles still ends at the request's deadline. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(new DOMException('aborted', 'AbortError'));
+    if (signal.aborted) {
+      abort();
+      return;
+    }
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+/** One request to cowork-server's custom MCP routes with the member's token.
+ *  Bounded by its own timer and given no other abort signal, so Cancel never
+ *  lifts the bound. Never rejects. */
+async function customMcpRequest(
+  method: string, path: string, timeoutMs: number, body?: unknown,
+): Promise<CustomMcpWebAnswer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    // A Keycloak refresh can hang; the request's deadline covers it too.
+    const token = await untilAborted(getAccessToken(), controller.signal);
+    if (token) {
+      const { expectedOrganizationHeaders } = await import('../cowork/lib/organizationRequestBoundary');
+      headers.Authorization = `Bearer ${token}`;
+      Object.assign(headers, expectedOrganizationHeaders(token));
+    }
+    const res = await fetch(`${getApiOrigin()}${CUSTOM_MCP_ROUTES}${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: controller.signal,
+    });
+    const { handleOrganizationBoundaryResponse } = await import('../cowork/lib/organizationRequestBoundary');
+    if (handleOrganizationBoundaryResponse(res)) return { ok: false, code: 'organization_changed', reason: '' };
+    let data: unknown = null;
+    if (res.status !== 204) {
+      try {
+        data = await res.json();
+      } catch (err) {
+        // A success is only as good as its body; a refusal still has its status.
+        if (res.ok) return { ok: false, code: controller.signal.aborted ? 'timeout' : 'unreadable_response', reason: '' };
+      }
+    }
+    return res.ok ? { ok: true, data } : customMcpFailure(res.status, data);
+  } catch (err) {
+    return { ok: false, code: controller.signal.aborted ? 'timeout' : 'unreachable', reason: (err as Error)?.message || '' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// A name like `..` would leave the connection's path once fetch normalizes it.
+const NOT_A_CONNECTION = Object.freeze({ ok: false as const, code: 'not_found', reason: '' });
+
+function connectionPath(id: string): string | null {
+  return CUSTOM_MCP_CONNECTION_ID.test(id) ? `/connections/${id}` : null;
+}
+
+// A blocked pop-up is known at the click; refuse before auth stores a sign-in no page can finish.
+const POPUP_BLOCKED = Object.freeze({ ok: false as const, code: 'popup_blocked', reason: '' });
+
+/** The sign-in after a start or reconnect answered `pending`: the login page
+ *  in the pop-up, then the status poll. Closes the pop-up, unless the sign-in
+ *  failed and the pop-up shows why.
+ *  After Cancel the status is read once more: a sign-in the finish page saved
+ *  before it is announced, so the connections list shows it as after a success. */
+async function customMcpWebSignIn(signIn: CustomMcpSignIn, started: { auth_url?: unknown; state?: unknown }): Promise<CustomMcpWebAnswer> {
+  try {
+    if (typeof started.state !== 'string' || !started.state) return { ok: false, code: 'unreadable_response', reason: '' };
+    const opened = openLoginPage(signIn, started.auth_url);
+    if (!opened.ok) return opened;
+    const query = `/status?state=${encodeURIComponent(started.state)}`;
+    const finished = await pollCustomMcpSignIn(signIn, () => customMcpRequest('GET', query, CUSTOM_MCP_LISTING_TIMEOUT_MS));
+    if (signIn.cancelled) {
+      void customMcpRequest('GET', query, CUSTOM_MCP_LISTING_TIMEOUT_MS).then((late) => {
+        if (late.ok && late.data?.status === 'success') window.dispatchEvent(new CustomEvent('anton:connections-changed'));
+      });
+    }
+    return finished;
+  } finally {
+    endCustomMcpSignIn(signIn);
+  }
+}
 
 export async function customMcpAvailable(): Promise<boolean> {
   if (isElectron && typeof bridge.customMcpAvailable === 'function') return (await bridge.customMcpAvailable()) === true;
-  return false;
+  if (isElectron) return false;
+  const answer = await customMcpRequest('GET', '/config', CUSTOM_MCP_REQUEST_TIMEOUT_MS);
+  return answer.ok && answer.data?.available === true;
+}
+
+/** The redirect address a member registers with their own client; null when unknown. */
+export async function customMcpRedirectUri(): Promise<string | null> {
+  if (isElectron) return CUSTOM_MCP_REDIRECT_URI;
+  const answer = await customMcpRequest('GET', '/config', CUSTOM_MCP_REQUEST_TIMEOUT_MS);
+  return answer.ok && typeof answer.data?.redirect_uri === 'string' ? answer.data.redirect_uri : null;
 }
 
 export async function customMcpConnect(opts: CustomMcpConnectOpts): Promise<CustomMcpConnectResult> {
   if (isElectron && typeof bridge.customMcpConnect === 'function') return bridge.customMcpConnect(opts);
-  return CUSTOM_MCP_UNAVAILABLE;
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  // Continue is the call that can open a login page: the pop-up opens here, inside the click.
+  // Cancel is offered only once this sign-in exists and ends the wait at once. The request
+  // runs on; a server it still adds is announced, so the connections list shows it.
+  const signIn = opts.confirmedLoginHosts ? beginCustomMcpSignIn() : null;
+  if (signIn && !signIn.popup) {
+    endCustomMcpSignIn(signIn);
+    return POPUP_BLOCKED;
+  }
+  const request = customMcpRequest('POST', '/connect', CUSTOM_MCP_LISTING_TIMEOUT_MS, {
+    label: opts.label,
+    server_url: opts.url,
+    ...(opts.clientId ? { client_id: opts.clientId } : {}),
+    ...(opts.clientSecret ? { client_secret: opts.clientSecret } : {}),
+    ...(opts.confirmedLoginHosts ? { confirmed_login_hosts: opts.confirmedLoginHosts } : {}),
+  });
+  const started = signIn ? await unlessCancelled(signIn, request) : await request;
+  if (signIn?.cancelled) {
+    void request.then((late) => {
+      if (late.ok && late.data?.status === 'connected') window.dispatchEvent(new CustomEvent('anton:connections-changed'));
+    });
+  }
+  if (!started.ok || started.data?.status !== 'pending' || !signIn) endCustomMcpSignIn(signIn);
+  if (!started.ok) return started;
+  const status = started.data?.status;
+  if (status === 'confirm_login_hosts') {
+    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    return { ok: false, code: 'confirm_login_hosts', loginHosts };
+  }
+  const name = typeof started.data?.name === 'string' ? started.data.name : '';
+  if (status === 'connected') return connectedFrom(started.data, name);
+  if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
+  const finished = await customMcpWebSignIn(signIn, started.data);
+  return finished.ok ? connectedFrom(finished.data, name) : finished;
 }
 
 export async function customMcpSummary(id: string): Promise<CustomMcpSummaryResult> {
   if (isElectron && typeof bridge.customMcpSummary === 'function') return bridge.customMcpSummary({ id });
+  // cowork-server has no summary route; the panel shows the connection list's label.
   return CUSTOM_MCP_UNAVAILABLE;
 }
 
 export async function customMcpTools(id: string): Promise<CustomMcpToolsResult> {
   if (isElectron && typeof bridge.customMcpTools === 'function') return bridge.customMcpTools({ id });
-  return CUSTOM_MCP_UNAVAILABLE;
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  const path = connectionPath(id);
+  if (!path) return NOT_A_CONNECTION;
+  const answer = await customMcpRequest('GET', `${path}/tools`, CUSTOM_MCP_LISTING_TIMEOUT_MS);
+  if (!answer.ok) return answer;
+  const { revision, ...result } = toolsFrom(answer.data);
+  return revision === null ? result : { ...result, revision };
 }
 
-export async function customMcpSetTools(id: string, tools: string[]): Promise<CustomMcpSetToolsResult> {
+/** Saves which tools are on. On the web, `revision` is the one read with the
+ *  list on screen; auth refuses it as `stale_revision` once the list changed. */
+export async function customMcpSetTools(id: string, tools: string[], revision?: number): Promise<CustomMcpSetToolsResult> {
   if (isElectron && typeof bridge.customMcpSetTools === 'function') return bridge.customMcpSetTools({ id, tools });
-  return CUSTOM_MCP_UNAVAILABLE;
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  if (revision === undefined) return { ok: false, code: 'stale_revision', reason: '' };
+  const path = connectionPath(id);
+  if (!path) return NOT_A_CONNECTION;
+  const answer = await customMcpRequest('PUT', `${path}/tools`, CUSTOM_MCP_REQUEST_TIMEOUT_MS, { tools, tools_revision: revision });
+  if (!answer.ok) return answer;
+  const saved = toolsFrom(answer.data);
+  const allowed = saved.tools.filter((tool) => tool.allowed).map((tool) => tool.name);
+  // Only a whole stored list replaces the one on screen.
+  if (!Array.isArray(answer.data?.tools) || saved.revision === null) return { ok: true, tools: allowed };
+  return { ok: true, tools: allowed, saved: saved.tools, revision: saved.revision };
 }
 
 export async function customMcpReconnect(id: string, confirmedLoginHosts?: string[]): Promise<CustomMcpReconnectResult> {
   if (isElectron && typeof bridge.customMcpReconnect === 'function') {
     return bridge.customMcpReconnect({ id, ...(confirmedLoginHosts ? { confirmedLoginHosts } : {}) });
   }
-  return CUSTOM_MCP_UNAVAILABLE;
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  // No Cancel is offered during this request; one pressed elsewhere stops before the login page.
+  const path = connectionPath(id);
+  if (!path) return NOT_A_CONNECTION;
+  const signIn = confirmedLoginHosts ? beginCustomMcpSignIn() : null;
+  if (signIn && !signIn.popup) {
+    endCustomMcpSignIn(signIn);
+    return POPUP_BLOCKED;
+  }
+  const started = await customMcpRequest('POST', `${path}/reconnect`, CUSTOM_MCP_RELAY_TIMEOUT_MS,
+    confirmedLoginHosts ? { confirmed_login_hosts: confirmedLoginHosts } : {});
+  if (!started.ok || started.data?.status !== 'pending' || !signIn) endCustomMcpSignIn(signIn);
+  if (!started.ok) return started;
+  const status = started.data?.status;
+  if (status === 'confirm_login_hosts') {
+    const loginHosts = Array.isArray(started.data.login_hosts) ? started.data.login_hosts.map(String) : [];
+    return { ok: false, code: 'confirm_login_hosts', loginHosts };
+  }
+  if (status === 'connected') return { ok: true };
+  if (status !== 'pending' || !signIn) return { ok: false, code: 'unreadable_response', reason: '' };
+  const finished = await customMcpWebSignIn(signIn, started.data);
+  return finished.ok ? { ok: true } : finished;
 }
 
 export async function customMcpDisconnect(id: string): Promise<CustomMcpDisconnectResult> {
   if (isElectron && typeof bridge.customMcpDisconnect === 'function') return bridge.customMcpDisconnect({ id });
-  return CUSTOM_MCP_UNAVAILABLE;
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  const path = connectionPath(id);
+  if (!path) return NOT_A_CONNECTION;
+  const answer = await customMcpRequest('DELETE', path, CUSTOM_MCP_REQUEST_TIMEOUT_MS);
+  if (!answer.ok) return answer;
+  // auth revokes at the server when it can and deletes the row either way; it does not say which.
+  return { ok: true, revoked: false };
+}
+
+/** Web only: finishes a sign-in on the completion page, for the member signed in here. */
+export async function customMcpFinish(completion: string): Promise<CustomMcpFinishResult> {
+  if (isElectron) return CUSTOM_MCP_UNAVAILABLE;
+  const answer = await customMcpRequest('POST', '/finish', CUSTOM_MCP_RELAY_TIMEOUT_MS, { completion });
+  if (!answer.ok) return answer;
+  return { ok: true, name: typeof answer.data?.name === 'string' ? answer.data.name : '' };
 }
 
 // What main returns for a Notion page search or fetch: the server's JSON, the
@@ -1266,6 +1659,23 @@ export async function notionFetchPage(name: string, page: string): Promise<Notio
     return bridge.notionFetchPage({ name, page });
   }
   return null;
+}
+
+export type PublishApprovalBridgeResult = NotionPagesBridgeResult;
+
+// Desktop: main sends the app secret an approval needs. An Electron shell from
+// before this bridge answers `unsupported`, so the dialog asks for an app
+// update instead of sending a request the server refuses. The web build has
+// no secret to send and gets null: the caller makes the request itself.
+export async function publishWithApproval(opts: {
+  kind: 'publish' | 'update';
+  path: string;
+  access?: Record<string, unknown>;
+  approvedDatasources: { engine: string; name: string }[];
+}): Promise<PublishApprovalBridgeResult | { ok: false; reason: 'unsupported' } | null> {
+  if (!isElectron) return null;
+  if (typeof bridge.publishWithApproval !== 'function') return { ok: false, reason: 'unsupported' };
+  return bridge.publishWithApproval(opts);
 }
 
 export interface DrivePickerFile {
@@ -1608,6 +2018,8 @@ export async function oauthCancel(): Promise<void> {
   if (isElectron && typeof bridge.oauthCancel === 'function') {
     await bridge.oauthCancel();
   }
+  // Web: the one login this tab can be waiting on is a custom MCP sign-in.
+  if (isWeb) cancelCustomMcpSignIn();
 }
 
 // ── MindsHub onboarding bridge ──────────────────────────────────
@@ -1812,6 +2224,28 @@ export async function mindshubOrgIconUris(urls: Record<string, string>): Promise
   }
 }
 
+export type { ArtifactSharePermission };
+
+/**
+ * Desktop only: whether the active organization lets this person share an
+ * artifact with everyone in it, read by main from auth. Null on web and on a
+ * desktop shell older than this call, where the Share panel stays as it was.
+ */
+export async function mindshubArtifactSharePermission(): Promise<ArtifactSharePermission | null> {
+  if (!isElectron || typeof bridge.mindshubArtifactSharePermission !== 'function') return null;
+  try {
+    const answer = await bridge.mindshubArtifactSharePermission();
+    return {
+      sessionCredential: answer?.sessionCredential !== false,
+      known: answer?.known === true,
+      canShareArtifactsOrg: answer?.canShareArtifactsOrg === true,
+    };
+  } catch (error) {
+    diagnostic("renderer.platform.host", "WARNING", "host_could_not_read_the_artifact_share_permission", '[host] could not read the artifact share permission', error);
+    return { sessionCredential: true, known: false, canShareArtifactsOrg: false };
+  }
+}
+
 export async function mindshubSwitchOrg(organizationId: string): Promise<SwitchMindsOrgResult> {
   if (isElectron) {
     if (typeof bridge.mindshubSwitchOrg === 'function') {
@@ -1888,24 +2322,7 @@ export function onMindsHubCredentialChanged(cb: () => void): () => void {
   return () => {};
 }
 
-// Where the refresh token is stored: macOS keychain (true) or a plaintext
-// file under ~/.cowork (false). Electron-only — the web shell has no local
-// token store, so both wrappers no-op to a safe default.
-export async function getKeychainPref(): Promise<boolean> {
-  if (isElectron && typeof bridge.getKeychainPref === 'function') {
-    return (await bridge.getKeychainPref()).enabled;
-  }
-  return false;
-}
-
-export async function setKeychainPref(enabled: boolean): Promise<boolean> {
-  if (isElectron && typeof bridge.setKeychainPref === 'function') {
-    return (await bridge.setKeychainPref(enabled)).ok;
-  }
-  return false;
-}
-
-// Whether the desktop's agent sends its anonymous usage events, the shared
+// Whether the desktop's agent sends its usage events, the shared
 // browser's included (COWORK_USAGE_EVENTS in the account's dotenv; on unless
 // turned off). Null where the shell can't say: the web, or an older shell.
 export async function getUsageEventsPref(): Promise<boolean | null> {
@@ -2030,6 +2447,7 @@ export const host = {
   isElectron,
   isMobileShell,
   mobileShell,
+  keepScreenAwake,
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,
@@ -2084,6 +2502,8 @@ export const host = {
   drainUpdateJournal,
   ackUpdateJournal,
   setScheduleKeepAwake,
+  watchUpdateState,
+  applyUpdates,
   checkForUpdates,
   getShellUpdate,
   getShellSupport,
@@ -2101,11 +2521,10 @@ export const host = {
   canPickOrganization,
   mindshubSetUserKey,
   mindshubListOrgs,
+  mindshubArtifactSharePermission,
   mindshubSwitchOrg,
   mindshubGetCachedToken,
   onMindsHubAuthChanged,
-  getKeychainPref,
-  setKeychainPref,
   getUsageEventsPref,
   setUsageEventsPref,
   getAccessToken,
@@ -2119,8 +2538,11 @@ export const host = {
   customMcpSetTools,
   customMcpReconnect,
   customMcpDisconnect,
+  customMcpRedirectUri,
+  customMcpFinish,
   notionSearchPages,
   notionFetchPage,
+  publishWithApproval,
   onOAuthRefreshError,
   pickDriveFiles,
   cancelDrivePicker,

@@ -1024,7 +1024,9 @@
       "noComputer": "没有可运行此任务的电脑。",
       "noAgent": "没有可用的编程智能体。",
       "modelRestricted": "管理员已限制此模型。请选择其他模型。",
+      "zdrRestricted": "零数据保留已开启，且此模型不符合 ZDR 要求。请选择其他模型。",
       "addCredits": "请充值，或选择可用的模型。",
+      "addCreditsMember": "请让你所在组织的管理员充值，或选择可用的模型。",
       "noModels": "没有可用的编程模型。",
       "chooseModel": "选择模型以继续。",
       "chooseFolder": "选择文件夹以继续。",
@@ -1420,13 +1422,17 @@
     "moreOptions": "更多选项",
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
-    "allowWrites": "允许编辑"
+    "allowWrites": "允许编辑",
+    "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
+    "viewUsage": "查看用量",
+    "turnOnBalanceUse": "开启余额使用"
   },
   "composerNotices": {
     "thisModel": "此模型",
     "insufficientCredits": {
       "title": "{model} 需要积分",
-      "body": "请充值或选择其他模型，然后在此任务中继续。"
+      "body": "请充值或选择其他模型，然后在此任务中继续。",
+      "bodyMember": "请让你所在组织的管理员充值，或选择其他模型，然后在此任务中继续。"
     },
     "authFailed": {
       "title": "你的登录信息与此服务器不匹配",
@@ -1436,17 +1442,41 @@
       "title": "{model} 不可用",
       "body": "请选择其他模型，然后在此任务中继续。"
     },
+    "zdrRestricted": {
+      "title": "{model} 在零数据保留模式下不可用",
+      "body": "你所在组织已开启零数据保留，因此此模型不可用。请选择其他模型，然后继续此任务。"
+    },
     "rateLimited": {
       "title": "MindsHub 收到的请求过于频繁",
       "body": "本轮已停止。请稍等片刻，然后在此任务中继续。"
     },
     "allowanceExhausted": {
       "title": "你的免费额度已用完",
-      "body": "立即充值即可继续，或等待额度恢复后在此任务中继续。"
+      "body": "立即充值即可继续，或等待额度重置后在此任务中继续。",
+      "bodyMember": "请让你所在组织的管理员充值，或等待额度重置后在此任务中继续。"
+    },
+    "windowBalanceOff": {
+      "title": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
+      "body": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "bodyMember": "已暂停至额度重置。请让你组织的所有者开启余额使用。",
+      "bodyUntil": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "bodyUntilMember": "已暂停至 {time}。请让你组织的所有者开启余额使用。",
+      "bodyFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "bodyFundsMember": "已暂停至额度重置。请让你组织的所有者开启余额使用并充值。",
+      "bodyUntilFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "bodyUntilFundsMember": "已暂停至 {time}。请让你组织的所有者开启余额使用并充值。"
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} 不在你的套餐内",
+      "body": "升级，或在账单中开启余额使用后按 API 价格使用。",
+      "bodyMember": "请让你组织的所有者开启余额使用。",
+      "bodyFunds": "升级，或在账单中开启余额使用并充值后按 API 价格使用。",
+      "bodyFundsMember": "请让你组织的所有者开启余额使用并充值。"
     },
     "freeAirPaused": {
-      "title": "免费的 MindsHub Air 已暂停",
-      "body": "每日预算重置后会恢复。如需立即继续，请充值或选择其他模型。"
+      "title": "免费模型已暂停",
+      "body": "每日预算重置后会恢复。如需立即继续，请充值或选择其他模型。",
+      "bodyMember": "每日预算重置后会恢复。如需立即继续，请让你所在组织的管理员充值，或选择其他模型。"
     },
     "notStarted": {
       "title": "任务未开始",
@@ -1633,6 +1663,7 @@
       "label": "默认",
       "title": "由 {product} 根据每个任务的文件夹和计算机来选择。"
     },
+    "initializeAndStart": "初始化 Git 并启动任务",
     "initializeGit": "初始化 Git",
     "initializeFailed": "无法初始化 Git。请重试。",
     "unavailable": "此文件夹没有可用的工作区模式。",

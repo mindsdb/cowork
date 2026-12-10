@@ -10,10 +10,12 @@ const { projectFolders } = vi.hoisted(() => ({ projectFolders: vi.fn() }));
 const computer = {
   schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
   last_seen_at: '2026-08-23T09:00:00Z',
-  capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['zsh'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+  capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['zsh'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
 };
 
 vi.mock('../../platform/host', () => ({
+  // Console links read the signed-in account (useConsoleLink).
+  getAccessToken: () => Promise.resolve(null),
   host: { pickCodeFolder: vi.fn(), getPathForFile: vi.fn(() => '') },
   onMindsHubCredentialChanged: () => () => {},
 }));

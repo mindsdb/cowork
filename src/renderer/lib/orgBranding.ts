@@ -417,6 +417,12 @@ export interface ResolvedLook {
   logo: string | null;
   logoSource: LookSource;
   /**
+   * The collapsed sidebar's square mark: the icon of whoever set the logo
+   * (the org's, or the deployment's), since a wide logo doesn't fit the
+   * rail. Null falls back to the logo.
+   */
+  railIcon: string | null;
+  /**
    * The tab icon to apply. Null keeps the page's own icon, which is the
    * deployment brand's when it sets one and stock otherwise.
    */
@@ -554,6 +560,9 @@ export function resolveLook({
     greetingSource: greeting.source,
     logo: logo.value,
     logoSource: logo.source,
+    railIcon: logo.source === 'org'
+      ? activeOrg?.iconUrl ?? null
+      : logo.source === 'deployment' ? deployment.iconUrl ?? null : null,
     favicon,
     lockedByOrg: {
       style: skin.locked,

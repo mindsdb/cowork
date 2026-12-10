@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, win32 } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { assertSetupPassed, packageIdentity, validateManifest } from './macos-setup-contract.mjs';
+import yaml from 'js-yaml';
+import { assertWindowsSignature, readWindowsSignatures } from './windows-signatures.mjs';
+import { assertSetupPassed, inspectableCopy, packageIdentity, validateManifest } from './macos-setup-contract.mjs';
 import { appEnvironment, assertRemoved, assertTrimmed, installedExecutable, removalPlan, rootsToRemove, ROOT_AUTO_UPDATE_BACKUP, ROOT_BACKUP } from './windows-setup-contract.mjs';
 
 const R3 = 'D69B561148F01C77C54578C10926DF5B856976AD';
@@ -67,6 +69,39 @@ test('the harness checks the emptied AuthRoot before it turns root downloads bac
   assert.ok(removed > 0 && removed < downloadsOn && downloadsOn < smoke.indexOf('assertTrimmed(await rootStores('));
 });
 
+test('the harness launches the installed exe before it copies it, and stops what is left from the install folder', () => {
+  const smoke = readFileSync(resolve('scripts/windows-setup-smoke.mjs'), 'utf8');
+  const at = (text) => {
+    const index = smoke.indexOf(text);
+    assert.ok(index > 0, text);
+    return index;
+  };
+  assert.ok(at("result.failingStep = 'Verify installed signatures'") < at("result.failingStep = 'Check release fuses'"));
+  assert.ok(at("result.failingStep = 'Check release fuses'") < at('await checkLaunches(installedApp)'));
+  assert.ok(at('await checkLaunches(installedApp)') < at("await stopInstalledApp(installed.installLocation, 'stopped-after-launch-checks.txt')"));
+  assert.ok(at("await stopInstalledApp(installed.installLocation, 'stopped-after-launch-checks.txt')") < at("result.failingStep = 'Open signed app'"));
+  assert.ok(at("result.failingStep = 'Open signed app'") < at("result.failingStep = 'Prepare inspectable copy'"));
+  assert.ok(at("result.failingStep = 'Prepare inspectable copy'") < at("result.failingStep = 'Trim root store'"));
+  assert.match(smoke, /const installedApp = \{ executable: installed\.executable,/);
+  // The install-folder sweep runs whether the checks pass or throw.
+  assert.match(smoke, /\} finally \{\n\s+await stopInstalledApp\(installed\.installLocation, 'stopped-after-launch-checks\.txt'\);\n\s+\}/);
+});
+
+test('Windows preparation checks the unpacked app fuses before handing it to the signer', () => {
+  const { jobs } = yaml.load(readFileSync(resolve('.github/workflows/build-windows-installer.yml'), 'utf8'));
+  const steps = jobs.prepare.steps;
+  const build = steps.findIndex(step => step.name === 'Prepare the unpacked Windows app');
+  const check = steps.findIndex(step => step.name === 'Check release fuses');
+  const upload = steps.findIndex(step => step.name === 'Upload the unpacked app for the signing job');
+  assert.ok(build >= 0 && build < check && check < upload);
+  assert.equal(steps[check].if, undefined);
+  assert.equal(steps[check].env.COWORK_BUILD_KIND, '${{ inputs.build_kind }}');
+  assert.match(steps[check].run, /node scripts\/channel-identity\.mjs value productName/);
+  assert.match(steps[check].run, /node scripts\/release-app-check\.mjs "release\/win-unpacked\/\$product\.exe"/);
+  assert.equal(steps[upload].with.path, 'release/win-unpacked/');
+  assert.equal(jobs.build.needs, 'prepare');
+});
+
 test('the app gets a fresh profile and system folders only, never CI tokens or runner tools', () => {
   const runner = {
     SystemRoot: 'C:\\Windows', SystemDrive: 'C:', PATHEXT: '.COM;.EXE;.BAT;.CMD', ProgramData: 'C:\\ProgramData',
@@ -98,6 +133,18 @@ test('the installed executable comes from the channel\'s own uninstall registrat
   assert.throws(() => installedExecutable([prod, { ...prod }], 'MindsHub Cowork', programs), /found 2/);
   for (const displayIcon of ['C:\\Windows\\System32\\cmd.exe,0', `${programs}\\MindsHub Cowork\\icon.ico`, `${programs}\\MindsHub Cowork.exe`, `${programs}\\a\\b\\MindsHub Cowork.exe`, 'C:\\Users\\other\\MindsHub Cowork\\MindsHub Cowork.exe']) {
     assert.throws(() => installedExecutable([{ ...prod, displayIcon }], 'MindsHub Cowork', programs), /per-user Programs folder/, displayIcon);
+  }
+});
+
+test('the inspectable copy keeps the install folder\'s name in a fresh folder and launches the executable inside it', () => {
+  const staging = registration('MindsHub Cowork (Staging) 2.261023.1-722.ge5d59fbb', `${programs}\\anton\\MindsHub Cowork (Staging).exe,0`);
+  const { installLocation, executable } = installedExecutable([staging], 'MindsHub Cowork (Staging)', programs);
+  assert.deepEqual(inspectableCopy(installLocation, executable, 'D:\\a\\_temp\\cowork-app-x', win32), {
+    root: 'D:\\a\\_temp\\cowork-app-x\\anton',
+    executable: 'D:\\a\\_temp\\cowork-app-x\\anton\\MindsHub Cowork (Staging).exe',
+  });
+  for (const outside of [installLocation, `${programs}\\MindsHub Cowork\\MindsHub Cowork.exe`, `${programs}\\anton-old\\MindsHub Cowork (Staging).exe`]) {
+    assert.throws(() => inspectableCopy(installLocation, outside, 'D:\\a\\_temp\\cowork-app-x', win32), /not inside the installed app/, outside);
   }
 });
 
@@ -214,4 +261,28 @@ test('the observer preserves installer rejection, error and cancellation without
   const child = setupObserver(() => assert.fail('subframe invoked IPC'), false);
   assert.equal(child.bridge, undefined);
   assert.equal(child.ipcRenderer.eventNames().length, 0);
+});
+
+test('signature checks require the installed file, a trusted publisher, and a timestamp', () => {
+  const report = { file: 'MindsHub Cowork (Staging).exe', status: 'Valid', signerSubject: 'CN="Mindsdb, Inc.", O="Mindsdb, Inc."', timestampSubject: 'CN=Timestamp' };
+  const check = overrides => assertWindowsSignature({ ...report, ...overrides }, 'Mindsdb, Inc.');
+  assert.doesNotThrow(() => check({}));
+  assert.throws(() => check({ status: 'NotSigned' }), /exe: Authenticode status is NotSigned/);
+  assert.throws(() => check({ file: 'Uninstall MindsHub Cowork (Staging).exe', status: 'Missing' }), /Uninstall .*Missing/);
+  assert.throws(() => check({ signerSubject: 'CN=Mindsdb, O=Another Company' }), /expected publisher/);
+  assert.throws(() => check({ timestampSubject: null }), /no timestamp/);
+});
+
+test('the Windows signature inventory reports and rejects a missing uninstaller', { skip: process.platform !== 'win32' }, async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cowork-missing-uninstaller-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const app = join(directory, 'MindsHub Cowork (Staging).exe');
+  const uninstaller = join(directory, 'Uninstall MindsHub Cowork (Staging).exe');
+  copyFileSync(process.execPath, app);
+
+  const reports = await readWindowsSignatures(app, { installed: true });
+  const missing = reports.find(report => report.file === uninstaller);
+  assert.ok(missing, 'The inventory must include the expected uninstaller even when it is absent.');
+  assert.equal(missing.status, 'Missing');
+  assert.throws(() => assertWindowsSignature(missing), { message: `${uninstaller}: Authenticode status is Missing.` });
 });

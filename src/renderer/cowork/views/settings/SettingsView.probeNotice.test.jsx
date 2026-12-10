@@ -26,6 +26,8 @@ const hostMock = vi.hoisted(() => ({
   getAccessToken: vi.fn(async () => ''),
 }));
 vi.mock('../../../platform/host', () => hostMock);
+const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
+vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 
 const analyticsMock = vi.hoisted(() => ({
   resetDeviceIdentity: vi.fn(),
@@ -37,7 +39,10 @@ vi.mock('../ChannelsView', () => ({ default: () => <div data-testid="channels-st
 import SettingsView, { MindsProbeNotice, UnavailableModelHint } from './SettingsView';
 import { HubUsageContext } from '../../lib/hubUsageContext';
 import { formatResetTime, NO_FREE_GRANT_SENTENCE } from '../../lib/usageWarnings';
-import { MINDS_BILLING_URL, MINDS_BUDGETS_DENIAL_URL, MINDS_ADD_FUNDS_URL } from '../../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_BUDGETS_DENIAL_URL, MINDS_ADD_FUNDS_URL, consoleUrlFor } from '../../../lib/mindsUrls';
+
+// Console links name the session's organization and account (ENG-4333).
+const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
 
 function Harness({ initialSettings, usage = null }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -88,7 +93,7 @@ const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
 
 const hubUsage = (freeTokens) => ({
   reachable: true,
-  isBillingOwner: false,
+  isBillingOwner: true,
   freeTokens,
   balance: { usd: 0, canConsume: false, hasToppedUp: false, alert: 'depleted' },
   autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },
@@ -113,13 +118,13 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     expect(screen.queryByText(/failed its last test/)).toBeNull();
   });
 
-  it('the daily fuse says free Air is paused until it lifts, and Add funds records its own trigger', async () => {
+  it('the daily fuse says free models are paused until it lifts, and Add funds records its own trigger', async () => {
     const user = userEvent.setup();
     const lifts = inHours(6);
     spies.testProviders.mockResolvedValue(probeFailure('HTTP 429', { code: 'free_air_daily_spend_fuse_exceeded', resetAt: lifts }));
     render(<Harness initialSettings={baseSettings()} />);
 
-    const copy = `Free MindsHub Air is paused for everyone until ${formatResetTime(lifts)}. This doesn't use your allowance. Add funds to keep working now.`;
+    const copy = `Free models are paused for everyone until ${formatResetTime(lifts)}. This doesn't use your allowance. Add funds to keep working now.`;
     await waitFor(() => expect(screen.getAllByText(copy).length).toBeGreaterThan(0));
     expect(screen.queryByText(/No credits available/i)).toBeNull();
     expect(analyticsMock.trackBillingOpened).not.toHaveBeenCalled(); // render is not a click
@@ -128,10 +133,10 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
 
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('free_air_paused_notice');
     // Not the billing owner, so the funds action opens the billing page itself.
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });
 
-  it('a spent allowance names the refill time the gate sent when the org has a grant', async () => {
+  it('a spent allowance names the reset time the gate sent when the org has a grant', async () => {
     const user = userEvent.setup();
     const refill = inHours(2);
     spies.testProviders.mockResolvedValue(probeFailure('HTTP 429', { code: 'included_allowance_exhausted', resetAt: refill }));
@@ -140,16 +145,16 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       usage={hubUsage({ limit: 100, used: 100, remaining: 0, resetsAt: refill })}
     />);
 
-    const copy = `Your free MindsHub Air allowance is used up and your balance is empty. Add funds to keep working, or wait for it to refill at ${formatResetTime(refill)}.`;
+    const copy = `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(refill)}.`;
     await waitFor(() => expect(screen.getAllByText(copy).length).toBeGreaterThan(0));
 
     await user.click(screen.getAllByRole('button', { name: /Add funds/ })[0]);
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('allowance_used_notice');
   });
 
-  it('a spent allowance on an org with no free grant says so and names no refill', async () => {
+  it('a spent allowance on an org with no free grant says so and names no reset', async () => {
     /* Auth still sends a reset instant to a no-grant org until its gate change
-       ships. Nothing refills there, so the notice must not repeat it. */
+       ships. Nothing resets there, so the notice must not repeat it. */
     const fromGate = inHours(2);
     spies.testProviders.mockResolvedValue(probeFailure('HTTP 429', { code: 'included_allowance_exhausted', resetAt: fromGate }));
     render(<Harness
@@ -158,7 +163,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     />);
 
     await waitFor(() => expect(screen.getAllByText(`${NO_FREE_GRANT_SENTENCE} Your balance is empty, so add funds to continue.`).length).toBeGreaterThan(0));
-    expect(screen.queryByText(/refill/i)).toBeNull();
+    expect(screen.queryByText(/reset|available at/i)).toBeNull();
   });
 
   it('a spent budget links to Budgets, never asks for funds, and names Air while it has room', async () => {
@@ -169,7 +174,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       usage={hubUsage({ limit: 100, used: 10, remaining: 90, resetsAt: inHours(2) })}
     />);
 
-    const copy = "A budget is used up. Paid models can't run until an administrator raises it in Budgets. MindsHub Air still works while its free allowance lasts.";
+    const copy = "A budget is used up. Paid models can't run until an administrator raises it in Budgets. MindsHub Air still works while your free allowance lasts.";
     await waitFor(() => expect(screen.getAllByText(copy).length).toBeGreaterThan(0));
     expect(screen.queryByRole('button', { name: /Add funds|Top up/ })).toBeNull();
     expect(screen.queryByText(/failed its last test/)).toBeNull();
@@ -177,7 +182,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     await user.click(screen.getAllByRole('button', { name: /View budgets/ })[0]);
     expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('budget_notice');
     // The test call was refused, so the console counts the visit as a denial's.
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(new URL(MINDS_BUDGETS_DENIAL_URL).toString());
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BUDGETS_DENIAL_URL));
   });
 
   it('a spent budget does not name Air when the org has no free grant', async () => {
@@ -217,14 +222,14 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       .mockResolvedValue(probeFailure('HTTP 500: upstream error'));
     render(<Harness initialSettings={baseSettings()} />);
 
-    await waitFor(() => expect(screen.getAllByText(/Free MindsHub Air is paused for everyone/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/Free models are paused for everyone/).length).toBeGreaterThan(0));
 
     // Save re-tests a failed provider.
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
 
     await waitFor(() => expect(spies.testProviders).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getAllByText(/MindsHub failed its last test/).length).toBeGreaterThan(0));
-    expect(screen.queryByText(/Free MindsHub Air is paused/)).toBeNull();
+    expect(screen.queryByText(/Free models are paused/)).toBeNull();
   });
 
   it('a 429 the sidecar classified with no MindsHub reason gets the generic warning, never "No credits"', async () => {
@@ -256,13 +261,13 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       });
     render(<Harness initialSettings={baseSettings()} />);
 
-    await waitFor(() => expect(screen.getAllByText(/Free MindsHub Air is paused for everyone/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText(/Free models are paused for everyone/).length).toBeGreaterThan(0));
 
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
 
     await waitFor(() => expect(spies.testProviders).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getAllByText(/MindsHub failed its last test/).length).toBeGreaterThan(0));
-    expect(screen.queryByText(/Free MindsHub Air is paused/)).toBeNull();
+    expect(screen.queryByText(/Free models are paused/)).toBeNull();
     expect(screen.queryByText(/No credits available/i)).toBeNull();
   });
 
@@ -270,7 +275,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     spies.testProviders.mockResolvedValue(probeFailure('HTTP 429', { code: 'free_air_daily_spend_fuse_exceeded', resetAt: inHours(6) }));
     render(<Harness initialSettings={baseSettings()} />);
 
-    await waitFor(() => expect(screen.getByText('Free MindsHub Air is paused right now.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Free models are paused right now.')).toBeInTheDocument());
     expect(screen.queryByText(/Rate limited/)).toBeNull();
   });
 
@@ -291,6 +296,21 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
   });
 });
 
+describe('the plan-limit notice with balance use off (ENG-4707)', () => {
+  it('offers the setting, and funds too when the balance is empty', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 12 } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds →' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on balance use →' }));
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 0, alert: 'depleted' } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached, and your balance is empty.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add funds →' })).toBeInTheDocument();
+  });
+});
+
 describe('credit links open the add-credits dialog for a billing owner', () => {
   it.each([
     [true, MINDS_ADD_FUNDS_URL],
@@ -302,7 +322,7 @@ describe('credit links open the add-credits dialog for a billing owner', () => {
 
     await user.click(screen.getByRole('button', { name: 'Top up balance →' }));
 
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(url);
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(url));
   });
 
   it.each([
@@ -315,6 +335,79 @@ describe('credit links open the add-credits dialog for a billing owner', () => {
 
     await user.click(screen.getByRole('button', { name: 'Top up your balance' }));
 
-    expect(hostMock.host.openExternal).toHaveBeenCalledWith(url);
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(url));
+  });
+});
+
+describe('a member who cannot add funds', () => {
+  const member = { reachable: true, isBillingOwner: false, walletCanConsume: false, freeTokens: { limit: 100, used: 100, remaining: 0, resetsAt: inHours(3) } };
+  const LINKS = [/Top up balance/, /Add funds/, /Top up your balance/];
+  const noLinks = () => { for (const name of LINKS) expect(screen.queryByRole('button', { name })).toBeNull(); };
+
+  it.each([
+    ['no-credits', { kind: 'no_credits' }],
+    ['spent-allowance', { kind: 'allowance_used', resetAt: inHours(3) }],
+    ['daily-fuse', { kind: 'paused', resetAt: inHours(6) }],
+  ])('is asked to get an admin to add funds on the %s notice, with no link to pay', (_label, notice) => {
+    render(<MindsProbeNotice notice={notice} usage={member} isBillingOwner={false} />);
+    expect(screen.getByText(/Ask an admin of your organization to add funds/)).toBeInTheDocument();
+    noLinks();
+  });
+
+  it('gets no Add funds link on the plan-limit notice when the wallet is empty, and an owner does', () => {
+    const empty = { balance: { usd: 0, canConsume: false, alert: 'depleted' } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty }} isBillingOwner={false} />);
+    expect(screen.queryByRole('button', { name: /Add funds/ })).toBeNull();
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, ...empty, isBillingOwner: true }} isBillingOwner />);
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
+  it('asks an owner to turn on balance use under a model outside the plan with balance use off, with no links', () => {
+    const plusOff = {
+      ...member,
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false },
+    };
+    const hint = (usage, asksAdmin) => (
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked asksAdmin={asksAdmin} />
+      </HubUsageContext.Provider>
+    );
+    const { unmount } = render(hint(plusOff, true));
+    expect(screen.getByText("Claude Opus 5 isn't in your plan, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.")).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+    render(hint({ ...plusOff, isBillingOwner: true }, false));
+    expect(screen.getByRole('button', { name: /balance use/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add funds/i })).toBeInTheDocument();
+  });
+
+  it('asks an owner to turn on balance use on the plan-limit notice, with no link for it', () => {
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, balance: { usd: 12, canConsume: true }, walletCanConsume: true }} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /balance use/ })).toBeNull();
+  });
+
+  it('asks a role that may add funds itself only for the setting, and keeps its Add funds links', () => {
+    const topUpOnly = { ...member, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      plan: { tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [], useBalanceBeyondPlan: false } };
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={topUpOnly} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+    unmount();
+    render(
+      <HubUsageContext.Provider value={{ usage: topUpOnly, providerType: 'minds-cloud', refresh: () => {} }}>
+        <UnavailableModelHint label="Claude Opus 5" tierLocked />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText(/^Claude Opus 5 isn't in your plan\. Ask an owner of your organization to turn on balance use\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+  });
+
+  it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {
+    render(<UnavailableModelHint label="Claude Opus 5" asksAdmin />);
+    expect(screen.getByText('Claude Opus 5 needs credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    noLinks();
   });
 });

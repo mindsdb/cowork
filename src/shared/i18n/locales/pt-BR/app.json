@@ -70,6 +70,7 @@
     "needFolder": "Escolha um projeto com uma pasta antes de iniciar o Claude Code.",
     "needModel": "Escolha um modelo antes de iniciar o Claude Code.",
     "noKey": "Nenhuma chave de API do MindsHub configurada — entre com o MindsHub ou adicione uma chave em Configurações antes de usar o modo de código.",
+    "noTurnKey": "A chave do MindsHub para esta organização ainda não está disponível. Reconecte e tente novamente.",
     "createFailed": "Não foi possível criar a tarefa do Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Excluir o projeto \"{name}\"?",
     "messageExternal": "O projeto e suas conversas serão removidos. Sua pasta {path} continua onde está e seus próprios arquivos nela não são alterados, embora as pastas skills/ e .anton/ do Cowork fiquem dentro dela. Isso não pode ser desfeito.",
     "message": "Todas as conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
+    "messageShared": "Suas conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
     "confirm": "Excluir projeto",
     "failed": "Não foi possível excluir este projeto. Nada foi removido; tente novamente."
   },
@@ -169,9 +171,11 @@
     "newVersion": "Nova versão disponível{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "A última tentativa de reinício falhou. A atualização continua baixada. Tente novamente para reiniciar.",
     "abortedHintReason": "A última tentativa de reinício falhou: {reason}. A atualização continua baixada. Tente novamente para reiniciar.",
+    "abortedHintAuthDeclined": "O macOS pediu permissão de administrador para substituir o app, e a solicitação foi recusada. A atualização continua baixada. Tente novamente e aprove a solicitação para reiniciar.",
     "debInstallStep": "execute {command} na pasta onde você o baixou",
     "otaHint": "Recarrega o app para concluir a atualização{hasVersion, select, yes { para {version}} other {}}. Ela também é aplicada sozinha na próxima vez que você abrir o app.",
-    "otaFailed": "Falha na atualização{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Falha na atualização{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "O servidor não conseguiu iniciar após a atualização. Reinicie o app para recuperá-lo."
   },
   "shellSupport": {
     "tooOld": {
@@ -266,14 +270,18 @@
     "stayQueued": "{agent} não pode recebê-la agora. Ela continua na fila."
   },
   "voiceCall": {
-    "backToCall": "Voltar para a chamada com {agent}",
-    "onCall": "Em uma chamada com {agent}",
+    "backToCall": "Voltar ao modo de voz",
+    "onCall": "Modo de voz ativo",
     "callBackPending": "{agent} vai ligar de volta quando terminar",
-    "call": "Ligar para {agent}",
+    "call": "Modo de voz",
     "anotherCall": "Outra chamada está em andamento"
   },
   "notion": {
     "connectTitle": "Conectar o Notion?",
     "connectMessage": "Você precisa conectar seu workspace do Notion para adicionar páginas do Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Excluir # tarefa?} other {Excluir # tarefas?}}",
+    "message": "O histórico de conversa e as células de rascunho de cada tarefa serão removidos. Isso não pode ser desfeito."
   }
 }

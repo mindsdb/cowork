@@ -1,0 +1,142 @@
+name: PR test suite
+on:
+  workflow_call:
+    outputs:
+      source-url:
+        description: The passing source attempt used by this test suite.
+        value: ${{ jobs.evidence.outputs.source-url }}
+      superseded:
+        description: >-
+          "true" when a newer PR revision replaced this one before its fresh tests
+          ran. Every test job then skips, so the caller must fail PR tests.
+        value: ${{ jobs.evidence.outputs.superseded }}
+
+permissions:
+  contents: read
+
+jobs:
+  evidence:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      ((github.head_ref == 'staging' && github.base_ref == 'main') ||
+       github.event.action == 'labeled' || github.event.action == 'unlabeled')
+    runs-on: ubuntu-latest
+    # A failed checkout, verifier crash, or step timeout runs fresh tests instead of
+    # failing the suite. The step's own limit keeps the job's limit from firing.
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      source-url: ${{ steps.source.outcome == 'success' && (steps.source.outputs.ordinary_url || steps.source.outputs.reuse_url) || '' }}
+      ordinary: ${{ steps.source.outcome == 'success' && steps.source.outputs.ordinary == 'true' }}
+      reuse: ${{ steps.source.outcome == 'success' && steps.source.outputs.reuse == 'true' }}
+      superseded: ${{ steps.source.outcome == 'success' && steps.source.outputs.superseded == 'true' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        continue-on-error: true
+        with:
+          ref: ${{ github.head_ref == 'staging' && github.base_ref == 'main' && github.event.pull_request.head.sha || github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/ci_pr_evidence.py
+          sparse-checkout-cone-mode: false
+      - name: Check for equivalent results
+        id: source
+        if: hashFiles('scripts/ci_pr_evidence.py') != ''
+        continue-on-error: true
+        timeout-minutes: 27
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # No --complete-prefix: the staging run's fresh-only unit jobs share the
+        # `run-unit-tests / ` prefix. src/main/pr-test-scope.invariant.test.ts keeps
+        # the --group list equal to every staging job that reuse skips.
+        run: |
+          python3 scripts/ci_pr_evidence.py \
+            --source-workflow staging-build-deploy.yml --promotion-wait-seconds 0 \
+            --group 'run-unit-tests / windows-signing-contract' \
+            --runner 'run-unit-tests / windows-signing-contract=windows-latest' \
+            --group 'run-unit-tests / locked-server-install' \
+            --group 'run-unit-tests / typecheck' \
+            --group 'run-unit-tests / unit-shard (1)' \
+            --group 'run-unit-tests / unit-shard (2)' \
+            --group 'run-unit-tests / unit-shard (3)' \
+            --group 'run-unit-tests / unit-shard (4)' \
+            --group 'run-unit-tests / unit-shard (5)' \
+            --group 'run-unit-tests / test' \
+            --pr-workflow dev-build-deploy.yml --pr-group 'PR tests' \
+            --pr-fresh-group 'test-suite / run-unit-tests / typecheck' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (1)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (2)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (3)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (4)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (5)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / test' --ordinary-wait-seconds 1500
+
+  run-unit-tests:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}
+    uses: ./.github/workflows/tests-unit.yml
+    with:
+      reuse-staging: ${{ needs.evidence.outputs.reuse == 'true' }}
+
+  document-preview:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}
+    # The preview builds embed the actual checkout revision.
+    uses: ./.github/workflows/document-preview.yml
+
+  # The mobile shell (mobile/) only needs its native smoke build when the tested
+  # merge changes it. A path filter on a second `pull_request` workflow would be
+  # a second run tree, so the filter is a job here instead.
+  mobile-changes:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Does the tested merge change the mobile shell?
+        id: diff
+        run: |
+          set -euo pipefail
+          paths="$RUNNER_TEMP/mobile-paths"
+          if ! git diff --name-only --no-renames -z HEAD^1 HEAD > "$paths"; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            echo 'The changed paths are unavailable. Running native smoke tests.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          changed=false
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              mobile/*|.github/actions/retry/*|.github/workflows/pr-test-suite.yml|.github/workflows/mobile-smoke.yml|.github/workflows/build-android.yml)
+                changed=true
+                break ;;
+            esac
+          done < "$paths"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+  mobile-smoke:
+    # GitHub-hosted runners, no secrets. !cancelled() keeps it running when
+    # evidence skips.
+    needs: [mobile-changes]
+    if: ${{ !cancelled() && needs.mobile-changes.outputs.changed == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mobile-smoke.yml
+
+  workflow-lint:
+    needs: evidence
+    if: ${{ !cancelled() && needs.evidence.outputs.ordinary != 'true' && needs.evidence.outputs.superseded != 'true' }}
+    # actionlint, the caller/callee permission check, and a zizmor audit, shared
+    # with every other service repo.
+    permissions:
+      contents: read
+    uses: mindsdb/github-actions/.github/workflows/workflow-lint.yml@main
+    with:
+      default-permissions: read

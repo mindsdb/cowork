@@ -90,9 +90,16 @@ export function visibleFirstTake(firstTake) {
  * arrives, so the finished time runs at least that long: ending at the
  * server's stamp alone would come out shorter by however late the event
  * arrived, and the time would visibly drop as the turn finished.
+ *
+ * An event much later than its stamp means the stream dropped, as when a
+ * server restart cut a run, and reached this screen only on reconnecting.
+ * The local clock then measured the outage, so the server's stamp wins.
  */
+const LATE_END_MS = 10_000;
+
 export function liveTurnEndedAt(endedAt, now = Date.now()) {
-  return Math.max(endedAt ?? 0, now);
+  if (endedAt == null) return now;
+  return now - endedAt > LATE_END_MS ? endedAt : Math.max(endedAt, now);
 }
 
 export function initialStreamState() {
@@ -1028,7 +1035,9 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
         status: 'completed',
         startedAt: eventTs,
         completedAt: eventTs,
-        data: { markdown },
+        // The tool that wrote it: generate_artifact's is the build plan,
+        // which the chat shows as a card that folds once the answer is done.
+        data: { markdown, toolName: typeof event.tool_name === 'string' ? event.tool_name : '' },
       }],
     };
   }

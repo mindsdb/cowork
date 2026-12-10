@@ -47,6 +47,7 @@ export declare const MAX_EMAILS_PER_LOOKUP: 50;
 export declare const INVALID_EMAIL_CODE: 'invalid_email';
 export declare const INVALID_ID_CODE: 'invalid_id';
 export declare const SHARE_ORG_REQUIRED_CODE: 'share_org_required';
+export declare const PUBLISH_SHELL_TOO_OLD_CODE: 'publish_shell_too_old';
 
 /** One of `GET /hub/people/`'s two lookups. */
 export interface PeopleLookup {
@@ -130,6 +131,14 @@ export interface SkillAccessPayload {
   always_on: boolean;
 }
 
+/** `PUT /projects/{id}/sharing`'s body (ENG-4943). */
+export interface ProjectAccessPayload {
+  org_allowed: boolean;
+  allowed_team_ids: string[];
+  allowed_user_ids: string[];
+  notify?: boolean;
+}
+
 /** The same route's body from someone who may switch only "always on" (a
  *  member of a team the skill is shared with): the route keeps the audience. */
 export interface SkillAlwaysOnPayload {
@@ -157,14 +166,16 @@ export interface OrgRestrictedAccessPayload {
 export interface DesktopRestrictedAccessPayload {
   mode: 'restricted';
   emails: string[];
-  org_allowed: false;
+  org_allowed: boolean;
   owner_only: boolean;
   notify?: NotifyPayload;
 }
 
-/** The `access` an artifact save sends. */
+/** The `access` an artifact save sends. A website (MindsHub mode only)
+    carries no other field. */
 export type ArtifactAccessPayload =
   | { mode: 'public' }
+  | { mode: 'website' }
   | { mode: 'password'; password: string }
   | OrgRestrictedAccessPayload
   | DesktopRestrictedAccessPayload;
@@ -183,8 +194,12 @@ export function skillAccessRequest(
   options: { alwaysOn: boolean },
 ): SkillAccessPayload;
 export function skillAlwaysOnRequest(alwaysOn: boolean): SkillAlwaysOnPayload;
+export function projectAccessRequest(
+  audience: Pick<Audience, 'orgAllowed' | 'teamIds' | 'userIds'>,
+  options?: { notify?: boolean | null },
+): ProjectAccessPayload;
 export function orgRestrictedAccessRequest(audience: Audience & { ownerOnly: boolean }): OrgRestrictedAccessPayload;
-export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean }): DesktopRestrictedAccessPayload;
+export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean; orgAllowed?: boolean }): DesktopRestrictedAccessPayload;
 export function withNotifyRequest<P extends { mode: string }>(
   payload: P,
   notify: { userIds?: string[]; emails?: string[] } | null | undefined,

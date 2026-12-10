@@ -51,6 +51,25 @@
   color: var(--ink-3);
   background: var(--surface);
 }
+.artifact-feedback-notice .artifact-notice-action {
+  margin-left: 4px; padding: 0; border: 0; background: none; color: var(--accent);
+  font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.artifact-feedback-notice .artifact-notice-action:hover { text-decoration: underline; }
+.artifact-feedback-notice .artifact-notice-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.artifact-publish-changes {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 10px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  color: var(--ink-2); font: 500 11px/1 var(--font-body); white-space: nowrap; cursor: pointer;
+}
+.artifact-publish-changes:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+.artifact-publish-changes:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.artifact-publish-changes:disabled { cursor: default; opacity: .7; }
+.artifact-publish-changes-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.artifact-publish-changes-count {
+  min-width: 16px; padding: 2px 4px; border-radius: 8px; background: var(--accent-solid); color: var(--accent-solid-ink);
+  font-size: 10px; text-align: center; font-variant-numeric: tabular-nums;
+}
 .artifact-history-picker select { max-width: 150px; border: 0; outline: 0; color: inherit; background: transparent; font: 500 11px/1 var(--font-body); }
 
 .artifact-viewer-workarea { flex: 1; min-height: 0; display: flex; }
@@ -96,6 +115,9 @@
 .artifact-mode-rail-tab[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 13%, var(--surface)); color: var(--accent); }
 .artifact-mode-rail-tab[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--accent) 19%, var(--surface)); }
 .artifact-mode-rail-tab:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+.artifact-mode-rail-actions { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.artifact-mode-rail-action[aria-disabled="true"] { opacity: .45; cursor: default; }
+.artifact-mode-rail-action[aria-disabled="true"]:hover { background: transparent; color: var(--ink-3); }
 /* An inbox's counter: comments still to review, on the icon's corner. */
 .artifact-mode-rail .artifact-feedback-badge { top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; font: 700 10px/1 var(--font-body); font-variant-numeric: tabular-nums; animation: artifact-badge-in var(--dur-layout, 220ms) var(--ease-out, ease-out); }
 @keyframes artifact-badge-in { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
@@ -278,6 +300,12 @@
 .artifact-compare-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
 .artifact-compare-grid section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .artifact-compare-grid section + section { border-left: 1px solid var(--line); }
+/* A document's two versions (ENG-4687): each side is the viewer's document
+   preview, filling its half. The preview is absolutely placed over the
+   viewer's stage; here it stays in its own half instead of covering the
+   comparison, the other version and its header. */
+.artifact-compare-documents section { position: relative; }
+.artifact-compare-documents .document-preview { position: relative; inset: auto; flex: 1; min-height: 0; }
 .artifact-compare-label { flex: 0 0 32px; display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
 .artifact-compare-grid pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 18px 20px 64px; color: var(--ink-2); background: var(--surface); white-space: pre-wrap; word-break: break-word; font: 12px/1.6 var(--font-mono); }
 .artifact-compare-grid pre > span { display: block; min-height: 1.6em; margin: 0 -8px; padding: 0 8px; }
@@ -382,6 +410,8 @@
 }
 .artifact-quick-edit-msg { max-width: 82%; padding: 6px 10px; border-radius: 12px; font: 13px/1.45 var(--font-body); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .artifact-quick-edit-msg.is-user { align-self: flex-end; background: color-mix(in srgb, var(--accent) 9%, var(--surface)); }
+.artifact-quick-edit-note { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.artifact-quick-edit-note svg { color: var(--success, var(--accent)); flex: none; }
 .artifact-quick-edit-msg.is-reply { align-self: flex-start; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; background: var(--surface-2); color: var(--ink-2); font-size: var(--text-sm); }
 .artifact-quick-edit-status { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-3); }
 /* Reply actions (Undo, Ask the agent instead, Open in chat): the composer's
@@ -400,6 +430,8 @@
 .artifact-quick-edit-mirror .markdown-content > :last-child { margin-bottom: 0; }
 .artifact-quick-edit-picker { display: flex; align-items: center; gap: 2px; flex-shrink: 0; align-self: center; }
 .artifact-quick-edit-picker .meta-pill { height: 24px; padding: 0 8px; font-size: 12px; }
+/* Model Router's pill names the model it will run; cap it so a long name truncates instead of pushing the edit box aside. */
+.artifact-quick-edit-picker:has(.meta-pill-routed) { flex-shrink: 1; min-width: 0; max-width: min(260px, 50%); }
 .artifact-quick-edit-muted { color: var(--ink-4); }
 /* "Mark the comment as resolved?" under the chat's answer to a comment, with
    Resolve and Not now beside it (ENG-4560). */

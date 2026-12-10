@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
+import { __resetDraftsForTests } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
 
 vi.mock('../api', async (importOriginal) => {
@@ -31,14 +32,15 @@ const renderHome = (overrides = {}) => {
     onPrefill: vi.fn(),
     ...overrides,
   };
-  render(<HomeView {...props} />);
-  return props;
+  const view = render(<HomeView {...props} />);
+  return { ...props, rerender: (next) => view.rerender(<HomeView {...props} {...next} />) };
 };
 
 const slides = TASK_MODES.find((m) => m.id === 'slides');
 
 beforeEach(() => {
   window.localStorage.clear();
+  __resetDraftsForTests();
 });
 
 describe('HomeView task modes (ENG-1594)', () => {
@@ -50,6 +52,59 @@ describe('HomeView task modes (ENG-1594)', () => {
     expect(screen.getByPlaceholderText(slides.placeholder)).toBeInTheDocument();
     expect(screen.getByText('Sample prompts')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create games' })).not.toBeInTheDocument();
+  });
+
+  /* ENG-5106: where the gallery is available, a pill opens it on that use
+     case, which lists the samples, instead of the samples under the box. */
+  it('opens the gallery on the use case instead of listing samples under the box', async () => {
+    const user = userEvent.setup();
+    const onShowUseCase = vi.fn();
+    renderHome({ onShowUseCase });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    expect(onShowUseCase).toHaveBeenCalledWith('slides');
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(slides.placeholder)).toBeInTheDocument();
+    expect(screen.queryByText('Sample prompts')).not.toBeInTheDocument();
+  });
+
+  /* ENG-5106: the box's use case and the gallery's stay one. */
+  it('takes the use case out of the box when the gallery clears it, and tells the gallery when the box drops it', async () => {
+    const user = userEvent.setup();
+    const onUseCaseCleared = vi.fn();
+    const props = renderHome({ onShowUseCase: vi.fn(), onUseCaseCleared, useCaseClearRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(onUseCaseCleared).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    props.rerender({ useCaseClearRequest: 1 });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('gives an untouched use case back to its buttons when the gallery is closed on it', async () => {
+    const user = userEvent.setup();
+    const props = renderHome({ onShowUseCase: vi.fn(), useCaseLeaveRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    props.rerender({ useCaseLeaveRequest: 1 });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('keeps a use case something was written for when the gallery is closed', async () => {
+    const user = userEvent.setup();
+    const props = renderHome({ onShowUseCase: vi.fn(), useCaseLeaveRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    await user.type(screen.getByPlaceholderText(slides.placeholder), 'Our Q3 results');
+    props.rerender({ useCaseLeaveRequest: 1 });
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+  });
+
+  it('keeps the Cowork | Compare | Code switch with a use case in the box', async () => {
+    const user = userEvent.setup();
+    renderHome({ onShowUseCase: vi.fn(), modeSwitch: <div data-testid="mode-switch" /> });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    expect(screen.getByTestId('mode-switch')).toBeInTheDocument();
   });
 
   it('sending with a mode appends the instruction line and clears the mode', async () => {
@@ -202,4 +257,14 @@ describe('HomeView task modes — hidden in Coding Mode', () => {
     expect(screen.queryByPlaceholderText(slides.placeholder)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create slides' })).not.toBeInTheDocument();
   });
+});
+
+it('offers task notifications while the first prompt is still a draft', async () => {
+  const user = userEvent.setup();
+  const onComposeTask = vi.fn();
+  const props = renderHome({ onComposeTask });
+  expect(onComposeTask).not.toHaveBeenCalled();
+  await user.type(screen.getByRole('textbox'), 'Draft a launch email');
+  expect(onComposeTask).toHaveBeenCalledOnce();
+  expect(props.onSend).not.toHaveBeenCalled();
 });
