@@ -524,7 +524,7 @@
     "popoverTitle": "{figure}の出典"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "このファイルはライブアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
+    "artifactLocalLinkTitle": "このファイルはアーティファクトのパネルにあります。そこから開くかダウンロードしてください",
     "linkBlocked": "リンクをブロックしました：サポートされていないURLスキームです",
     "opensInNewWindow": "（新しいウィンドウで開きます）",
     "copied": "コピーしました",

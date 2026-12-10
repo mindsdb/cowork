@@ -74,7 +74,7 @@ const EVENTS = {
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
   // The Use Case Gallery column beside Home. Its own names, apart
   // from the console Gallery's gallery_* events, so neither funnel counts the other.
-  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'auto'|'button'|'checklist'|'preview' } — the column opened (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
+  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview' } — the column opened ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
   HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
@@ -216,9 +216,10 @@ const EVENTS = {
   NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
   // The web build's offers of the desktop app, opened only when the person
   // picks an entry for something the browser can't do (lib/desktopOffer).
-  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'sidebar_switch'|
-  // 'mobile_drawer'|'new_project'|'chat_context'|'connector_directory'|
-  // 'connector_note'.
+  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|
+  // 'new_project'|'chat_context'|'connector_directory'|'connector_note', and
+  // 'sidebar_switch' until the web sidebar's Cowork / Code tabs were dropped
+  // (ENG-5349; the web's Code offer is New task's switch now).
   // connector_id only for connectors. offer says what the dialog's main button
   // did: 'download', or for a connector a member can stand in for,
   // 'connect_custom'|'build_custom'.

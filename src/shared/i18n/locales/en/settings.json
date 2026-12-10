@@ -391,6 +391,10 @@
     "inlineVisuals": {
       "title": "Inline charts and widgets",
       "subtitle": "Draw charts, diagrams and small interactive pages inside replies. Turn off to keep replies to text, tables and full artifacts."
+    },
+    "proactiveMode": {
+      "title": "Suggest next steps",
+      "subtitle": "After real work, the agent may end with one short idea for what to do next, like sending a report or keeping a dashboard updated."
     }
   },
   "advanced": {

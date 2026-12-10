@@ -524,7 +524,7 @@
     "popoverTitle": "{figure}의 출처"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "이 파일은 라이브 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
+    "artifactLocalLinkTitle": "이 파일은 아티팩트 패널에 있습니다. 해당 패널에서 열거나 다운로드하세요",
     "linkBlocked": "링크 차단됨: 지원되지 않는 URL 스킴",
     "opensInNewWindow": " (새 창에서 열림)",
     "copied": "복사됨",

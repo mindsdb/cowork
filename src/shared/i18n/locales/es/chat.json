@@ -524,7 +524,7 @@
     "popoverTitle": "De dónde salió {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos en vivo; ábrelo o descárgalo desde ahí",
+    "artifactLocalLinkTitle": "Este archivo está en el panel de artefactos; ábrelo o descárgalo desde ahí",
     "linkBlocked": "Enlace bloqueado: esquema de URL no compatible",
     "opensInNewWindow": " (se abre en una ventana nueva)",
     "copied": "Copiado",

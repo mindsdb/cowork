@@ -364,7 +364,8 @@
     "nav": {
       "projects": "프로젝트",
       "scheduled": "예약된 작업",
-      "artifacts": "라이브 아티팩트",
+      "artifacts": "아티팩트",
+      "artifactsHint": "문서 및 아티팩트",
       "connectedApps": "연결된 앱 및 데이터",
       "connectApps": "앱 및 데이터 연결",
       "allTasks": "모든 작업",
@@ -420,7 +421,7 @@
     "taskCount": "{count, plural, other {작업 #개}}",
     "noScheduled": "예약된 작업이 없습니다.",
     "schedule": "일정",
-    "noArtifacts": "라이브 아티팩트가 없습니다.",
+    "noArtifacts": "아티팩트가 없습니다.",
     "viewAllArtifacts": "모든 아티팩트 보기",
     "total": "총 {count}개",
     "noTasks": "아직 작업이 없습니다.",

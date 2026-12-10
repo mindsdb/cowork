@@ -524,7 +524,7 @@
     "popoverTitle": "Provenance de {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts en direct : ouvrez-le ou téléchargez-le depuis ce panneau",
+    "artifactLocalLinkTitle": "Ce fichier se trouve dans le panneau Artefacts : ouvrez-le ou téléchargez-le depuis ce panneau",
     "linkBlocked": "Lien bloqué : schéma d’URL non pris en charge",
     "opensInNewWindow": " (s’ouvre dans une nouvelle fenêtre)",
     "copied": "Copié",
