@@ -1652,4 +1652,3 @@ function joinOf(answer: TraySendAnswer, request: TraySendIpcRequest, outcome: Ex
     noteCount: request.notes.length, parts: answer.parts, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
   };
 }
-
