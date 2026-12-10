@@ -83,7 +83,7 @@
     "shareFailed": "Couldn't let them duplicate this app.",
     "stopped": "{who} can no longer duplicate it.",
     "stopFailed": "Couldn't stop that.",
-    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Live Artifacts page, with your email.",
+    "done": "{who} can now duplicate it. They find it under \"{section}\" on their Artifacts page, with your email.",
     "whoCanDuplicate": "Who can duplicate it",
     "oneColleague": "One colleague",
     "colleagueEmail": "Colleague's email",
@@ -398,7 +398,21 @@
       "listWithheld": "Only the teams and people it's shared with"
     },
     "websiteAddress": "Website address",
-    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it."
+    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it.",
+    "whoShouldSee": "Who should see it?",
+    "tryAgain": "Try again",
+    "emailPeople": "{count, plural, one {Email this person a link} other {Email these # people a link}}",
+    "result": {
+      "shared": "Shared.",
+      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Shared, but the email to {names} didn't go out. Send them the link yourself.} one {Shared, but the email to {names} and 1 other didn't go out. Send them the link yourself.} other {Shared, but the email to {names} and # others didn't go out. Send them the link yourself.}}"
+    },
+    "copyWarning": {
+      "title": "Only you can open this link",
+      "body": "Anyone you send it to will be asked to sign in, then told they don't have access. Choose who should see it first.",
+      "chooseWho": "Choose who",
+      "copyForMyself": "Copy for myself"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {The preview reported # error} other {The preview reported # errors}}",
@@ -447,6 +461,7 @@
     "moreWaysToOpen": "More ways to open",
     "artifactActions": "Artifact actions",
     "moreActions": "More actions",
+    "deleteOwnerOnlyHint": "Owner only",
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",
@@ -556,7 +571,7 @@
     "ownerOnlyDelete": "Only the artifact owner can delete it.",
     "deleted": "Deleted.",
     "deleteFailed": "Delete failed: {message}",
-    "title": "Live Artifacts",
+    "title": "Artifacts",
     "subtitle": "Documents, dashboards, and code {agent} produces. To get a web link for a page or document, open it and choose Share.",
     "duplicated": "Duplicated into your General project.",
     "search": "Search artifacts",

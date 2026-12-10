@@ -2132,6 +2132,26 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   scrollbar-width: none;
 }
 .sidebar-rail::-webkit-scrollbar { display: none; }
+/* Rail icons that arrive with a person's first task (ENG-5349): a column like
+   the rail itself, and, the one time they arrive, each slides in after the one
+   above it (--reveal-from numbers the group's first icon). */
+.sidebar-rail__group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sidebar-rail__group--reveal > * {
+  overflow: hidden;
+  animation: rail-reveal 360ms var(--ease-out) both;
+  animation-delay: calc((var(--reveal-from, 0) + var(--reveal-i, 0)) * 70ms);
+}
+.sidebar-rail__group--reveal > :nth-child(2) { --reveal-i: 1; }
+.sidebar-rail__group--reveal > :nth-child(3) { --reveal-i: 2; }
+/* Each icon also grows from no height, so what sits below (Connect Apps)
+   glides down as they arrive instead of jumping. */
+@keyframes rail-reveal {
+  from { opacity: 0; transform: translateX(-8px) scale(0.85); max-height: 0; }
+  to { opacity: 1; transform: none; max-height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail__group--reveal > * { animation: none; }
+}
 /* Room for the macOS traffic lights over the rail's top. */
 .sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
 .app-sidebar .sidebar-rail__btn {

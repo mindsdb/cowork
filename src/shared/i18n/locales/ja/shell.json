@@ -368,7 +368,8 @@
     "nav": {
       "projects": "プロジェクト",
       "scheduled": "スケジュール済みタスク",
-      "artifacts": "ライブアーティファクト",
+      "artifacts": "アーティファクト",
+      "artifactsHint": "ドキュメントとアーティファクト",
       "connectedApps": "接続済みのアプリとデータ",
       "connectApps": "アプリとデータを接続",
       "allTasks": "すべてのタスク",
@@ -424,7 +425,7 @@
     "taskCount": "{count, plural, other {#件のタスク}}",
     "noScheduled": "スケジュール済みのタスクはありません。",
     "schedule": "スケジュール",
-    "noArtifacts": "ライブアーティファクトはありません。",
+    "noArtifacts": "アーティファクトはありません。",
     "viewAllArtifacts": "すべてのアーティファクトを表示",
     "total": "合計{count}件",
     "noTasks": "タスクはまだありません。",

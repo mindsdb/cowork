@@ -204,8 +204,8 @@
     }
   },
   "firstArtifactTip": {
-    "ariaLabel": "Tu primer artefacto en vivo",
-    "body": "Tu primer artefacto en vivo está listo. Vive aquí. Ábrelo cuando quieras o publícalo para compartir una URL en vivo.",
+    "ariaLabel": "Tu primer artefacto",
+    "body": "Tu primer artefacto está listo. Vive aquí. Ábrelo cuando quieras o publícalo para compartir una URL en vivo.",
     "gotIt": "Entendido",
     "showMe": "Muéstramelo"
   }

@@ -368,7 +368,8 @@
     "nav": {
       "projects": "项目",
       "scheduled": "定时任务",
-      "artifacts": "实时产物",
+      "artifacts": "产物",
+      "artifactsHint": "文档与产物",
       "connectedApps": "已连接的应用和数据",
       "connectApps": "连接应用和数据",
       "allTasks": "所有任务",
@@ -424,7 +425,7 @@
     "taskCount": "{count, plural, other {# 个任务}}",
     "noScheduled": "暂无定时任务。",
     "schedule": "定时",
-    "noArtifacts": "暂无实时产物。",
+    "noArtifacts": "暂无产物。",
     "viewAllArtifacts": "查看所有产物",
     "total": "共 {count} 个",
     "noTasks": "暂无任务。",

@@ -38,21 +38,19 @@ function shareButton() {
   return within(screen.getByTestId('publish-menu-body').parentElement).getByRole('button', { name: 'Share' });
 }
 
-const accessDropdown = () => screen.getByTestId('access-dropdown');
 
 describe('PublishMenu with the platform UI off and no shared publish token', () => {
-  it('opens an unpublished artifact on "Only me"', () => {
+  it('opens an unpublished artifact on every choice, nothing picked, Only me last', () => {
     const ctrl = makeController();
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
 
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Only me');
-    fireEvent.click(accessDropdown());
-    const checked = screen.getAllByRole('radio').filter((r) => r.getAttribute('aria-checked') === 'true');
-    expect(checked).toHaveLength(1);
-    expect(screen.getByRole('radio', { name: /Only me/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByTestId('access-dropdown')).toBeNull();
+    const radios = screen.getAllByRole('radio');
+    expect(radios.at(-1)).toHaveAccessibleName(/^Only me/);
+    for (const radio of radios) expect(radio).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByText('Anyone on the internet with the URL')).toBeInTheDocument();
-    expect(shareButton()).toBeEnabled();
+    expect(shareButton()).toBeDisabled();
   });
 
   it('shares as owner-only once "Only me" is picked', () => {
@@ -60,9 +58,8 @@ describe('PublishMenu with the platform UI off and no shared publish token', () 
     render(<PublishMenu controller={ctrl} />);
     fireEvent.click(screen.getByText('Share'));
 
-    fireEvent.click(accessDropdown());
     fireEvent.click(screen.getByRole('radio', { name: /Only me/ }));
-    expect(accessDropdown()).toHaveAccessibleName('Who can access your app: Only me');
+    expect(screen.getByRole('radio', { name: /Only me/ })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(shareButton());
     expect(ctrl.publish).toHaveBeenCalledWith({
       mode: 'restricted', emails: [], org_allowed: false, owner_only: true,
