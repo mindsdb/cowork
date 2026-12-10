@@ -735,6 +735,7 @@
       "notHandedOver": "Die App hat diesem Server seine Einstellungen noch nicht übergeben. Starte die App neu und versuche es erneut.",
       "missing": "Diese Verbindung gibt es nicht mehr.",
       "unreadable": "Der Eintrag dieser Verbindung kann gerade nicht gelesen werden. Versuche es später erneut.",
+      "notMcp": "Diese Adresse hat nicht als MCP-Server geantwortet. Prüfe, ob es die MCP-Adresse des Servers ist.",
       "port": "Die Cloud von Anton verbindet sich nur über den Standard-https-Port. Entferne den Port aus der URL.",
       "listingTooLarge": "Die Tool-Liste dieses Servers ist zu groß zum Lesen.",
       "unreadableResponse": "Der Server hat eine Antwort gesendet, die Anton nicht lesen konnte. Versuche es erneut.",

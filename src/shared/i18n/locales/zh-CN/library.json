@@ -735,6 +735,7 @@
       "notHandedOver": "应用尚未将设置交给此服务器。请重启应用后重试。",
       "missing": "此连接已不存在。",
       "unreadable": "暂时无法读取此连接的记录。请稍后重试。",
+      "notMcp": "该地址没有以 MCP 服务器的方式响应。请确认它是服务器的 MCP 地址。",
       "port": "Anton 云端只通过标准 https 端口连接。请从 URL 中删除端口。",
       "listingTooLarge": "此服务器的工具列表太大，无法读取。",
       "unreadableResponse": "服务器返回了 Anton 无法读取的响应。请重试。",

@@ -735,6 +735,7 @@
       "notHandedOver": "La app aún no le ha pasado su configuración a este servidor. Reinicia la app e inténtalo de nuevo.",
       "missing": "Esta conexión ya no existe.",
       "unreadable": "El registro de esta conexión no se puede leer ahora. Inténtalo más tarde.",
+      "notMcp": "Esta dirección no respondió como un servidor MCP. Comprueba que sea la dirección MCP del servidor.",
       "port": "La nube de Anton solo se conecta por el puerto https estándar. Quita el puerto de la URL.",
       "listingTooLarge": "La lista de herramientas de este servidor es demasiado grande para leerla.",
       "unreadableResponse": "El servidor envió una respuesta que Anton no pudo leer. Inténtalo de nuevo.",
