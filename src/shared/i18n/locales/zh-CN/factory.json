@@ -503,8 +503,6 @@
     "claudeCodeVersion": "Claude Code {version}",
     "defaultModel": "默认模型",
     "ultracode": "ultracode",
-    "worktree": "工作树 {path}，提交 {commit}",
-    "folder": "文件夹 {path}",
     "permissionModes": {
       "default": "默认模式",
       "acceptEdits": "接受编辑",

@@ -543,8 +543,6 @@
     "claudeCodeVersion": "Claude Code {version}",
     "defaultModel": "기본 모델",
     "ultracode": "ultracode",
-    "worktree": "워크트리 {path}, 커밋 {commit}",
-    "folder": "폴더 {path}",
     "permissionModes": {
       "default": "기본 모드",
       "acceptEdits": "편집 수락",

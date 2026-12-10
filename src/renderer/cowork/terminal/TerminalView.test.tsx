@@ -721,6 +721,25 @@ describe('TerminalView', () => {
     }
   });
 
+  it('paints the background a box around it sets, and the app background elsewhere', async () => {
+    document.body.style.setProperty('--surface-0', '#0E1626');
+    const box = document.head.appendChild(document.createElement('style'));
+    box.textContent = '.boxed, .boxed * { --surface-0: #05080f; }';
+    try {
+      const boxed = render(<TerminalView source={source(page([], 0))} label="claude" className="screen boxed" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#05080f', cursorAccent: '#05080f' });
+      boxed.unmount();
+      xterm.onData = null;
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#0E1626' });
+    } finally {
+      document.body.style.removeProperty('--surface-0');
+      box.remove();
+    }
+  });
+
   it('falls back to a system monospace family when --font-mono is unset', async () => {
     render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
     await waitFor(() => expect(xterm.onData).not.toBeNull());

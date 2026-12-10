@@ -266,7 +266,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
         minimumContrastRatio: 4.5,
         scrollback: TERMINAL_SCROLLBACK_LINES,
         screenReaderMode: false,
-        theme: terminalTheme({ foreground: foregroundRef.current }),
+        theme: terminalTheme({ foreground: foregroundRef.current, element: container }),
       });
       terminal = term;
       const fitAddon = new FitAddon();
@@ -385,7 +385,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
          change --font-mono, and a new font changes the cell, so the terminal
          refits and resizes the process. */
       themeObserver = new MutationObserver(() => {
-        term.options.theme = terminalTheme({ foreground: foregroundRef.current });
+        term.options.theme = terminalTheme({ foreground: foregroundRef.current, element: container });
         const family = terminalFontFamily();
         if (family === term.options.fontFamily) return;
         void loadTerminalFont(family, FACTORY_TERMINAL_FONT_SIZE).then(() => {

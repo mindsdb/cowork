@@ -543,8 +543,6 @@
     "claudeCodeVersion": "Claude Code {version}",
     "defaultModel": "既定のモデル",
     "ultracode": "ultracode",
-    "worktree": "ワークツリー{path}（{commit}）",
-    "folder": "フォルダー{path}",
     "permissionModes": {
       "default": "既定モード",
       "acceptEdits": "編集を承認",

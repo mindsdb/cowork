@@ -503,8 +503,6 @@
     "claudeCodeVersion": "Claude Code {version}",
     "defaultModel": "modelo padrão",
     "ultracode": "ultracode",
-    "worktree": "Worktree {path} em {commit}",
-    "folder": "Pasta {path}",
     "permissionModes": {
       "default": "modo padrão",
       "acceptEdits": "aceitar edições",

@@ -15,7 +15,7 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { terminalPrompts } from '../inbox/inboxModel';
@@ -258,9 +258,11 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalOnly ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
   /* This agent's open hand-offs, and the questions on the pages it wrote. A
-     Claude Code agent's page also shows its own terminal prompts, by the rule
-     its work item's page uses. */
-  const pageCards = !engine && hasTerminal ? inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask))
+     Claude Code agent's page also shows its own questions, such as its
+     Approve or Revise ask, and its terminal prompts, by the rules its work
+     item's page uses. */
+  const pageCards = !engine && hasTerminal ? inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
+    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
     && ask.project_id === item?.project_id && ask.work_item_id === workId && ask.session_id === sessionId) : [];
   const prompts = terminalOnly && row && item ? terminalPrompts(inbox.asks, {
     projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch,
@@ -269,6 +271,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const cards = !engine && hasTerminal && [...prompts, ...pageCards.filter(ask => !prompts.includes(ask))];
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
     ? (cards || []).find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)) : undefined;
+  /* With no notification, the newest open terminal prompt comes first: its
+     dialog is the one waiting in the Terminal right below. */
+  const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
+    !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
   const openTerminal = () => setSelected('terminal');
   return <section className="factory-agent factory-agent-tab" aria-label={title}>
     <header className="factory-agent-tab__header">
@@ -301,9 +307,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
         {hasTerminal && <Tab value="terminal">{t('agent.terminal')}</Tab>}
         {!terminalOnly && <Tab value="messages">{t('agent.messages')}</Tab>}
       </TabList>
-      {hosted && view === 'terminal' && <HostedAgentLine agent={hosted} />}
-      {cards && <div className="mx-4 max-h-[45%] overflow-y-auto">
-        <FactoryAskCards retainStarts asks={cards} revealedAsk={notifiedAsk} terminalBelow={terminalOnly} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+      {hosted && view === 'terminal' && <HostedAgentLine agent={hosted} branch={item?.branch} />}
+      {cards && <div className="mx-5 max-h-[45%] overflow-y-auto">
+        <FactoryAskCards retainStarts asks={cards} revealedAsk={notifiedAsk ?? livePrompt} terminalBelow={terminalOnly} agentName={() => title} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}

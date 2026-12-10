@@ -51,17 +51,25 @@
   color: var(--ink);
 }
 
+/* The agent's Terminal sits in its own box under the line and the cards. */
 .factory-agent__terminal {
   flex: 1 1 auto;
   min-height: 0;
+  margin: 0 20px 18px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--surface-0);
 }
+
+/* xterm paints its own background from --surface-0 as the box sets it. */
+body[data-theme="dark"] .factory-agent__terminal { --surface-0: #05080f; }
 
 /* The fit measures the screen's whole box and takes off only xterm's own
    padding, so the padding sits on xterm's element, and the last row stays
    inside the box. */
 .factory-agent__terminal .xterm {
-  padding: 4px 8px 8px;
+  padding: 14px 16px;
 }
 
 .factory-engine-chat .code-composer-dock {

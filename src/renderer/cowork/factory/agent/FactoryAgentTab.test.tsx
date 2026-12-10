@@ -133,9 +133,11 @@ describe('the agent lines', () => {
     expect(agentTopLine({ ...plain, permissionMode: 'default' }, t)).toBe('agent.claudeCode · agent.defaultModel · agent.permissionModes.default');
   });
 
-  it("name the worktree's commit, or only a Project's folder", () => {
-    expect(agentFolderLine(AGENT, t)).toBe('agent.worktree{"path":"/Users/me/.cowork/worktrees/wt_1","commit":"abc1234"}');
-    expect(agentFolderLine({ ...AGENT, commit: null }, t)).toBe('agent.folder{"path":"/Users/me/.cowork/worktrees/wt_1"}');
+  it("show the folder under the home folder as ~, with the branch, else the worktree's commit", () => {
+    expect(agentFolderLine(AGENT, '/Users/me', 'feat/add-retry')).toBe('~/.cowork/worktrees/wt_1 (feat/add-retry)');
+    expect(agentFolderLine(AGENT, '/Users/me')).toBe('~/.cowork/worktrees/wt_1 (abc1234)');
+    expect(agentFolderLine({ ...AGENT, commit: null }, '/Users/me')).toBe('~/.cowork/worktrees/wt_1');
+    expect(agentFolderLine({ ...AGENT, commit: null }, '')).toBe('/Users/me/.cowork/worktrees/wt_1');
   });
 });
 
@@ -665,7 +667,7 @@ describe('a restored agent tab', () => {
 describe("a hosted Claude Code agent's page", () => {
   /* A permission ask from this agent, as the store's snapshot lists it. */
   const permission = (askId: string, command: string, fields: Parameters<typeof ask>[1] = {}) => ask(askId, {
-    session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, harness: 'claude_code', storeEpoch: 1,
+    session_id: AGENT.sessionId, agent_name: 'build-12', work_item_id: AGENT.workItemId, harness: 'claude_code', storeEpoch: 1,
     grant: { type: 'command', command, remember: null, paths: [], hosts: [] }, ...fields,
   });
   const card = async (command: string) => (await screen.findByText(command)).closest('article')!;
@@ -687,14 +689,24 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
 
-  it("names the version, picks and folder on one line, with both notes behind its info button", async () => {
-    render(<FactoryAgentTab {...props} receipt={AGENT} />);
+  it("leaves the work item's branch off a reader's line, since a reader may sit on another branch", async () => {
+    const startWork = { ...AGENT, flowAgent: 'start_work' };
+    launch.agents.mockResolvedValue([startWork]);
+    const branched = inboxWith(snapshot({ work_items: [{ ...item, branch: 'fix/flaky-login' }], sessions: [agentRow] }));
+    render(<FactoryAgentTab {...props} inbox={branched} receipt={startWork} />);
+    const line = (await screen.findByRole('button', { name: 'About this Terminal' })).closest('p')!;
+    expect(line).toHaveTextContent(/ · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(abc1234\)Background/);
+  });
+
+  it("names the version, picks, folder and a writer's branch on one line, with both notes behind its info button", async () => {
+    const branched = inboxWith(snapshot({ work_items: [{ ...item, branch: 'fix/flaky-login' }], sessions: [agentRow] }));
+    render(<FactoryAgentTab {...props} inbox={branched} receipt={AGENT} />);
     const about = await screen.findByRole('button', { name: 'About this Terminal' });
     expect(about).toHaveAccessibleDescription(
       'Background sessions are off in Cowork tabs, and /fork starts a subagent. Messages from your other agents arrive unchecked here.',
     );
     const line = about.closest('p')!;
-    expect(line).toHaveTextContent('Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode · Worktree /Users/me/.cowork/worktrees/wt_1 at abc1234');
+    expect(line).toHaveTextContent(/^Claude Code 2\.1\.322 · Opus 5\.5 · xhigh · ultracode · plan mode · \/Users\/me\/\.cowork\/worktrees\/wt_1 \(fix\/flaky-login\)Background/);
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);
     /* The line sits above the cards and the Terminal. */
     expect(line.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -707,6 +719,8 @@ describe("a hosted Claude Code agent's page", () => {
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [own, other], answer }} receipt={AGENT} />);
     const ownCard = await card('touch factory-check.txt');
     expect(screen.queryByText('rm -rf build')).toBeNull();
+    /* The card names the agent as its page does, not by its session name. */
+    expect(within(ownCard).getByRole('button', { name: 'Build · Fix the flaky login test' })).toBeVisible();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
     /* The Terminal sits right below, so the card offers no Open Terminal. */
@@ -731,6 +745,18 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
   });
 
+  it("shows its own Approve or Revise question above Terminal, and leaves out another agent's", async () => {
+    const approve = permission('approve', '', { kind: 'question', grant: null, source: 'mcp', expiry_effect: 'no_answer',
+      summary: 'Approve this draft?', questions: [{ text: 'Approve this draft?', options: [{ label: 'Approve', description: null }], multi_select: false, is_other: false }] });
+    const otherApprove = { ...approve, ask_id: 'other-approve', session_id: OTHER.sessionId, summary: 'Approve the other draft?',
+      questions: [{ ...approve.questions[0], text: 'Approve the other draft?' }] };
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [approve, otherApprove] }} receipt={AGENT} />);
+    const card = (await screen.findByRole('heading', { name: 'Approve this draft?' })).closest('article')!;
+    expect(within(card).getByRole('button', { name: /Approve/ })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Approve the other draft?' })).toBeNull();
+    expect(card.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("puts the notification's ask first among its open cards", async () => {
     const older = permission('older', 'touch older.txt', { opened_seq: 2, opened_at: minutesAgo(10) });
     const notified = permission('notified', 'touch notified.txt', { opened_seq: 5 });
@@ -738,6 +764,15 @@ describe("a hosted Claude Code agent's page", () => {
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [older, notified] }} receipt={AGENT} notification={notification} />);
     const first = await card('touch notified.txt');
     expect(first.compareDocumentPosition(await card('touch older.txt')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("puts the prompt waiting in its Terminal before an older hand-off, so a tall card never hides it", async () => {
+    const gate = ask('gate', { kind: 'sign_off', opened_seq: 4, opened_at: minutesAgo(10), session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });
+    const waiting = permission('waiting', 'touch factory-check.txt', { opened_seq: 9 });
+    render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [gate, waiting] }} receipt={AGENT} />);
+    const prompt = await card('touch factory-check.txt');
+    expect(prompt.compareDocumentPosition(screen.getByText('Check the parser.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('keeps one Terminal, and the focus in it, while a card opens and closes above it', async () => {

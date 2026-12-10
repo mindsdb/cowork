@@ -5,6 +5,7 @@
 
 import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import { modelLabel } from '../../lib/settingsTransform';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 
 type Translate = (key: string, options?: Record<string, unknown>) => string;
 type AgentTarget = string | EngineAgentInfo;
@@ -53,9 +54,11 @@ export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
   return parts.join(' · ');
 }
 
-/* The working folder, and the commit a detached worktree sits at. */
-export function agentFolderLine(agent: HostedAgentInfo, t: Translate): string {
-  return agent.commit
-    ? t('agent.worktree', { path: agent.cwd, commit: agent.commit.slice(0, 7) })
-    : t('agent.folder', { path: agent.cwd });
+/* The working folder with the home folder as "~", then the branch it works
+   on, or the commit a detached worktree sits at:
+   "~/.cowork/worktrees/add-retry (feat/add-retry)". */
+export function agentFolderLine(agent: HostedAgentInfo, home: string, branch?: string | null): string {
+  const folder = displayFolder(agent.cwd, home);
+  const at = branch || agent.commit?.slice(0, 7);
+  return at ? `${folder} (${at})` : folder;
 }
