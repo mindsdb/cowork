@@ -6,8 +6,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const shellState = vi.hoisted(() => ({ isMobileShell: false }));
+// keycloak.ts reaches mobilePush.ts through the account sign-out cleanup, which
+// reads `mobileShell` at load, so the mock names it too. No test here needs the
+// shell's platform or version, so it stays null.
 vi.mock('./mobileShell', () => ({
   get isMobileShell() { return shellState.isMobileShell; },
+  mobileShell: null,
 }));
 
 const instance = vi.hoisted(() => ({
