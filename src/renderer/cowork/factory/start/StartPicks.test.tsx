@@ -1,10 +1,17 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
 import { codingApi } from '../../code/api';
-import { claudeCodeModels, DEFAULT_START_PICK, StartPicks } from './StartPicks';
+import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
+/* No shell bridge unless a test gives one, as in the web build. */
+const health = vi.hoisted(() => ({ bridge: null as FactoryHealthBridge | null }));
+vi.mock('../../../platform/host', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../platform/host')>();
+  return { ...actual, host: { ...actual.host, get factoryHealth() { return health.bridge; } } };
+});
 
 const engine = { ...DEFAULT_START_PICK, harness: 'codex_engine' } as const;
 const modelMeta = {
@@ -19,6 +26,7 @@ const props = {
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(codingApi.models).mockResolvedValue({ items: [] });
+  health.bridge = null;
 });
 
 it.each(['kind', 'defaults'] as const)('offers only the coding default model’s efforts in %s settings', async settings => {
@@ -188,5 +196,175 @@ describe('StartPicks', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
     rerender(<StartPicks {...composerProps} pick={{ ...DEFAULT_START_PICK, effort: 'high' }} />);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+  });
+});
+
+describe("the user's own Codex", () => {
+  const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+
+  it('offers "Codex · your sign-in" where terminal tabs run, and starts it on its own defaults', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<div className="composer-frame"><StartPicks {...composerProps} engineSupported onChange={onChange} /></div>);
+    await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
+      .toEqual(['Claude', 'Codex · MindsHub', 'Codex · your sign-in']);
+    const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+    expect(own).toHaveTextContent('your ChatGPT plan or key');
+    expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
+    await user.click(own);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(tab);
+  });
+
+  it.each([
+    ['without terminal tabs', { supported: false }],
+    ['where the sidecar runs the start on Claude Code alone', { codexTab: false }],
+  ])('leaves it out %s', async (_label, limits) => {
+    const user = userEvent.setup();
+    render(<div className="composer-frame"><StartPicks {...composerProps} engineSupported {...limits} /></div>);
+    await user.click(screen.getByRole('button', { name: /^Agents/ }));
+    const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
+    expect(within(menu).queryByRole('menuitemradio', { name: /your sign-in$/ })).toBeNull();
+    expect(within(menu).getByRole('menuitemradio', { name: /^Codex/ })).toBeVisible();
+  });
+
+  it("offers Codex's own default model and every Codex effort, with no Ultracode", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<StartPicks {...composerProps} models={hubModels} modelMeta={hubMeta} pick={tab} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(within(screen.getByRole('listbox')).getAllByRole('option').map(row => row.textContent)).toEqual(['Default model']);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+      .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+    await user.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...tab, effort: 'ultra' });
+  });
+
+  it("keeps a proposed model, and the Codex efforts the catalog lists for it", async () => {
+    const user = userEvent.setup();
+    const pick = { ...tab, model: 'gpt-sol-6-1' };
+    render(<StartPicks {...composerProps} models={hubModels} modelMeta={hubMeta} pick={pick} />);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('GPT');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent))
+      .toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it('drops Ultracode from a pick switched to Codex', () => {
+    expect(supportedStartPick({ ...tab, effort: 'xhigh', ultracode: true }, undefined, true)).toEqual({ ...tab, effort: 'xhigh' });
+  });
+});
+
+describe("the user's own Codex with the models it ships with", () => {
+  const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
+  const bundled = [
+    { id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] },
+    { id: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  ] as const;
+  const rows = () => within(screen.getByRole('listbox')).getAllByRole('option').map(row => row.textContent);
+  const efforts = () => screen.getAllByRole('menuitemradio').map(item => item.textContent);
+
+  /* A shell whose `codexModels` answers as given; null leaves the member out,
+     as an older shell does. */
+  function shell(codexModels: FactoryHealthBridge['codexModels'] | null = vi.fn(async () => ({ kind: 'models' as const, models: bundled }))) {
+    const cliVersions = vi.fn(async () => ({ claude: { kind: 'not_installed' as const }, codex: { kind: 'version' as const, version: '0.175.0' } }));
+    health.bridge = codexModels ? { cliVersions, codexModels } : { cliVersions };
+    return { codexModels };
+  }
+
+  it("lists them in Codex's order below Codex's own default, read once as the Start box opens", async () => {
+    const user = userEvent.setup();
+    const { codexModels } = shell();
+    render(<StartPicks {...composerProps} models={hubModels} modelMeta={hubMeta} pick={tab} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await waitFor(() => expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna']));
+    expect(codexModels).toHaveBeenCalledOnce();
+  });
+
+  it("launches a listed model under Codex's id, and offers the efforts Codex lists for it", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    shell();
+    const { rerender } = render(<StartPicks {...composerProps} pick={tab} onChange={onChange} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(await screen.findByRole('option', { name: 'GPT-6-Luna' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...tab, model: 'gpt-6-luna' });
+    rerender(<StartPicks {...composerProps} pick={{ ...tab, model: 'gpt-6-luna' }} onChange={onChange} />);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('GPT-6-Luna');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(efforts()).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it("clears an effort the newly picked model doesn't offer, and keeps one it does", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    shell();
+    const { rerender } = render(<StartPicks {...composerProps} pick={{ ...tab, model: 'gpt-6.2-sol', effort: 'ultra' }} onChange={onChange} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(await screen.findByRole('option', { name: 'GPT-6-Luna' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...tab, model: 'gpt-6-luna', effort: null });
+    rerender(<StartPicks {...composerProps} pick={{ ...tab, model: 'gpt-6.2-sol', effort: 'max' }} onChange={onChange} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(await screen.findByRole('option', { name: 'GPT-6-Luna' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...tab, model: 'gpt-6-luna', effort: 'max' });
+  });
+
+  it("takes Codex's levels for a model it lists over MindsHub's for the same id", () => {
+    const pick = { ...tab, model: 'gpt-6-luna', effort: 'ultra' } as const;
+    const hub = { modelEfforts: { 'gpt-6-luna': { efforts: ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'] } } };
+    expect(supportedStartPick(pick, hub, true, 'start', bundled)).toEqual({ ...pick, effort: null });
+    expect(supportedStartPick(pick, hub, true, 'start')).toBe(pick);
+  });
+
+  it("keeps a pick's model that Codex doesn't list, after the listed ones", async () => {
+    const user = userEvent.setup();
+    shell();
+    render(<StartPicks {...composerProps} pick={{ ...tab, model: 'gpt-team-preview' }} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await waitFor(() => expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna', 'GPT Team Preview']));
+    expect(screen.getByRole('option', { name: 'GPT Team Preview' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it.each([
+    ['the read fails', () => vi.fn(async () => ({ kind: 'failed' as const }))],
+    ['codex is not installed', () => vi.fn(async () => ({ kind: 'not_installed' as const }))],
+    ['the call rejects, as a shell without the handler does', () => vi.fn(async () => { throw new Error('No handler registered'); })],
+    ['the shell predates the read', () => null],
+  ])("offers only Codex's own default and every effort when %s", async (_label, answer) => {
+    const user = userEvent.setup();
+    const { codexModels } = shell(answer());
+    render(<StartPicks {...composerProps} pick={tab} />);
+    if (codexModels) await waitFor(() => expect(codexModels).toHaveBeenCalledOnce());
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(rows()).toEqual(['Default model']);
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(efforts()).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max', 'Ultra']);
+  });
+
+  it('reads nothing for another harness', () => {
+    const { codexModels } = shell();
+    render(<StartPicks {...composerProps} pick={DEFAULT_START_PICK} />);
+    render(<StartPicks {...composerProps} pick={{ ...DEFAULT_START_PICK, harness: 'codex_engine' }} engineSupported />);
+    expect(codexModels).not.toHaveBeenCalled();
+  });
+
+  it('reads the list in Settings only when the model menu opens, and keeps it once read', async () => {
+    const user = userEvent.setup();
+    const { codexModels } = shell();
+    render(<StartPicks {...props} settings="kind" pick={{ ...tab, model: 'gpt-6-luna' }} />);
+    expect(codexModels).not.toHaveBeenCalled();
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    await user.click(model);
+    await waitFor(() => expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna', 'Other model…']));
+    await user.keyboard('{Escape}');
+    await user.click(model);
+    expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna', 'Other model…']);
+    expect(codexModels).toHaveBeenCalledOnce();
   });
 });

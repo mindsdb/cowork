@@ -1,0 +1,598 @@
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
+import { joinFileText, utf8ByteLength, type LineSeparator } from '../../components/markdown/markdownEditorText';
+import {
+  clearPageDraft, movePageDraft, onPageDraftWriteFailure, writePageDraft, type PageDraft, type PageDraftWriteFailure,
+} from './pageDraft';
+import { LibraryHttpError, savePageVersion, type PageSave, type PageWriteResult } from './pages';
+
+/* Why a save didn't land. `unreachable` and `timeout` got no answer, so the
+   save may have landed anyway. `too_large` is a body over
+   LIBRARY_MAX_BODY_BYTES, refused before it was sent or by the sidecar.
+   `store_busy` is any 503 from the sidecar: another process holds the
+   Library's store, or the sidecar itself is busy. The others are the
+   sidecar's own refusals; `unknown` is any other failure. */
+export type SaveFailure =
+  | 'unreachable' | 'timeout' | 'too_large' | 'window_proof_required' | 'page_file_read_only' | 'disk_full'
+  | 'store_busy' | 'page_file_not_text' | 'page_file_unreadable' | 'page_file_too_large' | 'page_file_link'
+  | 'not_found' | 'invalid' | 'outdated' | 'unknown';
+
+/* What the page bar says about the draft. `clean`: nothing changed since
+   the editor opened. `saving`: a save of the text on screen is on its way. */
+export type SaveState =
+  | { kind: 'clean' }
+  | { kind: 'unsaved' }
+  | { kind: 'saving' }
+  | { kind: 'saved'; version: number }
+  | { kind: 'failed'; reason: SaveFailure };
+
+/* A save of this window's that raced another: `first` is the head it
+   replaced, the sidecar's `concurrent_with`, and `second` is the window's
+   own version. */
+export interface PageSaveRace {
+  first: number;
+  second: number;
+}
+
+/* What a save left behind: the draft's state and the race the window's last
+   save ran, if any. */
+export interface SaveOutcome {
+  state: SaveState;
+  race: PageSaveRace | null;
+}
+
+/* A version's stored body. */
+export interface StoredBody {
+  version: number;
+  body: string;
+}
+
+export interface UsePageSaveOptions {
+  pageId: string;
+  /* The version the draft starts from, read when the hook mounts. */
+  baseVersion: number;
+  /* The stored body of `baseVersion`, when the window holds it, read when
+     the hook mounts. A draft that holds its base's stored body holds no
+     change, so it never saves. */
+  baseBody?: string | null;
+  separator: LineSeparator;
+  bom: boolean;
+  /* The editor's text, read at each noteChange(). */
+  getText: () => string;
+  /* How long after the last change an unsaved draft saves itself. */
+  idleMs?: number;
+  /* The project whose Library list names the page, which each stored draft
+     records for pruneDrafts(). Absent for a page that list never names, such
+     as a work item's note. */
+  listedIn?: string;
+}
+
+export interface UsePageSave {
+  state: SaveState;
+  /* The version the draft now builds on: the window's last saved version,
+     or the version rebase() named. */
+  baseVersion: number;
+  /* The versions this window saved, which a newer-version check skips. */
+  ownVersions: ReadonlySet<number>;
+  race: PageSaveRace | null;
+  /* Marks the draft unsaved, keeps it in local storage and restarts the idle
+     wait. `savedAt` is when the user wrote the text, when that was before
+     now: a restored draft handed over untouched keeps its own time, so the
+     next restore of it names that time. */
+  noteChange(savedAt?: number): void;
+  /* Saves the draft, and answers what the save left. It does nothing when the
+     draft is saved, and a save asked for while one is on its way runs once,
+     after it. Every trigger saves the same way. */
+  save(): Promise<SaveOutcome>;
+  retry(): Promise<SaveOutcome>;
+  /* Moves the draft onto another version, as after a merge, with the text
+     getText() answers now, so the caller sets the merged text first. `body`
+     is that version's stored body, when the caller holds it. `file` is the
+     byte order mark and line break the draft takes with it, when they change,
+     so a noteChange() right after already writes them. */
+  rebase(baseVersion: number, body?: string, file?: DraftFile): void;
+  clearRace(): void;
+  /* Closes the saver now, as the editor's close does: an unsaved draft goes
+     out as a closing save, which settledPageSaves() waits for. Answers what
+     that save left. The editor's own close afterwards answers the same save. */
+  close(): Promise<SaveOutcome>;
+  /* The last failure to keep the draft in local storage, until a save stores it. */
+  draftFailure: PageDraftWriteFailure | null;
+}
+
+/* How long after the last change an unsaved draft saves itself. */
+export const DRAFT_IDLE_MS = 120_000;
+
+/* The sidecar's refusals that the page bar names as they are. */
+const SIDECAR_REASONS = [
+  'too_large', 'window_proof_required', 'page_file_read_only', 'disk_full', 'store_busy', 'page_file_not_text',
+  'page_file_unreadable', 'page_file_too_large', 'page_file_link',
+] as const satisfies readonly SaveFailure[];
+
+/* The SaveFailure a failed save names: a sidecar refusal by its reason, then
+   by its status, and a request with no answer by how it ended. */
+export function saveFailure(error: unknown): SaveFailure {
+  if (error instanceof LibraryHttpError) {
+    const named = SIDECAR_REASONS.find(reason => reason === error.reason);
+    if (named) return named;
+    if (error.status === 404) return 'not_found';
+    /* A sidecar older than the save route has the versions path for reads
+       only, and answers its POST 405. */
+    if (error.status === 405) return 'outdated';
+    if (error.status === 413) return 'too_large';
+    if (error.status === 422) return 'invalid';
+    /* The sidecar's own busy answer, such as a pool timeout's, names its
+       reason in a sentence, and reads as busy too. */
+    if (error.status === 503) return 'store_busy';
+    if (error.status === 507) return 'disk_full';
+    return 'unknown';
+  }
+  if (error instanceof DOMException && error.name === 'TimeoutError') return 'timeout';
+  if (error instanceof TypeError) return 'unreachable';
+  return 'unknown';
+}
+
+/* Whether a failed first post may have saved all the same: no answer came
+   back, or the sidecar failed after it may have committed the version. A
+   full disk and the store's own `store_busy` refuse the save before it
+   begins; the sidecar's other busy answers may come after the commit. */
+function mayHaveSaved(error: unknown): boolean {
+  return !(error instanceof LibraryHttpError)
+    || (error.status >= 500 && error.status !== 507 && error.reason !== 'store_busy');
+}
+
+/* Whether the sidecar's refusal of a post sent again with its id ends that
+   id. A refusal it makes after it looks the id up, for the page's file (409)
+   or a full disk (507), or one the same first post got too, for its size
+   (413) or its text (422), proves that the first post never landed. A 404
+   says the page is gone or moved to the Trash, which the sidecar answers
+   before it looks the id up, so the first post may have landed all the same.
+   Nothing is lost either way: the draft stays, and an editor that opens on
+   the page later drops a draft that holds the page's text. A busy store (503)
+   and a missing window proof (403) come before the lookup too, and any other
+   answer says nothing of it, so the save keeps its id. */
+function refusesTheSaveForGood(error: unknown): boolean {
+  return error instanceof LibraryHttpError && [404, 409, 413, 422, 507].includes(error.status);
+}
+
+function sameState(left: SaveState, right: SaveState): boolean {
+  if (left.kind === 'saved' && right.kind === 'saved') return left.version === right.version;
+  if (left.kind === 'failed' && right.kind === 'failed') return left.reason === right.reason;
+  return left.kind === right.kind;
+}
+
+/* What a draft's bytes hold beside the editor's text. */
+export interface DraftFile {
+  separator: LineSeparator;
+  bom: boolean;
+}
+
+interface SaverSettings extends DraftFile {
+  getText: () => string;
+  idleMs: number;
+  listedIn?: string;
+}
+
+interface SaveSnapshot {
+  state: SaveState;
+  baseVersion: number;
+  ownVersions: ReadonlySet<number>;
+  race: PageSaveRace | null;
+  draftFailure: PageDraftWriteFailure | null;
+}
+
+/* A post whose answer never came back: what it sent, its id among them, and
+   the change it carried. */
+interface UnconfirmedSave {
+  save: PageSave;
+  revision: number;
+}
+
+/* The saver of each page's open editor. */
+const openSavers = new Map<string, PageSaver>();
+
+/* A save an editor sent as it closed, until it ends. */
+interface ClosingSave {
+  pageId: string;
+  done: Promise<void>;
+}
+
+const closingSaves = new Set<ClosingSave>();
+
+/* The newest version this window saved of each page. */
+const landedVersions = new Map<string, number>();
+
+/*
+ * Waits for the saves the page's closed editors sent, and answers the newest
+ * version this window saved of the page, or null when it saved none. An
+ * editor that opens on the page waits for these first: until they end, the
+ * draft they carry is still in the window and would open as a restored draft,
+ * and the page the window last read may not hold the version they made.
+ */
+export async function settledPageSaves(pageId: string): Promise<number | null> {
+  await Promise.all([...closingSaves].filter(closing => closing.pageId === pageId).map(closing => closing.done));
+  return landedVersions.get(pageId) ?? null;
+}
+
+/*
+ * One page's saves. It lives outside React so that a save sent as the editor
+ * closes still finishes, and still clears or moves the draft. When another
+ * editor of the page opened since, that save leaves the draft to it and tells
+ * it the version the save made.
+ *
+ * `revision` counts the changes noted so far, and `savedRevision` is the
+ * change the last landed save carried. The draft is unsaved while they
+ * differ, so a save that lands after the text moved leaves it unsaved.
+ */
+class PageSaver {
+  private settings: SaverSettings;
+  private base: number;
+  /* The stored body of `base`, when the window holds it. */
+  private baseBody: StoredBody | null;
+  private own: ReadonlySet<number> = new Set();
+  private race: PageSaveRace | null = null;
+  private draftFailure: PageDraftWriteFailure | null = null;
+  private text = '';
+  /* When the user wrote `text`, which its stored draft records. */
+  private typedAt = 0;
+  /* The base of the last draft this saver kept in storage, or null when it
+     keeps none. */
+  private draftBase: number | null = null;
+  private revision = 0;
+  private savedRevision = 0;
+  private savedVersion: number | null = null;
+  private failure: SaveFailure | null = null;
+  /* The revision of the save on its way, or null when none is. */
+  private posting: number | null = null;
+  /* The revision whose text the last refusal turned down, the sidecar's or
+     the window's own size check. */
+  private refused: number | null = null;
+  private unconfirmed: UnconfirmedSave | null = null;
+  private running: Promise<void> | null = null;
+  private queued: Promise<void> | null = null;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopDraftFailures: (() => void) | null = null;
+  /* True from close() until the editor opens again. */
+  private closed = false;
+  /* The closing save close() sent, until the editor opens again. */
+  private closingRun: Promise<SaveOutcome> | null = null;
+  private readonly listeners = new Set<() => void>();
+  private snapshot: SaveSnapshot;
+
+  constructor(readonly pageId: string, baseVersion: number, baseBody: string | null, settings: SaverSettings) {
+    this.base = baseVersion;
+    this.baseBody = baseBody === null ? null : { version: baseVersion, body: baseBody };
+    this.settings = settings;
+    this.snapshot = { state: { kind: 'clean' }, baseVersion, ownVersions: this.own, race: null, draftFailure: null };
+  }
+
+  configure(settings: SaverSettings): void {
+    this.settings = settings;
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  getSnapshot = (): SaveSnapshot => this.snapshot;
+
+  open(): void {
+    this.closed = false;
+    this.closingRun = null;
+    openSavers.set(this.pageId, this);
+    this.stopDraftFailures ??= onPageDraftWriteFailure((pageId, failure) => {
+      if (pageId !== this.pageId) return;
+      this.draftFailure = failure;
+      this.emit();
+    });
+  }
+
+  /* The editor closed. A draft not yet saved is sent now, and that save
+     outlives the editor. settledPageSaves() waits for it. A second close
+     before the editor opens again sends nothing more: a closing save with no
+     answer would otherwise post again, after the editor that opened next
+     restored the draft it kept. */
+  close = (): Promise<SaveOutcome> => {
+    if (openSavers.get(this.pageId) === this) openSavers.delete(this.pageId);
+    this.closed = true;
+    this.stopIdle();
+    this.stopDraftFailures?.();
+    this.stopDraftFailures = null;
+    this.closingRun ??= this.closing(this.closingSave()).then(() => this.outcome());
+    return this.closingRun;
+  };
+
+  /* Keeps a save sent after the editor closed in closingSaves until it ends,
+     so settledPageSaves() waits for it. */
+  private closing(done: Promise<void>): Promise<void> {
+    const closing: ClosingSave = { pageId: this.pageId, done };
+    closingSaves.add(closing);
+    return done.finally(() => { closingSaves.delete(closing); });
+  }
+
+  /* The save a closing editor sends. A save of the same text already on its
+     way carries it, and text the sidecar just refused would be refused
+     again, so neither is posted a second time. */
+  private closingSave(): Promise<void> {
+    if (this.running !== null && this.queued === null && this.posting === this.revision) return this.running;
+    if (this.refused === this.revision) return Promise.resolve();
+    return this.saveRun();
+  }
+
+  /* A change that brings the text back to its base's stored body leaves
+     nothing to save, unless a save is on its way or unconfirmed, since that
+     save may still move the base. A change that brings the body back within
+     LIBRARY_MAX_BODY_BYTES ends a too_large failure at once, rather than at
+     the next save. */
+  noteChange = (savedAt?: number): void => {
+    this.revision += 1;
+    this.text = this.settings.getText();
+    this.typedAt = savedAt ?? Date.now();
+    this.stopIdle();
+    if (this.failure === 'too_large' && utf8ByteLength(this.body()) <= LIBRARY_MAX_BODY_BYTES) this.failure = null;
+    if (this.running === null && this.unconfirmed === null && this.holdsStored(this.base, this.body())) {
+      this.failure = null;
+      this.keep(this.revision);
+    } else {
+      this.writeDraft();
+      this.idleTimer = setTimeout(() => this.save(), this.settings.idleMs);
+    }
+    this.emit();
+  };
+
+  /* A save the closed editor still asks for, such as a restored draft's on
+     leaving, is a closing save too. */
+  save = (): Promise<SaveOutcome> => (this.closed ? this.closing(this.saveRun()) : this.saveRun())
+    .then(() => this.outcome());
+
+  retry = (): Promise<SaveOutcome> => this.save();
+
+  /* A save of this window's that already moved the base past `baseVersion`
+     keeps its version as the base: the draft holds that save's text, so a
+     merge that loaded an older version while it landed builds on it too.
+     The draft that moves holds the editor's text now, which the caller sets
+     to the merged text before it rebases. The text of the last noteChange()
+     lacks the new version's lines, and a crash before the next write would
+     restore it as a draft on that version. */
+  rebase = (baseVersion: number, body?: string, file?: DraftFile): void => {
+    if (file) this.settings = { ...this.settings, separator: file.separator, bom: file.bom };
+    if (baseVersion < this.base && this.own.has(this.base)) return;
+    this.base = baseVersion;
+    this.baseBody = body === undefined ? null : { version: baseVersion, body };
+    this.text = this.settings.getText();
+    if (this.revision !== this.savedRevision) this.moveDraft();
+    this.emit();
+  };
+
+  clearRace = (): void => {
+    this.race = null;
+    this.emit();
+  };
+
+  private saveRun(): Promise<void> {
+    if (this.queued) return this.queued;
+    if (this.running) {
+      const queued = this.running.then(() => {
+        this.queued = null;
+        return this.start();
+      });
+      this.queued = queued;
+      return queued;
+    }
+    return this.start();
+  }
+
+  private start(): Promise<void> {
+    if (this.revision === this.savedRevision) return Promise.resolve();
+    const running = this.run().finally(() => { this.running = null; });
+    this.running = running;
+    return running;
+  }
+
+  private async run(): Promise<void> {
+    this.stopIdle();
+    this.failure = null;
+    this.posting = this.revision;
+    this.emit();
+    try {
+      if (this.unconfirmed && !(await this.settle(this.unconfirmed))) return;
+      if (this.revision !== this.savedRevision) await this.post();
+    } finally {
+      this.posting = null;
+      this.emit();
+    }
+  }
+
+  /* Posts the draft, unless it holds its base's stored body, which a post
+     would only copy into a new version. */
+  private async post(): Promise<void> {
+    const revision = this.revision;
+    const base = this.base;
+    const body = this.body();
+    if (this.holdsStored(base, body)) {
+      this.keep(revision);
+      return;
+    }
+    if (utf8ByteLength(body) > LIBRARY_MAX_BODY_BYTES) {
+      this.failure = 'too_large';
+      this.refused = revision;
+      return;
+    }
+    this.posting = revision;
+    this.emit();
+    const save: PageSave = { base_version: base, body_markdown: body, save_id: crypto.randomUUID() };
+    try {
+      this.saved(await savePageVersion(this.pageId, save), revision, body);
+    } catch (error) {
+      this.failure = saveFailure(error);
+      if (mayHaveSaved(error)) this.unconfirmed = { save, revision };
+      else this.refused = revision;
+    }
+  }
+
+  /* The draft as the file's bytes. */
+  private body(): string {
+    const { separator, bom } = this.settings;
+    return joinFileText({ text: this.text, separator, bom });
+  }
+
+  private holdsStored(version: number, body: string): boolean {
+    return this.baseBody !== null && this.baseBody.version === version && this.baseBody.body === body;
+  }
+
+  /* Sends a post with no answer again, with its id. The sidecar answers the
+     version the first post made when it landed, and makes it now when it
+     didn't, so the save lands once either way. Returns false when this post
+     failed too. The save keeps its id for the next run unless the refusal
+     proves the first post never landed. */
+  private async settle({ save, revision }: UnconfirmedSave): Promise<boolean> {
+    try {
+      const result = await savePageVersion(this.pageId, save);
+      this.unconfirmed = null;
+      this.saved(result, revision, save.body_markdown);
+      return true;
+    } catch (error) {
+      this.failure = saveFailure(error);
+      if (refusesTheSaveForGood(error)) {
+        this.unconfirmed = null;
+        this.refused = revision;
+      }
+      return false;
+    }
+  }
+
+  /* A save of `revision` landed as `version`, holding `body`. The base only
+     moves forward: a save that lands after rebase() named a newer version
+     keeps that one. A head the save replaced that this window saved itself
+     is no race. */
+  private saved(
+    { version, concurrent_with }: Pick<PageWriteResult, 'version' | 'concurrent_with'>, revision: number, body: string,
+  ): void {
+    this.base = Math.max(this.base, version);
+    if (this.base === version) this.baseBody = { version, body };
+    this.own = new Set([...this.own, version]);
+    if (concurrent_with !== null && !this.own.has(concurrent_with)) this.race = { first: concurrent_with, second: version };
+    this.savedVersion = version;
+    landedVersions.set(this.pageId, Math.max(landedVersions.get(this.pageId) ?? version, version));
+    this.successor()?.adopt(version);
+    this.keep(revision);
+  }
+
+  /* The saver of an editor of the page that opened after this one closed. */
+  private successor(): PageSaver | null {
+    const open = openSavers.get(this.pageId);
+    return open !== undefined && open !== this ? open : null;
+  }
+
+  /* The text of `revision` needs no more saving. The draft goes, or keeps
+     only the text typed since, stored at once on the base the save moved it
+     to; when another editor of the page opened since, the draft is that
+     editor's. */
+  private keep(revision: number): void {
+    this.savedRevision = revision;
+    if (this.successor()) return;
+    if (this.revision !== revision) {
+      this.moveDraft();
+      return;
+    }
+    clearPageDraft(this.pageId);
+    this.draftBase = null;
+    this.draftFailure = null;
+  }
+
+  /* Records a version an earlier editor of the page saved after it closed,
+     so a newer-version check skips it and a save that replaces it is no race. */
+  private adopt(version: number): void {
+    this.own = new Set([...this.own, version]);
+    this.emit();
+  }
+
+  private draft(): PageDraft {
+    const { separator, bom, listedIn } = this.settings;
+    return {
+      pageId: this.pageId, baseVersion: this.base, text: this.text, separator, bom, savedAt: this.typedAt,
+      ...listedIn !== undefined && { listedIn },
+    };
+  }
+
+  /* Stores the draft now as the page's one draft, and only then removes its
+     drafts on other bases, so storage never goes without one. */
+  private moveDraft(): void {
+    this.draftBase = this.base;
+    movePageDraft(this.draft());
+  }
+
+  /* Keeps the draft in local storage after the pause that coalesces typing.
+     The first draft on a base moves at once instead, so a draft on an old
+     base, such as a restored draft that a merge moved, goes only after it. */
+  private writeDraft(): void {
+    if (this.draftBase === this.base) writePageDraft(this.draft());
+    else this.moveDraft();
+  }
+
+  private stopIdle(): void {
+    if (this.idleTimer !== null) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private outcome(): SaveOutcome {
+    return { state: this.stateNow(), race: this.race };
+  }
+
+  private stateNow(): SaveState {
+    if (this.posting !== null && this.posting === this.revision) return { kind: 'saving' };
+    if (this.failure) return { kind: 'failed', reason: this.failure };
+    if (this.revision !== this.savedRevision) return { kind: 'unsaved' };
+    if (this.savedVersion !== null) return { kind: 'saved', version: this.savedVersion };
+    return { kind: 'clean' };
+  }
+
+  /* Publishes a new snapshot when anything the page shows changed. */
+  private emit(): void {
+    const state = this.stateNow();
+    const shown = this.snapshot;
+    if (sameState(shown.state, state) && shown.baseVersion === this.base && shown.ownVersions === this.own
+      && shown.race === this.race && shown.draftFailure === this.draftFailure) return;
+    this.snapshot = {
+      state, baseVersion: this.base, ownVersions: this.own, race: this.race, draftFailure: this.draftFailure,
+    };
+    for (const listener of this.listeners) listener();
+  }
+}
+
+/*
+ * Saves a Library page's draft as the user's version: on demand, after
+ * `idleMs` without a change, and when the editor closes. The idle save runs
+ * while the page's tab is hidden too, since its trigger is two minutes
+ * without typing, and a hidden tab keeps its editor mounted. One save runs
+ * at a time. A failed save keeps the draft, and the next save first sends a
+ * post that got no answer again with its id, which the sidecar answers with
+ * the version that post made if it landed after all.
+ */
+export function usePageSave({
+  pageId, baseVersion, baseBody = null, separator, bom, getText, idleMs = DRAFT_IDLE_MS, listedIn,
+}: UsePageSaveOptions): UsePageSave {
+  const [saver, setSaver] = useState(() => new PageSaver(
+    pageId, baseVersion, baseBody, { separator, bom, getText, idleMs, listedIn }));
+  if (saver.pageId !== pageId) {
+    setSaver(new PageSaver(pageId, baseVersion, baseBody, { separator, bom, getText, idleMs, listedIn }));
+  }
+  useLayoutEffect(() => {
+    saver.configure({ separator, bom, getText, idleMs, listedIn });
+  }, [saver, separator, bom, getText, idleMs, listedIn]);
+  useEffect(() => {
+    saver.open();
+    return () => { void saver.close(); };
+  }, [saver]);
+  const snapshot = useSyncExternalStore(saver.subscribe, saver.getSnapshot);
+  return {
+    ...snapshot,
+    noteChange: saver.noteChange,
+    save: saver.save,
+    retry: saver.retry,
+    rebase: saver.rebase,
+    clearRace: saver.clearRace,
+    close: saver.close,
+  };
+}

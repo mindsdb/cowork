@@ -10,8 +10,10 @@ export function useBelowFoldAsks(store: string, epoch: number | undefined, entri
   const [tracked, setTracked] = useState<{ store: string; epoch: number; openings: Set<string>; pending: Set<string> }>();
   /* The openings follow the entries during render, React's pattern for state
      that follows a prop. An opening that is new in this store and epoch stays
-     pending until markAsksSeen. */
-  if (epoch !== undefined && (tracked?.store !== store || tracked.epoch !== epoch || tracked.openings !== openings)) {
+     pending until markAsksSeen. The check compares the openings' keys, not the
+     set: the compiled hook builds a new set on every render, and a check by
+     identity would set state on every render until React gives up (#301). */
+  if (epoch !== undefined && (tracked?.store !== store || tracked.epoch !== epoch || !sameKeys(tracked.openings, openings))) {
     const pending = new Set<string>();
     if (tracked?.store === store && tracked.epoch === epoch) {
       for (const key of openings) if (tracked.pending.has(key) || !tracked.openings.has(key)) pending.add(key);
@@ -28,6 +30,12 @@ export function useBelowFoldAsks(store: string, epoch: number | undefined, entri
   }, [store, epoch]);
   const newAskCount = tracked?.store === store && tracked.epoch === epoch ? tracked.pending.size : 0;
   return { newAskCount, markAsksSeen };
+}
+
+function sameKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
 }
 
 function visibleInList(row: HTMLElement): boolean {

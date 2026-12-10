@@ -63,6 +63,16 @@ describe('factoryHealthBridge', () => {
 
     expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_CLI_VERSIONS], [IPC.FACTORY_CLI_VERSIONS]]);
   });
+
+  it('invokes the Codex models channel on each read, with no arguments, and hands back its answer', async () => {
+    const ipc = fakeIpc();
+    const bridge = factoryHealthBridge(ipc as never);
+
+    await expect(bridge.codexModels?.()).resolves.toBe(`answer from ${IPC.FACTORY_CODEX_MODELS}`);
+    await bridge.codexModels?.();
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_CODEX_MODELS], [IPC.FACTORY_CODEX_MODELS]]);
+  });
 });
 
 describe('factoryRecordsBridge', () => {
@@ -99,6 +109,9 @@ describe('factoryLaunchBridge', () => {
     const bridge = factoryLaunchBridge(ipc as never);
 
     await bridge.preflight();
+    await bridge.preflight('codex_tab');
+    await bridge.preflight('codex_tab', [{ path: '/w/repo', baseRef: 'main', includeCopy: true }]);
+    await bridge.projectChecks?.({ projectId: 'proj_alpha', flowAgent: 'start_work' });
     await bridge.readMemory();
     await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
     await bridge.launch('ask_1');
@@ -121,6 +134,9 @@ describe('factoryLaunchBridge', () => {
 
     expect(ipc.invoke.mock.calls).toEqual([
       [IPC.FACTORY_LAUNCH_PREFLIGHT],
+      [IPC.FACTORY_LAUNCH_PREFLIGHT, 'codex_tab'],
+      [IPC.FACTORY_LAUNCH_PREFLIGHT, 'codex_tab', [{ path: '/w/repo', baseRef: 'main', includeCopy: true }]],
+      [IPC.FACTORY_LAUNCH_PROJECT_CHECKS, { projectId: 'proj_alpha', flowAgent: 'start_work' }],
       [IPC.FACTORY_MEMORY_READ],
       [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
       [IPC.FACTORY_LAUNCH, 'ask_1'],
@@ -165,11 +181,13 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.listeners.get(IPC.FACTORY_TERMINAL_DATA)?.size).toBe(0);
   });
 
-  it('invokes the resume, restore card, quit shown and quit answer channels with their arguments', async () => {
+  it('invokes the resume, Start again, restore card, quit shown and quit answer channels with their arguments', async () => {
     const ipc = fakeIpc();
     const bridge = factoryLaunchBridge(ipc as never);
 
     await expect(bridge.resumeAgent?.('s1')).resolves.toBe(`answer from ${IPC.FACTORY_RESUME_AGENT}`);
+    await bridge.startAgain?.('s1');
+    await bridge.startAgain?.('s1', 43);
     await bridge.restoreCard?.();
     await bridge.dismissRestoreCard?.();
     await bridge.quitAskShown?.('quit-1');
@@ -178,6 +196,8 @@ describe('factoryLaunchBridge', () => {
 
     expect(ipc.invoke.mock.calls).toEqual([
       [IPC.FACTORY_RESUME_AGENT, 's1'],
+      [IPC.FACTORY_START_AGAIN, 's1'],
+      [IPC.FACTORY_START_AGAIN, 's1', 43],
       [IPC.FACTORY_RESTORE_CARD],
       [IPC.FACTORY_RESTORE_CARD_DISMISS],
       [IPC.FACTORY_QUIT_ASK_SHOWN, 'quit-1'],

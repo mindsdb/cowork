@@ -91,6 +91,41 @@ function batch(v: unknown): v is StopBatch {
     && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)));
 }
 
+/* cancel_response in cowork-server's cowork/api/v1/endpoints/responses.py,
+   which cancels a conversation's running turn only while that turn's run is
+   `expected_run_id` (its CancelRequest), so a stop never reaches a later turn. */
+const ANTON_CANCEL_PATH = '/api/v1/responses/cancel';
+
+export interface AntonCancelRequest {
+  conversation_id: string;
+  expected_run_id: string;
+}
+
+/* cancel_response's answer on a 200: whether it cancelled the run. */
+interface AntonCancelResponse {
+  cancelled: boolean;
+  conversation_id: string;
+}
+
+function antonCancelResponse(v: unknown): v is AntonCancelResponse {
+  return record(v) && typeof v.cancelled === 'boolean' && typeof v.conversation_id === 'string';
+}
+
+/*
+ * What an Anton cancel's answer says of the stop. A 200 that cancelled the run
+ * waits for the turn's end. A 200 that cancelled nothing, or any 4xx, stopped
+ * nothing. A lost answer, a 5xx or a 200 whose body can't be read may follow
+ * a cancel that took, so those wait for the turn's end too, as an engine
+ * cancel's do.
+ */
+async function antonCancelOutcome(response: Response | null): Promise<StopObservationOutcome> {
+  if (!response) return 'awaiting_confirmation';
+  if (response.status >= 400 && response.status < 500) return 'unconfirmed';
+  if (!response.ok) return 'awaiting_confirmation';
+  const answer: unknown = await response.json().catch(() => null);
+  return antonCancelResponse(answer) && !answer.cancelled ? 'unconfirmed' : 'awaiting_confirmation';
+}
+
 function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
   return cmd.turn_index !== null && cmd.harness_session_id !== null
     && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
@@ -281,6 +316,18 @@ export function createAgentStops(deps: StopDependencies) {
          failure can follow an accepted cancellation and still belongs to this turn. */
       const refused = response && [400, 401, 403, 404, 409, 422].includes(response.status);
       await report(connection, cmd, refused ? 'unconfirmed' : 'awaiting_confirmation', sentAt);
+      return;
+    }
+
+    if (cmd.harness === 'anton') {
+      /* Without the claimed run, a cancel could stop whatever turn the
+         conversation runs now, so none goes out. */
+      if (!cmd.harness_session_id || !cmd.engine_turn_id) { await report(connection, cmd, 'unconfirmed'); return; }
+      if (!await authorize(connection, cmd)) return;
+      const sentAt = new Date().toISOString();
+      const body: AntonCancelRequest = { conversation_id: cmd.harness_session_id, expected_run_id: cmd.engine_turn_id };
+      const response = await post(connection, ANTON_CANCEL_PATH, body);
+      await report(connection, cmd, await antonCancelOutcome(response), sentAt);
       return;
     }
 

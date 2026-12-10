@@ -11,7 +11,7 @@
  * answers below are theirs, field for field.
  */
 
-import { CODE_FIRST_FLOW_AGENTS, type CodeFirstFlowAgent, type FlowAgent } from './factory-contract';
+import { CODE_FIRST_FLOW_AGENTS, type CODEX_START_LINE_SHELL, type CodeFirstFlowAgent, type FlowAgent } from './factory-contract';
 
 export function makesBranch(agent: string): agent is CodeFirstFlowAgent {
   return (CODE_FIRST_FLOW_AGENTS as readonly string[]).includes(agent);
@@ -89,12 +89,16 @@ export type BranchCheckAnswer =
    the NoRepositoryReason codes and invalid_branch_name keep Start off until the name or the
    Project changes. git_failed and unavailable leave Start on, since Start
    tries again. ask_changed: the ask no longer proposes this agent for this
-   work item, so the launch reads as a changed go. */
+   work item, so the launch reads as a changed go. codex_start_line_shell:
+   the hand-off's Codex tab start line opens with `!`, which Codex would run
+   as a shell command (CODEX_START_LINE_SHELL), so the launch reads as a
+   refused start line. */
 export type BranchRefusal =
   | { readonly error: 'branch_taken'; readonly repositories: readonly BranchRepository[] }
   | { readonly error: 'repository_missing'; readonly repositories: readonly BranchRepository[] }
   | { readonly error: 'ask_changed' }
   | { readonly error: 'code_worktree_unavailable' }
+  | { readonly error: typeof CODEX_START_LINE_SHELL }
   | { readonly error: NoRepositoryReason }
   | { readonly error: 'invalid_branch_name' }
   | { readonly error: 'git_failed'; readonly resource_id: string | null; readonly repo: string | null; readonly git: string }

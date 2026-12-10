@@ -168,9 +168,9 @@ export function reportWithdrawal(artifact, { entry, before, leftLive = false }) 
   reportAccessChanged(artifact, { entry, before, after: shareSnapshot(null) });
 }
 
-/** A save that failed; `reason` from publishFailureReason. */
-export function reportAccessChangeFailed(artifact, { entry, reason }) {
-  safely(() => trackArtifactAccessChangeFailed({ ...ref(artifact, entry), reason }));
+/** A save that failed; `reason` and `status` from publishFailure. */
+export function reportAccessChangeFailed(artifact, { entry, reason, status = null }) {
+  safely(() => trackArtifactAccessChangeFailed({ ...ref(artifact, entry), reason, status }));
 }
 
 /** The copy button put the artifact's link on the clipboard. */

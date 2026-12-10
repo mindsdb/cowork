@@ -68,6 +68,8 @@ interface AntonTronAPI {
   openPath: (path: string) => Promise<{ ok: boolean; reason?: string }>;
   supportsLibraryAttachmentActions?: boolean;
   actOnLibraryAttachment: (id: string, action: import('../shared/library-attachment').LibraryFileAction) => Promise<import('../shared/library-attachment').LibraryFileProblem | null>;
+  /* Writes the window's local storage to disk now, so a Library draft outlives a force-quit. */
+  flushLibraryDrafts?: () => Promise<void>;
   showItemInFolder: (path: string) => Promise<{ ok: boolean; reason?: string }>;
   pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
   serverInfo: () => Promise<import('../shared/server-status').ServerState & { port: number; origin: string }>;

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import type { FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
+import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import {
-  keptUpdatePage, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
+  isOneOf, keptUpdatePage, START_HARNESSES, WORK_KINDS, type FactoryStartPick, type FactoryStartReceipt,
   type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch } from '../../../platform/host';
@@ -14,10 +13,12 @@ import Select from '../../components/ui/Select';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { flowFor } from '../flow';
 import { HostedStartComposer } from './HostedStartComposer';
-import { readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
+import type { ShownChecks } from './useHostedPreflight';
+import { launchHarness, readFirstStart, samePick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, StartCreateRefused, StartRequestError } from './startRequest';
+import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
 
 interface ProjectChoice { id: string; name: string; display_name?: string | null }
@@ -162,8 +163,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         ...draft,
         updatePageId,
         manualOpening,
-        selectedHarness: draft.selectedHarness === 'claude_code' || draft.selectedHarness === 'codex_engine'
-          ? draft.selectedHarness : draft.pick.harness,
+        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
@@ -241,20 +241,25 @@ function StartDraftForm({
   const project = projects.find(row => row.id === (draft.projectId ?? initialProjectId)) ?? null;
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
+  /* Claude Code and the user's own Codex both run in terminal tabs. */
   const available = (harness: StartHarness | undefined) => harness === 'codex_engine' ? engine : claude;
-  const harness = claude && engine ? draft.selectedHarness : engine ? 'codex_engine' : 'claude_code';
+  /* The harness the opening is read for: the user's pick, else the
+     sidecar's choice where this shell runs every path, else the one kind of
+     path it runs. */
+  const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
+  const harness = selected ?? (claude && engine ? undefined : engine ? 'codex_engine' : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
   const resolution = useStartPrefill(project?.id ?? null, (claude || engine) && !draft.request && !manualOpening ? draft.kind : null, harness);
   const draftOpening = manualOpening ?? resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
-  let shownPick: FactoryStartPick = harness === 'codex_engine' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
+  let shownPick: FactoryStartPick = harness && harness !== 'claude_code' ? { ...DEFAULT_START_PICK, harness } : DEFAULT_START_PICK;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (draft.request || manualOpening) shownPick = draft.pick;
   else if (draftOpening) {
     const { harness: resolvedHarness, model, effort, ultracode } = draftOpening.prefill;
-    shownPick = { ...(resolvedHarness === 'codex_engine' && { harness: resolvedHarness }), model, effort, ultracode };
+    shownPick = { ...(resolvedHarness !== 'claude_code' && { harness: resolvedHarness }), model, effort, ultracode };
   }
   function save(changed: StartDraft) {
     const next = keepingPage(changed);
@@ -316,7 +321,8 @@ function StartDraftForm({
     onStarted?.(intent.receipt.id, agent);
   }
 
-  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action?: SetupAction, warnings?: readonly LaunchCheck[]) {
+  async function start(pick: FactoryStartPick, memory_level: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined, shownChecks: ShownChecks,
+    codexCheckouts?: readonly CodexCheckout[]) {
     interaction.current++;
     const latest = current.current;
     const projectId = latest.projectId ?? initialProjectId;
@@ -368,9 +374,12 @@ function StartDraftForm({
       }
       signal.throwIfAborted();
       const result = await factoryLaunch.launch(actual.ask_id, action, {
-        expectedOpenedSeq: actual.opened_seq, acknowledgedWarnings: warnings,
-        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }),
+        expectedOpenedSeq: actual.opened_seq, ...shownChecks,
+        ...(pick.harness === 'codex_engine' && { engineWorkItemId: receipt.id }), ...launchHarness(pick, codexCheckouts),
       });
+      /* The reopened ask's cards in the Inbox and on the work item show the
+         checks its spawn refused. */
+      keepSpawnChecks(actual.ask_id, result);
       if (!signal.aborted) {
         if (result.ok) started(result.agent);
         else if (result.refusal.code === 'go_refused' && result.refusal.go === 'go_used') setFinishedReceipt(actual.ask_id);
@@ -381,6 +390,11 @@ function StartDraftForm({
     }
   }
 
+  const proposalAskId = draft.receipt?.proposal_ask_id;
+  /* The first-start record names no launch failure. The window keeps checks
+     for an ask only after a go whose spawn refused them, which the sidecar
+     reopened, so an open opening is that reopened ask. */
+  const spawnChecks = useSpawnChecks(opening?.state === 'open' ? opening.ask_id : null);
   const canStartAnother = !draft.receipt ? draft.request?.request_id === ambiguousRequest
     : recovery && !recovery.failed && !recovery.refreshing && !recovery.held
       && (!recovery.record || opening?.state === 'open' || finishedReceipt === draft.receipt.proposal_ask_id);
@@ -399,14 +413,14 @@ function StartDraftForm({
   const Frame = embedded ? 'div' : 'main';
   return <Frame className={embedded ? 'flex flex-col gap-3' : 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-6 py-10'}>
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
-    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))}
+    <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + (flow[0] ?? 'start_work'))} flowAgent={flow[0] ?? 'start_work'}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
       ready={Boolean(project && shownKind && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
       savedPick={draft.request && !draft.receipt ? 'request' : opening && opening.state !== 'open' ? 'approval' : undefined}
-      heldRefusal={recovery?.held} onPendingConfirmed={started}
+      heldRefusal={recovery?.held ?? spawnChecks} onReread={proposalAskId ? () => dropSpawnChecks(proposalAskId) : undefined} onPendingConfirmed={started}
       failureMessage={t('startBox.createFailed')} onStart={start} summary={summary}
       onNewDraft={canStartAnother ? startAnother : undefined}
       contextPills={<>

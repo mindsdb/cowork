@@ -277,7 +277,7 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
  * `starting`: 'loading', 'loadFailed', 'checkFailed', 'sending' or 'firstFailed' while the
  * comparison is not yet past its first prompt; null once it is.
  */
-export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null } = {}) {
+export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null, asksAdmin = false, asksOwner = false } = {}) {
   // A follow-up must come after the task both sides were given: until both
   // have loaded and the first prompt has gone out to both, nothing else goes.
   if (starting === 'loadFailed') {
@@ -298,22 +298,31 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
     // Every stopped side hit the plan with balance use off (ENG-4707): funds alone won't help.
     if (outOfCredits.every((l) => balanceOff.includes(l))) {
       // An empty wallet needs funds as well as the setting.
-      const funds = walletEmpty ? 'Funds' : '';
+      // Someone asked to get an owner who may add funds themselves keeps Add funds, so the ask leaves funds out.
+      const funds = walletEmpty && (!asksOwner || asksAdmin) ? 'Funds' : '';
+      // Only the plan's owner can turn balance use on: anyone else is asked to
+      // get them to, with no button (`askOwner` draws nothing but marks the block final).
+      const owner = asksOwner ? 'Member' : '';
       return {
         message: outOfCredits.length === 2
-          ? tr(`block.balanceOff${funds}Both`)
-          : tr(`block.balanceOff${funds}One`, { name: names[outOfCredits[0]] }),
+          ? tr(`block.balanceOff${funds}Both${owner}`)
+          : tr(`block.balanceOff${funds}One${owner}`, { name: names[outOfCredits[0]] }),
         canSwitch: false,
-        action: 'turnOnBalanceUse',
-        ...(walletEmpty ? { addFunds: true } : {}),
+        action: asksOwner ? 'askOwner' : 'turnOnBalanceUse',
+        // A member can't add funds, so they get no Add funds beside the setting.
+        ...(walletEmpty && !asksAdmin ? { addFunds: true } : {}),
       };
     }
+    // A member can't add funds, so the line asks an admin to and offers no
+    // button: `askAdmin` draws nothing, but like any action it marks the block
+    // final, so no spinner sits beside it while the other side still runs.
+    const member = asksAdmin ? 'Member' : '';
     return {
       message: outOfCredits.length === 2
-        ? tr('block.outOfCreditsBoth')
-        : tr('block.outOfCreditsOne', { name: names[outOfCredits[0]] }),
+        ? tr(`block.outOfCreditsBoth${member}`)
+        : tr(`block.outOfCreditsOne${member}`, { name: names[outOfCredits[0]] }),
       canSwitch: false,
-      action: 'addFunds',
+      action: asksAdmin ? 'askAdmin' : 'addFunds',
     };
   }
   const available = SIDE_LABELS.filter((l) => sides[l] && !sides[l].continued && !sides[l].busy);

@@ -49,12 +49,18 @@ export const IPC = {
   /* The Factory health pane's read of what `claude --version` and
      `codex --version` print now (src/main/factory/ipc.ts). */
   FACTORY_LIBRARY_FILE_ACTION: 'factory:library-file-action',
+  /* Writes the window's local storage, where the Library keeps its drafts,
+     to disk now (src/main/factory/ipc.ts). */
+  FACTORY_LIBRARY_DRAFTS_FLUSH: 'factory:library-drafts-flush',
   FACTORY_NOTIFICATION_PREFERENCES_GET: 'factory:notification-preferences-get',
   FACTORY_NOTIFICATION_PREFERENCE_SET: 'factory:notification-preference-set',
   FACTORY_NOTIFIER_STATUS: 'factory:notifier-status',
   FACTORY_NOTIFIER_CHANGE: 'factory:notifier-change',
   FACTORY_NOTIFIER_SYSTEM_SETTINGS: 'factory:notifier-system-settings',
   FACTORY_CLI_VERSIONS: 'factory:cli-versions',
+  /* The models the installed Codex ships with, for the "Codex · your
+     sign-in" model menu (src/main/factory/ipc.ts). */
+  FACTORY_CODEX_MODELS: 'factory:codex-models',
   /* Settings › Factory › Records (src/main/factory/ipc.ts): Delete all, and
      the account's stores that still hold the records marker. */
   FACTORY_RECORDS_DELETE_ALL: 'factory:records-delete-all',
@@ -64,6 +70,7 @@ export const IPC = {
      (src/main/factory/launch-wiring.ts). Data, exit and opened are pushed
      main → renderer; the rest are the window's calls. */
   FACTORY_LAUNCH_PREFLIGHT: 'factory:launch-preflight',
+  FACTORY_LAUNCH_PROJECT_CHECKS: 'factory:launch-project-checks',
   FACTORY_MEMORY_READ: 'factory:memory-read',
   /* The next-agent ask's read of the user's own permission setting. */
   FACTORY_PERMISSION_READ: 'factory:permission-read',
@@ -106,6 +113,8 @@ export const IPC = {
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  /* Start again after a Codex tab's trust step. */
+  FACTORY_START_AGAIN: 'factory:start-again',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

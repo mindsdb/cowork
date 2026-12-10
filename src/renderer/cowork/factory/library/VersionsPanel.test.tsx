@@ -4,7 +4,7 @@ import { authFetch } from '../../api';
 import { LibraryPage } from './LibraryPage';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
-import type { PageActor, PageSummary, PageVersion, PageVersionDetail, WrittenVersion } from './pages';
+import type { PageActor, PageRestore, PageSummary, PageVersion, PageVersionDetail, WrittenVersion } from './pages';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -60,11 +60,19 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
     pages, names: new Map<string, string>(), listStatus: 200, versionStatus: 200, restoreStatus: 201,
     /* The code a restore's 409 names, as a page file that holds the restore back sends it. */
     restoreRefusal: null as string | null,
+    /* The status that refusal comes with. */
+    restoreRefusalStatus: 409,
     /* While a page's or a version's entry is set, its read waits for it. */
     listWaits: new Map<string, Promise<void>>(),
     versionWaits: new Map<number, Promise<void>>(),
     restores: [] as { pageId: string; version: number; base: number }[],
+    /* The id each restore carried, in order. */
+    restoreIds: [] as string[],
+    /* While set, a restore commits but its answer never reaches the window. */
+    loseAnswer: false,
   };
+  /* The version each restore id made, which a restore sent again answers. */
+  const madeBy = new Map<string, number>();
   function named(row: PageVersionDetail): PageVersionDetail {
     const name = row.actor.kind === 'session' && row.actor.id !== null ? state.names.get(row.actor.id) : undefined;
     return name === undefined ? row : { ...row, actor_name: name };
@@ -74,16 +82,21 @@ function sidecar(pages: Record<string, PageVersionDetail[]> = { p1: clockTest() 
       .match(/\/pages\/([^/]+)(\/versions(?:\/(\d+)(\/restore)?)?)?$/) ?? [];
     const versions = state.pages[pageId] ?? [];
     if (restore) {
-      const base = JSON.parse(String(options.body)).base_version;
+      const { base_version: base, restore_id: restoreId }: PageRestore = JSON.parse(String(options.body));
       state.restores.push({ pageId, version: Number(version), base });
-      if (state.restoreRefusal) return json({ detail: { error: state.restoreRefusal, limit: 2097152 } }, 409);
+      state.restoreIds.push(restoreId);
+      if (state.restoreRefusal) return json({ detail: { error: state.restoreRefusal, limit: 2097152 } }, state.restoreRefusalStatus);
       if (state.restoreStatus !== 201) return json({ detail: 'window_proof_required' }, state.restoreStatus);
+      const made = madeBy.get(restoreId);
+      if (made !== undefined) return json({ page_id: pageId, version: made, concurrent_with: null }, 201);
       const old = versions.find(row => row.version === Number(version))!;
       const head = versions.length + 1;
       versions.push({
         ...old, version: head, actor: { kind: 'user', id: 'owner' }, summary: null, restored_from: old.version,
         base_version: base, created_at: new Date(Date.now()).toISOString(),
       });
+      madeBy.set(restoreId, head);
+      if (state.loseAnswer) throw new TypeError('Failed to fetch');
       return json({ page_id: pageId, version: head, concurrent_with: null }, 201);
     }
     if (version) {
@@ -274,6 +287,26 @@ it('restores a version after a confirm that says what happens, and shows the res
   expect(rows().map(([version]) => version)).toEqual(['Version 5', 'Version 4', 'Version 3', 'Version 2', 'Version 1']);
 });
 
+it('sends a restore that got no answer again with its id, so the version it made answers and nothing lands twice', async () => {
+  const state = sidecar();
+  const onRestored = vi.fn();
+  render(<VersionsPanel {...panelProps} onRestored={onRestored} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 2?' });
+  state.loseAnswer = true;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't restore version 2. Try again.");
+  state.loseAnswer = false;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(state.restoreIds).toHaveLength(2);
+  expect(state.restoreIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(state.restoreIds[1]).toBe(state.restoreIds[0]);
+  expect(state.pages.p1.map(row => row.version)).toEqual([1, 2, 3, 4, 5]);
+  expect(onRestored).toHaveBeenCalledTimes(1);
+});
+
 it('holds Restore back while the page is read-only, and shows why in its place', async () => {
   sidecar();
   const view = render(<VersionsPanel {...panelProps} readOnlyReason="This file isn’t valid UTF-8 text." />);
@@ -306,6 +339,30 @@ it.each([
   expect(onFileRefused).toHaveBeenCalledTimes(1);
   expect(onRestored).not.toHaveBeenCalled();
   expect(state.restores).toHaveLength(1);
+});
+
+it.each([
+  ['page_file_read_only', 409, 'the page’s file is read-only'],
+  ['disk_full', 507, 'the disk is full'],
+  ['store_busy', 503, 'the Library is busy; try again in a moment'],
+])('names a restore the sidecar refuses with %s as the page bar names a save, and lets Restore try again', async (code, status, reason) => {
+  const state = sidecar();
+  state.restoreRefusal = code;
+  state.restoreRefusalStatus = status;
+  const onFileRefused = vi.fn();
+  const onRestored = vi.fn();
+  render(<VersionsPanel {...panelProps} onFileRefused={onFileRefused} onRestored={onRestored} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Version 2/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Restore version 2' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 2?' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  expect(await within(dialog).findByRole('alert')).toHaveTextContent(`Couldn't restore version 2: ${reason}.`);
+  expect(onFileRefused).not.toHaveBeenCalled();
+  state.restoreRefusal = null;
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Restore' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  expect(state.restores).toHaveLength(2);
+  expect(onRestored).toHaveBeenCalledTimes(1);
 });
 
 it('names the version a restore becomes from the head now, when a save lands while the confirm is open', async () => {
@@ -352,6 +409,25 @@ it('draws two versions side by side under who saved each', async () => {
   expect(screen.getByRole('heading', { name: 'Version 3 and version 4' })).toBeInTheDocument();
   expect(await screen.findByRole('textbox', { name: 'Version 4 · Build' })).toHaveTextContent('The clock drifts by 2 s.');
   expect(screen.getByRole('textbox', { name: 'Version 3 · Your editor' })).toHaveTextContent('edited outside');
+});
+
+it('marks the version an open edit starts from, and leaves every other row as it was', async () => {
+  sidecar();
+  render(<VersionsPanel {...panelProps} editBase={2} />);
+  expect(await screen.findByText('Version 4')).toBeInTheDocument();
+  expect(rows().map(([version, , byline]) => [version, byline])).toEqual([
+    ['Version 4', 'Build'],
+    ['Version 3', 'Your editor · changed outside Cowork'],
+    ['Version 2', 'You · your edit starts here'],
+    ['Version 1', 'Build'],
+  ]);
+});
+
+it('heads the side of an open edit\'s base "you" in a diff', async () => {
+  sidecar();
+  render(<VersionDiff pageId="p1" before={2} after={4} agent="Build" writerSessionId={BUILD.id} editBase={2} onClose={() => {}} />);
+  expect(await screen.findByRole('heading', { name: 'Version 2 · you' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 4 · Build' })).toBeInTheDocument();
 });
 
 it('offers Retry when a version fails to load, and drops a late answer for the pair it showed before', async () => {

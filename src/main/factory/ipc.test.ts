@@ -7,6 +7,7 @@ const electron = vi.hoisted(() => ({
 }));
 const revealServerLog = vi.hoisted(() => vi.fn(async () => {}));
 const readFactoryCliVersions = vi.hoisted(() => vi.fn());
+const readCodexBundledModels = vi.hoisted(() => vi.fn());
 
 vi.mock('electron', () => ({
   app: { quit: electron.quit },
@@ -14,6 +15,7 @@ vi.mock('electron', () => ({
 }));
 vi.mock('./server-log-reveal', () => ({ revealServerLog }));
 vi.mock('./cli-versions', () => ({ readFactoryCliVersions }));
+vi.mock('./codex-models', () => ({ readCodexBundledModels }));
 /* The Records handlers' real dependencies read the signed-in session and the
    running sidecar; these tests pass their own. */
 vi.mock('../server-process', () => ({ canEditFactoryStore: vi.fn(), factoryEditScope: vi.fn(), noOtherServerLeft: vi.fn() }));
@@ -25,9 +27,9 @@ vi.mock('../minds-auth', () => ({ listMindsOrgs: vi.fn() }));
 import { IPC } from '../../shared/ipc-channels';
 import { FACTORY_NEWER_REFUSAL } from '../../shared/factory-contract';
 import { SERVER_REFUSAL_PREFIX } from '../../shared/server-launch';
-import type { FactoryCliVersions } from '../../shared/factory-cli';
+import type { CodexModelsRead, FactoryCliVersions } from '../../shared/factory-cli';
 import { listMindsOrgs } from '../minds-auth';
-import { organizationIds, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc, type FactoryRecordsIpc } from './ipc';
+import { organizationIds, registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc, type FactoryRecordsIpc } from './ipc';
 import { noteFactoryStart, resetFactoryStartGuardForTests, settleFailedFactoryStart } from './restore-guard';
 
 /* A newer-data refusal publishes without touching any file. */
@@ -50,6 +52,7 @@ beforeEach(() => {
   electron.quit.mockReset();
   revealServerLog.mockClear();
   readFactoryCliVersions.mockReset();
+  readCodexBundledModels.mockReset();
   resetFactoryStartGuardForTests();
 });
 
@@ -143,6 +146,62 @@ describe('registerFactoryHealthIpc', () => {
     expect(() => ask(gone.mainFrame)).toThrow('refused');
 
     expect(readFactoryCliVersions).not.toHaveBeenCalled();
+  });
+
+  it("answers the main window's main frame with a fresh read of Codex's bundled models, and refuses any other frame", async () => {
+    const models: CodexModelsRead = { kind: 'models', models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'high'] }] };
+    readCodexBundledModels.mockResolvedValue(models);
+    const { window, mainFrame } = mainWindowWithFrames();
+    const other = mainWindowWithFrames();
+    registerFactoryHealthIpc(() => window);
+    const askModels = (senderFrame: unknown) => electron.handlers.get(IPC.FACTORY_CODEX_MODELS)?.({ senderFrame });
+
+    expect(() => askModels({ name: 'subframe' })).toThrow('refused');
+    expect(() => askModels(other.mainFrame)).toThrow('refused');
+    expect(() => askModels(null)).toThrow('refused');
+    expect(readCodexBundledModels).not.toHaveBeenCalled();
+
+    await expect(askModels(mainFrame)).resolves.toEqual(models);
+    await expect(askModels(mainFrame)).resolves.toEqual(models);
+    expect(readCodexBundledModels).toHaveBeenCalledTimes(2);
+    expect(readFactoryCliVersions).not.toHaveBeenCalled();
+  });
+});
+
+describe('registerFactoryDraftIpc', () => {
+  /* A main window whose session counts the writes of its storage to disk. */
+  function mainWindowWithSession(destroyed = false) {
+    const mainFrame = { name: 'main frame' };
+    const flushStorageData = vi.fn();
+    const window = { isDestroyed: () => destroyed, webContents: { mainFrame } } as unknown as BrowserWindow;
+    return { window, mainFrame, flushStorageData };
+  }
+
+  function ask(senderFrame: unknown, flushStorageData: () => void): unknown {
+    return electron.handlers.get(IPC.FACTORY_LIBRARY_DRAFTS_FLUSH)?.({ senderFrame, sender: { session: { flushStorageData } } });
+  }
+
+  it("writes the main window's storage to disk when its main frame asks", () => {
+    const { window, mainFrame, flushStorageData } = mainWindowWithSession();
+    registerFactoryDraftIpc(() => window);
+
+    ask(mainFrame, flushStorageData);
+    ask(mainFrame, flushStorageData);
+    expect(flushStorageData).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a subframe, another window's frame, and a window that is gone", () => {
+    const { window, flushStorageData } = mainWindowWithSession();
+    const other = mainWindowWithSession();
+    registerFactoryDraftIpc(() => window);
+    expect(() => ask({ name: 'subframe' }, flushStorageData)).toThrow('refused');
+    expect(() => ask(other.mainFrame, flushStorageData)).toThrow('refused');
+
+    const gone = mainWindowWithSession(true);
+    electron.handlers.clear();
+    registerFactoryDraftIpc(() => gone.window);
+    expect(() => ask(gone.mainFrame, flushStorageData)).toThrow('refused');
+    expect(flushStorageData).not.toHaveBeenCalled();
   });
 });
 

@@ -93,7 +93,12 @@ describe('coding-pty-host', () => {
     }));
 
     proc.emitData('hello');
-    expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'data', data: 'hello' });
+    expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'data', data: 'hello', cols: 80, rows: 24 });
+
+    /* Each chunk carries the pty's size when claude wrote it. */
+    parentPort.send({ type: 'resize', cols: 60, rows: 20 });
+    proc.emitData('narrow');
+    expect(parentPort.postMessage).toHaveBeenLastCalledWith({ type: 'data', data: 'narrow', cols: 60, rows: 20 });
 
     proc.emitExit({ exitCode: 0 });
     expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'exit', exitCode: 0 });
@@ -335,7 +340,7 @@ describe('coding-pty-host', () => {
         proc.emitData('after');
         const posted = parentPort.postMessage.mock.calls.map(([message]) => message);
         expect(posted.filter((message) => message.type === 'data')).toEqual([
-          { type: 'data', data: 'too much' }, { type: 'data', data: 'after' },
+          { type: 'data', data: 'too much', cols: 20, rows: 4 }, { type: 'data', data: 'after', cols: 20, rows: 4 },
         ]);
         expect(posted).toContainEqual(expect.objectContaining({ type: 'error', where: 'screen' }));
         expect(disposed).toHaveBeenCalledOnce();
@@ -499,7 +504,7 @@ describe('coding-pty-host', () => {
         parentPort.send({ ...START, screen: true });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         proc.emitData('one');
-        expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'data', data: 'one' });
+        expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'data', data: 'one', cols: 20, rows: 4 });
         expect(await readScreen('r1')).toEqual({ type: 'screen', requestId: 'r1', screen: null, unread: 'no_mirror' });
       } finally {
         vi.doUnmock('@xterm/headless');

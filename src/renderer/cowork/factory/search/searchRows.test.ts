@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import i18n, { changeLocale } from '../../../lib/i18n';
-import type { FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
+import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
 
@@ -16,8 +17,8 @@ const message: FactoryMessageHit = {
   type: 'message', id: 'msg1', title: 'Status', sender_id: 's1', sender_name: 'Build', recipient_name: 'user',
   work_item_title: null, created_at: item.created_at,
 };
-function rows(hits: FactorySearchHit[], locale = 'en') {
-  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale).flatMap(group => group.items);
+function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSource[]) {
+  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale, models).flatMap(group => group.items);
 }
 
 it('shares the Inbox standing and first-agent rules for idle and draft work', () => {
@@ -79,4 +80,16 @@ it('decodes older responses without project or writer details', () => {
   expect(parseFactorySearchResponse({ results: [page] }).results).toEqual([
     { ...page, project_name: null, project_id: null, writer_name: null, writer_is_user: false },
   ]);
+});
+
+it('names an Anton agent as its Agents row does, by the composer catalog and with no effort', () => {
+  const agent: FactoryAgentHit = {
+    type: 'agent', id: 'conv-1', title: 'answer-2', work_item_title: item.title, harness: 'anton',
+    model: 'gpt-sol-6-1', effort: 'high', state: 'idle', group: 'idle',
+  };
+  const models = [{ id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+  expect(rows([agent], 'en', models)[0].subtitle).toBe('On Restore tests · Anton · GPT-6.1 Sol');
+  expect(rows([{ ...agent, model: null }], 'en', models)[0].subtitle).toBe('On Restore tests · Anton');
+  expect(rows([{ ...agent, harness: 'claude_code', model: 'claude-opus-5-5' }], 'en', models)[0].subtitle)
+    .toBe('On Restore tests · Claude Code · Opus 5.5 · High');
 });

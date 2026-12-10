@@ -1,17 +1,27 @@
-import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode, type RefObject,
+} from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
+import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import OverflowMenu from '../../components/OverflowMenu';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import { libraryMarkdownAddress, parseLibraryHref, parseRelativeLibraryHref } from '../../components/markdown/markdownReader';
+import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { copyText } from '../../lib/clipboard';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { PageHeader } from '../../components/collection';
 import { isDeletable, pageGroup, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, type LibraryPageText } from './LibraryReader';
+import {
+  claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
+  type PageEditHandle, type PageEditView,
+} from './PageEditor';
 import { relativePageTarget } from './relativePage';
+import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
+import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
 import { VersionDiff } from './VersionDiff';
 import { VersionsPanel } from './VersionsPanel';
 import { LoadError } from './LoadError';
@@ -20,7 +30,8 @@ import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { useWorkItemOpener } from '../inbox/workItemOpener';
-import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
+import { usesMacShortcuts } from '../../lib/shortcutLabel';
 
 export function focusLibraryHeading(container: HTMLElement | null) {
   const heading = container?.querySelector('h1');
@@ -69,6 +80,115 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
     requestAgain();
   }
   return { page, error, retry };
+}
+
+/* Reads the page a link on the shown page names. A newer read, another page,
+   closing the page or leaving its pane's navigation aborts the read before. */
+function useLinkTarget(pageId: string, projectId: string, navigationActive: boolean) {
+  const linkLoad = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => linkLoad.current?.abort(), [pageId]);
+  useLayoutEffect(() => {
+    if (!navigationActive) linkLoad.current?.abort();
+  }, [navigationActive]);
+  return async function loadTarget(id: string, expectedPath?: string) {
+    linkLoad.current?.abort();
+    const controller = new AbortController();
+    linkLoad.current = controller;
+    const detail = await readPage(id, controller.signal, expectedPath === undefined ? undefined : projectId);
+    if (controller.signal.aborted || !detail || (expectedPath !== undefined && detail.path !== expectedPath)) return null;
+    return {
+      pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
+      attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
+    };
+  };
+}
+
+/*
+ * Answers the page an edit opens on. A save an earlier editor of the page
+ * sent as it closed may still be on its way, and its draft would open as a
+ * restored one, so the answer waits for it. When this window saved a version
+ * that `from` doesn't hold yet, it reads the page again, calls `onStale` so
+ * the page's own read catches up and shows a read that fails, and answers
+ * the page read, or null when that read fails. An aborted `signal` abandons
+ * the wait, which then answers null.
+ */
+async function pageToEdit(from: PageDetail, onStale: () => void, signal: AbortSignal): Promise<PageDetail | null> {
+  const landed = await settledPageSaves(from.page_id);
+  if (signal.aborted) return null;
+  if (landed === null || landed <= from.version) return from;
+  onStale();
+  const current = await readPage(from.page_id, signal, from.project_id).catch(() => null);
+  return signal.aborted ? null : current;
+}
+
+/* A page's wait to open an edit of its page: the claim it holds on that
+   edit, and the controller that abandons it. */
+interface EditWait {
+  pageId: string;
+  claim: object;
+  controller: AbortController;
+}
+
+/*
+ * The page's wait to open an edit, from Edit or from the draft look, while
+ * one is on its way. `begin` starts a wait that claims the page's edit, and
+ * abandons the one before. `take` ends a wait as it answers, and says whether
+ * it still was the page's: a wait abandoned meanwhile already let its claim
+ * go. A newer wait, another page or closing the page abandons the wait.
+ */
+function useEditWait(pageId: string) {
+  const current = useRef<EditWait | null>(null);
+  const end = useCallback(() => {
+    const wait = current.current;
+    if (!wait) return;
+    current.current = null;
+    wait.controller.abort();
+    releasePageEdit(wait.pageId, wait.claim);
+  }, []);
+  const begin = useCallback((id: string): EditWait => {
+    end();
+    const wait: EditWait = { pageId: id, claim: {}, controller: new AbortController() };
+    claimPageEdit(id, wait.claim);
+    current.current = wait;
+    return wait;
+  }, [end]);
+  const take = useCallback((wait: EditWait): boolean => {
+    if (wait.controller.signal.aborted) return false;
+    if (current.current === wait) current.current = null;
+    return true;
+  }, []);
+  useLayoutEffect(() => end, [pageId, end]);
+  return { begin, take };
+}
+
+/* The source line of the block at the top of the reader's view, as the
+   reader finds its place: the last block, in document order, that starts at
+   or above the view's top edge. A reader at its top answers nothing, so Edit
+   opens at the page's top. An image repeats its fence's data-line inside a
+   diagram's wrapper, which owns the line. */
+function readerTopLine(article: HTMLElement | null): number | undefined {
+  const reader = article?.querySelector<HTMLElement>('.library-reader');
+  if (!reader || reader.scrollTop <= 0) return undefined;
+  const edge = reader.getBoundingClientRect().top + 1;
+  let line: number | undefined;
+  for (const block of reader.querySelectorAll<HTMLElement>('[data-line]')) {
+    if (block.parentElement?.closest('[data-mermaid-source]')) continue;
+    if (block.getBoundingClientRect().top > edge) break;
+    line = Number(block.getAttribute('data-line'));
+  }
+  return line;
+}
+
+/* Asks, from an event, that the switch option the user pressed takes focus
+   once the page renders the mode `editing` names. */
+function useSwitchFocus(holder: RefObject<HTMLSpanElement | null>, editing: unknown): () => void {
+  const asked = useRef(false);
+  useLayoutEffect(() => {
+    if (!asked.current) return;
+    asked.current = false;
+    holder.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+  }, [holder, editing]);
+  return useCallback(() => { asked.current = true; }, []);
 }
 
 // Use this field on the work-item page when its notes_page_id is populated.
@@ -211,34 +331,85 @@ export function LibraryPage({
   const summary = listed || !page ? initial : page;
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
   const article = useRef<HTMLElement>(null);
-  const menu = useRef<HTMLSpanElement>(null);
-  const linkLoad = useRef<AbortController | null>(null);
+  /* The More menu's wrapper, whose button the reminder picker opens under.
+     Read and Edit each draw their own, so the page holds the one shown. */
+  const [menu, setMenu] = useState<HTMLSpanElement | null>(null);
+  const loadTarget = useLinkTarget(summary.page_id, summary.project_id, navigationActive);
   const focusOnOpen = useRef(navigationActive);
   useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
   useLayoutEffect(() => {
     if (focusOnOpen.current) focusLibraryHeading(article.current);
-    return () => linkLoad.current?.abort();
   }, [summary.page_id]);
-  useLayoutEffect(() => {
-    if (!navigationActive) linkLoad.current?.abort();
-  }, [navigationActive]);
   const [copyFailedFor, setCopyFailedFor] = useState<string | null>(null);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [diff, setDiff] = useState<{ pageId: string; before: number; after: number } | null>(null);
   // A diff belongs to the page it opened on, so leaving that page closes it.
   if (diff && diff.pageId !== summary.page_id) setDiff(null);
-
-  async function loadTarget(id: string, expectedPath?: string) {
-    linkLoad.current?.abort();
-    const controller = new AbortController();
-    linkLoad.current = controller;
-    const detail = await readPage(id, controller.signal, expectedPath === undefined ? undefined : summary.project_id);
-    if (controller.signal.aborted || !detail || (expectedPath !== undefined && detail.path !== expectedPath)) return null;
-    return {
-      pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
-      attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
-    };
+  /* The page as the switch to Edit found it, while the page shows in Edit,
+     whether the editor takes focus as it opens, and the line it opens at.
+     The mode belongs to the page, so another page opens in Read. */
+  const [editing, setEditing] = useState<{ page: PageDetail; focus: boolean; claim: object; line?: number } | null>(null);
+  if (editing && editing.page.page_id !== summary.page_id) setEditing(null);
+  const editHandle = useRef<PageEditHandle>(null);
+  /* The edit session registers as the page's one edit as it mounts, which
+     runs before this, so the claim of the wait that opened it can go. */
+  useEffect(() => {
+    if (editing) releasePageEdit(editing.page.page_id, editing.claim);
+  }, [editing]);
+  const editWait = useEditWait(summary.page_id);
+  /* Opens the edit a wait answered, or lets the wait's claim go. */
+  function settleEditWait(wait: EditWait, current: PageDetail | null, opens: boolean, focus: boolean) {
+    if (!editWait.take(wait)) return;
+    if (current && opens) openEditor(current, focus, wait.claim);
+    else releasePageEdit(wait.pageId, wait.claim);
   }
+  /* Where the reader last scrolled to, and where it was when Edit opened,
+     so Read opens there again rather than at the line or the scroll top the
+     page opened with. A new navigation of the page goes where it says. The
+     last scroll is the one entry of a map, keyed by its page, which the
+     switch to Edit reads: React's compiler takes a ref read there as one
+     during render. */
+  const [readerTop] = useState(() => new Map<string, number>());
+  const [readerReturn, setReaderReturn] = useState<{ pageId: string; navigation?: object; top: number } | null>(null);
+  /* The return belongs to the visit that opened Edit, so another page ends
+     it, and coming back to this page goes where that navigation says. */
+  if (readerReturn && readerReturn.pageId !== summary.page_id) setReaderReturn(null);
+  const returned = readerReturn && readerReturn.pageId === summary.page_id && readerReturn.navigation === navigation
+    ? readerReturn : null;
+  function reportScroll(top: number) {
+    readerTop.clear();
+    readerTop.set(summary.page_id, top);
+    onScrollPosition?.(top);
+  }
+  /* The race the save on Read ran, which the page names in Read as the edit
+     named it. */
+  const [readRace, setReadRace] = useState<{ pageId: string; race: PageSaveRace } | null>(null);
+  /* The lines Read's status region showed. The header that holds the region
+     moves when the page's own diff opens or closes, which mounts the region
+     again, and a line it showed comes back in place rather than as news. */
+  const [readLinesShown, setReadLinesShown] = useState<ShownLines>(() => new Set());
+  const recordReadLines = useCallback((keys: readonly string[]) => {
+    setReadLinesShown(shown => new Set([...shown, ...keys]));
+  }, []);
+  /* Switching mounts the page anew inside or outside the edit session, so
+     the switch option the user pressed is a new element. Read moves focus to
+     it; Edit's editor takes focus itself. */
+  const switchHolder = useRef<HTMLSpanElement>(null);
+  const focusSwitch = useSwitchFocus(switchHolder, editing);
+  /* Focuses what shows in the editor's place: the editor, or the button that
+     closes the diff or the clash view there. */
+  function focusEditorBox() {
+    editHandle.current?.focus();
+  }
+  /* Closing the page's own diff in Edit gives focus back to what shows in
+     the editor's place, so the keyboard stays in the page. */
+  const focusEditor = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusEditor.current || diff) return;
+    focusEditor.current = false;
+    focusEditorBox();
+  }, [diff]);
+
   function showLinkedPage({ detail }: LibraryPageText & { detail: PageDetail }, previousScrollTop: number) {
     onLinkedPage(detail, previousScrollTop);
   }
@@ -272,111 +443,361 @@ export function LibraryPage({
   });
   const trayButton = useRef<HTMLButtonElement>(null);
   const raced = saved?.concurrent_with ?? null;
-  const moveToTrash = onMoveToTrash && isDeletable(summary.kind) ? () => onMoveToTrash(summary) : undefined;
+  /* Moves the page to the Trash, once `saved` ends when it is given. In
+     Edit, that is the draft's save: the sidecar refuses a save of a page in
+     the Trash, as it would the save the editor sends as the move closes the
+     page. The move goes ahead whatever the save left, and a draft a failed
+     save kept stays in the window. */
+  const moveToTrash = onMoveToTrash && isDeletable(summary.kind) ? (saved?: Promise<unknown>) => {
+    if (saved) void saved.then(() => onMoveToTrash(summary));
+    else onMoveToTrash(summary);
+  } : undefined;
   const files = usePageFileLines({
-    page, connected, onRemove: moveToTrash, removeDisabled: trashDisabled,
+    page, connected, removeDisabled: trashDisabled,
+    onRemove: moveToTrash && (() => moveToTrash(editing ? editHandle.current?.save() : undefined)),
     onRestored: () => {
       retry();
       onFileRestored?.();
     },
-    focusHeading: () => focusLibraryHeading(article.current),
+    /* Edit draws no title, so focus goes to the editor there. */
+    focusHeading: () => {
+      if (editing) focusEditorBox();
+      else focusLibraryHeading(article.current);
+    },
   });
-  const header = <div className="library-reader-head">
-    <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} title={summary.title}
-      kicker={group && <span className="library-kind-chip">{t('kind.' + group)}</span>}
-      actions={<>
-        <TrayButton count={tray.count} open={tray.open} onClick={tray.toggle} buttonRef={trayButton} />
-        <Button size="sm" variant={versionsOpen ? 'tinted' : 'subtle'} aria-pressed={versionsOpen}
-          onClick={() => setVersionsOpen(!versionsOpen)}>
-          {t('history.title')}</Button>
-        <Button size="sm" variant="subtle" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
-        <span ref={menu}><OverflowMenu size="sm" items={[
-          ...updatePageItems(summary, t),
-          ...onRemind ? [{ id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: remindDisabled,
-            onClick: () => onRemind(summary, menu.current?.querySelector('button') ?? null) }] : [],
-          { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: copyAddress },
-          ...moveToTrash ? [
-            { id: 'trash-separator', separator: true },
-            { id: 'move-to-trash', label: t('trash.move'), danger: true, disabled: trashDisabled, onClick: moveToTrash },
-          ] : [],
-        ]} /></span>
-      </>}
-      subtitle={<span className="inline-flex flex-wrap items-center gap-2">
-        {writer && <span>{item ? <Byline text={t('bylineItem', { writer, item: TEXT_SLOT })} item={item}
-          onOpen={openWorkItem && itemId ? () => openWorkItem(itemId) : null} /> : t('byline', { writer })}</span>}
-      </span>} />
-    <div role="status" className={saved ? 'library-reader-head-inset pb-3' : undefined}>
-      {saved && <Alert actions={raced !== null && <Button size="sm"
-        onClick={() => setDiff({ pageId: summary.page_id, before: raced, after: saved.version })}>{t('versions.showDiff')}</Button>}>
-        {versionLine(saved)}</Alert>}
-    </div>
-    <div className="library-reader-head-inset select-text">
-      {stopped && <div className="mb-3"><WatcherStoppedNotice stopped={stopped} /></div>}
-      {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
-      {markError}
-      {copyFailedFor === summary.page_id && <Alert role="alert" variant="danger">{tReader('reader.copyFailed')}</Alert>}
-      {error && <LoadError message={t('pageLoadError')} retry={retry} />}
-      {page?.asked && <p className="mb-3 font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
-    </div>
-  </div>;
-  /* The header scrolls with the text inside the reader's centered column.
-     While the page loads, or a version diff replaces the reader, it sits in
-     the same column above them. The Versions panel and the tray dock at the
-     view's right edge, from its top to its bottom. Opening one only adds a
-     sibling, so the reader keeps its place in the tree and its scroll. */
+  /* Edit opens at the line of the block at the top of the reader, so the
+     switch keeps the place on the page, as Read keeps it on the way back. */
+  function openEditor(current: PageDetail, focus: boolean, claim: object) {
+    const top = readerTop.get(current.page_id);
+    if (top !== undefined) setReaderReturn({ pageId: current.page_id, navigation, top });
+    setDiff(null);
+    setReadRace(null);
+    setEditing({ page: current, focus, claim, line: readerTopLine(article.current) });
+  }
+  /* An edit of the page open in another pane or tab finishes first, and
+     the wait for its closing save lets this one open on what it saved. The
+     page claims the edit while it waits, so another page of it that mounts
+     meanwhile leaves the draft to this one. When Edit is pressed in two
+     panes during one wait, the later press holds the claim, and only that
+     pane opens: the other stays in Read. */
+  async function startEditing(from: PageDetail) {
+    finishPageEdit(from.page_id);
+    const wait = editWait.begin(from.page_id);
+    const current = await pageToEdit(from, retry, wait.controller.signal);
+    settleEditWait(wait, current, holdsPageEditClaim(from.page_id, wait.claim), true);
+  }
+  /* A page that opens while the window holds a draft of it opens in Edit,
+     where the draft's restored line and Discard show. It looks once per page,
+     never on a page whose file is read-only, and again after the wait, since
+     a save on its way can take the draft. A draft that an edit open in
+     another pane or tab is writing, or about to open on, isn't one to
+     restore, so the page opens in Read beside that edit. The editor takes
+     focus only in the pane that has the user's. A look whose wait was
+     abandoned, as React's development remount abandons it, looks again. */
+  const draftLook = useRef<{ pageId: string; wait: EditWait | null } | null>(null);
+  const readOnlyReason = files.readOnlyReason;
+  useEffect(() => {
+    if (!page) return;
+    const looked = draftLook.current;
+    if (looked?.pageId === page.page_id && !looked.wait?.controller.signal.aborted) return;
+    if (readOnlyReason !== null || !holdsRestorableDraft(page)) {
+      draftLook.current = { pageId: page.page_id, wait: null };
+      return;
+    }
+    const wait = editWait.begin(page.page_id);
+    draftLook.current = { pageId: page.page_id, wait };
+    void pageToEdit(page, retry, wait.controller.signal).then(current => {
+      if (!wait.controller.signal.aborted) draftLook.current = { pageId: page.page_id, wait: null };
+      settleEditWait(wait, current, current !== null && holdsRestorableDraft(current, wait.claim), focusOnOpen.current);
+    });
+  });
+  /* Goes back to the reader after the edit's last save, which reads the
+     page again when the save landed a newer version, and names a race the
+     save ran in Read. */
+  function showReader({ state, race: raceRun }: SaveOutcome, from: PageDetail) {
+    const shown = state.kind === 'saved' ? Math.max(state.version, from.version) : from.version;
+    if (!page || shown > page.version) retry();
+    setDiff(null);
+    setReadRace(raceRun && { pageId: from.page_id, race: raceRun });
+    setEditing(null);
+  }
+  /* Read saves the draft first, and stays in Edit when the save fails, where
+     the Not saved line and Retry show and the draft stays. A save that
+     landed goes back to the reader, and focus to the switch. */
+  async function stopEditing(edit: PageEditView, from: PageDetail) {
+    const outcome = await edit.save();
+    if (outcome.state.kind !== 'clean' && outcome.state.kind !== 'saved') return;
+    focusSwitch();
+    showReader(outcome, from);
+  }
+  function versionAlert(line: string, compare: { before: number; after: number } | null): ReactNode {
+    return <Alert actions={compare && <Button size="sm"
+      onClick={() => setDiff({ pageId: summary.page_id, ...compare })}>{t('versions.showDiff')}</Button>}>
+      {line}</Alert>;
+  }
+  /* Opens the reminder picker under the More button, in Read and in Edit. */
+  function remind() {
+    onRemind?.(summary, menu?.querySelector('button') ?? null);
+  }
+  /* A race the save on Read ran shows until a newer version is announced. */
+  const race = readRace?.pageId === summary.page_id && !(saved && saved.version > readRace.race.second)
+    ? readRace.race : null;
+  /* In Read, the header scrolls with the text inside the reader's centered
+     column. While the page loads, or a version diff replaces the reader, it
+     sits in the same column above them. */
   const headerInReader = !!page && !shownDiff;
   /* Moving the header between the column above and the reader mounts it
      again, which drops focus to the body when it was inside the header. */
   useLayoutEffect(() => {
     if (!document.activeElement || document.activeElement === document.body) focusLibraryHeading(article.current);
   }, [headerInReader]);
-  return <div className="flex h-full min-h-0 w-full min-w-0 flex-1">
-  <article ref={article} className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
-    {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}
-    <div role="presentation" className="contents" onKeyDown={event => {
-      if (onRemind && !remindDisabled && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey
-        && !event.metaKey && !event.ctrlKey && acceptsFactoryShortcut(event.nativeEvent)) {
-        event.preventDefault();
-        event.stopPropagation();
-        onRemind(summary, menu.current?.querySelector('button') ?? null);
-      }
-    }}>
-    {files.confirmModal}
-    {!headerInReader && <div className="library-reader-column max-h-[50%] shrink-0 overflow-y-auto">{header}</div>}
-    <div className="flex min-h-0 flex-1">
-      <div className={shownDiff ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
-        {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version} tray={tray.reader}
-          header={headerInReader ? header : null}
-          attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget} initialScrollTop={initialScrollTop} onScrollPosition={onScrollPosition}
-          loadRelativePage={async (path, fromPageId) => {
-            if (page.page_id !== fromPageId) return null;
-            const target = relativePageTarget(page.path, path);
-            return target ? loadTarget(target.id, target.path) : null;
-          }}
-          line={line} heading={heading} navigation={navigation} navigationActive={navigationActive} visible={visible}
-          onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
-            id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
-          }, otherPane, detail) : undefined}
-          onDisplayPage={showLinkedPage} />
-          : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
+  /* While the page shows in Edit in the pane with the user's focus, focus
+     that sits nowhere goes back to what shows in the editor's place, so
+     typing and Cmd-S reach the page again: when the page shows again with
+     focus on the document's body or still in the panel that hid, and when
+     the shell drops focus from the page's own workspace tab a frame after a
+     mouse click on it. Focus the user moves along the tab strip with the
+     arrow keys moves from tab to tab, never to nowhere, so it stays there.
+     The tab loses focus to nowhere in two other ways, which leave focus
+     where they put it: the window loses focus, as on a switch to another
+     app, and a mouse press on something that takes no focus, such as text,
+     drops focus to the body while the button is down. The shell's drop
+     comes after the button is up. */
+  const editShown = editing !== null && visible && navigationActive;
+  useEffect(() => {
+    if (!editShown) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest('[hidden]')) editHandle.current?.focus();
+    const panel = article.current?.closest('[role="tabpanel"]');
+    if (!panel?.id) return;
+    let buttonDown = false;
+    const pressed = () => { buttonDown = true; };
+    const released = () => { buttonDown = false; };
+    const dropped = (event: FocusEvent) => {
+      if (event.relatedTarget !== null || buttonDown || !document.hasFocus()) return;
+      const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
+      if (tab?.getAttribute('aria-controls') === panel.id) editHandle.current?.focus();
+    };
+    document.addEventListener('mousedown', pressed, true);
+    document.addEventListener('mouseup', released, true);
+    document.addEventListener('focusout', dropped);
+    return () => {
+      document.removeEventListener('mousedown', pressed, true);
+      document.removeEventListener('mouseup', released, true);
+      document.removeEventListener('focusout', dropped);
+    };
+  }, [editShown]);
+  /* The page in Read (`edit` null) or in Edit. Read draws the page's header
+     at the top of the reader's column, with its lines in the status region.
+     The switch and the actions take a row of their own above the title, as
+     the reader boards draw them, so a long title keeps the column's width.
+     The actions sit 2px apart. Edit draws no header: a column 700px wide
+     holds the bar, with the switch and the save state at its start and
+     Versions and More at its end, then the edit's lines, the editor in the
+     reader's place, and the lines about the last save after it. */
+  function layout(edit: PageEditView | null): ReactNode {
+    const viewSwitch = <span ref={switchHolder} className="contents">
+      <ToggleGroup size="md" aria-label={t('edit.view')} value={edit ? 'edit' : 'read'}
+        onValueChange={value => {
+          if (value === 'edit' && page) void startEditing(page);
+          else if (edit && editing) void stopEditing(edit, editing.page);
+        }}
+        options={[
+          { value: 'read', label: t('edit.read') },
+          { value: 'edit', label: t('edit.edit'), disabled: !page || files.readOnlyReason !== null,
+            tooltip: files.readOnlyReason ?? undefined },
+        ]} />
+    </span>;
+    const versionsButton = <Button size="sm" variant={versionsOpen ? 'tinted' : 'subtle'} aria-pressed={versionsOpen}
+      onClick={() => setVersionsOpen(!versionsOpen)}>
+      {t('history.title')}</Button>;
+    const moreMenu = <span ref={setMenu}><OverflowMenu size="sm" items={[
+      ...updatePageItems(summary, t),
+      ...onRemind ? [{ id: 'remind', label: t('reminders.action'), hint: 'Z', disabled: remindDisabled, onClick: remind }] : [],
+      { id: 'copy-address', label: tReader('reader.copyAddress'), onClick: copyAddress },
+      ...moveToTrash ? [
+        { id: 'trash-separator', separator: true },
+        { id: 'move-to-trash', label: t('trash.move'), danger: true, disabled: trashDisabled, onClick: () => moveToTrash(edit?.save()) },
+      ] : [],
+    ]} /></span>;
+    const watcherNotice = stopped && <WatcherStoppedNotice stopped={stopped} />;
+    const copyFailed = copyFailedFor === summary.page_id
+      && <Alert role="alert" variant="danger">{tReader('reader.copyFailed')}</Alert>;
+    const pageDiff = shownDiff && <VersionDiff pageId={shownDiff.pageId} before={shownDiff.before} after={shownDiff.after}
+      agent={agent || null} writerSessionId={summary.writer_session_id} editBase={edit?.baseVersion} onClose={() => {
+        focusEditor.current = edit !== null;
+        setDiff(null);
+      }} />;
+
+    function readColumn(): ReactNode {
+      const statusLines: StatusLine[] = race ? [{
+        key: `${summary.page_id}:race:${race.first}:${race.second}`,
+        line: versionAlert(t('versions.raced', { first: race.first, second: race.second }), { before: race.first, after: race.second }),
+      }] : saved ? [{
+        key: `${summary.page_id}:saved:${saved.version}`,
+        line: versionAlert(versionLine(saved), raced === null ? null : { before: raced, after: saved.version }),
+      }] : [];
+      const header = <div className="library-reader-head">
+        <PageHeader crumbs={[{ label: t('title'), onClick: onList }]} onBack={onBack} title={summary.title}
+          kicker={group && <span className="library-kind-chip">{t('kind.' + group)}</span>}
+          toolbar={<>
+            {viewSwitch}
+            <span className="flex flex-wrap items-center justify-end gap-0.5">
+              <TrayButton count={tray.count} open={tray.open} onClick={tray.toggle} buttonRef={trayButton} />
+              {versionsButton}
+              <Button size="sm" variant="subtle" onClick={() => onMarkUnread(summary)} disabled={markDisabled || !summary.read_at}>{t('markUnread')}</Button>
+              {moreMenu}
+            </span>
+          </>}
+          subtitle={<span className="inline-flex flex-wrap items-center gap-2">
+            {writer && <span>{item ? <Byline text={t('bylineItem', { writer, item: TEXT_SLOT })} item={item}
+              onOpen={openWorkItem && itemId ? () => openWorkItem(itemId) : null} /> : t('byline', { writer })}</span>}
+          </span>} />
+        <StatusRegion className="library-reader-head-inset pb-3" lines={statusLines}
+          memory={{ shown: readLinesShown, onShown: recordReadLines }} />
+        <div className="library-reader-head-inset select-text">
+          {watcherNotice && <div className="mb-3">{watcherNotice}</div>}
+          {files.lines && <div className="mb-3 grid gap-2">{files.lines}</div>}
+          {markError}
+          {copyFailed}
+          {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+          {page?.asked && <p className="mb-3 font-body text-sm text-ink-2">{t('asked', { request: page.asked })}</p>}
+        </div>
+      </div>;
+      return <>
+        {!headerInReader && <div className="library-reader-column max-h-[50%] shrink-0 overflow-y-auto">{header}</div>}
+        <div className="flex min-h-0 flex-1">
+          <div className={shownDiff ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
+            {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
+              tray={tray.reader} header={headerInReader ? header : null}
+              attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
+              initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
+              loadRelativePage={async (path, fromPageId) => {
+                if (page.page_id !== fromPageId) return null;
+                const target = relativePageTarget(page.path, path);
+                return target ? loadTarget(target.id, target.path) : null;
+              }}
+              line={returned ? null : line} heading={returned ? null : heading} navigation={navigation}
+              navigationActive={navigationActive} visible={visible}
+              onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
+                id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,
+              }, otherPane, detail) : undefined}
+              onDisplayPage={showLinkedPage} />
+              : !error && <p role="status" className="library-reader-column">{t('loading')}</p>}
+          </div>
+          {pageDiff && <div className="flex min-h-0 flex-1 px-8 pb-4">{pageDiff}</div>}
+        </div>
+      </>;
+    }
+
+    /* The column is 700px wide and centered, with a 16px gutter on each side
+       once the view is narrower. The editor fills its height, down to 20px
+       over its bottom, while a diff takes its own height, so the lines after
+       the body follow it. The page's own diff hides the edit's body, as it
+       hides the reader. */
+    function editColumn(view: PageEditView): ReactNode {
+      const pageLines = watcherNotice || files.lines || copyFailed || error;
+      return <div className="flex min-h-0 flex-1 flex-col px-4 pt-[18px] pb-5">
+        <div className="mx-auto flex min-h-0 w-full max-w-[700px] flex-1 flex-col">
+          {/* The bar is a row in the order the eye reads it, which is also
+              its Tab order: the switch, the save text with its Retry, then
+              Versions and More at the row's end. The save text takes the
+              room between them and wraps inside it. A bar narrower than
+              30rem leaves the text less than about 12rem in English and
+              German, so the text moves under the row onto a line as wide as
+              the bar, and Versions and More keep the first row as the text
+              changes. Tab then goes from the switch to Retry under the row,
+              and back up to Versions. The text's own padding centers its
+              first line on the controls beside it, and leaves a gap above it
+              under them. The first row is the switch's own height, as the
+              boards draw it: 34.75px, ToggleGroup md's 12.5px text at its
+              1.5 line height, 5px item and 2px group padding, and a 1px
+              border. Versions and More center on that height. */}
+          <div className="shrink-0 [container-type:inline-size]">
+            <div className="flex flex-wrap items-start">
+              <div className="mr-3.5 flex">{viewSwitch}</div>
+              <div className="min-w-0 flex-1 [@container_(max-width:30rem)]:order-last [@container_(max-width:30rem)]:basis-full">
+                {view.statusText}</div>
+              <div className="ml-auto flex min-h-[34.75px] items-center gap-2 pl-2">{versionsButton}{moreMenu}</div>
+            </div>
+          </div>
+          {pageLines && <div className="mt-3 grid shrink-0 gap-2 select-text">
+            {watcherNotice}
+            {files.lines}
+            {copyFailed}
+            {error && <LoadError message={t('pageLoadError')} retry={retry} />}
+          </div>}
+          <StatusRegion className="mt-3 shrink-0" linesClassName="grid gap-2" lines={view.notices} />
+          <div className="mt-3 flex min-h-0 flex-1 flex-col select-text">
+            <div className={shownDiff ? 'hidden' : 'contents'}>{view.body}</div>
+            {pageDiff && <div className="flex min-h-0 flex-col">{pageDiff}</div>}
+            <StatusRegion className="mt-2.5 shrink-0" lines={view.afterBody} />
+          </div>
+        </div>
+      </div>;
+    }
+
+    /* The Versions panel, and in Read the tray, dock at the view's right
+       edge, from its top to its bottom, outside the page's centered column.
+       Opening one only adds a sibling, so the reader keeps its place in the
+       tree and its scroll. Edit's bar has no tray button, as the editor
+       boards draw it, so the tray waits for Read. In
+       Edit, Cmd-S, or Ctrl-S off macOS, saves wherever focus is in the page,
+       the Versions panel included; the editor's own binding takes it first.
+       A dialog or a menu the page opens owns its keys, as it does the
+       workspace's, so Cmd-S there saves nothing. A button a mouse clicks in
+       Edit keeps focus, which App.jsx's blur after a mouse click would drop
+       to the document's body, out of reach of Cmd-S. A click on text that
+       takes no focus, such as the save text, focuses the page itself, for
+       the same reason. The workspace's own Cmd-S saves the edit when focus
+       is on the body anyway. */
+    return <div role="presentation" className="flex h-full min-h-0 w-full min-w-0 flex-1 outline-none" tabIndex={edit ? -1 : undefined}
+      {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})} onKeyDown={edit ? event => {
+      const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (event.defaultPrevented || event.key.toLowerCase() !== 's' || !modifier || event.altKey || event.shiftKey) return;
+      const target = event.nativeEvent.composedPath()[0] ?? event.target;
+      if (dialogOwnsFactoryKeys(target) || (target instanceof Element && target.closest('[role="menu"]'))) return;
+      event.preventDefault();
+      void edit.save();
+    } : undefined}>
+    <article ref={article} className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+      {/* Z from anywhere in the page bubbles to this wrapper, which only catches it. */}
+      <div role="presentation" className="contents" onKeyDown={event => {
+        if (onRemind && !remindDisabled && event.key.toLowerCase() === 'z' && !event.shiftKey && !event.altKey
+          && !event.metaKey && !event.ctrlKey && acceptsFactoryShortcut(event.nativeEvent)) {
+          event.preventDefault();
+          event.stopPropagation();
+          remind();
+        }
+      }}>
+      {files.confirmModal}
+      {edit ? editColumn(edit) : readColumn()}
       </div>
-      {shownDiff && <div className="flex min-h-0 flex-1 px-8 pb-4">
-        <VersionDiff pageId={shownDiff.pageId} before={shownDiff.before} after={shownDiff.after}
-          agent={agent || null} writerSessionId={summary.writer_session_id} onClose={() => setDiff(null)} />
-      </div>}
-    </div>
-    </div>
-  </article>
-  {versionsOpen && <VersionsPanel pageId={summary.page_id} headVersion={summary.head_version} connected={connected}
-    readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
-    onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
-    onRestored={retry} onFileRefused={retry} />}
-  {/* The Tray button sits in the header, which scrolls with the reader, so
-      focus goes back to it without scrolling the reader to the top. */}
-  {tray.open && <TrayPanel tray={tray} path={summary.path}
-    onClose={() => {
-      tray.close();
-      trayButton.current?.focus({ preventScroll: true });
-    }} />}
-  </div>;
+    </article>
+    {versionsOpen && <VersionsPanel pageId={summary.page_id} headVersion={summary.head_version} connected={connected}
+      readOnlyReason={files.readOnlyReason} agent={agent || null} writerSessionId={summary.writer_session_id}
+      editBase={edit?.baseVersion}
+      onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
+      onRestored={retry} onFileRefused={retry} />}
+    {/* The Tray button sits in the header, which scrolls with the reader, so
+        focus goes back to it without scrolling the reader to the top. */}
+    {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
+      onClose={() => {
+        tray.close();
+        trayButton.current?.focus({ preventScroll: true });
+      }} />}
+    </div>;
+  }
+  /* The session reads the page once, so the page's reads after a save, which
+     the list's stream starts, never touch the editor. When another edit of the
+     page starts in the window, this one finishes: its save goes out as a
+     closing save, and the page goes back to the reader even when that save
+     failed, since the other edit restores the draft it kept. Focus stays
+     with the other edit. */
+  return editing
+    ? <PageEditSession page={editing.page} headVersion={summary.head_version} agent={agent || null}
+      writerSessionId={summary.writer_session_id} connected={connected} visible={visible} focusOnOpen={editing.focus}
+      initialLine={editing.line} handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={outcome => showReader(outcome, editing.page)}>
+      {layout}</PageEditSession>
+    : layout(null);
 }

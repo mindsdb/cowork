@@ -27,6 +27,15 @@ describe('isOlderVersion', () => {
     expect(isOlderVersion('2.1.0.1', '2.1')).toBe(false);
     expect(isOlderVersion('2', '2.0.1')).toBe(true);
   });
+
+  it('reads a prerelease as older than its own release and newer than the one before', () => {
+    expect(isOlderVersion('0.173.0-alpha.1', '0.173.0')).toBe(true);
+    expect(isOlderVersion('0.173.0-rc-1', '0.173.0')).toBe(true);
+    expect(isOlderVersion('0.173.1-alpha.1', '0.173.0')).toBe(false);
+    expect(isOlderVersion('0.172.9-beta.2', '0.173.0')).toBe(true);
+    expect(isOlderVersion('0.173.0', '0.173.0-alpha.1')).toBe(false);
+    expect(isOlderVersion('0.173.0-alpha.2', '0.173.0-alpha.1')).toBe(false);
+  });
 });
 
 describe('the recorded-tab minimums', () => {

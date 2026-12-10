@@ -89,6 +89,12 @@ describe('fetchFactoryVersion', () => {
     expect(BRANCH_MAX_CHARS).toBe(255);
   });
 
+  it('declares the same literals in factoryVersion.d.ts', () => {
+    const declared = readFileSync(join(__dirname, 'factoryVersion.d.ts'), 'utf8');
+    expect(declared).toContain(`\nexport const EXPECTED_FACTORY_API_VERSION: ${EXPECTED_FACTORY_API_VERSION};\n`);
+    expect(declared).toContain(`\nexport const BRANCH_MAX_CHARS: ${BRANCH_MAX_CHARS};\n`);
+  });
+
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('matches the paired sidecar API version', () => {
     const schemas = readFileSync(join(process.env.FACTORY_SIDECAR_CHECKOUT, 'cowork/factory/schemas.py'), 'utf8');
     expect(schemas).toContain(`\nFACTORY_API_VERSION = ${EXPECTED_FACTORY_API_VERSION}\n`);

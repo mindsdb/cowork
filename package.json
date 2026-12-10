@@ -30,6 +30,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:shard": "vitest run --coverage --coverage.provider=custom --coverage.customProviderModule=tests/shard-coverage.mjs",
+    "test:merge": "vitest run --merge-reports=unit-shard/blob --coverage --coverage.provider=custom --coverage.customProviderModule=tests/shard-coverage.mjs",
+    "test:durations": "node scripts/unit-shards.mjs durations",
     "typecheck": "npm run typecheck:main && npm run typecheck:renderer && npm run typecheck:test",
     "typecheck:main": "tsc -p tsconfig.main.json --noEmit",
     "typecheck:renderer": "tsc --noEmit",
@@ -114,6 +117,7 @@
   },
   "optionalDependencies": {
     "@xterm/addon-fit": "^0.10.0",
+    "@xterm/addon-search": "^0.15.0",
     "@xterm/xterm": "^5.5.0",
     "appdmg": "^0.6.6",
     "node-pty": "^1.2.0-beta.15"
@@ -123,9 +127,14 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
     "@codemirror/merge": "6.12.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
     "@react-keycloak/web": "^3.4.0",
     "@xterm/headless": "^5.5.0",
     "chart.js": "^4.5.1",

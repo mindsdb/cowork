@@ -23,13 +23,14 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import type { MenuItem } from '../../components/ui/Menu';
-import { modelName, openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
-import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopNow, type StopNowOptions } from '../useStopNow';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, watchLine,
+  agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
   type CostCell, type LineTone,
 } from './agentsLabels';
 import { canDeleteRecords } from './agentsModel';
@@ -112,13 +113,16 @@ export interface AgentRowProps {
   /* Some row in the list shows Open Terminal, so this row keeps room for it. */
   terminalColumn?: boolean;
   now: number;
+  /* Cowork's composer catalog, which names an Anton agent's model
+     (pickParts), or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
   onEnd: (agent: InboxAgent) => void;
   onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 export function AgentRow({
-  rowRef, agent, workItemTitle, cost, showCost, terminalColumn = false, now, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, workItemTitle, cost, showCost, terminalColumn = false, now, models, onEnd, onDeleteRecords, onOpenAgent,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -128,6 +132,7 @@ export function AgentRow({
   const records = recordsLine(t, agent);
   const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
+  const tools = toolsLine(t, agent);
   const terminal = opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
@@ -154,7 +159,7 @@ export function AgentRow({
     description={workItemTitle ?? undefined}
     meta={<>
       <span className={PICKS}>
-        <span className="min-w-0 truncate">{pickLine(t, agent)}</span>
+        <span className="min-w-0 truncate">{pickLine(t, agent, models)}</span>
         {agent.pick?.ultracode && <Badge size="sm" variant="accent">{inbox('fields.ultracode')}</Badge>}
       </span>
       <span className={cn(WHEN, whenFloor(showCost, terminalColumn))}>
@@ -170,6 +175,7 @@ export function AgentRow({
     </>}
     actions={<OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
+    {tools && <div className={cn(LINE, 'text-ink-2')}>{tools}</div>}
     {line && <div className="flex min-w-0 items-center gap-2">
       <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
       {lineAction && <ItemActions>
@@ -189,8 +195,13 @@ export interface CoordinatorRowProps {
   agent: InboxAgent;
   projectName?: (projectId: string) => string | undefined;
   now: number;
+  /* Cowork's composer catalog, which names an Anton coordinator's model
+     (pickParts), or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
   /* Opens the coordinator's panel; without it the row offers no Open. */
   onOpen?: (sessionId: string) => void;
+  /* Opens the coordinator's tab on its Terminal, for Open Terminal. */
+  onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
 
 /* "The general project · Claude Code · Opus 5.5 · open 2 h 40 min", its
@@ -198,10 +209,17 @@ export interface CoordinatorRowProps {
    coordinator shows its state's own line, or when it stopped, instead. An
    ended coordinator, or one never launched, says neither. Once the user
    deleted its records, as Delete all does, "records deleted" stands in place
-   of its time, and the agents' records line sits under its details. */
-export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: CoordinatorRowProps) {
+   of its time, and the agents' records line sits under its details. Below
+   full watch, as a coordinator in a terminal tab sits until its hooks reach
+   Cowork, it says what Cowork can't see, such as "Asks show in its
+   terminal", and offers Open Terminal beside Open. */
+export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
+  const { t: factoryT } = useTranslation('factory');
+  const watch = watchLine(t, agent);
+  const terminal = opensTerminal(agent);
+  const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
   const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
   let standing: string | null = null;
   if (agent.group === 'stopped') {
@@ -213,8 +231,12 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: Coor
   const project = projectName?.(agent.project_id);
   const picks = [
     project ? t('coordinator.project', { name: project }) : null,
-    agent.harness ? harnessLabel(t, agent.harness) : null,
-    agent.pick?.model ? modelName(agent.pick.model) : null,
+    ...pickParts({
+      harness: agent.harness,
+      model: agent.pick?.model,
+      harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+      effortName: null,
+    }, models),
   ].filter(Boolean).join(' · ');
   const details = [picks, standing].filter(Boolean).join(' · ');
   const needsYou = agent.group === 'needs_you';
@@ -229,8 +251,12 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: Coor
     title={inbox('agents.coordinator')}
     description={details || undefined}
     meta={<StatusDot tone={GROUP_TONES[agent.group]}>{group}</StatusDot>}
-    actions={onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
-      onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}>
+    actions={(terminal || onOpen) && <>
+      {terminal && <Button size="sm" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
+      {onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
+        onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
+    </>}>
+    {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
