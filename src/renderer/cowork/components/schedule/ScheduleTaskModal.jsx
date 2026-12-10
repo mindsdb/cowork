@@ -129,11 +129,16 @@ export default function ScheduleTaskModal({
   // Whether the person has connected Microsoft Teams (Bot), which only a
   // self-hosted web install offers; anywhere else the route isn't there.
   const [teamsConnected, setTeamsConnected] = useState(false);
+  // Each opening starts unconnected until Teams answers again; reset while
+  // rendering, as React advises, rather than in the effect that asks.
+  const [teamsAskedOpen, setTeamsAskedOpen] = useState(open);
+  if (teamsAskedOpen !== open) {
+    setTeamsAskedOpen(open);
+    setTeamsConnected(false);
+  }
 
   useEffect(() => {
-    if (!open) return undefined;
-    setTeamsConnected(false);
-    if (!host.isWeb || teamsRouteMissing) return undefined;
+    if (!open || !host.isWeb || teamsRouteMissing) return undefined;
     let live = true;
     fetchTeamsBotConnection()
       .then((c) => { if (live) setTeamsConnected(c?.state === 'connected'); })
