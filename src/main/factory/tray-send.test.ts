@@ -20,6 +20,7 @@ import {
   TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayDelivery,
   type TrayHoldReason,
+  type SendRecordWrite,
   type TrayReason,
   type TraySendAnswer,
   type TraySendState,
@@ -36,7 +37,7 @@ import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import { createRedirectCounter, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
-import type { TrayJoin } from './send-queue';
+import { createSendQueue, type RecordAnswer, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
   agentListHold, createTrayTyping, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
@@ -307,11 +308,11 @@ function sidecar(options: SidecarOptions = {}) {
   let target: SidecarTarget | null = { origin: ORIGIN, headers: HEADERS, generation: 'gen-1' };
   const terminal = options.terminal === undefined ? new FakeTerminal() : options.terminal;
   /* As the sidecar answers a delivery: a `queued` report whose reason is a
-     hold reason keeps the send queued, and every other report but
-     `written` returns it. */
+     hold reason keeps the send queued, unless it came after Cowork's first
+     key, and every other report but `written` returns it. */
   const deliveredState = (delivery: TrayDelivery): TraySendState => {
     if (delivery.result === 'written') return 'typed';
-    if (delivery.result === 'queued' && (TRAY_HOLD_REASONS as readonly unknown[]).includes(delivery.reason)) return 'queued';
+    if (delivery.result === 'queued' && (TRAY_HOLD_REASONS as readonly unknown[]).includes(delivery.reason) && !delivery.after_keys) return 'queued';
     return 'returned';
   };
   const joined: TrayJoin[] = [];
@@ -612,7 +613,7 @@ describe('a send to type', () => {
     const { send, deliveries } = sidecar({ terminal });
     expect(await send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):']);
-    expect(deliveries()).toEqual([{ result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }]);
+    expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, after_keys: true }]);
   });
 
   it('reports not_delivered when the first write failed', async () => {
@@ -909,7 +910,7 @@ describe("the writer's send queue", () => {
     terminal.afterWrite = (count) => { if (count === 1) terminal.userKey(); };
     const { send, deliveries, joined } = sidecar({ terminal });
     expect(await send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
-    expect(deliveries()).toEqual([{ result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }]);
+    expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, after_keys: true }]);
     expect(joined).toEqual([]);
   });
 
@@ -1059,10 +1060,139 @@ describe("a released item's typing", () => {
   });
 });
 
+/* The send queue (send-queue.ts) over this file's typing and terminal, as
+   launch-wiring.ts builds it, so a released item reaches the terminal
+   through the real typing. The queue's sidecar answers each release and each
+   `queued` record write as the test sets them, and one clock runs both the
+   typing's waits and the queue's checks as the test moves it on. */
+describe('the send queue over this typing', () => {
+  function queueOver(options: Pick<SidecarOptions, 'send' | 'delivery'> = {}) {
+    let at = 0;
+    let timers: Array<{ readonly at: number; readonly run: () => void }> = [];
+    let writtenAt: number | null = null;
+    const harness = sidecar({
+      ...options,
+      clock: { now: () => at, sleep: async (ms) => { at += ms; } },
+      delivery: (delivery, sendId) => {
+        if (delivery.result === 'written') writtenAt = at;
+        return options.delivery ? options.delivery(delivery, sendId) : json(200, { state: 'typed', reason: null });
+      },
+    });
+    const routes = {
+      release: answer({ delivered: 'queued', reason: 'needs_you', writer_state: null }),
+      record: { delivered: 'queued', reason: 'needs_you', writerState: null } as Pick<RecordAnswer, 'delivered' | 'reason' | 'writerState'>,
+    };
+    const records: SendRecordWrite[] = [];
+    const outcomes: TraySendOutcome[] = [];
+    const answered = <T,>(value: T): SidecarAnswer<T> => ({ kind: 'answered', value, target: harness.target() });
+    const queue = createSendQueue({
+      sidecar: {
+        release: async () => answered(routes.release),
+        deliver: async () => answered<TraySendState>('returned'),
+        editNotes: async () => answered<TraySendState>('queued'),
+        writeRecord: async (_recordId, body) => {
+          records.push(body);
+          const open = body.state === 'queued';
+          return answered<RecordAnswer>({
+            state: body.state, reason: open ? routes.record.reason : body.reason, agentName: 'start-work-12', harness: 'claude_code',
+            delivered: open ? routes.record.delivered : null, writerState: open ? routes.record.writerState : null,
+            askedSincePrompt: false, recentPrompts: [],
+          });
+        },
+        queuedSends: async () => answered({ traySendIds: [], records: [] }),
+      },
+      typing: {
+        screen: harness.typing.screen,
+        typeText: harness.typing.typeText,
+        typeTray: async (release) => {
+          const outcome = await harness.typing.typeTray(release);
+          outcomes.push(outcome);
+          return outcome;
+        },
+      },
+      terminal: () => harness.terminal,
+      agentLastPoll: async () => null,
+      clock: {
+        now: () => at,
+        wall: () => new Date(ENTERED),
+        after: (ms, run) => {
+          const timer = { at: at + ms, run };
+          timers.push(timer);
+          return () => { timers = timers.filter((pending) => pending !== timer); };
+        },
+      },
+      scope: () => 'account:org',
+      newRecordId: () => `rec_${'1'.padStart(32, '0')}`,
+      push: () => {},
+    });
+    /* Lets the queue's checks and the typing they start run. */
+    async function settle(): Promise<void> {
+      for (let i = 0; i < 50; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    }
+    /* Moves the clock to the queue's next release check and runs it. */
+    async function nextCheck(): Promise<void> {
+      await settle();
+      const next = [...timers].sort((a, b) => a.at - b.at)[0];
+      timers = timers.filter((timer) => timer !== next);
+      at = Math.max(at, next.at);
+      next.run();
+      await settle();
+    }
+    return { harness, queue, routes, records, outcomes, settle, nextCheck, now: () => at, writtenAt: () => writtenAt };
+  }
+
+  /* A tray send held for the writer's open ask waits in the queue, and the
+     first check after the user answers the ask types it into the writer,
+     which works on. */
+  it('types a needs_you tray send within 2 s of the answer to the ask, and the outcome is next_step', async () => {
+    const over = queueOver({
+      send: () => json(200, answer({ delivered: 'queued', reason: 'needs_you', writer_state: null })),
+      delivery: (delivery) => json(200, { state: delivery.result === 'written' ? 'next_step' : 'returned', reason: delivery.reason }),
+    });
+    const { harness, queue, routes } = over;
+    expect(await harness.send(REQUEST)).toEqual(held('needs_you'));
+    queue.join(harness.joined[0]);
+    /* Two checks while the ask is open keep the item and type nothing. */
+    await over.nextCheck();
+    await over.nextCheck();
+    expect(queue.snapshot().queues[0].items).toEqual([expect.objectContaining({ id: 'ts_1', reason: 'needs_you' })]);
+    expect(harness.terminal?.written).toEqual([]);
+    const answeredAt = over.now();
+    routes.release = answer({ writer_state: 'working' });
+    await over.nextCheck();
+    await vi.waitFor(() => expect(over.outcomes).toEqual([typedAs('next_step')]));
+    expect(harness.terminal?.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r']);
+    expect(harness.deliveries()).toEqual([{ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }]);
+    expect(over.writtenAt()! - answeredAt).toBeLessThanOrEqual(2_000);
+    expect(queue.snapshot().queues).toEqual([]);
+  });
+
+  it("types only a queued text send's edited text once the sidecar releases it", async () => {
+    const over = queueOver();
+    const { harness, queue, routes, records } = over;
+    const sent = await queue.type({ sessionId: SESSION, box: 'chat_view', text: 'run the tests again' });
+    expect(sent).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    const id = sent.kind === 'queued' ? sent.id : '';
+    expect(await queue.act({ action: 'edit_text', id, text: 'run only the unit tests' })).toEqual({ kind: 'edited' });
+    await over.settle();
+    expect(harness.terminal?.written).toEqual([]);
+    routes.record = { delivered: 'to_type', reason: null, writerState: 'idle' };
+    await over.nextCheck();
+    await vi.waitFor(() => expect(records.at(-1)).toMatchObject({ state: 'written' }));
+    expect(harness.terminal?.written).toEqual(['run only the unit tests', '\r']);
+    /* Every write after the first, the release check's included, carries the
+       edited text. */
+    expect(records.filter((write) => write.state === 'queued').map((write) => write.text))
+      .toEqual(['run the tests again', 'run only the unit tests', 'run only the unit tests', 'run only the unit tests']);
+    expect(queue.snapshot()).toEqual({ queues: [], returned: [] });
+  });
+});
+
 describe("the screen check on a Claude Code writer's screen", () => {
   const HELD = [{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }];
-  /* A hold after Cowork's first key returns the send rather than queue it. */
-  const RETURNED = [{ result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }];
+  /* A hold after Cowork's first key names its reason, and `after_keys` has
+     the sidecar return the send rather than queue it. */
+  const AFTER_KEYS = [{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, after_keys: true }];
 
   it("reads the screen for the writer's turn before the send, then before it types, before the second write and before Enter", async () => {
     const { send, terminal } = sidecar();
@@ -1314,7 +1444,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     const { send, deliveries } = sidecar({ terminal, clock });
     expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'))));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~']);
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
     expect(at - pastedAt).toBeGreaterThanOrEqual(1_000);
     expect(at - pastedAt).toBeLessThan(1_500);
   });
@@ -1345,7 +1475,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     const { send, deliveries } = sidecar({ terminal, clock });
     expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'))));
     expect(terminal.written).not.toContain('\r');
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
     expect(at).toBeGreaterThanOrEqual(1_000);
     expect(at).toBeLessThan(1_500);
   });
@@ -1401,7 +1531,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     terminal.screenFor = (written) => (written.length === 2 ? responsive('my draft Notes') : transcriptScreen([], written.length > 0 ? 'my draft Notes' : 'my draft'));
     expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover(screened(returned('input_not_clear'), 'interrupting_enter')));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~']);
-    expect(deliveries()).toEqual([...HELD, ...RETURNED]);
+    expect(deliveries()).toEqual([...HELD, ...AFTER_KEYS]);
   });
 
   /* With Responsive mode on, a working writer's empty box shows no hint, so
@@ -1423,7 +1553,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear'), 'interrupting_enter'));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x15']);
     expect(shown).toBe('');
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
   });
 
   it("presses nothing at Responsive mode's interrupting Enter after the user's key, and says Cowork's words may be left", async () => {
@@ -1450,6 +1580,26 @@ describe("the screen check on a Claude Code writer's screen", () => {
     });
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
     expect(terminal.screenReads).toEqual([]);
+    expect(agentReads).toEqual([]);
+  });
+
+  /* A Codex tab has no screen or agent list to read a turn or an ask from,
+     so a new send to one that works with no ask open types at once. */
+  it('types a new send to a Codex tab mid-turn with no ask open at once, answers next_step and never queues it', async () => {
+    const terminal = new FakeTerminal();
+    terminal.harness = 'codex_tab';
+    terminal.screenFor = () => null;
+    const codexWriter = { ...NOTES_LIST, writer: { ...NOTES_LIST.writer, harness: 'codex_tab' } };
+    const { send, deliveries, joined, agentReads } = sidecar({
+      terminal,
+      notes: () => json(200, codexWriter),
+      send: () => json(200, answer({ harness: 'codex_tab', writer_state: 'working', asked_since_prompt: false })),
+      delivery: () => json(200, { state: 'next_step', reason: null }),
+    });
+    expect(await send(REQUEST)).toEqual(typedAs('next_step'));
+    expect(terminal.written.at(-1)).toBe('\r');
+    expect(deliveries()).toEqual([{ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }]);
+    expect(joined).toEqual([]);
     expect(agentReads).toEqual([]);
   });
 
@@ -1921,8 +2071,9 @@ describe("the window's held Enter", () => {
 });
 
 describe('a long typed part, and an Enter while a tool may ask', () => {
-  /* A stop after Cowork's first key returns the send rather than queue it. */
-  const RETURNED = [{ result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }];
+  /* A stop after Cowork's first key names its reason, and `after_keys` has
+     the sidecar return the send rather than queue it. */
+  const AFTER_KEYS = [{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, after_keys: true }];
   const NOTE = 'n'.repeat(1_000);
 
   function clocked() {
@@ -1958,7 +2109,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     const { send, deliveries } = sidecar({ terminal, clock, send: () => json(200, answer({ parts: [{ kind: 'typed', text: NOTE }] })) });
     expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'))));
     expect(terminal.written).toEqual([NOTE.slice(0, 400)]);
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
   });
 
   /* Rows Claude Code 2.1.337 drew for a Bash call whose PreToolUse hook
@@ -1994,7 +2145,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     /* The box held the words on one line, which one Ctrl+U empties. */
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\x15']);
     expect(shown).toBe('');
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
     /* The sidecar's clock runs 120 s from the post, and the report goes
        well inside it. */
     expect(now()).toBeGreaterThan(90_000);
@@ -2042,7 +2193,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear')));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r', '\x15']);
     expect(shown()).toBe('');
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
   });
 
   it("waits for the dialog that refused the Enter to close, then takes Cowork's words back out, and names the dialog", async () => {
@@ -2053,7 +2204,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(outcome).not.toHaveProperty('leftover');
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r', '\x15']);
     expect(shown()).toBe('');
-    expect(deliveries()).toEqual(RETURNED);
+    expect(deliveries()).toEqual(AFTER_KEYS);
     expect(now()).toBeLessThan(10_000);
   });
 
@@ -2102,8 +2253,10 @@ function afterCtrlU(text: string): string {
 
 describe("Cowork's Stop while a send types", () => {
   const NOT_DELIVERED: TrayDelivery = { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null };
-  /* A stop after Cowork's first key returns the send rather than queue it. */
-  const RETURNED: TrayDelivery = { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null };
+  /* A stop that left words in the box names its reason, and `after_keys`
+     has the sidecar return the send rather than queue it. A box Cowork
+     emptied reports not_delivered with no flag. */
+  const KEPT_WORDS: TrayDelivery = { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, after_keys: true };
   const STOPPED = { detail: 'stopped' } as const;
 
   /* A writer whose Stop the user presses in the window right after Cowork's
@@ -2159,7 +2312,7 @@ describe("Cowork's Stop while a send types", () => {
     const { send, terminal, deliveries } = stoppedSend(parts, box, options);
     expect(await send(REQUEST)).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
     expect(terminal.written.filter((data) => data === '\x15')).toHaveLength(presses);
-    expect(deliveries()).toEqual([RETURNED]);
+    expect(deliveries()).toEqual([KEPT_WORDS]);
   });
 
   /* Send anyway types after the user's draft on the draft's line, where
@@ -2183,7 +2336,7 @@ describe("Cowork's Stop while a send types", () => {
       expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
       expect(terminal.written).toEqual(['Notes on the intro (ts_1):\nsecond line']);
       expect(shown).toBe(`${draft}Notes on the intro (ts_1):`);
-      expect(deliveries()).toEqual([RETURNED]);
+      expect(deliveries()).toEqual([KEPT_WORDS]);
     },
   );
 
@@ -2256,7 +2409,7 @@ describe("Cowork's Stop while a send types", () => {
     const { send, terminal, deliveries } = lateRedraw(1_850, '', 'Notes on the intro (ts_1):\n');
     expect(await send(REQUEST)).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
     expect(terminal.written).not.toContain('\x15');
-    expect(deliveries()).toEqual([RETURNED]);
+    expect(deliveries()).toEqual([KEPT_WORDS]);
   });
 
   it("reads the user's own key during the typing as theirs, and presses nothing", async () => {
@@ -2651,8 +2804,9 @@ describe('a writer factory-m0 paused', () => {
     terminal.write = async (data) => (terminal.held ? false : write(data));
     const harness = sidecar({ terminal });
     expect(await harness.send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
-    /* Cowork's first key went in, so the hold returns the send. */
-    expect(harness.deliveries()).toEqual([{ ...PAUSED, reason: 'not_delivered' }]);
+    /* Cowork's first key went in, so the box may hold its words: the hold
+       names input_not_clear with `after_keys`, which returns the send. */
+    expect(harness.deliveries()).toEqual([{ ...PAUSED, reason: 'input_not_clear', after_keys: true }]);
     expect(harness.joined).toEqual([]);
   });
 });

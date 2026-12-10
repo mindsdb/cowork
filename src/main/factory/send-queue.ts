@@ -62,7 +62,11 @@ import { parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping
  *
  * The release. While a tab's queue holds items, its head item gets a release
  * check every SEND_QUEUE_POLL_MS, one sidecar call per tab, and one at once
- * after each action. A check reads the tab's screen for the writer's turn,
+ * after each action. A tab whose terminal process is gone gets no check, so
+ * the sidecar, which answers a closed hosted tab `tab_gone`, never drops the
+ * items a resumable exit kept; the checks go on once Resume runs a terminal
+ * for the tab again. A Cowork tab the user closed keeps its process, so its
+ * head item still gets its checks and types. A check reads the tab's screen for the writer's turn,
  * then asks the sidecar: the release route for a tray send, a `queued`
  * record write for a text send. The answer keeps the item with its new hold
  * reason (TRAY_HOLD_REASONS), or releases it (`to_type`), and the item types
@@ -102,7 +106,8 @@ import { parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping
  * The drains. End agent and an exit that can't resume drain the tab's queue:
  * a tray send reports `tab_gone`, and a text send's record becomes
  * `tab_gone` with its words back in their box. A resumable exit keeps the
- * queue, each item held as `stopped`. Sign-out and an account switch drain
+ * queue, each item held as `stopped`, with no release check until Resume.
+ * Sign-out and an account switch drain
  * every queue with `switched_accounts`. Quit (stop) ends the release checks
  * and reports nothing. At the first sidecar ready of an app run (startRead),
  * desktop main reads the queued sends a quit or a crash left: each tray send
@@ -551,11 +556,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     });
   }
 
-  /* The head item's release check, in the session's turn. */
+  /* The head item's release check, in the session's turn. A tab whose
+     process is gone gets none (module header). */
   function checkHead(sessionId: string): void {
     void exclusive(sessionId, async () => {
       const head = queues.get(sessionId)?.[0];
-      if (head && !stopped) await release(head, 'check');
+      if (head && !stopped && deps.terminal(sessionId)) await release(head, 'check');
     }).catch(() => diagnostic(LOGGER, 'WARNING', 'factory_send_queue_check_failed'));
   }
 

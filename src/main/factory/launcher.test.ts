@@ -36,6 +36,7 @@ import {
 } from './launcher';
 import { claudeConfigLocations, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
 import { createRedirectCounter } from './redirects';
+import { createSendQueue, type SendQueue } from './send-queue';
 import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
@@ -2314,6 +2315,94 @@ describe("the send queue's agentEnded hook", () => {
     const kept = await hooked();
     await kept.launcher.stopAll({ keepRows: true });
     expect(kept.agentEnded).not.toHaveBeenCalled();
+  });
+});
+
+/* The send queue as launch-wiring.ts wires it to the launcher: its terminals
+   and its agentEnded hook. Its sidecar answers each release `to_type` until
+   the exit reached the sidecar, and `tab_gone` after, as the sidecar does
+   once the exit closed the hosted tab. */
+describe('the send queue over the launcher', () => {
+  async function wired() {
+    let queue: SendQueue | null = null;
+    const h = harness({ overrides: { agentEnded: (sessionId, resumable) => { void queue?.agentEnded(sessionId, resumable); } } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    const target = { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' };
+    const released: string[] = [];
+    const typed: string[] = [];
+    let timers: Array<() => void> = [];
+    queue = createSendQueue({
+      sidecar: {
+        release: async (sendId) => {
+          released.push(sendId);
+          const gone = h.client.hostedTabExit.mock.calls.length > 0;
+          return { kind: 'answered', target, value: {
+            send_id: sendId, session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: gone ? 'held' : 'to_type',
+            reason: gone ? 'tab_gone' : null, writer_state: gone ? null : 'idle', parts: gone ? [] : [{ kind: 'typed', text: 'Notes' }],
+            inline: true, asked_since_prompt: false, recent_prompts: [],
+          } };
+        },
+        deliver: async () => ({ kind: 'answered', target, value: 'returned' }),
+        editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
+        writeRecord: async () => ({ kind: 'unavailable' }),
+        queuedSends: async () => ({ kind: 'unavailable' }),
+      },
+      typing: {
+        screen: async () => ({ turn: null, dialog: false }),
+        typeTray: async ({ answer }) => {
+          typed.push(answer.send_id);
+          return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };
+        },
+        typeText: async () => ({ kind: 'not_typed' }),
+      },
+      terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      agentLastPoll: async () => null,
+      clock: {
+        now: () => 0,
+        wall: () => new Date('2026-12-09T15:00:00Z'),
+        after: (_ms, run) => {
+          timers.push(run);
+          return () => { timers = timers.filter((pending) => pending !== run); };
+        },
+      },
+      scope: () => 'account:org',
+      newRecordId: () => `rec_${'1'.padStart(32, '0')}`,
+      push: () => {},
+    });
+    const join = (sendId: string) => queue!.join({
+      sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, parts: [{ kind: 'typed', text: 'Notes' }],
+      reason: 'no_input_state',
+    });
+    /* Runs the queue's next release check and lets it finish. */
+    async function poll(): Promise<void> {
+      const due = timers;
+      timers = [];
+      for (const run of due) run();
+      for (let i = 0; i < 20; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    }
+    return { h, launcher, queue, host: h.hosts[0], released, typed, join, poll };
+  }
+
+  it('types the head item at the next poll for a Cowork tab the user closed while its claude runs', async () => {
+    const { launcher, typed, join, poll } = await wired();
+    await launcher.setVisible(SESSION, false);
+    join('ts_1');
+    await poll();
+    expect(typed).toEqual(['ts_1']);
+    expect(launcher.typingTerminal(SESSION)?.running()).toBe(true);
+  });
+
+  it("checks nothing after claude's resumable exit, and keeps every item held as stopped", async () => {
+    const { h, queue, host, released, join, poll } = await wired();
+    join('ts_1');
+    join('ts_2');
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    await vi.waitFor(() => expect(queue.waiting(SESSION)).toBe('stopped'));
+    for (let i = 0; i < 3; i += 1) await poll();
+    expect(released).toEqual([]);
+    expect(queue.snapshot().queues[0].items.map((item) => [item.id, item.reason])).toEqual([['ts_1', 'stopped'], ['ts_2', 'stopped']]);
   });
 });
 

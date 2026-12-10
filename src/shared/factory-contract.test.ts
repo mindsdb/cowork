@@ -1137,7 +1137,7 @@ describe('the tray contract with the sidecar', () => {
       'send_id' | 'session_id' | 'agent_name' | 'harness' | 'delivered' | 'reason' | 'writer_state' | 'parts' | 'inline'
       | 'asked_since_prompt' | 'recent_prompts'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
-    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now'>();
+    expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys'>();
     expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
       (typeof TRAY_QUEUED_REASONS)[number] | (typeof TRAY_REMOVED_REASONS)[number] | null>();
     expectTypeOf<keyof TraySendRowNote>().toEqualTypeOf<'note_id' | 'anchor' | 'note' | 'line'>();
@@ -1260,7 +1260,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
     expect(contract.send_note).toEqual(['line', 'note_id', 'resolved_version']);
     expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
-    expect(contract.delivery).toEqual(['at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);
+    expect(contract.delivery).toEqual(['after_keys', 'at', 'entered_at', 'evidence', 'reason', 'result', 'send_now']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
     expect(contract.part).toEqual(['kind', 'text']);
     expect(contract.stale).toEqual(['notes']);
@@ -1291,6 +1291,11 @@ describe('the tray contract with the sidecar', () => {
     } satisfies TrayDelivery;
     const removed = { result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
     const held = { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null } satisfies TrayDelivery;
+    /* A hold after Cowork's first key, which returns the send: every field
+       of the model, so a field renamed on either side fails here. */
+    const afterKeys = {
+      result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null, send_now: false, after_keys: true,
+    } satisfies TrayDelivery;
     const anchor = {
       page_id: 'pg_0123456789abcdef0123456789abcdef', version: 3, block_line: 11, quote: 'adds about 24 ms', end_quote: null,
       prefix: '', suffix: '',
@@ -1305,15 +1310,16 @@ describe('the tray contract with the sidecar', () => {
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory import tray_contracts as tray',
-      'release, edit, send_now, removed, held, row = json.load(sys.stdin)',
-      'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, send_now),',
+      'release, edit, send_now, removed, held, after_keys, row = json.load(sys.stdin)',
+      'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, after_keys),',
       '                    (tray.TraySendRow, row)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
-      'for body in (removed, held):',
+      'for body in (send_now, removed, held):',
       '    tray.TrayDelivery.model_validate(body)',
       'refused = []',
-      'for body in ({**held, "send_now": True}, {**removed, "reason": "needs_you"}, {**held, "reason": "restarted"}):',
+      'for body in ({**held, "send_now": True}, {**removed, "reason": "needs_you"}, {**held, "reason": "restarted"},',
+      '             {**send_now, "after_keys": True}, {**removed, "after_keys": True}):',
       '    try:',
       '        tray.TrayDelivery.model_validate(body)',
       '    except ValidationError:',
@@ -1323,12 +1329,13 @@ describe('the tray contract with the sidecar', () => {
       'print(json.dumps([refused, tray.TraySendRow.model_validate(row).model_dump(mode="json")["notes"]]))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
-      encoding: 'utf8', timeout: 25_000, input: JSON.stringify([release, edit, sendNow, removed, held, row]),
+      encoding: 'utf8', timeout: 25_000, input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row]),
     });
     const [refused, notes] = JSON.parse(output) as [boolean[], unknown[]];
     /* Send now comes with `written` only, and each of `queued` and `removed`
-       takes only its own reasons. */
-    expect(refused).toEqual([true, true, true]);
+       takes only its own reasons, and `after_keys` comes with `queued`
+       only. */
+    expect(refused).toEqual([true, true, true, true, true]);
     expect(notes).toEqual([{ note_id: 'tn_1', anchor: { ...anchor, block_id: null }, note: 'Is this cached?', line: 11 }]);
   }, 30_000);
 

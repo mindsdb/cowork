@@ -310,10 +310,11 @@ import {
  * outcome. So does a send the sidecar answers `to_type` while older items
  * wait in the writer's queue, so the order holds. A send whose typing stopped
  * after Cowork's first key reached the terminal never queues, since the input
- * may hold some of Cowork's words: it reports `not_delivered`, the one reason
- * that returns such a send, and the window's answer keeps the hold's reason
- * and its `leftover`. `not_delivered` and `open_sends_limit` return the send
- * as before. The queue types a released send through steps 2 to 6
+ * may hold some of Cowork's words: it reports its hold as step 5 says, and
+ * a hold reason there goes with `after_keys`, so the sidecar returns the send
+ * with that reason. The window's answer keeps the reason and its `leftover`.
+ * `not_delivered` and `open_sends_limit` return the send as before. The
+ * queue types a released send through steps 2 to 6
  * (typeTray), and a text send's text as one typed part, with no take-back
  * watch (typeText). The `written` report of the user's Send now carries
  * `send_now`.
@@ -1099,8 +1100,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     /* The writer read or answered the send before this answer. */
     if (state.state === 'read' || state.state === 'answered') return { kind: 'typed', ...named, state: 'typed' };
     /* The sidecar keeps a send held before any typing queued, with its
-       reason. */
-    const held = delivery.result === 'queued' ? holdReasonOf(state.reason) ?? holdReasonOf(delivery.reason) : null;
+       reason. One held after Cowork's first key never queues. */
+    const held = delivery.result === 'queued' && !delivery.after_keys
+      ? holdReasonOf(state.reason) ?? holdReasonOf(delivery.reason) : null;
     if (state.state === 'queued' && held) return { kind: 'queued', ...named, reason: held };
     if (state.state === 'returned' && delivery.result !== 'written') {
       return { kind: 'returned', ...named, reason: state.reason ?? delivery.reason ?? 'tab_gone', staleNoteIds: [] };
@@ -1109,14 +1111,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   }
 
   /* Reports a typing that stopped after Cowork's first key reached the
-     terminal. A hold there never queues the send (module header), so it
-     reports `not_delivered`, which returns it, and the window's answer keeps
-     the hold's reason. */
-  async function deliverAfterKeys(answer: TraySendAnswer, delivery: TrayDelivery): Promise<TraySendOutcome> {
-    const shown = delivery.result === 'queued' ? holdReasonOf(delivery.reason) : null;
-    if (!shown) return deliver(answer, delivery);
-    const outcome = await deliver(answer, queued('not_delivered'));
-    return outcome.kind === 'returned' && outcome.reason === 'not_delivered' ? { ...outcome, reason: shown } : outcome;
+     terminal. A hold there never queues the send (module header): its hold
+     reason goes with `after_keys`, so the sidecar returns the send with that
+     reason, as it did before the queue. Any other report, `not_delivered`
+     for a box Cowork emptied included, goes as it is. */
+  function deliverAfterKeys(answer: TraySendAnswer, delivery: TrayDelivery): Promise<TraySendOutcome> {
+    const held = delivery.result === 'queued' && holdReasonOf(delivery.reason) !== null;
+    return deliver(answer, held ? { ...delivery, after_keys: true } : delivery);
   }
 
   /* The tab's screen, read once more when the first read timed out, as
@@ -1638,11 +1639,6 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       typeInTurn(trayJob(answer, target, pageId, sendAnyway, sendNow, answer.writer_state !== 'working'), postedAt),
     typeText,
   };
-}
-
-/* The window's tray send alone (createTrayTyping). */
-export function createTraySender(deps: TraySenderDeps): TraySender {
-  return createTrayTyping(deps).send;
 }
 
 /* A queued send as it joins the writer's queue. */

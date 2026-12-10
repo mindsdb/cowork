@@ -448,6 +448,34 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     }]);
   });
 
+  /* A resumable exit closes the hosted tab, after which the sidecar answers
+     a release `tab_gone`: a check then would drop the item the exit kept. */
+  it('checks nothing after a resumable exit while the terminal is gone, and keeps the item', async () => {
+    const { h, id } = await queued();
+    answerWith(h, 'held');
+    h.terminals.delete(SESSION);
+    await h.queue.agentEnded(SESSION, true);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.sidecar.calls).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'stopped' })]);
+    expect(h.queue.snapshot().returned).toEqual([]);
+    expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
+  });
+
+  it('checks and types the item at the next poll once Resume brings the terminal back', async () => {
+    const { h } = await queued();
+    h.terminals.delete(SESSION);
+    await h.queue.agentEnded(SESSION, true);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(released(h)).toEqual([]);
+    h.terminals.add(SESSION);
+    answerWith(h, 'to_type');
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(released(h)).toHaveLength(1);
+    expect(h.typing.trays.length + h.typing.texts.length).toBe(1);
+    expect(items(h)).toEqual([]);
+  });
+
   it('takes the item out when the typing finds the terminal gone', async () => {
     const { h } = await queued();
     answerWith(h, 'to_type');

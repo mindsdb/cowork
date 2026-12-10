@@ -38,7 +38,7 @@ import {
   createRedirectCounter, mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey,
 } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
-import { createTraySender } from './tray-send';
+import { createTrayTyping } from './tray-send';
 
 /*
  * The both-ways replay of a tray send. Each case scripts what the user sent the
@@ -1180,8 +1180,9 @@ class FakeSidecar {
       if (this.state === 'typed' && this.enteredAt !== null && this.enteredAt <= at) this.keptKey = at;
       return this.row();
     }
-    /* A hold reported for a `sending` send queues it. */
-    if (sending && delivery.result === 'queued' && isHoldReason(delivery.reason)) {
+    /* A hold reported for a `sending` send queues it, unless it came after
+       Cowork's first key. */
+    if (sending && delivery.result === 'queued' && isHoldReason(delivery.reason) && !delivery.after_keys) {
       this.state = 'queued';
       this.reason = delivery.reason;
       return this.row();
@@ -1257,7 +1258,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
   clock.moveTo(before.sendAt);
   const sidecar = new FakeSidecar(replay, before, after?.orphan);
   let request: TraySendRequest | null = null;
-  const send = createTraySender({
+  const send = createTrayTyping({
     fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
       const path = new URL(String(input)).pathname;
       if (path === FACTORY_TRAY_NOTES_PATH && (init?.method ?? 'GET') === 'GET') return sidecar.notes();
@@ -1274,7 +1275,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     clock,
     wallClock: () => new Date(clock.now()),
     queue: { waiting: () => null, join: () => {} },
-  });
+  }).send;
   const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: replay.send_anyway ?? false });
   if (after?.key_screens) terminal.recordedKey(after.key_screens);
   const written = sidecar.deliveries.find((delivery) => delivery.result === 'written');

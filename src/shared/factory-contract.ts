@@ -1232,6 +1232,12 @@ export interface TrayDelivery {
      sidecar's default, so a delivery that isn't a Send now's `written`
      leaves it out. */
   readonly send_now?: boolean;
+  /* The typing stopped after Cowork's first key reached the terminal, so
+     some of Cowork's words may sit in the writer's input: the sidecar
+     returns the send with its reason rather than queue it. Allowed with
+     `queued` only. Absent reads as false, the sidecar's default, so a report
+     of a hold before any key leaves it out. */
+  readonly after_keys?: boolean;
 }
 
 /* Mirrored as TraySendRowNote: one note of a queued send, for Edit and Copy
