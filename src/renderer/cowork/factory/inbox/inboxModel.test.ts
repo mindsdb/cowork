@@ -3,7 +3,7 @@ import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import {
-  buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs,
+  agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs,
 } from './inboxModel';
 
 const titles = (entries: { item: { title: string } }[]) => entries.map(entry => entry.item.title);
@@ -326,5 +326,38 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
   it("reads the harness from the agent's row when the ask names none", () => {
     const codex = { ...scope, agent: (id: string) => (id === 'b1' ? { ...build, harness: 'codex_tab' as const } : undefined) };
     expect(terminalPrompts([own('permission')], codex)).toEqual([]);
+  });
+});
+
+describe("the asks an agent's page shows above its Terminal", () => {
+  const build = agent('b1', 'wi_2');
+  const scope = { projectId: 'p1', workItemId: 'wi_2', epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
+  const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
+    ask(askId, { session_id: 'b1', work_item_id: 'wi_2', storeEpoch: 1, opened_seq: 1, ...fields });
+  const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
+  const asks = [
+    own('sign-off', { kind: 'sign_off', handoff }),
+    own('permission'),
+    own('agent-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer' }),
+    own('page-question', { kind: 'question', page_id: 'pg_1' }),
+    own('inbox-question', { kind: 'question', answerable_in: ['inbox', 'tab'] }),
+    own('people', { kind: 'reaches_people' }),
+    own('other-agent', { session_id: 'b2' }),
+  ];
+
+  it('puts its terminal prompts first, then its hand-offs and its own questions', () => {
+    const { prompts, cards } = agentPageAsks(asks, scope);
+    expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question']);
+  });
+
+  it("shows no terminal prompt or agent question on a page that isn't a hosted Claude Code agent's", () => {
+    const { prompts, cards } = agentPageAsks(asks, { ...scope, terminalOnly: false });
+    expect(prompts).toEqual([]);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question']);
+  });
+
+  it("shows no terminal prompt before the agent's row arrives", () => {
+    expect(agentPageAsks(asks, { ...scope, agent: undefined }).prompts).toEqual([]);
   });
 });

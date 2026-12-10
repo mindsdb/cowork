@@ -14,10 +14,6 @@
   font: 400 12px/1.5 var(--font-mono, ui-monospace, monospace);
 }
 
-.factory-agent__lines p {
-  margin: 0;
-}
-
 .factory-agent__setup pre {
   max-height: 8rem;
   overflow: auto;
@@ -59,11 +55,10 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 10px;
+  /* xterm paints its own background from --surface-0 as the box sets it. */
+  --surface-0: var(--terminal-surface);
   background: var(--surface-0);
 }
-
-/* xterm paints its own background from --surface-0 as the box sets it. */
-body[data-theme="dark"] .factory-agent__terminal { --surface-0: #05080f; }
 
 /* The fit measures the screen's whole box and takes off only xterm's own
    padding, so the padding sits on xterm's element, and the last row stays

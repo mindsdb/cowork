@@ -7,10 +7,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 
+import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import {
-  buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
+import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 
 export interface InboxLoad {
@@ -47,6 +49,27 @@ export interface AgentOpening {
   sessionId: string;
   workItemId: string;
   notification: Extract<FactoryNotificationTarget, { kind: 'agent' }>;
+}
+
+/*
+ * Whether an agent's ask notification opens the agent rather than its work
+ * item's page. Only a hosted Claude Code agent's page shows asks above its
+ * Terminal, and only the ones agentPageAsks picks, so any other ask opens the
+ * work item's page, which shows it. An ask the store no longer holds still
+ * opens the agent. Before the first snapshot the harness is unknown, and the
+ * work item's page shows the ask.
+ */
+export function notificationOpensAgent(target: Extract<FactoryNotificationTarget, { kind: 'agent' }>,
+  snapshot: InboxSnapshot | null, asks: readonly FactoryAsk[]): boolean {
+  const agent = snapshot?.sessions.find(row => row.session_id === target.sessionId);
+  if (!snapshot || agent?.harness !== 'claude_code') return false;
+  const ask = asks.find(candidate => matchesNotificationOpening(candidate, target));
+  if (!ask) return true;
+  const item = snapshot.work_items.find(candidate => candidate.id === agent.work_item_id && candidate.project_id === agent.project_id);
+  if (!item) return false;
+  return agentPageAsks(asks, {
+    projectId: item.project_id, workItemId: item.id, epoch: snapshot.epoch, sessionId: agent.session_id, agent, terminalOnly: true,
+  }).cards.includes(ask);
 }
 
 /* Handlers a list spreads on its container, so the pointer or the focus
@@ -106,6 +129,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   };
   const latestRef = useRef(latestSnapshot);
   useLayoutEffect(() => { latestRef.current = latestSnapshot; }, [latestSnapshot]);
+  const asksRef = useRef(asks);
+  useLayoutEffect(() => { asksRef.current = asks; }, [asks]);
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
   const epoch = latestSnapshot?.epoch;
@@ -187,12 +212,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show(OPEN_LIST);
       return;
     }
-    /* A Claude Code agent's page shows its own terminal asks above its
-       Terminal, so the click opens the agent rather than its work item's
-       page. Before the first snapshot, the harness is unknown, and the work
-       item's page shows the ask. */
-    const harness = target.kind === 'agent' ? known?.sessions.find(row => row.session_id === target.sessionId)?.harness : null;
-    if (target.kind === 'agent' && harness === 'claude_code') {
+    /* A Claude Code agent's page shows its own asks above its Terminal, so
+       the click opens the agent when that page shows this ask. */
+    if (target.kind === 'agent' && notificationOpensAgent(target, known, asksRef.current)) {
       show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.workItemId, notification: target });
     } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });

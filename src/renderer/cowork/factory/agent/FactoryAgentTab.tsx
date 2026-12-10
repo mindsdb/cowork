@@ -15,10 +15,10 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import type { FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { terminalPrompts } from '../inbox/inboxModel';
+import { agentPageAsks } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
@@ -257,18 +257,14 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalOnly ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;
-  /* This agent's open hand-offs, and the questions on the pages it wrote. A
+  /* This agent's open hand-offs and the questions on the pages it wrote. A
      Claude Code agent's page also shows its own questions, such as its
-     Approve or Revise ask, and its terminal prompts, by the rules its work
-     item's page uses. */
-  const pageCards = !engine && hasTerminal ? inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (terminalOnly && isAgentQuestion(ask) && ask.state === 'open'))
-    && ask.project_id === item?.project_id && ask.work_item_id === workId && ask.session_id === sessionId) : [];
-  const prompts = terminalOnly && row && item ? terminalPrompts(inbox.asks, {
-    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch,
-    agent: id => (id === sessionId ? row : undefined),
-  }).filter(ask => ask.session_id === sessionId) : [];
-  const cards = !engine && hasTerminal && [...prompts, ...pageCards.filter(ask => !prompts.includes(ask))];
+     Approve or Revise ask, and its terminal prompts. The notification click
+     reads the same rule (agentPageAsks). */
+  const { prompts, cards: pageCards } = item ? agentPageAsks(inbox.asks, {
+    projectId: item.project_id, workItemId: item.id, epoch: load.snapshot?.epoch, sessionId, agent: row, terminalOnly,
+  }) : { prompts: [], cards: [] };
+  const cards = !engine && hasTerminal && pageCards;
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
     ? (cards || []).find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)) : undefined;
   /* With no notification, the newest open terminal prompt comes first: its

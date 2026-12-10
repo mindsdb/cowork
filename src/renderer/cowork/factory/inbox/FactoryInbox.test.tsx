@@ -16,6 +16,7 @@ import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 
@@ -533,6 +534,33 @@ describe('the side bar', () => {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: 'wi_2', notification: target });
       expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
     }
+  });
+
+  describe("an agent ask notification's landing", () => {
+    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 };
+    const clicked = (fields: Parameters<typeof ask>[1] = {}) =>
+      ask('clicked', { session_id: 'b1', work_item_id: 'wi_2', opened_seq: 39, storeEpoch: 1, ...fields });
+    const known = () => fourGroups();
+
+    it("opens the agent for an ask its page shows, and the work item's page for any other", () => {
+      expect(notificationOpensAgent(target, known(), [clicked()])).toBe(true);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'question', answerable_in: ['inbox', 'tab'] })])).toBe(false);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const codex = known();
+      codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
+      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const gone = known();
+      gone.work_items = gone.work_items.filter(item => item.id !== 'wi_2');
+      expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
+    });
+
+    it('opens the agent for an ask the store no longer holds', () => {
+      expect(notificationOpensAgent(target, known(), [])).toBe(true);
+    });
   });
 
   it('refreshes the shared Inbox and selected work-item ask with one read on focus', async () => {

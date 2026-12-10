@@ -710,6 +710,15 @@ describe("a hosted Claude Code agent's page", () => {
     expect(screen.getAllByText(/Background sessions are off/).every(node => node.closest('[hidden]'))).toBe(true);
     /* The line sits above the cards and the Terminal. */
     expect(line.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* A click shows both notes and a second click keeps them, where the
+       hint's default would close them. */
+    const shown = () => screen.queryAllByText(/^Background sessions are off.*arrive unchecked here\.$/).filter(node => !node.closest('[hidden]'));
+    await userEvent.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    await userEvent.click(about);
+    expect(about).toHaveAttribute('aria-expanded', 'true');
+    expect(shown()).toHaveLength(1);
   });
 
   it("shows its own permission ask above Terminal, answers it there, and leaves out another agent's", async () => {
