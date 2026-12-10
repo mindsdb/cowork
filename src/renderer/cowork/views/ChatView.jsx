@@ -20,6 +20,7 @@ import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
+import { parseDeckCopyPrompt } from '../lib/deckExport';
 import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
 import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
@@ -366,7 +367,12 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
   // A message from the artifact viewer's chat bar (ENG-4227) ends in
   // "(About the artifact `<slug>`.)" for the agent; the turn shows the user's
   // words and names the artifact as a pill under them instead.
-  const aboutArtifact = parseQuickEditPrompt(rawContent);
+  // Export's PowerPoint or Google Slides request is written for the agent: the
+  // turn shows a short line and the deck as the same pill.
+  const deckCopy = parseDeckCopyPrompt(rawContent);
+  const aboutArtifact = deckCopy
+    ? { text: t(deckCopy.format === 'google-slides' ? 'chatView.turn.deckCopyGoogleSlides' : 'chatView.turn.deckCopyPptx'), slug: deckCopy.slug }
+    : parseQuickEditPrompt(rawContent);
   const content = aboutArtifact ? aboutArtifact.text : rawContent;
   const repair = parseArtifactRepairPrompt(content);
   const attachmentRows = attachments?.map((a) => {

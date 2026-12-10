@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
-  driveCannotConnect,
+  driveCannotConnect, parseDeckCopyPrompt,
 } from './deckExport';
 
 const user = (content) => ({ role: 'user', content });
@@ -105,5 +105,24 @@ describe('driveCannotConnect', () => {
     expect(driveCannotConnect(null)).toBe(false);
     // A status this build doesn't know keeps Google Slides offered.
     expect(driveCannotConnect([{ engine: 'google_drive', status: 'disabled' }])).toBe(false);
+  });
+});
+
+describe('parseDeckCopyPrompt', () => {
+  it('reads back the request Export sends, for both formats', () => {
+    expect(parseDeckCopyPrompt(deckCopyPrompt({ slug: 'retro-1a2b3c4d' }, 'pptx'))).toEqual({ format: 'pptx', slug: 'retro-1a2b3c4d' });
+    expect(parseDeckCopyPrompt(deckCopyPrompt({ slug: 'retro-1a2b3c4d' }, 'google-slides'))).toEqual({ format: 'google-slides', slug: 'retro-1a2b3c4d' });
+  });
+
+  it('reads an earlier wording already in a chat', () => {
+    const earlier = 'Make an editable PowerPoint (.pptx) copy of the web presentation `retro-1a2b3c4d`: the same slides in the same order, '
+      + 'the same text, colours, fonts, layout and images, and its speaker notes. Do not redesign it, and do not add or cut anything.';
+    expect(parseDeckCopyPrompt(earlier)).toEqual({ format: 'pptx', slug: 'retro-1a2b3c4d' });
+  });
+
+  it('leaves a person\'s own message alone', () => {
+    expect(parseDeckCopyPrompt('Make an editable PowerPoint (.pptx) copy of the web presentation `retro`: but redesign it.')).toBeNull();
+    expect(parseDeckCopyPrompt('Please make a PowerPoint of my retro deck. Do not redesign it, and do not add or cut anything.')).toBeNull();
+    expect(parseDeckCopyPrompt(null)).toBeNull();
   });
 });
