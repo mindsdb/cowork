@@ -733,16 +733,17 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* A repository fact rides the rule card as a RuleItem whose scope is
      `repository`. The sidecar's model must take a rule and a fact as the card
-     reads them and give each back unchanged. */
+     reads them and give each back unchanged, leaving the repository fields
+     out of an ordinary rule. */
   it.skipIf(!sidecar)("reads the paired sidecar's rule items, a repository fact among them", () => {
     const rule = {
       slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', decision: null, quote: 'cap retries at three',
-      quote_turn_id: 'turn-5', scope: 'project', repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false,
+      quote_turn_id: 'turn-5', scope: 'project', replaces: null, learned_by_anton: false,
     } satisfies RuleItem;
     const fact = {
       slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, decision: null, quote: null,
       quote_turn_id: null, scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server',
-      command: 'uv run pytest -x', replaces: null, learned_by_anton: false,
+      command: 'uv run pytest -x', evidence_seq: 41, replaces: null, learned_by_anton: false,
     } satisfies RuleItem;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',

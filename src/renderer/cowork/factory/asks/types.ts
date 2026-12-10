@@ -72,12 +72,16 @@ export interface RuleItem {
   quote_turn_id: string | null;
   quote_at?: string | null;
   scope: RuleScope;
-  /** The repository a fact belongs to, such as "github.com/mindsdb/cowork-server"; null for any other rule. */
-  repo: string | null;
-  /** The repository's short name, such as "cowork-server"; null for any other rule. */
-  repo_name: string | null;
-  /** The command the agent ran when it learned the fact; null when none was recorded, and for any other rule. */
-  command: string | null;
+  /* The sidecar leaves out each of the next four when it holds none, so an
+     ordinary rule carries none of them. */
+  /** The repository a fact belongs to, such as "github.com/mindsdb/cowork-server". */
+  repo?: string | null;
+  /** The repository's short name, such as "cowork-server". */
+  repo_name?: string | null;
+  /** The command the agent ran when it learned the fact; missing or null when none was recorded. */
+  command?: string | null;
+  /** The event that showed the fact, which the sidecar's Save reads; the card only carries it. */
+  evidence_seq?: number | null;
   replaces: string | null;
   replaces_kind?: RuleKind | null;
   learned_by_anton: boolean;
