@@ -75,21 +75,22 @@ const COPY_REQUEST = new Map([
   ['pptx', /^Make an editable PowerPoint \(\.pptx\) copy of the web presentation `([^`\n]+)`: /],
   ['google-slides', /^Make a Google Slides copy of the web presentation `([^`\n]+)` in my Google Drive: /],
 ]);
-const COPY_REQUEST_RULE = 'Do not redesign it, and do not add or cut anything.';
 
 /**
- * `{ format, slug }` for a chat message that is a copy request Export sent
- * (deckCopyPrompt, this version's or an earlier one), else null. The chat
- * shows it as a short line and the deck's pill; the agent reads it whole.
+ * `{ format, slug }` for a chat message that is exactly the copy request
+ * Export sends (deckCopyPrompt), else null. The chat shows it as a short line
+ * and the deck's pill; the agent reads it whole. Anything a person added or
+ * changed makes it their own message, shown as typed.
  *
  * @param {unknown} content
  * @returns {{ format: DeckExportFormat, slug: string } | null}
  */
 export function parseDeckCopyPrompt(content) {
-  if (typeof content !== 'string' || !content.includes(COPY_REQUEST_RULE)) return null;
+  if (typeof content !== 'string') return null;
   for (const [format, pattern] of COPY_REQUEST) {
-    const match = content.match(pattern);
-    if (match) return { format: /** @type {DeckExportFormat} */ (format), slug: match[1] };
+    const slug = content.match(pattern)?.[1];
+    const typed = /** @type {DeckExportFormat} */ (format);
+    if (slug && content === deckCopyPrompt({ slug }, typed)) return { format: typed, slug };
   }
   return null;
 }
