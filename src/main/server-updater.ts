@@ -28,9 +28,11 @@ import * as path from 'path';
 import { buildKind } from './cowork-home';
 import { authHeader } from './server-auth';
 import { lockedServerInstallArgs } from './server-release-install';
+import { PythonMigrationRecoveryError, recoverPythonEnvironment, replacePythonEnvironment } from './server-python-migration';
 import {
   acceptMigrationBackup,
   forgetServerCapability,
+  prepareServerForPythonMigration,
   isServerRunning,
   restoreMigrationBackupAfterStop,
   startServer,
@@ -58,6 +60,7 @@ import {
 } from './update-logic';
 import {
   PYTHON_RANGE,
+  coworkServerBinCandidates,
   getEnvPath,
   resolveUv,
   getInstalledVersion,
@@ -182,7 +185,7 @@ function lsRemote(repo: string, ref: string): Promise<string | null> {
 // uv install / upgrade commands
 // ---------------------------------------------------------------------------
 
-function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
+function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promise<{ ok: boolean; stderr: string; unchanged?: boolean; uncertain?: boolean }> {
   // Every runUv call is a `uv tool install/upgrade/reinstall` that rewrites the
   // tool venv on disk. Hold a maintenance window for its duration so
   // startServer() can't spawn python against a half-written environment (a
@@ -207,6 +210,7 @@ function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promis
           { env: { ...process.env, PATH: getEnvPath(), UV_PYTHON_PREFERENCE: 'only-managed', ...extraEnv }, timeout: 180000 },
           (err, _stdout, stderr) => resolve({
             ok: !err, stderr: stderr || err?.message || '',
+            uncertain: !!err?.killed,
             unchanged: !process.env.COWORK_SERVER_PACKAGE && err?.code === 2,
           }),
         );
@@ -215,7 +219,7 @@ function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promis
 }
 
 /** Reinstall from a git spec (cowork-server + anton at the given refs). */
-function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
+function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean; uncertain?: boolean }> {
   const spec = getInstallSpec({ coworkRef, antonRef });
   return runUv(
     uv,
@@ -229,7 +233,7 @@ function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<
  *  direct_url.json. `--reinstall` rebuilds the environment from scratch, so it
  *  repairs a corrupt or half-written venv — never clobbering one source onto
  *  the other. Shared by the unsupported-Python recreate and the boot repair. */
-async function reinstallFromSource(uv: string, toolsDir?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
+async function reinstallFromSource(uv: string, toolsDir?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean; uncertain?: boolean }> {
   const installedGit = readVcsInfo('cowork_server', toolsDir);
   if (installedGit) return installGit(uv, installedGit.commit, readVcsInfo('anton_agent', toolsDir)?.commit ?? 'main');
   // Repair the version that IS installed, not whatever resolves today: a
@@ -239,7 +243,7 @@ async function reinstallFromSource(uv: string, toolsDir?: string): Promise<{ ok:
   // (corrupt venv metadata) falls back to the latest stable, best effort.
   // This deliberately re-pins an off-stream pre-release on prod too: this
   // path has no health check, so the stream repair in _pypiUpdate owns that.
-  const installed = await getInstalledVersion(uv);
+  const installed = readInstalledDistVersion('cowork_server', toolsDir) ?? await getInstalledVersion(uv);
   return runUv(uv, [
     'tool', 'install', '--force', '--reinstall', '--python', PYTHON_RANGE,
     installed ? `${PACKAGE_NAME}==${installed}` : PACKAGE_NAME,
@@ -265,7 +269,7 @@ function uvToolsDir(uv: string): Promise<string | null> {
 function readVenvPython(toolsDir: string): { major: number; minor: number } | null {
   try {
     const cfg = fs.readFileSync(path.join(toolsDir, 'cowork-server', 'pyvenv.cfg'), 'utf-8');
-    const m = cfg.match(/version_info\s*=\s*(\d+)\.(\d+)/);
+    const m = cfg.match(/^(?:version_info|version)\s*=\s*(\d+)\.(\d+)/m);
     if (!m) return null;
     return { major: Number(m[1]), minor: Number(m[2]) };
   } catch {
@@ -273,23 +277,28 @@ function readVenvPython(toolsDir: string): { major: number; minor: number } | nu
   }
 }
 
-/** Recover a cowork-server venv stranded on an unsupported Python.
- *
- * A venv provisioned on Python < 3.12 by an older build keeps getting newer
- * code pulled into it by in-place git updates; that code fails to *parse* on
- * 3.11, so the server crashes at import time and never answers /health — and
- * the normal updater (gated behind a successful start) never runs to fix it.
- * Read the venv's interpreter from pyvenv.cfg and, if it's outside the
- * supported range, reinstall on the SAME source the venv came from (mirroring
- * maybeUpdateServer, so a PyPI install is never clobbered onto git); the
- * --python pin rebuilds the venv on a supported managed CPython (3.11 → 3.12).
- * Returns false (no-op) when the interpreter is already fine, can't be
- * determined, or the reinstall didn't actually move it; the caller owns the
- * restart. Never throws. */
+/** Verify the interpreter itself, rather than trusting only pyvenv.cfg. */
+function probeVenvPython(toolsDir: string): Promise<boolean> {
+  const python = path.join(toolsDir, 'cowork-server', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+  return new Promise((resolve) => {
+    execFile(python, ['-I', '-c', 'import json, sys; print(json.dumps(list(sys.version_info[:2])))'],
+      { timeout: 10000, encoding: 'utf8' }, (error, stdout) => {
+        try {
+          const version = JSON.parse(String(stdout));
+          resolve(!error && Array.isArray(version) && version.length === 2 && isSupportedPython(version[0], version[1]));
+        } catch { resolve(false); }
+      });
+  });
+}
+
+/** Move an existing desktop server to the pinned Python minor before startup.
+ * Keep the exact installed source/version. The environment and launchers are
+ * restored on install, interpreter-verification or health-check failure, and
+ * an interrupted replacement is recovered before inspecting installed metadata.
+ * A failed migration may continue on the restored interpreter and retry next boot.
+ */
 export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
   try {
-    const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
-    if (disable === '1' || disable === 'true') return false;
     const uv = await resolveUv();
     if (!uv) {
       diagnostic("main.server-updater", "WARNING", "server_updater_uv_not_found_on_the_system_skipping_venv_python_check", '[server-updater] uv not found on the system; skipping venv Python check');
@@ -298,37 +307,53 @@ export async function recreateVenvIfUnsupportedPython(): Promise<boolean> {
     return await withServerMaintenance(async () => {
       const toolsDir = await uvToolsDir(uv);
       if (!toolsDir) return false;
+      const launchers = coworkServerBinCandidates().flatMap((server) => {
+        const suffix = path.extname(server);
+        return ['cowork-server', 'cowork-code-runtime', 'cowork-dev-setup']
+          .map((name) => path.join(path.dirname(server), name + suffix));
+      });
+      // Recovery is local and must run even when automatic updates are disabled.
+      const beforeRestore = async () => {
+        await prepareServerForPythonMigration();
+        const restored = await restoreMigrationBackupAfterStop();
+        if (restored?.status === 'failed') throw new Error('Server database rollback failed');
+      };
+      await recoverPythonEnvironment(toolsDir, launchers, beforeRestore);
+      const disable = (process.env[DISABLE_VAR] || '').toLowerCase();
+      if (disable === '1' || disable === 'true' || process.env.COWORK_SERVER_PACKAGE) return false;
       const before = readVenvPython(toolsDir);
-      if (!before) return false;                                // can't tell — don't touch it
-      if (isSupportedPython(before.major, before.minor)) return false;
-
-      diagnostic("main.server-updater", "WARNING", "server_updater_cowork_server_venv_on_unsupported_python_recreating", `[server-updater] cowork-server venv on unsupported Python ${before.major}.${before.minor}; recreating`);
-      if (isServerRunning()) await stopServer();
-
-      // Reinstall on the source the venv was actually installed from — the git
-      // channel carries anton refs, PyPI is a plain package spec. Both pin
-      // --python, which is what rebuilds the venv on a supported interpreter.
-      // Detect the source against the SAME reliably-resolved toolsDir used above,
-      // not the platform heuristic — otherwise a git install on a Windows layout
-      // the heuristic misses would be wrongly reinstalled from PyPI.
-      const { ok, stderr } = await reinstallFromSource(uv, toolsDir);
-      if (!ok) {
-        diagnostic("main.server-updater", "ERROR", "server_updater_venv_recreate_reinstall_failed", '[server-updater] venv recreate reinstall failed:', stderr);
-        return false;
+      if (!before || isSupportedPython(before.major, before.minor)) return false;
+      // Unknown metadata must not turn a runtime migration into a server upgrade.
+      const installed = readInstalledDistVersion('cowork_server', toolsDir);
+      if (!installed) return false;
+      const serverVcs = readVcsInfo('cowork_server', toolsDir);
+      if (serverVcs && !readVcsInfo('anton_agent', toolsDir)) return false;
+      for (const [dist, repo] of [['cowork_server', COWORK_SERVER_REPO], ['anton_agent', ANTON_REPO]]) {
+        const directory = findDistInfoDir(dist, toolsDir);
+        const direct = directory && path.join(directory, 'direct_url.json');
+        if (direct && fs.existsSync(direct)) {
+          const source = JSON.parse(fs.readFileSync(direct, 'utf8'));
+          if (source.dir_info || (source.vcs_info && (source.url !== repo || !isFullCommitSha(source.vcs_info.commit_id)))) return false;
+        }
       }
-
-      // Confirm uv actually re-selected the interpreter — this behavior varies by
-      // uv version. If it didn't move, report failure instead of letting the
-      // caller retry against the same broken interpreter.
-      const after = readVenvPython(toolsDir);
-      if (after && !isSupportedPython(after.major, after.minor)) {
-        diagnostic("main.server-updater", "ERROR", "server_updater_reinstall_left_venv_on_python_uv_did_not_re_select_the_interpreter", `[server-updater] reinstall left venv on Python ${after.major}.${after.minor}; uv did not re-select the interpreter`);
-        return false;
-      }
-      diagnostic("main.server-updater", "INFO", "server_updater_venv_recreated_on_python", `[server-updater] venv recreated on Python ${after ? `${after.major}.${after.minor}` : '(supported)'}`);
-      return true;
+      await prepareServerForPythonMigration();
+      return replacePythonEnvironment(toolsDir, launchers, async () => {
+        const result = await reinstallFromSource(uv, toolsDir);
+        if (result.uncertain) throw new PythonMigrationRecoveryError('Python installer timed out; backup retained until its process tree is stopped');
+        if (!result.ok) return false;
+        const after = readVenvPython(toolsDir);
+        if (!after || !isSupportedPython(after.major, after.minor) || !await probeVenvPython(toolsDir)) return false;
+        const started = await startServer();
+        if (!started.ok) return false;
+        await acceptMigrationBackup();
+        return true;
+      }, beforeRestore);
     });
-  } catch {
+  } catch (error) {
+    diagnostic("main.server-updater", "ERROR", "server_updater_python_migration_failed", '[server-updater] Python migration failed:', error);
+    // Starting against a half-restored environment is unsafe. Keep its backup
+    // for retry/manual recovery and let boot report failure instead.
+    if (error instanceof PythonMigrationRecoveryError) throw error;
     return false;
   }
 }
