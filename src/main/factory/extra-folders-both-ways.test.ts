@@ -7,11 +7,11 @@ import {
 } from '../../../tests/helpers/extraFoldersBothWays';
 
 /* A Project's extra folders, both ways (tests/helpers/extraFoldersBothWays.ts).
-   The base column is the same module's run at 3f0c9059, the factory-m0
-   commit the change branched from last, in the fixture below. That commit's
+   The base column is the same module's run at 3b9252f30, the factory-m0
+   commit the change merged in last, in the fixture below. That commit's
    sidecar answers carry no extra_folders field. */
 const base = JSON.parse(
-  readFileSync(join(__dirname, '__fixtures__', 'extra-folders-launches-3f0c9059.json'), 'utf8'),
+  readFileSync(join(__dirname, '__fixtures__', 'extra-folders-launches-3b9252f30.json'), 'utf8'),
 ) as ExtraFolderLaunches;
 
 /* The values of each --add-dir pair, in order. */
@@ -39,7 +39,7 @@ function withTwoFolders(launch: ExtraFolderLaunch): ExtraFolderLaunch {
 
 describe('a Project’s extra folders, both ways', () => {
   it('holds every shape at the base, each launched from a sidecar that sends no extra_folders', () => {
-    expect([base.commit, base.sidecar]).toEqual(['3f0c9059', 'absent']);
+    expect([base.commit, base.sidecar]).toEqual(['3b9252f30', 'absent']);
     expect(base.launches.map((launch) => [launch.shape, launch.result]))
       .toEqual(EXTRA_FOLDER_SHAPES.map((shape) => [shape, 'launched']));
   });
