@@ -11,6 +11,8 @@ const xterm = vi.hoisted(() => ({
   /* What the key handler answered for the last key pressed. */
   keyHandled: null as boolean | null,
   failToOpen: false,
+  /* The theme the last terminal opened with. */
+  theme: undefined as { foreground?: string } | undefined,
   /* The screen and scrollback's rows, the top row of the view, and each
      row the view scrolled to. */
   lines: [] as string[],
@@ -43,7 +45,8 @@ vi.mock('@xterm/xterm', () => ({
     cols = 80;
     rows = 24;
     options = {};
-    constructor() {
+    constructor(options?: { theme?: { foreground?: string } }) {
+      xterm.theme = options?.theme;
       if (xterm.failToOpen) throw new Error('xterm failed to load');
     }
     loadAddon(addon: { activate?: (term: unknown) => void }) { addon.activate?.(this); }
@@ -172,6 +175,18 @@ beforeEach(() => {
 });
 
 describe('AgentTerminal', () => {
+  it("draws its output in --ink, as Code mode's terminals do, not the user's panel's --ink-2", async () => {
+    document.body.style.setProperty('--ink', '#F2F6FF');
+    document.body.style.setProperty('--ink-2', '#C7D2E5');
+    try {
+      render(<AgentTerminal sessionId={SESSION} />);
+      await waitFor(() => expect(xterm.theme).toMatchObject({ foreground: '#F2F6FF' }));
+    } finally {
+      document.body.style.removeProperty('--ink');
+      document.body.style.removeProperty('--ink-2');
+    }
+  });
+
   it('draws the buffered page, then what arrived meanwhile past its last seq, once each', async () => {
     launch.page.mockImplementation(async () => {
       push(SESSION, 2, 'b');

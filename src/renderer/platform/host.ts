@@ -109,6 +109,9 @@ export { keepScreenAwake };
 export const codeModeAvailable: boolean =
   isElectron && bridge.codeModeAvailable === true;
 
+/* The user's home folder, or '' on the web and on a shell that doesn't pass it. */
+export const homeDir: string = (isElectron && bridge.homeDir) || '';
+
 /* Whether this shell may mount the sandboxed document preview frame. Web
    always may. A desktop shell may only when its preload reports exactly true,
    so an older shell, or one whose bridge omits the flag, keeps opening those
@@ -2709,6 +2712,7 @@ export const host = {
   mobileShell,
   keepScreenAwake,
   codeModeAvailable,
+  homeDir,
   supportsDocumentPreview,
   supportsInAppBrowser,
   inAppBrowser,

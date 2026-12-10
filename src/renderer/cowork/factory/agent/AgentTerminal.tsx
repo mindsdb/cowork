@@ -182,7 +182,7 @@ export function AgentTerminal({ sessionId, launchSeq, focused = true, readOnly =
   if (failedSource === source) return <Alert role="alert" variant="danger"
     actions={<Button size="sm" onClick={() => setFailedSource(null)}>{t('launch.retry')}</Button>}>{t('agent.terminalUnavailable')}</Alert>;
   const processKey = launchSeq === undefined ? sessionId : `${sessionId}:${launchSeq}`;
-  const view = <TerminalView source={source} watchInput={watchInput} focusOnReady={focused} sizesProcess={focused} processKey={processKey}
+  const view = <TerminalView source={source} foreground="--ink" watchInput={watchInput} focusOnReady={focused} sizesProcess={focused} processKey={processKey}
     className="factory-agent__terminal" label={t('agent.terminal')} onError={() => setFailedSource(source)}
     {...findable && { terminalRef, focusRef: focusTerminal, findKeys: true,
       onReady: () => { if (terminalRef.current) setTerminal({ source, term: terminalRef.current }); } }} />;

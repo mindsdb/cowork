@@ -212,6 +212,8 @@ body, body[data-theme="light"] {
   --surface-01:     var(--surface-2);
   --surface-02:     var(--surface-3);
   --surface-03:     var(--surface-2);
+  /* A Factory agent's Terminal box (agent-page.css). */
+  --terminal-surface: var(--surface);
   /* Near-opaque so the macOS inactive traffic lights (light grey)
      read against the sidebar background. 0.78 was too translucent —
      the inactive grey blended into the gravity field below. */
@@ -402,6 +404,9 @@ body[data-theme="dark"] {
   --surface-01:     var(--surface-2);
   --surface-02:     var(--surface-3);
   --surface-03:     var(--surface-2);
+  /* A Factory agent's Terminal box (agent-page.css): darker than the page,
+     so its output reads as a screen. */
+  --terminal-surface: #05080f;
   --surface-glass:  rgba(14, 22, 38, 0.72);
   --surface-glass-blur: 18px;
   --border-0:       var(--line);
