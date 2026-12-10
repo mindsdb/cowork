@@ -1122,6 +1122,31 @@ describe('Home and the gallery with starts', () => {
       expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
     });
 
+    it('after the link opens the gallery, a use case the person opens under the box is saved as their choice', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+      await user.click(screen.getByRole('button', { name: 'Build website' }));
+      expect(await screen.findByTestId('use-case-header')).toBeInTheDocument();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    });
+
+    it('after the link opens the gallery, a use case the person picks from its list is saved as their choice', async () => {
+      arriveFromSite();
+      render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} firstRun holdForLink={siteLinkWaiting()} />);
+      await expectSlidesWithMake();
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+      const user = userEvent.setup();
+      await user.click(screen.getByRole('button', { name: 'Back to use cases' }));
+      const list = await screen.findByRole('region', { name: 'Use cases' });
+      await user.click(within(list).getByRole('button', { name: /^Slides/ }));
+      await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    });
+
     it('a link with no start on a first visit opens on Slides once, and isn\'t saved', async () => {
       trackGalleryShown.mockClear();
       window.history.replaceState(null, '', '/?from=site&usecase=slides&landing=slides');

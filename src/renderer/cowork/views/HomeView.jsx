@@ -933,6 +933,8 @@ export default function HomeView({
     if (!onShowUseCase || !active) return;
     siteGalleryDoneRef.current = true;
     onShowUseCase(siteArrival.modeId, { start: siteArrival.start });
+    // The link has opened it: later openings are the person's own.
+    onLinkLetGo?.();
   }, [siteArrival, taskMode, onShowUseCase, active, galleryFailed, onLinkLetGo]);
   // On a phone the link's start is offered on Home itself, above the box.
   // Handed over once, so a later visit is normal Home.
