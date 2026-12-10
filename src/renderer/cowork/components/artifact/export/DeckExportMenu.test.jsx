@@ -97,6 +97,22 @@ describe('DeckExportMenu', () => {
     await waitFor(() => expect(screen.getAllByRole('menuitem')).toHaveLength(3));
   });
 
+  it('offers Google Slides after a few seconds when the Drive answer never comes', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      mocks.fetchOAuthCatalogue.mockReturnValueOnce(new Promise(() => {}));
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+      await vi.advanceTimersByTimeAsync(5_000);
+      await user.click(screen.getByRole('button', { name: /export/i }));
+      expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+        'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps Google Slides when the connector list cannot be read', async () => {
     mocks.fetchOAuthCatalogue.mockRejectedValueOnce(new Error('offline'));
     render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
