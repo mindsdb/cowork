@@ -434,6 +434,26 @@
       "answered": "답변함"
     }
   },
+  "worktreesFolder": {
+    "label": "워크트리 폴더",
+    "description": "별도의 폴더를 선택하지 않은 모든 프로젝트에서 에이전트가 이곳에 워크트리를 만듭니다.",
+    "newOnly": "새 워크트리는 이 폴더 안의 _cowork-factory 폴더에 생성됩니다. 기존 워크트리는 원래 위치에 유지됩니다.",
+    "cowork": "Cowork 데이터 폴더",
+    "change": "폴더 변경…",
+    "resetGlobal": "Cowork 데이터 폴더 사용",
+    "resetProject": "기본값 사용",
+    "inherited": "폴더: {folder} (기본값)",
+    "own": "폴더: {folder}",
+    "private": "Cowork 데이터 폴더 밖에 있는 폴더를 선택하세요.",
+    "git": "Git 체크아웃 외부의 폴더를 선택하세요. 체크아웃 안에 워크트리를 만들면 새 파일로 표시됩니다.",
+    "unwritable": "Cowork가 이 폴더에 쓸 수 없습니다. 본인 소유의 폴더를 선택하세요.",
+    "overlap": "프로젝트의 추가 폴더와 겹치지 않는 워크트리 폴더를 선택하세요.",
+    "readFailed": "워크트리 폴더를 읽지 못했습니다.",
+    "saveFailed": "워크트리 폴더를 저장하지 못했습니다. 다시 시도하세요.",
+    "pickFailed": "폴더 선택기를 열지 못했습니다.",
+    "worktrees_folder_project_unavailable": "이 프로젝트의 워크트리 폴더가 없거나 워크트리를 저장할 수 없습니다. 프로젝트 설정에서 다른 폴더를 선택하세요.",
+    "worktrees_folder_default_unavailable": "워크트리 폴더가 없거나 워크트리를 저장할 수 없습니다. 설정 › Factory › 작업에서 다른 폴더를 선택하세요."
+  },
   "projectSettings": {
     "worktrees": "워크트리",
     "worktreesDetail": "코드를 편집하는 각 에이전트는 전용 워크트리와 브랜치에서 작업합니다. 작업 항목이 닫히면 Cowork가 둘 다 삭제합니다.",

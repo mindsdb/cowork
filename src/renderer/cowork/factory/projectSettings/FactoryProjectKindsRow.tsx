@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { WorktreesFolderSetting } from '../work/WorktreesFolderSetting';
 import { FieldSet } from '../../components/ui/Field';
 import { countKindOverrides, listKindPicks } from '../workPicks/api';
 import { usePickRows } from '../workPicks/pickSettings';
@@ -31,13 +32,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
         {error && !rows && <Button size="sm" variant="subtle" onClick={retry}>{t('startBox.retry')}</Button>}
         <Button size="sm" variant="subtle" disabled={disabled} onClick={() => onEdit(projectId)}>{t('projectSettings.editKinds')}</Button>
       </div>
-      <div className="flex items-center justify-between gap-3 py-3">
-        <div>
-          <strong className="font-body text-sm text-ink">{t('projectSettings.worktrees')}</strong>
-          <p className="m-0 mt-1 text-xs text-ink-3">{t('projectSettings.worktreesDetail')}</p>
-        </div>
-        <span className="shrink-0 text-xs text-ink-3">{t('projectSettings.worktreesAlwaysOn')}</span>
-      </div>
+      <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
     </div>
   </FieldSet>;
 }

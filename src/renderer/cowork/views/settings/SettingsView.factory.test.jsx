@@ -31,6 +31,7 @@ vi.mock('../../api', () => ({
   SHORT_REQUEST_TIMEOUT_MS: 10_000,
   authFetch: vi.fn(async (url) => {
     if (url === 'http://127.0.0.1:26866/api/v1/factory/branch-prefix' && routes.branchPrefix) return routes.branchPrefix();
+    if (url.endsWith('/worktrees-folder')) return jsonRes({}, 404);
     if (url !== 'http://127.0.0.1:26866/api/v1/factory/version') throw new Error(`unexpected ${url}`);
     return routes.factory();
   }),

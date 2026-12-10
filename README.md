@@ -37,6 +37,8 @@ After a restart, reopen an interrupted local task and send a follow-up to contin
 
 In the Factory, each hosted Claude agent gets a session plugin with the skills for its kind of work and its role. You can see the loaded skills with `/skills` in the agent’s Terminal. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
+To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
+
 Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
 
 In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the twelve kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
