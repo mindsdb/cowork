@@ -522,7 +522,7 @@
     "popoverTitle": "Where {figure} came from"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "This file is in the Live Artifacts panel — open or download it there",
+    "artifactLocalLinkTitle": "This file is in the Artifacts panel — open or download it there",
     "linkBlocked": "Link blocked: unsupported URL scheme",
     "opensInNewWindow": " (opens in new window)",
     "copied": "Copied",

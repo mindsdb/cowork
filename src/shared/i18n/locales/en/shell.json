@@ -364,7 +364,8 @@
     "nav": {
       "projects": "Projects",
       "scheduled": "Scheduled Tasks",
-      "artifacts": "Live Artifacts",
+      "artifacts": "Artifacts",
+      "artifactsHint": "Documents & Artifacts",
       "connectedApps": "Connected Apps and Data",
       "connectApps": "Connect Apps and Data",
       "allTasks": "All tasks",
@@ -420,7 +421,7 @@
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
     "noScheduled": "No scheduled tasks.",
     "schedule": "Schedule",
-    "noArtifacts": "No live artifacts.",
+    "noArtifacts": "No artifacts.",
     "viewAllArtifacts": "View all artifacts",
     "total": "{count} total",
     "noTasks": "No tasks yet.",

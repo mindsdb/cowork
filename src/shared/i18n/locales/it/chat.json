@@ -522,7 +522,7 @@
     "popoverTitle": "Da dove viene {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Questo file si trova nel pannello Artefatti live: aprilo o scaricalo da lì",
+    "artifactLocalLinkTitle": "Questo file si trova nel pannello Artefatti: aprilo o scaricalo da lì",
     "linkBlocked": "Link bloccato: schema URL non supportato",
     "opensInNewWindow": " (si apre in una nuova finestra)",
     "copied": "Copiato",

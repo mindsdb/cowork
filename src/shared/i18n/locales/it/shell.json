@@ -364,7 +364,8 @@
     "nav": {
       "projects": "Progetti",
       "scheduled": "Attività pianificate",
-      "artifacts": "Artefatti live",
+      "artifacts": "Artefatti",
+      "artifactsHint": "Documenti e artefatti",
       "connectedApps": "App e dati connessi",
       "connectApps": "Connetti app e dati",
       "allTasks": "Tutte le attività",
@@ -420,7 +421,7 @@
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
     "noScheduled": "Nessuna attività pianificata.",
     "schedule": "Pianificazione",
-    "noArtifacts": "Nessun artefatto live.",
+    "noArtifacts": "Nessun artefatto.",
     "viewAllArtifacts": "Visualizza tutti gli artefatti",
     "total": "{count} in totale",
     "noTasks": "Ancora nessuna attività.",

@@ -54,9 +54,9 @@ const IS_MAC = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 
 const MOD_LABEL = IS_MAC ? '⌘' : 'Ctrl+';
 const shortcut = (key) => `${MOD_LABEL}${key}`;
 
-function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }) {
+function NavItem({ icon, label, tooltip, active, onClick, badge, comingSoon, elementRef }) {
   const { t } = useTranslation('shell');
-  return (
+  const row = (
     <button
       ref={elementRef}
       className={`nav-item${active ? ' active' : ''}`}
@@ -79,6 +79,7 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
       )}
     </button>
   );
+  return tooltip ? <Tooltip content={tooltip} side="right">{row}</Tooltip> : row;
 }
 
 // The Agent group's pages: it opens on its own when one of them is showing.
@@ -673,7 +674,7 @@ export default function Sidebar({
             <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 0 }}>
               <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
               <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
-              <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+              <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} tooltip={t('sidebar.nav.artifactsHint')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
             </div>
           )}
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
@@ -899,6 +900,7 @@ export default function Sidebar({
             <NavItem
               icon={Ico.fileStack(16)}
               label={t('sidebar.nav.artifacts')}
+              tooltip={t('sidebar.nav.artifactsHint')}
               elementRef={artifactsNavRef}
               onClick={openArtifacts}
               active={activeRoute === 'artifacts'}

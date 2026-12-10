@@ -971,11 +971,26 @@ describe('Sidebar — Recent tasks', () => {
 });
 
 
+// ENG-5349: the nav row reads "Artifacts"; hovering it says what lives there.
+describe('the Artifacts nav row', () => {
+  it('says "Documents & Artifacts" on hover in the expanded sidebar', async () => {
+    render(<Sidebar {...baseProps} />);
+    await userEvent.hover(screen.getByRole('button', { name: /^Artifacts/ }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+
+  it('says the same on hover on the collapsed rail', async () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Artifacts' }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+});
+
 // ENG-5349: before the first task, the collapsed rail shows only what starting
 // one needs; the expanded sidebar shows everything. The rail's other icons
 // play in once when the first task arrives.
 describe('the sidebar on a first visit', () => {
-  const railHidden = ['Projects', 'Scheduled Tasks', 'Live Artifacts'];
+  const railHidden = ['Projects', 'Scheduled Tasks', 'Artifacts'];
 
   it('keeps the expanded sidebar whole', () => {
     render(<Sidebar {...baseProps} firstRun />);

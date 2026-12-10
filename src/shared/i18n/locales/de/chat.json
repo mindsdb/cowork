@@ -522,7 +522,7 @@
     "popoverTitle": "Herkunft von {figure}"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Live-Artefakte“ – öffnen oder laden Sie sie dort herunter",
+    "artifactLocalLinkTitle": "Diese Datei befindet sich im Bereich „Artefakte“ – öffnen oder laden Sie sie dort herunter",
     "linkBlocked": "Link blockiert: nicht unterstütztes URL-Schema",
     "opensInNewWindow": " (wird in neuem Fenster geöffnet)",
     "copied": "Kopiert",

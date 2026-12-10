@@ -522,7 +522,7 @@
     "popoverTitle": "{figure} 的来源"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "此文件位于“实时产物”面板中，请在那里打开或下载",
+    "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
     "linkBlocked": "链接已拦截：不支持的 URL 协议",
     "opensInNewWindow": "（在新窗口中打开）",
     "copied": "已复制",

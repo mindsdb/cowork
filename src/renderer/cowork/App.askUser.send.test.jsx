@@ -251,6 +251,9 @@ import {
 import { __resetDraftsForTests } from './lib/draftStore';
 import { MINDSHUB_AIR_MODEL_ID } from './lib/modelCatalog';
 
+// The sidebar's Artifacts row; the task panel has an "Artifacts" section too.
+const artifactsNav = () => screen.getAllByRole('button', { name: 'Artifacts' }).find((b) => b.classList.contains('nav-item'));
+
 const ASK_EVENT = {
   type: 'response.ask_user',
   question_id: 'ask:1',
@@ -2433,7 +2436,7 @@ describe('"Edit with agent" on a doc opened from the library', () => {
   afterEach(() => { spies.fetchArtifactsStrict.mockReset().mockResolvedValue([]); });
 
   async function askFromTheLibrary(user) {
-    await user.click(screen.getByRole('button', { name: /Live Artifacts/ }));
+    await user.click(artifactsNav());
     await user.click(await screen.findByRole('button', { name: /Hiring plan/ }));
     await user.click(await screen.findByRole('button', { name: 'Edit with agent' }));
   }
@@ -2581,7 +2584,7 @@ describe('a comment addressed from the library while another viewer resolves its
     spies.otherArtifact = card('beta-page', 'Beta page', 'conv-b');
     const user = userEvent.setup();
     await openTask(user);
-    await user.click(screen.getByRole('button', { name: /Live Artifacts/ }));
+    await user.click(artifactsNav());
     await user.click(await screen.findByRole('button', { name: /Alpha page/ }));
     await user.click(await screen.findByRole('button', { name: 'Address the comment' }));
 
