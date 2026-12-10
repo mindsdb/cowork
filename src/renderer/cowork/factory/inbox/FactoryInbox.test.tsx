@@ -1358,7 +1358,7 @@ it("links a source only when its address is http or https", async () => {
 it('filters work items by open rules, shows their chip and opens the card on an in-progress item', async () => {
   state.open_asks.push(ask('rule-3', { kind: 'rule_proposal', session_id: 'b1', work_item_id: null,
     rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry', quote_turn_id: 't1',
-      scope: 'project', replaces: null, learned_by_anton: false }] }));
+      scope: 'project', repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false }] }));
   state.open_asks.push({ ...state.open_asks.at(-1)!, ask_id: 'another-project', project_id: 'another-project' });
   render(<Window />);
   await openStream();

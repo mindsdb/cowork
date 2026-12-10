@@ -10,7 +10,7 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1
 afterEach(() => { vi.resetAllMocks(); });
 
 const rule: RuleItem = {
-  slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project',
+  slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', repo: null, repo_name: null, command: null,
   quote: 'cap retries at three', quote_turn_id: 'turn-5', quote_at: minutesAgo(12),
   replaces: 'Retry indefinitely.', learned_by_anton: false,
 };
@@ -121,4 +121,52 @@ it('marks the old and new kinds when a replacement keeps the same wording', () =
   render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...rule, rule_kind: 'never', replaces: rule.text, replaces_kind: 'always' }] }} />);
   expect(screen.getByText('Never', { selector: 'ins' })).toBeVisible();
   expect(screen.getByText('Always', { selector: 'del' })).toBeVisible();
+});
+
+const fact: RuleItem = {
+  slot: 'lessons', text: 'Run the server tests with uv run pytest -x.', rule_kind: null, scope: 'repository',
+  repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server', command: 'uv run pytest -x tests/factory',
+  quote: null, quote_turn_id: null, quote_at: null, replaces: null, learned_by_anton: false,
+};
+
+it('shows a repository fact with the command it came from, and saves an edit of it', async () => {
+  const view = props();
+  const user = userEvent.setup();
+  const { container } = render(<RuleCard {...view} ask={{ ...card, rules: [fact, rule] }} />);
+  expect(screen.getByText('Repository · cowork-server')).toBeVisible();
+  expect(screen.getByText('uv run pytest -x tests/factory', { selector: 'code' }).parentElement)
+    .toHaveTextContent('From a command it ran: uv run pytest -x tests/factory');
+  expect(container.querySelectorAll('blockquote')).toHaveLength(1);
+  expect(screen.queryByText('Command not recorded')).toBeNull();
+  await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+  expect(screen.queryByRole('combobox', { name: 'Rule kind' })).toBeNull();
+  await user.clear(screen.getByRole('textbox', { name: 'Rule text' }));
+  await user.type(screen.getByRole('textbox', { name: 'Rule text' }), 'Run uv run pytest -x first.');
+  await user.click(screen.getByRole('checkbox', { name: 'Use a retry limit.' }));
+  await user.click(screen.getByRole('button', { name: 'Save selected' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [
+    { index: 0, decision: 'save', text: 'Run uv run pytest -x first.' },
+    { index: 1, decision: 'drop' },
+  ] });
+});
+
+it('says so when a fact has no recorded command, and names its repository on the receipt', async () => {
+  const view = props();
+  render(<RuleCard {...view} ask={{ ...card, rules: [{ ...fact, command: null }] }} />);
+  expect(screen.getByText('Command not recorded')).toBeVisible();
+  expect(screen.queryByText(/From a command it ran/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Drop all' }));
+  expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [{ index: 0, decision: 'drop' }] });
+  render(<RuleCard {...view} ask={{ ...card, rules: [{ ...fact, decision: 'save' }], state: 'answered',
+    answered_at: new Date().toISOString(), undoAvailable: true }} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Rule saved. Run the server tests with uv run pytest -x. (Repository · cowork-server)');
+});
+
+it('keeps a rule row as it was: quote, kind and scope, with no command line', () => {
+  const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
+  expect(container.querySelector('blockquote')).toHaveTextContent(rule.quote!);
+  expect(container.querySelector('code')).toBeNull();
+  expect(screen.getByText('This project')).toBeVisible();
+  expect(screen.queryByText('Command not recorded')).toBeNull();
+  expect(screen.queryByText(/Repository/)).toBeNull();
 });

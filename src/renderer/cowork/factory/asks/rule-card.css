@@ -42,3 +42,5 @@
 }
 .factory-rule-source { white-space: pre-wrap; overflow-wrap: anywhere; }
 .factory-rule-card .code-decision-tray__actions:last-child { position: static; margin: 0; padding: 0; background: transparent; }
+.factory-rule-card .factory-rule-item__command { margin: 7px 0 0; color: var(--ink-2); }
+.factory-rule-item__command code { overflow-wrap: anywhere; }

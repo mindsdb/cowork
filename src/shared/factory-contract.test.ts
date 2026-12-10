@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import { RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -729,6 +729,30 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
       { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([MAX_INPUT_SPANS, origins, RULE_KINDS, decisions, recorded]);
+  }, 30_000);
+
+  /* A repository fact rides the rule card as a RuleItem whose scope is
+     `repository`. The sidecar's model must take a rule and a fact as the card
+     reads them and give each back unchanged. */
+  it.skipIf(!sidecar)("reads the paired sidecar's rule items, a repository fact among them", () => {
+    const rule = {
+      slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', decision: null, quote: 'cap retries at three',
+      quote_turn_id: 'turn-5', scope: 'project', repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const fact = {
+      slot: 'lessons', text: 'Run the tests with uv run pytest -x.', rule_kind: null, decision: null, quote: null,
+      quote_turn_id: null, scope: 'repository', repo: 'github.com/mindsdb/cowork-server', repo_name: 'cowork-server',
+      command: 'uv run pytest -x', replaces: null, learned_by_anton: false,
+    } satisfies RuleItem;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import RuleItem',
+      'items = json.load(sys.stdin)',
+      'print(json.dumps([get_args(RuleItem.model_fields["scope"].annotation),',
+      '    [RuleItem.model_validate(item).model_dump(mode="json") for item in items]]))',
+    ].join('\n')], { input: JSON.stringify([rule, fact]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([[...RULE_SCOPES], [rule, fact]]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar stop routes and session-id bound', () => {
