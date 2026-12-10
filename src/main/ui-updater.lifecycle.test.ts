@@ -36,6 +36,7 @@ const h = vi.hoisted(() => ({
   manifest: null as FakeLatestJson | null,
   tarball: Buffer.from('') as Buffer,
   downloadStatus: 200,
+  gets: [] as string[], // every URL the fake network served
   isPackaged: false,
   // Set to make fs.renameSync throw EPERM whenever the predicate returns true
   // for a rename's SOURCE path (fake a Windows lock on a chosen swap step).
@@ -85,6 +86,7 @@ vi.mock('./server-process', () => ({ fetchServerVersions: async () => ({ server:
 // Fake network: manifest URL → the JSON; anything else → the tarball body.
 vi.mock('https', () => ({
   get: (url: string, _opts: unknown, cb: (res: unknown) => void) => {
+    h.gets.push(url);
     const body = url.includes('latest.json') ? Buffer.from(JSON.stringify(h.manifest)) : h.tarball;
     const res = {
       statusCode: url.includes('latest.json') ? 200 : h.downloadStatus,
@@ -185,6 +187,7 @@ beforeEach(() => {
   h.manifest = null;
   h.tarball = Buffer.from('');
   h.downloadStatus = 200;
+  h.gets = [];
   h.isPackaged = false;
   h.shouldFailRename = null;
   h.writes = [];
@@ -877,6 +880,25 @@ describe('applyUIUpdate (apply-time gate)', () => {
     expect(prevTries).toBe(3); // recovery rename went through retryOnTransientLock
     expect(ui.resolveRendererLoad()).toMatchObject({ kind: 'ota', version: '2.26.7.10.1' }); // prior slot restored
   }, 15000);
+});
+
+describe('manifest probe reuse', () => {
+  it('checks for an update from the probed body without fetching the manifest again', async () => {
+    stageRelease('2.26.7.13.1');
+    const ui = await loadUpdater();
+
+    const body = await ui.probeManifest();
+    expect(body).not.toBeNull();
+    const result = await ui.checkForUIUpdate(body!);
+
+    expect(result).toMatchObject({ updateAvailable: true, newVersion: '2.26.7.13.1' });
+    expect(h.gets.filter((u) => u.includes('latest.json'))).toHaveLength(1);
+  });
+
+  it('reports a probed body that does not parse as a failed check', async () => {
+    const ui = await loadUpdater();
+    await expect(ui.checkForUIUpdate('not json')).resolves.toMatchObject({ error: true });
+  });
 });
 
 describe('bundled-version misconfiguration guard', () => {

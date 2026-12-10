@@ -4,6 +4,8 @@ import { httpsGet } from './http-get';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import { parseUiManifest, otaUiEnabled, otaCacheIsFresh, uiUpdateIsNewer, uiServerCompatSkipReason, type UIManifest } from './update-logic';
 import {
   readSignedBundleManifest,
@@ -221,7 +223,8 @@ function refuseCachedSlot(root: string, reason: FolderRefusal, slot: 'cached' | 
   if (reason === 'unreadable') return null;
   if (_served?.root === root) _served = null;
   try {
-    rmDir(root);
+    // Sync: the caller picks the next load from this result, so the slot must be gone first.
+    fs.rmSync(root, { recursive: true, force: true });
   } catch (err) {
     diagnostic("main.ui-updater", "ERROR", "ui_updater_refused_cache_slot_could_not_be_deleted", err);
   }
@@ -394,21 +397,29 @@ export function activatedUiVersion(): string | null {
   return readCurrentSignedManifest()?.version ?? null;
 }
 
-/** Quick connectivity check — can we reach the manifest host? */
-export async function hasInternet(): Promise<boolean> {
+/** Reachability probe that keeps what it fetched: the manifest body when the
+ *  host answers 200, else null. The boot poll hands the body to
+ *  checkForUIUpdate so one launch fetches the manifest once, not twice. */
+export async function probeManifest(): Promise<string | null> {
   try {
     const res = await httpsGet(getManifestUrl(), 5000);
-    return res.statusCode === 200;
+    return res.statusCode === 200 ? res.body.toString('utf-8') : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Quick connectivity check — can we reach the manifest host? */
+export async function hasInternet(): Promise<boolean> {
+  return (await probeManifest()) !== null;
 }
 
 /** latest.json as published, unverified. Only the unsigned, advisory
  *  `shellVersion` is read from it directly; a UI update goes through
  *  fetchVerifiedRelease. */
-export async function fetchManifest(): Promise<UIManifest | null> {
+export async function fetchManifest(prefetchedBody?: string): Promise<UIManifest | null> {
   try {
+    if (prefetchedBody !== undefined) return parseUiManifest(prefetchedBody);
     const res = await httpsGet(getManifestUrl());
     if (res.statusCode !== 200) return null;
     return parseUiManifest(res.body.toString('utf-8'));
@@ -428,8 +439,8 @@ type ReleaseFetch = { ok: true; release: VerifiedUiRelease } | { ok: false; reas
 /* latest.json with its signature verified. A manifest that could not be fetched or parsed is
    'unreachable'; one whose signed fields are missing or do not verify offers no update and logs
    why. */
-async function fetchVerifiedRelease(): Promise<ReleaseFetch> {
-  const manifest = await fetchManifest();
+async function fetchVerifiedRelease(prefetchedBody?: string): Promise<ReleaseFetch> {
+  const manifest = await fetchManifest(prefetchedBody);
   if (!manifest) return { ok: false, reason: 'unreachable' };
   const check = verifyLatestSignature(manifest, trustedKeys());
   if (!check.ok) {
@@ -443,10 +454,11 @@ function sha256(buf: Buffer): string {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
-/* Removes a slot, or a symlink standing where a slot should be (rmSync removes the link, not
-   its target). `force` makes an absent path a no-op. */
-function rmDir(dir: string) {
-  fs.rmSync(dir, { recursive: true, force: true });
+/* Removes a slot, or a symlink standing where a slot should be (rm removes the link, not its
+   target). Async so deleting a ~600-file bundle never blocks the main thread, which every renderer
+   request and IPC reply waits on. `force` makes an absent path a no-op. */
+function rmDir(dir: string): Promise<void> {
+  return fs.promises.rm(dir, { recursive: true, force: true });
 }
 
 // Download caps: per-socket inactivity vs. absolute wall-clock (bounds a
@@ -458,21 +470,19 @@ const TAR_EXTRACT_TIMEOUT_MS = 60_000;
 /** Extracts a .tar.gz buffer into a target directory. Bounded so a wedged tar
  *  can't hang the caller; throws on failure/timeout. Exported for tests. */
 export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void> {
-  fs.mkdirSync(targetDir, { recursive: true });
+  await fs.promises.mkdir(targetDir, { recursive: true });
   const tmpFile = path.join(getCacheDir(), 'download.tar.gz');
-  fs.writeFileSync(tmpFile, buf);
-  // Async: a synchronous tar blocks the main process, freezing IPC and
-  // repaints for as long as a slow disk or a virus scanner holds it.
-  const { execFile } = require('child_process');
+  await fs.promises.writeFile(tmpFile, buf);
+  // Async: a synchronous extract froze the main thread for the whole unpack
+  // (seconds on Windows while Defender scans each new file).
+  const execFileAsync = promisify(execFile);
   try {
-    await new Promise<void>((resolve, reject) => {
-      execFile('tar', ['xzf', tmpFile, '-C', targetDir], {
-        timeout: TAR_EXTRACT_TIMEOUT_MS,
-        killSignal: 'SIGKILL',
-      }, (error: Error | null) => (error ? reject(error) : resolve()));
+    await execFileAsync('tar', ['xzf', tmpFile, '-C', targetDir], {
+      timeout: TAR_EXTRACT_TIMEOUT_MS,
+      killSignal: 'SIGKILL',
     });
   } finally {
-    try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
+    await fs.promises.unlink(tmpFile).catch(() => { /* best-effort cleanup */ });
   }
 }
 
@@ -495,29 +505,29 @@ async function downloadAndStage(release: VerifiedUiRelease): Promise<boolean> {
   }
 
   const staging = getStagingDir();
-  rmDir(staging);
+  await rmDir(staging);
   try {
     await extractTarGz(res.body, staging);
   } catch (err) {
     diagnostic("main.ui-updater", "ERROR", "ui_updater_extraction_failed", '[ui-updater] extraction failed:', err);
-    rmDir(staging);
+    await rmDir(staging);
     return false;
   }
 
   const check = verifyBundleFolder(staging, trustedKeys());
   if (!check.ok) {
     diagnostic("main.ui-updater", "ERROR", folderRefusalEvent('downloaded', check.reason));
-    rmDir(staging);
+    await rmDir(staging);
     return false;
   }
   if (check.manifest.version !== release.version || check.manifest.minServerVersion !== release.minServerVersion) {
     diagnostic("main.ui-updater", "ERROR", "ui_updater_downloaded_ui_refused_manifest_differs_from_signed_release");
-    rmDir(staging);
+    await rmDir(staging);
     return false;
   }
   if (!check.manifest.files.has('index.html')) {
     diagnostic("main.ui-updater", "ERROR", "ui_updater_extracted_bundle_missing_index_html", '[ui-updater] extracted bundle missing index.html');
-    rmDir(staging);
+    await rmDir(staging);
     return false;
   }
 
@@ -580,13 +590,13 @@ async function serverCompatSkip(release: VerifiedUiRelease): Promise<string | nu
  * Check for UI updates. If a new version is available, downloads and
  * stages it but does NOT activate (caller decides when to activate).
  */
-export async function checkForUIUpdate(): Promise<UpdateCheckResult> {
+export async function checkForUIUpdate(prefetchedManifestBody?: string): Promise<UpdateCheckResult> {
   if (!otaEnabled()) {
     diagnostic("main.ui-updater", "INFO", "ui_updater_ota_ui_disabled_for_this_build_channel", '[ui-updater] OTA UI disabled for this build channel');
     return { updateAvailable: false, applied: false };
   }
   warnIfBundledVersionNotCalVer();
-  const fetched = await fetchVerifiedRelease();
+  const fetched = await fetchVerifiedRelease(prefetchedManifestBody);
   // fetchManifest() swallows its own network/parse errors to null — that's a
   // genuine "couldn't check" (error: true), not the same as a manifest that
   // was fetched and simply isn't newer. A manifest whose signature is missing

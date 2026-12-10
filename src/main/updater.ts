@@ -9,7 +9,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import { app, BrowserWindow } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
+import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, probeManifest, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { checkForServerUpdate, maybeUpdateServer, type ServerUpdateCheckResult } from './server-updater';
 import { isServerRunning } from './server-process';
@@ -668,8 +668,8 @@ export async function checkForShellUpdate(): Promise<ShellUpdateStatus> {
 }
 
 export interface UpdatePollDeps {
-  hasInternet(): Promise<boolean>;
-  checkUi(): Promise<UpdateCheckResult>;
+  probeManifest(): Promise<string | null>;
+  checkUi(prefetchedManifestBody?: string): Promise<UpdateCheckResult>;
   checkServer(): Promise<ServerUpdateCheckResult>;
   checkShellManual(): Promise<ShellUpdateStatus>;
   getShellSnapshot(): Pick<ShellUpdateSnapshot, 'phase' | 'recoverable'>;
@@ -682,17 +682,23 @@ export interface UpdatePollDeps {
 
 /** Boot polls auto-apply; periodic polls only offer (`decideUpdateApply`). */
 export async function runUpdatePoll(deps: UpdatePollDeps, autoApply: boolean): Promise<void> {
-  // hasInternet() probes the OTA manifest host (GitHub Pages). The server
+  // probeManifest() probes the OTA manifest host (GitHub Pages). The server
   // update lives on different hosts (git remote / PyPI) with its own
   // fail-safe checks, so a down manifest host must only skip the UI check —
-  // never suppress a server update (which may be the fix a user needs).
-  const manifestReachable = await deps.hasInternet();
+  // never suppress a server update (which may be the fix a user needs). The
+  // server check starts first so it never waits behind a slow probe; the
+  // no-op catch keeps an early rejection from going unhandled until
+  // Promise.all below picks it up.
+  const serverCheck = deps.checkServer();
+  serverCheck.catch(() => {});
+  const manifestBody = await deps.probeManifest();
+  const manifestReachable = manifestBody !== null;
   if (!manifestReachable) diagnostic("main.updater", "INFO", "updater_manifest_host_unreachable_checking_server_only", '[updater] manifest host unreachable — checking server only');
 
   const uiSkipped: UpdateCheckResult = { updateAvailable: false, applied: false };
   const [ui, server] = await Promise.all([
-    manifestReachable ? deps.checkUi() : Promise.resolve(uiSkipped),
-    deps.checkServer(),
+    manifestReachable ? deps.checkUi(manifestBody) : Promise.resolve(uiSkipped),
+    serverCheck,
   ]);
   rememberUiOffer(ui);
 
@@ -788,7 +794,7 @@ export function initUpdater(
   const shellBootSettled = startShellAutoUpdatePolling(rendererReady, otaBootSettled);
 
   const deps: UpdatePollDeps = {
-    hasInternet,
+    probeManifest,
     checkUi: checkForUIUpdate,
     checkServer,
     checkShellManual: checkForShellUpdate,

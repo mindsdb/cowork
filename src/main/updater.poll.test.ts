@@ -13,7 +13,7 @@ vi.mock('./ui-updater', () => ({
   applyUIUpdate: vi.fn(async () => false),
   getRendererPath: vi.fn(() => '/renderer'),
   resolveRendererLoad: vi.fn(),
-  hasInternet: vi.fn(async () => true),
+  probeManifest: vi.fn(async () => '{}'),
   rollbackUI: vi.fn(async () => undefined),
   isServingOta: vi.fn(() => false),
   verifyServedUiCompat: vi.fn(async () => 'verified'),
@@ -77,7 +77,7 @@ function scenario(over: Partial<UpdatePollDeps> & { shell?: ShellSnapshot } = {}
   const applied: Array<[boolean, boolean]> = [];
   const reported: OtaCheck[] = [];
   const deps: UpdatePollDeps = {
-    hasInternet: async () => true,
+    probeManifest: async () => '{}',
     checkUi: async () => uiNone,
     checkServer: async () => serverNone,
     checkShellManual: async () => ({ available: false }),
@@ -151,7 +151,7 @@ describe('runUpdatePoll', () => {
   });
 
   it('with the manifest host down, the UI is not checked or reported', async () => {
-    const s = scenario({ hasInternet: async () => false, checkUi: async () => { throw new Error('must not be called'); }, checkServer: async () => serverFound });
+    const s = scenario({ probeManifest: async () => null, checkUi: async () => { throw new Error('must not be called'); }, checkServer: async () => serverFound });
     await runUpdatePoll(s.deps, false);
     expect(s.reported).toEqual([{ server: { ...serverFound, updateAvailable: true } }]);
     expect(s.state()).toMatchObject({ server: { status: 'ready' }, ui: { status: 'idle' } });
