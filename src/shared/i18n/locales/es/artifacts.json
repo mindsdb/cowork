@@ -83,7 +83,7 @@
     "shareFailed": "No se pudo permitir que dupliquen esta app.",
     "stopped": "{who} ya no puede duplicarla.",
     "stopFailed": "No se pudo detener.",
-    "done": "{who} ya puede duplicarla. La encontrará en \"{section}\" en su página de Artefactos en vivo, con tu correo.",
+    "done": "{who} ya puede duplicarla. La encontrará en \"{section}\" en su página de Artefactos, con tu correo.",
     "whoCanDuplicate": "Quién puede duplicarla",
     "oneColleague": "Un colega",
     "colleagueEmail": "Correo del colega",
@@ -398,7 +398,21 @@
       "listWithheld": "Solo los equipos y las personas con quienes se comparte"
     },
     "websiteAddress": "Dirección del sitio",
-    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo."
+    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo.",
+    "whoShouldSee": "¿Quién debería verlo?",
+    "tryAgain": "Reintentar",
+    "emailPeople": "{count, plural, one {Enviar el enlace por correo a esta persona} other {Enviar el enlace por correo a estas # personas}}",
+    "result": {
+      "shared": "Compartido.",
+      "sharedEmailed": "{more, plural, =0 {Compartido. {names} recibió un correo con el enlace.} one {Compartido. {names} y 1 persona más recibieron un correo con el enlace.} other {Compartido. {names} y # personas más recibieron un correo con el enlace.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Compartido, pero no se pudo enviar el correo a {names}. Envíales el enlace tú mismo.} one {Compartido, pero no se pudo enviar el correo a {names} y 1 persona más. Envíales el enlace tú mismo.} other {Compartido, pero no se pudo enviar el correo a {names} y # personas más. Envíales el enlace tú mismo.}}"
+    },
+    "copyWarning": {
+      "title": "Solo tú puedes abrir este enlace",
+      "body": "A quien se lo envíes se le pedirá que inicie sesión y luego verá que no tiene acceso. Primero elige quién debería verlo.",
+      "chooseWho": "Elegir quién",
+      "copyForMyself": "Copiar para mí"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {La vista previa informó # error} other {La vista previa informó # errores}}",
@@ -447,6 +461,7 @@
     "moreWaysToOpen": "Más formas de abrir",
     "artifactActions": "Acciones del artefacto",
     "moreActions": "Más acciones",
+    "deleteOwnerOnlyHint": "Solo el dueño",
     "reloadPreview": "Recargar vista previa",
     "close": "Cerrar",
     "unsharedChangesHint": "El enlace compartido muestra una versión anterior. Usa Actualizar en Compartir para publicar los cambios.",
@@ -556,7 +571,7 @@
     "ownerOnlyDelete": "Solo el dueño del artefacto puede eliminarlo.",
     "deleted": "Eliminado.",
     "deleteFailed": "No se pudo eliminar: {message}",
-    "title": "Artefactos en vivo",
+    "title": "Artefactos",
     "subtitle": "Documentos, paneles y código que produce {agent}. Para obtener un enlace web de una página o documento, ábrelo y elige Compartir.",
     "duplicated": "Se duplicó en tu proyecto General.",
     "search": "Buscar artefactos",

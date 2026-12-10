@@ -135,10 +135,7 @@ describe.each(cases.modes)('the viewer header on $name', (mode) => {
       else expect(await menuItemNames(user, 'More ways to open')).toEqual(expected);
     }
 
-    expect(!!screen.queryByRole('button', { name: 'More actions' })).toBe(mode.moreActions);
-    if (mode.moreActions) {
-      expect(await menuItemNames(user, 'More actions')).toEqual(cases.moreActionsMenu);
-    }
+    expect(await menuItemNames(user, 'More actions')).toEqual(cases.moreActionsMenu);
   });
 
   /* A full-stack app addressed by its folder has no extension, so only its
@@ -154,13 +151,37 @@ describe.each(cases.modes)('the viewer header on $name', (mode) => {
     })} />);
 
     expect(screen.getByRole('button', { name: 'Open in a browser tab' })).toBeInTheDocument();
-    if (mode.moreActions) {
-      expect(await menuItemNames(user, 'More actions')).toEqual(cases.moreActionsMenu);
-    }
+    expect(await menuItemNames(user, 'More actions')).toEqual(cases.moreActionsMenu);
   });
 });
 
 describe('the viewer header controls', () => {
+  it.each(['local web', 'org web'])('shows Delete disabled in the ⋯ menu for someone who may not manage the artifact on %s', async (name) => {
+    const mode = modeNamed(name);
+    useMode(mode);
+    const user = userEvent.setup();
+    const props = headerProps(mode);
+    props.publication.canManage = false;
+    render(<ArtifactViewerHeader {...props} />);
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Reload preview' })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('deletes from the ⋯ menu for the owner in org mode', async () => {
+    const mode = modeNamed('org web');
+    useMode(mode);
+    const user = userEvent.setup();
+    const props = headerProps(mode);
+    render(<ArtifactViewerHeader {...props} />);
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: 'Delete' }));
+    expect(props.actions.onTrash).toHaveBeenCalledTimes(1);
+  });
+
   it('saves through the viewer download action from the web Download button', () => {
     useMode(modeNamed('org web'));
     const props = headerProps(modeNamed('org web'), { path: 'model.xlsx' });

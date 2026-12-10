@@ -364,3 +364,84 @@ test('the copy puts Markdown in text/plain and HTML in text/html', async ({ page
   expect(got.plain).toBe('beta gamma delta\n\nSecond heading\n\nItem');
   expect(got.html).toContain('<p>Second heading</p>');
 });
+
+test.describe('blocks the agent was asked to edit', () => {
+  const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
+  type Harness = { docAsks: { blockIds: string[] }[]; agentWrite: (id: string, text: string) => void };
+  const asked = (page: Page) => page.evaluate(() => (window as unknown as Harness).docAsks);
+  const agentWrites = (page: Page, id: string, text: string) => page.evaluate(
+    ([i, t]) => (window as unknown as Harness).agentWrite(i, t), [id, text],
+  );
+
+  /** "Edit with agent" over a drag from the middle of b_1 into b_2. */
+  async function askAboutFirstTwo(page: Page) {
+    await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_2'), 6);
+    await page.getByRole('button', { name: /Edit with agent/ }).click();
+    await page.getByRole('textbox', { name: 'Request for the agent' }).fill('Tighten this');
+    await page.keyboard.press('Enter');
+    await expect(block(page, 'b_1')).toHaveClass(/doc-block--locked/);
+    await expect(block(page, 'b_2')).toHaveClass(/doc-block--locked/);
+  }
+
+  test('every block a selection touches locks, with a spinner, and takes no typing', async ({ page }) => {
+    await askAboutFirstTwo(page);
+    expect((await asked(page)).map((a) => a.blockIds)).toEqual([['b_1', 'b_2']]);
+    await expect(page.getByRole('status', { name: 'The agent is editing this block' })).toHaveCount(2);
+    await expect(block(page, 'b_3')).not.toHaveClass(/doc-block--locked/);
+
+    // A click on it puts the caret nowhere: typed keys go to no block, the next one included.
+    const before = (await ops(page)).length;
+    await leaf(page, 'b_2').click();
+    await page.keyboard.type('XYZ');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.press('Enter');
+    await expect(leaf(page, 'b_2')).toHaveText('Second heading');
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+    await expect(leaf(page, 'b_3')).toHaveText('Item one two three');
+    expect((await ops(page)).slice(before)).toEqual([]);
+  });
+
+  test('an edit from beside a locked block, or over a selection across it, leaves it as it is', async ({ page }) => {
+    // Only the heading, from its block menu.
+    await block(page, 'b_2').hover();
+    await page.getByRole('button', { name: /Options for Heading 2/ }).click();
+    await page.getByRole('menuitem', { name: 'Edit with agent…' }).click();
+    await page.getByRole('textbox', { name: 'Request for the agent' }).fill('Rename it');
+    await page.keyboard.press('Enter');
+    await expect(block(page, 'b_2')).toHaveClass(/doc-block--locked/);
+    await expect(block(page, 'b_1')).not.toHaveClass(/doc-block--locked/);
+
+    // Backspace at the start of the next block: the first turns the item into a
+    // paragraph, the second would join it into the locked heading.
+    await leaf(page, 'b_3').click();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Backspace');
+    await expect(block(page, 'b_3')).toHaveClass(/doc-block--paragraph/);
+    const before = (await ops(page)).length;
+    await page.keyboard.press('Backspace');
+    // A selection from the block above to the one below, across the locked one: typed over, deleted, cut, pasted.
+    for (const key of ['Q', 'Delete', 'Enter', 'ControlOrMeta+x', 'ControlOrMeta+v']) {
+      await drag(page, leaf(page, 'b_1'), 6, leaf(page, 'b_3'), 4);
+      await page.keyboard.press(key);
+    }
+    await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
+    await expect(leaf(page, 'b_2')).toHaveText('Second heading');
+    await expect(leaf(page, 'b_3')).toHaveText('Item one two three');
+    expect((await ops(page)).slice(before)).toEqual([]);
+  });
+
+  test('the lock and the spinner go as the agent\'s write lands, and the block takes typing again', async ({ page }) => {
+    await askAboutFirstTwo(page);
+    await agentWrites(page, 'b_2', 'Tighter heading');
+    await expect(block(page, 'b_2')).not.toHaveClass(/doc-block--locked/);
+    await expect(block(page, 'b_1')).toHaveClass(/doc-block--locked/);
+    await expect(page.getByRole('status', { name: 'The agent is editing this block' })).toHaveCount(1);
+    await agentWrites(page, 'b_1', 'Alpha tight');
+    await expect(page.getByRole('status', { name: 'The agent is editing this block' })).toHaveCount(0);
+
+    await leaf(page, 'b_2').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('!');
+    await expect(leaf(page, 'b_2')).toHaveText('Tighter heading!');
+  });
+});

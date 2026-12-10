@@ -1,13 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 
 // Where the collapsed/expanded choice is kept, per device (ENG-4923).
 export const SIDEBAR_COLLAPSED_KEY = 'cowork.sidebarCollapsed';
 
+// The saved choice: true, false, or null when the person never made one.
 function readCollapsed() {
   try {
-    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+    const saved = window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    return saved === '1' ? true : saved === '0' ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -29,11 +31,23 @@ function writeCollapsed(collapsed) {
 // The docked sidebar collapses on every route (ENG-4923): collapsed, it is a
 // slim rail of icons rather than nothing, so navigation stays one click away
 // wherever the person is. The choice is remembered across routes and reloads.
-export function useSidebarNav({ isNarrow }) {
-  const [sidebarCollapsed, setSidebarCollapsedState] = useState(readCollapsed);
+//
+// Before any choice it starts open, except on a new person's first visit
+// (`firstRun`, ENG-5349), where it starts as the rail so Home and the Use
+// Case Gallery get the room. That start is saved as their choice, so the
+// sidebar does not spring open by itself once their first task exists; their
+// own click opens it.
+export function useSidebarNav({ isNarrow, firstRun = false }) {
+  const [choice, setChoice] = useState(readCollapsed);
   const [navPopoutOpen, setNavPopoutOpen] = useState(false);
+  const sidebarCollapsed = choice ?? firstRun;
 
-  useEffect(() => { writeCollapsed(sidebarCollapsed); }, [sidebarCollapsed]);
+  // A first visit's rail becomes the person's choice, kept until they change it.
+  if (choice === null && firstRun) setChoice(true);
+  useEffect(() => { if (choice !== null) writeCollapsed(choice); }, [choice]);
+  const setSidebarCollapsed = useCallback((next) => {
+    setChoice((current) => (typeof next === 'function' ? next(current ?? false) : next));
+  }, []);
 
   // Close the popout on Escape (no-op outside the narrow band, where it stays
   // closed). Backdrop-click and navigation close it too.
@@ -50,7 +64,7 @@ export function useSidebarNav({ isNarrow }) {
 
   return {
     sidebarCollapsed,
-    setSidebarCollapsed: setSidebarCollapsedState,
+    setSidebarCollapsed,
     navPopoutOpen,
     setNavPopoutOpen,
     sidebarPopout,
