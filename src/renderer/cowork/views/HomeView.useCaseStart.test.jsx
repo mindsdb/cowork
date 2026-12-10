@@ -14,6 +14,7 @@ import { GALLERY_OPEN_KEY, releasesUseCase } from '../components/gallery/gallery
 import { GALLERY_MANIFEST_TIMEOUT_MS } from '../components/gallery/galleryManifest';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
+import { useFirstRun } from '../lib/firstRun';
 import { captureConsoleHandoff, sampleId, siteLinkWaiting } from '../lib/consoleHandoff';
 import { changeLocale } from '../../lib/i18n';
 
@@ -237,14 +238,19 @@ const LIST = {
   }],
 };
 
-function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOnHome = false, firstRun = false, holdForLink = false }) {
-  const [tasks, setTasks] = useState([]);
+function HomeWithGallery({
+  props, linkStart = null, onHandle = null, sendStaysOnHome = false, firstRun = false, holdForLink = false,
+  tasksStatus: statusIn = null, realTasks = null,
+}) {
+  const [tasks, setTasks] = useState(realTasks ?? []);
+  // Given a task list status, the first visit is read from it as the app does.
+  const realFirst = useFirstRun({ tasks, tasksStatus: statusIn ?? 'ready' });
   const [onHome, setOnHome] = useState(true);
   const [isMobile, setMobile] = useState(false);
   const gallery = useHomeGallery({
     ...homeGalleryInputs({ route: onHome ? 'home' : 'task', workspaceMode: 'cowork', isMobile }),
-    tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
-    firstRun: firstRun && tasks.length === 0, holdForLink,
+    tasks, tasksStatus: statusIn ?? 'ready', consoleUrl: 'https://console.example.test', offered: !isMobile,
+    firstRun: statusIn ? realFirst : firstRun && tasks.length === 0, holdForLink,
   });
   const [clearRequest, setClearRequest] = useState(0);
   const [leaveRequest, setLeaveRequest] = useState(0);
@@ -1145,6 +1151,95 @@ describe('Home and the gallery with starts', () => {
       await user.click(within(list).getByRole('button', { name: /^Slides/ }));
       await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
       expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+    });
+
+    describe('while the task list is still loading', () => {
+      const pause = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      // The link opens the gallery at once; only its record waits for the list.
+      const arriveLoading = async ({ realTasks = null } = {}) => {
+        trackGalleryShown.mockClear();
+        arriveFromSite();
+        const held = siteLinkWaiting();
+        const props = { ...baseProps(), galleryOffered: true };
+        let handle;
+        const view = render(
+          <HomeWithGallery props={props} holdForLink={held} tasksStatus="loading" realTasks={realTasks} onHandle={(h) => { handle = h; }} />,
+        );
+        await expectSlidesWithMake();
+        await pause();
+        expect(trackGalleryShown).not.toHaveBeenCalled();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        const settle = async (status) => {
+          view.rerender(
+            <HomeWithGallery props={props} holdForLink={held} tasksStatus={status} realTasks={realTasks} onHandle={(h) => { handle = h; }} />,
+          );
+          await pause();
+        };
+        return { settle, handle: () => handle };
+      };
+
+      it('opens on Slides with Make at once, recorded once it is ready, as a first visit from the link', async () => {
+        const { settle } = await arriveLoading();
+        await settle('ready');
+        await expectSlidesWithMake();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('for someone with tasks, recorded as not a first visit', async () => {
+        const { settle } = await arriveLoading({ realTasks: [{ id: 'a' }] });
+        await settle('ready');
+        await expectSlidesWithMake();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
+      });
+
+      it('when the list fails, recorded as not a first visit', async () => {
+        const { settle } = await arriveLoading();
+        await settle('failed');
+        await expectSlidesWithMake();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
+      });
+
+      it('a gallery the person opens and closes meanwhile stays closed once it is ready, with the link\'s one record', async () => {
+        const { settle, handle } = await arriveLoading();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+        act(() => handle().gallery.show('button'));
+        await screen.findByRole('button', { name: 'Hide the gallery' });
+        await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+        trackGalleryShown.mockClear();
+        await settle('ready');
+        expect(screen.queryByRole('button', { name: 'Hide the gallery' })).toBeNull();
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('"Use cases" meanwhile isn\'t undone once it is ready', async () => {
+        const { settle } = await arriveLoading();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
+        expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+        await settle('ready');
+        expect(screen.getByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+        expect(screen.queryByRole('radiogroup')).toBeNull();
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
+
+      it('a use case picked from the list meanwhile opens at once and is saved as the person\'s', async () => {
+        const { settle } = await arriveLoading();
+        const user = userEvent.setup();
+        await user.click(screen.getByRole('button', { name: 'Back to use cases' }));
+        const list = await screen.findByRole('region', { name: 'Use cases' });
+        await user.click(within(list).getByRole('button', { name: /^Slides/ }));
+        const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+        // The gallery was already open, so the pick is no new opening to record.
+        expect(trackGalleryShown).not.toHaveBeenCalled();
+        await settle('ready');
+        for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
+        expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('1');
+        expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+      });
     });
 
     it('a link with no start on a first visit opens on Slides once, and isn\'t saved', async () => {
