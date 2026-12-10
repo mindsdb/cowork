@@ -5,12 +5,15 @@
    answers the Agents list's memory reading. ?restore answers the restore
    card of a close at 9:41 PM today with three agents open, and ?quit pushes
    the quit dialog's ask for three running agents a moment after the window
-   subscribes; ?stopped adds one running agent that stays stopped. */
+   subscribes; ?stopped adds one running agent that stays stopped. ?folder
+   keeps the coordinator back for its missing extra folder ~/factory-notes:
+   on the card with ?restore, and on a card of its own without. */
 const params = new URLSearchParams(window.location.search);
 const hosted = params.has('hosted');
 const restore = params.has('restore');
 const quit = params.has('quit');
 const stopped = params.has('stopped');
+const folder = params.has('folder');
 
 const closedAt = new Date();
 closedAt.setHours(21, 41, 0, 0);
@@ -20,7 +23,9 @@ const RESTORE_CARD = {
   agents: [
     { sessionId: 'b1', name: 'Build', flowAgent: 'build', workItemTitle: 'Fix invoice rounding', projectLabel: null, back: 'back' },
     { sessionId: 'r1', name: 'Review', flowAgent: 'review', workItemTitle: 'Add retry to the sync job', projectLabel: null, back: 'back_idle' },
-    { sessionId: 'coord-1', name: 'coord-engineering', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'engineering', back: 'back' },
+    folder
+      ? { sessionId: 'coord-1', name: 'coord-auth', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'auth', back: 'not_back' }
+      : { sessionId: 'coord-1', name: 'coord-engineering', flowAgent: 'coordinator', workItemTitle: null, projectLabel: 'engineering', back: 'back' },
   ],
 };
 const QUIT_ASK = {
@@ -40,7 +45,11 @@ const START = hosted ? {
   onOpened: () => () => {},
 } : {};
 
-window.antontron = hosted || restore || quit ? {
+/* Main's kept notice for the coordinator, as a restore leaves it. */
+const NOTICES = folder ? [{ sessionId: 'coord-1', folder: '/Users/alex/factory-notes' }] : [];
+
+window.antontron = hosted || restore || quit || folder ? {
+  homeDir: '/Users/alex',
   factoryLaunch: {
     ...START,
     resumeAgent: async () => ({ ok: true }),
@@ -54,6 +63,10 @@ window.antontron = hosted || restore || quit ? {
     },
     async answerQuit() {},
     onRelaunched: () => () => {},
+    extraFoldersUnavailable: async () => NOTICES,
+    async dismissExtraFolderUnavailable() {},
+    async retryExtraFolders() {},
+    onExtraFolderUnavailable: () => () => {},
   },
 /* ?agents reads this Mac's memory as the boards name it. */
 } : params.has('agents') ? {
