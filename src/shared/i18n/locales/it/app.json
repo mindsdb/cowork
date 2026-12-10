@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, one {Eliminare # attività?} other {Eliminare # attività?}}",
     "message": "La cronologia delle conversazioni e le celle di appunti di ogni attività verranno rimosse. L'operazione non può essere annullata."
+  },
+  "cloud": {
+    "label": "Cloud",
+    "inTheCloud": "Nel cloud",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Accedi per vedere il tuo cloud",
+    "signInBody": "Accedi a MindsHub per vedere qui cosa c'è nel tuo cloud. Tutto su questo computer continua a funzionare.",
+    "signIn": "Accedi",
+    "unreachableTitle": "Impossibile raggiungere il cloud MindsHub in questo momento",
+    "unreachableBody": "Tutto su questo computer continua a funzionare. Riprova tra un momento.",
+    "retry": "Riprova"
   }
 }

@@ -178,13 +178,20 @@ export function noteArtifactsFromSteps(steps) {
  *  caller keeps showing its toast and rolling its optimistic removal back. */
 export async function deleteArtifactAndSync(artifact) {
   const result = await deleteArtifact(artifact);
+  noteArtifactGone(artifact);
+  return result;
+}
+
+/** The artifact has left this computer: deleted, or moved to the person's
+ *  cloud (ENG-4938), whose list shows it from then on. Every surface drops
+ *  the local card the way a delete does. */
+export function noteArtifactGone(artifact) {
   noteArtifactDeleted(artifact);
   for (const listener of _deleteListeners) {
-    // The server already deleted it, so a listener error must not read as a failed delete.
+    // The server already removed it, so a listener error must not read as a failure.
     try { listener(artifact); } catch { /* ignored */ }
   }
   revalidate().catch(() => {});
-  return result;
 }
 
 /** Called with the deleted card after every confirmed delete, whichever surface

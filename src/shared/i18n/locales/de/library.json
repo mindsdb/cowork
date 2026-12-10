@@ -307,7 +307,9 @@
       "action": "Erste App verbinden"
     },
     "disconnectFailed": "Trennen fehlgeschlagen",
-    "ok": "OK"
+    "ok": "OK",
+    "onThisComputer": "Auf diesem Computer",
+    "inTheCloud": "In der Cloud"
   },
   "utilities": {
     "title": "Dienstprogramm"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "Stattdessen den Browser verwenden",
       "help": "Keine Verbindung: Sie melden sich im Browsermodus bei {name} an, und die Arbeit findet dort statt. Langsamer als eine Verbindung."
+    },
+    "location": {
+      "label": "Lokal oder Cloud?",
+      "local": "Dieser Computer",
+      "localDescription": "Erreicht alles, was dieser Computer erreicht, auch localhost, Ihr Büronetz und ein VPN.",
+      "cloud": "Cloud",
+      "cloudDescription": "Wird in Ihrer MindsHub Cloud gespeichert, für Cloud-Aufgaben, Cloud-Artefakte und Cowork im Browser.",
+      "notInCloud": "In der Cloud noch nicht verfügbar",
+      "signInFirst": "Melden Sie sich bei MindsHub an, um Verbindungen in der Cloud zu speichern.",
+      "unreachable": "MindsHub Cloud ist gerade nicht erreichbar.",
+      "cloudHelp": "Die Cloud verbindet sich von den Servern von MindsHub aus, nicht von Ihrem Computer. Der Dienst muss aus dem Internet erreichbar sein: kein localhost, keine Adressen aus Heim- oder Büronetzen und keine nur per VPN erreichbaren Hosts. Wenn Ihre Datenbank nur bestimmte IP-Adressen zulässt, fügen Sie die ausgehenden Adressen von MindsHub hinzu.",
+      "cloudHelpLabel": "So verbindet sich die Cloud",
+      "addressRefused": "Die Cloud konnte diese Adresse nicht erreichen. Sie verbindet sich von den Servern von MindsHub aus und erreicht daher kein localhost, keine Adressen aus Heim- oder Büronetzen und keine nur per VPN erreichbaren Hosts. Speichern Sie diese Verbindung stattdessen auf Dieser Computer.",
+      "useThisComputer": "Dieser Computer verwenden"
     }
   },
   "legacyConnect": {

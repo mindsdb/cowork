@@ -29,13 +29,16 @@ import { scheduleStarters, starterDraft } from '../components/schedule/scheduleS
 import { describeWhen } from '../lib/scheduleWhen';
 import { scheduleStatus } from '../lib/scheduleStatus';
 import { host } from '../../platform/host';
+import { isCloudItem } from '../lib/cloudItems';
+import { CLOUD_STATE } from '../lib/cloudErrors';
+import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
 
 const SORT_IDS = ['next', 'name', 'created'];
 
 export default function ScheduledView({
-  scheduled,
+  scheduled: localScheduled,
   projects,
   models,
   modelMeta,
@@ -63,8 +66,21 @@ export default function ScheduledView({
   notifyPrefs,
   onNotifyPrefsChange,
   agentLabel,
+  // The person's cloud tasks and the cloud calls for them (useCloudSchedules),
+  // desktop only (ENG-4938). Listed beside the local ones with a Cloud label;
+  // an action on a cloud task goes to the cloud.
+  cloud = null,
 }) {
   const { t } = useTranslation('projects');
+  const local = { onCreate, onUpdate, onDelete, onPause, onResume, onRunNow, onStopRun };
+  // Which calls an action on `task` makes: the cloud's for a cloud task.
+  const callsFor = (task) => (isCloudItem(task) && cloud ? cloud : local);
+  const cloudReady = cloud?.state === CLOUD_STATE.READY;
+  const cloudScheduled = cloud?.scheduled;
+  const scheduled = useMemo(
+    () => (cloudScheduled?.length ? [...localScheduled, ...cloudScheduled] : localScheduled),
+    [localScheduled, cloudScheduled],
+  );
   const sortOptions = SORT_IDS.map((id) => ({ id, label: t(`scheduledView.sort.${id}`) }));
   const untitled = t('scheduleCommon.untitled');
   const [modalOpen, setModalOpen] = useState(false);
@@ -101,7 +117,7 @@ export default function ScheduledView({
       if (!q) return true;
       // Resolve the project name from the stored id (ENG-1255) so search by
       // project works — `item.project`/`projectName` are never sent by the server.
-      const proj = projects.find((p) => p.id === item.projectId);
+      const proj = (isCloudItem(item) ? cloud?.projects || [] : projects).find((p) => p.id === item.projectId);
       const haystack = [item.title, item.prompt, projectLabel(proj), proj?.name]
         .filter(Boolean).join(' ').toLowerCase();
       return haystack.includes(q);
@@ -119,7 +135,7 @@ export default function ScheduledView({
       created: (a, b) => ts(b.createdAt) - ts(a.createdAt),
     }[sort] || (() => 0);
     return [...filtered].sort(cmp);
-  }, [scheduled, search, sort, projects]);
+  }, [scheduled, search, sort, projects, cloud?.projects]);
 
   const attentionCount = useMemo(() => visible.filter(needsAttention).length, [visible]);
 
@@ -155,17 +171,18 @@ export default function ScheduledView({
     setModalOpen(true);
   }
 
-  async function handleSubmit(payload, id, { runOnce = false } = {}) {
+  async function handleSubmit(payload, id, { runOnce = false, location = 'local' } = {}) {
     if (id) {
-      await onUpdate(id, payload);
+      await callsFor(editing).onUpdate(id, payload);
       return;
     }
-    const created = await onCreate(payload);
+    const calls = location === 'cloud' && cloud ? cloud : local;
+    const created = await calls.onCreate(payload);
     if (!runOnce || !created?.id) return;
     // The task exists now, so a failed trial run must not fail the save: the
     // form would stay open, and saving again would create a second task.
     try {
-      await onRunNow(created.id, { trial: true });
+      await calls.onRunNow(created.id, { trial: true });
     } catch (err) {
       showError(t('scheduledView.trialRunFailed', { title: payload.title, reason: err?.message || t('scheduledView.trialRunFallback') }));
     }
@@ -175,7 +192,7 @@ export default function ScheduledView({
     if (!deletingTask) return;
     setDeleteBusy(true);
     try {
-      await onDelete(deletingTask.id);
+      await callsFor(deletingTask).onDelete(deletingTask.id);
       setDeletingTask(null);
     } catch (err) {
       showError(err?.message || t('scheduledView.deleteFailed'));
@@ -184,9 +201,11 @@ export default function ScheduledView({
     }
   }
 
-  async function runAction(id, action) {
+  async function runAction(task, name) {
+    const { id } = task;
+    const action = callsFor(task)[name];
     setBusyId(id);
-    try { await action(id); }
+    try { await action?.(id); }
     catch (err) { showError(err?.message || t('scheduledView.actionFailed')); }
     finally { setBusyId(null); }
   }
@@ -197,8 +216,9 @@ export default function ScheduledView({
         title={t('scheduledView.title')}
         // Desktop runs its own server, so tasks stop with the app. Every web
         // build, hosted or self-hosted, runs them on a server that stays up.
+        // On the desktop, tasks can also run in the person's cloud (ENG-4938).
         subtitle={!host.isWeb
-          ? t('scheduledView.subtitleDesktop', { product: STOCK_PRODUCT_NAME, agent: agentLabel })
+          ? t(cloudReady ? 'scheduledView.subtitleDesktopWithCloud' : 'scheduledView.subtitleDesktop', { product: STOCK_PRODUCT_NAME, agent: agentLabel })
           : t('scheduledView.subtitleWeb', { agent: agentLabel })}
         actions={
           <div className="flex items-center gap-2">
@@ -239,6 +259,8 @@ export default function ScheduledView({
           }
         />
       )}
+
+      {cloud && <CloudSectionNotice state={cloud.state} className="mx-8 mb-3" onRetry={cloud.refresh} />}
 
       {unseenAutoPauses.length > 0 && (
         <Alert
@@ -285,16 +307,17 @@ export default function ScheduledView({
               <ScheduleRow
                 key={task.id}
                 task={task}
-                projects={projects}
+                projects={isCloudItem(task) ? cloud?.projects || [] : projects}
+                cloud={isCloudItem(task)}
                 busy={busyId === task.id}
                 onOpen={() => onOpenSchedule?.(task)}
-                onRunNow={() => runAction(task.id, onRunNow)}
-                onStopRun={() => runAction(task.id, onStopRun)}
-                onPause={() => runAction(task.id, onPause)}
-                onResume={() => runAction(task.id, onResume)}
+                onRunNow={() => runAction(task, 'onRunNow')}
+                onStopRun={() => runAction(task, 'onStopRun')}
+                onPause={() => runAction(task, 'onPause')}
+                onResume={() => runAction(task, 'onResume')}
                 onEdit={() => openEdit(task)}
                 onDelete={() => setDeletingTask(task)}
-                onOpenProject={onOpenProject}
+                onOpenProject={isCloudItem(task) ? undefined : onOpenProject}
               />
             ))}
           </ListGroup>
@@ -317,6 +340,7 @@ export default function ScheduledView({
         connectors={connectors}
         defaultProjectPath={selectedProject?.path || ''}
         agentLabel={agentLabel}
+        cloud={cloud}
       />
 
       <ConfirmModal

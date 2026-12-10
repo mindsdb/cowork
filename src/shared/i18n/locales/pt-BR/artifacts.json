@@ -940,5 +940,28 @@
       "was": "Antes: {text}",
       "emptyText": "(vazio)"
     }
+  },
+  "moveToCloud": {
+    "title": "Mover para sua nuvem do MindsHub?",
+    "body": "Publicar move este artefato para sua nuvem do MindsHub, para você abri-lo e alterá-lo de qualquer lugar. Os arquivos deste computador que ele lê não vão junto.",
+    "checking": "Verificando o que será movido…",
+    "previewFailed": "Não foi possível verificar o que será movido. Você ainda pode movê-lo.",
+    "leftBehind": "{count, plural, one {Este arquivo não vai junto:} other {Estes arquivos não vão junto:}}",
+    "localConnectors": "{count, plural, one {Esta conexão só existe neste computador:} other {Estas conexões só existem neste computador:}}",
+    "dontAskAgain": "Não perguntar de novo",
+    "confirm": "Mover para a nuvem",
+    "moving": "Movendo…",
+    "errors": {
+      "alreadyInCloud": "Este artefato já está na sua nuvem.",
+      "bundleRefused": "A nuvem recusou este artefato: {message}",
+      "signIn": "Entre no MindsHub para mover este artefato para sua nuvem.",
+      "unreachable": "Não é possível acessar a nuvem do MindsHub agora. Nada foi movido.",
+      "unavailable": "Este app não tem uma nuvem do MindsHub para onde mover.",
+      "failed": "Não foi possível mover este artefato. {message}"
+    },
+    "bannerTitle": "{count, plural, one {Você tem # artefato publicado deste computador} other {Você tem # artefatos publicados deste computador}}",
+    "bannerBody": "Mova-os para sua nuvem do MindsHub para abri-los e alterá-los de qualquer lugar. Os links continuam os mesmos.",
+    "bannerMoveOne": "Mover {title}",
+    "bannerDismiss": "Agora não"
   }
 }

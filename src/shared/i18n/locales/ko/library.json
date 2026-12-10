@@ -307,7 +307,9 @@
       "action": "첫 번째 앱 연결"
     },
     "disconnectFailed": "연결을 해제하지 못했습니다",
-    "ok": "확인"
+    "ok": "확인",
+    "onThisComputer": "이 컴퓨터",
+    "inTheCloud": "클라우드"
   },
   "utilities": {
     "title": "유틸리티"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "대신 브라우저 사용",
       "help": "연결 없이 브라우저 모드에서 {name}에 로그인하고 그곳에서 작업합니다. 연결하는 것보다 느립니다."
+    },
+    "location": {
+      "label": "로컬 또는 클라우드?",
+      "local": "이 컴퓨터",
+      "localDescription": "localhost, 사무실 네트워크, VPN 등 이 컴퓨터가 접근할 수 있는 모든 곳에 연결합니다.",
+      "cloud": "클라우드",
+      "cloudDescription": "MindsHub 클라우드에 저장되어 클라우드 작업, 클라우드 아티팩트, 브라우저의 Cowork에서 사용됩니다.",
+      "notInCloud": "아직 클라우드에서 사용할 수 없습니다",
+      "signInFirst": "클라우드에 연결을 저장하려면 MindsHub에 로그인하세요.",
+      "unreachable": "지금은 MindsHub 클라우드에 연결할 수 없습니다.",
+      "cloudHelp": "클라우드는 사용자의 컴퓨터가 아니라 MindsHub 서버에서 연결합니다. 서비스는 인터넷에서 접근할 수 있어야 합니다. localhost, 가정이나 사무실 네트워크 주소, VPN으로만 접근할 수 있는 호스트는 사용할 수 없습니다. 데이터베이스가 특정 IP 주소만 허용한다면 MindsHub의 발신 주소를 추가하세요.",
+      "cloudHelpLabel": "클라우드 연결 방식",
+      "addressRefused": "클라우드가 해당 주소에 연결하지 못했습니다. 클라우드는 MindsHub 서버에서 연결하므로 localhost, 가정이나 사무실 네트워크 주소, VPN으로만 접근할 수 있는 호스트에는 연결할 수 없습니다. 대신 이 연결을 이 컴퓨터에 저장하세요.",
+      "useThisComputer": "이 컴퓨터 사용"
     }
   },
   "legacyConnect": {

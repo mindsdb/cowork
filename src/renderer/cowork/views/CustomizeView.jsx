@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -23,7 +23,13 @@ import {
   listDatasourceConnections,
   patchConnectionAccessMode,
   retryDatasourceValidation,
+  cloudApi,
 } from '../api';
+import { refreshCloud, showsCloud, useCloud } from '../lib/cloudAvailability';
+import { CLOUD_STATE } from '../lib/cloudErrors';
+import { isCloudItem, markCloud } from '../lib/cloudItems';
+import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
+import CloudSectionTitle from '../components/cloud/CloudSectionTitle';
 import { useOrgMode } from '../../lib/orgMode';
 import { isDatasourceRow, toDatasourceRows } from '../lib/datasourceConnectionRows';
 import { isCustomConnectionRow, toCustomConnectionRows } from '../lib/customConnect';
@@ -53,6 +59,8 @@ import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
+
+const NO_ROWS = Object.freeze([]);
 
 // ─── Header ──────────────────────────────────────────────────────────────
 
@@ -551,6 +559,12 @@ export default function CustomizeView({
   // A member's custom API connections, cloud only, kept apart for the same reason.
   const [customConnections, setCustomConnections] = useState([]);
   const orgMode = useOrgMode();
+  // Desktop with a MindsHub cloud (ENG-4938): the cloud's own database
+  // connections, in a group of their own. Never in org mode, where the page
+  // already is the cloud.
+  const cloud = useCloud();
+  const cloudSection = host.isElectron && !orgMode && showsCloud(cloud.state);
+  const [cloudDatasources, setCloudDatasources] = useState([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('recent');
   const { view, setView, effectiveView } = useCollectionView('anton:connections-view');
@@ -598,6 +612,25 @@ export default function CustomizeView({
       .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
       .catch(() => {});
   };
+  const cloudListReady = host.isElectron && !orgMode && cloud.state === CLOUD_STATE.READY;
+  const refreshCloudDatasources = useCallback(() => {
+    if (!cloudListReady) return Promise.resolve();
+    return cloudApi.listDatasourceConnections()
+      .then((rows) => setCloudDatasources(toDatasourceRows(rows).map(markCloud)))
+      .catch((err) => {
+        setCloudDatasources([]);
+        if (err?.cloudKind) void refreshCloud();
+      });
+  }, [cloudListReady]);
+  // Read on arrival and whenever a connection changes elsewhere (the chat panel).
+  useEffect(() => {
+    void refreshCloudDatasources();
+    const onChanged = () => { void refreshCloudDatasources(); };
+    window.addEventListener('anton:connections-changed', onChanged);
+    return () => window.removeEventListener('anton:connections-changed', onChanged);
+  }, [refreshCloudDatasources]);
+  // Signed out or unreachable: the cloud group shows why, never stale rows.
+  const shownCloudDatasources = cloudListReady ? cloudDatasources : NO_ROWS;
   // Until both cloud lists have answered, an empty page may not be empty.
   const [cloudListsRead, setCloudListsRead] = useState(false);
   useEffect(() => {
@@ -636,7 +669,7 @@ export default function CustomizeView({
       return;
     }
     // What is here now, so the one this connects stands out on the way back.
-    onConnectNew({ known: [...list, ...datasources, ...customConnections].map(connectionKey) });
+    onConnectNew({ known: [...list, ...datasources, ...customConnections, ...shownCloudDatasources].map(connectionKey) });
   };
 
   const isJustConnected = (connection) => Boolean(highlight) && (highlight.name
@@ -676,8 +709,16 @@ export default function CustomizeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, datasources, customConnections, cloudListsRead]);
 
+  // A cloud row's relay calls go through the cloud pass-through.
+  const datasourceCallsFor = (connection) => (isCloudItem(connection)
+    ? cloudApi
+    : { deleteDatasourceConnection, retryDatasourceValidation });
+  const refreshRowsOf = (connection) => (isCloudItem(connection)
+    ? refreshCloudDatasources()
+    : refreshDatasources.current());
+
   const handleRetryValidation = async (connection) => {
-    const checked = await retryDatasourceValidation(connection.datasourceId);
+    const checked = await datasourceCallsFor(connection).retryDatasourceValidation(connection.datasourceId);
     if (checked?.validation_code) {
       retryCodes.current.set(connection.datasourceId, {
         code: checked.validation_code,
@@ -687,7 +728,7 @@ export default function CustomizeView({
     } else {
       retryCodes.current.delete(connection.datasourceId);
     }
-    await refreshDatasources.current();
+    await refreshRowsOf(connection);
   };
 
   // The card shows the mode too, so it changes with the panel without a re-fetch.
@@ -719,8 +760,8 @@ export default function CustomizeView({
   /* Removes a cloud database connection through the relay. Rejects on any
      failure, a 404 included, so the database panel's own dialog can say why. */
   const removeDatasourceConnection = async (connection) => {
-    await deleteDatasourceConnection(connection.datasourceId);
-    await refreshDatasources.current();
+    await datasourceCallsFor(connection).deleteDatasourceConnection(connection.datasourceId);
+    await refreshRowsOf(connection);
     window.dispatchEvent(new CustomEvent('anton:connections-changed'));
   };
 
@@ -795,7 +836,7 @@ export default function CustomizeView({
     // One grid: the OAuth connections this page has always shown, plus the
     // cloud database ones. They are separate state (see above) and joined only
     // for display, search and sort.
-    const all = [...(list || []), ...datasources, ...customConnections];
+    const all = [...(list || []), ...datasources, ...customConnections, ...shownCloudDatasources];
     let out = all.map((connection) => ({ connection, identity: connectionIdentity(connection) }));
     if (q) {
       out = out.filter(({ connection, identity }) =>
@@ -817,9 +858,24 @@ export default function CustomizeView({
       }
     });
     return out.map(({ connection }) => connection);
-  }, [list, datasources, customConnections, search, sort]);
+  }, [list, datasources, customConnections, shownCloudDatasources, search, sort]);
 
-  const total = list.length + datasources.length + customConnections.length;
+  const total = list.length + datasources.length + customConnections.length + shownCloudDatasources.length;
+  const renderConnections = (items, className) => (effectiveView === 'grid' ? (
+    <CardGrid className={className}>
+      {items.map((c) => (
+        <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
+      ))}
+    </CardGrid>
+  ) : (
+    <ListGroup className={className}>
+      {items.map((c) => (
+        <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
+      ))}
+    </ListGroup>
+  ));
+  const localVisible = cloudSection ? visible.filter((c) => !isCloudItem(c)) : visible;
+  const cloudVisible = cloudSection ? visible.filter(isCloudItem) : [];
 
   // The glow runs its length from when the connection shows, which can be a
   // moment after the page (the cloud lists load on their own). App's
@@ -873,20 +929,30 @@ export default function CustomizeView({
           className: 'mx-8 mb-8',
         }}
       >
-        {effectiveView === 'grid' ? (
-          <CardGrid className="px-8 pb-[60px]">
-            {visible.map((c) => (
-              <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
-            ))}
-          </CardGrid>
-        ) : (
-          <ListGroup className="mx-8 mb-[60px]">
-            {visible.map((c) => (
-              <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
-            ))}
-          </ListGroup>
-        )}
+        {cloudSection ? (
+          <>
+            {localVisible.length > 0 && (
+              <section aria-label={t('connections.onThisComputer')}>
+                <h2 className="mx-8 mb-2 text-sm font-semibold text-ink-2">{t('connections.onThisComputer')}</h2>
+                {renderConnections(localVisible, effectiveView === 'grid' ? 'px-8 pb-8' : 'mx-8 mb-8')}
+              </section>
+            )}
+            {cloudVisible.length > 0 && (
+              <section aria-label={t('connections.inTheCloud')} className="[&_h2]:mx-8 [&_h2]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-ink-2">
+                <CloudSectionTitle title={t('connections.inTheCloud')} />
+                {renderConnections(cloudVisible, effectiveView === 'grid' ? 'px-8 pb-[60px]' : 'mx-8 mb-[60px]')}
+              </section>
+            )}
+          </>
+        ) : renderConnections(visible, effectiveView === 'grid' ? 'px-8 pb-[60px]' : 'mx-8 mb-[60px]')}
       </CollectionState>
+
+      {cloudSection && cloud.state !== CLOUD_STATE.READY && (
+        <section aria-label={t('connections.inTheCloud')} className="mx-8 mb-8 flex flex-col gap-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-ink-2">
+          <CloudSectionTitle title={t('connections.inTheCloud')} />
+          <CloudSectionNotice state={cloud.state} />
+        </section>
+      )}
 
       {selectedDatasource && (
         <DatasourceDetailPanel

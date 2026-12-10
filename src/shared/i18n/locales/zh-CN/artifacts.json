@@ -940,5 +940,28 @@
       "was": "原为：{text}",
       "emptyText": "（空）"
     }
+  },
+  "moveToCloud": {
+    "title": "移动到你的 MindsHub 云端？",
+    "body": "发布会把此产物移动到你的 MindsHub 云端，这样你可以随时随地打开和修改它。它读取的这台电脑上的文件不会一起移动。",
+    "checking": "正在检查要移动的内容…",
+    "previewFailed": "无法检查要移动的内容。你仍然可以移动它。",
+    "leftBehind": "{count, plural, other {以下文件不会一起移动：}}",
+    "localConnectors": "{count, plural, other {以下连接只在这台电脑上：}}",
+    "dontAskAgain": "不再询问",
+    "confirm": "移动到云端",
+    "moving": "正在移动…",
+    "errors": {
+      "alreadyInCloud": "此产物已在你的云端。",
+      "bundleRefused": "云端拒绝了此产物：{message}",
+      "signIn": "登录 MindsHub 才能把此产物移动到云端。",
+      "unreachable": "目前无法连接 MindsHub 云端。 没有移动任何内容。",
+      "unavailable": "此应用没有可移动到的 MindsHub 云端。",
+      "failed": "无法移动此产物。{message}"
+    },
+    "bannerTitle": "{count, plural, other {你有 # 个从这台电脑发布的产物}}",
+    "bannerBody": "把它们移动到你的 MindsHub 云端，就能随时随地打开和修改。链接保持不变。",
+    "bannerMoveOne": "移动 {title}",
+    "bannerDismiss": "以后再说"
   }
 }

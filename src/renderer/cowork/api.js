@@ -17,6 +17,7 @@ import { isAntonConfigError } from './lib/antonErrors';
 import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './lib/addons';
 import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
+import { asCloudError } from './lib/cloudErrors';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
@@ -147,10 +148,12 @@ function _timeoutSignal(existingSignal, timeoutMs) {
   return { signal: ctrl.signal, cancel: () => clearTimeout(timer) };
 }
 
-async function req(path, { timeoutMs, ...options } = {}) {
+// `base` points the same call at another API root: the desktop's cloud
+// pass-through (CLOUD_BASE) answers the cloud's routes under its own prefix.
+async function req(path, { timeoutMs, base = BASE, ...options } = {}) {
   const { signal, cancel } = _timeoutSignal(options.signal, timeoutMs);
   try {
-    const res = await authFetch(BASE + path, {
+    const res = await authFetch(base + path, {
       ...options,
       signal,
       headers: { 'Content-Type': 'application/json', ...options.headers },
@@ -1225,15 +1228,21 @@ export function streamMessage(sessionId, text, opts = {}) {
 // ─── Projects ─────────────────────────────────────────────────────────────────
 // Server returns a flat array of project objects (with id, name, path,
 // is_active). Older servers wrapped in { projects: [...] } — handle both.
-export async function fetchProjects() {
-  try {
-    const data = await req('/projects/');
-    if (Array.isArray(data)) return data;
-    return Array.isArray(data?.projects) ? data.projects : [];
-  } catch {
-    return [];
-  }
+function projectListCalls(call, { strict = false } = {}) {
+  return {
+    async fetchProjects() {
+      try {
+        const data = await call('/projects/');
+        if (Array.isArray(data)) return data;
+        return Array.isArray(data?.projects) ? data.projects : [];
+      } catch (err) {
+        if (strict) throw err;
+        return [];
+      }
+    },
+  };
 }
+export const { fetchProjects } = projectListCalls(req);
 
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
@@ -1768,13 +1777,18 @@ export async function fetchArtifacts({ projectId, projectPath } = {}) {
 // error into `[]`, and an empty list read as authoritative would mark every
 // artifact card in the conversation as deleted. Deliberately not routed through
 // `dedupe` either — the store coalesces its own loads and needs the rejection.
-export async function fetchArtifactsStrict({ projectId, projectPath } = {}) {
-  let suffix = '';
-  if (projectId) suffix = `?project_id=${encodeURIComponent(projectId)}`;
-  else if (projectPath) suffix = `?project_path=${encodeURIComponent(projectPath)}`;
-  const data = await req(`/artifacts/${suffix}`);
-  return Array.isArray(data) ? data : [];
+function artifactListCalls(call) {
+  return {
+    async fetchArtifactsStrict({ projectId, projectPath } = {}) {
+      let suffix = '';
+      if (projectId) suffix = `?project_id=${encodeURIComponent(projectId)}`;
+      else if (projectPath) suffix = `?project_path=${encodeURIComponent(projectPath)}`;
+      const data = await call(`/artifacts/${suffix}`);
+      return Array.isArray(data) ? data : [];
+    },
+  };
 }
+export const { fetchArtifactsStrict } = artifactListCalls(req);
 
 export function fetchSharedArtifactPreview(target, signal) {
   return req('/artifacts/shared-preview', { method: 'POST', body: JSON.stringify(target), signal });
@@ -2861,41 +2875,51 @@ function requireOrgMode(what) {
 
 const DATASOURCES = '/connectors/datasources/';
 
-export async function listDatasourceConnections() {
-  requireOrgMode('Cloud database connections');
-  return req(DATASOURCES);
+// `guard` refuses a call the deployment can't answer: the local relay only
+// exists in org mode, while the cloud pass-through always reaches one.
+function datasourceCalls(call, guard = requireOrgMode) {
+  return {
+    async listDatasourceConnections() {
+      guard('Cloud database connections');
+      return call(DATASOURCES);
+    },
+    async createDatasourceConnection(payload) {
+      guard('Connecting a cloud database');
+      return call(DATASOURCES, { method: 'POST', body: JSON.stringify(payload) });
+    },
+    async getDatasourceConnection(connectionId) {
+      guard('Cloud database connections');
+      return call(`${DATASOURCES}${encodeURIComponent(connectionId)}`);
+    },
+    // `expectedRevision` is the connection revision the form was opened against;
+    // auth moves it on every edit, a rename included. The relay refuses with code
+    // `stale_version` when it has moved, the only way to tell a conflict apart.
+    async editDatasourceConnection(connectionId, payload, expectedRevision) {
+      guard('Editing a cloud database connection');
+      return call(`${DATASOURCES}${encodeURIComponent(connectionId)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...payload, expected_revision: expectedRevision }),
+      });
+    },
+    async deleteDatasourceConnection(connectionId) {
+      guard('Removing a cloud database connection');
+      return call(`${DATASOURCES}${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+    },
+    async retryDatasourceValidation(connectionId) {
+      guard('Retrying a cloud database connection');
+      return call(`${DATASOURCES}${encodeURIComponent(connectionId)}/validation-retry`, { method: 'POST' });
+    },
+  };
 }
 
-export async function createDatasourceConnection(payload) {
-  requireOrgMode('Connecting a cloud database');
-  return req(DATASOURCES, { method: 'POST', body: JSON.stringify(payload) });
-}
-
-export async function getDatasourceConnection(connectionId) {
-  requireOrgMode('Cloud database connections');
-  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`);
-}
-
-// `expectedRevision` is the connection revision the form was opened against;
-// auth moves it on every edit, a rename included. The relay refuses with code
-// `stale_version` when it has moved, the only way to tell a conflict apart.
-export async function editDatasourceConnection(connectionId, payload, expectedRevision) {
-  requireOrgMode('Editing a cloud database connection');
-  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ ...payload, expected_revision: expectedRevision }),
-  });
-}
-
-export async function deleteDatasourceConnection(connectionId) {
-  requireOrgMode('Removing a cloud database connection');
-  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
-}
-
-export async function retryDatasourceValidation(connectionId) {
-  requireOrgMode('Retrying a cloud database connection');
-  return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/validation-retry`, { method: 'POST' });
-}
+export const {
+  listDatasourceConnections,
+  createDatasourceConnection,
+  getDatasourceConnection,
+  editDatasourceConnection,
+  deleteDatasourceConnection,
+  retryDatasourceValidation,
+} = datasourceCalls(req);
 
 // ── Custom API connections ───────────────────────────────────────────────
 //
@@ -2948,9 +2972,14 @@ export async function fetchConnectors({ includeUnavailable = false } = {}) {
   }
 }
 
-export async function fetchConnector(id) {
-  return req(`/connectors/specs/${encodeURIComponent(id)}`);
+function connectorSpecCalls(call) {
+  return {
+    async fetchConnector(id) {
+      return call(`/connectors/specs/${encodeURIComponent(id)}`);
+    },
+  };
 }
+export const { fetchConnector } = connectorSpecCalls(req);
 
 // Whether the caller can build a custom connector that is kept for reuse: only
 // in one person's own scope. A server without the route (404) keeps the old
@@ -4120,55 +4149,66 @@ export async function recordTaskVisit(task, autoPin = false) {
   return req(`/pins/${encodeURIComponent(task.id)}/visit?${params.toString()}`, { method: 'POST' });
 }
 
-// Null when the list couldn't be read, so a caller can tell a failed read
-// from a server with no schedules.
-export async function fetchSchedules() {
-  try {
-    return await req('/schedules/');
-  } catch {
-    return null;
-  }
+// `strict` throws where the local calls answer a failed read softly, so the
+// cloud's own refusals (signed out, unreachable) reach the caller.
+function scheduleCalls(call, { strict = false } = {}) {
+  return {
+    // Null when the list couldn't be read, so a caller can tell a failed read
+    // from a server with no schedules.
+    async fetchSchedules() {
+      try {
+        return await call('/schedules/');
+      } catch (err) {
+        if (strict) throw err;
+        return null;
+      }
+    },
+    async createSchedule(payload) {
+      return call('/schedules/', { method: 'POST', body: JSON.stringify(payload) });
+    },
+    async updateSchedule(id, payload) {
+      return call(`/schedules/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
+    },
+    async deleteSchedule(id) {
+      return call(`/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    },
+    async pauseSchedule(id) {
+      return call(`/schedules/${encodeURIComponent(id)}/pause`, { method: 'POST' });
+    },
+    async resumeSchedule(id) {
+      return call(`/schedules/${encodeURIComponent(id)}/resume`, { method: 'POST' });
+    },
+    // `trial` runs it once without touching its schedule: the run neither uses
+    // up a one-off nor makes the server skip the next slot as just run.
+    async runScheduleNow(id, { trial = false } = {}) {
+      const query = trial ? '?trial=true' : '';
+      return call(`/schedules/${encodeURIComponent(id)}/run-now${query}`, { method: 'POST' });
+    },
+    async fetchScheduleRuns(id, { limit = 100, strict: strictRead = false } = {}) {
+      // Returns { runs: [{ id, scheduleId, startedAt, finishedAt, durationMs,
+      // status, error, conversationId, isManual, slotAt }] }
+      // Newest first. A failed read is an empty list, unless `strict`, where it
+      // throws so a caller acting on the list can say so.
+      try {
+        return await call(`/schedules/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(limit)}`);
+      } catch (err) {
+        if (strict || strictRead) throw err;
+        return { schedule_id: id, runs: [] };
+      }
+    },
+  };
 }
 
-export async function createSchedule(payload) {
-  return req('/schedules/', { method: 'POST', body: JSON.stringify(payload) });
-}
-
-export async function updateSchedule(id, payload) {
-  return req(`/schedules/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) });
-}
-
-export async function deleteSchedule(id) {
-  return req(`/schedules/${encodeURIComponent(id)}`, { method: 'DELETE' });
-}
-
-export async function pauseSchedule(id) {
-  return req(`/schedules/${encodeURIComponent(id)}/pause`, { method: 'POST' });
-}
-
-export async function resumeSchedule(id) {
-  return req(`/schedules/${encodeURIComponent(id)}/resume`, { method: 'POST' });
-}
-
-// `trial` runs it once without touching its schedule: the run neither uses
-// up a one-off nor makes the server skip the next slot as just run.
-export async function runScheduleNow(id, { trial = false } = {}) {
-  const query = trial ? '?trial=true' : '';
-  return req(`/schedules/${encodeURIComponent(id)}/run-now${query}`, { method: 'POST' });
-}
-
-export async function fetchScheduleRuns(id, { limit = 100, strict = false } = {}) {
-  // Returns { runs: [{ id, scheduleId, startedAt, finishedAt, durationMs,
-  // status, error, conversationId, isManual, slotAt }] }
-  // Newest first. A failed read is an empty list, unless `strict`, where it
-  // throws so a caller acting on the list can say so.
-  try {
-    return await req(`/schedules/${encodeURIComponent(id)}/runs?limit=${encodeURIComponent(limit)}`);
-  } catch (err) {
-    if (strict) throw err;
-    return { schedule_id: id, runs: [] };
-  }
-}
+export const {
+  fetchSchedules,
+  createSchedule,
+  updateSchedule,
+  deleteSchedule,
+  pauseSchedule,
+  resumeSchedule,
+  runScheduleNow,
+  fetchScheduleRuns,
+} = scheduleCalls(req);
 
 // ─── Notices ────────────────────────────────────────────────────────────────
 //
@@ -4445,4 +4485,76 @@ export function reportArtifactContent(projectId, artifactId) {
   return req('/content-reports/artifact', { method: 'POST',
     body: JSON.stringify({ project_id: projectId, artifact_id: artifactId }),
     timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+}
+
+// ─── Cowork Cloud through the desktop (ENG-4938) ─────────────────────────────
+//
+// The desktop server forwards `/api/v1/cloud/<path>` to the person's Cowork
+// Cloud `/api/v1/<path>`, as them. Desktop and Cloud are the same app on the
+// same API, so a cloud screen here is the existing call with this base. Only
+// the routes the pass-through lists reach the cloud (artifacts, projects,
+// conversations, responses, schedules, capabilities, connectors/datasources,
+// connectors/specs). Every cloud call goes through `fetch` (never
+// EventSource): main adds the window proof the pass-through requires only to
+// the main window's fetch/XHR.
+//
+// A cloud call's error carries `cloudKind` (lib/cloudErrors.js), so a cloud
+// section can tell "no cloud here", "sign in" and "can't reach it" apart.
+
+export const CLOUD_BASE = `${BASE}/cloud`;
+
+async function cloudReq(path, options = {}) {
+  try {
+    return await req(path, { ...options, base: CLOUD_BASE });
+  } catch (err) {
+    throw asCloudError(err);
+  }
+}
+
+// The same calls the local screens make, against the cloud. Reads throw
+// rather than answer softly, so a cloud section shows why it is empty.
+const cloudNoGuard = () => {};
+export const cloudApi = Object.freeze({
+  ...scheduleCalls(cloudReq, { strict: true }),
+  ...datasourceCalls(cloudReq, cloudNoGuard),
+  ...projectListCalls(cloudReq, { strict: true }),
+  ...artifactListCalls(cloudReq),
+  ...connectorSpecCalls(cloudReq),
+  // What the cloud may run as a database connection:
+  // { manifestVersion, datasources: { <connector id>: { methods: { <method>: { available } } } } }.
+  // Also the probe for whether this desktop reaches a cloud at all.
+  fetchDatasourceCapabilities: () => cloudReq('/capabilities/datasources'),
+});
+
+// Moving a local artifact to the person's cloud. Desktop-only routes on the
+// local server (not the pass-through): it bundles the artifact's files, sends
+// them through the cloud's own upload checks, and removes the local folder
+// once the cloud holds it. The published link, if any, stays the same.
+//
+// Preview: { files, bytes, leftBehind: [paths], localConnectors: [names],
+// published, link }.
+export function previewMoveArtifactToCloud({ projectId, artifactId }) {
+  return cloudAware(() => req('/artifacts/move-to-cloud/preview', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, artifactId }),
+  }));
+}
+
+// `cloudProjectId` null lets the cloud file it under "From Desktop".
+// Answers { cloudProjectId, artifactId, slug, link }. Refusals carry the
+// pass-through's codes plus artifact_already_in_cloud (409) and
+// bundle_refused (422, whose message says why).
+export function moveArtifactToCloud({ projectId, artifactId, cloudProjectId = null }) {
+  return cloudAware(() => req('/artifacts/move-to-cloud', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, artifactId, cloudProjectId }),
+  }));
+}
+
+async function cloudAware(call) {
+  try {
+    return await call();
+  } catch (err) {
+    throw asCloudError(err);
+  }
 }

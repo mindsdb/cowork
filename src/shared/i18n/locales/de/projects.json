@@ -747,7 +747,7 @@
     "createTitle": "Aufgabe planen",
     "editSubtitle": "Änderungen gelten ab der nächsten Ausführung.",
     "createSubtitleWeb": "{agent} führt dies selbstständig aus, auch wenn dieser Tab geschlossen ist.",
-    "createSubtitleDesktop": "{agent} führt dies selbstständig aus, solange MindsHub geöffnet ist.",
+    "createSubtitleDesktop": "Auf diesem Computer führt {agent} dies selbstständig aus, solange MindsHub geöffnet ist.",
     "promptLabel": "Was soll {agent} tun?",
     "promptPlaceholder": "{agent} bitten, …",
     "when": "Wann",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "Speichern und einmal ausführen",
     "saving": "Wird gespeichert…",
     "saveChanges": "Änderungen speichern",
-    "schedule": "Planen"
+    "schedule": "Planen",
+    "createSubtitleCloud": "In der MindsHub Cloud führt {agent} dies pünktlich aus, auch wenn dieser Computer aus ist.",
+    "location": {
+      "label": "Wo soll das laufen?",
+      "local": "Dieser Computer",
+      "localDescription": "Läuft, solange die App geöffnet ist. Kann Dateien und Connectors auf diesem Computer nutzen.",
+      "cloud": "MindsHub Cloud",
+      "cloudDescription": "Läuft pünktlich, auch wenn dieser Computer aus ist. Nutzt Ihre Cloud-Projekte und -Connectors.",
+      "signInFirst": "Melden Sie sich bei MindsHub an, um Aufgaben in der Cloud auszuführen.",
+      "unreachable": "MindsHub Cloud ist gerade nicht erreichbar."
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "Zeitplan konnte nicht gelöscht werden.",
     "actionFailed": "Aktion für den Zeitplan fehlgeschlagen.",
     "title": "Geplante Aufgaben",
-    "subtitleDesktop": "Geplante Aufgaben laufen, solange {product} geöffnet ist. War eine Ausführung fällig, während die App geschlossen war, führt {agent} beim nächsten Öffnen die letzte aus den vergangenen 7 Tagen aus.",
+    "subtitleDesktop": "Aufgaben auf diesem Computer laufen, solange {product} geöffnet ist. War ein Lauf fällig, während es geschlossen war, führt {agent} beim nächsten Öffnen den neuesten der letzten 7 Tage aus.",
     "subtitleWeb": "Geplante Aufgaben laufen auf dem Server, auch wenn dieser Tab geschlossen ist. War eine Ausführung fällig, während der Server nicht erreichbar war, führt {agent} die letzte aus den vergangenen 7 Tagen aus, sobald er wieder läuft.",
     "scheduleTask": "Aufgabe planen",
     "searchPlaceholder": "Geplante Aufgaben durchsuchen",
@@ -813,7 +823,8 @@
     "emptyDescription": "Lassen Sie {agent} eine Aufgabe wiederholen – eine Montagsübersicht, eine stündliche Log-Prüfung, ein täglicher KPI-Überblick.",
     "emptyAction": "Erste Aufgabe planen",
     "needsAttention": "Erfordert Aufmerksamkeit",
-    "everythingElse": "Alle anderen"
+    "everythingElse": "Alle anderen",
+    "subtitleDesktopWithCloud": "Aufgaben auf diesem Computer laufen, solange {product} geöffnet ist. War ein Lauf fällig, während es geschlossen war, führt {agent} beim nächsten Öffnen den neuesten der letzten 7 Tage aus. Cloud-Aufgaben laufen pünktlich, auch wenn dieser Computer aus ist."
   },
   "scheduleDetail": {
     "runStatus": {

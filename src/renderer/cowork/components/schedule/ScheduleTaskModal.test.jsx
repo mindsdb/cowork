@@ -72,7 +72,7 @@ describe('ScheduleTaskModal — what, then when', () => {
     expect(first.getTime()).toBeGreaterThan(Date.now());
     expect('enabled' in payload).toBe(false);
     expect(id).toBeNull();
-    expect(options).toEqual({ runOnce: false });
+    expect(options).toEqual({ runOnce: false, location: 'local' });
   });
 
   it('offers days of the week only for weekly, and sends the chosen ones', async () => {
@@ -138,7 +138,7 @@ describe('ScheduleTaskModal — what, then when', () => {
     prompt('try it now');
     fireEvent.click(screen.getByRole('button', { name: 'Save and run once' }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
-    expect(onSubmit.mock.calls[0][2]).toEqual({ runOnce: true });
+    expect(onSubmit.mock.calls[0][2]).toEqual({ runOnce: true, location: 'local' });
   });
 
   it('turns a one-off that already ran back on when it gets a new time', async () => {

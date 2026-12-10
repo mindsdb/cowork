@@ -98,10 +98,22 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { forgetOpenCommentCount, useOpenCommentCounts } from '../hooks/useOpenCommentCounts';
 import i18n, { useTranslation } from '../../lib/i18n';
+import { useCloud } from '../lib/cloudAvailability';
+import { isCloudItem } from '../lib/cloudItems';
+import { useCloudArtifacts } from '../hooks/useCloudArtifacts';
+import CloudBadge from '../components/cloud/CloudBadge';
+import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
+import MoveToCloudBanner from '../components/artifacts/MoveToCloudBanner';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'artifacts', ...vars });
 
 const EMPTY_ARTIFACTS = [];
+
+// What a cloud artifact's menus offer on the desktop (ENG-4938): opening it
+// and its link, and Share, which the viewer runs against the cloud. Deleting
+// or taking it down happens in the cloud's own screens.
+const CLOUD_ARTIFACT_ACTIONS = new Set(['open', 'preview', 'copy-url', 'publish']);
+const allowedFor = (artifact) => (it) => it.divider || it.separator || !isCloudItem(artifact) || CLOUD_ARTIFACT_ACTIONS.has(it.id);
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
@@ -285,7 +297,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
   /* Same open rules as the list row: the body opens the best destination, and
      ↗ opens the artifact outside the app. */
   const { target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
-  const orgMode = useOrgMode();
+  const orgMode = useOrgMode() || isCloudItem(artifact);
   const { t } = useTranslation('artifacts');
 
   const { hoverProps } = useRevealOnHover(isMenuOpen);
@@ -406,6 +418,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
             // A live app has no page link to report; its state line says what matters.
             pageBadge={!liveAppCard}
           />
+          {isCloudItem(artifact) && <CloudBadge />}
           <OpenCommentsCounter
             count={openComments}
             onOpen={target === 'preview' && onOpenComments ? () => onOpenComments(artifact) : null}
@@ -462,7 +475,9 @@ const fileToOpen = (artifact) => docPageTarget(artifact) || artifact;
 // How a row or a grid card opens. `liveAppAddress` is where an unpublished
 // live app runs (liveAppOpenAddress), '' while it isn't running.
 function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppAddress = '' } = {}) {
-  const orgMode = useOrgMode();
+  // A cloud artifact on the desktop is a cloud card: addressed by id, opened
+  // through its link or the viewer pointed at the cloud (ENG-4938).
+  const orgMode = useOrgMode() || isCloudItem(artifact);
   const toastManager = useToastManager();
   const published = !!artifact.publishedUrl;
   // In the browser the artifact's address is its HTTP serve URL, not a local
@@ -720,6 +735,7 @@ function rowMenuItems({ artifact, orgMode, liveApps = false, onOpen, onOpenShare
     },
   ]
     .filter(Boolean)
+    .filter(allowedFor(artifact))
     // Mode gate on top of each item's own condition — see lib/artifactActions.
     .filter((it) => it.divider || isArtifactActionAvailable(it.id, {
       orgMode,
@@ -779,6 +795,7 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
             inlineChanges
             pageBadge={!liveAppCard}
           />
+          {isCloudItem(artifact) && <CloudBadge />}
           {openComments > 0 && target === 'preview' && onOpenComments && (
             <ItemActions>
               <OpenCommentsCounter count={openComments} onOpen={() => onOpenComments(artifact)} />
@@ -825,7 +842,15 @@ export default function ArtifactsView({
   // so its badge, hover and Access filter say (useArtifactAudiences).
   // A widget (ENG-4684) is input collected in the chat, not a deliverable:
   // cowork-server leaves it out of the list, and so does the page.
-  const deliverables = useMemo(() => cards.filter((a) => !isWidgetArtifact(a)), [cards]);
+  // Desktop with a MindsHub cloud (ENG-4938): the cloud's artifacts join the
+  // local drafts here, each with a Cloud label. Kept out of App's list, which
+  // also feeds counts and lookups by local path.
+  const cloud = useCloud();
+  const cloudArtifacts = useCloudArtifacts(cloud.state, { enabled: host.isElectron && !orgMode });
+  const deliverables = useMemo(
+    () => [...cards, ...cloudArtifacts.cards].filter((a) => !isWidgetArtifact(a)),
+    [cards, cloudArtifacts.cards],
+  );
   const { list } = useArtifactAudiencesState(deliverables, { enabled: orgMode });
   // Sections, where the org shares (as on the Skills page); one list elsewhere.
   // The teams tell an artifact shared with the org's default team, which
@@ -913,7 +938,14 @@ export default function ArtifactsView({
   useCollectionShortcut(searchRef);
 
 
-  const updateOne = (updated) => onArtifactChanged?.(updated);
+  // A cloud card's change is the cloud's: read its list again rather than
+  // put it into App's local one.
+  // A local one that just moved there stays open in the viewer, as its cloud card.
+  const updateOne = (updated) => {
+    if (!isCloudItem(updated)) return onArtifactChanged?.(updated);
+    if (viewerPath) setViewerPath(updated.path);
+    return cloudArtifacts.refresh();
+  };
 
   const setBusy = (path, isBusy) => {
     setBusyPaths((prev) => {
@@ -1325,6 +1357,13 @@ export default function ArtifactsView({
         />
       )}
 
+      {host.isElectron && !orgMode && (
+        <>
+          <CloudSectionNotice state={cloud.state} className="mx-8 mb-4" onRetry={cloudArtifacts.refresh} />
+          <MoveToCloudBanner artifacts={cards} cloudState={cloud.state} className="mx-8 mb-4" />
+        </>
+      )}
+
       {(loading || total > 0) && (
         <FilterRow
           search={
@@ -1655,7 +1694,7 @@ export default function ArtifactsView({
           // Same mode gate the list view's menu applies — see lib/artifactActions.
           // Note this menu marks its rule with `separator`, not `divider` like
           // rowMenuItems, so the pass-through key differs.
-          return items.filter((it) => it.separator || isArtifactActionAvailable(it.id, {
+          return items.filter(allowedFor(a)).filter((it) => it.separator || isArtifactActionAvailable(it.id, {
             orgMode,
             hasBridge: host.isElectron,
             published,

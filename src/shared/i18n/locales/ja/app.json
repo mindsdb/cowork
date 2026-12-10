@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, other {#件のタスクを削除しますか？}}",
     "message": "会話履歴と各タスクのスクラッチパッドのセルが削除されます。元に戻すことはできません。"
+  },
+  "cloud": {
+    "label": "クラウド",
+    "inTheCloud": "クラウド上",
+    "orgSuffix": "· {org}",
+    "signInTitle": "サインインしてクラウドを表示",
+    "signInBody": "MindsHub にサインインすると、クラウドの内容をここで確認できます。このコンピュータ上のものはそのまま使えます。",
+    "signIn": "サインイン",
+    "unreachableTitle": "現在 MindsHub クラウドに接続できません",
+    "unreachableBody": "このコンピュータ上のものはそのまま使えます。しばらくしてからもう一度お試しください。",
+    "retry": "再試行"
   }
 }

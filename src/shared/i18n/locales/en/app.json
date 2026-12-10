@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, one {Delete # task?} other {Delete # tasks?}}",
     "message": "Their conversation history and any per-task scratchpad cells will be removed. This can't be undone."
+  },
+  "cloud": {
+    "label": "Cloud",
+    "inTheCloud": "In the cloud",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Sign in to see your cloud",
+    "signInBody": "Sign in to MindsHub to see what's in your cloud here. Everything on this computer keeps working.",
+    "signIn": "Sign in",
+    "unreachableTitle": "Can't reach MindsHub cloud right now",
+    "unreachableBody": "Everything on this computer keeps working. Try again in a moment.",
+    "retry": "Try again"
   }
 }

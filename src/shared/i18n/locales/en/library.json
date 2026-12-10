@@ -307,7 +307,9 @@
       "action": "Connect your first app"
     },
     "disconnectFailed": "Could not disconnect",
-    "ok": "OK"
+    "ok": "OK",
+    "onThisComputer": "On this computer",
+    "inTheCloud": "In the cloud"
   },
   "utilities": {
     "title": "Utility"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "Use the browser instead",
       "help": "No connection: you sign in to {name} in browser mode and the work happens there. Slower than connecting."
+    },
+    "location": {
+      "label": "Local or Cloud?",
+      "local": "This computer",
+      "localDescription": "Reaches anything this computer can, including localhost, your office network and a VPN.",
+      "cloud": "Cloud",
+      "cloudDescription": "Saved to your MindsHub cloud, for cloud tasks, cloud artifacts and Cowork in the browser.",
+      "notInCloud": "Not available in the cloud yet",
+      "signInFirst": "Sign in to MindsHub to save connections in the cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now.",
+      "cloudHelp": "The cloud connects from MindsHub's servers, not from your computer. The service must be reachable from the internet: no localhost, home or office network addresses, or VPN-only hosts. If your database only allows certain IP addresses, add MindsHub's outbound addresses.",
+      "cloudHelpLabel": "How the cloud connects",
+      "addressRefused": "The cloud couldn't reach that address. It connects from MindsHub's servers, so it can't reach localhost, home or office network addresses, or VPN-only hosts. Save this connection on This computer instead.",
+      "useThisComputer": "Use This computer"
     }
   },
   "legacyConnect": {

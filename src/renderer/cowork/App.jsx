@@ -132,6 +132,10 @@ import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
 import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
+import { useCloudSchedules } from './hooks/useCloudSchedules';
+import { setCloudSignInHandler, showsCloud, useCloud } from './lib/cloudAvailability';
+import { CONNECTOR_LOCATION, cloudDisabledReasonKey, cloudTargetSpec, offersLocationChoice, specForLocation } from './lib/connectorLocation';
+import { isCloudItem } from './lib/cloudItems';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
@@ -149,7 +153,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          fetchSavedConnection, deleteDatasource, deletePickedFile,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
-         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
+         SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps, cloudApi} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
 import { rebaseFigureSources } from './lib/figureSources';
@@ -1057,6 +1061,10 @@ function AppCore() {
     handlePauseSchedule,
     handleResumeSchedule,
   } = useSchedules();
+  // The person's Cowork Cloud, desktop only (ENG-4938): whether it is there,
+  // and its scheduled tasks, kept apart from the local ones above.
+  const cloud = useCloud();
+  const cloudSchedules = useCloudSchedules(cloud.state);
   const [pins, setPins] = useState([]);
   const [connectors, setConnectors] = useState([]);
   // Cloud database connections, held apart from `connectors`. That array is
@@ -3846,8 +3854,41 @@ function AppCore() {
         logo: full.form.logo || full.logo,
         logo_color: full.form.logo_color || full.logo_color,
       };
+      const editingCloud = isCloudItem(editingConnection);
+      const shapedSpec = editingCloud ? null : connectSpecFor({ full, baseSpec, label, orgMode, editingConnection });
+      // Desktop with a cloud (ENG-4938): a database or API-key connector asks
+      // whether it is saved here or in the cloud, with the cloud's own form.
+      // OAuth connectors are never asked. A cloud connection being edited
+      // opens straight on the cloud's form.
+      let placedSpec = shapedSpec;
+      if (host.isElectron && !orgMode && (editingCloud || (showsCloud(cloud.state) && !editingConnection && offersLocationChoice(baseSpec)))) {
+        let cloudSpec = null;
+        if (cloud.state === 'ready') {
+          try {
+            const cloudFull = await cloudApi.fetchConnector(connector.id);
+            const cloudForm = cloudFull?.form
+              ? { ...baseSpec, ...cloudFull.form, engine: cloudFull.form.engine || cloudFull.id, _connector_id: cloudFull.id }
+              : null;
+            cloudSpec = cloudForm ? cloudTargetSpec(cloudForm, editingCloud ? editingConnection : null) : null;
+          } catch (e) {
+            diagnostic("renderer.cowork.App", "WARNING", "connectors_cloud_spec_failed", '[connectors] could not read the cloud form', e);
+          }
+        }
+        const choice = {
+          local: editingCloud ? (cloudSpec || baseSpec) : shapedSpec,
+          cloud: cloudSpec,
+          disabledReasonKey: cloudDisabledReasonKey({
+            cloudState: cloud.state, capabilities: cloud.capabilities, connectorId: connector.id, cloudSpec,
+          }),
+          // An edit keeps the connection where it is.
+          locked: editingCloud,
+        };
+        placedSpec = specForLocation(choice, editingCloud ? CONNECTOR_LOCATION.CLOUD : CONNECTOR_LOCATION.LOCAL);
+        // A cloud connection can only be edited in the cloud's form.
+        if (editingCloud && !cloudSpec) placedSpec = { ...placedSpec, form_error: tApp('cloud.unreachableTitle'), actions: [] };
+      }
       const connectSpec = {
-        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
+        ...placedSpec,
         // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
         // back there, where the one made glows, rather than staying in the
         // connect task (useReturnToConnectors).
@@ -3941,6 +3982,13 @@ function AppCore() {
     setSettingsOpen,
     refreshData,
   });
+  // A cloud section's "Sign in" runs this same flow (lib/cloudAvailability).
+  const ssoSignInRef = useRef(handleSsoSignIn);
+  ssoSignInRef.current = handleSsoSignIn;
+  useEffect(() => {
+    setCloudSignInHandler(() => ssoSignInRef.current?.());
+    return () => setCloudSignInHandler(null);
+  }, []);
   const codeAccountUser = useAccountUser(ssoConnected);
   // Start the person's browser pod as soon as their web session opens
   // (lib/browserWarmUp.js), not when a task first needs it.
@@ -8194,6 +8242,7 @@ function AppCore() {
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}
+            cloud={host.isElectron ? cloudSchedules : null}
           />
         )}
 
@@ -8211,30 +8260,39 @@ function AppCore() {
           agentLabel={agentLabel}
         />
 
-        {route === 'schedule-detail' && (
-          <ScheduleDetailView
-            task={scheduled.find((s) => s.id === selectedScheduleId) || null}
-            projects={runnableProjects}
-            models={modelOptions}
-            modelMeta={modelMeta}
-            connectors={composerConnectors}
-            agentLabel={agentLabel}
-            onBack={() => { setSelectedScheduleId(null); setRoute('scheduled'); }}
-            onUpdate={handleUpdateSchedule}
-            onDelete={async (id) => {
-              await handleDeleteSchedule(id);
-              setSelectedScheduleId(null);
-              setRoute('scheduled');
-            }}
-            onPause={handlePauseSchedule}
-            onResume={handleResumeSchedule}
-            onRunNow={handleRunScheduleNow}
-            onReviewedAutoPause={markAutoPauseReviewed}
-            onStopRun={handleStopScheduleRun}
-            onOpenSettings={openSettings}
-            onOpenRunSession={openScheduleRun}
-          />
-        )}
+        {route === 'schedule-detail' && (() => {
+          // A cloud task's page reads and acts on the cloud (ENG-4938); its
+          // runs happen there, so there is no run conversation to open here.
+          const localTask = scheduled.find((s) => s.id === selectedScheduleId) || null;
+          const cloudTask = localTask ? null : (cloudSchedules.scheduled.find((s) => s.id === selectedScheduleId) || null);
+          const calls = cloudTask ? cloudSchedules : null;
+          return (
+            <ScheduleDetailView
+              task={localTask || cloudTask}
+              projects={cloudTask ? cloudSchedules.projects : runnableProjects}
+              models={modelOptions}
+              modelMeta={modelMeta}
+              connectors={cloudTask ? cloudSchedules.connectors : composerConnectors}
+              agentLabel={agentLabel}
+              cloud={host.isElectron ? cloudSchedules : null}
+              fetchRuns={calls ? calls.fetchRuns : undefined}
+              onBack={() => { setSelectedScheduleId(null); setRoute('scheduled'); }}
+              onUpdate={calls ? calls.onUpdate : handleUpdateSchedule}
+              onDelete={async (id) => {
+                await (calls ? calls.onDelete(id) : handleDeleteSchedule(id));
+                setSelectedScheduleId(null);
+                setRoute('scheduled');
+              }}
+              onPause={calls ? calls.onPause : handlePauseSchedule}
+              onResume={calls ? calls.onResume : handleResumeSchedule}
+              onRunNow={calls ? calls.onRunNow : handleRunScheduleNow}
+              onReviewedAutoPause={markAutoPauseReviewed}
+              onStopRun={calls ? undefined : handleStopScheduleRun}
+              onOpenSettings={openSettings}
+              onOpenRunSession={calls ? undefined : openScheduleRun}
+            />
+          );
+        })()}
 
         {route === 'artifacts' && (
           // The viewer hands a message to an artifact's chat without leaving

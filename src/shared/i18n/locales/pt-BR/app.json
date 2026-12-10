@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, one {Excluir # tarefa?} other {Excluir # tarefas?}}",
     "message": "O histórico de conversa e as células de rascunho de cada tarefa serão removidos. Isso não pode ser desfeito."
+  },
+  "cloud": {
+    "label": "Nuvem",
+    "inTheCloud": "Na nuvem",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Entre para ver sua nuvem",
+    "signInBody": "Entre no MindsHub para ver aqui o que está na sua nuvem. Tudo neste computador continua funcionando.",
+    "signIn": "Entrar",
+    "unreachableTitle": "Não é possível acessar a nuvem do MindsHub agora",
+    "unreachableBody": "Tudo neste computador continua funcionando. Tente de novo em instantes.",
+    "retry": "Tentar de novo"
   }
 }

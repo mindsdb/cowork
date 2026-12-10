@@ -747,7 +747,7 @@
     "createTitle": "创建定时任务",
     "editSubtitle": "更改将从下次运行开始生效。",
     "createSubtitleWeb": "即使关闭此标签页，{agent} 也会自动运行此任务。",
-    "createSubtitleDesktop": "只要 MindsHub 处于打开状态，{agent} 就会自动运行此任务。",
+    "createSubtitleDesktop": "在这台电脑上，{agent} 会在 MindsHub 打开时自动运行此任务。",
     "promptLabel": "{agent} 应该做什么？",
     "promptPlaceholder": "让 {agent}…",
     "when": "时间",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "保存并运行一次",
     "saving": "正在保存…",
     "saveChanges": "保存更改",
-    "schedule": "创建定时"
+    "schedule": "创建定时",
+    "createSubtitleCloud": "在 MindsHub 云端，即使这台电脑已关机，{agent} 也会按时运行此任务。",
+    "location": {
+      "label": "在哪里运行？",
+      "local": "这台电脑",
+      "localDescription": "在应用打开时运行。可以使用这台电脑上的文件和连接器。",
+      "cloud": "MindsHub 云端",
+      "cloudDescription": "即使这台电脑已关机也会按时运行。使用你云端的项目和连接器。",
+      "signInFirst": "登录 MindsHub 才能在云端运行任务。",
+      "unreachable": "目前无法连接 MindsHub 云端。"
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "无法删除定时任务。",
     "actionFailed": "定时任务操作失败。",
     "title": "定时任务",
-    "subtitleDesktop": "定时任务会在 {product} 打开时运行。如果关闭期间有到期的运行，{agent} 会在重新打开后运行过去 7 天内最近的一次。",
+    "subtitleDesktop": "这台电脑上的任务会在 {product} 打开时运行。如果关闭期间有到期的运行，{agent} 会在重新打开时运行最近 7 天内最新的一次。",
     "subtitleWeb": "定时任务在服务器上运行，即使关闭此标签页也不受影响。如果服务器停机期间有到期的运行，{agent} 会在服务器恢复后运行过去 7 天内最近的一次。",
     "scheduleTask": "创建定时任务",
     "searchPlaceholder": "搜索定时任务",
@@ -813,7 +823,8 @@
     "emptyDescription": "让 {agent} 定期重复执行任务，例如每周一的摘要、每小时的日志巡检、每天的 KPI 快照。",
     "emptyAction": "创建第一个定时任务",
     "needsAttention": "需要处理",
-    "everythingElse": "其他"
+    "everythingElse": "其他",
+    "subtitleDesktopWithCloud": "这台电脑上的任务会在 {product} 打开时运行。如果关闭期间有到期的运行，{agent} 会在重新打开时运行最近 7 天内最新的一次。 云端任务会按时运行，即使这台电脑已关机。"
   },
   "scheduleDetail": {
     "runStatus": {

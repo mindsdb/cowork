@@ -307,7 +307,9 @@
       "action": "Conecta tu primera app"
     },
     "disconnectFailed": "No se pudo desconectar",
-    "ok": "Aceptar"
+    "ok": "Aceptar",
+    "onThisComputer": "En esta computadora",
+    "inTheCloud": "En la nube"
   },
   "utilities": {
     "title": "Utilidad"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "Usar el navegador en su lugar",
       "help": "Sin conexión: inicias sesión en {name} en el modo navegador y el trabajo se hace ahí. Más lento que conectar."
+    },
+    "location": {
+      "label": "¿Local o en la nube?",
+      "local": "Esta computadora",
+      "localDescription": "Llega a todo lo que alcanza esta computadora, incluidos localhost, la red de tu oficina y una VPN.",
+      "cloud": "Nube",
+      "cloudDescription": "Se guarda en tu nube de MindsHub, para tareas en la nube, artefactos en la nube y Cowork en el navegador.",
+      "notInCloud": "Aún no disponible en la nube",
+      "signInFirst": "Inicia sesión en MindsHub para guardar conexiones en la nube.",
+      "unreachable": "No se puede conectar con la nube de MindsHub ahora.",
+      "cloudHelp": "La nube se conecta desde los servidores de MindsHub, no desde tu computadora. El servicio debe ser accesible desde internet: nada de localhost, direcciones de redes domésticas o de oficina, ni hosts solo accesibles por VPN. Si tu base de datos solo permite ciertas direcciones IP, agrega las direcciones de salida de MindsHub.",
+      "cloudHelpLabel": "Cómo se conecta la nube",
+      "addressRefused": "La nube no pudo llegar a esa dirección. Se conecta desde los servidores de MindsHub, así que no llega a localhost, direcciones de redes domésticas o de oficina, ni hosts solo accesibles por VPN. Guarda esta conexión en Esta computadora.",
+      "useThisComputer": "Usar Esta computadora"
     }
   },
   "legacyConnect": {

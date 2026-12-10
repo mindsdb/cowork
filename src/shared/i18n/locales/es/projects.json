@@ -747,7 +747,7 @@
     "createTitle": "Programar una tarea",
     "editSubtitle": "Los cambios se aplican a partir de la próxima ejecución.",
     "createSubtitleWeb": "{agent} la ejecuta por su cuenta, incluso con esta pestaña cerrada.",
-    "createSubtitleDesktop": "{agent} la ejecuta por su cuenta mientras MindsHub está abierto.",
+    "createSubtitleDesktop": "En esta computadora, {agent} ejecuta esto por su cuenta mientras MindsHub está abierto.",
     "promptLabel": "¿Qué debe hacer {agent}?",
     "promptPlaceholder": "Pídele a {agent} que…",
     "when": "Cuándo",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "Guardar y ejecutar una vez",
     "saving": "Guardando…",
     "saveChanges": "Guardar cambios",
-    "schedule": "Programar"
+    "schedule": "Programar",
+    "createSubtitleCloud": "En la nube de MindsHub, {agent} ejecuta esto a tiempo, aunque esta computadora esté apagada.",
+    "location": {
+      "label": "¿Dónde debe ejecutarse?",
+      "local": "Esta computadora",
+      "localDescription": "Se ejecuta mientras la app está abierta. Puede usar archivos y conectores de esta computadora.",
+      "cloud": "Nube de MindsHub",
+      "cloudDescription": "Se ejecuta a tiempo, aunque esta computadora esté apagada. Usa tus proyectos y conectores de la nube.",
+      "signInFirst": "Inicia sesión en MindsHub para ejecutar tareas en la nube.",
+      "unreachable": "No se puede conectar con la nube de MindsHub ahora."
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "No se pudo eliminar la programación.",
     "actionFailed": "Falló la acción de la programación.",
     "title": "Tareas programadas",
-    "subtitleDesktop": "Las tareas programadas se ejecutan mientras {product} está abierto. Si una ejecución tocaba mientras estaba cerrado, {agent} ejecuta la más reciente de los últimos 7 días al volver a abrirse.",
+    "subtitleDesktop": "Las tareas de esta computadora se ejecutan mientras {product} está abierto. Si una ejecución tocaba mientras estaba cerrado, {agent} ejecuta la más reciente de los últimos 7 días al volver a abrirse.",
     "subtitleWeb": "Las tareas programadas se ejecutan en el servidor, incluso con esta pestaña cerrada. Si una ejecución tocaba mientras el servidor estaba caído, {agent} ejecuta la más reciente de los últimos 7 días cuando vuelve.",
     "scheduleTask": "Programar tarea",
     "searchPlaceholder": "Buscar tareas programadas",
@@ -813,7 +823,8 @@
     "emptyDescription": "Haz que {agent} repita una tarea: un resumen de los lunes, una revisión de logs cada hora, un reporte diario de KPI.",
     "emptyAction": "Programa tu primera tarea",
     "needsAttention": "Requieren atención",
-    "everythingElse": "Todo lo demás"
+    "everythingElse": "Todo lo demás",
+    "subtitleDesktopWithCloud": "Las tareas de esta computadora se ejecutan mientras {product} está abierto. Si una ejecución tocaba mientras estaba cerrado, {agent} ejecuta la más reciente de los últimos 7 días al volver a abrirse. Las tareas en la nube se ejecutan a tiempo, aunque esta computadora esté apagada."
   },
   "scheduleDetail": {
     "runStatus": {

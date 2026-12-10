@@ -307,7 +307,9 @@
       "action": "最初のアプリを接続"
     },
     "disconnectFailed": "接続を解除できませんでした",
-    "ok": "OK"
+    "ok": "OK",
+    "onThisComputer": "このコンピュータ上",
+    "inTheCloud": "クラウド上"
   },
   "utilities": {
     "title": "ユーティリティ"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "代わりにブラウザを使う",
       "help": "接続は不要です。ブラウザモードで{name}にサインインし、そこで作業します。接続するより時間がかかります。"
+    },
+    "location": {
+      "label": "ローカルかクラウドか?",
+      "local": "このコンピュータ",
+      "localDescription": "localhost、オフィスのネットワーク、VPN など、このコンピュータから届くものすべてに接続できます。",
+      "cloud": "クラウド",
+      "cloudDescription": "MindsHub クラウドに保存され、クラウドのタスク、クラウドのアーティファクト、ブラウザ版 Cowork で使えます。",
+      "notInCloud": "クラウドではまだ利用できません",
+      "signInFirst": "クラウドに接続を保存するには MindsHub にサインインしてください。",
+      "unreachable": "現在 MindsHub クラウドに接続できません。",
+      "cloudHelp": "クラウドはお使いのコンピュータではなく、MindsHub のサーバーから接続します。サービスはインターネットから到達できる必要があります。localhost、自宅やオフィスのネットワークのアドレス、VPN 経由でしか届かないホストは使えません。データベースが特定の IP アドレスのみを許可している場合は、MindsHub の送信元アドレスを追加してください。",
+      "cloudHelpLabel": "クラウドの接続方法",
+      "addressRefused": "クラウドはそのアドレスに到達できませんでした。クラウドは MindsHub のサーバーから接続するため、localhost、自宅やオフィスのネットワークのアドレス、VPN 経由でしか届かないホストには到達できません。代わりにこの接続を「このコンピュータ」に保存してください。",
+      "useThisComputer": "「このコンピュータ」を使う"
     }
   },
   "legacyConnect": {

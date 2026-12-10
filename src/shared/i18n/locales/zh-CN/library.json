@@ -307,7 +307,9 @@
       "action": "连接你的第一个应用"
     },
     "disconnectFailed": "无法断开连接",
-    "ok": "好"
+    "ok": "好",
+    "onThisComputer": "在这台电脑上",
+    "inTheCloud": "在云端"
   },
   "utilities": {
     "title": "实用工具"
@@ -652,6 +654,20 @@
     "browserInstead": {
       "title": "改用浏览器",
       "help": "无需连接：你在浏览器模式中登录 {name}，工作在那里完成。比连接更慢。"
+    },
+    "location": {
+      "label": "本地还是云端？",
+      "local": "这台电脑",
+      "localDescription": "可以访问这台电脑能访问的一切，包括 localhost、办公网络和 VPN。",
+      "cloud": "云端",
+      "cloudDescription": "保存到你的 MindsHub 云端，供云端任务、云端产物和浏览器中的 Cowork 使用。",
+      "notInCloud": "云端暂不可用",
+      "signInFirst": "登录 MindsHub 才能把连接保存到云端。",
+      "unreachable": "目前无法连接 MindsHub 云端。",
+      "cloudHelp": "云端从 MindsHub 的服务器连接，而不是从你的电脑连接。该服务必须能从互联网访问：不能是 localhost、家庭或办公网络地址，也不能是只能通过 VPN 访问的主机。如果你的数据库只允许特定 IP 地址，请添加 MindsHub 的出站地址。",
+      "cloudHelpLabel": "云端如何连接",
+      "addressRefused": "云端无法访问该地址。云端从 MindsHub 的服务器连接，因此无法访问 localhost、家庭或办公网络地址，也无法访问只能通过 VPN 访问的主机。请改为将此连接保存在“这台电脑”。",
+      "useThisComputer": "使用“这台电脑”"
     }
   },
   "legacyConnect": {

@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, other {删除 # 个任务？}}",
     "message": "这些任务的对话记录和每个任务的草稿单元格都将被删除。此操作无法撤销。"
+  },
+  "cloud": {
+    "label": "云端",
+    "inTheCloud": "在云端",
+    "orgSuffix": "· {org}",
+    "signInTitle": "登录以查看你的云端",
+    "signInBody": "登录 MindsHub，即可在这里查看你云端的内容。这台电脑上的一切照常可用。",
+    "signIn": "登录",
+    "unreachableTitle": "目前无法连接 MindsHub 云端",
+    "unreachableBody": "这台电脑上的一切照常可用。请稍后再试。",
+    "retry": "重试"
   }
 }

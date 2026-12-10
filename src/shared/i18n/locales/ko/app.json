@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, other {작업 #개를 삭제할까요?}}",
     "message": "대화 기록과 작업별 스크래치패드 셀이 삭제됩니다. 되돌릴 수 없습니다."
+  },
+  "cloud": {
+    "label": "클라우드",
+    "inTheCloud": "클라우드",
+    "orgSuffix": "· {org}",
+    "signInTitle": "로그인하여 클라우드 보기",
+    "signInBody": "MindsHub에 로그인하면 클라우드에 있는 항목을 여기에서 볼 수 있습니다. 이 컴퓨터의 모든 항목은 계속 작동합니다.",
+    "signIn": "로그인",
+    "unreachableTitle": "지금은 MindsHub 클라우드에 연결할 수 없습니다",
+    "unreachableBody": "이 컴퓨터의 모든 항목은 계속 작동합니다. 잠시 후 다시 시도하세요.",
+    "retry": "다시 시도"
   }
 }

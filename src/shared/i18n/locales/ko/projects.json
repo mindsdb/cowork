@@ -747,7 +747,7 @@
     "createTitle": "작업 예약",
     "editSubtitle": "변경 사항은 다음 실행부터 적용됩니다.",
     "createSubtitleWeb": "이 탭을 닫아도 {agent}이(가) 알아서 실행합니다.",
-    "createSubtitleDesktop": "MindsHub가 열려 있는 동안 {agent}이(가) 알아서 실행합니다.",
+    "createSubtitleDesktop": "이 컴퓨터에서는 MindsHub가 열려 있는 동안 {agent}이(가) 이 작업을 알아서 실행합니다.",
     "promptLabel": "{agent}이(가) 무엇을 할까요?",
     "promptPlaceholder": "{agent}에게 요청할 내용…",
     "when": "시기",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "저장하고 한 번 실행",
     "saving": "저장 중…",
     "saveChanges": "변경 사항 저장",
-    "schedule": "예약"
+    "schedule": "예약",
+    "createSubtitleCloud": "MindsHub 클라우드에서는 이 컴퓨터가 꺼져 있어도 {agent}이(가) 이 작업을 제시간에 실행합니다.",
+    "location": {
+      "label": "어디에서 실행할까요?",
+      "local": "이 컴퓨터",
+      "localDescription": "앱이 열려 있는 동안 실행됩니다. 이 컴퓨터의 파일과 커넥터를 사용할 수 있습니다.",
+      "cloud": "MindsHub 클라우드",
+      "cloudDescription": "이 컴퓨터가 꺼져 있어도 제시간에 실행됩니다. 클라우드의 프로젝트와 커넥터를 사용합니다.",
+      "signInFirst": "클라우드에서 작업을 실행하려면 MindsHub에 로그인하세요.",
+      "unreachable": "지금은 MindsHub 클라우드에 연결할 수 없습니다."
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "일정을 삭제하지 못했습니다.",
     "actionFailed": "일정 작업을 수행하지 못했습니다.",
     "title": "예약된 작업",
-    "subtitleDesktop": "예약된 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 예정된 실행이 있었다면, 다시 열 때 {agent}이(가) 지난 7일 중 가장 최근 회차를 실행합니다.",
+    "subtitleDesktop": "이 컴퓨터의 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 실행 예정이었던 작업이 있으면, 다시 열 때 {agent}이(가) 최근 7일 중 가장 최근 실행을 진행합니다.",
     "subtitleWeb": "예약된 작업은 이 탭을 닫아도 서버에서 실행됩니다. 서버가 다운된 동안 예정된 실행이 있었다면, 서버가 복구될 때 {agent}이(가) 지난 7일 중 가장 최근 회차를 실행합니다.",
     "scheduleTask": "작업 예약",
     "searchPlaceholder": "예약된 작업 검색",
@@ -813,7 +823,8 @@
     "emptyDescription": "{agent}에게 반복 작업을 맡겨 보세요. 월요일 요약, 매시간 로그 점검, 매일 KPI 스냅샷 등이 있습니다.",
     "emptyAction": "첫 작업 예약하기",
     "needsAttention": "확인 필요",
-    "everythingElse": "기타 모든 작업"
+    "everythingElse": "기타 모든 작업",
+    "subtitleDesktopWithCloud": "이 컴퓨터의 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 실행 예정이었던 작업이 있으면, 다시 열 때 {agent}이(가) 최근 7일 중 가장 최근 실행을 진행합니다. 클라우드 작업은 이 컴퓨터가 꺼져 있어도 제시간에 실행됩니다."
   },
   "scheduleDetail": {
     "runStatus": {

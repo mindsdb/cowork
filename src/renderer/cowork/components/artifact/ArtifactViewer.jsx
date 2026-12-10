@@ -60,6 +60,8 @@ import { useBlobImageSrc } from '../AttachmentThumbnail';
 import { Modal } from '../ui/Modal';
 import { ConfirmModal } from '../ConfirmModal';
 import { host } from '../../../platform/host';
+import { isCloudItem } from '../../lib/cloudItems';
+import MoveToCloudDialog from '../artifacts/MoveToCloudDialog';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
 import { useLiveApp } from '../../hooks/useLiveApp';
@@ -169,7 +171,9 @@ export function ArtifactViewer({
   onInlineSubmit = null,
 }) {
   const { t } = useTranslation('artifacts');
-  const orgMode = useOrgMode();
+  // A cloud artifact on the desktop (ENG-4938) opens on the org-mode paths,
+  // which reach the person's cloud through the pass-through.
+  const orgMode = useOrgMode() || isCloudItem(artifact);
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
   const displayPath = artifact?.displayPath || actionPath;
@@ -2175,6 +2179,18 @@ export function ArtifactViewer({
           threadStatus={(threadId) => (comments.threads || []).find((item) => item.id === threadId)?.status || null}
           onResolveThread={(threadId) => setCommentStatus(threadId, 'resolved')}
         />
+      )}
+
+      {/* Publishing from the desktop moves the artifact to the cloud first (ENG-4938). */}
+      {pub.moveRequest && (
+      <MoveToCloudDialog
+        open
+        artifact={artifact}
+        busy={pub.moveBusy}
+        error={pub.moveError}
+        onConfirm={pub.confirmMove}
+        onClose={pub.cancelMove}
+      />
       )}
 
       <ConfirmModal

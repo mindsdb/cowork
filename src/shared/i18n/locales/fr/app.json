@@ -283,5 +283,16 @@
   "deleteTasks": {
     "title": "{count, plural, one {Supprimer # tâche ?} other {Supprimer # tâches ?}}",
     "message": "Leur historique de conversation et les cellules de brouillon de chaque tâche seront supprimés. Cette action est irréversible."
+  },
+  "cloud": {
+    "label": "Cloud",
+    "inTheCloud": "Dans le cloud",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Connectez-vous pour voir votre cloud",
+    "signInBody": "Connectez-vous à MindsHub pour voir ici le contenu de votre cloud. Tout ce qui est sur cet ordinateur continue de fonctionner.",
+    "signIn": "Se connecter",
+    "unreachableTitle": "Impossible de joindre le cloud MindsHub pour le moment",
+    "unreachableBody": "Tout ce qui est sur cet ordinateur continue de fonctionner. Réessayez dans un instant.",
+    "retry": "Réessayer"
   }
 }

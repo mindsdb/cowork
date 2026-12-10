@@ -747,7 +747,7 @@
     "createTitle": "タスクをスケジュール",
     "editSubtitle": "変更は次回の実行から適用されます。",
     "createSubtitleWeb": "{agent}は、このタブを閉じていても自動で実行します。",
-    "createSubtitleDesktop": "{agent}は、MindsHubが開いている間に自動で実行します。",
+    "createSubtitleDesktop": "このコンピュータでは、MindsHub が開いている間に {agent} がこれを自動で実行します。",
     "promptLabel": "{agent}に何をしてほしいですか？",
     "promptPlaceholder": "{agent}に依頼する内容…",
     "when": "日時",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "保存して1回実行",
     "saving": "保存中…",
     "saveChanges": "変更を保存",
-    "schedule": "スケジュール"
+    "schedule": "スケジュール",
+    "createSubtitleCloud": "MindsHub クラウドでは、このコンピュータの電源が切れていても {agent} がこれを時間どおりに実行します。",
+    "location": {
+      "label": "どこで実行しますか?",
+      "local": "このコンピュータ",
+      "localDescription": "アプリが開いている間に実行されます。このコンピュータのファイルとコネクタを使えます。",
+      "cloud": "MindsHub クラウド",
+      "cloudDescription": "このコンピュータの電源が切れていても時間どおりに実行されます。クラウドのプロジェクトとコネクタを使います。",
+      "signInFirst": "クラウドでタスクを実行するには MindsHub にサインインしてください。",
+      "unreachable": "現在 MindsHub クラウドに接続できません。"
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "スケジュールを削除できませんでした。",
     "actionFailed": "スケジュールの操作に失敗しました。",
     "title": "スケジュール済みタスク",
-    "subtitleDesktop": "スケジュール済みタスクは{product}が開いている間に実行されます。閉じている間に実行予定があった場合、{agent}は再度開いた時に過去7日間で最も新しい1件を実行します。",
+    "subtitleDesktop": "このコンピュータのタスクは {product} が開いている間に実行されます。閉じている間に実行予定があった場合、再び開いたときに {agent} が過去 7 日間の最新の実行を行います。",
     "subtitleWeb": "スケジュール済みタスクはサーバー上で実行されるため、このタブを閉じていても実行されます。サーバーの停止中に実行予定があった場合、{agent}は復旧時に過去7日間で最も新しい1件を実行します。",
     "scheduleTask": "タスクをスケジュール",
     "searchPlaceholder": "スケジュール済みタスクを検索",
@@ -813,7 +823,8 @@
     "emptyDescription": "{agent}にタスクを繰り返し実行させましょう。月曜日のダイジェスト、1時間ごとのログチェック、毎日のKPIスナップショットなど。",
     "emptyAction": "最初のタスクをスケジュール",
     "needsAttention": "要対応",
-    "everythingElse": "その他"
+    "everythingElse": "その他",
+    "subtitleDesktopWithCloud": "このコンピュータのタスクは {product} が開いている間に実行されます。閉じている間に実行予定があった場合、再び開いたときに {agent} が過去 7 日間の最新の実行を行います。 クラウドのタスクは、このコンピュータの電源が切れていても時間どおりに実行されます。"
   },
   "scheduleDetail": {
     "runStatus": {

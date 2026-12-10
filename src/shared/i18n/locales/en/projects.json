@@ -747,7 +747,7 @@
     "createTitle": "Schedule a task",
     "editSubtitle": "Changes apply from the next run.",
     "createSubtitleWeb": "{agent} runs this on its own, even with this tab closed.",
-    "createSubtitleDesktop": "{agent} runs this on its own while MindsHub is open.",
+    "createSubtitleDesktop": "On this computer, {agent} runs this on its own while MindsHub is open.",
     "promptLabel": "What should {agent} do?",
     "promptPlaceholder": "Ask {agent} to…",
     "when": "When",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "Save and run once",
     "saving": "Saving…",
     "saveChanges": "Save changes",
-    "schedule": "Schedule"
+    "schedule": "Schedule",
+    "createSubtitleCloud": "In MindsHub cloud, {agent} runs this on time, even when this computer is off.",
+    "location": {
+      "label": "Where should this run?",
+      "local": "This computer",
+      "localDescription": "Runs while the app is open. Can use files and connectors on this computer.",
+      "cloud": "MindsHub cloud",
+      "cloudDescription": "Runs on time, even when this computer is off. Uses your cloud projects and connectors.",
+      "signInFirst": "Sign in to MindsHub to run tasks in the cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now."
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "Could not delete schedule.",
     "actionFailed": "Schedule action failed.",
     "title": "Scheduled Tasks",
-    "subtitleDesktop": "Scheduled tasks run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens.",
+    "subtitleDesktop": "Tasks on this computer run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens.",
     "subtitleWeb": "Scheduled tasks run on the server, even with this tab closed. If a run was due while the server was down, {agent} runs the latest one from the last 7 days when it's back.",
     "scheduleTask": "Schedule task",
     "searchPlaceholder": "Search scheduled tasks",
@@ -813,7 +823,8 @@
     "emptyDescription": "Have {agent} repeat a task — a Monday digest, an hourly log sweep, a daily KPI snapshot.",
     "emptyAction": "Schedule your first task",
     "needsAttention": "Needs attention",
-    "everythingElse": "Everything else"
+    "everythingElse": "Everything else",
+    "subtitleDesktopWithCloud": "Tasks on this computer run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens. Cloud tasks run on time, even when this computer is off."
   },
   "scheduleDetail": {
     "runStatus": {

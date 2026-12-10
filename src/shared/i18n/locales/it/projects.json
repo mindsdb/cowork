@@ -747,7 +747,7 @@
     "createTitle": "Pianifica un’attività",
     "editSubtitle": "Le modifiche si applicano dalla prossima esecuzione.",
     "createSubtitleWeb": "{agent} la esegue in autonomia, anche con questa scheda chiusa.",
-    "createSubtitleDesktop": "{agent} la esegue in autonomia mentre MindsHub è aperto.",
+    "createSubtitleDesktop": "Su questo computer, {agent} lo esegue da solo mentre MindsHub è aperto.",
     "promptLabel": "Cosa deve fare {agent}?",
     "promptPlaceholder": "Chiedi a {agent} di…",
     "when": "Quando",
@@ -785,7 +785,17 @@
     "saveAndRunOnce": "Salva ed esegui una volta",
     "saving": "Salvataggio…",
     "saveChanges": "Salva modifiche",
-    "schedule": "Pianifica"
+    "schedule": "Pianifica",
+    "createSubtitleCloud": "Nel cloud MindsHub, {agent} lo esegue in orario, anche quando questo computer è spento.",
+    "location": {
+      "label": "Dove deve essere eseguita?",
+      "local": "Questo computer",
+      "localDescription": "Viene eseguita mentre l'app è aperta. Può usare file e connettori di questo computer.",
+      "cloud": "Cloud MindsHub",
+      "cloudDescription": "Viene eseguita in orario, anche quando questo computer è spento. Usa i tuoi progetti e connettori del cloud.",
+      "signInFirst": "Accedi a MindsHub per eseguire attività nel cloud.",
+      "unreachable": "Impossibile raggiungere il cloud MindsHub in questo momento."
+    }
   },
   "scheduledView": {
     "sort": {
@@ -798,7 +808,7 @@
     "deleteFailed": "Impossibile eliminare la pianificazione.",
     "actionFailed": "Azione sulla pianificazione non riuscita.",
     "title": "Attività pianificate",
-    "subtitleDesktop": "Le attività pianificate vengono eseguite mentre {product} è aperto. Se un’esecuzione era prevista mentre era chiuso, alla riapertura {agent} esegue la più recente degli ultimi 7 giorni.",
+    "subtitleDesktop": "Le attività su questo computer vengono eseguite mentre {product} è aperto. Se un'esecuzione era prevista mentre era chiuso, {agent} esegue la più recente degli ultimi 7 giorni alla riapertura.",
     "subtitleWeb": "Le attività pianificate vengono eseguite sul server, anche con questa scheda chiusa. Se un’esecuzione era prevista mentre il server non era attivo, al suo ritorno {agent} esegue la più recente degli ultimi 7 giorni.",
     "scheduleTask": "Pianifica attività",
     "searchPlaceholder": "Cerca attività pianificate",
@@ -813,7 +823,8 @@
     "emptyDescription": "Fai ripetere un’attività a {agent}: un riepilogo del lunedì, un controllo orario dei log, un’istantanea giornaliera dei KPI.",
     "emptyAction": "Pianifica la tua prima attività",
     "needsAttention": "Richiede attenzione",
-    "everythingElse": "Tutto il resto"
+    "everythingElse": "Tutto il resto",
+    "subtitleDesktopWithCloud": "Le attività su questo computer vengono eseguite mentre {product} è aperto. Se un'esecuzione era prevista mentre era chiuso, {agent} esegue la più recente degli ultimi 7 giorni alla riapertura. Le attività nel cloud vengono eseguite in orario, anche quando questo computer è spento."
   },
   "scheduleDetail": {
     "runStatus": {

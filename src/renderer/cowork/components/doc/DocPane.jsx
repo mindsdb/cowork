@@ -58,6 +58,7 @@ import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 import '../artifact/artifactWorkspace.css';
 import './doc.css';
 import './docPane.css';
+import MoveToCloudDialog from '../artifacts/MoveToCloudDialog';
 
 // The app's own server, as the transport useDoc reads and writes through.
 const LOCAL_TRANSPORT = { fetchDoc, followDoc, postDocOps };
@@ -744,6 +745,17 @@ export default function DocPane({
       )}
       {version && <RestoreDialog history={history} shared={!!pub.publishedUrl} agentWriting={live} />}
       <RestoredNote history={history} />
+      {/* Publishing from the desktop moves the artifact to the cloud first (ENG-4938). */}
+      {pub.moveRequest && (
+      <MoveToCloudDialog
+        open
+        artifact={shareTarget}
+        busy={pub.moveBusy}
+        error={pub.moveError}
+        onConfirm={pub.confirmMove}
+        onClose={pub.cancelMove}
+      />
+      )}
     </section>
   );
 }
