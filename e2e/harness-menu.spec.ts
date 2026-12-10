@@ -29,7 +29,8 @@ for (const side of ['bottom', 'top'] as const) {
       ? frameBox.y - (menuBox.y + menuBox.height)
       : menuBox.y - (frameBox.y + frameBox.height);
     expect(Math.abs(gap - 8)).toBeLessThanOrEqual(1);
-    const codex = menu.getByRole('menuitemradio', { name: 'Codex', exact: true });
+    // Both Codex paths show, so each row names its path.
+    const codex = menu.getByRole('menuitemradio', { name: 'Codex · MindsHub', exact: true });
     await expect(codex).toBeInViewport({ ratio: 1 });
     await codex.click();
     const selection = page.getByRole('button', { name: /^Agents.*Codex · MindsHub$/ });
@@ -38,6 +39,20 @@ for (const side of ['bottom', 'top'] as const) {
     await expect(codex).toHaveAttribute('aria-checked', 'true');
   });
 }
+
+test('Factory can pick Codex on your sign-in, and says when its CLI is missing', async ({ page }) => {
+  await page.route('**/api/v1/coding/models?*', route => route.fulfill({ json: { items: [] } }));
+  await page.goto(fixture + '?surface=factory');
+  await page.getByRole('button', { name: /^Agents.*Claude · your sign-in$/ }).click();
+  const menu = page.getByRole('menu', { name: 'Who runs Start work' });
+  const rows = menu.getByRole('menuitemradio');
+  await expect(rows).toHaveText([/^Claude/, /^Codex · MindsHub/, /^Codex · your sign-in/]);
+  const own = menu.getByRole('menuitemradio', { name: 'Codex · your sign-in', exact: true });
+  await expect(own).toHaveAttribute('title', "The Codex CLI isn't installed on this computer");
+  await own.click();
+  await expect(page.getByRole('button', { name: /^Agents.*Codex · your sign-in$/ })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: "The Codex CLI isn't installed on this computer" })).toBeVisible();
+});
 
 for (const installed of [true, false]) {
   test(`the enabled chat picker selects Claude when its CLI is ${installed ? 'installed' : 'missing'}`, async ({ page }) => {

@@ -26,6 +26,7 @@ export const UNCOMMITTED_LIMIT = 20;
    ignoring case. */
 export const RESERVED_PORT_NAMES: readonly string[] = [
   'MINDSHUB_CODEX_API_KEY', 'CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'PATH', 'HOME', 'TERM', 'SHELL', 'USER',
+  'COWORK_HOOK_TOKEN', 'COWORK_SESSION_TOKEN', 'COWORK_TELEMETRY_TOKEN',
 ];
 
 export type WriterRole = 'build' | 'debug' | 'review';
@@ -40,6 +41,35 @@ export function validPartLabel(value: unknown): value is string {
   return length > 0 && length <= PROPOSAL_PART_LABEL_MAX_CHARS;
 }
 
+/* The characters Python's str.isspace() takes as white space, which the
+   sidecar's strip() and its regex `\s` match. */
+// eslint-disable-next-line no-control-regex
+const PYTHON_EDGE_SPACE = /^[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+|[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000]+$/g;
+// eslint-disable-next-line no-control-regex
+const REMOTE_IDENTITY_FORBIDDEN = /[\x09-\x0d\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028-\u2029\u202f\u205f\u3000\x00-\x1f\\:?#]/;
+
+/* The fields of a Project's repository that say whether it has a remote. */
+export interface RepositoryRemote {
+  readonly repository?: string | null;
+  readonly source_url?: string | null;
+}
+
+/* Whether a Project's repository names a remote. Mirrors has_remote_identity()
+   in cowork-server's cowork/factory/work_item_repositories.py: an
+   `owner/name` identity of two or more parts, none empty, `.` or `..`, with
+   no white space, control character, `\`, `:`, `?` or `#`, and no
+   `source_url` that is a path on a computer. A checkout with no remote runs
+   in place, with no worktree (runs_as_folder() there). */
+export function hasRemoteIdentity(resource: RepositoryRemote): boolean {
+  const sourceUrl = resource.source_url ?? '';
+  const local = sourceUrl.replace(PYTHON_EDGE_SPACE, '');
+  if (sourceUrl !== '' && (local.startsWith('/') || /^[A-Za-z]:[\\/]/.test(local))) return false;
+  const identity = resource.repository ?? '';
+  const segments = identity.split('/');
+  return segments.length >= 2 && segments.every((part) => part !== '' && part !== '.' && part !== '..')
+    && !REMOTE_IDENTITY_FORBIDDEN.test(identity);
+}
+
 export interface WorktreeOpening {
   ask_id: string;
   opened_seq: number;
@@ -48,6 +78,13 @@ export interface WorktreeOpening {
   part_label?: string;
 }
 
+/* Why a busy holder never turns idle on its own. Mirrors HolderReason in
+   cowork.factory.branch_worktrees. holder_codex_terminal: the one holder is
+   a Codex tab whose turns Cowork can't see, so it reads busy until the user
+   ends it, and Start offers End agent rather than a wait. */
+export const HOLDER_REASONS = ['holder_codex_terminal'] as const;
+export type HolderReason = (typeof HOLDER_REASONS)[number];
+
 /* The agent that holds a branch's folder now. */
 export interface WorktreeHolder {
   /* The holding agents' names, comma-joined; never a refusal code. */
@@ -55,6 +92,9 @@ export interface WorktreeHolder {
   holder_session_id: string | null;
   /* The holder is mid-turn, still preparing, or shared: Start waits. */
   holder_busy: boolean;
+  /* Set only beside holder_busy, when Start waits on the user's End agent
+     rather than on the holder. Absent from an older sidecar's answer. */
+  holder_reason?: HolderReason | null;
   /* An idle holder with background tasks: Start freezes them with the agent. */
   holder_background: boolean;
   /* When the holder entered its current state, as an ISO time. */
@@ -164,6 +204,7 @@ export function validPorts(value: unknown): value is Record<string, number> {
 function validHolder(value: unknown): value is WorktreeHolder {
   return record(value) && nullableText(value.held_by) && nullableText(value.holder_session_id)
     && typeof value.holder_busy === 'boolean' && typeof value.holder_background === 'boolean'
+    && (value.holder_reason === undefined || value.holder_reason === null || (HOLDER_REASONS as readonly unknown[]).includes(value.holder_reason))
     && (value.holder_state_since === null || (typeof value.holder_state_since === 'string' && !Number.isNaN(Date.parse(value.holder_state_since))));
 }
 

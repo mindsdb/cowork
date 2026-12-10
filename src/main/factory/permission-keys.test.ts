@@ -7,6 +7,7 @@ import {
   claudeConfigDirFromEnv,
   claudeConfigLocations,
   diskConfigFiles,
+  argsNameLinearOrGitHub,
   isLinearOrGitHubServer,
   pluginToolServerName,
   readClaudePermissionKeys,
@@ -231,10 +232,10 @@ describe('readClaudePermissionKeys', () => {
     const keys = await readClaudePermissionKeys(sources(files));
     expect(keys.unreadable).toEqual([]);
     expect(keys.mcpServers).toEqual([
-      { name: 'linear', toolServer: 'linear', url: 'https://mcp.linear.app/mcp', command: null, source: { kind: 'user' } },
-      { name: 'db tools', toolServer: 'db_tools', url: null, command: 'npx', source: { kind: 'local', projectPath: MAIN } },
-      { name: 'github', toolServer: 'github', url: null, command: '/usr/local/bin/github-mcp-server', source: { kind: 'project' } },
-      { name: 'corp.search', toolServer: 'corp_search', url: 'https://search.corp.example/mcp', command: null, source: { kind: 'managed' } },
+      { name: 'linear', toolServer: 'linear', url: 'https://mcp.linear.app/mcp', command: null, argsNameLinearOrGitHub: false, source: { kind: 'user' } },
+      { name: 'db tools', toolServer: 'db_tools', url: null, command: 'npx', argsNameLinearOrGitHub: false, source: { kind: 'local', projectPath: MAIN } },
+      { name: 'github', toolServer: 'github', url: null, command: '/usr/local/bin/github-mcp-server', argsNameLinearOrGitHub: false, source: { kind: 'project' } },
+      { name: 'corp.search', toolServer: 'corp_search', url: 'https://search.corp.example/mcp', command: null, argsNameLinearOrGitHub: false, source: { kind: 'managed' } },
     ]);
   });
 
@@ -264,6 +265,20 @@ describe('readClaudePermissionKeys', () => {
     for (const value of planted) expect(text).not.toContain(value);
   });
 
+  it('notes a server whose arguments name GitHub, and keeps none of their values', async () => {
+    const files = {
+      [`${HOME}/.claude.json`]: json({
+        mcpServers: { gh: { command: 'npx', args: ['-y', '@modelcontextprotocol/server-github', '--token', 'github_pat_PLANTED'] } },
+      }),
+    };
+    const keys = await readClaudePermissionKeys(sources(files));
+    expect(keys.mcpServers).toEqual([
+      { name: 'gh', toolServer: 'gh', url: null, command: 'npx', argsNameLinearOrGitHub: true, source: { kind: 'user' } },
+    ]);
+    expect(isLinearOrGitHubServer(keys.mcpServers[0])).toBe(true);
+    expect(JSON.stringify(keys)).not.toContain('github_pat_PLANTED');
+  });
+
   describe('plugins', () => {
     const marketPlugin = (name: string): string => `/p/cache/market/${name}/1.0.0`;
 
@@ -279,8 +294,8 @@ describe('readClaudePermissionKeys', () => {
       };
       const keys = await readClaudePermissionKeys(sources(files));
       expect(keys.mcpServers).toEqual([
-        { name: 'linear', toolServer: 'plugin_Tools_linear', url: 'https://mcp.linear.app/mcp', command: null, source: { kind: 'plugin', pluginId: 'tools@market' } },
-        { name: 'database-tools', toolServer: 'plugin_my_plugin_database-tools', url: null, command: 'db', source: { kind: 'plugin', pluginId: 'my.plugin@market' } },
+        { name: 'linear', toolServer: 'plugin_Tools_linear', url: 'https://mcp.linear.app/mcp', command: null, argsNameLinearOrGitHub: false, source: { kind: 'plugin', pluginId: 'tools@market' } },
+        { name: 'database-tools', toolServer: 'plugin_my_plugin_database-tools', url: null, command: 'db', argsNameLinearOrGitHub: false, source: { kind: 'plugin', pluginId: 'my.plugin@market' } },
       ]);
     });
 
@@ -540,6 +555,7 @@ describe('isLinearOrGitHubServer', () => {
     toolServer: 'notes',
     url: null,
     command: null,
+    argsNameLinearOrGitHub: false,
     source: { kind: 'user' },
     ...fields,
   });
@@ -550,6 +566,14 @@ describe('isLinearOrGitHubServer', () => {
     expect(isLinearOrGitHubServer(server({ url: 'https://api.githubcopilot.com/mcp/' }))).toBe(true);
     expect(isLinearOrGitHubServer(server({ command: '/usr/local/bin/GitHub-MCP-Server' }))).toBe(true);
     expect(isLinearOrGitHubServer(server({ name: 'plugin:tools:linear', toolServer: 'plugin_tools_linear' }))).toBe(true);
+  });
+
+  it('matches a server whose arguments name linear or github', () => {
+    expect(isLinearOrGitHubServer(server({ command: 'npx', argsNameLinearOrGitHub: true }))).toBe(true);
+    expect(argsNameLinearOrGitHub(['-y', '@modelcontextprotocol/server-GitHub'])).toBe(true);
+    expect(argsNameLinearOrGitHub(['-y', 'mcp-remote', 'https://mcp.linear.app/sse'])).toBe(true);
+    expect(argsNameLinearOrGitHub(['-y', 'notes-mcp', 3])).toBe(false);
+    expect(argsNameLinearOrGitHub('github')).toBe(false);
   });
 
   it('does not match another server', () => {
@@ -616,6 +640,14 @@ describe('diskConfigFiles', () => {
     await writeFile(join(dir, 'config.toml'), Buffer.from([0x23, 0x20, 0xe9, 0x0a]));
     await expect(diskConfigFiles.readText(join(dir, 'config.toml'), 1024, { strictUtf8: true })).rejects.toMatchObject({ code: 'EILSEQ' });
     expect(await diskConfigFiles.readText(join(dir, 'config.toml'), 1024)).toBe('# \uFFFD\n');
+  });
+
+  it('keeps a leading byte-order mark in strict text only when asked, and always in lenient text', async () => {
+    await writeFile(join(dir, 'plugin.json'), Buffer.from([0xef, 0xbb, 0xbf, 0x7b, 0x7d]));
+    const path = join(dir, 'plugin.json');
+    expect(await diskConfigFiles.readText(path, 1024, { strictUtf8: true, keepBom: true })).toBe('\uFEFF{}');
+    expect(await diskConfigFiles.readText(path, 1024, { strictUtf8: true })).toBe('{}');
+    expect(await diskConfigFiles.readText(path, 1024)).toBe('\uFEFF{}');
   });
 
   it('feeds the reader real files', async () => {

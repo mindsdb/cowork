@@ -51,16 +51,18 @@ vi.mock('../coding-resume', async (importOriginal) => ({
 import * as home from '../cowork-home';
 import { WorkspaceStore } from './workspace';
 import type { AgentStops } from './agent-stop';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import { IPC } from '../../shared/ipc-channels';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
+import type { LaunchPreflight } from './launch-checks';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import type { RestorableTab } from '../../shared/factory-contract';
+import type { HostedTabSpawned, RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
-  quitAskAgents, readGitBlob, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, spelledRealpath,
+  quitAskAgents, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, rememberPreflight, spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
 import type { RestorableTabsResult } from './launch-client';
@@ -277,6 +279,7 @@ describe('the launch IPC', () => {
   function launcher() {
     return {
       preflight: vi.fn(async () => [{ code: 'effort_env_exported', level: 'warning' }]),
+      projectChecks: vi.fn(async () => [{ code: 'sideload_no_worktree', level: 'warning' }]),
       launch: vi.fn(async () => ({ ok: false, refusal: { code: 'go_unanswered' } })),
       agents: vi.fn(() => [{ sessionId: 's1' }]),
       end: vi.fn(async () => ({ ok: true })),
@@ -300,12 +303,28 @@ describe('the launch IPC', () => {
     const fake = launcher();
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop)).toEqual([{ code: 'effort_env_exported', level: 'warning' }]);
+    /* The window's read names no harness, so the launcher reads Claude Code's. */
+    expect(fake.preflight).toHaveBeenCalledExactlyOnceWith(undefined);
+    const context = { projectId: 'proj_alpha', flowAgent: 'start_work' };
+    expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromTop, context)).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+    expect(fake.projectChecks).toHaveBeenCalledExactlyOnceWith(context);
+    /* A malformed context runs no checks. */
+    for (const malformed of [undefined, { projectId: 7, flowAgent: 'start_work' }, { projectId: 'proj_alpha', flowAgent: 'chef' }]) {
+      expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromTop, malformed)).toEqual([]);
+    }
+    expect(fake.projectChecks).toHaveBeenCalledTimes(1);
     expect(await call(IPC.FACTORY_MEMORY_READ, fromTop)).toEqual({ level: 'warning', swap: '32.00M' });
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1');
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, undefined);
-    const options = { expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'effort_env_exported', level: 'warning' }] };
+    const options = {
+      expectedOpenedSeq: 8, acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }],
+      checkContext: { projectId: 'proj_alpha', flowAgent: 'start_work' },
+    };
     await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, options);
+    fake.launch.mockClear();
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { ...options, checkContext: { projectId: '' } });
+    expect(fake.launch).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_HELD_SETUP, fromTop, 'ask_1')).toMatchObject({ code: 'setup_failed' });
     expect(call(IPC.FACTORY_AGENTS, fromTop)).toEqual([{ sessionId: 's1' }]);
     call(IPC.FACTORY_TERMINAL_PAGE, fromTop, 's1', 4);
@@ -318,6 +337,62 @@ describe('the launch IPC', () => {
     expect(await call(IPC.FACTORY_END_AGENT, fromTop, AGENT, [])).toEqual({ ok: true });
     expect(await call(IPC.FACTORY_END_AGENT, fromTop, AGENT, null)).toEqual({ ok: true });
     expect(fake.end.mock.calls).toEqual([[AGENT, ['ask_1', 'ask_2']], [AGENT, []], [AGENT, null]]);
+  });
+
+  it('passes a hosted harness to the preflight and the launch, and refuses any other', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'codex_tab');
+    expect(fake.preflight).toHaveBeenLastCalledWith('codex_tab');
+    for (const harness of ['codex_engine', 'codex', 7, null]) {
+      expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, harness)).toEqual([]);
+    }
+    expect(fake.preflight).toHaveBeenCalledOnce();
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab' });
+    expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
+    for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: 'wi_12', expectedOpenedSeq: 3 }]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it('passes a Codex tab’s checkouts to the preflight and the launch, with ~ expanded and their base refs, and refuses a malformed list', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const checkouts = [
+      { path: '/w/repo', baseRef: 'refs/heads/wi-12', includeCopy: true }, { path: '~/src/app', baseRef: null, includeCopy: false },
+      { path: '~', baseRef: 'main', includeCopy: false, extra: true },
+    ];
+    const expanded = [
+      { path: '/w/repo', baseRef: 'refs/heads/wi-12', includeCopy: true }, { path: path.join(os.homedir(), 'src/app'), baseRef: null, includeCopy: false },
+      { path: os.homedir(), baseRef: 'main', includeCopy: false },
+    ];
+    await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'codex_tab', checkouts);
+    expect(fake.preflight).toHaveBeenLastCalledWith('codex_tab', expanded);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab', codexCheckouts: checkouts });
+    expect(fake.launch).toHaveBeenLastCalledWith('ask_1', undefined, { harness: 'codex_tab', codexCheckouts: expanded });
+    /* A base ref Git wouldn't take passes here; the config read refuses it before it runs Git. */
+    await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'codex_tab', [{ path: '/w/repo', baseRef: '--output=x', includeCopy: true }]);
+    expect(fake.preflight).toHaveBeenLastCalledWith('codex_tab', [{ path: '/w/repo', baseRef: '--output=x', includeCopy: true }]);
+    const at = (checkout: string) => ({ path: checkout, baseRef: null, includeCopy: false });
+    const malformed: unknown[] = [
+      'not-a-list', [7], ['/w/repo'], [null], [{ path: '/w/repo' }], [{ path: '/w/repo', baseRef: 7, includeCopy: false }], [{ baseRef: null, includeCopy: false }],
+      [{ path: '/w/repo', baseRef: null }], [{ path: '/w/repo', baseRef: 'main', includeCopy: 'yes' }],
+      [at('relative/repo')], [at('/w/../etc')], [at('~user/repo')], [at('/w/repo\0')], [at('/'.padEnd(4097, 'a'))],
+      Array.from({ length: 65 }, (_, index) => at(`/w/repo-${index}`)),
+    ];
+    for (const list of malformed) {
+      expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'codex_tab', list)).toEqual([]);
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { harness: 'codex_tab', codexCheckouts: list }))
+        .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    /* Only a Codex tab names its checkouts. */
+    expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, 'claude_code', [at('/w/repo')])).toEqual([]);
+    expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromTop, undefined, [at('/w/repo')])).toEqual([]);
+    expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { codexCheckouts: [at('/w/repo')] }))
+      .toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    expect(fake.preflight).toHaveBeenCalledTimes(2);
+    expect(fake.launch).toHaveBeenCalledOnce();
   });
 
   it('answers the permission read with the reading alone, never the user’s rules', async () => {
@@ -458,6 +533,8 @@ describe('the launch IPC', () => {
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
     expect(await call(IPC.FACTORY_LAUNCH, fromSubframe, 'ask_1')).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     expect(await call(IPC.FACTORY_LAUNCH_PREFLIGHT, fromSubframe)).toEqual([]);
+    expect(await call(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, fromSubframe, { projectId: 'proj_alpha', flowAgent: 'start_work' })).toEqual([]);
+    expect(fake.projectChecks).not.toHaveBeenCalled();
     expect(await call(IPC.FACTORY_MEMORY_READ, fromSubframe)).toBeNull();
     expect(readFactoryMemory).not.toHaveBeenCalled();
     expect(call(IPC.FACTORY_AGENTS, fromSubframe)).toEqual([]);
@@ -657,6 +734,36 @@ describe('the restore IPC', () => {
     expect(fake.relaunch).toHaveBeenCalledExactlyOnceWith(AGENT, { intent: 'resume', announce: true, seq: 41 });
   });
 
+  it('resumes a Codex agent as a Codex tab', async () => {
+    const fake = launcher([exited({ harness: 'codex_tab' })]);
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_RESUME_AGENT, fromTop, AGENT)).toEqual({ ok: true });
+    expect(fake.relaunch).toHaveBeenCalledExactlyOnceWith(AGENT, { intent: 'resume', harness: 'codex_tab', announce: true, seq: 41 });
+  });
+
+  it('passes Start again for a well-formed session from the top frame only', async () => {
+    const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT)).toEqual({ ok: true });
+    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, undefined);
+    expect(await call(IPC.FACTORY_START_AGAIN, fromSubframe, AGENT)).toEqual({ ok: false, reason: 'not_main_frame' });
+    for (const sessionId of [undefined, 7, `${AGENT}/..`, AGENT.toUpperCase()]) {
+      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, sessionId)).toEqual({ ok: false, reason: 'not_found' });
+    }
+    expect(fake.startAgain).toHaveBeenCalledOnce();
+  });
+
+  it("passes the agent row's launch seq with Start again, and refuses one that is no launch seq", async () => {
+    const fake = { ...launcher(), startAgain: vi.fn(async () => ({ ok: true })) };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
+    expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, 43)).toEqual({ ok: true });
+    expect(fake.startAgain).toHaveBeenCalledExactlyOnceWith(AGENT, 43);
+    for (const launchSeq of [0, -1, 1.5, '43', null, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(await call(IPC.FACTORY_START_AGAIN, fromTop, AGENT, launchSeq)).toEqual({ ok: false, reason: 'not_found' });
+    }
+    expect(fake.startAgain).toHaveBeenCalledOnce();
+  });
+
   it("drops a Resume's answer once the document changed during the relaunch", async () => {
     const fake = launcher();
     let navigate!: () => void;
@@ -799,7 +906,7 @@ describe('the quit dialog list', () => {
   function tab(sessionId: string, title: string | null, label: string | null): RestorableTab {
     return {
       session_id: sessionId, launch_seq: 1, name: 'x', flow_agent: 'build', work_item_id: null, work_item_title: title,
-      project_label: label, state: 'working', tab_open: true, pid: 1, harness_session_id: null,
+      project_label: label, state: 'working', tab_open: true, pid: 1, harness: 'claude_code', harness_session_id: null,
     };
   }
 
@@ -900,8 +1007,20 @@ describe('quit recovery storage', () => {
       const closedRelaunch: LaunchRecovery = { scope: 'org-a', sessionId, operation: {
         kind: 'row', seq: 42, visible: null, spawn: null, exit: { quitting: false, exit_code: null },
       } };
-      restored.save([entry, sequenced, cancellation, legacyRelease, release, closedRelaunch]);
-      expect(launchRecoveryStore(dir).load()).toEqual([entry, sequenced, cancellation, legacyRelease, release, closedRelaunch]);
+      /* A spawn row takes the conversation id HostedTabSpawned takes: Claude
+         Code's v4 id, a Codex tab's id of any UUID version, or none on a
+         Codex tab whose first id hasn't reached Cowork. */
+      const spawn = { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', pid: 4242, cwd: '/w/main', worktree: 'wt_1',
+        extra_dirs: ['/w/other'], resume_effort: 'high', permission_pick: null, cowork_tools: 'flags' } satisfies HostedTabSpawned;
+      const spawnedWith = (harnessSessionId: unknown) => ({ scope: 'org-a', sessionId, operation: {
+        kind: 'row', seq: 42, visible: true, spawn: { ...spawn, harness_session_id: harnessSessionId }, exit: null } });
+      const spawned = spawnedWith(spawn.harness_session_id);
+      const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
+        spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
+      restored.save(rows);
+      expect(launchRecoveryStore(dir).load()).toEqual(rows);
+      fs.writeFileSync(journal, JSON.stringify([spawned, spawnedWith('--last'), spawnedWith(`../${spawn.harness_session_id}`), spawnedWith(7)]));
+      expect(restored.load()).toEqual([spawned]);
       fs.writeFileSync(journal, JSON.stringify([entry, { ...entry, sessionId: '../invalid' },
         { ...entry, operation: { kind: 'release', seq: null } },
         { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: null, pid: 0 } } },
@@ -912,6 +1031,21 @@ describe('quit recovery storage', () => {
       expect(restored.load()).toEqual([]);
       restored.save([]);
       expect(fs.existsSync(journal)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("drops a spawn write whose cowork_tools the sidecar can't take, as an older build saved it", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'factory-cleanup-'));
+    const spawn = { harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-000000000009', pid: 12, cwd: '/w/repo', worktree: 'wt_1',
+      extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'local_entry' as const };
+    const row = (written: unknown): LaunchRecovery => ({ scope: 'org-a', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001',
+      operation: { kind: 'row', seq: 41, visible: null, spawn: written as typeof spawn, exit: null } });
+    const older = { ...spawn, cowork_tools: undefined };
+    try {
+      fs.writeFileSync(path.join(dir, 'factory-launch-cleanup.json'), JSON.stringify([row(spawn), row(older), row({ ...spawn, cowork_tools: 'plugin' })]));
+      expect(launchRecoveryStore(dir).load()).toEqual([row(spawn)]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -944,6 +1078,21 @@ describe('forkFactoryPtyHost', () => {
     expect(sent[0]).toMatchObject({ type: 'write', data: 'ts_1', restore });
     expect(sent[1]).not.toHaveProperty('restore');
     expect(sent.slice(2)).toEqual([{ type: 'restore-hook', startedAt: 900, head: 'ts1' }, { type: 'restore-unwatch', id: 'ts_1' }]);
+  });
+
+  /* The relay answers a PreToolUse that waits for the Enter's receipt after
+     ENTER_RECEIPT_WAIT_MS at most, so the host must not write the Enter
+     past the time the launcher gave it. */
+  it("marks Cowork's Enter for the host, which refuses it while a dialog shows and from its own deadline on, and no other write", () => {
+    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+    vi.mocked(utilityProcess.fork).mockReturnValueOnce(child as unknown as Electron.UtilityProcess);
+    const host = forkFactoryPtyHost();
+    const enterBy = Date.now() + ENTER_WRITE_WINDOW_MS;
+    void host.writeWithReceipt('fix the intro');
+    void host.writeWithReceipt('\r', undefined, enterBy);
+    const sent = child.postMessage.mock.calls.map(([message]) => message);
+    expect(sent[0]).not.toHaveProperty('enter');
+    expect(sent[1]).toMatchObject({ type: 'write', data: '\r', enter: true, expiresAt: enterBy });
   });
 });
 
@@ -1100,59 +1249,6 @@ describe('mainCheckoutRoot', () => {
     expect(await mainCheckoutRoot(checkout, GIT_ENV)).toBeNull();
     expect(await mainCheckoutRoot(plain, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root })).toBeNull();
   });
-
-  describe('readGitBlob', () => {
-    const repo = path.join(root, 'shared');
-    fs.mkdirSync(path.join(repo, '.claude'), { recursive: true });
-    git(repo, 'init', '-q');
-    fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), '{"permissions":{"defaultMode":"dontAsk"}}');
-    git(repo, 'add', '.');
-    git(repo, 'commit', '-q', '-m', 'base');
-    git(repo, 'branch', 'base');
-    fs.writeFileSync(path.join(repo, '.claude', 'settings.json'), '{"permissions":{}}');
-    git(repo, 'commit', '-q', '-am', 'checkout');
-    const failure = (promise: Promise<string>) => promise.then(() => 'read', (error: NodeJS.ErrnoException) => error.code ?? 'failed');
-
-    it('reads the file at the base ref, not the working tree’s', async () => {
-      expect(await readGitBlob(repo, 'base', '.claude/settings.json', 1024, GIT_ENV)).toBe('{"permissions":{"defaultMode":"dontAsk"}}');
-      const sha = execFileSync('git', ['-C', repo, 'rev-parse', 'base'], { env: GIT_ENV }).toString().trim();
-      expect(await readGitBlob(repo, sha, '.claude/settings.json', 1024, GIT_ENV)).toBe('{"permissions":{"defaultMode":"dontAsk"}}');
-    });
-
-    it('fails with ENOENT for a path the ref’s commit doesn’t have, and EFBIG past the bound', async () => {
-      expect(await failure(readGitBlob(repo, 'base', '.claude/settings.local.json', 1024, GIT_ENV))).toBe('ENOENT');
-      expect(await failure(readGitBlob(repo, 'base', '.claude/settings.json', 8, GIT_ENV))).toBe('EFBIG');
-    });
-
-    it('fails with no errno for a ref that names no commit, so the file reads as unread, never as missing', async () => {
-      expect(await failure(readGitBlob(repo, 'no-such-branch', '.claude/settings.json', 1024, GIT_ENV))).toBe('failed');
-      expect(await failure(readGitBlob(repo, 'refs/heads/no-such-branch', '.claude/settings.json', 1024, GIT_ENV))).toBe('failed');
-    });
-
-    it('reads a base branch that is only on origin, as the worktree manager resolves it, and a full ref as it is', async () => {
-      const clone = path.join(root, 'clone');
-      execFileSync('git', ['clone', '-q', repo, clone], { env: GIT_ENV, stdio: 'ignore' });
-      expect(execFileSync('git', ['-C', clone, 'branch', '--list', 'base'], { env: GIT_ENV }).toString()).toBe('');
-      expect(await readGitBlob(clone, 'base', '.claude/settings.json', 1024, GIT_ENV)).toBe('{"permissions":{"defaultMode":"dontAsk"}}');
-      expect(await readGitBlob(clone, 'refs/remotes/origin/base', '.claude/settings.json', 1024, GIT_ENV))
-        .toBe('{"permissions":{"defaultMode":"dontAsk"}}');
-      expect(await readGitBlob(repo, 'refs/heads/base', '.claude/settings.json', 1024, GIT_ENV)).toBe('{"permissions":{"defaultMode":"dontAsk"}}');
-    });
-
-    it('reads a local branch before origin’s of the same name, as the worktree manager does', async () => {
-      const clone = path.join(root, 'clone-ahead');
-      execFileSync('git', ['clone', '-q', '-b', 'base', repo, clone], { env: GIT_ENV, stdio: 'ignore' });
-      fs.writeFileSync(path.join(clone, '.claude', 'settings.json'), '{"permissions":{"defaultMode":"plan"}}');
-      git(clone, 'commit', '-q', '-am', 'local');
-      expect(await readGitBlob(clone, 'base', '.claude/settings.json', 1024, GIT_ENV)).toBe('{"permissions":{"defaultMode":"plan"}}');
-    });
-
-    it('fails with no errno for a folder outside git, a folder at the path, or a git that can’t run', async () => {
-      expect(await failure(readGitBlob(plain, 'base', '.claude/settings.json', 1024, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root }))).toBe('failed');
-      expect(await failure(readGitBlob(repo, 'base', '.claude', 1024, GIT_ENV))).toBe('failed');
-      expect(await failure(readGitBlob(repo, 'base', '.claude/settings.json', 1024, { ...GIT_ENV, PATH: '/nonexistent' }))).toBe('failed');
-    });
-  });
 });
 
 describe('createClaudeVersionCache', () => {
@@ -1184,6 +1280,27 @@ describe('createClaudeVersionCache', () => {
     expect(await versions.get(ENV)).toBeNull();
     expect(read).toHaveBeenCalledOnce();
     versions.remember('2.1.337');
+    expect(await versions.get(ENV)).toBe('2.1.337');
+  });
+
+  it('keeps a Claude Code preflight’s version, with no read', async () => {
+    const read = vi.fn(async () => '2.1.300');
+    const versions = createClaudeVersionCache(read);
+    const claude: LaunchPreflight = { checks: [], harnessVersion: '2.1.337', launch: null };
+    expect(rememberPreflight(versions, 'claude_code', claude)).toBe(claude);
+    expect(await versions.get(ENV)).toBe('2.1.337');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('never takes a Codex preflight’s version for Claude Code’s', async () => {
+    const read = vi.fn(async () => '2.1.300');
+    const versions = createClaudeVersionCache(read);
+    const codex: LaunchPreflight = { checks: [], harnessVersion: '0.174.0', launch: null };
+    expect(rememberPreflight(versions, 'codex_tab', codex)).toBe(codex);
+    expect(await versions.get(ENV)).toBe('2.1.300');
+    expect(read).toHaveBeenCalledWith(ENV);
+    rememberPreflight(versions, 'claude_code', { checks: [], harnessVersion: '2.1.337', launch: null });
+    rememberPreflight(versions, 'codex_tab', codex);
     expect(await versions.get(ENV)).toBe('2.1.337');
   });
 });

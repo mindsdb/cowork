@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MalformedBody } from '../health/parseHelpers';
-import { agentProposal, coordinatorRoute, parseAskProposal, type AskProposal, type FactoryAsk } from './types';
+import {
+  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, type AskProposal, type FactoryAsk,
+} from './types';
+import { ask } from '../inbox/inboxFixtures';
 
 /* A copy of a coordinator's proposal as cowork-server's Proposal model
    dumps it into the snapshot, with the fields the card doesn't read. The
@@ -25,8 +28,22 @@ describe("a next-agent ask's proposal", () => {
       .toMatchObject({ model: null, effort: null, launch_mode: null, proposed_by_session_id: null, proposed_by_name: null });
     expect(parseAskProposal({ ...stored, part_label: 'a' })?.part_label).toBe('a');
     expect(() => parseAskProposal({ ...stored, part_label: 7 })).toThrow(MalformedBody);
+    /* A hand-off's or a first agent's opening words on each harness its card can pick. */
+    const heads = { claude_code: 'Answer, with skills.', codex_engine: 'Answer, with skills.', codex_tab: 'Answer.' };
+    expect(parseAskProposal({ ...stored, start_line_heads: heads })?.start_line_heads).toEqual(heads);
+    expect(parseAskProposal({ ...stored, start_line_heads: null })).not.toHaveProperty('start_line_heads');
     expect(parseAskProposal(null)).toBeNull();
     expect(parseAskProposal(undefined)).toBeNull();
+  });
+
+  it('keeps the base branch each selected repository names, which the go makes its worktree at', () => {
+    const repositories = [
+      { resource_id: 'res_web', repo: 'acme/web', base_branch: 'release/2.1', branch_created_at: null },
+      { resource_id: 'res_api' },
+    ];
+    expect(parseAskProposal({ ...stored, repositories })?.repositories).toEqual([
+      { resource_id: 'res_web', base_branch: 'release/2.1' }, { resource_id: 'res_api', base_branch: null },
+    ]);
   });
 
   /* Start sends the start line as the user's own prompt, and the card names
@@ -51,6 +68,11 @@ describe("a next-agent ask's proposal", () => {
     ['an Ultracode that is no switch', { ultracode: 'yes' }],
     ['repositories that are no list', { repositories: 'repo-1' }],
     ['a repository with no resource id', { repositories: [{ repo: 'mindsdb/cowork' }] }],
+    ['a base branch that is no text', { repositories: [{ resource_id: 'res_web', base_branch: 7 }] }],
+    ['opening words that are no map', { start_line_heads: ['Answer.'] }],
+    ['opening words for a harness the card never picks', { start_line_heads: { anton: 'Answer.' } }],
+    ['opening words that are no text', { start_line_heads: { codex_tab: 7 } }],
+    ['empty opening words', { start_line_heads: { codex_tab: '' } }],
   ])('refuses a proposal with %s', (_label, fields) => {
     expect(() => parseAskProposal({ ...stored, ...fields })).toThrow(MalformedBody);
   });
@@ -91,9 +113,17 @@ describe("a next-agent ask's proposal", () => {
     expect(agentProposal(ask)?.startable ?? null).toBe(startable);
   });
 
-  it('shows no card for a Codex tab proposal, which this build never starts', () => {
-    const ask = { kind: 'next_agent', proposal: parseAskProposal({ ...stored, harness: 'codex_tab', effort: 'ultra' }) } as FactoryAsk;
-    expect(agentProposal(ask)).toBeNull();
+  /* A Codex tab runs on the user's own sign-in with no launch mode, and a
+     coordinator proposes later agents on Claude Code alone. */
+  it.each([
+    ['a first agent', 'start_work', null, true],
+    ['a hand-off of Build', 'build', { kind: 'next' }, true],
+    ["Cowork's own Build with no hand-off", 'build', null, null],
+  ] as const)("shows a Codex tab proposal's card for %s with Start on: %s", (_label, flowAgent, handoff, startable) => {
+    const proposal = parseAskProposal({ ...stored, flow_agent: flowAgent, harness: 'codex_tab', launch_mode: null, effort: 'ultra' });
+    const ask = { kind: 'next_agent', proposal, handoff: handoff && { ...handoff, flow_agent: 'start_work', report_written: true } } as FactoryAsk;
+    expect(agentProposal(ask)?.startable ?? null).toBe(startable);
+    expect(agentProposal({ ...ask, proposal: { ...proposal!, launch_mode: 'own_login' } })).toBeNull();
   });
 
   /* The Codex engine starts a first agent alone, so a later agent's proposal
@@ -140,5 +170,34 @@ describe("a coordinator's later-agent proposal's route", () => {
     expect(coordinatorRoute(first, [first, { ...handoff, proposal: { ...handoff.proposal!, flow_agent: 'start_work' } } as FactoryAsk]))
       .toBeNull();
     expect(coordinatorRoute(handoff, [coordinator, handoff])).toBeNull();
+  });
+});
+
+describe('an Anton ask', () => {
+  /* As cowork-server's anton_stream adapter opens a question or a write
+     approval: a question that names the chat and the question it answers. */
+  const anton = ask('anton-1', { kind: 'question', source: 'anton_stream', harness: 'anton', session_id: 'conv-1',
+    work_item_id: 'wi_12', conversation_id: 'conv-1', question_id: 'ask:1' });
+
+  it('is a question from the anton_stream producer that names its chat and question, and shows on its work item', () => {
+    expect(isAntonAsk(anton)).toBe(true);
+    expect(isWorkItemCard(anton)).toBe(true);
+  });
+
+  it.each([
+    ['another producer', { source: 'engine' as const }],
+    ['another harness', { harness: 'codex_engine' as const }],
+    ['a permission', { kind: 'permission' as const }],
+    ['no chat', { conversation_id: null }],
+    ['no question', { question_id: undefined }],
+    ['an empty question id', { question_id: '' }],
+  ])('is not one with %s', (_label, fields) => {
+    expect(isAntonAsk({ ...anton, ...fields })).toBe(false);
+  });
+
+  it("answers an option by Anton's value, and by its label where it carries none", () => {
+    expect(optionValue({ label: 'Postgres', description: 'primary', value: 'pg' })).toBe('pg');
+    expect(optionValue({ label: 'peg', description: null })).toBe('peg');
+    expect(optionValue({ label: 'peg', description: null, value: null })).toBe('peg');
   });
 });

@@ -80,6 +80,7 @@
   "worktree": {
     "ports": "Portas livres para esta árvore de trabalho: {ports}.",
     "busy": "{agent} está trabalhando na pasta desta branch. Inicie quando o agente estiver ocioso.",
+    "codexHolder": "O Codex de {holder} está em execução no terminal dele. Encerre-o para iniciar {agent} aqui.",
     "idle": "Iniciar interrompe {agent} e abre a pasta desta branch.",
     "uncommitted": "Alterações não confirmadas em {repo}: {files}",
     "checkFailed": "O Cowork não conseguiu verificar a árvore de trabalho. Verificando novamente…",
@@ -89,6 +90,7 @@
     "moreFiles": "{count, plural, one {mais # arquivo} other {mais # arquivos}}",
     "background": "{agent} tem uma tarefa em segundo plano na pasta deste branch. Iniciar a interrompe junto com {agent}.",
     "resumeBusy": "{agent} está trabalhando na pasta deste branch. Retome quando ele estiver ocioso.",
+    "resumeCodexHolder": "O Codex de {holder} está em execução no terminal dele. Encerre-o para retomar este agente aqui.",
     "resumeFailed": "O Cowork não conseguiu devolver a pasta a este agente. Tente Retomar novamente.",
     "reconnecting": "Reconectando ao Cowork… O que você digitar chega ao agente assim que o Cowork responder.",
     "refused": {
@@ -104,12 +106,15 @@
   },
   "handoff": {
     "approvePlan": "Aprovar plano",
+    "approvePlanQuestion": "Aprovar o plano de {agent}?",
     "estimate": "{low} a {high} horas",
     "noteLimit": "Use no máximo 4.000 caracteres.",
     "openWorkItem": "Abrir item de trabalho",
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "startNext": "Iniciar {agent}?",
+    "startedOn": "{agent} foi iniciado em {harness}.",
+    "openStarted": "Abrir {agent}",
     "runsOn": "{agent} roda com",
     "startLine": "Instrução de início",
     "noReport": "Nenhum relatório escrito",
@@ -287,6 +292,7 @@
       "answered": "Respondida",
       "allowed": "Permitida uma vez por você",
       "answered_in_tab": "O agente informou que prosseguiu",
+      "answeredInChat": "Respondida no chat do agente",
       "withdrawn": "Retirada",
       "answerUnconfirmed": "Não foi possível confirmar qual resposta foi aplicada",
       "restarted": "O Cowork foi reiniciado",
@@ -306,6 +312,7 @@
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
+      "planRevised": "O plano foi revisado",
       "notStarted": "Não iniciado",
       "workItemChanged": "Não iniciado: o item de trabalho mudou",
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
@@ -351,6 +358,16 @@
       "answeredSentence": "Você: {answer} Registrado de volta no resultado.",
       "closed": "Esta pergunta já está fechada.",
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
+    },
+    "anton": {
+      "asks": "Anton pergunta: {question}",
+      "asked": "Anton perguntou: {question}",
+      "waitsQuestion": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois encerra o turno sem resposta · Mais tempo adiciona 5 minutos",
+      "waitsApproval": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois continua sem a alteração · Mais tempo adiciona 5 minutos",
+      "moreTime": "Mais tempo",
+      "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
+      "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
+      "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
     }
   },
   "reader": {
@@ -430,7 +447,7 @@
     },
     "harness": {
       "claude_code": "Claude Code",
-      "codex_tab": "Codex · seu login",
+      "codex_tab": "Codex · sua conta",
       "codex_engine": "Codex · MindsHub",
       "anton": "Anton"
     },
@@ -458,7 +475,7 @@
       "paths": {
         "claude_own_login": "Claude · seu login",
         "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · seu login",
+        "codex_tab": "Codex · sua conta",
         "codex_engine": "Codex · MindsHub",
         "anton": "Anton"
       },
@@ -487,8 +504,9 @@
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
     "openFailed": "Não foi possível abrir este agente.",
-    "backgroundOff": "As sessões em segundo plano ficam desativadas nas abas do Cowork, e /fork inicia um subagente.",
     "messagesUnchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",
+    "ownClaudeCode": "O próprio Claude Code de {agent}, em execução no Cowork. O chat mostra a mesma sessão nas palavras do Cowork. As sessões em segundo plano ficam desativadas nas abas do Cowork, e /fork inicia um subagente.",
+    "ownCodex": "O próprio Codex de {agent}, com sua conta, em execução no Cowork. O chat mostra a mesma sessão nas palavras do Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
     "close": "Fechar a página de {agent}",
@@ -497,8 +515,14 @@
     "ended": "Encerrado",
     "resume": "Retomar",
     "resumeFailed": "Não foi possível retomar este agente.",
+    "trustHooks": "Confie nos hooks do Cowork em /hooks e inicie de novo. O Codex abriu sem linha inicial.",
+    "startAgain": "Iniciar de novo",
+    "startAgainFailed": "Não foi possível iniciar este agente de novo.",
+    "pickHint": "O seletor do Codex mostra a conversa deste agente como a que começa com esta linha. Se nenhuma começar assim, a linha inicial deste agente nunca foi executada: pressione Esc e cole-a.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
+    "codex": "Codex",
+    "codexTopLine": "codex · {path}",
     "defaultModel": "modelo padrão",
     "ultracode": "ultracode",
     "worktree": "Worktree {path} em {commit}",
@@ -521,6 +545,7 @@
   },
   "launch": {
     "before": "Antes de {agent} começar",
+    "codexNoSkills": "As habilidades da Factory de {agent} ainda não podem ser carregadas em uma aba do Codex, então {agent} começa sem elas.",
     "refused": "Recusado",
     "startAnyway": "Iniciar mesmo assim",
     "retry": "Tentar de novo",
@@ -529,6 +554,20 @@
     "checks": {
       "cli_missing": "O Claude Code não está instalado neste computador",
       "cliMissingBody": "Instale o Claude Code e tente de novo. Iniciar fica desativado até que o Cowork o encontre no PATH do seu shell.",
+      "codex_missing": "A CLI do Codex não está instalada neste computador",
+      "codexMissingBody": "Instale a CLI do Codex e tente de novo. Iniciar fica desativado até que o Cowork a encontre no PATH do seu shell.",
+      "codex_below_minimum": "Atualize o Codex para registrar esta aba por completo",
+      "codex_folder_untrusted": "O Codex não confia neste repositório",
+      "codexFolderUntrustedBody": "O Codex não carrega nenhuma regra em uma pasta em que não confia, então as solicitações do Cowork antes de git push e das gravações do gh nunca chegariam até você. Confie no repositório no Codex e tente de novo.",
+      "codex_folder_trust_unknown": "O Codex vai perguntar se você confia neste repositório quando a aba abrir. Escolha “Trust and continue”, ou as solicitações do Cowork antes de git push e das gravações do gh não chegarão até você.",
+      "codex_project_config_untrusted": "{file} adiciona {name}, e o Codex ainda não confia neste repositório",
+      "codexProjectConfigUntrustedBody": "O Codex só carrega esse servidor em um repositório em que confia, e até lá o Cowork não consegue fazê-lo perguntar primeiro. Abra o repositório no Codex, escolha “Trust and continue” e tente de novo.",
+      "codex_project_server_url_private": "{file} adiciona {name} em uma URL que pode conter um segredo",
+      "codexProjectServerUrlPrivateBody": "Para que esse servidor pergunte primeiro, o Cowork teria que passar a URL dele ao Codex na linha de comando, onde outros programas deste Mac podem lê-la. A URL tem um nome de usuário, uma consulta ou um fragmento, que podem conter um segredo, então o Cowork não vai passá-la. Defina o servidor no seu próprio config.toml do Codex e tente de novo.",
+      "codex_server_name_unaddressable": "O Cowork não consegue fazer {name} perguntar primeiro no Codex",
+      "codexServerNameUnaddressableBody": "Uma substituição de inicialização do Codex só alcança nomes formados por letras, dígitos e _ - : @ /. Renomeie ou desative isso no config.toml do Codex e tente de novo.",
+      "codex_server_name_reserved": "O config.toml do Codex tem um servidor próprio chamado {name}",
+      "codexServerNameReservedBody": "O Codex o mesclaria com o servidor do Cowork de mesmo nome. Renomeie o seu no config.toml e tente de novo.",
       "sidecar_waiting": "Aguardando o serviço do Cowork",
       "shellReadTitle": "O Cowork não conseguiu ler a configuração do seu shell",
       "shellReadExited": "{file} terminou com o código {exit}, então {agent} começa com um ambiente básico e o PATH da inicialização.",
@@ -536,10 +575,12 @@
       "shellReadEmpty": "{file} não deu nenhum ambiente ao Cowork, então {agent} começa com um ambiente básico e o PATH da inicialização.",
       "shellReadUnsupported": "O Cowork só lê a configuração do seu shell no macOS, então {agent} começa com um ambiente básico e o PATH da inicialização.",
       "claude_version_unread": "O Cowork não conseguiu ler sua versão do Claude Code, então você responde às perguntas de {agent} no Terminal dele.",
+      "codexVersionUnread": "O Cowork não conseguiu ler sua versão do Codex, então talvez não registre esta aba por completo.",
       "claude_below_2_1_310": "Atualize o Claude Code para registrar por completo os subagentes e as gravações em cache",
       "claude_below_2_1_337": "O Claude Code precisa de uma atualização para que você responda às perguntas de {agent} pela Caixa de entrada.",
       "effort_env_exported": "Seu shell define CLAUDE_CODE_EFFORT_LEVEL, que substitui o esforço escolhido para {agent}.",
-      "shim_missing": "Falta {helpers} na pasta bin do Cowork, então {agent} roda sem alguns hooks e ferramentas do Cowork."
+      "shim_missing": "Falta {helpers} na pasta bin do Cowork, então {agent} roda sem alguns hooks e ferramentas do Cowork.",
+      "sideload_no_worktree": "As habilidades e as ferramentas do Cowork não podem ser carregadas: sua organização desativa as opções de sideload do Claude Code, e este projeto não tem repositório de onde carregá-las. {agent} começa sem elas."
     },
     "refusals": {
       "row_pending": "O agente iniciou. O Cowork está salvando a aba.",
@@ -570,17 +611,19 @@
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
       "go_check_unanswered": "o serviço do Cowork não respondeu a tempo",
       "start_line_refused": "a linha inicial é o nome de um comando do Claude Code",
-      "model_refused": "o Claude Code não aceita este nome de modelo",
-      "effort_refused": "o Claude Code não aceita este esforço",
-      "permission_mode_refused": "o Claude Code não aceita este modo de permissão",
+      "codexStartLineRefused": "a linha inicial está vazia ou tem um caractere que o Codex não aceita",
+      "model_refused": "o {cli} não aceita este nome de modelo",
+      "effort_refused": "o {cli} não aceita este esforço",
+      "permission_mode_refused": "o {cli} não aceita este modo de permissão",
       "agent_writes_code": "o Cowork só prepara worktrees para agentes que não escrevem código",
       "worktree_failed": "o Cowork não conseguiu preparar o worktree",
       "tokens_failed": "o serviço do Cowork não registrou a sessão",
       "files_failed": "o Cowork não conseguiu gravar os arquivos da sessão",
-      "spawn_failed": "o Claude Code não iniciou",
+      "spawn_failed": "o {cli} não iniciou",
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
+      "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Inicie de novo para ver o aviso",
       "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
     }
   },
@@ -638,7 +681,7 @@
   "tray": {
     "button": "Bandeja",
     "buttonNotes": "Bandeja, {count, plural, one {# nota} other {# notas}}",
-    "buttonSent": "Bandeja, {count} enviados",
+    "buttonSent": "Bandeja, {count, plural, one {# enviado} other {# enviados}}",
     "title": "Bandeja",
     "notesTab": "Notas",
     "sentTab": "Enviados",
@@ -755,7 +798,6 @@
         "resolved": "Resolvido"
       },
       "notDelivered": "{agent} pode não ter lido a mensagem do Cowork: a sessão dele terminou ou reiniciou, ou o Cowork perdeu o controle do envio. Suas notas estão de volta na bandeja.",
-      "stoppedByHook": "Um hook seu parou {agent} antes da resposta. Ele ainda tem a mensagem do Cowork e pode agir com base nestas notas, que voltaram para a bandeja. Se você reenviá-las, ele pode recebê-las duas vezes.",
       "resolve": "Resolver",
       "takeBack": "Devolver à bandeja",
       "resolved": "Resolvidos"

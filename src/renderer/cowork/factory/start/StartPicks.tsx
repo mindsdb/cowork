@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { CLAUDE_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type FactoryStartPick } from '../../../../shared/factory-contract';
+import {
+  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type FactoryStartPick,
+} from '../../../../shared/factory-contract';
+import type { CodexBundledModel } from '../../../../shared/factory-cli';
+import { host } from '../../../platform/host';
 import { effortLabel, effortLevelsFor } from '../../code/reasoning';
 import { buildModelPickerOptions, type ModelPickerMeta, type ModelPickerSource } from '../../lib/modelPickerOptions';
 import { codingApi } from '../../code/api';
@@ -15,13 +19,22 @@ import Switch from '../../components/ui/Switch';
 import { Input } from '../../components/ui/Input';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
 import { HarnessMenu } from '../harness/HarnessMenu';
-import { startHarnessAvailability } from '../harness/harnessOptions';
+import { pathHarness, startHarnessAvailability, startPath, type StartPath } from '../harness/harnessOptions';
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
-const defaultPicks = {
-  claudeOwn: DEFAULT_START_PICK,
-  codexMindsHub: { ...DEFAULT_START_PICK, harness: 'codex_engine' },
-} as const;
+
+/* A new path's picks: its harness's own defaults. A Claude Code pick names
+   no harness. */
+function defaultPick(path: StartPath): FactoryStartPick {
+  const harness = pathHarness(path);
+  return harness === 'claude_code' ? DEFAULT_START_PICK : { ...DEFAULT_START_PICK, harness };
+}
+
+/* The harness menu's entry for a pick. It also keys the entry's label,
+   `harnessMenu.<entry>` in the factory catalog. */
+export function startHarnessPath(pick: FactoryStartPick): StartPath {
+  return startPath(pick.harness);
+}
 
 export interface StartCatalog {
   models?: ModelPickerSource[];
@@ -84,7 +97,17 @@ export function claudeCodeModels(models: readonly ModelPickerSource[], meta: Sta
 
 // A catalog entry, including an empty one, takes precedence over the known
 // offline capabilities of the harness defaults and the shipped kind rows.
-function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], context: PickContext): readonly string[] {
+function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], context: PickContext,
+  codexModels?: readonly CodexBundledModel[] | null): readonly string[] {
+  /* The user's own Codex takes Codex's levels: those its bundled catalog,
+     else MindsHub's catalog, lists for the picked model, else every level,
+     which the sidecar checks too. */
+  if (pick.harness === 'codex_tab') {
+    const advertised = pick.model
+      ? codexModels?.find(({ id }) => id === pick.model)?.efforts ?? effortLevelsFor(pick.model, meta?.modelEfforts)?.levels
+      : undefined;
+    return advertised ? CODEX_EFFORT_LEVELS.filter(level => advertised.includes(level)) : CODEX_EFFORT_LEVELS;
+  }
   const engine = pick.harness === 'codex_engine';
   const editingEngine = engine && context === 'settings';
   // A stored MindsHub list contains only model IDs. Its effort map can still
@@ -111,12 +134,14 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
 }
 
+/* Ultracode is Claude Code's alone. */
 function supportsUltracode(pick: FactoryStartPick, levels: readonly string[], flexible: boolean) {
-  return pick.harness !== 'codex_engine' && levels.includes('xhigh') && (flexible || pick.effort === 'xhigh');
+  return (pick.harness ?? 'claude_code') === 'claude_code' && levels.includes('xhigh') && (flexible || pick.effort === 'xhigh');
 }
 
-export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], flexible: boolean, context: PickContext = 'start'): FactoryStartPick {
-  const levels = effortLevels(pick, meta, context);
+export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], flexible: boolean, context: PickContext = 'start',
+  codexModels?: readonly CodexBundledModel[] | null): FactoryStartPick {
+  const levels = effortLevels(pick, meta, context, codexModels);
   // With a project-default model the engine resolves the model at launch.
   // Keep its inherited effort visible and clearable until a model is chosen.
   const allowed = context !== 'settings' && pick.harness === 'codex_engine' && !pick.model ? CODEX_START_EFFORTS : levels;
@@ -125,12 +150,17 @@ export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['m
   return effort === pick.effort && ultracode === pick.ultracode ? pick : { ...pick, effort, ultracode };
 }
 
-export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, fixedHarness, settings, disabled, waitingForPrefill = false,
-  flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
+export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, settings, disabled,
+  waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
+  /* Whether this shell runs terminal tabs, which both Claude Code and the
+     user's own Codex run in. */
   supported: boolean;
   engineSupported?: boolean;
+  /* False where the sidecar runs the start on Claude Code alone, so the menu
+     leaves out "Codex · your sign-in". */
+  codexTab?: boolean;
   disabled: boolean;
   waitingForPrefill?: boolean;
   flexibleUltracode: boolean;
@@ -143,8 +173,10 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
 } & ({ fixedHarness: true; agent?: never } | { fixedHarness?: false; agent: string })) {
   const { t } = useTranslation('factory');
   const engine = pick.harness === 'codex_engine';
-  const harnessPath = engine ? 'codexMindsHub' : 'claudeOwn';
+  const tab = pick.harness === 'codex_tab';
+  const harnessPath = startHarnessPath(pick);
   const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
+  const [codexModels, setCodexModels] = useState<readonly CodexBundledModel[] | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [customModel, setCustomModel] = useState<string | null>(null);
@@ -161,6 +193,18 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       .catch(() => { if (active) setCatalogFailed(true); });
     return () => { active = false; };
   }, [needsCatalog]);
+  const needsCodexModels = tab && (!settings || (modelMenuOpen && codexModels === null));
+  useEffect(() => {
+    /* As with the engine's catalog, a settings row reads the list when its
+       menu opens. A failed read, or a shell without the read, leaves Codex's
+       own default and the pick's model. */
+    if (!needsCodexModels) return;
+    const read = host.factoryHealth?.codexModels?.();
+    if (!read) return;
+    let active = true;
+    read.then(answer => { if (active && answer.kind === 'models') setCodexModels(answer.models); }, () => {});
+    return () => { active = false; };
+  }, [needsCodexModels]);
   const labels = new Map(models.map(model => [model.id, model.name]));
   const engineOptions = buildModelPickerOptions(Array.from(new Set([...(engineIds ?? []), ...(engine && pick.model ? [pick.model] : [])]),
     id => ({ id, name: labels.get(id) ?? modelLabel(id) })), modelMeta);
@@ -168,23 +212,30 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const ids = claudeCodeModels(models, modelMeta);
   if (ids.size === 0) for (const [alias, name] of aliases) ids.set(alias, name);
   if (pick.model && !ids.has(pick.model)) ids.set(pick.model, aliases.get(pick.model) ?? withoutMaker(modelLabel(pick.model)));
+  /* The user's own Codex lists the models it ships with, beside its own
+     default and a pick's model it doesn't list. Cowork never reads the user's
+     sign-in, so the list can't say what the account runs, and Settings adds
+     any other model by id. */
+  const listedCodexModels = codexModels ?? [];
+  const tabOptions = [...listedCodexModels.map(({ id, name }) => ({ value: id, label: name, maker: 'openai' })),
+    ...(pick.model && !listedCodexModels.some(({ id }) => id === pick.model) ? [{ value: pick.model, label: modelLabel(pick.model) }] : [])];
   const context = settings ? 'settings' : fixedHarness ? 'running' : 'start';
-  const levels = effortLevels(pick, modelMeta, context);
+  const levels = effortLevels(pick, modelMeta, context, codexModels);
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
   const ultraLabel = settings === 'kind' && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   function changeEffort(effort: FactoryStartPick['effort']) {
-    onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context));
+    onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
   function changeModel(model: string | null) {
-    onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context));
+    onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context, codexModels));
   }
   return <>
     {!fixedHarness && <HarnessMenu agent={agent}
-      availability={startHarnessAvailability(supported, engineSupported)}
+      availability={startHarnessAvailability(supported, engineSupported, codexTab)}
       value={harnessPath} disabled={disabled} compact={compact}
       onChange={path => {
-        if (path !== harnessPath) onChange(defaultPicks[path]);
+        if (path !== harnessPath) onChange(defaultPick(path));
       }} />}
     <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
       className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}
@@ -192,7 +243,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
       options={[...(!fixedHarness || settings ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
-        ...(engine ? engineOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
+        ...(engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
         ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
       onValueChange={value => {
         if (settings && value === '__custom__') {
@@ -217,7 +268,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
           onClick: () => onChange({ ...pick, ultracode: !pick.ultracode }) }] : [])]} />
       {/* The button's description: hidden, so it stays out of the button's own text. */}
       <span id={effortDescription} hidden>{t('shell:ui.select.selected', { label: effortValue + ultraLabel })}</span></>}
-    {settings === 'defaults' && !engine && <label className="work-picks-switch">
+    {settings === 'defaults' && !engine && !tab && <label className="work-picks-switch">
       {t('startBox.ultracode')} <Switch size="sm" checked={pick.ultracode} disabled={modelEffortDisabled || !allowUltra}
         onCheckedChange={ultracode => onChange({ ...pick, ultracode })} />
     </label>}

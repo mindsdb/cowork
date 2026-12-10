@@ -1,10 +1,34 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook } from './cowork-hook';
+
+/* The checkout's own modules a module loads at run time, followed through
+   each: every relative import but an `import type` or one that names only
+   types, which TypeScript drops from the compiled entry. */
+function runtimeModules(file: string, seen = new Set<string>()): Set<string> {
+  const source = readFileSync(file, 'utf8');
+  for (const [, clause, path] of source.matchAll(/^import\s+([^;]*?)\s+from\s+'(\.[^']+)';/gmu)) {
+    const names = /^\{([\s\S]*)\}$/u.exec(clause)?.[1].split(',').map((name) => name.trim()).filter((name) => name !== '');
+    if (clause.startsWith('type ') || names?.every((name) => name.startsWith('type '))) continue;
+    const target = `${resolve(dirname(file), path)}.ts`;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    runtimeModules(target, seen);
+  }
+  return seen;
+}
+
+describe('the Claude hook entry', () => {
+  it("loads no screen parser: a cold hook loads only the shared contract and the prompt head's module, which imports nothing", () => {
+    const loaded = [...runtimeModules(join(__dirname, 'cowork-hook.ts'))].map((file) => relative(join(__dirname, '..', '..'), file)).sort();
+    expect(loaded).toEqual(['main/factory/screen-skeleton.ts', 'shared/factory-contract.ts']);
+    expect([...runtimeModules(join(__dirname, 'screen-skeleton.ts'))]).toEqual([]);
+  });
+});
 
 describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
   let home: string;
@@ -142,7 +166,8 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     const bare = '{"hook_event_name":"Interrupt","source":["user"],"reason":1}';
     await runClaudeHook(folder, Readable.from([bare]), undefined, undefined, tap);
     const none = {
-      source: null, reason: null, via: null, toolName: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
+      source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number),
+      promptHead: null,
     };
     expect(seen).toEqual([
       { event: 'Notification', notificationType: 'permission_prompt', ...none },
@@ -158,7 +183,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
   /* The shapes are Claude Code 2.1.337's: a PermissionRequest names no tool
      use id, and an AskUserQuestion's PostToolUse adds the answers and
      annotations to its input. */
-  it('names the tool call a PermissionRequest and its PostToolUse share, and no other call', async () => {
+  it('names the tool call a PreToolUse, its PermissionRequest and its PostToolUse share, and no other call', async () => {
     await listen(join(factory, 'cowork.sock'), (req, res) => { req.resume(); res.end('{}'); });
     const calls: Array<string | null> = [];
     const tap = (hook: ClaudeHookSeen) => { calls.push(hook.toolCall); };
@@ -180,14 +205,77 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
       { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: 'touch k10-0.txt' },
     ];
     for (const hook of hooks) await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap);
-    const [ask, report, failed, otherTool, question, answered, ...none] = calls;
+    const [ask, report, failed, otherTool, question, answered, preToolUse, ...none] = calls;
     expect(ask).toMatch(/^[0-9a-f]{64}$/);
     expect(report).toBe(ask);
+    expect(preToolUse).toBe(ask);
     expect(question).toMatch(/^[0-9a-f]{64}$/);
     expect(answered).toBe(question);
     expect(new Set([ask, failed, otherTool, question]).size).toBe(4);
-    expect(none).toEqual([null, null, null]);
+    expect(none).toEqual([null, null]);
     expect(calls.join('')).not.toContain('touch');
+  });
+
+  /* The counter clears an Agent call's mark at its subagent's start, and a
+     call's mark when its ask closes, matched by the ask's tool_use_id when
+     a later Claude Code names it. */
+  it("names a PreToolUse's tool, and a PermissionRequest's tool_use_id when its input carries one", async () => {
+    await listen(join(factory, 'cowork.sock'), (req, res) => { req.resume(); res.end('{}'); });
+    const seen: ClaudeHookSeen[] = [];
+    const tap = (hook: ClaudeHookSeen) => { seen.push(hook); };
+    for (const hook of [
+      { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'toolu_1', tool_input: { prompt: 'look' } },
+      { hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_use_id: 'toolu_3', tool_input: { command: 'ls' } },
+    ]) await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap);
+    expect(seen.map((hook) => [hook.event, hook.toolName, hook.toolUseId])).toEqual([
+      ['PreToolUse', 'Agent', 'toolu_1'], ['PermissionRequest', 'Bash', 'toolu_3'],
+    ]);
+  });
+
+  /* Cowork's tool gate: the sidecar has no model for these hooks, so the
+     relay and the cold shim tap them and answer with no output. */
+  it('posts nothing for PreToolUse or PermissionDenied, answers with no output, and hands the tap their tool_use_id', async () => {
+    const received: string[] = [];
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      for await (const chunk of req) received.push(chunk.toString());
+      res.end('{"hookSpecificOutput":{"permissionDecision":"deny"}}');
+    });
+    const seen: ClaudeHookSeen[] = [];
+    const tap = (hook: ClaudeHookSeen) => { seen.push(hook); };
+    const hooks = [
+      { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'toolu_1', tool_input: { command: 'ls' } },
+      { hook_event_name: 'PreToolUse', tool_name: 'Read', tool_use_id: '', agent_id: 'a1', tool_input: {} },
+      { hook_event_name: 'PermissionDenied', tool_name: 'Bash', tool_use_id: 'toolu_1', tool_input: { command: 'ls' }, reason: 'auto mode' },
+      { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'toolu_2', tool_input: { command: 'ls' }, tool_response: {} },
+    ];
+    const answers = [];
+    for (const hook of hooks) answers.push(await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap));
+    expect(answers).toEqual([undefined, undefined, undefined, undefined]);
+    expect(received.map((body) => JSON.parse(body).hook_event_name)).toEqual(['PostToolUse']);
+    expect(seen.map((hook) => [hook.event, hook.toolUseId, hook.agentId])).toEqual([
+      ['PreToolUse', 'toolu_1', null], ['PreToolUse', null, 'a1'], ['PermissionDenied', 'toolu_1', null], ['PostToolUse', 'toolu_2', null],
+    ]);
+    received.length = 0;
+    expect(await runClaudeHook(folder, Readable.from([JSON.stringify(hooks[0])]))).toBeUndefined();
+    expect(received).toEqual([]);
+  });
+
+  it("answers a PreToolUse only once the tap's wait settles, and answers a failed wait the same way", async () => {
+    await listen(join(factory, 'cowork.sock'), (req, res) => { req.resume(); res.end('{}'); });
+    let land: () => void = () => undefined;
+    const receipt = new Promise<void>((resolve) => { land = resolve; });
+    const preToolUse = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'toolu_1' });
+    let answered = false;
+    const answer = runClaudeHook(folder, Readable.from([preToolUse]), undefined, undefined, () => receipt).then((reply) => {
+      answered = true;
+      return reply;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(answered).toBe(false);
+    land();
+    expect(await answer).toBeUndefined();
+    const failed = runClaudeHook(folder, Readable.from([preToolUse]), undefined, undefined, () => Promise.reject(new Error('host gone')));
+    expect(await failed).toBeUndefined();
   });
 
   it('keeps the answer when the tap throws, and taps nothing without an event name', async () => {
@@ -197,7 +285,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     const ask = '{"hook_event_name":"PermissionRequest"}';
     expect(await runClaudeHook(folder, Readable.from([ask]), undefined, undefined, throwing)).toBe(decision);
     const seen: ClaudeHookSeen[] = [];
-    expect(await runClaudeHook(folder, Readable.from(['{"prompt":"x"}']), undefined, undefined, hook => seen.push(hook))).toBeUndefined();
+    expect(await runClaudeHook(folder, Readable.from(['{"prompt":"x"}']), undefined, undefined, (hook) => { seen.push(hook); })).toBeUndefined();
     expect(seen).toEqual([]);
   });
 

@@ -19,7 +19,7 @@ describe("the work item page's agents", () => {
   });
 
   it('draws nothing for a work item with no agents', () => {
-    const { container } = render(<WorkItemAgents agents={[]} />);
+    const { container } = render(<WorkItemAgents agents={[]} models={undefined} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -27,7 +27,7 @@ describe("the work item page's agents", () => {
     const { getAllByRole } = render(<WorkItemAgents agents={[
       agent('a1', 'wi_1', { state: 'failed', group: 'ended' }),
       agent('a2', 'wi_1', { state: null, group: 'idle' }),
-    ]} />);
+    ]} models={undefined} />);
     expect(getAllByRole('listitem').map(item => item.textContent)).toEqual([
       'BuildClaude Code · Opus 5.5 · HighFailed',
       'BuildClaude Code · Opus 5.5 · HighIdle',

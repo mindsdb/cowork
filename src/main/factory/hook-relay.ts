@@ -5,8 +5,11 @@ import * as inspector from 'node:inspector';
 import { createConnection, createServer, type Socket } from 'node:net';
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { Readable } from 'node:stream';
+import { diagnostic } from '../../shared/diagnostics';
 import { DENIED_LAUNCH_SWITCHES } from '../launch-guard';
-import { type ClaudeHookSeen, factoryHookSocket, MAX_HOOK_BYTES, runClaudeHook } from './cowork-hook';
+import {
+  type ClaudeHookSeen, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES, runClaudeHook,
+} from './cowork-hook';
 import { installHookShim } from './hook-shim';
 
 export interface HookRelay {
@@ -15,9 +18,59 @@ export interface HookRelay {
 }
 
 /* Sees each hook the relay runs, with its session: the session folder's name,
-   which is the Cowork session id. It only observes, and the relay passes the
-   hook on as it would without it. */
-export type HookTap = (sessionId: string, hook: ClaudeHookSeen) => void;
+   which is the Cowork session id. It observes, and the relay passes the
+   hook on as it would without it, except that it may answer a wait for a
+   PreToolUse: the receipt of Cowork's Enter on its way to the session's pty
+   (redirects.ts's claudeHook). The relay then answers that hook once the
+   wait settles, or after ENTER_RECEIPT_WAIT_MS. `end` settles once the
+   hook's run ends, with how it ended, so the counter learns when a
+   PermissionRequest's ask closed. */
+export type HookTap = (sessionId: string, hook: ClaudeHookSeen, end: Promise<HookRunEnd>) => Promise<void> | null | void;
+
+/* How long the relay holds a PreToolUse's answer for Cowork's Enter on its
+   way to the pty. A receipt comes within milliseconds while the host runs,
+   and this stays well under the hook's 2 s timeout (session-settings.ts's
+   TOOL_GATE_HOOK_TIMEOUT_SECONDS), past which Claude Code goes on without
+   the hook. */
+export const ENTER_RECEIPT_WAIT_MS = 1_000;
+/* How long after Cowork's Enter registers (redirects.ts's coworkEnterSent)
+   the pty host may still write it. Past this the host refuses it with
+   nothing written (coding-pty-host.ts), so no Enter reaches the pty after the
+   relay stopped waiting for it, and the rest of ENTER_RECEIPT_WAIT_MS leaves
+   room for the receipt's way back to desktop main. A PreToolUse the relay
+   taps waits from its own tap, which comes no earlier than the Enter's
+   registration it waits for. */
+export const ENTER_WRITE_WINDOW_MS = ENTER_RECEIPT_WAIT_MS - 250;
+const LOGGER = 'main.factory.hook-relay';
+
+/* Whether a hook's answer holds a decision Claude Code applies, as the
+   sidecar's answer to a PermissionRequest does. */
+function holdsDecision(answer: string | undefined): boolean {
+  if (!answer) return false;
+  try {
+    const behavior = (JSON.parse(answer) as { hookSpecificOutput?: { decision?: { behavior?: unknown } } })?.hookSpecificOutput?.decision?.behavior;
+    return behavior === 'allow' || behavior === 'deny';
+  } catch {
+    return false;
+  }
+}
+
+/* The tap's wait, cut at ENTER_RECEIPT_WAIT_MS, which logs a warning. */
+function boundedWait(wait: Promise<void> | null | void): Promise<void> | null {
+  if (!wait) return null;
+  return new Promise<void>((resolve) => {
+    const bound = setTimeout(() => {
+      diagnostic(LOGGER, 'WARNING', 'factory_hook_relay_enter_wait_bound');
+      resolve();
+    }, ENTER_RECEIPT_WAIT_MS);
+    bound.unref?.();
+    const done = () => {
+      clearTimeout(bound);
+      resolve();
+    };
+    wait.then(done, done);
+  });
+}
 
 function isSessionFolder(folder: string, accountHome: string): boolean {
   const sessions = join(accountHome, 'factory', 'sessions');
@@ -35,23 +88,36 @@ function isSessionFolder(folder: string, accountHome: string): boolean {
   return session.isDirectory() && session.uid === uid && (session.mode & 0o077) === 0;
 }
 
-async function verifyPeer(socket: Socket, client: string, signal: AbortSignal): Promise<boolean> {
-  // macOS getpeereid(3) works on the accepted descriptor. The checker reads
-  // no frame bytes and exits with 42 only when the peer matches our euid.
-  const checker = spawn(client, ['--check-peer'], {
-    env: {}, stdio: [socket, 'ignore', 'ignore'], signal, killSignal: 'SIGKILL',
-  });
-  const [code] = await once(checker, 'exit');
-  return code === 42;
-}
-
-/* The frame's first four bytes: "CWH" and the frame's version, 1. The relay
+/* The version of the frame the relay reads. */
+const HOOK_FRAME_VERSION = 1;
+/* The frame's first four bytes: "CWH" and the frame's version. The relay
    reads no frame that starts otherwise. It writes these bytes back once it
    has read the whole frame and before it runs the hook, ahead of the hook's
    answer. A client that sees the connection close without them knows the
    relay ran nothing, so it runs the hook cold
    (scripts/factory-hook-relay-client.m's FrameMarker). */
-export const HOOK_FRAME_MARKER: Buffer = Buffer.from([0x43, 0x57, 0x48, 0x01]);
+export const HOOK_FRAME_MARKER: Buffer = Buffer.from([0x43, 0x57, 0x48, HOOK_FRAME_VERSION]);
+/* The client's `--check-peer` exit status for a peer of this account: 42
+   plus the version of the frame it writes. A client built before this
+   answer exits 42 whatever frame it writes, and an older one exits 0 for
+   the unknown command, so neither passes. */
+const CHECK_PEER_ANSWER = 42 + HOOK_FRAME_VERSION;
+
+/* Whether the client says the peer on `stdin` runs as this account and that
+   it writes this relay's frame. macOS getpeereid(3) works on any socket the
+   client gets as its stdin, and the checker reads no bytes from it. */
+async function checkPeer(client: string, stdin: Socket | 'pipe', signal: AbortSignal): Promise<boolean> {
+  const checker = spawn(client, ['--check-peer'], {
+    env: {}, stdio: [stdin, 'ignore', 'ignore'], signal, killSignal: 'SIGKILL',
+  });
+  try {
+    const [code] = await once(checker, 'exit');
+    return code === CHECK_PEER_ANSWER;
+  } finally {
+    checker.stdin?.destroy();
+  }
+}
+
 /* The frame's header: the marker, the folder's and the body's sizes, then the
    wall time the native client started for the hook, in epoch milliseconds,
    as two halves, high first, each a big-endian u32. */
@@ -122,15 +188,23 @@ function receiveHook(socket: Socket, accountHome: string, client: string, tap: H
       socket.on('data', () => socket.destroy());
       socket.write(HOOK_FRAME_MARKER);
       const sessionId = basename(folder);
-      const observe = tap && ((hook: ClaudeHookSeen) => tap(sessionId, hook));
+      let ended: (end: HookRunEnd) => void = () => undefined;
+      const end = new Promise<HookRunEnd>((resolve) => { ended = resolve; });
+      const observe: HookObserver | undefined = tap && ((hook) => boundedWait(tap(sessionId, hook, end)));
       void runClaudeHook(folder, Readable.from([body]), started, disconnected.signal, observe).then(answer => {
+        /* The client leaves only once the answer went, so one gone before it
+           is Claude Code's cancel. */
+        ended(disconnected.signal.aborted ? 'cancelled' : holdsDecision(answer) ? 'answered' : 'no_decision');
         if (!socket.destroyed) socket.end(answer ?? '');
-      }, () => socket.destroy());
+      }, () => {
+        ended('no_decision');
+        socket.destroy();
+      });
     } catch {
       socket.destroy();
     }
   }
-  void verifyPeer(socket, client, disconnected.signal).then(verified => {
+  void checkPeer(client, socket, disconnected.signal).then(verified => {
     if (verified && !socket.destroyed) socket.on('readable', readFrame);
     else socket.destroy();
   }, () => socket.destroy());
@@ -207,18 +281,45 @@ export async function startHookRelay(
   }
 }
 
-export async function installWarmHookShim(accountHome: string, tap?: HookTap): Promise<HookRelay | undefined> {
+/* How long the install's check of the client may take. */
+const CLIENT_CHECK_TIMEOUT_MS = 2_000;
+
+/* Why an account keeps the cold hook command: Node instrumentation in
+   desktop main (canHostHookRelay), no client binary this account may run
+   beside the JS, or a client that doesn't answer this relay's frame
+   version, as one an earlier build left in dist. */
+export type ColdHookCause = 'instrumentation' | 'no_client' | 'stale_client';
+
+/* Logs why the account keeps the cold hook command. It runs each hook with
+   no tap, so the counter sees no dialog or turn of the writer's and the
+   restore watch no prompt hook. */
+function keepCold(cause: ColdHookCause): undefined {
+  diagnostic(LOGGER, 'WARNING', `factory_hook_relay_cold_${cause}`);
+  return undefined;
+}
+
+/* Starts the account's relay and installs cowork-hook in its relay form,
+   or keeps the cold form and logs why (ColdHookCause). make dev builds the
+   client beside the JS. It never opens tokens.json or sends a sidecar
+   request. */
+export async function installWarmHookShim(
+  accountHome: string,
+  tap?: HookTap,
+  client = join(__dirname, 'hook-relay-client'),
+): Promise<HookRelay | undefined> {
   // The checkout can also run this module in Electron's Node mode, where
   // there is no app or Chromium command line, so Electron loads only in the
   // main process.
   const commandLine = process.type === 'browser' ? (await import('electron')).app?.commandLine : undefined;
-  if (!canHostHookRelay(process.env, process.execArgv, process.argv, commandLine)) return;
-  // make dev builds this byte relay beside the JS. It never opens tokens.json
-  // or sends a sidecar request. An old or partial checkout keeps the cold shim.
-  const client = join(__dirname, 'hook-relay-client');
+  if (!canHostHookRelay(process.env, process.execArgv, process.argv, commandLine)) return keepCold('instrumentation');
   const binary = lstatSync(client, { throwIfNoEntry: false });
   if (!binary?.isFile() || (binary.uid !== 0 && binary.uid !== process.getuid?.()) ||
-      (binary.mode & 0o022) !== 0 || (binary.mode & 0o100) === 0) return;
+      (binary.mode & 0o022) !== 0 || (binary.mode & 0o100) === 0) return keepCold('no_client');
+  // Node hands a child its piped stdin as one end of a socket pair, so the
+  // client's peer is this process. A client that writes another frame would
+  // have every hook it sends dropped by this relay.
+  const current = await checkPeer(client, 'pipe', AbortSignal.timeout(CLIENT_CHECK_TIMEOUT_MS)).catch(() => false);
+  if (!current) return keepCold('stale_client');
   const relay = await startHookRelay(accountHome, client, tap);
   try {
     return keepWarmHookShim(accountHome, client, relay);

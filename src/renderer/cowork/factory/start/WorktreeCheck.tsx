@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ENGINE_RECORDS_DELETED } from '../../../../shared/factory-contract';
 import {
-  WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeOpening, type WorktreePreview,
+  WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall, type WorktreeCallRefused, type WorktreeHolder, type WorktreeOpening,
+  type WorktreePreview,
 } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { EndAgentConfirm } from '../agents/EndAgentConfirm';
+import { agentTitle } from '../agents/agentsLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import '../launch/launch-checks.css';
 
 /* The first wait between reads, and the longest one. */
 const FIRST_READ_MS = 2_000;
@@ -72,7 +77,33 @@ export function useRefusalText() {
   return (refusal: WorktreeCallRefused) => t(`worktree.refused.${REFUSAL_KEYS[refusal.error] ?? 'other'}`, { agent: refusal.detail ?? '' });
 }
 
-export function WorktreeCheck({ call }: { call: WorktreeCall<WorktreePreview> | undefined }) {
+/* A busy holder that never turns idle on its own: the one holder is a Codex
+   tab whose turns Cowork can't see, so only its end frees the folder. */
+function endsOnlyByEndAgent(holder: WorktreeHolder): holder is WorktreeHolder & { holder_session_id: string } {
+  return holder.holder_busy && holder.holder_reason === 'holder_codex_terminal' && holder.holder_session_id !== null;
+}
+
+/* End agent on that holder, beside the line that names it, with End agent's
+   own confirm. The confirm names the holder by its kind when the Inbox's
+   snapshot lists it, else by its handle. */
+function EndHolder({ holder, onEnded }: { holder: WorktreeHolder & { holder_session_id: string }; onEnded: () => void }) {
+  const { t } = useTranslation('factoryAgents');
+  const snapshot = useInboxSnapshot();
+  const [open, setOpen] = useState(false);
+  const row = snapshot?.sessions.find(session => session.session_id === holder.holder_session_id);
+  const handle = row?.name ?? holder.held_by ?? '';
+  return <>
+    <button type="button" className="factory-launch-checks__action" onClick={() => setOpen(true)}>{t('end.confirm')}</button>
+    {open && <EndAgentConfirm sessionId={holder.holder_session_id} name={row ? agentTitle(t, row) : handle} handle={handle}
+      onClose={() => setOpen(false)} onEnded={onEnded} />}
+  </>;
+}
+
+/* `agent`: the agent this Start starts, as the card names it. `onHolderEnded`
+   reads the folder again after End agent on its holder. */
+export function WorktreeCheck({ call, agent, onHolderEnded }: {
+  call: WorktreeCall<WorktreePreview> | undefined; agent: string; onHolderEnded: () => void;
+}) {
   const { t, i18n } = useTranslation('factory');
   const refusalText = useRefusalText();
   if (call === undefined) return null;
@@ -84,7 +115,11 @@ export function WorktreeCheck({ call }: { call: WorktreeCall<WorktreePreview> | 
   const holder = preview.held_by && (preview.holder_busy ? 'worktree.busy' : preview.holder_background ? 'worktree.background' : 'worktree.idle');
   return <div className="factory-launch-checks [overflow-wrap:anywhere]" aria-live="polite">
     {ports.length > 0 && <p className="factory-launch-checks__check">{t('worktree.ports', { ports: list.format(ports) })}</p>}
-    {holder && <p className="factory-launch-checks__check" data-level={preview.holder_busy ? 'warning' : undefined}>{t(holder, { agent: preview.held_by })}</p>}
+    {endsOnlyByEndAgent(preview) ? <p className="factory-launch-checks__check" data-level="warning">
+      {t('worktree.codexHolder', { holder: preview.held_by, agent })}
+      <EndHolder holder={preview} onEnded={onHolderEnded} />
+    </p> : holder && <p className="factory-launch-checks__check" data-level={preview.holder_busy ? 'warning' : undefined}>
+      {t(holder, { agent: preview.held_by })}</p>}
     {preview.uncommitted.map(({ repo, paths, more }) => <p key={repo} className="factory-launch-checks__check">
       {t('worktree.uncommitted', { repo, files: list.format(more > 0 ? [...paths, t('worktree.moreFiles', { count: more })] : paths) })}
     </p>)}
@@ -117,6 +152,10 @@ export function ReclaimWorktree({ sessionId, name, call, refresh }: {
   if (call.kind === 'unreachable') return <p role="status">{t('worktree.reconnecting')}</p>;
   if (call.kind === 'refused') return <p role="alert">{refusalText(call)}</p>;
   const state = call.value;
+  if (endsOnlyByEndAgent(state)) return <p>
+    <span role="status">{t('worktree.resumeCodexHolder', { holder: state.held_by })}</span>
+    <EndHolder holder={state} onEnded={refresh} />
+  </p>;
   return <div>
     <p role="status">{state.held_by ? t(state.holder_busy ? 'worktree.resumeBusy' : 'worktree.resumeHolder', { agent: state.held_by })
       : t('worktree.resumeNeeded')}</p>

@@ -8,6 +8,12 @@
  *   [--model <id>] [--effort <level>] [--permission-mode <mode>]
  *   [--add-dir <dir>]... -- <start line>
  *
+ * Under managed settings that set disableSideloadFlags, Claude Code exits 1
+ * on --plugin-dir and --mcp-config, so a launch whose Cowork tools aren't
+ * `flags` leaves both out and keeps every other argument. The skills and the
+ * MCP server then come from the worktree (worktree-sideload.ts), or not at
+ * all for an agent with no worktree.
+ *
  * The start line goes last, as one argument after `--`, so claude reads it
  * as the launch prompt and never as an option: a start line of
  * `--dangerously-skip-permissions` is a prompt with that text. Cowork never
@@ -26,7 +32,7 @@
  */
 
 import { isAbsolute } from 'node:path';
-import { CLAUDE_EFFORT_LEVELS, isOneOf, MODEL_ID_PATTERN, PERMISSION_MODE_FLAGS, type ClaudeEffortLevel, type LaunchFailedReason } from '../../shared/factory-contract';
+import { CLAUDE_EFFORT_LEVELS, isOneOf, MODEL_ID_PATTERN, PERMISSION_MODE_FLAGS, type ClaudeEffortLevel, type CoworkTools, type LaunchFailedReason } from '../../shared/factory-contract';
 import { isRefusedStartLine } from '../../shared/factory-start-line';
 export { CLAUDE_ARGV_FLAG_WORDS, CLAUDE_COMMAND_WORDS, isRefusedStartLine } from '../../shared/factory-start-line';
 import { sessionFilePaths, type SessionFilePaths } from './session-files';
@@ -55,6 +61,8 @@ export interface ClaudeArgsInput {
      then the Project's extra folders the launcher checked right before the
      spawn. */
   readonly extraDirs: readonly string[];
+  /* Only `flags` passes --plugin-dir and --mcp-config. */
+  readonly coworkTools: CoworkTools;
   readonly startLine: string;
 }
 
@@ -78,6 +86,8 @@ export interface ClaudeSessionArgsInput {
   /* null keeps the user's own Claude Code setting: no flag. */
   readonly permissionMode: string | null;
   readonly extraDirs: readonly string[];
+  /* Only `flags` passes --plugin-dir and --mcp-config. */
+  readonly coworkTools: CoworkTools;
 }
 
 /* Where Ultracode goes: nowhere when it is off, `--effort ultracode` at
@@ -136,8 +146,7 @@ function sessionArgs(input: ClaudeSessionArgsInput, files: SessionFilePaths): Cl
     '--name', input.name,
     conversationFlag(input.conversation), input.conversation.harnessSessionId,
     '--settings', files.settings,
-    '--mcp-config', files.mcpConfig,
-    '--plugin-dir', files.pluginDir,
+    ...(input.coworkTools === 'flags' ? ['--mcp-config', files.mcpConfig, '--plugin-dir', files.pluginDir] : []),
     '--append-system-prompt-file', files.memory,
   ];
   if (input.model !== null) args.push('--model', input.model);

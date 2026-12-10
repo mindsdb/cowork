@@ -27,27 +27,35 @@ import {
 import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
-import { ASK_ID_MAX_CHARS, FLOW_AGENTS, isOneOf, LAUNCH_FAILED_REASONS, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN } from '../../shared/factory-contract';
+import {
+  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
+  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness,
+} from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
-  hostedAgentsRun, type EndAgentResult, type ExtraFolderUnavailable, type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
-  type ResumeResult,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable, type LaunchOptions, type LaunchResult,
+  type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult,
 } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import { LAUNCH_CHECK_CODES } from '../../shared/factory-launch-checks';
+import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import { sanitizedParentEnv } from '../agent-env';
 import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
 import { managedSettingsDir } from '../coding-resume';
-import { accountDataRoot } from '../cowork-home';
+import { accountDataRoot, coworkHome } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
 import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
-import { runLaunchPreflight, type LaunchPreflight } from './launch-checks';
+import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
+import { writeCodexRules } from './codex-rules';
+import { codexTrustMarker } from './codex-trust';
+import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
+import { installOtelHeadersHelper } from './hook-shim';
+import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
@@ -64,15 +72,14 @@ import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, type FactoryRestore } from './restore';
-import { mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
 import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
-
-const GIT_TIMEOUT_MS = 5_000;
+import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
 /* The sidecar this app started and handed its app secret, or null. */
 export function launchSidecarTarget(): SidecarTarget | null {
@@ -101,65 +108,10 @@ export function mainCheckoutRoot(workingFolder: string, env: Readonly<Record<str
   });
 }
 
-/* The refs a base ref may name, in the order the sidecar's worktree manager
-   tries a branch name when it makes the agent's worktree (branch_revision()
-   in cowork/coding/workspace.py): a local branch, a remote-tracking branch,
-   then origin's branch, so a base branch that is only on origin reads as
-   the worktree will hold it. A full ref or a commit names itself. */
-function baseRefCandidates(ref: string): string[] {
-  if (ref.startsWith('refs/') || /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(ref)) return [ref];
-  return ['refs/heads/', 'refs/remotes/', 'refs/remotes/origin/'].map((prefix) => prefix + ref);
-}
-
-/* The text of `file` at `ref` in the repository of `folder`, through `git
-   cat-file`, as mainCheckoutRoot() runs git. The ref resolves to a commit
-   first (baseRefCandidates()); a ref that names none fails with no errno,
-   so a reader counts the file as unread, never as missing. A commit with no
-   such path fails with ENOENT, which a reader counts as a missing file;
-   text past `maxBytes` fails with EFBIG; any other failure is git's own
-   error. */
-export async function readGitBlob(
-  folder: string,
-  ref: string,
-  file: string,
-  maxBytes: number,
-  env: Readonly<Record<string, string>>,
-): Promise<string> {
-  const git = (args: string[], maxBuffer: number) => new Promise<{ code: number | null; stdout: Buffer }>((resolve, reject) => {
-    execFile('git', ['-C', folder, ...args], { env, timeout: GIT_TIMEOUT_MS, maxBuffer, encoding: 'buffer' }, (error, stdout) => {
-      if (!error) return resolve({ code: 0, stdout });
-      if ((error as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-        return reject(Object.assign(new Error('File too large'), { code: 'EFBIG' }));
-      }
-      /* A git that didn't run or timed out is a failed read, never a
-         missing file, so no errno code goes with it. */
-      return typeof error.code === 'number' ? resolve({ code: error.code, stdout }) : reject(new Error('git did not run'));
-    });
-  });
-  /* rev-parse --verify --quiet exits 1, with no output, for a ref or a path
-     that isn't there, and 128 when the folder isn't a repository. */
-  let commit: string | null = null;
-  for (const candidate of baseRefCandidates(ref)) {
-    const resolved = await git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${candidate}^{commit}`], 1024);
-    if (resolved.code === 0) {
-      commit = resolved.stdout.toString('utf8').trim();
-      break;
-    }
-    if (resolved.code !== 1) throw new Error(`git rev-parse exited ${resolved.code}`);
-  }
-  if (commit === null) throw new Error('The base ref names no commit');
-  const object = await git(['rev-parse', '--verify', '--quiet', `${commit}:${file}`], 1024);
-  if (object.code === 1) throw Object.assign(new Error('Not in the base ref'), { code: 'ENOENT' });
-  if (object.code !== 0) throw new Error(`git rev-parse exited ${object.code}`);
-  const blob = await git(['cat-file', 'blob', object.stdout.toString('utf8').trim()], maxBytes);
-  if (blob.code !== 0) throw new Error(`git cat-file exited ${blob.code}`);
-  return blob.stdout.toString('utf8');
-}
-
-/* The tab's Claude Code version, for the ask's reading: the last
+/* The tab's Claude Code version, for the ask's reading: the last Claude Code
    preflight's (launch-checks.ts), else one read on the tab environment's
-   PATH, kept until the next preflight. A window focus re-reads the ask, so it
-   never waits on `claude --version` more than once. */
+   PATH, kept until the next Claude Code preflight. A window focus re-reads
+   the ask, so it never waits on `claude --version` more than once. */
 export interface ClaudeVersionCache {
   remember(version: string | null): void;
   get(env: Readonly<Record<string, string>>): Promise<string | null>;
@@ -182,6 +134,16 @@ export function createClaudeVersionCache(read: (env: Readonly<Record<string, str
       return pending;
     },
   };
+}
+
+/* Keeps a preflight's version as Claude Code's only when the preflight read
+   `claude`: a Codex preflight's harnessVersion is the Codex CLI's, which the
+   ask's reading would take for Claude Code's. */
+export function rememberPreflight(
+  cache: Pick<ClaudeVersionCache, 'remember'>, harness: HostedHarness, result: LaunchPreflight,
+): LaunchPreflight {
+  if (harness === 'claude_code') cache.remember(result.harnessVersion);
+  return result;
 }
 
 async function readTabClaudeVersion(env: Readonly<Record<string, string>>): Promise<string | null> {
@@ -390,10 +352,12 @@ export function forkFactoryPtyHost(): PtyHost {
     write: pty.write,
     /* The host writes only while its process runs and the receipt hasn't
        expired, and answers when it wrote, false, or null for a write that
-       threw and may have reached the pty. */
-    writeWithReceipt: (data, restore) => askPtyHost<TerminalWriteReceipt>(pty, {
+       threw and may have reached the pty. It refuses Cowork's Enter while
+       its mirror shows a dialog, and from the Enter's own `enterBy` on. */
+    writeWithReceipt: (data, restore, enterBy) => askPtyHost<TerminalWriteReceipt>(pty, {
       message: (receiptId) => ({
-        type: 'write', data, receiptId, expiresAt: Date.now() + WRITE_RECEIPT_TIMEOUT_MS, ...(restore && { restore }),
+        type: 'write', data, receiptId, expiresAt: enterBy ?? Date.now() + WRITE_RECEIPT_TIMEOUT_MS, ...(restore && { restore }),
+        ...(enterBy !== undefined && { enter: true as const }),
       }),
       read: (message, receiptId) => {
         if (message.type !== 'write-receipt' || message.receiptId !== receiptId) return undefined;
@@ -434,19 +398,19 @@ export function forkFactoryPtyHost(): PtyHost {
   };
 }
 
-function preflight(repairMcpShim: () => Promise<boolean>): Promise<LaunchPreflight> {
-  const coworkHome = activeAccountDataRoot();
-  if (!coworkHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
+function preflight(
+  repairMcpShim: () => Promise<boolean>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
+  context?: LaunchCheckContext,
+): Promise<LaunchPreflight> {
+  const accountHome = activeAccountDataRoot();
+  if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
   return runLaunchPreflight({
-    coworkHome, repairMcpShim,
+    coworkHome: accountHome, repairMcpShim, sideload,
     sidecarHealthy: () => launchSidecarTarget() !== null,
     /* A packaged build doesn't install cowork-hook yet (server-process.ts
        installs it only from a checkout), so the preflight only reports it. */
     reinstallHookShim: app.isPackaged ? () => {} : undefined,
-  }).then((result) => {
-    claudeVersions.remember(result.harnessVersion);
-    return result;
-  });
+  }, harness, context).then((result) => rememberPreflight(claudeVersions, harness, result));
 }
 
 /* The launcher's events, sent to the main window while its document belongs
@@ -470,6 +434,9 @@ export function emitTo(mainWindow: () => BrowserWindow | null): (event: Launcher
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+/* The longest project id the window's checks may name. */
+const PROJECT_ID_MAX_CHARS = 255;
 
 /* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
 function isAskId(value: unknown): value is string {
@@ -507,11 +474,43 @@ function isCoordinatorProposalLink(value: unknown): boolean {
     && Number.isSafeInteger(value.opened_seq) && value.opened_seq > 0;
 }
 
+/* Whether the window's list of a Codex tab's checkouts is one a launch and a
+   preflight take: each a path (isCheckoutPath), a base ref that is null or
+   text, and whether the go copies the included files. The read refuses a
+   ref Git wouldn't take as a ref name before it runs Git
+   (readCodexLaunchConfig()), as the permission read does. */
+function validCheckouts(value: unknown): value is readonly CodexCheckout[] {
+  return Array.isArray(value) && value.length <= CODEX_CHECKOUTS_MAX && value.every((checkout) => record(checkout) && isCheckoutPath(checkout.path)
+    && (checkout.baseRef === null || typeof checkout.baseRef === 'string') && typeof checkout.includeCopy === 'boolean');
+}
+
+/* The checkouts with `~` expanded to the home folder in their paths, as the
+   sidecar's expanduser() expands a checkout before it makes a worktree
+   there. */
+function expandCheckouts(checkouts: readonly CodexCheckout[], home: string): CodexCheckout[] {
+  return checkouts.map(({ path: checkout, baseRef, includeCopy }) => ({
+    path: checkout === '~' ? home : checkout.startsWith('~/') ? path.join(home, checkout.slice(2)) : checkout,
+    baseRef,
+    includeCopy,
+  }));
+}
+
+/* The project and agent the window's checks run for, or null when either is
+   malformed. */
+export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
+  if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
+  if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
+  return { projectId: value.projectId, flowAgent: value.flowAgent };
+}
+
 function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
   const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
   const target = parseBranchTarget(branch);
-  return (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
+    && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
+    && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
       && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
@@ -546,13 +545,17 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
     case 'row': {
       const spawn = op.spawn;
       const exit = op.exit;
+      /* A spawn row takes what HostedTabSpawned takes: a Codex tab's has no
+         conversation id until one reaches Cowork, or a Codex id of any UUID
+         version, and the sidecar refuses a Claude Code row without a v4 id. */
       return (op.seq === undefined || positive(op.seq)) && (op.visible === null || typeof op.visible === 'boolean') &&
         (exit === null || (record(exit) && typeof exit.quitting === 'boolean' &&
           (exit.exit_code === null || Number.isSafeInteger(exit.exit_code)) && (exit.pid === undefined || positive(exit.pid)))) &&
-        (spawn === null || (record(spawn) && typeof spawn.harness_session_id === 'string' &&
-          SESSION_ID_PATTERN.test(spawn.harness_session_id) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
+        (spawn === null || (record(spawn) && (spawn.harness_session_id === null || (typeof spawn.harness_session_id === 'string' &&
+          CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
-          nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick))));
+          nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
+          isOneOf(COWORK_TOOLS, spawn.cowork_tools)));
     }
     default: return false;
   }
@@ -666,15 +669,26 @@ export function createAppFactoryLauncher(
   mainWindow: () => BrowserWindow | null, claudeProcessesChanged?: () => void, client: LaunchClient = appLaunchClient(),
 ): FactoryLauncher {
   const currentScope = factoryScopeKey;
+  /* The sidecar's sideload answer for a project, while the store `scope` names is the current one. */
+  const sideloadFor = (scope: string | null) => async (projectId: string) =>
+    (scope !== null && currentScope() === scope ? client.sideload(projectId) : null);
   return createFactoryLauncher({
     client,
     recovery: launchRecoveryStore(app.getPath('userData')),
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
-    preflight: () => {
+    preflight: (harness, context) => {
       const scope = currentScope();
-      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok);
+      return preflight(async () => scope !== null && currentScope() === scope && (await client.repairMcpShim()).ok, sideloadFor(scope), harness, context);
     },
+    codex: {
+      config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
+      checkoutTrust: (env, roots) => readCodexCheckoutTrust(env, homedir(), roots),
+      trust: codexTrustMarker(coworkHome(), homedir()),
+      installHeadersHelper: installOtelHeadersHelper,
+      writeRules: writeCodexRules,
+    },
+    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
     branch: createFactoryBranch({ sidecar: launchSidecarTarget, send: (post) => postToSidecar(post), agentEnv: () => factoryAgentEnv() }),
@@ -684,6 +698,13 @@ export function createAppFactoryLauncher(
       return releaseFactoryWorktrees(sessionId, () => scope !== null && scope === currentScope() && launchSidecarTarget() !== null, launchSeq);
     },
     mainCheckoutRoot,
+    sideload: createSideloadDelivery({
+      coworkMcp: () => {
+        const home = runningAccountHome();
+        return home ? coworkMcpPath(home) : null;
+      },
+      runClaude, trackedSkillFolders, mainCheckoutRoot,
+    }),
     readPermissionKeys: ({ workingFolder, mainCheckoutRoot: root, env }) => readClaudePermissionKeys({
       ...claudeConfigLocations(env, homedir()),
       workingFolder,
@@ -821,11 +842,21 @@ export function registerFactoryLaunchHandlers(
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
   });
-  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event) => {
-    if (!trusted(event)) return [];
+  /* A Codex tab's checkouts come only with its harness. */
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {
+    if (!trusted(event) || (harness !== undefined && !isOneOf(HOSTED_HARNESSES, harness))
+      || (checkouts !== undefined && (harness !== 'codex_tab' || !validCheckouts(checkouts)))) return [];
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.preflight();
+    const result = await (checkouts === undefined ? launcher.preflight(harness) : launcher.preflight(harness, expandCheckouts(checkouts, homedir())));
+    return trusted(event) && documents.get(window) === origin ? result : [];
+  });
+  ipcMain.handle(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, async (event, context: unknown) => {
+    const parsed = parseLaunchCheckContext(context);
+    if (!trusted(event) || !parsed) return [];
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.projectChecks(parsed);
     return trusted(event) && documents.get(window) === origin ? result : [];
   });
   ipcMain.handle(IPC.FACTORY_HELD_SETUP, async (event, askId: unknown) => {
@@ -875,7 +906,8 @@ export function registerFactoryLaunchHandlers(
     if (setupAction !== undefined && setupAction !== 'retry' && setupAction !== 'start_anyway') return notMainFrame;
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = launcher.launch(askId, setupAction, options);
+    const result = launcher.launch(askId, setupAction, options?.codexCheckouts === undefined ? options
+      : { ...options, codexCheckouts: expandCheckouts(options.codexCheckouts, homedir()) });
     return result.then((answer) => trusted(event) && documents.get(window) === origin ? answer : notMainFrame);
   });
   ipcMain.handle(IPC.FACTORY_TERMINAL_VISIBILITY, (event, sessionId: unknown, visible: unknown) => {
@@ -921,7 +953,20 @@ export function registerFactoryLaunchHandlers(
     if (agent.resumable !== true) return { ok: false, reason: 'not_resumable' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.relaunch(sessionId, { intent: 'resume', announce: true, seq: agent.launchSeq });
+    const result = await launcher.relaunch(sessionId, { intent: 'resume', harness: agent.harness, announce: true, seq: agent.launchSeq });
+    return trusted(event) && documents.get(window) === origin ? result : notMain;
+  });
+  /* `launchSeq` is the agent row's newest launch, which Start again names
+     when this run holds no tab of the agent; the sidecar refuses a launch
+     that isn't the newest or owes no start line. */
+  ipcMain.handle(IPC.FACTORY_START_AGAIN, async (event, sessionId: unknown, launchSeq?: unknown): Promise<ResumeResult> => {
+    const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
+    if (!trusted(event)) return notMain;
+    if (typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return { ok: false, reason: 'not_found' };
+    if (launchSeq !== undefined && !positive(launchSeq)) return { ok: false, reason: 'not_found' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const result = await launcher.startAgain(sessionId, launchSeq);
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {

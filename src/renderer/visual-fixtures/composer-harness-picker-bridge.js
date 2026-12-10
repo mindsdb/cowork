@@ -1,6 +1,7 @@
 /* A stand-in for the desktop bridge, set before platform/host reads it, so
    the composer shows its harness picker as it does in the desktop app.
-   ?installed=0 reports Claude Code missing, which sets the option's hint. */
+   ?installed=0 reports Claude Code missing, which sets the option's hint.
+   Codex is never installed, so a Codex tab's checks refuse. */
 const installed = new URLSearchParams(window.location.search).get('installed') !== '0';
 window.antontron = {
   factoryLaunch: {
@@ -8,7 +9,10 @@ window.antontron = {
     supportsEngine: () => true,
     heldSetup: async () => null,
     readMemory: async () => null,
-    preflight: async () => installed ? [] : [{ code: 'cli_missing', level: 'refusal' }],
+    preflight: async harness => {
+      if (harness === 'codex_tab') return [{ code: 'codex_missing', level: 'refusal' }];
+      return installed ? [] : [{ code: 'cli_missing', level: 'refusal' }];
+    },
   },
   factoryHealth: {
     cliVersions: async () => ({

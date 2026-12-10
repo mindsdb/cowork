@@ -2423,7 +2423,8 @@ function AppCore() {
       const btn = e.target instanceof Element
         ? e.target.closest('button, [role="button"]')
         : null;
-      if (btn && !btn.matches('input, textarea, select, [contenteditable="true"]')) {
+      // A button inside an element marked data-keeps-click-focus (KEEPS_CLICK_FOCUS in lib/clickFocus.ts) keeps focus.
+      if (btn && !btn.matches('input, textarea, select, [contenteditable="true"]') && !btn.closest('[data-keeps-click-focus]')) {
         requestAnimationFrame(() => { try { btn.blur(); } catch {} });
       }
     };
@@ -8876,6 +8877,7 @@ function AppCore() {
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
       <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openTab={workspaceTabs.open}
+        factoryModels={factoryModels}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSearch={searchCowork}

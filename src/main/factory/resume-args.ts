@@ -35,7 +35,7 @@
  * and waits at its prompt: nothing starts a turn until the user types.
  */
 
-import type { PermissionModeFlag, RelaunchAnswer } from '../../shared/factory-contract';
+import type { ClaudeRelaunchAnswer, CoworkTools, PermissionModeFlag } from '../../shared/factory-contract';
 import {
   buildClaudeSessionArgs,
   type ClaudeArgsRefusal,
@@ -57,6 +57,7 @@ export interface ClaudeResumeArgsInput {
   /* From resumePermissionMode. */
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
+  readonly coworkTools: CoworkTools;
 }
 
 /* `ultracode` says where Ultracode goes: settings.json carries
@@ -71,6 +72,7 @@ export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsR
     ultracode: input.resumeEffort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
+    coworkTools: input.coworkTools,
   });
 }
 
@@ -86,6 +88,7 @@ export interface ClaudeFreshArgsInput {
   readonly ultracode: boolean;
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
+  readonly coworkTools: CoworkTools;
 }
 
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
@@ -98,6 +101,7 @@ export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsRes
     ultracode: input.effort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
+    coworkTools: input.coworkTools,
   });
 }
 
@@ -129,13 +133,16 @@ export function resumePermissionMode(input: ResumePermissionInput): PermissionMo
 }
 
 export interface RelaunchArgsInput {
-  readonly answer: RelaunchAnswer;
+  /* A Claude Code answer, which always names its conversation. */
+  readonly answer: ClaudeRelaunchAnswer;
   readonly sessionFolder: string;
   /* lastPermissionMode's answer for answer.harness_session_id. */
   readonly transcriptMode: TranscriptMode;
   /* The id a fresh session starts under, used only when the newest
      conversation is empty. */
   readonly newHarnessSessionId: string;
+  /* How this relaunch gives the agent Cowork's tools (sideloadDelivery). */
+  readonly coworkTools: CoworkTools;
   /* The Project's extra folders the launcher checked, without any that is
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
@@ -169,10 +176,12 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
+      coworkTools: input.coworkTools,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
+      coworkTools: input.coworkTools,
     });
   return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
 }

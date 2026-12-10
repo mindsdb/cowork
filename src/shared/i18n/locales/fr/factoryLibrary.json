@@ -123,7 +123,8 @@
     "cancel": "Annuler",
     "confirm": "Restaurer",
     "restoring": "Restauration…",
-    "restoreFailed": "Impossible de restaurer la version {version}. Réessayez."
+    "restoreFailed": "Impossible de restaurer la version {version}. Réessayez.",
+    "restoreRefused": "Impossible de restaurer la version {version} : {reason}."
   },
   "diff": {
     "title": "Version {before} et version {after}",
@@ -131,6 +132,83 @@
     "loading": "Chargement de la comparaison…",
     "loadError": "Impossible de charger la comparaison.",
     "unchangedLines": "{count, plural, one {# ligne inchangée} other {# lignes inchangées}}"
+  },
+  "edit": {
+    "view": "Affichage",
+    "read": "Lire",
+    "edit": "Modifier",
+    "loadingEditor": "Chargement de l’éditeur…",
+    "editorLabel": "Markdown",
+    "hint": "Vous modifiez « {title} ». Appuyez sur Échap, puis sur Tab, pour quitter l’éditeur.",
+    "saved": "Enregistré, version {version}",
+    "notSaved": "Non enregistré : {reason}",
+    "restored": "Brouillon non enregistré restauré ({time}).",
+    "discard": "Abandonner",
+    "draftFull": "Votre brouillon n’est pas conservé sur cet ordinateur, car le stockage de cette fenêtre est plein. Enregistrez pour garder vos modifications.",
+    "draftUnavailable": "Votre brouillon n’est pas conservé sur cet ordinateur, car cette fenêtre ne peut pas utiliser son stockage. Enregistrez pour garder vos modifications.",
+    "closingNotSaved": "Impossible d’enregistrer vos modifications de « {title} ». Cowork conserve le brouillon et le restaure quand vous rouvrez la page.",
+    "baseByline": "Vous · votre modification commence ici",
+    "baseSide": "Version {version} · vous",
+    "phrases": {
+      "controlCharacter": "Caractère de contrôle",
+      "selectionDeleted": "Sélection supprimée",
+      "names": {
+        "null": "nul",
+        "bell": "sonnerie",
+        "backspace": "retour arrière",
+        "newline": "saut de ligne",
+        "verticalTab": "tabulation verticale",
+        "carriageReturn": "retour chariot",
+        "escape": "échappement",
+        "zeroWidthSpace": "espace sans chasse",
+        "leftToRightMark": "marque gauche-à-droite",
+        "rightToLeftMark": "marque droite-à-gauche",
+        "lineSeparator": "séparateur de ligne",
+        "paragraphSeparator": "séparateur de paragraphe",
+        "leftToRightOverride": "forçage gauche-à-droite",
+        "rightToLeftOverride": "forçage droite-à-gauche",
+        "leftToRightIsolate": "isolat gauche-à-droite",
+        "rightToLeftIsolate": "isolat droite-à-gauche",
+        "popDirectionalIsolate": "fin d’isolat directionnel",
+        "zeroWidthNoBreakSpace": "espace insécable sans chasse",
+        "objectReplacement": "remplacement d’objet"
+      }
+    },
+    "reasons": {
+      "unreachable": "Cowork ne parvient pas à joindre la bibliothèque",
+      "timeout": "la bibliothèque n’a pas répondu à temps",
+      "too_large": "la page dépasse {limit} MB",
+      "window_proof_required": "cette fenêtre ne peut pas prouver qu’elle a le droit d’écrire",
+      "page_file_read_only": "le fichier de la page est en lecture seule",
+      "disk_full": "le disque est plein",
+      "store_busy": "la bibliothèque est occupée ; réessayez dans un instant",
+      "page_file_not_text": "le fichier de la page n’est pas un texte UTF-8 valide",
+      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la page",
+      "page_file_too_large": "le fichier de la page est trop volumineux",
+      "page_file_link": "le fichier de la page est un lien symbolique",
+      "not_found": "la page n’existe plus",
+      "invalid": "la bibliothèque a refusé le texte",
+      "outdated": "la bibliothèque est plus ancienne que cette fenêtre et ne peut pas enregistrer les modifications",
+      "unknown": "une erreur s’est produite"
+    },
+    "newer": {
+      "session": "{writer} a enregistré la version {version} pendant que vous modifiiez la page.",
+      "external": "Une modification en dehors de Cowork a enregistré la version {version} pendant que vous modifiiez la page.",
+      "externalSuspected": "Une modification en dehors de Cowork, peut-être par {writer}, a enregistré la version {version} pendant que vous modifiiez la page.",
+      "user": "Vous avez enregistré la version {version} pendant que vous modifiiez la page.",
+      "showDiff": "Afficher les différences",
+      "merge": "Fusionner",
+      "mergeFailed": "Impossible de charger les versions à fusionner. Réessayez.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "Fusion interrompue : vous et {writer} avez modifié les mêmes lignes. Chaque conflit est signalé.",
+      "external": "Fusion interrompue : vous et une modification en dehors de Cowork avez modifié les mêmes lignes. Chaque conflit est signalé.",
+      "user": "Fusion interrompue : votre brouillon et une autre version que vous avez enregistrée ont modifié les mêmes lignes. Chaque conflit est signalé.",
+      "back": "Retour au brouillon",
+      "yourDraft": "Votre brouillon",
+      "mark": "Conflit :"
+    }
   },
   "add": {
     "button": "Ajouter à la bibliothèque",
