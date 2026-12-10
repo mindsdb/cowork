@@ -131,7 +131,7 @@
     "dismiss": "Ausblenden",
     "back": "Wieder da",
     "backIdle": "Wieder da, inaktiv",
-    "extraFolder": "Konnte nicht zurückkommen: {folder} fehlt oder kann nicht verwendet werden. Stelle ihn wieder her oder nimm ihn von der Liste und wähle dann „Erneut versuchen“.",
+    "extraFolder": "Konnte nicht zurückkommen: {folder} fehlt oder kann nicht verwendet werden. Stellen Sie ihn wieder her oder nehmen Sie ihn von der Liste, und wählen Sie dann „Erneut versuchen“.",
     "retry": "Erneut versuchen",
     "projectSettings": "Projekteinstellungen",
     "notBack": "{count, plural, one {Ein Agent konnte nicht zurückkommen} other {# Agenten konnten nicht zurückkommen}}"

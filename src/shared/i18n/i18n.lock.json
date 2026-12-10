@@ -113596,7 +113596,7 @@
   "factory:agent.resumeExtraFolder": {
     "de": {
       "from": "ac68836fab5f",
-      "text": "c43fdc8a3eb6"
+      "text": "d83aebc9085a"
     },
     "es": {
       "from": "ac68836fab5f",
@@ -124918,7 +124918,7 @@
   "factory:launch.refusals.extraFolderBody": {
     "de": {
       "from": "1b463b5e0e6f",
-      "text": "1e7dacf0b76d"
+      "text": "41226ce359d9"
     },
     "es": {
       "from": "1b463b5e0e6f",
@@ -128692,7 +128692,7 @@
   "factory:projectSettings.extraFolders.refusals.contains_private_storage": {
     "de": {
       "from": "cc6414b360f4",
-      "text": "816671045b23"
+      "text": "4980956b5f8d"
     },
     "es": {
       "from": "cc6414b360f4",
@@ -128726,7 +128726,7 @@
   "factory:projectSettings.extraFolders.refusals.folder_missing": {
     "de": {
       "from": "99f042f3230d",
-      "text": "4194d00a14f1"
+      "text": "48e3d4365e21"
     },
     "es": {
       "from": "99f042f3230d",
@@ -128760,7 +128760,7 @@
   "factory:projectSettings.extraFolders.refusals.folder_not_absolute": {
     "de": {
       "from": "3645c66158e1",
-      "text": "4259f3c3a6f7"
+      "text": "474f19c800c2"
     },
     "es": {
       "from": "3645c66158e1",
@@ -128794,7 +128794,7 @@
   "factory:projectSettings.extraFolders.refusals.inside_private_storage": {
     "de": {
       "from": "0344115166e7",
-      "text": "e6b21ad43840"
+      "text": "0e34d123d802"
     },
     "es": {
       "from": "0344115166e7",
@@ -128828,7 +128828,7 @@
   "factory:projectSettings.extraFolders.refusals.not_a_folder": {
     "de": {
       "from": "82e48dfc0169",
-      "text": "dd981af11ace"
+      "text": "d20d5a4b71a3"
     },
     "es": {
       "from": "82e48dfc0169",
@@ -128862,7 +128862,7 @@
   "factory:projectSettings.extraFolders.refusals.overlaps_project_folder": {
     "de": {
       "from": "d49164fda3bb",
-      "text": "7e5a649d834f"
+      "text": "7c8186e18bec"
     },
     "es": {
       "from": "d49164fda3bb",
@@ -128896,7 +128896,7 @@
   "factory:projectSettings.extraFolders.refusals.unsupported_characters": {
     "de": {
       "from": "3293511798f4",
-      "text": "3e05e345d59c"
+      "text": "dbb53e657acc"
     },
     "es": {
       "from": "3293511798f4",
@@ -128930,7 +128930,7 @@
   "factory:projectSettings.extraFolders.refusals.user_config_folder": {
     "de": {
       "from": "fe7a24bd64d9",
-      "text": "05d7bc1836b4"
+      "text": "7bc5c06caedd"
     },
     "es": {
       "from": "fe7a24bd64d9",
@@ -152968,7 +152968,7 @@
   "factoryInbox:restoreCard.extraFolder": {
     "de": {
       "from": "5c22be47c6b1",
-      "text": "f51711a5cb4f"
+      "text": "f43c52dbf251"
     },
     "es": {
       "from": "5c22be47c6b1",

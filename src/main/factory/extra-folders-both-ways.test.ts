@@ -7,8 +7,8 @@ import {
 } from '../../../tests/helpers/extraFoldersBothWays';
 
 /* A Project's extra folders, both ways (tests/helpers/extraFoldersBothWays.ts).
-   The base column is the same module's run at 3b9252f30, the factory-m0
-   commit the change merged in last, in the fixture below. That commit's
+   The base column is the same module's run at 3b9252f30, a factory-m0
+   commit this branch holds, in the fixture below. That commit's
    sidecar answers carry no extra_folders field. */
 const base = JSON.parse(
   readFileSync(join(__dirname, '__fixtures__', 'extra-folders-launches-3b9252f30.json'), 'utf8'),
