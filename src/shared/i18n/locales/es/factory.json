@@ -799,6 +799,7 @@
       "leftover": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede haber palabras de Cowork en la entrada. Vacíala con Ctrl+U, al menos una vez, y envía un mensaje, en vim tras G y A. Luego reenvía tus notas."
     },
     "sent": {
+      "openThread": "Abrir el hilo",
       "emptyTitle": "Aún no has enviado nada.",
       "emptyBody": "Las notas que envíes desde esta página aparecen aquí, con lo que el agente hace con ellas.",
       "loading": "Cargando tus envíos…",
@@ -822,6 +823,10 @@
       "resolve": "Resolver",
       "takeBack": "Devolver a la bandeja",
       "resolved": "Resueltos"
+    },
+    "thread": {
+      "changed": "El texto ha cambiado desde entonces",
+      "resolved": "Resueltos ({count})"
     },
     "noteBox": {
       "label": "Nota sobre la selección",

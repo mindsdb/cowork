@@ -839,6 +839,7 @@
       "leftover": "未送信: Cowork の入力中に {agent} が停止され、入力に Cowork の文字が残っているかもしれません。Ctrl+U を 1 回以上、空になるまで押し、メッセージを送ってから (vim では G、A の後)、メモを送り直してください。"
     },
     "sent": {
+      "openThread": "スレッドを開く",
       "emptyTitle": "まだ何も送信していません。",
       "emptyBody": "このページから送信したメモと、エージェントの対応がここに表示されます。",
       "loading": "送信を読み込み中…",
@@ -862,6 +863,10 @@
       "resolve": "解決済みにする",
       "takeBack": "トレイに戻す",
       "resolved": "解決済み"
+    },
+    "thread": {
+      "changed": "その後変更されたテキスト",
+      "resolved": "解決済み（{count}件）"
     },
     "noteBox": {
       "label": "選択範囲へのメモ",

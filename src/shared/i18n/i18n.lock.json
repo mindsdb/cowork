@@ -136883,6 +136883,40 @@
       "text": "8456b4675feb"
     }
   },
+  "factory:tray.sent.openThread": {
+    "de": {
+      "from": "4b7900d3a276",
+      "text": "62b2a1386025"
+    },
+    "es": {
+      "from": "4b7900d3a276",
+      "text": "59e5ab9d8d6b"
+    },
+    "fr": {
+      "from": "4b7900d3a276",
+      "text": "90b8cf5ccfcb"
+    },
+    "it": {
+      "from": "4b7900d3a276",
+      "text": "2c19195de923"
+    },
+    "ja": {
+      "from": "4b7900d3a276",
+      "text": "544fad22934a"
+    },
+    "ko": {
+      "from": "4b7900d3a276",
+      "text": "b55bb3ca79a6"
+    },
+    "pt-BR": {
+      "from": "4b7900d3a276",
+      "text": "bc67a256e886"
+    },
+    "zh-CN": {
+      "from": "4b7900d3a276",
+      "text": "719c53143cec"
+    }
+  },
   "factory:tray.sent.reconnecting": {
     "de": {
       "from": "9b2b43269f00",
@@ -137391,6 +137425,74 @@
     "zh-CN": {
       "from": "7ab554eabe63",
       "text": "4bb3e3476636"
+    }
+  },
+  "factory:tray.thread.changed": {
+    "de": {
+      "from": "22dd27f319ab",
+      "text": "e9811a37b9a1"
+    },
+    "es": {
+      "from": "22dd27f319ab",
+      "text": "c55e6d7f845b"
+    },
+    "fr": {
+      "from": "22dd27f319ab",
+      "text": "4b17fbe72871"
+    },
+    "it": {
+      "from": "22dd27f319ab",
+      "text": "7eb6e7f50b0a"
+    },
+    "ja": {
+      "from": "22dd27f319ab",
+      "text": "fecbf58df2ef"
+    },
+    "ko": {
+      "from": "22dd27f319ab",
+      "text": "991ea11ff585"
+    },
+    "pt-BR": {
+      "from": "22dd27f319ab",
+      "text": "4042324b051b"
+    },
+    "zh-CN": {
+      "from": "22dd27f319ab",
+      "text": "281ee65f7064"
+    }
+  },
+  "factory:tray.thread.resolved": {
+    "de": {
+      "from": "1c06e630511b",
+      "text": "88c1fbc6b411"
+    },
+    "es": {
+      "from": "1c06e630511b",
+      "text": "83b2fb6d51c8"
+    },
+    "fr": {
+      "from": "1c06e630511b",
+      "text": "9d977556aa47"
+    },
+    "it": {
+      "from": "1c06e630511b",
+      "text": "bf678df46a7e"
+    },
+    "ja": {
+      "from": "1c06e630511b",
+      "text": "b7a7718fb054"
+    },
+    "ko": {
+      "from": "1c06e630511b",
+      "text": "3c0d46d49e01"
+    },
+    "pt-BR": {
+      "from": "1c06e630511b",
+      "text": "7fb6b900387a"
+    },
+    "zh-CN": {
+      "from": "1c06e630511b",
+      "text": "00a95077af94"
     }
   },
   "factory:tray.title": {

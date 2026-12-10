@@ -799,6 +799,7 @@
       "leftover": "Not sent: {agent} was stopped while Cowork typed, and some of Cowork’s words may be in its input. There, press Ctrl+U at least once until it’s empty, and send a message, in vim after G then A. Then send your notes again."
     },
     "sent": {
+      "openThread": "Open the thread",
       "emptyTitle": "Nothing sent yet.",
       "emptyBody": "Notes you send from this page show here, with what the agent does with them.",
       "loading": "Loading your sends…",
@@ -822,6 +823,10 @@
       "resolve": "Resolve",
       "takeBack": "Back to tray",
       "resolved": "Resolved"
+    },
+    "thread": {
+      "changed": "Text changed since",
+      "resolved": "Resolved ({count})"
     },
     "noteBox": {
       "label": "Note on the selection",
