@@ -3,6 +3,7 @@
 // need more of the surface.
 
 import type { ANSWER_SOURCE_INBOX } from '../../shared/factory-contract';
+import type { ProjectResource } from './code/resourceModels';
 
 export const BASE: string;
 
@@ -31,6 +32,9 @@ export interface ProjectRow {
 
 /** GET /projects/; rejects when the list can't be read, never answers an empty list for a failure. */
 export function fetchProjectsStrict(signal?: AbortSignal): Promise<ProjectRow[]>;
+
+/** POST /projects/; `repositories` are rows such as a clone's answer. */
+export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
 
 /**
  * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron

@@ -100,6 +100,19 @@ it('keeps the live visit identity when a direct read finishes before the matchin
   expect(result.current.tabs.route).toBe(opened);
 });
 
+it('calls a home with no saved Factory window fresh, and a saved one not', async () => {
+  host.read.mockResolvedValueOnce({ scope: 'account', layout: null });
+  const { result, rerender } = mount();
+  expect(result.current.restore.fresh).toBe(false);
+  await waitFor(() => expect(result.current.restore.ready).toBe(true));
+  expect(result.current.restore.fresh).toBe(true);
+  expect(result.current.restore.mode).toBeUndefined();
+  host.read.mockResolvedValueOnce({ scope: 'second', layout: { ...saved, mode: 'cowork' } });
+  rerender({ scopeKey: 'second' });
+  await waitFor(() => expect(result.current.restore.mode).toBe('cowork'));
+  expect(result.current.restore.fresh).toBe(false);
+});
+
 it('reports a serialization failure and keeps the current window usable', async () => {
   host.read.mockResolvedValue({ scope: 'account', layout: null });
   const { result } = mount();

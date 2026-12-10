@@ -18,6 +18,8 @@ interface Loaded {
   scope: string;
   restoredKeys: string[];
   mode?: WorkspaceMode;
+  /** The account has no saved Factory window yet. */
+  fresh: boolean;
   initialContents: string;
 }
 
@@ -74,7 +76,7 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
         const { mode, ...tabLayout } = contents;
         const keys = saved?.panes.flatMap(pane => pane.tabs.map(tab => tab.key)) ?? [];
         if (saved) live.current.replaceLayout(includeEarlyOpens(tabLayout, live.current.layout));
-        setLoaded({ attempt, scope, mode, restoredKeys: keys, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        setLoaded({ attempt, scope, mode, fresh: !saved, restoredKeys: keys, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     }
     return () => { cancelled = true; };
@@ -114,6 +116,9 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   return {
     loading,
     mode: ready ? loaded.mode : undefined,
+    /* True once the read finds no saved Factory window for the account: a
+       fresh home, which opens on Factory. */
+    fresh: Boolean(ready && loaded.fresh),
     ready: Boolean(ready),
     /* Null while the saved layout loads, so the restore toast waits for the
        Factory tabs it should count. */

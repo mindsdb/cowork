@@ -4045,14 +4045,15 @@ function AppCore() {
   useEffect(() => {
     if (!factoryRestore.ready || resumedWorkspace.current) return;
     if (!localWorkspaceMode) {
-      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : 'cowork');
+      // A fresh home, with no saved Factory window, opens on Factory.
+      const mode = factoryRestore.mode ?? (codeFixtureActive ? 'code' : factoryRestore.fresh ? 'factory' : 'cowork');
       if ((mode === 'factory' && !factoryModeEnabled) || (mode === 'code' && !codeModeEnabled)) return;
       if (mode === 'factory') mountFactory();
       if (mode === 'code') setCodeWorkspaceMounted(true);
       applyWorkspaceMode(mode);
     }
     resumedWorkspace.current = true;
-  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
+  }, [codeSkillScopeKey, factoryRestore.ready, factoryRestore.mode, factoryRestore.fresh, localWorkspaceMode, factoryModeEnabled, codeModeEnabled, mountFactory, codeFixtureActive]);
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);

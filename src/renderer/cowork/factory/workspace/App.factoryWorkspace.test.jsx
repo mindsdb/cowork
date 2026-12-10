@@ -278,6 +278,18 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     expect(spies.saveWorkspace).not.toHaveBeenCalled();
   });
 
+  // ENG-5319: a fresh home has no saved Factory window yet.
+  it('opens a fresh home on Factory\'s Welcome, with the Start box on General', async () => {
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    render(<App />);
+    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('factory'), BOOT);
+    expect(await screen.findByRole('heading', { name: 'Start in general-id' }, BOOT)).toBeVisible();
+    expect(welcome()).toBeVisible();
+    // Nothing changed, so nothing is written until the user moves.
+    expect(spies.saveWorkspace).not.toHaveBeenCalled();
+  });
+
   it('restores each organization when the window moves away and back', async () => {
     spies.account = 'alice';
     spies.organization = 'first';

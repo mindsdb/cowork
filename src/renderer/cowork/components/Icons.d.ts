@@ -27,6 +27,7 @@ declare const Ico: {
   download: IconRenderer;
   edit: IconRenderer;
   externalLink: IconRenderer;
+  flask: IconRenderer;
   folder: IconRenderer;
   globe: IconRenderer;
   grid: IconRenderer;
