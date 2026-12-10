@@ -65,8 +65,8 @@ export function WorkItemTitle({ item, navigationActive, onSaved }: {
   }
 
   if (!editing) return <PageHeader title={
-    <button type="button" ref={button} className="cursor-text break-words rounded-sm border-0 bg-transparent p-0 text-start font-[inherit] text-inherit focus-visible:outline-accent"
-      title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
+    <button type="button" ref={button} className="cursor-text break-words rounded-sm border-0 bg-transparent p-0 text-start text-inherit focus-visible:outline-accent"
+      style={{ font: 'inherit' }} title={t('keys.rename') + ' (F2)'} aria-keyshortcuts="F2" onClick={open}>{item.title}</button>
   } />;
   return <PageHeader title={
     <Input ref={field} value={draft} readOnly={saving} aria-busy={saving} aria-label={t('page.title')} aria-describedby={hint}
