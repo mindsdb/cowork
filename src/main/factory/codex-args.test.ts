@@ -33,6 +33,7 @@ function input(overrides: Partial<CodexLaunchInput> = {}): CodexLaunchInput {
     apps: [{ id: 'gmail', tools: ['send_email'], links: ['work'] }],
     telemetry: { choice: 'cowork', sidecarPort: 47311, token: TOKEN },
     extraDirs: ['/Users/me/.cowork/worktrees/wt_2'],
+    extraFolders: [],
     askFirst: [],
     model: 'gpt-6-astra',
     effort: 'high',
@@ -71,6 +72,20 @@ describe('a Codex launch', () => {
     expect(at('shell_environment_policy.set.COWORK_TELEMETRY_TOKEN')).toBeLessThan(at('otel.exporter'));
     expect(at('otel.tool_result.max_bytes')).toBeLessThan(at('hooks.SessionStart'));
     expect(args.slice(-5)).toEqual(['--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--no-daemon', '--', 'Start work item 12.']);
+  });
+
+  it("passes the Project's extra folders with --add-dir after the worktrees, on a launch and a resume", () => {
+    const extraFolders = ['/Users/me/factory-notes', '/Users/me/factory prompts'];
+    const added = [
+      '--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--add-dir', '/Users/me/factory-notes', '--add-dir', '/Users/me/factory prompts',
+      '--no-daemon',
+    ];
+    expect(launchArgs({ extraFolders }).slice(-9)).toEqual([...added, '--', 'Start work item 12.']);
+    const resumed = buildCodexResumeArgs({ ...input({ extraFolders }), harnessSessionId: null, resumeEffort: null });
+    expect(resumed.ok && resumed.args.slice(-7)).toEqual(added);
+    for (const folder of ['factory-notes', '/Users/me/no\0tes']) {
+      expect(() => buildCodexArgs(input({ extraFolders: [folder] }))).toThrow('Each --add-dir must be an absolute path');
+    }
   });
 
   it('gives the cowork server the session folder, a 600-second timeout and approves all but its writes', () => {
@@ -293,7 +308,7 @@ describe('ask first', () => {
 
 describe('a Codex resume', () => {
   const ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
-  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], askFirst: [] };
+  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], askFirst: [] };
 
   it('runs codex resume <id> with the other overrides, no -m and no start line', () => {
     const result = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null });

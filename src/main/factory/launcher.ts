@@ -661,6 +661,10 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'claudePath' | 'args' 
   /* The arguments of a launch past its trust step: a go's or Start again's
      start line, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
+  /* The Project's extra folders the launcher checked, which follow the
+     worktrees on the --add-dir line and in cowork.rules' push folders. The
+     trust step passes no folder. */
+  readonly extraFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
   readonly written?: (folder: string) => void;
 }
@@ -1419,7 +1423,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const checks = codexConfigChecks(config);
     if (checks.length > 0) throw new SpawnChecksRefused(checks);
     const rules = await codexDeps.writeRules({
-      folder: spawn.info.cwd, sidecarMade: spawn.row.worktree !== null, extraDirs: spawn.row.extra_dirs, env: spawn.env,
+      folder: spawn.info.cwd, sidecarMade: spawn.row.worktree !== null, extraDirs: [...spawn.row.extra_dirs, ...spawn.extraFolders],
+      env: spawn.env,
     });
     if (!rules.ok) {
       diagnostic(LOGGER, 'WARNING', `factory_codex_rules_${rules.cause}`, { session_id: spawn.info.sessionId }, rules.error);
@@ -1449,7 +1454,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } else {
       const built = spawn.args({
         accountHome, sessionFolder: folder, askServers: config.askServers, apps: config.apps, telemetry: files.telemetry,
-        extraDirs: spawn.row.extra_dirs, askFirst,
+        extraDirs: spawn.row.extra_dirs, extraFolders: spawn.extraFolders, askFirst,
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       args = built.args;
@@ -1747,7 +1752,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                line Start again would refuse fails here. */
             const check = codexGoArgs(answer)({
               accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
-              extraDirs: [], askFirst: [],
+              extraDirs: [], extraFolders: [], askFirst: [],
             });
             if (!check.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[check.refused]);
           } else {
@@ -1791,6 +1796,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!working) throw new LaunchStepFailed('worktree_failed');
         const extraDirs = others.map((entry) => entry.path);
         if (codex) {
+          /* A Codex tab takes the Project's extra folders as Claude Code
+             does: checked right before the spawn, after the worktrees, and
+             never in the row's extra_dirs. */
+          await checkExtraFolders(sessionId, answer.extra_folders);
+          const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
+          assertActive();
           const spawned = await spawnCodex({
             scope, askId, openedSeq, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: agentEnv,
             telemetryChoice, codex, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: false,
@@ -1800,7 +1811,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
             askFirstAgent: answer.ask_first ? flowAgent : null,
-            args: codexGoArgs(answer), visible: true, announce: true, assertActive,
+            args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
             info: {
@@ -2368,7 +2379,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
             : (session) => buildCodexResumeArgs({ ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort }),
-          visible: answer.tab_open, announce: options.announce, assertActive,
+          extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
           info: {
             harness: 'codex_tab', trustStep, pickHint: answer.pick_hint, sessionId, launchSeq: answer.launch_seq, name: answer.name,

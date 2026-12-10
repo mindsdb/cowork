@@ -4749,6 +4749,42 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ pickHint: null });
   });
 
+  it("passes the Project's extra folders after the worktrees and into the push rules, at a go and a restore, and none to the trust step", async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES, PROMPTS] },
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }),
+    });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const go = h.hosts[0].started[0].args;
+    expect(go.slice(go.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 12.',
+    ]);
+    expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
+
+    const restored = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }) });
+    expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const resume = restored.h.hosts[0].started[0].args;
+    expect(resume.slice(resume.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--no-daemon']);
+    expect(restored.codex.writeRules).toHaveBeenCalledExactlyOnceWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES] });
+
+    const trust = codexHarness({ codex: codexDeps({ trusted: false }), answer: { extra_folders: [NOTES] } });
+    expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(trust.h.hosts[0].started[0].args).not.toContain('--add-dir');
+  });
+
+  it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES] }, overrides: { folderExists: async (path: string) => path !== NOTES },
+    });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
+    expect(h.hosts).toEqual([]);
+    expect(codex.writeRules).not.toHaveBeenCalled();
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+  });
+
   it('carries the go’s start line to the Terminal on a restore that opens Codex’s picker', async () => {
     const { h, launcher } = codexHarness({
       relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, pick_hint: 'Start work item 12.' }) }),

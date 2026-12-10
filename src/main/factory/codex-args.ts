@@ -28,7 +28,7 @@
  *   -c shell_environment_policy.set.<token name>=""                  (each token name)
  *   [-c otel.exporter=... -c otel.headers_helper=... -c otel.tool_result.max_bytes=0]
  *   -c hooks.<Event>=[...]                                            (CODEX_HOOK_DEFINITIONS)
- *   [--add-dir <dir>]... --no-daemon -- <start line>
+ *   [--add-dir <dir>]... --no-daemon -- <start line>                 (the other worktrees, then the Project's extra folders)
  *
  * Every value after `-c` is TOML, so Codex never falls back to reading it as
  * a raw string. The bridge reads the session's token from the folder's
@@ -142,6 +142,10 @@ export interface CodexSessionInput {
   readonly telemetry: SessionTelemetry;
   /* The other repositories' worktrees, each passed as --add-dir. */
   readonly extraDirs: readonly string[];
+  /* The Project's extra folders the launcher checked, without any that is
+     the working folder or a worktree, each passed as --add-dir after
+     extraDirs. */
+  readonly extraFolders: readonly string[];
   /* codexAskFirstArgs() for an agent the user asked to ask first, else none. */
   readonly askFirst: readonly string[];
 }
@@ -345,7 +349,8 @@ export function codexSessionArg(sessionFolder: string): string {
 
 function sessionArgs(input: CodexSessionInput): string[] {
   if (!isAbsolute(input.accountHome) || !isAbsolute(input.sessionFolder)) throw new Error('Codex paths must be absolute');
-  for (const dir of input.extraDirs) {
+  const added = [...input.extraDirs, ...input.extraFolders];
+  for (const dir of added) {
     if (!isAbsolute(dir) || dir.includes('\0')) throw new Error('Each --add-dir must be an absolute path');
   }
   const mcp = tomlString(coworkMcpPath(input.accountHome));
@@ -370,7 +375,7 @@ function sessionArgs(input: CodexSessionInput): string[] {
     ...telemetryArgs(input.accountHome, input.telemetry),
     ...codexHookDefinitions(input.accountHome),
   ];
-  for (const dir of input.extraDirs) args.push('--add-dir', dir);
+  for (const dir of added) args.push('--add-dir', dir);
   args.push('--no-daemon');
   return args;
 }
