@@ -115837,6 +115837,40 @@
       "text": "45d929856df6"
     }
   },
+  "factory:asks.states.planRevised": {
+    "de": {
+      "from": "6c0f1d995b19",
+      "text": "565845b7903e"
+    },
+    "es": {
+      "from": "6c0f1d995b19",
+      "text": "2b0a90acc338"
+    },
+    "fr": {
+      "from": "6c0f1d995b19",
+      "text": "59765df9f0c1"
+    },
+    "it": {
+      "from": "6c0f1d995b19",
+      "text": "4ef5769e54a1"
+    },
+    "ja": {
+      "from": "6c0f1d995b19",
+      "text": "966d5f7b0c93"
+    },
+    "ko": {
+      "from": "6c0f1d995b19",
+      "text": "59afe359c357"
+    },
+    "pt-BR": {
+      "from": "6c0f1d995b19",
+      "text": "f5edb92f0081"
+    },
+    "zh-CN": {
+      "from": "6c0f1d995b19",
+      "text": "2242644a3bb9"
+    }
+  },
   "factory:asks.states.questionCanceled": {
     "de": {
       "from": "0e99d22fd99d",
@@ -118079,6 +118113,40 @@
     "zh-CN": {
       "from": "3cb71b35ce24",
       "text": "daed57d0aa9c"
+    }
+  },
+  "factory:handoff.approvePlanQuestion": {
+    "de": {
+      "from": "2b0bc379191b",
+      "text": "3702274ef9ac"
+    },
+    "es": {
+      "from": "2b0bc379191b",
+      "text": "7295db38a5bd"
+    },
+    "fr": {
+      "from": "2b0bc379191b",
+      "text": "755cd4a9378e"
+    },
+    "it": {
+      "from": "2b0bc379191b",
+      "text": "f2118dce4196"
+    },
+    "ja": {
+      "from": "2b0bc379191b",
+      "text": "711097392093"
+    },
+    "ko": {
+      "from": "2b0bc379191b",
+      "text": "c9c94a935bad"
+    },
+    "pt-BR": {
+      "from": "2b0bc379191b",
+      "text": "cca7a59e4810"
+    },
+    "zh-CN": {
+      "from": "2b0bc379191b",
+      "text": "353231977274"
     }
   },
   "factory:handoff.ended": {

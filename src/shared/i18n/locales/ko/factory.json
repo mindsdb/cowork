@@ -144,6 +144,7 @@
   },
   "handoff": {
     "approvePlan": "계획 승인",
+    "approvePlanQuestion": "{agent}의 계획을 승인할까요?",
     "estimate": "{low}~{high}시간",
     "noteLimit": "4,000자 이내로 입력하세요.",
     "openWorkItem": "작업 항목 열기",
@@ -347,6 +348,7 @@
       "engineWithdrew": "엔진이 요청을 철회했습니다",
       "engineFailed": "Cowork에서 승인을 시작하지 못했습니다",
       "questionCanceled": "엔진이 질문을 취소했습니다",
+      "planRevised": "계획 수정됨",
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",

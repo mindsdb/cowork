@@ -2,8 +2,10 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { approvablePlan } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
-import { ENGINE_WITHDRAWALS } from '../../../../shared/factory-contract';
+import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
+import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import * as factoryRead from '../factoryRead';
@@ -382,6 +384,9 @@ describe('shared ask outcomes and controls', () => {
     expect(screen.getByText(/· Couldn’t confirm which answer took effect$/)).toBeVisible();
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Conversation ended' }]));
     expect(screen.getByText(/· Conversation ended$/)).toBeVisible();
+    /* The sidecar withdraws a writer's open Plan ask when the writer reports a revised plan. */
+    view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Plan revised' }]));
+    expect(screen.getByText(/· Plan revised$/)).toBeVisible();
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Unknown reason' }]));
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
   });
@@ -776,11 +781,22 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
   expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
 });
 
+/* A Plan ask as the sidecar opens it for a Codex · MindsHub writer: its
+   summary and its plan are the same text (cowork-server's
+   _plan_submission, cowork/factory/handoffs.py). */
+const codexPlanText = 'Patch the retry loop.\nAdd a test for the third retry.';
+const codexPlan = (flowAgent: FlowAgent): FactoryAsk => ({ ...base, kind: 'plan_review', grant: null, opened_seq: 23,
+  harness: 'codex_engine', source: 'sidecar', handoff: { kind: 'plan', flow_agent: flowAgent, report_written: false },
+  summary: codexPlanText, plan: codexPlanText, parts: [], answerable_in: ['inbox'] });
+const planPart = { label: 'Parser', behavior: 'Parse the new syntax.', repository_ids: ['parser'], low_hours: 1, high_hours: 3 };
+/* The plan's body paragraph, matched on its text with its line breaks. */
+const planBody = (text: string) => screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === text);
+
 it('approves the exact Build plan after showing the parts under review', async () => {
-  const plan: FactoryAsk = { ...base, kind: 'plan_review', grant: null, opened_seq: 21,
-    handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, plan: 'Proposed rollout',
-    parts: [{ label: 'Parser', behavior: 'Parse the new syntax.', repository_ids: ['parser'], low_hours: 1, high_hours: 3 }] };
+  const plan: FactoryAsk = { ...base, kind: 'plan_review', grant: null, opened_seq: 21, source: 'sidecar',
+    handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, plan: 'Proposed rollout', parts: [planPart] };
   const view = render(list([plan]));
+  expect(screen.getByRole('heading', { name: 'Approve Build’s plan?' })).toBeVisible();
   expect(screen.getByText('Proposed rollout')).toBeVisible();
   expect(screen.getByText('Parse the new syntax.')).toBeVisible();
   expect(screen.getByText('1–3 hours')).toBeVisible();
@@ -788,6 +804,77 @@ it('approves the exact Build plan after showing the parts under review', async (
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 21 });
   view.rerender(list([{ ...plan, handoff: null, opened_seq: 22 }]));
   expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+});
+
+it.each<[string, 'build' | 'debug' | 'review', string]>([
+  ["Build's unsplit plan", 'build', 'Approve Build’s plan?'], ["Debug's plan for the fix", 'debug', 'Approve Debug’s plan?'],
+  ["Review's fix plan", 'review', 'Approve Review’s plan?'],
+])('approves a Codex · MindsHub writer\'s %s under its question, with the plan in full and no parts to review', async (_name, flowAgent, heading) => {
+  render(list([codexPlan(flowAgent)]));
+  expect(screen.getByRole('heading', { name: heading })).toBeVisible();
+  /* The plan shows under the question even though it repeats the summary, and keeps its line breaks. */
+  expect(planBody(codexPlanText)).toBeVisible();
+  expect(planBody(codexPlanText)).toHaveClass('whitespace-pre-wrap');
+  expect(screen.queryByRole('list')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
+});
+
+it('offers Open the agent on a Codex · MindsHub plan, except in the agent’s own view', async () => {
+  const onOpenAgent = vi.fn();
+  const cards = (asks: FactoryAsk[], inAgentView?: boolean) => <FactoryAskCards asks={asks} inAgentView={inAgentView}
+    onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
+  const view = render(cards([codexPlan('debug')]));
+  await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+  expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
+  view.rerender(cards([codexPlan('debug')], true));
+  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  /* A Claude Code split plan keeps its card as it was. */
+  view.rerender(cards([{ ...codexPlan('build'), harness: 'claude_code', parts: [planPart] }]));
+  expect(screen.getByRole('button', { name: 'Approve plan' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+  view.rerender(cards([{ ...codexPlan('debug'), state: 'answered', decision: 'approve_review_edits' }]));
+  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+  /* A plan the sidecar didn't open isn't its writer's Plan ask. */
+  view.rerender(cards([{ ...codexPlan('debug'), source: 'mcp' }]));
+  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+});
+
+it.each<[string, Partial<FactoryAsk>]>([
+  ['a Claude Code Build plan with no parts', { harness: 'claude_code', parts: [] }],
+  ['a Codex · MindsHub plan whose role writes no code', {
+    harness: 'codex_engine', parts: [], handoff: { kind: 'plan', flow_agent: 'start_work', report_written: false } }],
+  ['a Codex · MindsHub plan the sidecar did not open', { harness: 'codex_engine', parts: [], source: 'mcp' }],
+])('offers no Approve plan on %s, which the sidecar refuses', (_name, change) => {
+  render(list([{ ...base, kind: 'plan_review', grant: null, opened_seq: 24, plan: 'Patch the retry loop', source: 'sidecar',
+    handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, ...change }]));
+  expect(screen.queryByRole('button', { name: 'Approve plan' })).toBeNull();
+});
+
+describe('which Plan asks take Approve plan', () => {
+  const approvable = (ask: FactoryAsk) => approvablePlan(ask, ask.handoff!);
+
+  /* The paired test in src/shared/factory-contract.test.ts pins
+     NO_CODE_FLOW_AGENTS to the sidecar's NO_CODE_AGENTS. The sidecar's
+     PLAN_STEPS (cowork-server's cowork/factory/handoffs.py) covers
+     exactly the agents outside NO_CODE_AGENTS, which its
+     test_every_agent_that_writes_code_has_a_plan_step checks. */
+  it('takes a Codex · MindsHub plan from exactly the agents that write code', () => {
+    const takes = FLOW_AGENTS.filter(flowAgent => approvable(codexPlan(flowAgent)));
+    expect(takes).toEqual(FLOW_AGENTS.filter(writesCode));
+    expect(takes).toEqual(FLOW_AGENTS.filter(flowAgent => !(NO_CODE_FLOW_AGENTS as readonly FlowAgent[]).includes(flowAgent)));
+  });
+
+  it('refuses a Codex · MindsHub or split plan from any source but the sidecar', () => {
+    const split: FactoryAsk = { ...codexPlan('build'), harness: 'claude_code', parts: [planPart] };
+    for (const ask of [codexPlan('build'), split]) {
+      expect(approvable(ask)).toBe(true);
+      for (const source of [...EVENT_SOURCES.filter(name => name !== 'sidecar'), null, undefined]) {
+        expect(approvable({ ...ask, source })).toBe(false);
+      }
+    }
+  });
 });
 
 describe('the one-box card', () => {

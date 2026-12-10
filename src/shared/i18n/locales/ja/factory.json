@@ -144,6 +144,7 @@
   },
   "handoff": {
     "approvePlan": "プランを承認",
+    "approvePlanQuestion": "{agent}のプランを承認しますか？",
     "estimate": "{low}～{high} 時間",
     "noteLimit": "4,000 文字以内で入力してください。",
     "openWorkItem": "作業項目を開く",
@@ -347,6 +348,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "planRevised": "プランが修正されました",
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
