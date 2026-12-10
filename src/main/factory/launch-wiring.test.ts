@@ -737,6 +737,18 @@ describe('the restore IPC', () => {
     expect(fake.extraFoldersUnavailable).toHaveBeenCalledOnce();
     expect(fake.dismissExtraFolderUnavailable).toHaveBeenCalledOnce();
   });
+
+  it("runs the restore again on the notice's Retry, for the main window's top frame only", async () => {
+    let access = true;
+    const again = vi.fn(async () => {});
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards(), again);
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromSubframe);
+    access = false;
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+  });
 });
 
 describe("a relaunch's folder check", () => {

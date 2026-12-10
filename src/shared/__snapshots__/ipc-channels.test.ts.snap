@@ -53,6 +53,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_BRANCH_CHECK": "factory:branch-check",
   "FACTORY_CLI_VERSIONS": "factory:cli-versions",
   "FACTORY_END_AGENT": "factory:end-agent",
+  "FACTORY_EXTRA_FOLDERS_RETRY": "factory:extra-folders-retry",
   "FACTORY_EXTRA_FOLDERS_UNAVAILABLE": "factory:extra-folders-unavailable",
   "FACTORY_EXTRA_FOLDER_UNAVAILABLE": "factory:extra-folder-unavailable",
   "FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS": "factory:extra-folder-unavailable-dismiss",

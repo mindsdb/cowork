@@ -801,6 +801,7 @@ export function registerFactoryLaunchHandlers(
   stops?: AgentStops,
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
+  restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -940,6 +941,11 @@ export function registerFactoryLaunchHandlers(
   ));
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, (event, sessionId: unknown): void => {
     if (trusted(event) && typeof sessionId === 'string') launcher.dismissExtraFolderUnavailable(sessionId);
+  });
+  /* The notice's Retry, once the user put the folder back or took it off
+     the list: the restore pass runs again and never rejects. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
+    if (trusted(event)) await restoreAgain();
   });
 }
 

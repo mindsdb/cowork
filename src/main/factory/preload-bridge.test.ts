@@ -229,7 +229,10 @@ describe('factoryLaunchBridge', () => {
     const bridge = factoryLaunchBridge(ipc as never);
     await bridge.extraFoldersUnavailable?.();
     await bridge.dismissExtraFolderUnavailable?.('s1');
-    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE], [IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, 's1']]);
+    await bridge.retryExtraFolders?.();
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE], [IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, 's1'], [IPC.FACTORY_EXTRA_FOLDERS_RETRY],
+    ]);
     const onNotice = vi.fn();
     const stop = bridge.onExtraFolderUnavailable?.(onNotice);
     const push = (notice: unknown) => {

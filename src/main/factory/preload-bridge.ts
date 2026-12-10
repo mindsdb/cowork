@@ -109,6 +109,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onRelaunched: (callback) => subscribe<[string]>(IPC.FACTORY_AGENT_RELAUNCHED, callback),
     extraFoldersUnavailable: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE),
     dismissExtraFolderUnavailable: (sessionId) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, sessionId),
+    retryExtraFolders: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_RETRY),
     onExtraFolderUnavailable: (callback) => subscribe<[ExtraFolderUnavailable]>(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, callback),
     quitAskShown: (id) => ipc.invoke(IPC.FACTORY_QUIT_ASK_SHOWN, id),
     answerQuit: (id, quit) => ipc.invoke(IPC.FACTORY_QUIT_ANSWER, id, quit),

@@ -344,6 +344,10 @@ export interface FactoryLaunchBridge {
   extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
   /* Drops the agent's notice until a relaunch is stopped again. */
   dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
+  /* The notice's Retry: a new restore pass for the current store, which
+     brings back each agent still restorable and leaves every running one
+     alone. An agent whose folder is still missing gets its notice again. */
+  retryExtraFolders?(): Promise<void>;
   /* A relaunch, as a restore at the start, was stopped by one of the
      Project's extra folders. */
   onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
