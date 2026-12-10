@@ -227,7 +227,7 @@ describe('forkShellHost', () => {
   it("passes start, input, size, stop and the host's messages straight through", () => {
     const child = fakePtyChild();
     const host = forkShellHost();
-    const request = { claudePath: '/bin/zsh', args: ['-l'], cwd: '/tmp', env: {}, cols: 80, rows: 24 };
+    const request = { cliPath: '/bin/zsh', args: ['-l'], cwd: '/tmp', env: {}, cols: 80, rows: 24 };
     host.start(request);
     host.write('ls\r');
     host.resize(120, 40);

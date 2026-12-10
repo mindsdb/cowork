@@ -491,18 +491,18 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
 
-  it('sends a tab-only permission and a secret question to the agent’s Chat, never its terminal', async () => {
+  it('sends a page-only permission and a secret question to the agent’s Chat, never its terminal', async () => {
     const onOpenAgent = vi.fn();
     const fileChange = { ...engine, grant: { type: 'file_write', command: null, paths: [], hosts: [], remember: null }, answerable_in: ['tab' as const] };
     const view = render(cards([fileChange], onOpenAgent));
-    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.getByText(/· Answer this on the agent’s page$/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     expect(screen.queryByText(/Time left/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
     view.rerender(cards([{ ...engineQuestion, secret: true, answerable_in: ['tab'] }], onOpenAgent));
-    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.getByText(/· Answer this on the agent’s page$/)).toBeVisible();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'peg' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open the agent' })).toBeVisible();
@@ -704,8 +704,8 @@ describe('Codex · MindsHub engine asks', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Agent reports it moved on')).toBeNull();
     view.rerender(cards([{ ...engine, answerable_in: ['tab'] }], onOpenAgent));
-    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
-    expect(screen.getByRole('status')).toHaveTextContent('Answer this in the tab');
+    expect(screen.getByText(/· Answer this on the agent’s page$/)).toBeVisible();
+    expect(screen.getByRole('status')).toHaveTextContent('Answer this on the agent’s page');
     expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('start-12', 'demo');
@@ -766,6 +766,22 @@ it('sends the user’s note only from sign-off and shows no Start on a final sum
   expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+});
+
+it('lets Start work send the draft back with a note and keeps PR review at Sign off', async () => {
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: 'Draft for the docs.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  const view = render(list([{ ...draft, summary: '' }]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeDisabled();
+  view.rerender(list([draft]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note for the next run' }), 'Name the audience.');
+  await userEvent.click(screen.getByRole('button', { name: 'Send back' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'send_back', opened_seq: 16, note: 'Name the audience.' });
+  view.rerender(list([{ ...draft, handoff: { kind: 'sign_off', flow_agent: 'pr_review', report_written: true } }]));
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
 });
 
 it('offers Rerun and a separate Start confirmation after an agent exits', async () => {
@@ -1286,10 +1302,10 @@ describe('Anton asks', () => {
     expect(document.querySelector('article.factory-ask')).not.toHaveClass('factory-ask--closed');
   });
 
-  it("sends a tab-only Anton ask to the agent's tab, never a terminal", async () => {
+  it("sends a page-only Anton ask to the agent's page, never a terminal", async () => {
     const onOpenAgent = vi.fn();
     render(cards([{ ...antonQuestion, answerable_in: ['tab'] }], onOpenAgent));
-    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.getByText(/· Answer this on the agent’s page$/)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('conv-1', 'demo');

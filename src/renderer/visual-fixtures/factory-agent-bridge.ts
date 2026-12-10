@@ -53,7 +53,7 @@ export const fixtureAgent: HostedAgentInfo = {
   name: codexTrust ? 'build-12' : 'start-work-12',
   flowAgent: codexTrust ? 'build' : 'start_work',
   workItemId: 'wi_12',
-  claudeVersion: '2.1.336',
+  cliVersion: '2.1.336',
   model: 'claude-haiku-5-5',
   effort: 'low',
   ultracode: false,

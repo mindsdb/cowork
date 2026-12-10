@@ -2,9 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, join, relative, resolve } from 'node:path';
 import { once } from 'node:events';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook } from './cowork-hook';
+import { UNCHECKED_DENY } from './codex-shell-check';
+import { type ClaudeHookSeen, MAX_HOOK_BYTES, runClaudeHook, runCodexShellHook } from './cowork-hook';
 
 /* The checkout's own modules a module loads at run time, followed through
    each: every relative import but an `import type` or one that names only
@@ -297,5 +298,26 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(received).toBe(true);
     expect(reply).toBeUndefined();
     expect(performance.now() - start + 1_000).toBeLessThan(1_500);
+  });
+});
+
+describe('the Codex shell check helper', () => {
+  const input = (command: string) => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+
+  it('prints a deny for a hidden write and nothing for a read', async () => {
+    const denied = JSON.parse((await runCodexShellHook(Readable.from([input('env A=b git push')])))!);
+    expect(denied.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(denied.hookSpecificOutput.permissionDecisionReason).toMatch(/: git push$/);
+    expect(await runCodexShellHook(Readable.from([input('git status 2>&1')]))).toBeUndefined();
+  });
+
+  it('denies an input too large or too slow to read, since Codex runs the command after a failed hook', async () => {
+    const unchecked = JSON.stringify(UNCHECKED_DENY);
+    expect(await runCodexShellHook(Readable.from([Buffer.alloc(MAX_HOOK_BYTES + 1)]))).toBe(unchecked);
+    const stalled = new PassThrough();
+    stalled.write(input('git status').slice(0, 10));
+    const start = performance.now();
+    expect(await runCodexShellHook(stalled, 50)).toBe(unchecked);
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 });

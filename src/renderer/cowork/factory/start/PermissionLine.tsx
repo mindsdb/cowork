@@ -5,9 +5,9 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
 import {
-  classifyPermission, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexPermissionReading,
-  type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
+  classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexManagedSandbox,
+  type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
   type PermissionRecommendation,
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
@@ -188,14 +188,78 @@ function claudeLines(t: TFunction, reading: ClaudePermissionReading, flowAgent: 
   };
 }
 
-function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: FlowAgent): PermissionLines {
+/* The retired policy's note, by the file it comes from: the user can remove
+   it from their own file, outrank the system file's from their own, and
+   leave the managed file's to an administrator. */
+const UNTRUSTED_NOTES = {
+  user: 'permission.untrusted',
+  system: 'permission.untrustedSystem',
+  managed: 'permission.untrustedManaged',
+} as const;
+
+/* The managed file's note on a setting Cowork recommends, by when the
+   setting applies and what the file does to it: at the start, the sandbox
+   "Ask in the Inbox for this agent" passes; after the go on the plan, the
+   one the recommendation names for then. */
+const MANAGED_SANDBOX_NOTES = {
+  start: { profile: 'permission.codexManagedProfile', read_only: 'permission.codexManagedSandbox' },
+  afterPlanGo: { profile: 'permission.codexManagedProfileAfterGo', read_only: 'permission.codexManagedSandboxAfterGo' },
+} as const satisfies Record<'start' | 'afterPlanGo', Record<CodexManagedSandbox['kind'], string>>;
+
+/* The flag that passes a setting's sandbox, without its approval policy. */
+function codexSandboxFlag(setting: CodexSetting): string {
+  return setting.kind === 'profile' ? `-c default_permissions="${setting.defaultPermissions}"` : `--sandbox ${setting.sandboxMode}`;
+}
+
+/* The note on what Codex runs in place of `setting` under the managed file
+   (`file`), which keeps its own profile or holds the sandbox to read-only.
+   The profile note after the go also names the flag the file outranks. */
+function managedSandboxRow(t: TFunction, when: 'start' | 'afterPlanGo', sandbox: CodexManagedSandbox, setting: CodexSetting,
+  agent: string, file: string): LineRow {
+  const code = sandbox.kind === 'profile'
+    ? { file, setting: `default_permissions = "${sandbox.profile}"`, ...(when === 'afterPlanGo' ? { after: codexSandboxFlag(setting) } : {}) }
+    : { file, setting: `sandbox_mode = "${sandbox.sandboxMode}"` };
+  return { key: `managed:${when}`, text: withCode(t, MANAGED_SANDBOX_NOTES[when][sandbox.kind], { agent }, code) };
+}
+
+/* The line when Cowork can't tell what Codex applies, by why. */
+function codexUnknownLine(t: TFunction, reading: CodexPermissionReading, file: string): ReactNode {
+  return reading.unknown === 'legacy_profile'
+    ? withCode(t, 'permission.codexLegacyProfile', {}, { setting: 'profile', file })
+    : withCode(t, 'permission.codexUnknown', {}, { file });
+}
+
+function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: FlowAgent, agent: string): PermissionLines {
   const { setting, retiredPolicy } = classifyPermission(reading);
   const keys = codexKeysText(reading);
   const recommendation = permissionRecommendation(flowAgent, reading);
-  const file = shownCodexFile(reading, 'config.toml');
+  /* The recommendation shows where the user's own setting differs from it. */
+  const shown = recommendation === null || codexMatches(reading, recommendation) ? null : recommendation;
+  /* What the managed file does to the sandbox Ask in the Inbox passes, and
+     to the setting the shown recommendation names for after the go on the
+     plan. Where it keeps the latter from applying, the recommendation names
+     no step after the go, and a note names what Codex runs instead. */
+  const startManaged = recommendation && codexManagedSandbox(recommendation.start, reading);
+  const afterManaged = shown?.afterPlanGo ? codexManagedSandbox(shown.afterPlanGo, reading) : null;
+  const userFile = shownCodexFile(reading, 'config.toml');
+  /* The unknown line and the retired policy's note name the file they come from. */
+  const file = reading.adminFile?.path ?? userFile;
   const commands = { push: 'git push', gh: 'gh' };
   const notes: LineRow[] = [];
-  if (retiredPolicy) notes.push({ key: 'untrusted', text: withCode(t, 'permission.untrusted', {}, { setting: 'approval_policy = "untrusted"', file }) });
+  const { managed } = reading;
+  if (managed !== null) {
+    const approval = managed.keys.includes('approval_policy');
+    notes.push({ key: 'managed', text: withCode(t, approval ? 'permission.codexManagedApproval' : 'permission.codexManaged', {}, {
+      file: managed.path, userFile, keys: managed.keys.join(', '), ...(approval ? { setting: 'approval_policy' } : {}),
+    }) });
+    if (recommendation && startManaged) notes.push(managedSandboxRow(t, 'start', startManaged, recommendation.start, agent, managed.path));
+    if (shown?.afterPlanGo && afterManaged) notes.push(managedSandboxRow(t, 'afterPlanGo', afterManaged, shown.afterPlanGo, agent, managed.path));
+  }
+  if (retiredPolicy) {
+    notes.push({ key: 'untrusted', text: withCode(t, UNTRUSTED_NOTES[reading.adminFile?.layer ?? 'user'], {}, {
+      setting: 'approval_policy = "untrusted"', file, userFile, key: 'approval_policy',
+    }) });
+  }
   if (setting.kind === 'unclear' || setting.kind === 'skips_asks_unclear') notes.push({ key: 'unclear', text: t('permission.codexUnclear') });
   let warning: ReactNode | null = null;
   if (setting.kind === 'skips_asks_full_access') warning = withCode(t, 'permission.codexFullAccess', {}, commands);
@@ -203,11 +267,14 @@ function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: Fl
   else if (setting.kind === 'skips_asks_unclear') warning = t('permission.codexSkipsAsksUnclear');
   else if (setting.kind === 'skips_asks') warning = withCode(t, 'permission.codexSkipsAsks', {}, { push: 'git push' });
   return {
-    line: setting.kind === 'unknown' ? withCode(t, 'permission.codexUnknown', {}, { file })
+    line: setting.kind === 'unknown' ? codexUnknownLine(t, reading, file)
       : keys === null ? t('permission.codexDefaults') : withCode(t, 'permission.codexLine', {}, { setting: keys }),
-    lineStopsStart: false,
+    /* Codex won't start on a file Cowork can't tell the keys of, and the
+       launch refuses it before the go (readCodexLaunchConfig() and
+       codexConfigChecks() in src/main/factory/codex-config.ts). */
+    lineStopsStart: setting.kind === 'unknown',
     sources: [],
-    recommendation: recommendation === null || codexMatches(reading, recommendation) ? null : recommendation,
+    recommendation: shown && afterManaged ? { ...shown, afterPlanGo: null } : shown,
     copyNote: null,
     notes,
     warning,
@@ -251,12 +318,6 @@ function shownCopyFile(copy: PermissionCopy, reading: PermissionReading): string
   return shownCodexFile(reading, copy.kind === 'codex_rules' ? 'rules/default.rules' : 'config.toml');
 }
 
-/* A TOML key as config.toml writes it: bare when TOML allows, else quoted.
-   A JSON string is a valid TOML basic string. */
-function tomlKey(name: string): string {
-  return /^[A-Za-z0-9_-]+$/.test(name) ? name : JSON.stringify(name);
-}
-
 /* What to do with a copy, by its kind. */
 function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReading): ReactNode {
   const file = shownCopyFile(copy, reading);
@@ -268,7 +329,6 @@ function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReadin
     case 'claude_allow_list': return withCode(t, 'permission.pasteAllowList', {}, { file, ...keys });
     case 'codex_top': return withCode(t, 'permission.pasteConfig', {}, { file });
     case 'codex_replace': return withCode(t, 'permission.pasteConfigReplace', {}, { file, keys: copy.keys.join(', ') });
-    case 'codex_profile': return withCode(t, 'permission.pasteConfigProfile', {}, { file, table: `[profiles.${tomlKey(copy.profile)}]` });
     case 'codex_rules': return withCode(t, 'permission.pasteRules', {}, { file });
   }
 }
@@ -302,7 +362,7 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   let lines: PermissionLines;
   if (view.kind === 'engine') lines = engineLines(t, view.permission, flowAgent, agent);
   else if (view.reading.harness === 'claude_code') lines = claudeLines(t, view.reading, flowAgent, agent, view.folderUnknown);
-  else lines = codexLines(t, view.reading, flowAgent);
+  else lines = codexLines(t, view.reading, flowAgent, agent);
   /* A line that keeps Start off offers no copy: the fix is the named file,
      and a setting pasted into a file that doesn't read changes nothing. */
   const copies = reading && view.kind === 'reading' && view.copies && !lines.lineStopsStart

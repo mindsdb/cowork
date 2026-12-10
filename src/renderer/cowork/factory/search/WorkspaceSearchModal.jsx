@@ -19,7 +19,7 @@ const styles = {
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
 };
 
-function FactorySearchModal({ open, onClose, openTab, models }) {
+function FactorySearchModal({ open, onClose, openView, models }) {
   const { t, i18n } = useTranslation('factory');
   const [query, setQuery] = useState('');
   const { results, busy, error, complete } = useSearchLookup(open, query, searchFactory);
@@ -30,11 +30,11 @@ function FactorySearchModal({ open, onClose, openTab, models }) {
     if (!selected.current) return true;
     // Agents focuses the revealed row itself, including when its snapshot arrives later.
     if (selected.current.type === 'agent' && selected.current.group === 'ended') return false;
-    return document.querySelector('[data-factory-key-strip] [role="tab"][aria-selected="true"]') ?? false;
+    return document.querySelector('[data-factory-key-view]') ?? false;
   }
   function choose(hit) {
     selected.current = hit;
-    openFactorySearchResult(hit, openTab);
+    openFactorySearchResult(hit, openView);
     onClose();
   }
   const label = t('search.label');
@@ -76,8 +76,8 @@ function FactorySearchModal({ open, onClose, openTab, models }) {
   );
 }
 
-export function WorkspaceSearchModal({ factory, accountKey, openTab, factoryModels, ...props }) {
+export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, ...props }) {
   /* A palette belongs to one workspace and account, even when an earlier query is still in flight. */
-  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openTab={openTab} models={factoryModels} />
+  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openView={openView} models={factoryModels} />
     : <SearchModal key={accountKey} {...props} />;
 }

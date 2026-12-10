@@ -26,7 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from './factory/keys/factoryKeys';
-import { FactoryTabContent } from './factory/workspace/FactoryTabContent';
+import { FactoryViewContent } from './factory/workspace/FactoryViewContent';
 import { useFactoryWindow } from './factory/workspace/useFactoryWindow';
 import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
@@ -124,6 +124,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
@@ -722,7 +723,7 @@ export function makeProjectDetailToken() {
 export default function App() {
   return (
     <ToastProvider>
-      <AppCore />
+      <FactoryWorkItemActions><AppCore /></FactoryWorkItemActions>
     </ToastProvider>
   );
 }
@@ -2154,8 +2155,12 @@ function AppCore() {
     const reportsFailure = cid != null ? ownsRows(cid) : ids.some(ownsRows);
     if (reportsFailure && (!recovered || persistedFailure)) trackTurnFailed(cid, event);
     const dropped = !recovered && Boolean(cid) && isDroppedStream(event);
+    // Decided now, in the run that released the recovery: React may run the
+    // updater below only after a held send's stream has registered, and that
+    // stream would then disown the rows this recovery must still settle.
+    const owned = new Set(ids.filter(ownsRows));
     setTasks((prev) => prev.map((t) => {
-      if (!ids.includes(t.id) || !ownsRows(t.id)) return t;
+      if (!owned.has(t.id)) return t;
       if (recovered) {
         // The stream is over, so its live rows go before the merge, which
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
@@ -4074,7 +4079,7 @@ function AppCore() {
   const localWorkspaceMode = workspaceChoice?.scope === codeSkillScopeKey ? workspaceChoice.mode : undefined;
   const libraryRequests = useLibraryRequests(codeSkillScopeKey);
   const factoryKeysActive = factoryModeEnabled && effectiveWorkspaceMode === 'factory' && !settingsOpen;
-  const { tabs: workspaceTabs, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
+  const { panes: workspacePanes, inbox: factoryInbox, items: workspaceItems, restore: factoryRestore,
     view: activeFactoryView, itemId: factoryItemId, notificationsUnavailable: factoryNotificationsUnavailable,
     navigationKey: factoryNavigationKey, openAsk } = useFactoryWindow({
     scope: codeSkillScopeKey, enabled: factoryModeEnabled, selectedMode: localWorkspaceMode, active: factoryKeysActive,
@@ -4096,9 +4101,9 @@ function AppCore() {
   const ignoredEnvLines = useIgnoredEnvLines(factoryModeEnabled, serverOnline);
   const [coordinatorEntry, setCoordinatorEntry] = useState(null);
   const [startUpdate, setStartUpdate] = useState(null);
-  // A new object each time Start work (⌘N) runs, so the Start tab's box takes the caret once.
+  // A new object each time Start work (⌘N) runs, so the Start view's box takes the caret once.
   const [startFocus, setStartFocus] = useState(null);
-  // In Factory the Terminal draws in the workspace's slot below its tabs and split.
+  // In Factory the Terminal draws in the workspace's slot below its panes.
   const { shown: terminalShown } = useTerminalPanel();
   const [terminalSlot, setTerminalSlot] = useState(null);
   const terminalInFactory = effectiveWorkspaceMode === 'factory' && terminalShown && terminalAvailable(factoryAvailable, host.userTerminal);
@@ -4454,13 +4459,13 @@ function AppCore() {
   const factorySourceProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspaceTabs.route?.kind === 'agent') {
-      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspaceTabs.route.id);
-      const workItemId = workspaceItems.receipts.get(workspaceTabs.route.id)?.workItemId;
+    if (workspacePanes.route?.kind === 'agent') {
+      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
+      const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
       const project = session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id;
       if (project) return project;
     }
-    if (workspaceTabs.route?.projectId && workspaceTabs.route.kind !== 'library' && workspaceTabs.route.kind !== 'start') return workspaceTabs.route.projectId;
+    if (workspacePanes.route?.projectId && workspacePanes.route.kind !== 'library' && workspacePanes.route.kind !== 'start') return workspacePanes.route.projectId;
     if (leftForFactory === 'code') {
       return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
     }
@@ -4483,13 +4488,13 @@ function AppCore() {
   const startFactoryWork = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setStartFocus({});
-    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
+    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });
   };
-  // "Update it with an agent" opens the Start tab on the page's project, and
-  // only that tab's box gets the opening.
+  // "Update it with an agent" opens the Start view on the page's project, and
+  // only that view's box gets the opening.
   usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspaceTabs.open({ kind: 'start', projectId });
+    workspacePanes.open({ kind: 'start', projectId });
   });
   // Cmd/Ctrl+N follows the workspace on screen while preserving the latest
   // Cowork new-task closure (which captures fresh setRoute/setTasks).
@@ -4503,7 +4508,7 @@ function AppCore() {
   const openFactoryView = (view) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (view === 'inbox') factoryInbox.showList();
-    else workspaceTabs.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
+    else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
   // Factory's Coordinator row opens the coordinator's panel beside the page,
   // on the project of the place the user came from, or closes it.
@@ -7833,7 +7838,7 @@ function AppCore() {
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
   const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
-  const factorySettingsModelMeta = {
+  const factoryModelMeta = {
     ...modelMeta,
     engineCatalog: {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
@@ -7922,7 +7927,7 @@ function AppCore() {
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
-    // Factory's strip and the switch to Factory change workspace only, so the
+    // Factory's bar and the switch to Factory change workspace only, so the
     // user lands back on the Cowork task or Code session they left.
     if (next === 'factory' || (effectiveWorkspaceMode === 'factory' && (next === 'cowork' || next === 'code'))) {
       changeWorkspace(next);
@@ -7940,7 +7945,7 @@ function AppCore() {
     setHomeCompare(next === 'compare');
     navigate('home');
   };
-  const factoryRouteKind = workspaceTabs.route?.kind;
+  const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
   const factoryCounts = factoryCountsOf(factoryInbox);
   const factorySideBar = {
@@ -7955,14 +7960,17 @@ function AppCore() {
     groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}
-      notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT} />,
+      notificationsUnavailable={factoryNotificationsUnavailable} startShortcut={START_WORK_SHORTCUT}
+      selection={{ workItemId: factoryItemId, agentId: factoryRouteKind === 'agent' ? workspacePanes.route.id : undefined,
+        pageId: factoryRouteKind === 'page' ? workspacePanes.route.id : undefined }}
+      onOpen={workspacePanes.open} online={serverOnline} />,
   };
-  const startProps = (projectId, sourceTab, pageUpdate = null, focusRequest = null) => ({
+  const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
   });
-  const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
+  const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
   // going to both sides (Drive and Notion picks stay with New task).
   const startComparisonFromHome = async ({ text, sides }) => {
@@ -8782,14 +8790,14 @@ function AppCore() {
               {i18n.t('workspace.layoutUnavailable', { ns: 'factory' })}
               <Button size="sm" onClick={factoryRestore.retry}>{i18n.t('load.retry', { ns: 'factoryInbox' })}</Button>
             </div>}
-            <FactoryWorkspace tabs={workspaceTabs} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
+            <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
-              renderRoute={(location, context) => <FactoryTabContent route={location} context={context} keysActive={factoryKeysActive}
+              renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
-                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={modelMeta}
-                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,
+                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
+                projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
                 onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
                 receipt={workspaceItems.receipts.get(location.id)} onOutcome={workspaceItems.report}
@@ -8797,8 +8805,8 @@ function AppCore() {
               coordinator={coordinatorOpen && coordinatorProject ? (
                 <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
                   onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
-                  onOpenPage={(page, otherPane) => workspaceTabs.open({ ...page, kind: 'page' }, { otherPane })}
-                  models={factoryModels} modelMeta={modelMeta} />
+                  onOpenPage={(page, otherPane) => workspacePanes.open({ ...page, kind: 'page' }, { otherPane })}
+                  models={factoryModels} modelMeta={factoryModelMeta} />
               ) : null}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
@@ -8851,7 +8859,7 @@ function AppCore() {
               factoryAccountKey={codeSkillScopeKey}
               factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
               factoryModels={factoryModels}
-              factoryModelMeta={factorySettingsModelMeta}
+              factoryModelMeta={factoryModelMeta}
               onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
@@ -8921,7 +8929,7 @@ function AppCore() {
                 factoryAccountKey={codeSkillScopeKey}
                 factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
                 factoryModels={factoryModels}
-                factoryModelMeta={factorySettingsModelMeta}
+                factoryModelMeta={factoryModelMeta}
                 onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}
@@ -8937,7 +8945,7 @@ function AppCore() {
         <UserTerminalDock available={terminalAvailable(factoryAvailable, host.userTerminal)} project={terminalProject} projects={runnableProjects}
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
-      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openTab={workspaceTabs.open}
+      <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
         factoryModels={factoryModels}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { factoryWorkspace } from '../../../platform/host';
 import { savedWorkspace, type WorkspaceMode } from '../../../../shared/factory-workspace';
 import { dialogOwnsFactoryKeys } from '../keys/factoryKeys';
-import { initialWorkspace, selectedTab, workspaceReducer, type WorkspaceLayout } from './workspaceModel';
+import { initialWorkspace, restoredLayout, workspaceReducer, type WorkspaceLayout } from './workspaceModel';
 
 interface RestoreOptions {
   enabled: boolean;
@@ -16,42 +16,36 @@ interface RestoreOptions {
 interface Loaded {
   attempt: object;
   scope: string;
-  restoredKeys: string[];
+  /* The panes the last quit saved: none when nothing was saved. */
+  restoredPanes: number;
   mode?: WorkspaceMode;
   initialContents: string;
 }
 
-const NO_TABS: string[] = [];
-
-/* A notification or a sidebar click can arrive before the desktop read. Replay
-   those freshly opened tabs over the saved layout and keep the new destination selected. */
+/* A notification or a side bar click can arrive before the desktop read.
+   Replay the views opened since onto the saved layout, each in the pane it
+   opened in, and keep the pane the user was in active. A saved layout that
+   matches the live one keeps the live one, so its views keep their routes. */
 function includeEarlyOpens(saved: WorkspaceLayout, current: WorkspaceLayout) {
+  if (sameSaved(saved, current)) return current;
+  const opened = current.panes.map(pane => pane.history.slice(0, pane.index + 1).filter(route => route.kind !== 'welcome'));
+  if (!opened.some(steps => steps.length)) return saved;
   let layout = saved;
-  const splitEarly = current.panes.length === 2;
-  if (splitEarly) layout = workspaceReducer(layout, { type: 'split' });
-  for (const [index, pane] of current.panes.entries()) {
-    for (const tab of pane.tabs) {
-      if (tab.key === 'welcome') continue;
-      layout = workspaceReducer(layout, { type: 'open', route: tab.history[0], options: { atRoot: true } });
-      if (splitEarly) layout = workspaceReducer(layout, { type: 'move', key: tab.key, pane: index });
-      for (const route of tab.history.slice(1, tab.index + 1)) {
-        layout = workspaceReducer(layout, { type: 'open', route, options: { inPlace: true } });
-      }
+  opened.forEach((steps, index) => {
+    for (const route of steps) {
+      const options = index === 1 && layout.panes.length === 1 ? { otherPane: true, pane: 0 } : { pane: index };
+      layout = workspaceReducer(layout, { type: 'open', route, options });
     }
-    if (splitEarly && pane.active && pane.active !== 'welcome') {
-      layout = workspaceReducer(layout, { type: 'focus', pane: index, key: pane.active });
-    }
+  });
+  return workspaceReducer(layout, { type: 'focus', pane: Math.min(current.activePane, layout.panes.length - 1) });
+}
+
+function sameSaved(a: WorkspaceLayout, b: WorkspaceLayout) {
+  try {
+    return JSON.stringify(savedWorkspace(a)) === JSON.stringify(savedWorkspace(b));
+  } catch {
+    return false;
   }
-  if (splitEarly) {
-    layout = workspaceReducer(layout, { type: 'focus', pane: current.activePane });
-  } else {
-    const active = selectedTab(current);
-    if (active && active.key !== 'welcome') {
-      const pane = layout.panes.findIndex(group => group.tabs.some(tab => tab.key === active.key));
-      layout = workspaceReducer(layout, { type: 'focus', pane, key: active.key });
-    }
-  }
-  return layout;
 }
 
 export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = layout, selectedMode, replaceLayout }: RestoreOptions) {
@@ -71,10 +65,9 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
       void factoryWorkspace.read().then(({ scope, layout: saved }) => {
         if (cancelled) return;
         const contents = saved ?? savedWorkspace(initialWorkspace());
-        const { mode, ...tabLayout } = contents;
-        const keys = saved?.panes.flatMap(pane => pane.tabs.map(tab => tab.key)) ?? [];
-        if (saved) live.current.replaceLayout(includeEarlyOpens(tabLayout, live.current.layout));
-        setLoaded({ attempt, scope, mode, restoredKeys: keys, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        const { mode, ...panes } = contents;
+        if (saved) live.current.replaceLayout(includeEarlyOpens(restoredLayout(panes), live.current.layout));
+        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     }
     return () => { cancelled = true; };
@@ -116,21 +109,21 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
     mode: ready ? loaded.mode : undefined,
     ready: Boolean(ready),
     /* Null while the saved layout loads, so the restore toast waits for the
-       Factory tabs it should count. */
-    restoredKeys: ready ? loaded.restoredKeys : loading ? null : NO_TABS,
+       panes it should count. */
+    restoredPanes: ready ? loaded.restoredPanes : loading ? null : 0,
     failed: Boolean(failed),
     retry,
   };
 }
 
-/** Keep the native menu accelerator for other workspaces, settings and windows. */
-export function useNativeWorkspaceClose(active: boolean, closeActiveTab: () => void) {
-  const close = useRef(closeActiveTab);
-  useLayoutEffect(() => { close.current = closeActiveTab; }, [closeActiveTab]);
+/** Takes desktop main's close chord, which closes the second pane, while Factory shows. Other workspaces, settings and windows keep the native menu accelerator. */
+export function useNativeWorkspaceClose(active: boolean, closeSecondPane: () => void) {
+  const close = useRef(closeSecondPane);
+  useLayoutEffect(() => { close.current = closeSecondPane; }, [closeSecondPane]);
   useLayoutEffect(() => {
     const bridge = factoryWorkspace;
     if (!bridge || !active) return;
-    const unsubscribe = bridge.onCloseTab(() => {
+    const unsubscribe = bridge.onClosePane(() => {
       if (!dialogOwnsFactoryKeys(document.activeElement)) close.current();
     });
     void bridge.captureClose(true).catch(() => {});

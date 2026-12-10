@@ -6,7 +6,7 @@
     "list": "In un elenco",
     "item": "In un elemento di lavoro",
     "ask": "In una richiesta",
-    "tabs": "Schede, riquadri e terminale",
+    "panes": "Cronologia, riquadri e terminale",
     "destinations": "Posta in arrivo, agenti e libreria",
     "searchAll": "Cerca ovunque",
     "capture": "Registra un elemento da fare",
@@ -33,7 +33,7 @@
     "dismissAsk": "Chiudi senza rispondere",
     "back": "Indietro",
     "forward": "Avanti",
-    "closeTab": "Chiudi la scheda",
+    "closePane": "Chiudi la vista divisa",
     "split": "Dividi a destra",
     "otherPane": "Apri un link nell’altro riquadro",
     "toggleTerminal": "Mostra o nascondi il terminale",
@@ -62,6 +62,13 @@
     "noPriority": "Nessuna priorità"
   },
   "inbox": "Posta in arrivo",
+  "sidebar": {
+    "agentsOn": "Agenti di {title}",
+    "findings": "Risultati",
+    "findingsFrom": "Risultati di {title}",
+    "showAll": "Mostra tutto",
+    "openInSplit": "Apri nella vista divisa"
+  },
   "workItems": "Elementi di lavoro",
   "groups": {
     "needsYou": "Hanno bisogno di te",
@@ -133,7 +140,9 @@
   "page": {
     "details": "Dettagli",
     "detailsSummary": "ticket, branch, PR, creato",
-    "missing": "Questo elemento di lavoro non è nella posta in arrivo."
+    "missing": "Questo elemento di lavoro non è nella posta in arrivo.",
+    "renameHint": "Invio salva · Esc annulla",
+    "title": "Titolo dell’elemento di lavoro"
   },
   "fields": {
     "number": "Numero",
@@ -233,6 +242,21 @@
     "interrupted": "Interrotto",
     "failed": "Non riuscito",
     "done": "Completato"
+  },
+  "sideBarAgentStates": {
+    "starting": "avvio in corso",
+    "waiting_on_trust": "in attesa di attendibilità",
+    "waiting_on_approval": "in attesa di approvazione",
+    "working": "al lavoro",
+    "needs_you": "ha bisogno di te",
+    "waiting_outside": "in attesa all’esterno",
+    "limit_reached": "limite di utilizzo",
+    "idle": "inattivo",
+    "stopping": "arresto in corso",
+    "stopped": "arrestato",
+    "interrupted": "interrotto",
+    "failed": "non riuscito",
+    "done": "completato"
   },
   "partStates": {
     "proposed": "Proposta",

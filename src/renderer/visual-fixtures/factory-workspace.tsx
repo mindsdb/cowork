@@ -20,16 +20,18 @@ import { useLibraryRequests } from '../cowork/factory/library/libraryRequests';
 import { defaultPreferences } from '../cowork/factory/library/pages';
 import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems';
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
-import { FactoryTabContent } from '../cowork/factory/workspace/FactoryTabContent';
+import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
 import { useTranslation } from '../lib/i18n';
 import { agentsSnapshot, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, samplePages, workspaceSample } from './factory-workspace-samples';
-import { useWorkspaceTabs } from '../cowork/factory/workspace/useWorkspaceTabs';
+import { boardLayout, boardSample, navigationPages, samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
+import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
+import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
 import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspace/types';
 
-/* Factory on Cowork's switch: the side bar, its rail, the Welcome tab with the
-   Start box, and the Inbox.
+/* Factory on Cowork's switch: the side bar, its rail, Welcome with the Start
+   box, and the Inbox. ?board names a canvas board, whose panes open as the
+   steps that reach it.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -81,7 +83,10 @@ const picks = new Map([
 const board = params.get('board');
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
-const groups = agentsCase ? agentsSnapshot(agentsCase) : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
+const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
+const groups = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : populated ? workspaceSample
+  : params.has('items') ? fourGroups() : snapshot();
+const pages = navigation ? navigationPages : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
     ...open, answerable_in: ['tab' as const], terminal_reason: askCase === 'still' ? 'still_asks' as const : null,
@@ -91,9 +96,9 @@ const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(bo
 window.fetch = (input: RequestInfo | URL) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
-  if (path.endsWith('/factory/library/pages')) return answer({ pages: samplePages });
+  if (path.endsWith('/factory/library/pages')) return answer({ pages });
   if (path.endsWith('/factory/library/preferences')) return answer(defaultPreferences);
-  const page = samplePages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
+  const page = pages.find(candidate => path.endsWith('/factory/library/pages/' + candidate.page_id));
   if (page) return answer(page);
   if (/\/factory\/library\/pages\/[^/]+\/read$/.test(path)) return answer({});
   if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: [] });
@@ -137,23 +142,26 @@ if (quitAsk) markShot('[role="dialog"]', 'quit-dialog');
 
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');
-  const tabs = useWorkspaceTabs('fixture');
-  // Start work gives the Start tab's box the caret, as the app does.
+  const panes = useWorkspacePanes('fixture');
+  // Start work gives the Start view's box the caret, as the app does.
   const [startFocus, setStartFocus] = useState<object | null>(null);
-  const { open, replaceLayout } = tabs;
+  const { open, replaceLayout } = panes;
   const restore = useWorkspaceRestore({ scopeKey: 'fixture', enabled: board === 'R14-Relaunch',
-    layout: tabs.layout, replaceLayout });
+    layout: panes.layout, replaceLayout });
   useEffect(() => {
     if (board && board !== 'R14-Relaunch') replaceLayout(boardLayout(board));
     else if (startView !== 'welcome') open({ kind: startView });
   }, [open, replaceLayout]);
-  const view = tabs.route?.kind === 'workItem' ? 'inbox'
-    : tabs.route?.kind === 'inbox' || tabs.route?.kind === 'library' || tabs.route?.kind === 'agents' ? tabs.route.kind : 'welcome';
+  const route = panes.route;
+  const view = route.kind === 'workItem' ? 'inbox'
+    : route.kind === 'inbox' || route.kind === 'library' || route.kind === 'agents' ? route.kind : 'welcome';
   const inbox = useFactoryInbox({ enabled: !before, storeKey: 'fixture',
     onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id } : { kind: 'inbox' }) });
   const { t } = useTranslation('factory');
   const requests = useLibraryRequests('fixture');
-  const items = useWorkspaceItems('fixture', tabs, inbox, restore.restoredKeys, workspace === 'factory', !before, () => setWorkspace('factory'));
+  const items = useWorkspaceItems('fixture', panes, inbox, restore.restoredPanes, workspace === 'factory', !before, () => setWorkspace('factory'));
+  const selection = { workItemId: items.describe(activeView(panes.layout)).workItem?.id,
+    agentId: route.kind === 'agent' ? route.id : undefined, pageId: route.kind === 'page' ? route.id : undefined };
   const envLines = useIgnoredEnvLines(!before, true);
   const counts = populated ? factoryCountsOf(inbox) : { openAsks };
   const sideBar: FactorySideBarProps = {
@@ -162,8 +170,11 @@ function Fixture() {
     counts,
     onOpen: (next) => (next === 'inbox' ? inbox.showList() : open({ kind: next })),
     rowActive: { inbox: view === 'inbox' && inbox.view.kind === 'list' },
+    /* The side bar boards draw the Coordinator row on, as the signed-in app does. */
+    onOpenCoordinator: navigation ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
-    groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT} />,
+    groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
+      selection={selection} onOpen={open} online={!inbox.load.stale} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey) });
@@ -189,10 +200,10 @@ function Fixture() {
       />
       <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
         {workspace === 'factory' && (
-          <FactoryWorkspace tabs={tabs} describeRoute={items.describe}
-            renderRoute={(route, context) => <FactoryTabContent route={route} context={context} inbox={inbox} keysActive
+          <FactoryWorkspace panes={panes} describeRoute={items.describe}
+            renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
-              startProps={startProps(context.tabKey, route.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={() => project.name}
+              startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={() => project.name}
               onOpenMemories={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}

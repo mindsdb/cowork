@@ -6,7 +6,7 @@
     "list": "En una lista",
     "item": "En un elemento de trabajo",
     "ask": "En una solicitud",
-    "tabs": "Pestañas, paneles y terminal",
+    "panes": "Historial, paneles y terminal",
     "destinations": "Bandeja de entrada, agentes y biblioteca",
     "searchAll": "Buscar en todo",
     "capture": "Capturar un pendiente",
@@ -33,7 +33,7 @@
     "dismissAsk": "Cerrar sin responder",
     "back": "Atrás",
     "forward": "Adelante",
-    "closeTab": "Cerrar la pestaña",
+    "closePane": "Cerrar la vista dividida",
     "split": "Dividir hacia la derecha",
     "otherPane": "Abrir un enlace en el otro panel",
     "toggleTerminal": "Mostrar u ocultar la terminal",
@@ -62,6 +62,13 @@
     "noPriority": "Sin prioridad"
   },
   "inbox": "Bandeja de entrada",
+  "sidebar": {
+    "agentsOn": "Agentes de {title}",
+    "findings": "Hallazgos",
+    "findingsFrom": "Hallazgos de {title}",
+    "showAll": "Mostrar todo",
+    "openInSplit": "Abrir en vista dividida"
+  },
   "workItems": "Elementos de trabajo",
   "groups": {
     "needsYou": "Te necesitan",
@@ -133,7 +140,9 @@
   "page": {
     "details": "Detalles",
     "detailsSummary": "ticket, rama, PR, creado",
-    "missing": "Este elemento de trabajo no está en la bandeja de entrada."
+    "missing": "Este elemento de trabajo no está en la bandeja de entrada.",
+    "renameHint": "Intro guarda · Esc cancela",
+    "title": "Título del elemento de trabajo"
   },
   "fields": {
     "number": "Número",
@@ -233,6 +242,21 @@
     "interrupted": "Interrumpido",
     "failed": "Fallido",
     "done": "Hecho"
+  },
+  "sideBarAgentStates": {
+    "starting": "iniciando",
+    "waiting_on_trust": "esperando confianza",
+    "waiting_on_approval": "esperando aprobación",
+    "working": "trabajando",
+    "needs_you": "te necesita",
+    "waiting_outside": "esperando algo externo",
+    "limit_reached": "límite de uso",
+    "idle": "inactivo",
+    "stopping": "deteniéndose",
+    "stopped": "detenido",
+    "interrupted": "interrumpido",
+    "failed": "fallido",
+    "done": "hecho"
   },
   "partStates": {
     "proposed": "Propuesta",

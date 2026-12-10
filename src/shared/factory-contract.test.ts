@@ -819,7 +819,7 @@ describe('the factory launch contract with the sidecar', () => {
       engine_permission_mode: 'full_access' } satisfies FactoryStartPick;
     const opening = {
       prefill: { harness: 'codex_engine', launch_mode: null, model: 'gpt-example',
-        effort: 'medium', ultracode: false, mode: 'manual' },
+        effort: 'ultra', ultracode: false, mode: 'manual' },
       prefill_source: 'kind_of_work_table',
     } satisfies StartPrefill;
     const request = {

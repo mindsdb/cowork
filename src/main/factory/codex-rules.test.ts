@@ -12,6 +12,8 @@ import {
   buildCodexRules, CODEX_RULES_IGNORE, codexPromptRules, remoteRepository, writeCodexRules,
   type CodexPromptRule, type CodexRulesLaunch,
 } from './codex-rules';
+import { checkCodexShellCommand, plainWord } from './codex-shell-check';
+import { parseShellScript } from './shell-script';
 
 const run = promisify(execFile);
 
@@ -47,6 +49,39 @@ interface BothWays {
    row, on the Codex version the fixture names. */
 const BOTH_WAYS = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'codex-rules-both-ways.json'), 'utf8')) as BothWays;
 
+/* What a Codex tab does with a command: runs it with no ask, asks (about
+   the command, or about the plain form the shell check's deny names), or
+   denies it and its plain form too, until the model writes out a value only
+   the shell knows. */
+type TabOutcome = 'run' | 'ask' | 'deny';
+
+/* A command as an agent types it, often in a form Codex doesn't split:
+   whether it pushes or writes to GitHub, and what a tab with the rules
+   alone (`base`) and with the rules and the shell check (`head`) does. */
+interface ShellBothWaysRow {
+  readonly command: string;
+  readonly write: boolean;
+  readonly base: Exclude<TabOutcome, 'deny'>;
+  readonly head: TabOutcome;
+}
+
+interface ShellBothWays {
+  readonly codex_version: string;
+  readonly rows: readonly ShellBothWaysRow[];
+}
+
+/* Everyday reads, from git and gh to commands that only name a push, then
+   write forms Codex doesn't split, and writes shaped like the reads the
+   shell check lets run. On the Codex version the fixture names, a live
+   `codex exec` under approval_policy = "never", with buildCodexRules() of
+   the launch above and, for `head`, codexHookDefinitions() over the
+   compiled helper, gave each row its outcomes: a refusal under `never` is
+   an ask, and each denied command's plain form was run alone. The 9 rows
+   whose program publishes somewhere else (docker, helm, npm, make, poetry,
+   npx, ssh) weren't run, and run in both: neither the rules nor the check
+   reads them. */
+const SHELL_BOTH_WAYS = JSON.parse(readFileSync(join(__dirname, '__fixtures__', 'codex-shell-both-ways.json'), 'utf8')) as ShellBothWays;
+
 const codexPath = findOnTabPath('codex', { PATH: process.env.PATH ?? '' });
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
@@ -76,6 +111,64 @@ describe('the rules, both ways', () => {
       .toEqual([89, 21, 76]);
     expect([reads.length, reads.filter((row) => row.before === 'prompt').length, reads.filter((row) => row.codex === 'prompt').length])
       .toEqual([39, 0, 0]);
+  });
+
+  /* Whether the rules ask about a command as Codex runs it: split into its
+     parts, each checked alone, when its text is plain. */
+  function rulesAsk(source: string): boolean {
+    const script = parseShellScript(source);
+    return script.plain && script.commands.some((command) => codexDecision(rules, command.words.map((word) => word.text)) === 'prompt');
+  }
+
+  /* What a tab with the rules and the shell check does with a command: 'ask'
+     when the rules ask about it, or about the plain form the check's deny
+     names; 'deny' when the check denies it and names no form the rules ask
+     about; 'run' when it runs with no ask. */
+  function withShellCheck(text: string): TabOutcome {
+    const verdict = checkCodexShellCommand(text);
+    if (verdict.kind === 'unchecked') return 'deny';
+    if (verdict.kind === 'plain_form') return checkCodexShellCommand(verdict.form.command).kind === 'rules' && rulesAsk(verdict.form.command) ? 'ask' : 'deny';
+    if (verdict.kind === 'rules') expect({ text, asks: rulesAsk(text) }).toEqual({ text, asks: true });
+    return rulesAsk(text) ? 'ask' : 'run';
+  }
+
+  it('asks for every write with the shell check, the known misses included, and never for a read', () => {
+    const outcomes = BOTH_WAYS.rows.map((row) => ({ command: row.command.join(' '), write: row.write, outcome: withShellCheck(row.command.map(plainWord).join(' ')) }));
+    expect(outcomes.filter((row) => row.write !== (row.outcome === 'ask'))).toEqual([]);
+    const count = (write: boolean, outcome: TabOutcome) => outcomes.filter((row) => row.write === write && row.outcome === outcome).length;
+    expect([count(true, 'ask'), count(true, 'deny'), count(true, 'run')]).toEqual([89, 0, 0]);
+    expect([count(false, 'ask'), count(false, 'deny'), count(false, 'run')]).toEqual([0, 0, 39]);
+    /* The set counts `gh -R <repository> api repos/o/r` a write, as the
+       rules ask about every gh api. It sends a GET, so the check lets it
+       run in any form and names no plain form for it. */
+    const denied = BOTH_WAYS.rows.filter((row) => checkCodexShellCommand(row.command.map(plainWord).join(' ')).kind === 'plain_form');
+    expect([denied.filter((row) => row.known_miss).length, denied.filter((row) => !row.known_miss).length]).toEqual([13, 51]);
+  });
+
+  it('gives each typed command the outcomes Codex gave it, with the rules alone and with the shell check', () => {
+    for (const row of SHELL_BOTH_WAYS.rows) {
+      const outcomes = { command: row.command, base: rulesAsk(row.command) ? 'ask' : 'run', head: withShellCheck(row.command) };
+      expect(outcomes).toEqual({ command: row.command, base: row.base, head: row.head });
+    }
+  });
+
+  it('lets no typed write run with the shell check, and runs every typed read that ran without it, but where a value may be an option', () => {
+    const count = (write: boolean, base: TabOutcome, head: TabOutcome) => SHELL_BOTH_WAYS.rows
+      .filter((row) => row.write === write && row.base === base && row.head === head).length;
+    const writes = SHELL_BOTH_WAYS.rows.filter((row) => row.write);
+    const reads = SHELL_BOTH_WAYS.rows.filter((row) => !row.write);
+    expect([writes.length, count(true, 'run', 'run'), count(true, 'ask', 'run'), count(true, 'run', 'ask'), count(true, 'run', 'deny'), count(true, 'ask', 'ask')])
+      .toEqual([76, 0, 0, 60, 15, 1]);
+    expect([reads.length, count(false, 'run', 'run'), count(false, 'ask', 'ask'), count(false, 'run', 'ask'), count(false, 'run', 'deny')])
+      .toEqual([200, 181, 15, 0, 4]);
+    /* A dry run or a GET whose first value only the shell knows, which may
+       be an option such as `--no-dry-run` or `-XPOST`, and a gh repository
+       flag's value the shell may split into a command word: the deny asks
+       for it written out, and the plain form then asks or runs. */
+    expect(reads.filter((row) => row.head === 'deny').map((row) => row.command)).toEqual([
+      'git push --dry-run origin "$(git branch --show-current)" 2>&1', 'git push -n origin "$BRANCH" 2>&1', 'gh api "$URL" 2>&1',
+      'gh -R $R pr view 1 2>&1',
+    ]);
   });
 
   it('asks for each gh group that always asks and each gh write, bare and with the repository flag before each word', () => {

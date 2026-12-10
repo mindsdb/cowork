@@ -68,111 +68,156 @@
   padding-top: var(--titlebar-safe-top, 0px);
 }
 
-/* Back and Forward, the tabs, and the folded side bar's switch at the right end. */
-.factory-workspace__strip {
+/* Each pane's bar: Back and Forward, the breadcrumb, and Split or the
+   split's close at the right end, with the mode switch on the last pane. */
+.factory-workspace__bar {
   display: flex;
   flex-shrink: 0;
-  align-items: stretch;
+  align-items: center;
   gap: 2px;
   height: 40px;
+  min-width: 0;
   padding: 0 8px;
-  border-bottom: 1px solid var(--border-01);
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
   background: var(--surface-2);
   color: var(--ink);
   font: 400 13px/1.45 var(--font-sans);
 }
 
-/* The canvas's Dark strip and open tab sit between the page and the panel surfaces; no token holds them. */
-body[data-theme="dark"] .factory-workspace__strip {
+/* The boards' Dark bar sits between the page and the panel surfaces, and the
+   active pane's bar a step lighter; no token holds them. */
+body[data-theme="dark"] .factory-workspace__bar {
   background: #0B1322;
 }
-body[data-theme="dark"] .factory-workspace__tab {
-  border-bottom-color: #0A1426;
-  background: #0A1426;
+body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
+  background: #0d1627;
 }
 
 .factory-workspace__history {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
-}
-
-.factory-workspace__tabs {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: stretch;
-  min-width: 0;
-}
-
-.factory-workspace__switch {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
+  margin-right: 6px;
 }
 
 .factory-workspace__nav {
-  align-self: center;
-  color: var(--ink-3);
+  width: 26px;
+  height: 26px;
+  color: var(--ink-2);
 }
-.factory-workspace__nav:disabled {
+.factory-workspace__nav[data-open="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.factory-workspace__nav[aria-disabled="true"] {
   color: var(--ink-5);
   cursor: default;
 }
-.factory-workspace__nav:disabled:hover {
+.factory-workspace__nav[aria-disabled="true"]:hover {
   background: transparent;
 }
 
-.factory-workspace__tab {
-  display: inline-flex;
+/* Where the pane is: the work item or list as a link, then the view's name. */
+.factory-workspace__crumb {
+  display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 7px;
-  max-width: 250px;
-  margin: 6px 0 -1px 6px;
-  padding: 0 12px;
-  border: 1px solid var(--border-01);
-  border-bottom-color: var(--bg);
-  border-radius: 8px 8px 0 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 400;
-}
-/* The boards draw the open tab's icon muted, and its label keeps the ink. */
-.factory-workspace__tab > svg {
-  flex-shrink: 0;
-  color: var(--ink-3);
-}
-.factory-workspace__tab:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.factory-workspace__tab-label {
+  gap: 4px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding-left: 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
   white-space: nowrap;
 }
+/* The work item keeps its name whole, up to 60% of the bar, so a long
+   view name is the part that ends in an ellipsis. */
+.factory-workspace__crumb-link {
+  flex-shrink: 0;
+  max-width: 60%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--info-text);
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.factory-workspace__crumb-link:hover {
+  text-decoration: underline;
+}
+.factory-workspace__crumb-sep {
+  flex: none;
+  color: var(--ink-4);
+}
+.factory-workspace__crumb-here {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
 
-/* A tab that holds a page edit with unsaved text draws a dot after its label. */
-.factory-workspace__tab-mark {
+/* A view that holds a page edit with unsaved text draws a dot after its name. */
+.factory-workspace__edit-mark {
   flex-shrink: 0;
   width: 6px;
   height: 6px;
+  margin-left: 4px;
   border-radius: 50%;
   background: var(--ink-2);
 }
 
-/* Forced colors replace a background with the tab's own Canvas, so the dot
+/* Forced colors replace a background with the bar's own Canvas, so the dot
    keeps the text color there. */
 @media (forced-colors: active) {
-  .factory-workspace__tab-mark {
+  .factory-workspace__edit-mark {
     forced-color-adjust: none;
     background: CanvasText;
   }
 }
 
-/* The page, with the coordinator's panel beside it while it is open. The strip
+.factory-workspace__bar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.factory-workspace__switch {
+  display: flex;
+  align-items: center;
+}
+
+/* The "Back to" menu: its label, the space beside a step with no state dot, and the keys under the steps. */
+.factory-workspace__menu-label {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.factory-workspace__menu-space {
+  width: 7px;
+}
+.factory-workspace__menu-step {
+  display: inline-flex;
+  align-items: center;
+}
+.factory-workspace__menu-keys {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.factory-workspace__menu-keys .kbd:not(:first-child) {
+  margin-left: 8px;
+}
+
+/* The page, with the coordinator's panel beside it while it is open. The bar
    above already cleared the title bar, so neither skips it again. */
 .factory-workspace__body {
   --titlebar-safe-top: 0px;
@@ -232,8 +277,81 @@ body[data-theme="dark"] .factory-workspace__tab {
   border-top: 1px solid var(--line);
 }
 
-/* Both strips and all tab panels share a grid. Repositioning a panel keeps its
-   reader, scroll container and terminal mounted when a tab moves across the divider. */
+/* The work item in view: a bar on its left, a lighter fill and a heavier
+   title. Under it, indented, its agents and its newest findings, and the one
+   in view carries the same bar. */
+.factory-sidebar .factory-sidebar__item[aria-current] {
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.factory-sidebar__item[aria-current] .factory-sidebar__item-title {
+  font-weight: 600;
+}
+.factory-sidebar__subrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 14px;
+}
+.factory-sidebar__subrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px 0 11px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  font: 400 13px/1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.factory-sidebar__subrow:hover {
+  background: var(--ghost-hover);
+  color: var(--ink);
+}
+.factory-sidebar__subrow[aria-current] {
+  padding-left: 9px;
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font-weight: 600;
+}
+.factory-sidebar__subrow > svg {
+  flex: none;
+  margin: 0 -2px 0 -3px;
+  color: var(--ink-3);
+}
+.factory-sidebar__subrow-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-sidebar__subrow-state {
+  flex: none;
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+.factory-sidebar__findings-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 2px 11px;
+  color: var(--ink-3);
+  font: 600 11.5px/1.3 var(--font-sans);
+}
+.factory-sidebar__show-all {
+  color: var(--info-text);
+}
+
+/* Both bars and every mounted view share a grid. Repositioning a view keeps its
+   reader, scroll container and Terminal mounted when it moves across the divider. */
 .factory-workspace__grid {
   display: grid;
   flex: 1;
@@ -245,81 +363,10 @@ body[data-theme="dark"] .factory-workspace__tab {
 .factory-workspace__grid[data-split="true"] {
   grid-template-columns: minmax(0, var(--factory-drag-fraction, var(--factory-pane-fraction))) 5px minmax(0, 1fr);
 }
-.factory-workspace__strip {
-  grid-row: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-.factory-workspace__tabs {
-  flex: 0 1 auto;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.factory-workspace__tab-wrap {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 250px;
-  margin: 6px 0 0 2px;
-  padding: 0 6px 0 8px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 8px 8px 0 0;
-  color: var(--ink-3);
-}
-.factory-workspace__tab-wrap[data-selected="true"] {
-  background: var(--bg);
-  border-color: var(--border-01);
-  color: var(--ink);
-}
-body[data-theme="dark"] .factory-workspace__tab-wrap[data-selected="true"] { background: #080d18; }
-.factory-workspace .factory-workspace__tab {
-  min-width: 0;
-  height: 100%;
-  margin: 0;
-  padding: 0 3px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  gap: 8px;
-  font: 400 12.5px/1.4 var(--font-sans);
-  cursor: pointer;
-}
-.factory-workspace__close {
-  flex: none;
-  width: 19px;
-  height: 22px;
-  margin-left: 2px;
-  color: var(--ink-4);
-}
-.factory-workspace__start {
-  display: inline-flex;
-  align-items: center;
-  align-self: center;
-  gap: 4px;
-  min-width: 24px;
-  margin: 0 6px;
-  padding: 2px 4px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.factory-workspace__start:hover { color: var(--ink); }
-.factory-workspace__strip > .factory-workspace__split { margin-left: auto; }
+.factory-workspace__bar { grid-row: 1; }
 .factory-workspace__panel { grid-row: 2; }
-.factory-workspace__work-item {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-.factory-workspace__panel[hidden], .factory-workspace__work-item[hidden] { display: none; }
-.factory-workspace__drop:focus-visible { outline: 2px solid var(--accent); }
+.factory-workspace__panel[hidden] { display: none; }
+.factory-workspace__panel:focus { outline: none; }
 .factory-workspace__divider, .factory-workspace__terminal-divider {
   touch-action: none;
   background: var(--border-01);
@@ -330,26 +377,5 @@ body[data-theme="dark"] .factory-workspace__tab-wrap[data-selected="true"] { bac
 .factory-workspace__terminal-divider:is(:hover,:focus-visible) {
   background: var(--accent);
   outline: none;
-}
-.factory-workspace__drop {
-  z-index: 1;
-  display: grid;
-  grid-row: 2;
-  place-items: center;
-  margin: 8px;
-  border: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-  color: var(--accent);
-}
-.factory-workspace__drop[data-half="0"] { margin-right: calc(50% + 4px); }
-.factory-workspace__drop[data-half="1"] { margin-left: calc(50% + 4px); }
-.factory-workspace__breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 22px;
-  color: var(--ink-3);
-  font-size: 12px;
 }
 .factory-workspace__terminal { flex: 0 1 auto; min-height: 0; overflow: auto; }
