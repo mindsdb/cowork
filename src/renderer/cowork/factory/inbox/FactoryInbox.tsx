@@ -73,7 +73,15 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       if (group) group.push(ask);
       else byProject.set(ask.project_id, [ask]);
     }
-    return <WorkItemsList inbox={inbox} notice={storeKey !== undefined && <RestoreCard key={storeKey} />}>
+    const noticeAgent = (sessionId: string) => {
+      const agent = load.snapshot?.sessions.find(row => row.session_id === sessionId);
+      if (!agent) return undefined;
+      const workItem = agent.work_item_id === null ? undefined
+        : inbox.latest.find(entry => entry.item.id === agent.work_item_id && entry.item.project_id === agent.project_id);
+      return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
+        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id };
+    };
+    return <WorkItemsList inbox={inbox} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.rulesOnly])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}

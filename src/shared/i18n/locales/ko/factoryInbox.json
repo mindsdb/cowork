@@ -130,7 +130,11 @@
     "header": "Cowork가 {time}에 예기치 않게 종료되었습니다. {count, plural, other {에이전트 #개가 열려 있었습니다.}}",
     "dismiss": "닫기",
     "back": "복귀됨",
-    "backIdle": "복귀됨, 대기 중"
+    "backIdle": "복귀됨, 대기 중",
+    "extraFolder": "돌아오지 못했습니다: {folder}이(가) 없거나 사용할 수 없습니다. 폴더를 되돌려 놓거나 목록에서 뺀 다음 다시 시도를 선택하세요.",
+    "retry": "다시 시도",
+    "projectSettings": "프로젝트 설정",
+    "notBack": "{count, plural, other {에이전트 #개가 돌아오지 못했습니다}}"
   },
   "page": {
     "details": "세부 정보",

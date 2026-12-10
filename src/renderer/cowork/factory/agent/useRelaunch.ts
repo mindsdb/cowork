@@ -8,6 +8,9 @@ const FAILURE_CODES = { resumeAgent: 'resume_agent_failed', startAgain: 'start_a
 export interface Relaunch {
   readonly pending: boolean;
   readonly failed: boolean;
+  /* The Project's extra folder that stopped the last relaunch, when desktop
+     main named one, or null. */
+  readonly missingFolder: string | null;
   relaunch(): Promise<void>;
 }
 
@@ -20,26 +23,33 @@ export interface Relaunch {
  * holds both, so hiding its Terminal keeps a pending click. `rowLaunchSeq`
  * is the launch the agent's row names, which Start again sends when this run
  * holds no tab of the agent, as after a restart; desktop main relaunches
- * that launch, and the sidecar refuses it when it owes no start line.
+ * that launch, and the sidecar refuses it when it owes no start line. A
+ * refusal for a missing extra folder keeps the folder, so the line names it.
  */
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
   rowLaunchSeq?: number): Relaunch {
-  const [attempt, setAttempt] = useState<{ launchSeq: number | undefined; state: 'pending' | 'failed' } | null>(null);
+  const [attempt, setAttempt] = useState<{
+    launchSeq: number | undefined; state: 'pending' | 'failed'; missingFolder: string | null;
+  } | null>(null);
   const sending = useRef(false);
-  const state = attempt && attempt.launchSeq === launchSeq ? attempt.state : null;
+  const current = attempt && attempt.launchSeq === launchSeq ? attempt : null;
+  const state = current?.state ?? null;
   async function relaunch() {
     if (sending.current || state === 'pending') return;
     sending.current = true;
-    setAttempt({ launchSeq, state: 'pending' });
+    setAttempt({ launchSeq, state: 'pending', missingFolder: null });
     let ok = false;
+    let missingFolder: string | null = null;
     try {
       const sent = rowLaunchSeq === undefined ? factoryLaunch[call]?.(sessionId) : factoryLaunch[call]?.(sessionId, rowLaunchSeq);
-      ok = (await sent)?.ok === true;
+      const result = await sent;
+      ok = result?.ok === true;
+      if (result && !result.ok && result.reason === 'extra_folder_unavailable') missingFolder = result.folder;
     } catch (error) {
       diagnostic('renderer.factory', 'WARNING', FAILURE_CODES[call], error);
     }
     sending.current = false;
-    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed' });
+    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed', missingFolder });
   }
-  return { pending: state === 'pending', failed: state === 'failed', relaunch };
+  return { pending: state === 'pending', failed: state === 'failed', missingFolder: current?.missingFolder ?? null, relaunch };
 }

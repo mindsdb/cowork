@@ -130,7 +130,11 @@
     "header": "Coworkは{time}に予期せず終了しました。{count, plural, other {#個のエージェントが開いていました。}}",
     "dismiss": "閉じる",
     "back": "復帰",
-    "backIdle": "復帰（待機中）"
+    "backIdle": "復帰（待機中）",
+    "extraFolder": "戻れませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか一覧から外してから、再試行を選んでください。",
+    "retry": "再試行",
+    "projectSettings": "プロジェクト設定",
+    "notBack": "{count, plural, other {#個のエージェントが戻れませんでした}}"
   },
   "page": {
     "details": "詳細",

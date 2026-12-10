@@ -4,6 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { GO_REFUSALS, LAUNCH_FAILED_REASONS } from '../../../../shared/factory-contract';
 import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+
+const { openProjectSettings } = vi.hoisted(() => ({ openProjectSettings: vi.fn<(projectId: string) => void>() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openProjectSettings }));
+
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
 
 function bodyOf(card: HTMLElement): string | null | undefined {
@@ -187,6 +191,42 @@ describe('RefusalCard', () => {
 });
 
 describe('LaunchRefusalNote', () => {
+  /* D-Refusals v2's card: the folder in its title, Retry, and Project
+     settings beside it. */
+  it('names a missing extra folder, with Retry and Project settings', async () => {
+    openProjectSettings.mockClear();
+    const onRetry = vi.fn();
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" projectId="p-auth" onRetry={onRetry}
+      refusal={{ code: 'extra_folder_unavailable', folder: '/Volumes/Team/factory-notes' }} />);
+    const card = screen.getByRole('alert');
+    expect(within(card).getByText('An extra folder isn’t available: /Volumes/Team/factory-notes')).toBeVisible();
+    expect(bodyOf(card)).toBe('Build can’t start while this folder is missing or can’t be used. '
+      + 'Put it back, or remove it from the list in Project settings.');
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Retry', 'Project settings']);
+    await userEvent.click(within(card).getByRole('button', { name: 'Project settings' }));
+    expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
+    await userEvent.click(within(card).getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("offers Project settings alone where the refusal has no Retry, as on an answered ask", () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" projectId="p-auth"
+      refusal={{ code: 'extra_folder_unavailable', folder: '/Volumes/Team/factory-notes' }} />);
+    expect(within(screen.getByRole('alert')).getAllByRole('button').map(button => button.textContent)).toEqual(['Project settings']);
+  });
+
+  /* The sidecar's reopened ask holds the reason but never the folder. */
+  it("adds Project settings to a reopened ask's missing-folder reason", async () => {
+    openProjectSettings.mockClear();
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" projectId="p-auth"
+      refusal={{ code: 'launch_failed', reason: 'extra_folder_unavailable' }} />);
+    const card = screen.getByRole('alert');
+    expect(within(card).getByText('Build didn\'t start')).toBeVisible();
+    expect(bodyOf(card)).toBe('Build didn\'t start: one of the project’s extra folders is missing, moved or can’t be read.');
+    await userEvent.click(within(card).getByRole('button', { name: 'Project settings' }));
+    expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
+  });
+
   it('shows setup output and gives the caller the selected action', async () => {
     const retry = vi.fn();
     const proceed = vi.fn();

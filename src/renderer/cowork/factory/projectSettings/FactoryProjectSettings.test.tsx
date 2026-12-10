@@ -37,6 +37,11 @@ vi.mock('../workPicks/api', async importOriginal => ({
   ...await importOriginal<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(),
 }));
 import { listKindPicks, type KindPickRow } from '../workPicks/api';
+/* The group's Extra folders row reads its own list; this suite reads none. */
+vi.mock('./extraFolders', async importOriginal => ({
+  ...await importOriginal<typeof import('./extraFolders')>(),
+  readExtraFolders: async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] }),
+}));
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import {

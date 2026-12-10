@@ -5,6 +5,7 @@ import Button from '../../components/ui/Button';
 import { FieldSet } from '../../components/ui/Field';
 import { countKindOverrides, listKindPicks } from '../workPicks/api';
 import { usePickRows } from '../workPicks/pickSettings';
+import { FactoryProjectExtraFoldersRow } from './FactoryProjectExtraFoldersRow';
 
 interface ProjectKindsProps {
   projectId: string;
@@ -38,6 +39,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled }: ProjectK
         </div>
         <span className="shrink-0 text-xs text-ink-3">{t('projectSettings.worktreesAlwaysOn')}</span>
       </div>
+      <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} />
     </div>
   </FieldSet>;
 }

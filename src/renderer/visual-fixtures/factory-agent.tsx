@@ -7,6 +7,7 @@ import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { FactoryAgentTab } from '../cowork/factory/agent/FactoryAgentTab';
 import { LaunchChecks, LaunchRefusalNote, RefusalCard } from '../cowork/factory/launch/LaunchChecks';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { useTranslation } from '../lib/i18n';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
 
@@ -17,7 +18,8 @@ import type { LaunchCheck } from '../../shared/factory-launch-checks';
    ?case=exited shows the agent after it exited, ?case=exited-alone after its
    process was killed without Cowork asking (code 137), with Resume and End
    agent in its tab's header, ?case=codex-trust a Codex tab's trust step,
-   ?case=checks the checks and refusals, and ?theme=dark the dark pass. */
+   ?case=checks the checks and refusals, a missing extra folder's included,
+   and ?theme=dark the dark pass. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -75,6 +77,17 @@ const page = params.get('case') === 'setup' ? (
     <section data-shot="start-box-refusals" style={{ display: 'grid', gap: 8 }}>
       <StartBoxRefusals />
     </section>
+    {/* D-Refusals' card for a missing extra folder: under the Start box,
+        with Retry, and on an answered ask, without. */}
+    <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
+      skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+      <section data-shot="extra-folder-refusal" style={{ display: 'grid', gap: 8, maxWidth: 456 }}>
+        <LaunchRefusalNote refusal={{ code: 'extra_folder_unavailable', folder: '/Users/alex/factory-notes' }} agent="Build"
+          harness="claude_code" projectId="auth" onRetry={() => {}} />
+        <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'extra_folder_unavailable' }} agent="Build"
+          harness="claude_code" projectId="auth" />
+      </section>
+    </FactoryProjectSettingsProvider>
   </main>
 ) : (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust' : 'agent-page'}

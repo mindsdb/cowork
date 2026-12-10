@@ -708,6 +708,18 @@ describe('an agent whose process exited', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
+
+  it('names the extra folder that kept a Resume from starting the agent', async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'extra_folder_unavailable', folder: '/Volumes/Team/notes' });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t resume: /Volumes/Team/notes is missing or can’t be used. Put it back or take it off the list in Project settings.');
+
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'extra_folder_unavailable', folder: null });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+  });
 });
 
 describe('a restored agent tab', () => {

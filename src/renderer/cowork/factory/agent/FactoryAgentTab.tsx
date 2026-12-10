@@ -4,7 +4,7 @@ import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, host } from '../../../platform/host';
 import StatusDot from '../../components/collection/StatusDot';
 import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
@@ -21,6 +21,7 @@ import { agentPageAsks } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { useKeptTerminal } from './keptTerminals';
@@ -274,7 +275,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
-        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{t('agent.resumeFailed')}</span>}
+        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">
+          {resume.missingFolder === null ? t('agent.resumeFailed')
+            : t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) })}
+        </span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}

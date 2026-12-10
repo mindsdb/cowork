@@ -2,7 +2,10 @@ import { useState, type ReactNode } from 'react';
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
+import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
+import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -85,21 +88,27 @@ export interface RefusalAction {
 }
 
 /* A refusal as D-Refusals draws it: the "Refused" kicker, a title, a body
-   line and, where the refusal has a fix, its button. Start stays off or on as
-   its caller decides; the card only says why. A note that is there when the
-   surface opens takes role "note", so a screen reader doesn't announce it. */
-export function RefusalCard({ title, body, action, role = 'alert' }: {
+   line and, where the refusal has a fix, its button, with a second one beside
+   it where the board draws two. Start stays off or on as its caller decides;
+   the card only says why. A note that is there when the surface opens takes
+   role "note", so a screen reader doesn't announce it. */
+export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
   title: string;
   body: ReactNode;
   action?: RefusalAction;
+  secondary?: RefusalAction;
   role?: 'alert' | 'note';
 }) {
   const { t } = useTranslation('factory');
+  const primary = action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
   return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
     <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
     <p className="factory-launch-checks__title">{title}</p>
     <p className="factory-launch-checks__body">{body}</p>
-    {action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>}
+    {secondary ? <div className="factory-launch-checks__actions">
+      {primary}
+      <Button type="button" variant="default" size="sm" onClick={secondary.onClick}>{secondary.label}</Button>
+    </div> : primary}
   </div>;
 }
 
@@ -154,17 +163,49 @@ function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Transl
   return t(`launch.failed.${reason}`, { cli: t(codex ? 'agent.codex' : 'agent.claudeCode') });
 }
 
+/* A launch that one of the Project's extra folders stopped, with Project
+   settings beside its Retry, where the user takes the folder off the list.
+   `folder` is null when the refusal came from the sidecar's reopened ask,
+   which never holds the folder. The card reads App's Project settings
+   opener, so it mounts only for this refusal. */
+function ExtraFolderRefusal({ folder, body, projectId, agent, onRetry }: {
+  folder: string | null;
+  body: string;
+  projectId: string;
+  agent: string;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  const settings = { label: t('launch.projectSettings'), onClick: () => openProjectSettings(projectId) };
+  const retry = onRetry && { label: t('launch.retry'), onClick: onRetry };
+  return <RefusalCard
+    title={folder === null ? t('launch.refusals.title', { agent }) : t('launch.refusals.extraFolderTitle', { folder: displayFolder(folder, host.homeDir) })}
+    body={body} action={retry ?? settings} secondary={retry ? settings : undefined} />;
+}
+
 /* Why a launch started nothing, under the Start box or on the ask. */
-export function LaunchRefusalNote({ refusal, agent, harness, onRetry, onStartAnyway }: {
+export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry, onStartAnyway }: {
   /* A launch's refusal, or the reason a reopened ask's card names. */
   refusal: LaunchRefusal | { readonly code: 'launch_failed'; readonly reason: AskReopenReason };
   agent: string;
   /* The harness the refused launch ran on, so a failure names its CLI. */
   harness: LaunchHarness;
+  /* The launch's Project, so a missing extra folder's card opens its
+     Project settings. */
+  projectId?: string;
   onStartAnyway?: () => void;
   onRetry?: () => void;
 }) {
   const { t } = useTranslation('factory');
+  if (projectId !== undefined && refusal.code === 'extra_folder_unavailable') {
+    return <ExtraFolderRefusal folder={refusal.folder} projectId={projectId} agent={agent} onRetry={onRetry}
+      body={t('launch.refusals.extraFolderBody', { agent })} />;
+  }
+  if (projectId !== undefined && refusal.code === 'launch_failed' && refusal.reason === 'extra_folder_unavailable') {
+    return <ExtraFolderRefusal folder={null} projectId={projectId} agent={agent} onRetry={onRetry}
+      body={t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) })} />;
+  }
   if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return <LaunchChecks checks={refusal.checks} agent={agent} onRetry={onRetry} />;
   if (refusal.code === 'setup_failed') return (
     <div className="factory-launch-checks__check" data-level="refusal" role="alert">

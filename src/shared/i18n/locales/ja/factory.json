@@ -442,7 +442,29 @@
     "kindsLoading": "作業の種類を読み込み中…",
     "kindsFailed": "このプロジェクトの作業の種類を読み込めませんでした。",
     "editKinds": "このプロジェクト用に編集",
-    "notFound": "このプロジェクトはもう存在しません。"
+    "notFound": "このプロジェクトはもう存在しません。",
+    "extraFolders": {
+      "title": "追加フォルダ",
+      "lead": "このプロジェクトのすべてのエージェントが、これらのフォルダを読み書きできます。",
+      "none": "追加フォルダはありません。エージェントは自分のワークツリーだけを使います。",
+      "loading": "追加フォルダを読み込んでいます…",
+      "loadFailed": "このプロジェクトの追加フォルダを読み込めませんでした。",
+      "add": "追加フォルダを追加",
+      "remove": "削除",
+      "removeFolder": "{folder}を削除",
+      "warning": "Claude Codeのエージェントは、そのフォルダのCLAUDE.mdとルールも読み込み、スキル、コマンド、サブエージェント、そして.claude/settings.jsonで有効になっているプラグインも読み込みます。",
+      "full": "1つのプロジェクトに追加できるフォルダは最大{count}個です。",
+      "refusals": {
+        "folder_not_absolute": "{folder}はフォルダへの完全なパスではありません。フォルダを選び直してください。",
+        "folder_missing": "{folder}が存在しないか、Coworkが開けません。このMac上のフォルダを選んでください。",
+        "not_a_folder": "{folder}はファイルです。フォルダを選んでください。",
+        "inside_private_storage": "{folder}はCoworkのデータフォルダ、またはその中のフォルダです。自分のフォルダを選んでください。",
+        "contains_private_storage": "{folder}にはCoworkのデータフォルダが含まれているため、エージェントがCowork自身のデータを変更できてしまいます。より小さなフォルダを選んでください。",
+        "user_config_folder": "{folder}にはエージェントの設定やキーが含まれているため、エージェントがすべてのセッションで読み込まれる内容を変更できてしまいます。別のフォルダを選んでください。",
+        "overlaps_project_folder": "{folder}は、プロジェクトのフォルダまたはCoworkのワークツリーフォルダそのものか、それを含むか、その中にあります。エージェントはそこで自分のワークツリーを使って作業します。別のフォルダを選んでください。",
+        "unsupported_characters": "{folder}には、Coworkがエージェントに渡せない文字（* ? [ ] または \"）が含まれています。フォルダ名を変更するか、別のフォルダを選んでください。"
+      }
+    }
   },
   "health": {
     "title": "ヘルス",
@@ -586,7 +608,8 @@
       "auto": "自動モード",
       "dontAsk": "確認しないモード",
       "bypassPermissions": "権限をバイパス"
-    }
+    },
+    "resumeExtraFolder": "再開できませんでした: {folder}が見つからないか使えません。フォルダを元に戻すか、プロジェクト設定で一覧から外してください。"
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -657,7 +680,9 @@
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
       "coordinator_running": "このプロジェクトでは{agent}がすでに実行中です。",
       "worktree_busy": "別のエージェントがこのブランチのフォルダーで作業中です。待機状態になってから開始してください。",
-      "extra_folder_unavailable": "このプロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れないため、{agent}は開始しませんでした。"
+      "extra_folder_unavailable": "このプロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れないため、{agent}は開始しませんでした。",
+      "extraFolderTitle": "追加フォルダを利用できません: {folder}",
+      "extraFolderBody": "このフォルダが見つからないか使えない間は、{agent}を開始できません。フォルダを元に戻すか、プロジェクト設定で一覧から削除してください。"
     },
     "failed": {
       "config_unreadable": "Coworkがエージェントの権限設定を読み取れませんでした",
@@ -677,7 +702,8 @@
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
-    }
+    },
+    "projectSettings": "プロジェクト設定"
   },
   "workspace": {
     "closeTab": "タブを閉じる",

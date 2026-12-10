@@ -321,7 +321,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
       <HostedStartNotes start={launcher} agent={agent} />
       {/* This card's own note shows a refusal it saw; the panel's shows one
          that came after an earlier card unmounted. */}
-      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} />}
+      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} projectId={projectId} />}
     </div>
   </>;
 }

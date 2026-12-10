@@ -402,7 +402,29 @@
     "kindsDiffer": "{count, plural, one {# Arbeitsart weicht von Ihrer projektübergreifenden Auswahl ab.} other {# Arbeitsarten weichen von Ihrer projektübergreifenden Auswahl ab.}}",
     "kindsLoading": "Arbeitsarten werden geladen…",
     "kindsFailed": "Die Arbeitsarten dieses Projekts konnten nicht geladen werden.",
-    "editKinds": "Für dieses Projekt bearbeiten"
+    "editKinds": "Für dieses Projekt bearbeiten",
+    "extraFolders": {
+      "title": "Zusätzliche Ordner",
+      "lead": "Jeder Agent in diesem Projekt kann diese Ordner lesen und schreiben.",
+      "none": "Keine zusätzlichen Ordner. Agenten erhalten nur ihre Worktrees.",
+      "loading": "Zusätzliche Ordner werden geladen…",
+      "loadFailed": "Die zusätzlichen Ordner dieses Projekts konnten nicht geladen werden.",
+      "add": "Zusätzlichen Ordner hinzufügen",
+      "remove": "Entfernen",
+      "removeFolder": "{folder} entfernen",
+      "warning": "Claude-Code-Agenten lesen außerdem deren CLAUDE.md und Regeln und laden deren Skills, Befehle, Subagenten und die Plugins, die deren .claude/settings.json aktiviert.",
+      "full": "Ein Projekt kann höchstens {count} zusätzliche Ordner haben.",
+      "refusals": {
+        "folder_not_absolute": "{folder} ist kein vollständiger Pfad zu einem Ordner. Wähle den Ordner erneut aus.",
+        "folder_missing": "{folder} ist nicht vorhanden oder Cowork kann ihn nicht öffnen. Wähle einen Ordner auf diesem Mac.",
+        "not_a_folder": "{folder} ist eine Datei. Wähle einen Ordner.",
+        "inside_private_storage": "{folder} ist der Datenordner von Cowork oder ein Ordner darin. Wähle einen eigenen Ordner.",
+        "contains_private_storage": "{folder} enthält den Datenordner von Cowork, sodass Agenten die Daten von Cowork ändern könnten. Wähle einen kleineren Ordner.",
+        "user_config_folder": "{folder} enthält deine Agent-Einstellungen oder Schlüssel, sodass Agenten ändern könnten, was jede Sitzung lädt. Wähle einen anderen Ordner.",
+        "overlaps_project_folder": "{folder} ist, enthält oder liegt in einem Projektordner oder dem Worktree-Ordner von Cowork. Agenten arbeiten dort in ihren eigenen Worktrees. Wähle einen anderen Ordner.",
+        "unsupported_characters": "{folder} enthält ein Zeichen, das Cowork nicht an seine Agenten übergeben kann: * ? [ ] oder \". Benenne den Ordner um oder wähle einen anderen."
+      }
+    }
   },
   "health": {
     "title": "Zustand",
@@ -546,7 +568,8 @@
       "auto": "Automodus",
       "dontAsk": "Nicht-fragen-Modus",
       "bypassPermissions": "Berechtigungen umgehen"
-    }
+    },
+    "resumeExtraFolder": "Fortsetzen nicht möglich: {folder} fehlt oder kann nicht verwendet werden. Stelle ihn wieder her oder nimm ihn in den Projekteinstellungen von der Liste."
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -617,7 +640,9 @@
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist.",
-      "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet."
+      "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
+      "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",
+      "extraFolderBody": "{agent} kann nicht starten, solange dieser Ordner fehlt oder nicht verwendet werden kann. Stelle ihn wieder her oder entferne ihn in den Projekteinstellungen aus der Liste."
     },
     "failed": {
       "config_unreadable": "Cowork konnte die Berechtigungseinstellungen des Agenten nicht lesen",
@@ -637,7 +662,8 @@
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
       "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Starten Sie erneut, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
-    }
+    },
+    "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
     "closeTab": "Tab schließen",
