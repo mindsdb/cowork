@@ -44,15 +44,29 @@ const engine = (permission: AskPermission | null): PermissionView => ({ kind: 'e
 const reading = (value: ClaudePermissionReading | CodexPermissionReading, copies = true, folderUnknown = false): PermissionView =>
   ({ kind: 'reading', reading: value, copies, folderUnknown });
 const unknownTail = 'Claude Code skips that file, so the agent can’t start until you fix it.';
+const claudeDetail = (agent: string) =>
+  `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
 
 describe('the Claude Code line', () => {
+  /* The card holds a Claude Code agent's pick on unless the user turns it off. */
   it('names bypassPermissions with the warning that the Linear and GitHub tools and git push still ask first', () => {
-    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })));
+    show(reading(claude({ defaultMode: 'bypassPermissions', source: 'user' })), 'build', 'Build', true);
     expect(row('Permissions: bypassPermissions, from your Claude Code settings.')).toBeVisible();
     expect(row('This agent runs without Claude Code’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
       + 'which still ask first.')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByText('That runs Build with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(claudeDetail('Build'))).toBeVisible();
+  });
+
+  it('says what Ask in the Inbox does under a Claude Code warning only while the pick is on', () => {
+    const { page } = show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })), 'build', 'Build', false);
+    const toggle = screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+    expect(toggle.closest('li')).toHaveAttribute('data-level', 'warning');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
+    page.unmount();
+    show(reading(claude({ defaultMode: 'dontAsk', source: 'user' })), 'build', 'Build', true);
+    expect(screen.getByText(claudeDetail('Build'))).toBeVisible();
   });
 
   it('shows the dontAsk warning, and Ask in the Inbox picks ask-first for this agent', async () => {
@@ -67,11 +81,13 @@ describe('the Claude Code line', () => {
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  /* With no warning, Ask in the Inbox takes a row of its own. */
   it('shows auto mode as a note, word for word, with no warning', () => {
     show(reading(claude({ defaultMode: 'auto', source: 'user' })));
     expect(row('In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks '
       + 'from this agent.').closest('li')).not.toHaveAttribute('data-level');
-    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(document.querySelector('[data-factory-permission] [data-level="warning"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }).closest('li')).toHaveClass('factory-permission__pick');
   });
 
   it('shows the built-in default with the auto note, and a folder’s auto that Claude Code does not apply', () => {
@@ -93,7 +109,8 @@ describe('the Claude Code line', () => {
       notApplied: { mode: 'bypassPermissions', scope: 'project' } })));
     expect(row('Permissions: default, since none of your Claude Code settings files sets a mode that Claude Code applies.')).toBeVisible();
     expect(row('This folder’s .claude/settings.json sets bypassPermissions, which is not applied by Claude Code.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(document.querySelector('[data-factory-permission] [data-level="warning"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' }).closest('li')).toHaveClass('factory-permission__pick');
     await userEvent.setup().click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(screen.queryByText(/outranks/)).toBeNull();
   });
@@ -239,14 +256,39 @@ describe('the Claude Code line', () => {
     expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
-  it('drops ask-first once the setting no longer skips asks', () => {
-    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true);
-    expect(onAskFirst).toHaveBeenCalledWith(false);
+  it.each([
+    ['plan', claude({ defaultMode: 'plan', source: 'user' })],
+    ['a settings file that reads as unknown', claude({ unreadable: { scope: 'user', problem: 'not_json' } })],
+  ] as const)('keeps the ask-first pick on %s, which skips no asks, since a Claude Code agent asks first by default', (_label, value) => {
+    const { onAskFirst } = show(reading(value), 'build', 'Build', true);
+    expect(onAskFirst).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('keeps a frozen ask-first pick when the setting stops skipping asks, so a held go’s Retry still matches', () => {
-    const { onAskFirst } = show(reading(claude({ defaultMode: 'plan', source: 'user' })), 'build', 'Build', true, true);
+  it.each([
+    ['Claude Code’s built-in default', claude()],
+    ['plan for Build', claude({ defaultMode: 'plan', source: 'user' })],
+  ] as const)('offers Ask in the Inbox in a row of its own on %s, last in the line, and says what it does only while it is on', async (_label, value) => {
+    const user = userEvent.setup();
+    const { onAskFirst, page } = show(reading(value), 'build', 'Build', true);
+    const toggle = screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toBeEnabled();
+    const pickRow = toggle.closest('li')!;
+    expect(pickRow).toHaveClass('factory-permission__pick');
+    expect(pickRow).not.toHaveAttribute('data-level');
+    expect(pickRow.querySelector('svg')).toBeNull();
+    /* The pick and what it does close the list, after any note. */
+    const rows = [...document.querySelectorAll('[data-factory-permission] > li')];
+    expect(rows[rows.length - 2]).toBe(pickRow);
+    expect(rows[rows.length - 1]).toBe(screen.getByText(claudeDetail('Build')));
     expect(onAskFirst).not.toHaveBeenCalled();
+    await user.click(toggle);
+    expect(onAskFirst).toHaveBeenCalledExactlyOnceWith(false);
+    page.unmount();
+    show(reading(value), 'build', 'Build', false);
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByText(claudeDetail('Build'))).toBeNull();
   });
 });
 
@@ -428,6 +470,25 @@ describe('the Codex · MindsHub line with no setting on the ask', () => {
     show(engine(null));
     expect(row('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, from the Code Project’s settings.')).toBeVisible();
     expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+  });
+});
+
+/* A Codex tab's and the engine's pick follows the warning, as a Claude Code
+   agent's does not. */
+describe('Ask in the Inbox on a Codex tab or engine line with no warning', () => {
+  it.each([
+    ['a Codex tab', reading(codex())],
+    ['Codex · MindsHub', engine({ engine_mode: 'supervised', skips_asks: false })],
+  ] as const)('drops ask-first on %s once the setting no longer skips asks, and offers no pick', (_label, view) => {
+    const { onAskFirst } = show(view, 'build', 'Build', true);
+    expect(onAskFirst).toHaveBeenCalledWith(false);
+    expect(screen.queryByRole('button', { name: /in the Inbox/ })).toBeNull();
+    expect(screen.queryByText(/for this agent only/)).toBeNull();
+  });
+
+  it('keeps a frozen ask-first pick when the setting stops skipping asks, so a held go’s Retry still matches', () => {
+    const { onAskFirst } = show(reading(codex()), 'build', 'Build', true, true);
+    expect(onAskFirst).not.toHaveBeenCalled();
   });
 });
 

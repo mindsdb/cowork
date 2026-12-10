@@ -154,7 +154,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith('wi_12', success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
-      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
     }, expect.any(AbortSignal));
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -207,7 +207,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
-      project_id: beta.id, work_kind: 'docs', opening: docsRow, pick: {model: 'opus', effort: 'low', ultracode: false},
+      project_id: beta.id, work_kind: 'docs', opening: docsRow, pick: {model: 'opus', effort: 'low', ultracode: false, ask_first: true},
     });
   });
 
@@ -258,7 +258,7 @@ describe('Factory Start', () => {
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick, opening: harnessDefault }), expect.any(AbortSignal));
+    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { ...pick, ask_first: true }, opening: harnessDefault }), expect.any(AbortSignal));
     page.unmount();
     vi.mocked(createStartWorkItem).mockClear();
     host.launch.mockClear();
@@ -315,7 +315,7 @@ describe('Factory Start', () => {
     await userEvent.click(confirm);
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { ...pick, ultracode: false },
+      opening, pick: { ...pick, ultracode: false, ask_first: true },
     }), expect.any(AbortSignal));
   });
 
@@ -329,7 +329,7 @@ describe('Factory Start', () => {
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { model, effort: null, ultracode: false },
+      opening, pick: { model, effort: null, ultracode: false, ask_first: true },
     }), expect.any(AbortSignal));
   });
 
@@ -348,7 +348,7 @@ describe('Factory Start', () => {
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
-      opening, pick: { model, effort: 'high', ultracode: false },
+      opening, pick: { model, effort: 'high', ultracode: false, ask_first: true },
     }), expect.any(AbortSignal));
   });
 
@@ -669,7 +669,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith('wi_12', 'ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: 'opus', effort: null, ultracode: false }, memory_level: 'warning',
+      decision: 'start', opened_seq: 37, pick: { model: 'opus', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
     }, expect.any(AbortSignal));
     expect(createStartWorkItem).toHaveBeenCalledOnce();
   });
@@ -1021,6 +1021,103 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   expect(host.launch).toHaveBeenCalledOnce();
 });
 
+/* Every Claude Code agent the Start box starts asks first, in Claude Code's
+   `default` permission mode for its own session. A Codex pick sends no
+   `ask_first`, and a request sent before replays as it was sent. */
+describe('Ask first', () => {
+  const sentPick = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0].pick;
+  async function selectHarness(name: 'Claude' | 'Codex · MindsHub' | 'Codex · your sign-in') {
+    await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+  }
+
+  it('sends ask_first with the default picks on Claude Code', async () => {
+    render(<FactoryStartBox {...props} />);
+    await fill('Fix the flaky login test');
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentPick()).toStrictEqual({ model: null, effort: null, ultracode: false, ask_first: true });
+  });
+
+  it("sends the kind's model and effort with ask_first", async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    render(<FactoryStartBox {...props} />);
+    await fill('Write the API guide', 'Docs');
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0].opening).toEqual(docsRow);
+    expect(sentPick()).toStrictEqual({ model: 'claude-sonnet-5-5', effort: 'low', ultracode: false, ask_first: true });
+  });
+
+  it('sends a model the user picked with ask_first, and answers a reopened opening the user edited with it too', async () => {
+    host.launch.mockImplementationOnce(async () => {
+      /* The reopened opening's record holds a pick without ask_first. */
+      status = { ...status, state: 'open', opened_seq: 37, original_opening: false, pick: { model: 'opus', effort: null, ultracode: false } };
+      return { ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } };
+    });
+    vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
+    render(<FactoryStartBox {...props} />);
+    await fill('Read the report');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    fireEvent.click(start());
+    await screen.findByRole('alert');
+    expect(sentPick()).toStrictEqual({ model: 'opus', effort: null, ultracode: false, ask_first: true });
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^haiku$/i }));
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(postFirstStartAnswer).toHaveBeenCalledExactlyOnceWith('wi_12', 'ask12', {
+      decision: 'start', opened_seq: 37, pick: { model: 'haiku', effort: null, ultracode: false, ask_first: true }, memory_level: 'warning',
+    }, expect.any(AbortSignal));
+  });
+
+  it.each([
+    ['Codex · MindsHub', 'codex_engine'],
+    ['Codex · your sign-in', 'codex_tab'],
+  ] as const)('sends no ask_first on %s, and sends it again after a switch back to Claude', async (name, harness) => {
+    cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+    const codexRow: ResolvedStartPrefill = { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness, launch_mode: null } };
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, picked) => picked === harness ? codexRow : harnessDefault);
+    render(<FactoryStartBox {...props} />);
+    await fill('Trace the export', 'Feature');
+    await selectHarness(name);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentPick()).toStrictEqual({ harness, model: null, effort: null, ultracode: false });
+    await waitFor(() => expect(description()).toHaveValue(''));
+    await fill('Trace the import', 'Feature');
+    await selectHarness(name);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await selectHarness('Claude');
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(sentPick(1)).toStrictEqual({ model: null, effort: null, ultracode: false, ask_first: true });
+  });
+
+  it('replays a request sent before, whose Claude Code pick has no ask_first, exactly as sent, and launches on its record', async () => {
+    const request = { request_id: 'sent-before', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix',
+      pick: { model: 'opus', effort: null, ultracode: false }, opening: harnessDefault, memory_level: null };
+    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify({
+      projectId: alpha.id, text: request.text, kind: request.work_kind, pick: request.pick, request, receipt: null,
+    }));
+    render(<FactoryStartBox {...props} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await screen.findByText(t('startBox.proposalChanged'));
+    expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal));
+    expect(sentPick()).not.toHaveProperty('ask_first');
+    /* The sidecar's record holds the pick as sent, and Start launches on it as recorded. */
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3)));
+    expect(postFirstStartAnswer).not.toHaveBeenCalled();
+  });
+});
+
 describe('Update it with an agent', () => {
   const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
   const pageId = 'pg_0123456789abcdef0123456789abcdef';
@@ -1073,7 +1170,7 @@ describe('Update it with an agent', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
-      pick: { model: null, effort: null, ultracode: false }, opening: harnessDefault, memory_level: 'warning',
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
       update_page_id: pageId,
     }, expect.any(AbortSignal));
   });

@@ -43,6 +43,15 @@ export function menuPick(pick: FactoryStartPick): FactoryStartPick {
   return { ...(pick.harness && { harness: pick.harness }), model: pick.model, effort: pick.effort, ultracode: pick.ultracode };
 }
 
+/* The pick a Start box start sends. A Claude Code agent the Start box starts
+   asks first, in Claude Code's `default` permission mode for its own session,
+   which cowork-server's cowork/factory/first_start.py sets from `ask_first`.
+   A Codex pick sends no `ask_first`. */
+export function startBoxPick(pick: FactoryStartPick): FactoryStartPick {
+  if ((pick.harness ?? 'claude_code') === 'claude_code') return { ...pick, ask_first: true };
+  return { ...menuPick(pick), ...(pick.engine_permission_mode !== undefined && { engine_permission_mode: pick.engine_permission_mode }) };
+}
+
 export function samePick(a: FactoryStartPick, b: FactoryStartPick): boolean {
   return (a.harness ?? 'claude_code') === (b.harness ?? 'claude_code') && a.model === b.model && a.effort === b.effort && a.ultracode === b.ultracode
     && (a.ask_first ?? false) === (b.ask_first ?? false) && (a.engine_permission_mode ?? null) === (b.engine_permission_mode ?? null);

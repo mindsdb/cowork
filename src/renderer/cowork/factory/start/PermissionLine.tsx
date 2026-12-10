@@ -275,9 +275,14 @@ function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReadin
 
 /* The line under "Before <agent> starts": the user's own setting for the
    agent's harness, read at each look and never stored, with the warning
-   when the Inbox will get no asks from the agent, "Ask in the Inbox for this
-   agent" beside it, and Copy setting for a harness that reads the user's
-   files. Cowork writes none of them. */
+   when the Inbox will get no asks from the agent, and Copy setting for a
+   harness that reads the user's files. Cowork writes none of them.
+   "Ask in the Inbox for this agent" picks ask-first permissions for this
+   agent alone. A Codex tab's or the engine's line offers it beside its
+   warning, with what it does under the warning. A Claude Code agent asks
+   first unless the user turns the pick off, so its line offers it on every
+   setting: beside the warning, or in a row of its own where the warning
+   would be, with what it does under it while the pick is on. */
 export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, disabled }: {
   view: PermissionView;
   flowAgent: FlowAgent;
@@ -294,10 +299,14 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   const [copied, setCopied] = useState<{ readonly ok: boolean; readonly count: number } | null>(null);
   const [open, setOpen] = useState(false);
   const warns = permissionWarns(view);
-  /* The pick follows the warning: when the setting no longer skips asks, the
-     agent starts on the user's own setting. A frozen pick stays as the go
-     recorded it, so its Retry still matches. */
-  useEffect(() => { if (!warns && askFirst && !disabled) onAskFirst(false); }, [warns, askFirst, disabled, onAskFirst]);
+  const claude = view.kind === 'reading' && view.reading.harness === 'claude_code';
+  /* A Codex tab's or the engine's pick follows the warning: when the setting
+     no longer skips asks, the agent starts on the user's own setting. A
+     Claude Code pick stays as the card holds it, warning or not. A frozen
+     pick stays as the go recorded it, so its Retry still matches. */
+  useEffect(() => {
+    if (!claude && !warns && askFirst && !disabled) onAskFirst(false);
+  }, [claude, warns, askFirst, disabled, onAskFirst]);
   const reading = view.kind === 'reading' ? view.reading : null;
   let lines: PermissionLines;
   if (view.kind === 'engine') lines = engineLines(t, view.permission, flowAgent, agent);
@@ -315,6 +324,11 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   const recommended = lines.recommendation && recommendationText(lines.recommendation);
   const keepKey = view.kind === 'engine' ? 'permission.askInInboxEngine'
     : reading?.harness === 'codex_tab' ? 'permission.askInInboxCodex' : 'permission.askInInboxClaude';
+  const askInInbox = <button type="button" className="factory-launch-checks__action factory-permission__action" aria-pressed={askFirst}
+    disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
+  /* What the pick does shows under a Codex tab's or the engine's warning, and
+     under Claude Code's pick while the pick is on. */
+  const detailShown = claude ? askFirst : Boolean(lines.warning) && warns;
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
       <Row {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
@@ -335,13 +349,14 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
       </li>)}
       {open && lines.copyNote && <Row icon="info">{lines.copyNote}</Row>}
       {lines.notes.map(row => <Row key={row.key} icon="info">{row.text}</Row>)}
-      {lines.warning && <Row level="warning" icon="warning" action={warns && <button type="button"
-        className="factory-launch-checks__action factory-permission__action" aria-pressed={askFirst} disabled={disabled}
-        onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>}>
+      {lines.warning && <Row level="warning" icon="warning" action={warns && askInInbox}>
         {lines.warning}
       </Row>}
+      {/* A Claude Code line with no warning holds the pick in a row of its own,
+          where the warning's row would be. */}
+      {claude && !lines.warning && <li className="factory-launch-checks__check factory-permission__pick">{askInInbox}</li>}
       {lines.warningDetail && <Row icon="info">{lines.warningDetail}</Row>}
-      {lines.warning && warns && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
+      {detailShown && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
         agent, ...(view.kind === 'engine' && { mode: PERMISSION_LABELS.supervised }),
       })}</li>}
     </ul>
