@@ -48,7 +48,8 @@ describe('scheduleStatus', () => {
   });
 
   it('allows nothing on a task that can never run', () => {
-    expect(scheduleStatus({ state: 'disabled', cadence: 'daily' }, now)).toMatchObject({ canPause: false, canResume: false });
+    expect(scheduleStatus({ state: 'disabled', cadence: 'daily' }, now)).toMatchObject({ canPause: false, canResume: false, canRun: false });
+    expect(scheduleStatus({ state: 'paused', cadence: 'daily' }, now).canRun).toBe(true);
   });
 
   it('passes the server state and running flag through', () => {

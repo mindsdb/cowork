@@ -62,7 +62,7 @@ const EVENTS = {
   // save that leaves it reaching only its owner, sends nothing. was_shared is
   // null when the panel didn't know the audience before the save.
   ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'website'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
-  ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: 'share_org_not_allowed'|'owned_by_other'|'left_live'|'error' } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
+  ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
   ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // {} — only when the copy succeeded
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?, example_id?, entry_placement? } — only on the first task within 30 min of a console handoff
@@ -161,7 +161,7 @@ const EVENTS = {
   // the plan with an empty wallet (`model_not_in_tier`). The series steps up
   // again where a build carrying them meets an org on a plan.
   TOKEN_CAP_HIT:            'token_cap_hit',            // { reason: 'token_limit'|'included_allowance_exhausted'|'model_access_denied'|'window_allowance_exhausted'|'model_not_in_tier' } credit-block impression (ENG-385, widened ENG-1533 + ENG-1537 + ENG-4186)
-  UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'balance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'usage_panel'|'code_composer'|'compare'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
+  UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'balance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'usage_panel'|'code_composer'|'compare'|'home'|'account_row'|'user_menu'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
   USAGE_PANEL_OPENED:       'usage_panel_opened',       // { mode: 'limits'|'balance'|'error', tier: 'free'|'plus'|'pro', tone: 'ok'|'warn'|'danger', balance_pays: bool, reason: 'outside_plan'|'limit_spent'|'no_allowance' (absent when the allowance pays), from: 'rail'|'sidebar' } the usage gauge's panel was opened. Once per open
   USAGE_PANEL_ACTION:       'usage_panel_action',       // { action: 'manage_usage'|'upgrade'|'retry'|'view_usage', tier: 'free'|'plus'|'pro' (absent when unknown), from: 'panel'|'composer_banner' } a usage action was clicked: in the gauge's panel, or the composer banner's View usage, which opens Settings > Usage and no longer sends billing_opened. An upgrade also sends upgrade_clicked with placement 'usage_panel'
   BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'window_allowance_exhausted'|'model_not_in_tier'|'balance_use_off'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'voice_call'|'usage_notice'|'usage_alert'|'usage_settings'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget).
@@ -900,8 +900,12 @@ export function trackArtifactAccessChanged({ before, after, notified = false, ..
   });
 }
 
-export function trackArtifactAccessChangeFailed({ reason = 'error', ...ref } = {}) {
-  capture(EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED, { ...artifactProps(ref), reason });
+export function trackArtifactAccessChangeFailed({ reason = 'error', status = null, ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED, {
+    ...artifactProps(ref),
+    reason,
+    http_status: Number.isInteger(status) ? status : null,
+  });
 }
 
 export function trackArtifactLinkCopied(ref = {}) {

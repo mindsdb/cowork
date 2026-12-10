@@ -5,7 +5,7 @@ import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/v
 import './voice-call.css';
 import { useTranslation } from '../../lib/i18n';
 import { host } from '../../platform/host';
-import { offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
 import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { useConsoleLink } from '../hooks/useConsoleLink';
@@ -42,7 +42,10 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   // A call-back before Anton speaks: the microphone is off until he does.
   if (call.analyzing) status = t('voiceCall.analyzing');
   if (call.previewing && (live || phase === 'starting')) status = t('voiceCall.trying', { voice: voiceLabel(prefs.voice) });
-  if (ended) status = notice || t('voiceCall.ended');
+  // A member can't add funds: the refusal names the missing credits, and the
+  // line under it asks an admin to add them.
+  const asksAdmin = asksAdminForFunds(usageContext?.usage);
+  if (ended) status = (call.needsCredits && asksAdmin ? t('voiceCall.needsCreditsMobile') : notice) || t('voiceCall.ended');
 
   // Until the session is live: one quiet line, no waves, so the card never
   // looks like it listens before it can.
@@ -114,8 +117,12 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             {live && <span className="voice-call__dot" aria-hidden="true" />}
             {status}
           </div>
-          {/* Refused for want of credits (ENG-4923): straight to adding some. */}
-          {ended && call.needsCredits && offersBilling() && (
+          {/* Refused for want of credits (ENG-4923): straight to adding some,
+              or for a member, a line asking an admin to. */}
+          {ended && call.needsCredits && offersBilling() && asksAdmin && (
+            <div className="voice-call__status">{t('voiceCall.askAdmin')}</div>
+          )}
+          {ended && call.needsCredits && offersBilling() && !asksAdmin && (
             <button
               type="button"
               className="voice-call__text-btn voice-call__add-credits"

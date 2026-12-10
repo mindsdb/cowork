@@ -31,6 +31,9 @@ export const UPGRADE_PLACEMENTS = Object.freeze([
   'usage_panel',
   'code_composer',
   'compare',
+  'home',
+  'account_row',
+  'user_menu',
 ] as const);
 
 export type UpgradePlacement = (typeof UPGRADE_PLACEMENTS)[number];

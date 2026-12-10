@@ -155,7 +155,7 @@ export function orgDisplayName(name: string | null | undefined, t: Translate = e
  * "'s organization" is read as generated and shown "Personal". Threading
  * identity through four presentation call sites costs more than that case does.
  */
-function isGeneratedPersonalOrgName(org: MindsOrg): boolean {
+export function isGeneratedPersonalOrgName(org: MindsOrg): boolean {
   const current = (org.displayName || '').trim();
   if (!current) return true;
   if (current === org.name) return true;

@@ -1,4 +1,5 @@
-import { offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
+import { useHubUsageContext } from '../lib/hubUsageContext';
 import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -502,6 +503,8 @@ export function useNewTaskDraft({
     || enabledModelOptions.length === 0;
 
   const readiness = (key: string) => i18n.t(`newTaskDraft.readiness.${key}`, { ns: 'code' });
+  // A member can't add credits, so a locked model asks them to get an admin to.
+  const asksAdmin = asksAdminForFunds(useHubUsageContext()?.usage);
   // Checked by identity below: an empty model list is how a missing MindsHub
   // connection first shows up.
   let noModelsMessage = '';
@@ -523,7 +526,7 @@ export function useNewTaskDraft({
     if (selectedModelOption?.restricted) return readiness('modelRestricted');
     if (!offersBilling() && (selectedModelOption?.locked || selectedModelOption?.budgetReached)) return readiness('chooseModel');
     if (selectedModelOption?.budgetReached) return readiness('budgetReached');
-    if (selectedModelOption?.locked) return readiness('addCredits');
+    if (selectedModelOption?.locked) return readiness(asksAdmin ? 'addCreditsMember' : 'addCredits');
     if (enabledModelOptions.length === 0) return catalogError ? '' : (noModelsMessage = readiness('noModels'));
     if (!selectedModelValid) return readiness('chooseModel');
     if (!workspaceSelected) return readiness('chooseFolder');
