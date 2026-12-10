@@ -77,6 +77,10 @@ describe('deckCopyOutcome', () => {
     expect(deckCopyOutcome(messages.slice(0, 2), prompt, 1)).toEqual({ status: 'pending' });
   });
 
+  it('fails when the chat asks for a model provider instead of answering', () => {
+    expect(deckCopyOutcome([user(prompt), { role: 'provider_required' }], prompt, 0)).toEqual({ status: 'failed' });
+  });
+
   it('stops at the next user message', () => {
     const messages = [user(prompt), reply(), user('thanks'), reply(made('pptx'))];
     expect(deckCopyOutcome(messages, prompt, 0)).toEqual({ status: 'done' });
