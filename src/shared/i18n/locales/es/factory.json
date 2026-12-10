@@ -320,6 +320,7 @@
     },
     "repeatedUnknown": "Un agente está enviando solicitudes repetidas",
     "openTerminal": "Abrir Terminal",
+    "answerBelow": "O responde en el terminal de abajo. Cuenta la primera respuesta.",
     "grantQuestion": {
       "command": "¿Ejecutar {values}?",
       "file_write": "¿Escribir en {values}?",
@@ -504,11 +505,12 @@
     "messages": "Mensajes",
     "terminalUnavailable": "El Terminal de este agente no está disponible.",
     "openFailed": "No se pudo abrir este agente.",
+    "backgroundOff": "Las sesiones en segundo plano están desactivadas en las pestañas de Cowork, y /fork inicia un subagente.",
     "messagesUnchecked": "Los mensajes de tus otros agentes llegan aquí sin revisar.",
-    "ownClaudeCode": "El propio Claude Code de {agent}, en ejecución en Cowork. El chat muestra la misma sesión con las palabras de Cowork. Las sesiones en segundo plano están desactivadas en las pestañas de Cowork, y /fork inicia un subagente.",
     "ownCodex": "El propio Codex de {agent}, con tu cuenta, en ejecución en Cowork. El chat muestra la misma sesión con las palabras de Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
+    "aboutTerminal": "Acerca de este terminal",
     "find": {
       "label": "Buscar en el terminal",
       "input": "Buscar",
@@ -537,8 +539,6 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "modelo predeterminado",
     "ultracode": "ultracode",
-    "worktree": "Worktree {path} en {commit}",
-    "folder": "Carpeta {path}",
     "permissionModes": {
       "default": "modo predeterminado",
       "acceptEdits": "aceptar ediciones",

@@ -7,10 +7,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { countOpenFactoryAsks, type FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 
+import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import {
-  buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
+import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
 
 export interface InboxLoad {
@@ -38,14 +40,36 @@ export type InboxView =
   | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
-/* An Anton agent's ask notification, which opens the agent where its Chat
-   shows the ask: in place in its work item's tab, or in its own tab
-   (useFactoryWindow). The Inbox's own view stays as it was. */
+/* An agent's ask notification, which opens the agent where its page shows
+   the ask: an Anton agent's Chat, or a Claude Code agent's Terminal with the
+   ask's card above it. It opens in place in its work item's tab, or in its
+   own tab (useFactoryWindow). The Inbox's own view stays as it was. */
 export interface AgentOpening {
   kind: 'agent';
   sessionId: string;
   workItemId: string | null;
   notification: Extract<FactoryNotificationTarget, { kind: 'agent' | 'coordinator' }>;
+}
+
+/*
+ * Whether a Claude Code agent's ask notification opens the agent rather than
+ * its work item's page. Only a hosted Claude Code agent's page shows asks
+ * above its Terminal, and only the ones agentPageAsks picks, so any other ask
+ * opens the work item's page, which shows it. An ask the store no longer holds
+ * still opens the agent. Before the first snapshot the harness is unknown, and
+ * the work item's page shows the ask.
+ */
+export function notificationOpensAgent(target: Extract<FactoryNotificationTarget, { kind: 'agent' }>,
+  snapshot: InboxSnapshot | null, asks: readonly FactoryAsk[]): boolean {
+  const agent = snapshot?.sessions.find(row => row.session_id === target.sessionId);
+  if (!snapshot || agent?.harness !== 'claude_code') return false;
+  const ask = asks.find(candidate => matchesNotificationOpening(candidate, target));
+  if (!ask) return true;
+  const item = snapshot.work_items.find(candidate => candidate.id === agent.work_item_id && candidate.project_id === agent.project_id);
+  if (!item) return false;
+  return agentPageAsks(asks, {
+    projectId: item.project_id, workItemId: item.id, epoch: snapshot.epoch, sessionId: agent.session_id, agent, terminalOnly: true,
+  }).cards.includes(ask);
 }
 
 /* Handlers a list spreads on its container, so the pointer or the focus
@@ -87,7 +111,7 @@ export interface FactoryInbox {
 interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
-  /* Brings the Inbox, or an Anton agent's ask, into the main area. */
+  /* Brings the Inbox, or an agent's ask, into the main area. */
   onOpen: (view: InboxView | AgentOpening) => void;
 }
 
@@ -105,6 +129,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   };
   const latestRef = useRef(latestSnapshot);
   useLayoutEffect(() => { latestRef.current = latestSnapshot; }, [latestSnapshot]);
+  const asksRef = useRef(asks);
+  useLayoutEffect(() => { asksRef.current = asks; }, [asks]);
   /* The hold and the view belong to one store; a store change drops both. */
   const store = useMemo(() => ({ storeKey, enabled }), [storeKey, enabled]);
   const epoch = latestSnapshot?.epoch;
@@ -192,6 +218,10 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     if ((target.kind === 'agent' || target.kind === 'coordinator') && target.anton && target.sessionId) {
       show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.kind === 'agent' ? target.workItemId : null,
         notification: target });
+    } else if (target.kind === 'agent' && notificationOpensAgent(target, known, asksRef.current)) {
+      /* A Claude Code agent's page shows its own asks above its Terminal, so
+         the click opens the agent when that page shows this ask. */
+      show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.workItemId, notification: target });
     } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {

@@ -320,6 +320,7 @@
     },
     "repeatedUnknown": "一个智能体正在反复发出请求",
     "openTerminal": "打开终端",
+    "answerBelow": "也可以在下方终端中回答，以先给出的回答为准。",
     "grantQuestion": {
       "command": "运行 {values}？",
       "file_write": "写入 {values}？",
@@ -504,11 +505,12 @@
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
     "openFailed": "无法打开此智能体。",
+    "backgroundOff": "Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
-    "ownClaudeCode": "{agent} 自己的 Claude Code，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "ownCodex": "{agent} 自己的 Codex，使用你的账号，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。",
     "chat": "聊天",
     "terminal": "终端",
+    "aboutTerminal": "关于此终端",
     "find": {
       "label": "在终端中查找",
       "input": "查找",
@@ -537,8 +539,6 @@
     "codexTopLine": "codex · {path}",
     "defaultModel": "默认模型",
     "ultracode": "ultracode",
-    "worktree": "工作树 {path}，提交 {commit}",
-    "folder": "文件夹 {path}",
     "permissionModes": {
       "default": "默认模式",
       "acceptEdits": "接受编辑",
