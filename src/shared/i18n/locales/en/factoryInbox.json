@@ -63,7 +63,6 @@
   },
   "inbox": "Inbox",
   "workItems": "Work items",
-  "capture": "Capture a to-do (C)",
   "groups": {
     "needsYou": "Needs you",
     "inProgress": "In progress",
@@ -96,8 +95,7 @@
     "todo": "To-do",
     "done": "Done",
     "dropped": "Dropped",
-    "combined": "Combined",
-    "inProgressWaitingFor": "In progress · waiting in its terminal {time}"
+    "combined": "Combined"
   },
   "time": {
     "minutes": "{count} min",

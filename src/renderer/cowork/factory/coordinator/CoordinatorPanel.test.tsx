@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinator, FactoryCoordinatorStart } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
@@ -465,6 +466,26 @@ describe('with a running coordinator', () => {
     expect(host.launch).not.toHaveBeenCalled();
     /* Nothing types into the coordinator's Terminal. */
     expect(host.write).not.toHaveBeenCalled();
+  });
+
+  it("draws no usage bar over its composer, even with the chat's free allowance nearly gone", async () => {
+    /* A chat on MindsHub with 5% of the free allowance left and no balance,
+       which a Cowork composer warns about. */
+    const hubUsage: HubUsageContextValue = {
+      providerType: 'minds-cloud',
+      usage: {
+        reachable: true,
+        freeTokens: { limit: 100, remaining: 5, resetsAt: '2099-09-11T12:00:00Z' },
+        balance: null,
+        autoTopUp: null,
+      },
+    };
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    render(<HubUsageContext.Provider value={hubUsage}><CoordinatorPanel {...props} /></HubUsageContext.Provider>);
+    expect(await screen.findByText('Working')).toBeVisible();
+    expect(box()).toBeInTheDocument();
+    /* Neither the bar's title nor its announcement region. */
+    expect(screen.queryAllByText(/of your free allowance left/)).toEqual([]);
   });
 });
 

@@ -200,6 +200,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  /** Leaves out the usage bar above the box, for a surface that does not
+      spend the Cowork chat's usage (Factory's coordinator panel). */
+  hideUsage = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -1072,12 +1075,14 @@ export default function Composer({
         {/* Usage bar (ENG-1782): free tokens / balance running low, shown
             here rather than in the conversation so it is in view when the
             next task starts and never becomes part of the task history. */}
-        <UsageBar
-          warning={usageWarning}
-          isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
-          usageKnown={usageHealthy}
-          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
-        />
+        {!hideUsage && (
+          <UsageBar
+            warning={usageWarning}
+            isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
+            usageKnown={usageHealthy}
+            onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
+          />
+        )}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears

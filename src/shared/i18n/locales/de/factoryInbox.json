@@ -63,7 +63,6 @@
   },
   "inbox": "Posteingang",
   "workItems": "Arbeitselemente",
-  "capture": "To-do erfassen (C)",
   "groups": {
     "needsYou": "Warten auf Sie",
     "inProgress": "In Bearbeitung",
@@ -96,8 +95,7 @@
     "todo": "To-do",
     "done": "Erledigt",
     "dropped": "Verworfen",
-    "combined": "Zusammengelegt",
-    "inProgressWaitingFor": "In Bearbeitung · wartet seit {time} im Terminal"
+    "combined": "Zusammengelegt"
   },
   "time": {
     "minutes": "{count} Min.",

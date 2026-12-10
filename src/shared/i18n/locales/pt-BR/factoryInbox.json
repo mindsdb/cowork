@@ -63,7 +63,6 @@
   },
   "inbox": "Caixa de entrada",
   "workItems": "Itens de trabalho",
-  "capture": "Registrar um afazer (C)",
   "groups": {
     "needsYou": "Precisam de você",
     "inProgress": "Em andamento",
@@ -96,8 +95,7 @@
     "todo": "Afazer",
     "done": "Concluído",
     "dropped": "Descartado",
-    "combined": "Combinado",
-    "inProgressWaitingFor": "Em andamento · esperando no terminal há {time}"
+    "combined": "Combinado"
   },
   "time": {
     "minutes": "{count} min",

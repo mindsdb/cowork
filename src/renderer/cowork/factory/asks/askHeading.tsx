@@ -1,0 +1,128 @@
+/*
+ * The words at the top of an ask's card: its summary, a hand-off's "Start
+ * Review?" and the question the card asks. The Inbox's Needs you row shows
+ * the card's first heading under its title, from the same function, so the
+ * row and the card always read alike.
+ */
+import { Fragment, type ReactNode } from 'react';
+import { currentLocale } from '../../../lib/i18n';
+import { isAntonAsk, type FactoryAsk } from './types';
+
+/* The `factory` translator, as the card and the row pass it. */
+export type AskTranslate = (key: string, values?: Record<string, string>) => string;
+
+function usableDetails(values: string[]) {
+  return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
+}
+
+// Mirror the sidecar's actionable_grant when rendering a cached or
+// mixed-version snapshot. The broker independently checks the stored grant.
+function hasGrantDetails(grant: FactoryAsk['grant']) {
+  if (!grant) return false;
+  switch (grant.type) {
+    case 'command': return usableDetails([grant.command ?? '']);
+    case 'file_write': return usableDetails(grant.paths);
+    case 'network': return usableDetails(grant.hosts);
+    case 'mcp_tool':
+    case 'other': return usableDetails([grant.tool_name ?? ''])
+      && usableDetails([...(grant.command ? [grant.command] : []), ...grant.paths, ...grant.hosts]);
+    default: return false;
+  }
+}
+
+/* An open ask that only the agent's own tab answers: a permission whose grant
+   lacks the details to show, a secret, or one the sidecar takes only there. */
+export function askTabOnly(ask: FactoryAsk): boolean {
+  const completeGrant = ask.kind !== 'permission' || hasGrantDetails(ask.grant);
+  return ask.state === 'open'
+    && (!completeGrant || ask.secret || (ask.answerable_in.includes('tab') && !ask.answerable_in.includes('inbox')));
+}
+
+/* A plan card asks the question Approve plan answers and shows the plan
+   under it, unless only the agent's tab takes the answer. */
+export function showsPlan(ask: FactoryAsk): boolean {
+  return ask.handoff?.kind === 'plan' && ask.kind === 'plan_review' && !askTabOnly(ask) && !ask.secret;
+}
+
+/* Stands in for a value in a translated question, so the value renders as
+   code wherever the locale puts it. */
+const SLOT = /\uE000(\w+)\uE000/;
+const slot = (name: string) => `\uE000${name}\uE000`;
+
+/* A translated sentence with each named slot drawn as the given node. */
+function withSlots(text: string, nodes: Record<string, ReactNode>): ReactNode {
+  return text.split(SLOT).map((part, index) => index % 2
+    ? <Fragment key={index}>{nodes[part]}</Fragment> : part);
+}
+
+/* Each value as code, joined the way the locale joins a list. */
+function codeList(values: string[]): ReactNode {
+  return new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).formatToParts(values).map((part, index) =>
+    part.type === 'element' ? <code key={index}>{part.value}</code> : part.value);
+}
+
+type Grant = NonNullable<FactoryAsk['grant']>;
+
+/* A permission ask's question, built from what its grant allows, since a
+   Claude Code ask's summary is only its tool's name. Null when the grant
+   names nothing to ask about. */
+function grantQuestion(grant: Grant, t: AskTranslate): ReactNode {
+  const values = (grant.type === 'command' ? [grant.command]
+    : grant.type === 'file_write' ? grant.paths
+      : grant.type === 'network' ? grant.hosts
+        : [grant.command, ...grant.paths, ...grant.hosts]).filter((value): value is string => Boolean(value));
+  const tool = grant.tool_name ? <code>{grant.tool_name}</code> : null;
+  if (grant.type === 'mcp_tool' || grant.type === 'other') {
+    if (!tool) return null;
+    return values.length
+      ? withSlots(t('asks.grantQuestion.toolOn', { tool: slot('tool'), values: slot('values') }), { tool, values: codeList(values) })
+      : withSlots(t('asks.grantQuestion.tool', { tool: slot('tool') }), { tool });
+  }
+  if (!values.length) return null;
+  return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
+}
+
+export interface AskHeadings {
+  /* "Build ended without a hand-off." on a hand-off whose agent ended; null
+     on any other ask. */
+  ended: string | null;
+  /* The summary, or the ended line in its place. */
+  summary: string;
+  /* What the ask asks in its own words: its summary, else its first
+     question's text; null when it has neither. */
+  asked: string | null;
+  /* An Anton ask's heading, which names Anton and its question: "Anton asks"
+     while it is open, and "Anton asked" once it closed, as the board draws a
+     closed card's heading in the past tense. */
+  anton: string | null;
+  /* A permission's question built from its grant, each value as code; null
+     when the grant names nothing to ask about. */
+  grant: ReactNode;
+  /* "Start Review?", over the question, on a hand-off that proposes its
+     next agent. */
+  next: string | null;
+  /* The question the card asks: the grant's, Approve plan's while the plan
+     shows, or Anton's, else the summary. */
+  question: ReactNode;
+}
+
+/**
+ * The words at the top of `ask`'s card. Each comes from the ask alone, so
+ * the Inbox row that repeats the card's first heading (`next`, else
+ * `question`) reads what the card shows.
+ */
+export function askHeadings(ask: FactoryAsk, t: AskTranslate): AskHeadings {
+  const writer = (flowAgent: string) => t('writers.' + flowAgent, { ns: 'factoryLibrary' });
+  const handoff = ask.handoff;
+  const ended = handoff?.kind === 'ended' ? t('handoff.ended', { agent: writer(handoff.flow_agent) }) : null;
+  const summary = ended ?? ask.summary;
+  const asked = ask.summary || ask.questions[0]?.text || null;
+  const anton = isAntonAsk(ask) && asked ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
+  const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
+  const proposed = handoff?.kind === 'next' ? ask.proposal : null;
+  return {
+    ended, summary, asked, anton, grant,
+    next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
+    question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
+  };
+}

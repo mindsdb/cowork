@@ -95,26 +95,26 @@ export function barLabel(t: Translate, segments: readonly ProgressSegment[]): st
   return formatList(segments.map(segment => t('progress.segment.' + segment.state, { agent: t('agents.' + segment.agent) })));
 }
 
-/* The side bar row's time: "waiting 2 min", "running 31 min", "waiting in
-   its terminal 3 min", "Idle since Mon" or "added Mon". */
+/* The side bar row's time: "waiting 2 min" on an open ask, "waiting in its
+   terminal 3 min" on a wait in a terminal with no open ask, "running 31
+   min", "Idle since Mon" or "added Mon". */
 export function sideBarTime(t: Translate, entry: InboxEntry, now: number, locale: string): string | null {
   switch (entry.standing) {
-    case 'needs_you': return t('row.waiting', { time: duration(t, entry.since, now) });
-    case 'in_progress': return t(entry.waitsInTerminal ? 'row.waitingInTerminal' : 'row.running',
-      { time: duration(t, entry.since, now) });
+    case 'needs_you': return t(entry.terminalWait ? 'row.waitingInTerminal' : 'row.waiting', { time: duration(t, entry.since, now) });
+    case 'in_progress': return t('row.running', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return null;
   }
 }
 
-/* The Work items row's state: "Needs you · 2 min", "In progress · 49 min",
-   "Idle since Mon", "added Mon", "Done", "Dropped" or "Combined". */
+/* The Work items row's state: "Needs you · 2 min", for an open ask or a wait
+   in a terminal alike, "In progress · 49 min", "Idle since Mon", "added
+   Mon", "Done", "Dropped" or "Combined". */
 export function stateLabel(t: Translate, entry: InboxEntry, now: number, locale: string): string {
   switch (entry.standing) {
     case 'needs_you': return t('state.needsYouFor', { time: duration(t, entry.since, now) });
-    case 'in_progress': return t(entry.waitsInTerminal ? 'state.inProgressWaitingFor' : 'state.inProgressFor',
-      { time: duration(t, entry.since, now) });
+    case 'in_progress': return t('state.inProgressFor', { time: duration(t, entry.since, now) });
     case 'idle': return t('row.idleSince', { day: dayLabel(entry.since, now, locale) });
     case 'todos': return t('row.added', { day: dayLabel(entry.since, now, locale) });
     default: return t('state.' + entry.standing);

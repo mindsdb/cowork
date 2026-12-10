@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -15,6 +15,7 @@ import {
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
+import { askHeadings, askTabOnly, showsPlan } from './askHeading';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { writesCode } from '../../../../shared/factory-worktree';
 import './ask-cards.css';
@@ -80,63 +81,6 @@ function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened
   if (entry.opened) return null;
   entry.opened = true;
   return 'opened';
-}
-
-function usableDetails(values: string[]) {
-  return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
-}
-
-// Mirror the sidecar's actionable_grant when rendering a cached or
-// mixed-version snapshot. The broker independently checks the stored grant.
-function hasGrantDetails(grant: FactoryAsk['grant']) {
-  if (!grant) return false;
-  switch (grant.type) {
-    case 'command': return usableDetails([grant.command ?? '']);
-    case 'file_write': return usableDetails(grant.paths);
-    case 'network': return usableDetails(grant.hosts);
-    case 'mcp_tool':
-    case 'other': return usableDetails([grant.tool_name ?? ''])
-      && usableDetails([...(grant.command ? [grant.command] : []), ...grant.paths, ...grant.hosts]);
-    default: return false;
-  }
-}
-
-/* Stands in for a value in a translated question, so the value renders as
-   code wherever the locale puts it. */
-const SLOT = /\uE000(\w+)\uE000/;
-const slot = (name: string) => `\uE000${name}\uE000`;
-
-/* A translated sentence with each named slot drawn as the given node. */
-function withSlots(text: string, nodes: Record<string, ReactNode>): ReactNode {
-  return text.split(SLOT).map((part, index) => index % 2
-    ? <Fragment key={index}>{nodes[part]}</Fragment> : part);
-}
-
-/* Each value as code, joined the way the locale joins a list. */
-function codeList(values: string[]): ReactNode {
-  return new Intl.ListFormat(currentLocale(), { type: 'conjunction' }).formatToParts(values).map((part, index) =>
-    part.type === 'element' ? <code key={index}>{part.value}</code> : part.value);
-}
-
-type Grant = NonNullable<FactoryAsk['grant']>;
-
-/* A permission ask's question, built from what its grant allows, since a
-   Claude Code ask's summary is only its tool's name. Null when the grant
-   names nothing to ask about. */
-function grantQuestion(grant: Grant, t: (key: string, values?: Record<string, string>) => string): ReactNode {
-  const values = (grant.type === 'command' ? [grant.command]
-    : grant.type === 'file_write' ? grant.paths
-      : grant.type === 'network' ? grant.hosts
-        : [grant.command, ...grant.paths, ...grant.hosts]).filter((value): value is string => Boolean(value));
-  const tool = grant.tool_name ? <code>{grant.tool_name}</code> : null;
-  if (grant.type === 'mcp_tool' || grant.type === 'other') {
-    if (!tool) return null;
-    return values.length
-      ? withSlots(t('asks.grantQuestion.toolOn', { tool: slot('tool'), values: slot('values') }), { tool, values: codeList(values) })
-      : withSlots(t('asks.grantQuestion.tool', { tool: slot('tool') }), { tool });
-  }
-  if (!values.length) return null;
-  return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
 }
 
 /* A withdrawn ask's label, by the reason the sidecar wrote. The keys include
@@ -362,20 +306,14 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   /* The engine keeps whatever command prefix it proposes, so its card never
      offers a rule even when a grant names one. */
   const rule = engine ? null : ask.grant?.remember ?? null;
-  const completeGrant = ask.kind !== 'permission' || hasGrantDetails(ask.grant);
-  const tabOnly = open && (!completeGrant || ask.secret || (ask.answerable_in.includes('tab') && !ask.answerable_in.includes('inbox')));
+  const tabOnly = askTabOnly(ask);
   const canAnswer = answerableNow(ask) && !movedOn && !tabOnly && !elapsed && !busy;
   const kind = t('asks.kinds.' + ask.kind);
   const label = ask.handoff?.kind === 'final' ? t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' })
     : agent ? t('asks.agentKind', { agent, kind }) : kind;
-  const endedSummary = ask.handoff?.kind === 'ended'
-    ? t('handoff.ended', { agent: t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' }) }) : null;
-  const summary = endedSummary ?? ask.summary;
-  const asked = ask.summary || ask.questions[0]?.text;
-  /* An Anton ask's heading names Anton and its question: "Anton asks" while it
-     is open, and "Anton asked" once it closed, as the board draws a closed
-     card's heading in the past tense. */
-  const antonHeading = anton && asked ? t(open ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
+  /* The card's headings, which the Inbox's Needs you row repeats (askHeadings). */
+  const headings = askHeadings(ask, t);
+  const { ended: endedSummary, summary, asked, anton: antonHeading } = headings;
   const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
   const antonWaits = antonLines?.waits;
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
@@ -593,14 +531,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
      Open. It falls back to the kind when the card knows neither. */
   const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
     status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
-  const grantHeading = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   /* A plan card asks the question Approve plan answers, and shows the plan
      under it with its line breaks: the plan as the agent wrote it, or the
      summary when the ask carries no plan. */
-  const planShown = handoff?.kind === 'plan' && ask.kind === 'plan_review' && !tabOnly && !ask.secret;
+  const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
-  const heading = grantHeading || (planShown
-    ? t('handoff.approvePlanQuestion', { agent: t('writers.' + handoff.flow_agent, { ns: 'factoryLibrary' }) }) : antonHeading ?? summary);
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
@@ -675,8 +610,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
         <div className="factory-ask__body">
           <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => setFolded(!folded)}
             className="factory-ask__line">{line}</button>
-          {next && <h3 className="code-decision-tray__question factory-ask__next">{t('handoff.startNext', { agent: t('writers.' + next.flow_agent, { ns: 'factoryLibrary' }) })}</h3>}
-          {heading && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{heading}</h3>}
+          {headings.next && <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>}
+          {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
@@ -718,7 +653,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
               ready={canAnswer && (!route || answerableNow(route))} projectId={ask.project_id} recovery={recovery}
               models={models} modelMeta={modelMeta}
               onNotNow={next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq }) : undefined} />}
-            {ask.grant && !grantHeading && <div className="code-decision-tray__detail">
+            {ask.grant && !headings.grant && <div className="code-decision-tray__detail">
               {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
             </div>}
             {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}

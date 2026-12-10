@@ -613,11 +613,10 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     // The canvas breaks the line after its first sentence.
     expect(line.innerHTML).toBe('No work items yet.<br>Start one with Ctrl+N.');
     expect(within(groups()).getAllByText(/No work items yet/)).toHaveLength(1);
-    // "Factory, first open" draws no group headings and no Capture button under the empty line.
+    // "Factory, first open" draws no group headings under the empty line.
     for (const heading of ['Needs you', 'In progress', 'Idle', 'To-dos']) {
       expect(within(groups()).queryByRole('button', { name: new RegExp(`^${heading}`) })).toBeNull();
     }
-    expect(within(groups()).queryByRole('button', { name: 'Capture a to-do (C)' })).toBeNull();
   });
 
   it('shows the groups beside the open-ask count on Inbox and the dot on Factory', async () => {

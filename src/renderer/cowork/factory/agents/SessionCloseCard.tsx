@@ -12,12 +12,19 @@ import { DecisionTray } from '../../code/DecisionTray';
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { agentTitle } from './agentsLabels';
+import type { Translate } from '../inbox/inboxLabels';
 import { keepRunning } from './agentsRequests';
 import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
 import '../asks/ask-cards.css';
 
 /* What the card reads of the agent's row to name it. */
 export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
+
+/* The card's question, "End Build?". A Needs you row in the Inbox repeats it
+   under its title. `t` is the factoryAgents namespace. */
+export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+  return t('end.title', { name: agent ? agentTitle(t, agent) : ask.agent_name ?? '' });
+}
 
 export interface SessionCloseCardProps {
   ask: FactoryAsk;
@@ -112,7 +119,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true }: Sess
     }}>
       <div className="factory-ask__body">
         <p className="factory-ask__line">{line}</p>
-        <h3 className="code-decision-tray__question">{t('end.title', { name })}</h3>
+        <h3 className="code-decision-tray__question">{sessionCloseTitle(t, ask, agent)}</h3>
         <EndAgentBody name={name} handle={handle} check={check} changed={ending.changed}
           coordinator={agent?.flow_agent === 'coordinator'} />
         {ending.error && <p role="alert">{ending.error}</p>}

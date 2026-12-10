@@ -196,11 +196,14 @@ export interface InboxEntry {
   ruleCount: number;
   hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the oldest ask's opening, the
-     running agents' earliest start, the newest agent change, or its creation. */
+     start of the oldest wait in a terminal, the running agents' earliest
+     start, the newest agent change, or its creation. */
   since: string;
-  /* In progress with every running agent waiting on a prompt in its terminal,
-     such as a trust prompt, which opens no ask. */
-  waitsInTerminal: boolean;
+  /* On a Needs you entry with no open blocking ask, the agent in the
+     needs-you group whose wait began first: one at a prompt in its terminal,
+     such as a trust prompt, which opens no ask, or one whose ask counts toward
+     another work item. Null on every other entry. */
+  terminalWait: InboxAgent | null;
   /* The bar and the label's agent, step and parts count. */
   progress: ProgressLine;
 }
@@ -514,8 +517,11 @@ function earliest(stamps: string[]): string {
   return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
 }
 
-function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[], agents: InboxAgent[]): string {
-  if (standing === 'needs_you') return asks[0].opened_at;
+/* An entry with an open ask waits from the oldest ask's opening, and one
+   with none from its terminal wait's start (InboxEntry.terminalWait). */
+function sinceOf(standing: EntryStanding, item: InboxWorkItem, asks: FactoryAsk[], agents: InboxAgent[],
+  terminalWait: InboxAgent | null): string {
+  if (standing === 'needs_you') return terminalWait ? terminalWait.state_since : asks[0].opened_at;
   if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
   if (standing === 'idle') {
     /* The last agent to stop: an edit to the item's own fields isn't activity. */
@@ -530,10 +536,19 @@ export function askWorkItemId(ask: FactoryAsk, agent: InboxAgent | undefined) {
   return ask.work_item_id ?? agent?.work_item_id;
 }
 
+/* The agent whose wait began first; of two that began together, the one
+   that joined first. */
+function longestWaiting(agents: InboxAgent[]): InboxAgent {
+  return agents.reduce((a, b) => (time(a.state_since) <= time(b.state_since) ? a : b));
+}
+
 /**
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
  * agent belongs to no work item, such as a Code mode task's, makes no entry.
+ * A work item stands in Needs you while it has an open blocking ask, or an
+ * agent in the needs-you group, such as one at a trust prompt in its
+ * terminal, even while another of its agents works.
  */
 export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
   const agentsById = new Map(snapshot.sessions.map(a => [a.session_id, a]));
@@ -568,10 +583,12 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
       ...(agentsByItem.get(item.id) ?? []).filter(a => !joined.has(a.session_id)),
     ];
-    const standing = workItemStanding(item, asks.length > 0, agents.some(agentRuns));
-    const waitsInTerminal = standing === 'in_progress' && agents.filter(agentRuns).every(a => a.group === 'needs_you');
+    /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
+    const waiting = agents.filter(a => a.group === 'needs_you');
+    const standing = workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
+    const terminalWait = standing === 'needs_you' && asks.length === 0 ? longestWaiting(waiting) : null;
     return {
-      item, standing, asks, agents, since: sinceOf(standing, item, asks, agents), waitsInTerminal,
+      item, standing, asks, agents, since: sinceOf(standing, item, asks, agents, terminalWait), terminalWait,
       hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
     };
@@ -601,13 +618,16 @@ function compareChanged(a: InboxEntry, b: InboxEntry): number {
   return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
 }
 
-/* Oldest ask first. */
-function compareOldestAsk(a: InboxEntry, b: InboxEntry): number {
-  return compareAsks(a.asks[0], b.asks[0]) || a.item.number - b.item.number;
+/* Longest wait first, by `since`: the oldest ask's opening, or the start of
+   a wait in a terminal. Two asks opened at the same time keep the order they
+   opened in (compareAsks). */
+function compareLongestWait(a: InboxEntry, b: InboxEntry): number {
+  const bothAsk = a.asks.length > 0 && b.asks.length > 0;
+  return time(a.since) - time(b.since) || (bothAsk ? compareAsks(a.asks[0], b.asks[0]) : 0) || a.item.number - b.item.number;
 }
 
 const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {
-  needs_you: compareOldestAsk,
+  needs_you: compareLongestWait,
   in_progress: compareChanged,
   idle: compareChanged,
   todos: comparePriorityThenDue,
@@ -646,13 +666,14 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
 }
 
 /* What a row shows, so the hold can count the rows a change would move or
-   rewrite. Time labels are left out: they tick on their own. So is the
-   progress line, which a held row takes from the latest snapshot in place
-   (withLatestProgress). */
+   rewrite: the oldest ask names the Needs you line's heading, and the
+   terminal wait's line code names its prompt. Time labels are left out: they
+   tick on their own. So is the progress line, which a held row takes from the
+   latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
   return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
-    item.work_kind, item.changed_seq, entry.waitsInTerminal]);
+    item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.terminalWait?.line_code ?? null]);
 }
 
 /* Held rows keep their place, group and time, and take each work item's

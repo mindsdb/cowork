@@ -1114,7 +1114,8 @@ Each Get Plus or Upgrade control opens the console's plan confirmation through `
 The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
 by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
 limit closest to running out; in the wide sidebar it is a bar above the account
-row. Each shows a share left and, once a limit is at 20% or less, when more is
+row. Factory's side bar draws neither, since the gauge reads the Cowork chat's
+usage, not what Factory's agents spend. Each shows a share left and, once a limit is at 20% or less, when more is
 available. The limits refresh continuously (usage stops counting 5 hours or 7 days
 after it happens), so the time is when room starts to come back, never a full
 refill. While the balance pays for the next task (a model the allowance does not

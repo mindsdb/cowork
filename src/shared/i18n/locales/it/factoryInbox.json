@@ -63,7 +63,6 @@
   },
   "inbox": "Posta in arrivo",
   "workItems": "Elementi di lavoro",
-  "capture": "Registra un elemento da fare (C)",
   "groups": {
     "needsYou": "Hanno bisogno di te",
     "inProgress": "In corso",
@@ -96,8 +95,7 @@
     "todo": "Da fare",
     "done": "Completato",
     "dropped": "Scartato",
-    "combined": "Combinato",
-    "inProgressWaitingFor": "In corso · in attesa nel suo terminale da {time}"
+    "combined": "Combinato"
   },
   "time": {
     "minutes": "{count} min",
