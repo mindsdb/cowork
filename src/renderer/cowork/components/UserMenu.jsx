@@ -154,11 +154,11 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
 
 /* The plan line in the sidebar, above the usage bar it explains ("Free plan ·
    Get Plus" over "Session limit · 99% left") rather than under the account's
-   name. Lined up with the bar's text. Its clicks keep the `account_row`
+   name. Lined up with the bar's right edge. Its clicks keep the `account_row`
    placement, so the upgrade series stays one line across the move. */
 export function SidebarPlanStatus() {
   const upgrade = useUpgradeOffer();
-  return <PlanStatus upgrade={upgrade} placement="account_row" className="pl-[18px] pr-2 pt-1" />;
+  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-[18px] pt-1" />;
 }
 
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
