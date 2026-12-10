@@ -29,6 +29,7 @@ function row(overrides: Partial<RestorableTab> = {}): RestorableTab {
     state: 'working',
     tab_open: true,
     pid: null,
+    harness: 'claude_code',
     harness_session_id: BUILD_CONVERSATION,
     ...overrides,
   };
@@ -88,8 +89,8 @@ describe('the restore pass', () => {
     await createFactoryRestore(h.deps).run();
     expect(order).toEqual([BUILD, COORDINATOR]);
     expect(vi.mocked(h.deps.relaunch).mock.calls).toEqual([
-      [BUILD, { intent: 'restore', announce: false, seq: 7 }],
-      [COORDINATOR, { intent: 'restore', announce: false, seq: 3 }],
+      [BUILD, { intent: 'restore', harness: 'claude_code', announce: false, seq: 7 }],
+      [COORDINATOR, { intent: 'restore', harness: 'claude_code', announce: false, seq: 3 }],
     ]);
   });
 
@@ -226,6 +227,42 @@ describe('a claude the last run left behind', () => {
     });
     await createFactoryRestore(noHome.deps).run();
     expect(noHome.deps.signalGroup).not.toHaveBeenCalled();
+  });
+
+  it("ends a Codex tab's leftover codex by its session folder, with no conversation id, and leaves another session's codex alone", async () => {
+    const codexArgs = (session: string) => `/Users/me/.local/bin/codex resume -c mcp_servers.cowork.command="x" `
+      + `-c mcp_servers.cowork.args=["${ACCOUNT_HOME}/factory/sessions/${session}"] --no-daemon`;
+    const order: string[] = [];
+    let alive = true;
+    const codexRow = row({ pid: 4242, harness: 'codex_tab', harness_session_id: null });
+    const h = harness({
+      listed: () => ({ ok: true, tabs: [codexRow] }),
+      overrides: {
+        commandLine: vi.fn(async () => codexArgs(BUILD)),
+        signalGroup: vi.fn((pid: number, signal: string) => { order.push(`${signal} ${pid}`); alive = false; }),
+        isAlive: vi.fn(() => alive),
+        relaunch: vi.fn(async () => { order.push('relaunch'); return { ok: true as const }; }),
+      },
+    });
+    await createFactoryRestore(h.deps).run();
+    expect(order).toEqual(['SIGHUP 4242', 'relaunch']);
+    const other = harness({ listed: () => ({ ok: true, tabs: [codexRow] }), overrides: { commandLine: vi.fn(async () => codexArgs(COORDINATOR)) } });
+    await createFactoryRestore(other.deps).run();
+    expect(other.deps.signalGroup).not.toHaveBeenCalled();
+    /* A Claude Code row's mark is its settings file, never a Codex argument. */
+    const claude = harness({ listed: () => ({ ok: true, tabs: [row({ pid: 4242 })] }), overrides: { commandLine: vi.fn(async () => codexArgs(BUILD)) } });
+    await createFactoryRestore(claude.deps).run();
+    expect(claude.deps.signalGroup).not.toHaveBeenCalled();
+  });
+
+  it("ends a Codex tab's leftover codex resume that names the row's conversation", async () => {
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const h = harness({
+      listed: () => ({ ok: true, tabs: [row({ pid: 4242, harness: 'codex_tab', harness_session_id: conversation })] }),
+      overrides: { accountHome: () => null, commandLine: vi.fn(async () => `codex resume --no-daemon ${conversation}`) },
+    });
+    await createFactoryRestore(h.deps).run();
+    expect(vi.mocked(h.deps.signalGroup).mock.calls[0]).toEqual([4242, 'SIGHUP']);
   });
 
   it('leaves alone a pid that is gone, or that another program now runs', async () => {

@@ -1,16 +1,20 @@
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState, type ReactNode } from 'react';
+import { StrictMode, useState, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { host } from '../../../platform/host';
+import { ToastProvider } from '../../components/ui/Toast';
 
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ask, snapshot } from '../inbox/inboxFixtures';
 import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { reportClosingSaveFailure } from '../library/closingSaveFailures';
+import { setTabEditSave } from '../library/pageEditSaves';
 import { TERMINAL_HEIGHT, terminalHeight } from '../../terminal/panelState';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { usePanelLook } from './panelVisible';
 import { useWorkspaceTabs } from './useWorkspaceTabs';
+import { routeKey } from './workspaceModel';
 
 function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, itemContent = null, shown, coordinator = <span>Coordinator panel</span> }: {
   start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; itemContent?: ReactNode;
@@ -317,6 +321,52 @@ describe('FactoryWorkspace', () => {
     expect(screen.getByRole('button', { name: /^Coordinator hidden/ })).toBeInTheDocument();
     view.rerender(<Workspace itemContent={<Look name="Item" />} coordinator={<Look name="Coordinator" />} shown />);
     expect(screen.getByRole('button', { name: /^Item showing/ })).toBeVisible();
+  });
+
+  it('saves the active tab\'s page edit on Cmd-S, or Ctrl-S off macOS, while focus is on the body or the tab strip, and leaves the key to a view', () => {
+    const platform = vi.spyOn(host, 'isMac').mockReturnValue(true);
+    const key = routeKey({ kind: 'page', id: 'p' });
+    const edit = {};
+    const save = vi.fn();
+    setTabEditSave(key, edit, save);
+    try {
+      render(<Workspace />);
+      fireEvent.click(screen.getByText('Open item'));
+      fireEvent.click(screen.getByText('Open plan'));
+      const saveKey = (target: Element, mac: boolean) => fireEvent.keyDown(target, { key: 's', metaKey: mac, ctrlKey: !mac });
+      expect(saveKey(document.body, true)).toBe(false);
+      expect(save).toHaveBeenCalledOnce();
+      expect(saveKey(screen.getByRole('tab', { name: 'Plan' }), true)).toBe(false);
+      expect(save).toHaveBeenCalledTimes(2);
+      /* In a view, the view takes the key, as the page's editor does. */
+      const field = screen.getByRole('textbox', { name: 'Plan' });
+      const fieldKey = vi.fn();
+      field.addEventListener('keydown', fieldKey);
+      expect(saveKey(field, true)).toBe(true);
+      expect(fieldKey).toHaveBeenCalledOnce();
+      expect(saveKey(document.body, false)).toBe(true);
+      platform.mockReturnValue(false);
+      expect(saveKey(document.body, true)).toBe(true);
+      expect(saveKey(document.body, false)).toBe(false);
+      expect(save).toHaveBeenCalledTimes(3);
+      /* A tab that holds no page edit leaves the key alone. */
+      fireEvent.click(screen.getByRole('tab', { name: 'Fix login' }));
+      expect(saveKey(document.body, false)).toBe(true);
+      expect(save).toHaveBeenCalledTimes(3);
+    } finally {
+      setTabEditSave(key, edit, null);
+      platform.mockRestore();
+    }
+  });
+
+  it('shows one toast that names the page for each closing save that failed once its editor was gone', async () => {
+    render(<StrictMode><ToastProvider><Workspace /></ToastProvider></StrictMode>);
+    const toast = (title: string) => `Couldn’t save your changes to “${title}”. Cowork keeps the draft, and opening the page again restores it.`;
+    act(() => reportClosingSaveFailure({ id: 'failed-1', pageId: 'p', title: 'Plan' }));
+    expect(await screen.findByText(toast('Plan'))).toBeInTheDocument();
+    act(() => reportClosingSaveFailure({ id: 'failed-2', pageId: 'q', title: 'Notes' }));
+    expect(await screen.findByText(toast('Notes'))).toBeInTheDocument();
+    expect(screen.getAllByText(toast('Plan'))).toHaveLength(1);
   });
 
   it('isolates account switches and ignores a previous account’s restore callback', () => {

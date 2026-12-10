@@ -27,7 +27,7 @@ import {
 } from '../../shared/factory-contract';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import {
-  findInputBox, readInputArea, readScreenTurn, rowText, snapshotBoxFrame, snapshotHistoryKeyRecalls, type ScreenRead, type ScreenRow,
+  findInputBox, readInputArea, readScreenTurn, rowText, snapshotBoxFrame, snapshotHistoryKeyRecalls, snapshotHistoryKeyTakesQueued, type ScreenRead, type ScreenRow,
   type ScreenSnapshot,
 } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -344,7 +344,10 @@ const START_MS = Date.parse('2026-12-05T15:00:00.000Z');
 
 /* A hook of the writer's own with nothing beside its event. */
 function writerHook(event: string): ClaudeHookSeen {
-  return { event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null };
+  return {
+    event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: 0,
+    promptHead: null,
+  };
 }
 
 /* The hook Claude Code runs for each prompt it submits, and those that end a
@@ -516,7 +519,8 @@ function chunksOf(chunk: ReplayChunk): CounterChunk[] {
     return [{
       hook: {
         event: chunk.hook, notificationType: chunk.notification ?? null, source: chunk.source ?? null, reason: chunk.reason ?? null,
-        via: chunk.via ?? null, toolName: chunk.tool ?? null, toolCall: null, agentId: chunk.agent ?? null, startedAt: 0, promptHead: null,
+        via: chunk.via ?? null, toolName: chunk.tool ?? null, toolUseId: null, toolCall: null, agentId: chunk.agent ?? null, startedAt: 0,
+        promptHead: null,
       },
     }];
   }
@@ -842,7 +846,7 @@ interface ReplayScreens {
 
 /* `typed` with its input box drawn again as Claude Code draws Cowork's
    typing, which the screen check reads before each later write and Enter
-   (claude-screen.ts's boxHoldsWritten): what the box held before Cowork
+   (claude-screen.ts's readBoxWritten): what the box held before Cowork
    typed, then Cowork's writes since its last Enter, each paste as its
    placeholder, each line from the glyph row on, wrapped at the box's width. */
 function typedScreen(typed: ScreenSnapshot, before: ScreenSnapshot, writes: readonly string[]): ScreenSnapshot {
@@ -895,6 +899,9 @@ class ReplayTerminal implements TypingTerminal {
   private afterKey: readonly ScreenSnapshot[] = [];
   private keyAt: number | null = null;
   constructor(
+    /* The case's harness: a Codex case's tab is a Codex tab, whose screen
+       desktop main doesn't read. */
+    readonly harness: TypingHarness,
     private readonly counter: RedirectCounter,
     private readonly during: ReplayCase['during'],
     private readonly mode: EditorMode,
@@ -922,7 +929,7 @@ class ReplayTerminal implements TypingTerminal {
 
   async write(data: string): Promise<TerminalWriteReceipt> {
     this.written.push(data);
-    this.restores.key(data, () => false);
+    this.restores.key(data, () => false, () => false);
     if (data.includes(KEYS.Enter)) this.restores.enter(this.clock.now());
     void this.counter.input(SESSION, data, { typedByCowork: true });
     if (this.during?.after_write === this.written.length) {
@@ -936,7 +943,7 @@ class ReplayTerminal implements TypingTerminal {
       const takesBack = mayTakeBack(chunk.user);
       if (takesBack) this.keyAt = this.clock.now();
       const before = this.shown;
-      this.restores.key(chunk.user, () => before !== null && snapshotHistoryKeyRecalls(before));
+      this.restores.key(chunk.user, () => before !== null && snapshotHistoryKeyRecalls(before), () => before !== null && snapshotHistoryKeyTakesQueued(before));
       await this.counter.input(SESSION, chunk.user, { typedByCowork: false, keyScreen: takesBack ? Promise.resolve(this.shown) : undefined });
       const keyAt = this.keyAt;
       if (takesBack && keyAt !== null && this.afterKey.length > 0) {
@@ -954,6 +961,7 @@ class ReplayTerminal implements TypingTerminal {
   inputMark(): number { return this.counter.inputMark(); }
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
+  toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   async inputHold(): Promise<InputHold | null> { return null; }
 
@@ -1218,7 +1226,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     timeoutMs: 1_000,
   });
   const terminal = new ReplayTerminal(
-    counter, replay.during, replay.editor_mode ?? 'normal', replay.permission_mode ?? null, await screensFor(replay), clock,
+    replay.harness, counter, replay.during, replay.editor_mode ?? 'normal', replay.permission_mode ?? null, await screensFor(replay), clock,
   );
   const working = replay.sidecar.answer === 'to_type' && replay.sidecar.writer_state === 'working';
   const start = replay.fresh_launch ? [] : working ? WORKING_START : IDLE_START;
@@ -1753,8 +1761,6 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
   const holdReason = (replay: ReplayCase): TrayReason | undefined =>
     (ruleHoldReasons as Record<string, RuleReason>)[replay.id]?.reason ?? replay.reason;
   describe(name, () => {
-    const falseHolds: string[] = [];
-
     it('names only its own cases in its rule tables', () => {
       for (const id of Object.keys(ruleFalseHolds)) expect(cases.find((replay) => replay.id === id)?.expect, id).toBe('free');
       for (const id of Object.keys(ruleHoldReasons)) expect(cases.find((replay) => replay.id === id)?.expect, id).toBe('hold');
@@ -1777,7 +1783,6 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
         const { outcome, terminal, sidecar, request } = await play(replay);
         const mode = replay.editor_mode ?? 'normal';
         const { before: screen } = await screensFor(replay);
-        if (outcome.kind === 'returned') falseHolds.push(replay.id);
         const rule = ruleHold(replay);
         if (rule) {
           expect(outcome).toMatchObject({ kind: 'returned', reason: rule.reason });
@@ -1794,12 +1799,19 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
       },
     );
 
-    it('prints the false holds per 100 sends', () => {
-      const free = cases.filter((replay) => replay.expect === 'free').length;
+    /* Plays each free case itself, so it holds on its own under -t or a
+       shard. The rate over all sends counts the table's must-hold cases,
+       a mix the test chose and no user meets, so the rate over its free
+       sends, what a send that should type pays, prints beside it. */
+    it('prints the false holds per 100 sends and per 100 free sends', async () => {
+      const free = cases.filter((replay) => replay.expect === 'free');
+      const falseHolds: string[] = [];
+      for (const replay of free) if ((await play(replay)).outcome.kind === 'returned') falseHolds.push(replay.id);
       const per100 = (falseHolds.length * 100) / cases.length;
-      console.log(`${name}: ${cases.length} sends, ${falseHolds.length} false holds of ${free} free sends `
-        + `(${per100.toFixed(1)} per 100 sends): ${falseHolds.join(', ') || 'none'}`);
-      expect(falseHolds).toEqual(cases.filter((replay) => ruleHold(replay)).map((replay) => replay.id));
-    });
+      const perFree100 = (falseHolds.length * 100) / free.length;
+      console.log(`${name}: ${cases.length} sends, ${falseHolds.length} false holds of ${free.length} free sends `
+        + `(${per100.toFixed(1)} per 100 sends, ${perFree100.toFixed(1)} per 100 free sends): ${falseHolds.join(', ') || 'none'}`);
+      expect(falseHolds).toEqual(free.filter((replay) => ruleHold(replay)).map((replay) => replay.id));
+    }, 60_000);
   });
 }

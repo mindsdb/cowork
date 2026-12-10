@@ -1,8 +1,9 @@
 import type { Terminal } from '@xterm/headless';
 import {
-  boxFrameOf, findInputBox, historyKeyRecalls, promptHooksRowOver, rowsOverBox, rowText, skeletonOf, stoppedEntries, stoppedEntryIs,
+  boxFrameOf, findInputBox, historyKeyRecalls, historyKeyTakesQueued, promptHooksRowOver, rowsOverBox, rowText, showings, showsMessage, stoppedEntries, stoppedEntryIs,
   type BoxFrame, type InputBoxRows, type ScreenMessage, type StoppedEntry,
 } from './claude-screen';
+import { PROMPT_HEAD_MAX_CHARS } from './screen-skeleton';
 
 /*
  * The restore watch: the pty host's (coding-pty-host.ts) watch on a Claude
@@ -26,10 +27,11 @@ import {
  * an older send whose note lines the new message shares can't read Cowork's
  * typing as its own restore, and it reports nothing. From its Enter on, a
  * frame whose box holds the message reports it restored in two cases:
- * - The box read out first, for at least OUT_SETTLE_MS: empty, other text, a
- *   prompt recalled under a "History" label, or Ctrl+R's search. Claude Code
- *   redraws the screen in several chunks, so a box that reads out for less,
- *   as in the middle of a redraw while a turn streams, never read out.
+ * - The box read out first, for at least OUT_SETTLE_MS: empty, text with
+ *   none of the message's marks, a prompt recalled under a "History" label,
+ *   or Ctrl+R's search and the match it accepted. Claude Code redraws the
+ *   screen in several chunks, so a box that reads out for less, as in the
+ *   middle of a redraw while a turn streams, never read out.
  * - The message's own UserPromptSubmit hook started (promptHook) before a
  *   chunk that changed a cell of the box (BoxFrame.rows) and left it holding
  *   the message, and a read at least RESTORE_SETTLE_MS later still holds it:
@@ -53,34 +55,67 @@ import {
  * (the turn's text, a hook's systemMessage, an "@path" Read row) never ends
  * it.
  *
- * The box holds a message when it shows the message's own text (its marks:
- * its first line with the send id, a note's file line, a note's words or its
- * last line). A paste's placeholder alone never counts, since the user's own
- * paste of the same line count shows the same. A prompt Up or Ctrl+P recalled
- * from history holds nothing: one whose top rule shows its "History" label,
- * and a box whose top rule is out of sight (BoxFrame.tall) when the user's
- * last key before it filled was a history key (Up, Down, Ctrl+P, Ctrl+N) on
- * an empty box with nothing queued (key). While that key's recall lasts,
- * the frames the recall drew, from the first after the key to
- * RESTORE_SETTLE_MS after it, set a base: the most showings of each mark
- * those frames showed. A later frame shows a send only through the
- * showings of its marks past the base, as when a blocking hook of the
- * user's ends after the Up and Claude Code puts the message back after the
- * recalled prompt. Each history key sets the base again, and any other
- * key, and any write of Cowork's, ends the recall.
+ * The box holds a message when it shows the message's first line, which
+ * holds the send id, or, when the box's top rule is out of sight
+ * (BoxFrame.tall), its last line together with one more of its marks
+ * (claude-screen.ts's showsMessage). Its other marks, a passage line and a
+ * note's file line or words, never hold it alone, since the user's own
+ * prompt can hold any of them, as it can the link line that is the
+ * message's last; they only tell apart the watches one box could hold. A
+ * box that shows some of the message's marks but doesn't hold it, as while
+ * the user deletes a restored message from its end or types a prompt that
+ * holds one of its note lines, neither holds it nor reads out: it ends the
+ * run of frames that read out, and a box that already read out for
+ * OUT_SETTLE_MS stays read out. A paste's placeholder never counts, since
+ * the user's own paste of the same line count shows the same. A prompt
+ * recalled from history holds nothing (key):
+ * - Up's or Ctrl+P's: one whose top rule shows its "History" label, and a
+ *   box whose top rule is out of sight (BoxFrame.tall) when the user's last
+ *   key before it filled was a history key (Up, Down, Ctrl+P, Ctrl+N) on an
+ *   empty box with nothing queued. Any key but a history key ends it.
+ * - Ctrl+R's, whatever the box held: every frame from Ctrl+R on, through
+ *   the search's typed query, Backspace (which leaves the search open even
+ *   on an empty query) and further Ctrl+R presses, the Tab or Esc that
+ *   accepts its match into the box, and on until the first key after the
+ *   accept that edits the box (a printable character, Backspace, Delete, a
+ *   key that cuts, yanks or clears, or a paste) or an Enter. Claude Code
+ *   2.1.337 draws the accepted match as plain text under a top rule with no
+ *   "History" label, and its "search prompts:" footer is gone within about
+ *   105 ms of the accept, so only the keys tell that box from the message
+ *   put back. An Esc on a query that matches nothing closes the search with
+ *   the box as it was, which reads as an accept of that box. An Esc after
+ *   the accept leaves the match in the box, under "esc again to clear" at an
+ *   idle writer, and at a working one it stops the turn and Claude Code
+ *   sends a queued message as the next turn, so the recall goes on. A
+ *   Ctrl+C in the search ends the recall: Claude Code closes the search and
+ *   puts back what the box held before while a working turn runs on, so a
+ *   message that Up then takes back from the queue reports. A history key
+ *   after the accept recalls from history, under a "History" label whatever
+ *   the box held, and goes on as Up's or Ctrl+P's recall, unless the screen
+ *   shows Claude Code queues a message (a "Queued" row over the box, or its
+ *   hint in the box): then Claude Code puts the queued message back over the
+ *   match, and the recall ends.
+ * The frames a history key's recall or an accepted match drew, from the
+ * first after the key to RESTORE_SETTLE_MS after it, set a base: the most
+ * showings of each mark those frames showed. A later frame shows a send
+ * only through the showings of its marks past the base, as when a blocking
+ * hook of the user's ends after the Up and Claude Code puts the message
+ * back after the recalled prompt. The search's own frames show nothing.
+ * Each key of a recall sets the base again, and any write of Cowork's ends
+ * the recall.
  *
  * When the box could hold the messages of several watches of the tab, as
  * after one Up takes two queued messages back, or a tall box whose first
  * lines scrolled off shows lines two sends share, each watch claims, in
  * turn, one showing of each of its marks the box has left: first the
  * watches whose first line shows, then the others, newest first. A watch
- * that claimed some of its own text reports; one whose marks show but were
- * all claimed reports nothing, and nothing later reports it until the box
- * reads out again. So each send whose own text shows reports,
- * and an older send whose lines a newer one's message shares stays quiet. A
- * send desktop main disarmed takes no part, so an older open send whose
- * lines match a closed one's restored message reports it, which errs toward
- * returning notes twice.
+ * whose claimed showings hold its message by the rule above reports; one
+ * whose message the box holds but whose showings a newer one took reports
+ * nothing, and nothing later reports it until the box reads out again. So
+ * each send whose own text shows reports, and an older send whose lines a
+ * newer one's message shares stays quiet. A send desktop main disarmed
+ * takes no part, so an older open send whose lines match a closed one's
+ * restored message reports it, which errs toward returning notes twice.
  *
  * A watch past its Enter also reports `stopped` once per submit of the
  * message (its Enter, and each later prompt hook of it): when a frame shows
@@ -219,8 +254,9 @@ export interface RestoreWatch {
   settleAt(): number | null;
   /* A write to the pty, the user's keys or Cowork's: `recalls` says whether
      a history key on the box as it stands recalls from history
-     (liveRecallReader). */
-  key(data: string, recalls: () => boolean): void;
+     (liveRecallReader), and `takesQueued` whether it takes a queued message
+     back into the box, whatever the box holds (liveQueuedReader). */
+  key(data: string, recalls: () => boolean, takesQueued: () => boolean): void;
   /* How many watches run. */
   size(): number;
 }
@@ -238,20 +274,61 @@ export const RESTORE_SETTLE_MS = 50;
 /* The most watches one tab keeps: arming one more drops the oldest.
    tray-send.ts keeps a tab's watches under it, open sends, returned ones a
    resubmit may still read and turn-only ones together, and holds a send
-   past it with `open_sends_limit`. restore-watch-replay.test.ts's
-   cost measurement, over 1,790 parsed writes while turns stream, put the
+   past it with `open_sends_limit`. restore-watch-replay.test.ts's cost
+   measurement, which runs only with RESTORE_COST set to a file it appends
+   its numbers to, over 1,790 parsed writes while turns stream, put the
    median added cost per write at about 0.05 ms with 20 watches, 0.05 ms
    with 50 and 0.06 to 0.07 ms with 100, and the 95th percentile at 0.14,
-   0.20 and 0.31 ms. 50 keeps the 95th percentile at 0.2 ms. */
+   0.20 and 0.31 ms. 50 keeps the 95th percentile at 0.2 ms. Every run of
+   that file also counts the watch's mark scans at this many watches, which
+   no repeat frame may add to. */
 export const RESTORE_WATCHES_MAX = 50;
 /* The keys that move through history on an empty box: Up and Down (CSI and
    SS3 forms), Ctrl+P and Ctrl+N. */
 const HISTORY_KEYS: ReadonlySet<string> = new Set(['\x1b[A', '\x1b[B', '\x1bOA', '\x1bOB', '\x10', '\x0e']);
+/* Ctrl+R, which opens Claude Code's history search, the keys that accept
+   its match into the box, Tab and Esc, and Ctrl+C, which closes the search
+   and puts back what the box held before it. */
+const SEARCH_KEY = '\x12';
+const SEARCH_ACCEPT_KEYS: ReadonlySet<string> = new Set(['\t', '\x1b']);
+const SEARCH_CANCEL_KEY = '\x03';
 /* Writes that change nothing in the box: the terminal's focus reports and
    the cursor's Left and Right. */
 const NEUTRAL_KEYS: ReadonlySet<string> = new Set(['\x1b[I', '\x1b[O', '\x1b[C', '\x1b[D', '\x1bOC', '\x1bOD']);
-/* The most characters of a prompt's first line a hook's head carries. */
-export const PROMPT_HEAD_MAX_CHARS = 512;
+/* Keys that edit the box with no printable character: Backspace, Delete,
+   and Ctrl+U, Ctrl+W, Ctrl+K, Ctrl+Y and Ctrl+C, which cut, yank or clear. */
+const EDIT_KEYS: ReadonlySet<string> = new Set(['\x7f', '\b', '\x1b[3~', '\x15', '\x17', '\x0b', '\x19', '\x03']);
+const PASTE_START = '\x1b[200~';
+
+/* What recalled the box's prompt from history (module header): a history
+   key on an empty box, Ctrl+R's search, or the match its Tab or Esc
+   accepted. */
+type Recall = 'history' | 'search' | 'accepted';
+
+/* Whether a write edits the box: one of EDIT_KEYS, a paste, or a printable
+   character outside an escape sequence. */
+function editsBox(data: string): boolean {
+  return EDIT_KEYS.has(data) || data.startsWith(PASTE_START) || (!data.startsWith('\x1b') && [...data].some((char) => char >= ' ' && char !== '\x7f'));
+}
+
+/* The recall a write to the pty leaves, from the one before it (module
+   header). An Enter ends any recall, a Ctrl+C ends the search's, and a
+   history key that takes a queued message back ends an accepted match's. */
+function recallAfter(recall: Recall | null, data: string, recalls: () => boolean, takesQueued: () => boolean): Recall | null {
+  if (data.includes('\r')) return null;
+  if (data === SEARCH_KEY) return 'search';
+  if (recall === 'search') {
+    if (data === SEARCH_CANCEL_KEY) return null;
+    return SEARCH_ACCEPT_KEYS.has(data) ? 'accepted' : 'search';
+  }
+  if (HISTORY_KEYS.has(data)) {
+    if (recall === 'history') return 'history';
+    if (recall === 'accepted') return takesQueued() ? null : 'history';
+    return recalls() ? 'history' : null;
+  }
+  if (recall === 'accepted' && !editsBox(data)) return 'accepted';
+  return null;
+}
 
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -271,38 +348,27 @@ export function readRestoreArm(value: unknown): RestoreArm | null {
   return { id, message: { first, last, marks: [...marks] } };
 }
 
-/* The skeleton (letters and digits) of a prompt's first line, as a hook
-   hands it to the host: at most PROMPT_HEAD_MAX_CHARS of it. */
-export function promptHead(prompt: string): string {
-  return skeletonOf(prompt.split('\n', 1)[0] ?? '').slice(0, PROMPT_HEAD_MAX_CHARS);
-}
-
 /* Whether a hook's head names the message's first line. A long first line
    arrives cut at PROMPT_HEAD_MAX_CHARS. */
 function headMatches(head: string, message: ScreenMessage): boolean {
   return head !== '' && (head === message.first || (head.length === PROMPT_HEAD_MAX_CHARS && message.first.startsWith(head)));
 }
 
-/* How many times `mark` shows in `skeleton`, not overlapping. */
-function showings(skeleton: string, mark: string): number {
-  let count = 0;
-  for (let at = skeleton.indexOf(mark); at !== -1; at = skeleton.indexOf(mark, at + mark.length)) count += 1;
-  return count;
-}
-
 /* What a box's skeleton shows of the watches: those any of whose marks
-   show, and those that claim some of the box's text under the module
-   header's rules, those whose first line shows first, then the newest. A
-   recall's base (module header) takes its showings of each mark first. */
+   show, those whose message it holds, and those whose claim of the box's
+   text holds it, under the module header's rules, those whose first line
+   shows first, then the newest. A recall's base (module header) takes its
+   showings of each mark first. */
 interface BoxRead {
   readonly showing: ReadonlySet<Watch>;
+  readonly holding: ReadonlySet<Watch>;
   readonly claimed: ReadonlySet<Watch>;
 }
 
 type RecallBase = ReadonlyMap<string, number>;
 const NO_BASE: RecallBase = new Map();
 
-function readBox(skeleton: string, watches: Iterable<Watch>, base: RecallBase = NO_BASE): BoxRead {
+function readBox(skeleton: string, tall: boolean, watches: Iterable<Watch>, base: RecallBase = NO_BASE): BoxRead {
   const left = new Map<string, number>();
   const shownPast = (mark: string) => {
     let shown = left.get(mark);
@@ -313,22 +379,29 @@ function readBox(skeleton: string, watches: Iterable<Watch>, base: RecallBase = 
     return shown;
   };
   const showing = new Set<Watch>();
-  for (const watch of watches) if (watch.message.marks.some((mark) => shownPast(mark) > 0)) showing.add(watch);
-  const order = [...showing].map((watch) => ({ watch, first: shownPast(watch.message.first) > 0 }))
+  const holding = new Set<Watch>();
+  for (const watch of watches) {
+    if (!watch.message.marks.some((mark) => shownPast(mark) > 0)) continue;
+    showing.add(watch);
+    if (showsMessage(watch.message, tall, shownPast)) holding.add(watch);
+  }
+  const order = [...holding].map((watch) => ({ watch, first: shownPast(watch.message.first) > 0 }))
     .sort((a, b) => Number(b.first) - Number(a.first) || b.watch.order - a.watch.order);
   const claimed = new Set<Watch>();
   for (const { watch } of order) {
+    const taken = new Map<string, number>();
     for (const mark of watch.message.marks) {
       const shown = shownPast(mark);
       if (shown === 0) continue;
       left.set(mark, shown - 1);
-      claimed.add(watch);
+      taken.set(mark, (taken.get(mark) ?? 0) + 1);
     }
+    if (showsMessage(watch.message, tall, (mark) => taken.get(mark) ?? 0)) claimed.add(watch);
   }
-  return { showing, claimed };
+  return { showing, holding, claimed };
 }
 
-const NOTHING_SHOWS: BoxRead = { showing: new Set(), claimed: new Set() };
+const NOTHING_SHOWS: BoxRead = { showing: new Set(), holding: new Set(), claimed: new Set() };
 
 /* How many of the frame's stopped entries are the message's, with their
    prompt row and with it scrolled off. */
@@ -354,11 +427,10 @@ function countedStops(count: StopCount, newest: boolean): number {
 export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWatch {
   const watches = new Map<string, Watch>();
   let armed = 0;
-  /* The user's last key was a history key that recalls from history, as
-     the module header says, and the recall's base: the most showings of
-     each watch's marks in the frames it drew, from `from`, the first of
-     them, to RESTORE_SETTLE_MS after it. */
-  let recall = false;
+  /* The recall the user's keys left, as the module header says, and the
+     recall's base: the most showings of each watch's marks in the frames it
+     drew, from `from`, the first of them, to RESTORE_SETTLE_MS after it. */
+  let recall: Recall | null = null;
   let base = new Map<string, number>();
   let baseFrom: number | null = null;
   /* The last frame's read, kept while the frame, its recall and the
@@ -417,12 +489,16 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
     return { id: watch.id, kind: 'hooks_running', at };
   }
 
-  /* What the frame shows of the watches. A frame a recall drew adds to the
-     recall's base until RESTORE_SETTLE_MS after the first of them, and shows
-     only what passes the base; with no recall it shows nothing. */
+  /* What the frame shows of the watches. A frame a history key's recall or
+     an accepted search match drew adds to the recall's base until
+     RESTORE_SETTLE_MS after the first of them, and shows only what passes
+     the base; a frame of Ctrl+R's search, or a recalled one with no recall,
+     shows nothing. The search and its accepted match draw no "History"
+     label, so the keys alone say a frame is theirs. */
   function readFrame(frame: BoxFrame, at: number): BoxRead {
-    const recalled = frame.recalled || (frame.tall && recall);
-    if (recalled && recall && (baseFrom === null || at - baseFrom <= RESTORE_SETTLE_MS)) {
+    const recalled = frame.recalled || (recall !== null && (frame.tall || recall !== 'history'));
+    const based = recalled && (recall === 'history' || recall === 'accepted');
+    if (based && (baseFrom === null || at - baseFrom <= RESTORE_SETTLE_MS)) {
       baseFrom ??= at;
       for (const watch of watches.values()) {
         for (const mark of watch.message.marks) base.set(mark, Math.max(base.get(mark) ?? 0, showings(frame.skeleton, mark)));
@@ -430,7 +506,8 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
       version += 1;
     }
     if (!seen || seen.frame !== frame || seen.recalled !== recalled || seen.version !== version) {
-      const read = !recalled ? readBox(frame.skeleton, watches.values()) : recall ? readBox(frame.skeleton, watches.values(), base) : NOTHING_SHOWS;
+      const read = !recalled ? readBox(frame.skeleton, frame.tall, watches.values())
+        : based ? readBox(frame.skeleton, frame.tall, watches.values(), base) : NOTHING_SHOWS;
       seen = { frame, recalled, version, read };
     }
     return seen.read;
@@ -441,7 +518,7 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
       watches.delete(id);
       armed += 1;
       version += 1;
-      recall = false;
+      recall = null;
       watches.set(id, {
         id, message, order: armed, enteredAt: Infinity, outAt: null, wasOut: false, heldFrames: [], heldAt: -Infinity, hookAt: null,
         candidate: null, reportedAt: -Infinity, enterSinceReport: false, stops: NO_STOPS, stopBase: NO_STOPS, stopOpen: false, stoppedAt: -Infinity, newest: false,
@@ -495,7 +572,7 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
       if (!frame) return [];
       const changed = frame.rows !== lastRows;
       lastRows = frame.rows;
-      const { showing, claimed } = readFrame(frame, at);
+      const { showing, holding, claimed } = readFrame(frame, at);
       const out: RestoreReport[] = [];
       for (const watch of watches.values()) {
         /* Cowork's typing, and a chunk that came before its Enter was
@@ -503,7 +580,7 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
         if (at < watch.enteredAt) continue;
         const stopped = stopsIn(watch, frame, at);
         if (watch.outAt !== null && at - watch.outAt >= OUT_SETTLE_MS) watch.wasOut = true;
-        const restored = showing.has(watch) && claimed.has(watch) ? restoredAt(watch, at) : null;
+        const restored = claimed.has(watch) ? restoredAt(watch, at) : null;
         const hooks = hooksIn(watch, frame, at, stopped !== null || restored !== null);
         if (hooks) out.push(hooks);
         if (stopped) out.push(stopped);
@@ -515,9 +592,11 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
           continue;
         }
         watch.outAt = null;
+        /* Some of its marks show but not its message: neither held nor out. */
+        if (!holding.has(watch)) continue;
         if (!claimed.has(watch)) {
-          /* A newer send claimed every showing: this one reports nothing
-             until the box reads out again. */
+          /* A newer send took the showings that hold this one's message:
+             this one reports nothing until the box reads out again. */
           watch.wasOut = false;
           watch.candidate = null;
           continue;
@@ -544,7 +623,7 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
       }
       return due;
     },
-    key(data, recalls) {
+    key(data, recalls, takesQueued) {
       if (watches.size === 0 || NEUTRAL_KEYS.has(data)) return;
       /* An Enter, the user's or Cowork's, submits what the box holds. */
       if (data.includes('\r')) {
@@ -553,13 +632,13 @@ export function createRestoreWatch(max: number = RESTORE_WATCHES_MAX): RestoreWa
           watch.enterSinceReport = true;
         }
       }
-      const recalling = HISTORY_KEYS.has(data) && (recall || recalls());
-      if (recalling || recall) {
+      const next = recallAfter(recall, data, recalls, takesQueued);
+      if (next !== null || recall !== null) {
         base = new Map();
         baseFrom = null;
         version += 1;
       }
-      recall = recalling;
+      recall = next;
     },
     size() {
       return watches.size;
@@ -606,15 +685,37 @@ function liveBoxText(terminal: Pick<Terminal, 'cols' | 'buffer'>, box: InputBoxR
   return rows.join('\n').trim();
 }
 
+/* Where each of the box's rows turns dim or plain, as the column of each
+   change, so two boxes of the same characters whose cells differ only
+   between dim and plain, as a placeholder and the same words typed, key
+   apart. */
+function liveBoxDims(terminal: Pick<Terminal, 'cols' | 'buffer'>, box: InputBoxRows): string {
+  const buffer = terminal.buffer.active;
+  const cell = buffer.getNullCell();
+  let dims = '';
+  for (let y = box.first; y < box.bottom; y += 1) {
+    const line = buffer.getLine(buffer.baseY + y);
+    let dim = false;
+    for (let x = 0; line && x < terminal.cols; x += 1) {
+      line.getCell(x, cell);
+      if ((cell.isDim() !== 0) === dim) continue;
+      dim = !dim;
+      dims += `${x} `;
+    }
+    dims += '\n';
+  }
+  return dims;
+}
+
 function sameStoppedEntries(a: readonly StoppedEntry[], b: readonly StoppedEntry[]): boolean {
   return a.length === b.length && a.every((entry, i) => entry.head === b[i].head && entry.skeleton === b[i].skeleton);
 }
 
 /* Reads the live mirror's input box for the watch, reusing the last frame
    while the box's rows, the rule over it and the rows under it read the
-   same, the transcript's stopped entries are the same and the hooks row
-   over it shows or not as before, as while a turn streams over an
-   unchanged box. */
+   same, with the same cells of the box dim, the transcript's stopped
+   entries are the same and the hooks row over it shows or not as before,
+   as while a turn streams over an unchanged box. */
 export function liveBoxReader(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): () => BoxFrame | null {
   let lastKey: string | null = null;
   let last: BoxFrame | null = null;
@@ -626,7 +727,7 @@ export function liveBoxReader(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer
       last = null;
       return null;
     }
-    const key = `${terminal.cols}\n${texts.slice(Math.max(0, box.first - 1)).join('\n')}`;
+    const key = `${terminal.cols}\n${texts.slice(Math.max(0, box.first - 1)).join('\n')}\n${liveBoxDims(terminal, box)}`;
     if (key !== lastKey || !last) {
       last = boxFrameOf(texts, terminal.cols, (found) => liveBoxText(terminal, found));
       lastKey = key;
@@ -644,4 +745,11 @@ export function liveBoxReader(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer
    recalls from history (claude-screen.ts's historyKeyRecalls). */
 export function liveRecallReader(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): () => boolean {
   return () => historyKeyRecalls(liveTexts(terminal), terminal.cols, (box) => liveBoxText(terminal, box));
+}
+
+/* Answers, from the live mirror as it stands, whether a history key now
+   takes a queued message back into the box (claude-screen.ts's
+   historyKeyTakesQueued). */
+export function liveQueuedReader(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): () => boolean {
+  return () => historyKeyTakesQueued(liveTexts(terminal), terminal.cols);
 }

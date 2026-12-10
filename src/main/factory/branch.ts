@@ -39,7 +39,7 @@ import {
   type BranchResult,
   type BranchTarget,
 } from '../../shared/factory-branch';
-import { ASK_ID_MAX_CHARS, FLOW_AGENTS, type FlowAgent } from '../../shared/factory-contract';
+import { ASK_ID_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, type FlowAgent } from '../../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { LaunchAnswer } from '../../shared/factory-launch';
 import type { SidecarTarget } from './launch-client';
@@ -161,6 +161,11 @@ export function parseBranchRefusal(status: number, body: unknown): BranchRefusal
   if (status === 409 && body.error === 'code_worktree_unavailable') return { error: 'code_worktree_unavailable' };
   if (status === 409 && body.error === 'ask_changed') return { error: 'ask_changed' };
   if (status === 422 && body.error === 'invalid_branch_name') return { error: 'invalid_branch_name' };
+  /* The route's request model refuses the approval's Codex start line before
+     Git runs, so FastAPI names the refusal in its validation detail. */
+  if (status === 422 && Array.isArray(body.detail) && body.detail.some((entry) => isRecord(entry) && entry.type === CODEX_START_LINE_SHELL)) {
+    return { error: CODEX_START_LINE_SHELL };
+  }
   if (status === 503 && body.error === 'git_failed' && typeof body.git === 'string') {
     const resourceId = typeof body.resource_id === 'string' ? body.resource_id : null;
     const repo = typeof body.repo === 'string' ? body.repo : null;

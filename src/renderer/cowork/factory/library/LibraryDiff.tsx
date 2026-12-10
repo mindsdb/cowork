@@ -5,6 +5,7 @@ import {
 } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { useTranslation } from '../../../lib/i18n';
+import type { LineRange } from './threeWayMerge';
 
 export interface DiffSide {
   /* Names the version, already translated by the caller. */
@@ -12,11 +13,20 @@ export interface DiffSide {
   text: string;
 }
 
+/* The lines each side marks as clashes, 1-based and inclusive. */
+export interface DiffMarks {
+  before: LineRange[];
+  after: LineRange[];
+}
+
 export interface LibraryDiffProps {
   /* The left side. */
   before: DiffSide;
   /* The right side. */
   after: DiffSide;
+  /* Clashes to mark. A new marks object builds a new view, as a new text
+     does, so a caller keeps the same one between renders. */
+  marks?: DiffMarks;
 }
 
 /* MergeView's own default, a scan limit of 500, gives up early on long pages:
@@ -32,7 +42,8 @@ export const LIBRARY_DIFF_CONFIG: DiffConfig = { timeout: 250 };
    dark mode follows. The changed words inside a line are marked deeper. */
 const diffTheme = EditorView.theme({
   '&': { backgroundColor: 'transparent', color: 'var(--ink-2)', fontSize: '12.5px' },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },
+  /* No ligatures, so `-->` reads as the file's three characters. */
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', fontVariantLigatures: 'none', lineHeight: '1.7' },
   '.cm-content': { padding: '10px 0' },
   '.cm-line': { padding: '0 12px' },
   '&.cm-merge-b': { borderInlineStart: '1px solid var(--line)' },
@@ -42,6 +53,12 @@ const diffTheme = EditorView.theme({
   '&.cm-merge-b .cm-changedText': { background: 'color-mix(in srgb, var(--ok) 24%, transparent)', borderRadius: '2px' },
   '&.cm-merge-a .cm-changedLine.cm-unchangedLine, &.cm-merge-b .cm-changedLine.cm-unchangedLine': {
     backgroundColor: 'transparent', color: 'var(--ink-2)',
+  },
+  /* A clash line takes a warning tint and a 2 px start border over either
+     tint above, and gives the border's width back from its padding. */
+  '&.cm-merge-a .cm-line.cm-clashLine, &.cm-merge-b .cm-line.cm-clashLine': {
+    backgroundColor: 'var(--warning-bg)', color: 'var(--warning-text)',
+    borderInlineStart: '2px solid var(--warning)', paddingInlineStart: '10px',
   },
   '.cm-foldedLines': {
     display: 'block', width: '100%', boxSizing: 'border-box', margin: '0', padding: '3px 12px',
@@ -159,25 +176,48 @@ function textLines(doc: Text, first: number, last: number): number {
   return count;
 }
 
-function foldedRuns(state: EditorState, opened: ReadonlySet<number>, label: (count: number) => string): DecorationSet {
+/* The lines a fold may hide between two changes, `first` to `last` on this
+   side, and the run's place among the runs. Two changes that sit close
+   together leave a run with no line in it, where `first` passes `last`. */
+interface UnchangedRun {
+  run: number;
+  first: number;
+  last: number;
+}
+
+/* Every run of unchanged lines past the context each change keeps, from the
+   one before the first change to the one after the last. */
+function unchangedRuns(state: EditorState): UnchangedRun[] {
   const found = getChunks(state);
-  if (!found) return Decoration.none;
+  if (!found) return [];
   const isA = found.side === 'a';
   const { doc } = state;
-  const rows = new RangeSetBuilder<Decoration>();
+  const runs: UnchangedRun[] = [];
   /* The first line after the previous change, or the page's first line. */
   let afterChange = 1;
   for (let run = 0; run <= found.chunks.length; run++) {
     const chunk = found.chunks[run];
     const first = run === 0 ? 1 : pastContext(doc, afterChange, 1);
     const last = chunk ? pastContext(doc, doc.lineAt(isA ? chunk.fromA : chunk.fromB).number - 1, -1) : doc.lines;
+    runs.push({ run, first, last });
+    if (!chunk) break;
+    afterChange = doc.lineAt(Math.min(doc.length, isA ? chunk.toA : chunk.toB)).number;
+  }
+  return runs;
+}
+
+function foldedRuns(state: EditorState, opened: ReadonlySet<number>, label: (count: number) => string): DecorationSet {
+  const found = getChunks(state);
+  if (!found) return Decoration.none;
+  const isA = found.side === 'a';
+  const { doc } = state;
+  const rows = new RangeSetBuilder<Decoration>();
+  for (const { run, first, last } of unchangedRuns(state)) {
     const count = last - first + 1;
     if (!opened.has(run) && textLines(doc, first, last) >= MIN_FOLDED_TEXT_LINES) {
       rows.add(doc.line(first).from, doc.line(last).to,
         Decoration.replace({ widget: new FoldedRun(run, label(count), !isA), block: true }));
     }
-    if (!chunk) break;
-    afterChange = doc.lineAt(Math.min(doc.length, isA ? chunk.toA : chunk.toB)).number;
   }
   return rows.finish();
 }
@@ -200,10 +240,72 @@ function foldUnchanged(label: (count: number) => string): Extension {
   return [opened, rows];
 }
 
+/* The lines a side's clashes cover, each mapped to whether it is the first
+   line of its clash. An empty range sits just before line `from`, so it marks
+   line `from`, the line before which the other side's lines sit. Past the
+   page's last line, it marks the last line. */
+function clashLines(doc: Text, ranges: readonly LineRange[]): Map<number, boolean> {
+  const lines = new Map<number, boolean>();
+  const onPage = (line: number) => Math.min(Math.max(line, 1), doc.lines);
+  for (const { from, to } of ranges) {
+    const first = onPage(from);
+    const last = to < from ? first : onPage(to);
+    for (let line = first; line <= last; line++) lines.set(line, line === first || (lines.get(line) ?? false));
+  }
+  return lines;
+}
+
+const clashLine = Decoration.line({ class: 'cm-clashLine' });
+
+/* The words a screen reader reads before a clash's first line, which no one
+   sees. A name on the line itself would be read by none: the line has no
+   role, and a reader reads a text box's lines as their text. */
+class ClashLabel extends WidgetType {
+  constructor(readonly label: string) {
+    super();
+  }
+
+  eq(other: ClashLabel): boolean {
+    return other.label === this.label;
+  }
+
+  toDOM(): HTMLElement {
+    const words = document.createElement('span');
+    /* The label is for a screen reader, so a copy of the side leaves it out. */
+    words.className = 'sr-only select-none';
+    words.textContent = this.label + ' ';
+    return words;
+  }
+}
+
+/* Marks each clash's lines, and puts its label before its first line for a
+   screen reader. The sides are read only, so the marks never move. */
+function clashMarks(ranges: readonly LineRange[], label: string): Extension {
+  const labelWidget = Decoration.widget({ widget: new ClashLabel(label), side: -1 });
+  return StateField.define<DecorationSet>({
+    create: ({ doc }) => Decoration.set(Array.from(clashLines(doc, ranges), ([line, first]) => {
+      const from = doc.line(line).from;
+      return first ? [clashLine.range(from), labelWidget.range(from)] : [clashLine.range(from)];
+    }).flat(), true),
+    update: marks => marks,
+    provide: field => EditorView.decorations.from(field),
+  });
+}
+
+/* The runs of unchanged lines that hold a marked line on this side. */
+function runsHoldingMarks(state: EditorState, ranges: readonly LineRange[]): number[] {
+  const marked = [...clashLines(state.doc, ranges).keys()];
+  return unchangedRuns(state)
+    .filter(({ first, last }) => marked.some(line => line >= first && line <= last))
+    .map(({ run }) => run);
+}
+
 /* One read-only side, named by its header so a label change needs no new view.
    The right side's text takes the diff's Tab stop, as its folded rows do, so
    the keyboard reaches the text and scrolls the region from it. */
-function sideConfig(text: string, headerId: string, foldLabel: (count: number) => string, tabStop: boolean): EditorStateConfig {
+function sideConfig(
+  text: string, headerId: string, foldLabel: (count: number) => string, tabStop: boolean, marked: Extension,
+): EditorStateConfig {
   return {
     doc: text,
     extensions: [
@@ -214,6 +316,7 @@ function sideConfig(text: string, headerId: string, foldLabel: (count: number) =
       diffTheme,
       untouchedLines,
       foldUnchanged(foldLabel),
+      marked,
     ],
   };
 }
@@ -221,30 +324,40 @@ function sideConfig(text: string, headerId: string, foldLabel: (count: number) =
 /* Two versions of a page's Markdown side by side, `before` on the left and
    `after` on the right. Changed lines are tinted and the changed words inside
    them are marked, and each run of unchanged lines folds into a row that
-   opens on a click. The region is as tall as the longer side, up to the
-   height its parent gives it, and then scrolls with both headers kept in view. */
-export function LibraryDiff({ before, after }: LibraryDiffProps) {
+   opens on a click. Each clash in `marks` is tinted on its side, and a run
+   that holds a marked line on either side stays open on both. The region is
+   as tall as the longer side, up to the height its parent gives it, and then
+   scrolls with both headers kept in view. */
+export function LibraryDiff({ before, after, marks }: LibraryDiffProps) {
   const beforeId = useId();
   const afterId = useId();
   const { t } = useTranslation('factoryLibrary');
   const parentRef = useRef<HTMLDivElement>(null);
 
-  /* A new text on either side builds a new view, so the view never keeps a
-     text the props no longer hold. */
+  /* A new text or new marks on either side build a new view, so the view
+     never keeps a text or a mark the props no longer hold. */
   useEffect(() => {
     const parent = parentRef.current;
     if (!parent) return;
     const foldLabel = (count: number) => t('diff.unchangedLines', { count });
+    const clashLabel = t('edit.clash.mark');
+    const beforeMarks = marks?.before ?? [];
+    const afterMarks = marks?.after ?? [];
     const view = new MergeView({
-      a: sideConfig(before.text, beforeId, foldLabel, false),
-      b: sideConfig(after.text, afterId, foldLabel, true),
+      a: sideConfig(before.text, beforeId, foldLabel, false, clashMarks(beforeMarks, clashLabel)),
+      b: sideConfig(after.text, afterId, foldLabel, true, clashMarks(afterMarks, clashLabel)),
       parent,
       highlightChanges: true,
       gutter: false,
       diffConfig: LIBRARY_DIFF_CONFIG,
     });
+    /* The sides hold the same runs, so a run opens on both, as a click opens it. */
+    const kept = new Set([...runsHoldingMarks(view.a.state, beforeMarks), ...runsHoldingMarks(view.b.state, afterMarks)]);
+    if (kept.size) {
+      for (const side of [view.a, view.b]) side.dispatch({ effects: Array.from(kept, run => openRun.of(run)) });
+    }
     return () => view.destroy();
-  }, [before.text, after.text, beforeId, afterId, t]);
+  }, [before.text, after.text, beforeId, afterId, t, marks]);
 
   const headerClass = 'm-0 px-3 py-1.5 break-words font-body text-[11.5px] font-semibold text-ink-3';
   return (

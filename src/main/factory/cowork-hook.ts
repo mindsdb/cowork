@@ -6,7 +6,7 @@ import { type IncomingMessage, request } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type Readable } from 'node:stream';
 import { SESSION_TOKENS_FILE } from '../../shared/factory-contract';
-import { promptHead } from './restore-watch';
+import { promptHead } from './screen-skeleton';
 
 // Wire contract shared with the sidecar's private Factory listener.
 const HOOK_ROUTE = '/api/v1/factory/hooks';
@@ -69,6 +69,7 @@ interface HookInput {
   via?: unknown;
   tool_name?: unknown;
   tool_input?: unknown;
+  tool_use_id?: unknown;
   agent_id?: unknown;
   prompt?: unknown;
 }
@@ -77,11 +78,14 @@ interface HookInput {
    Notification's type, an Interrupt's source, reason and via (Claude Code
    2.1.337 sends `user`, `session` or `system`; `stop`, `permission_denied`,
    `rewind` or `other`; and `terminal` or `client`, or leaves via out), the
-   tool a PermissionRequest asks for, the tool call a PermissionRequest,
-   PostToolUse or PostToolUseFailure is about (toolCallOf), and the subagent
-   or teammate whose hook it is (null for the main thread's). A
-   UserPromptSubmit carries no source, so the tap reads none from it. Each is
-   null when the hook's input doesn't carry it as a string. */
+   tool a PreToolUse or PermissionRequest names, the tool_use_id a
+   PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure or
+   PermissionDenied names (Claude Code 2.1.337's PermissionRequest names
+   none), the tool call a PreToolUse, PermissionRequest, PostToolUse or
+   PostToolUseFailure is about (toolCallOf), and the subagent or teammate
+   whose hook it is (null for the main thread's). A UserPromptSubmit carries no source, so the tap
+   reads none from it. Each is null when the hook's input doesn't carry it
+   as a string, and toolUseId is null for an empty one too. */
 export interface ClaudeHookSeen {
   readonly event: string;
   readonly notificationType: string | null;
@@ -89,13 +93,14 @@ export interface ClaudeHookSeen {
   readonly reason: string | null;
   readonly via: string | null;
   readonly toolName: string | null;
+  readonly toolUseId: string | null;
   readonly toolCall: string | null;
   readonly agentId: string | null;
   /* When the hook's client started, in epoch milliseconds on the machine's
      wall clock: the same time its posted body's `started_at` names. */
   readonly startedAt: number;
   /* A UserPromptSubmit's prompt's first line as the restore watch matches
-     it (restore-watch.ts's promptHead), and null for any other hook. It
+     it (screen-skeleton.ts's promptHead), and null for any other hook. It
      stays in desktop main's memory. */
   readonly promptHead: string | null;
 }
@@ -127,7 +132,29 @@ function postedBody(body: Buffer, input: HookInput, startedAt: string): Buffer {
 }
 
 /* The hooks that name one tool call by its tool and input. */
-const TOOL_CALL_HOOKS = new Set(['PermissionRequest', 'PostToolUse', 'PostToolUseFailure']);
+const TOOL_CALL_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure']);
+/* The hooks that may name one tool call by its tool_use_id. */
+const TOOL_USE_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'PermissionDenied']);
+/* The hooks whose tool the tap reads: a PermissionRequest's for its dialog,
+   and a PreToolUse's for its pending mark (redirects.ts). */
+const TOOL_NAME_HOOKS = new Set(['PreToolUse', 'PermissionRequest']);
+/* The hooks only desktop main's tap reads: Cowork's tool gate
+   (session-settings.ts). The sidecar has no model for them, so they post
+   nothing and answer with no output, on the relay and on the cold path. */
+const TAP_ONLY_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
+
+/* What a hook's observer may answer: a wait the hook's answer follows, as
+   for a PreToolUse while Cowork's Enter is on its way to the pty
+   (hook-relay.ts), or nothing. */
+export type HookObserver = (hook: ClaudeHookSeen) => Promise<void> | null | void;
+
+/* How a hook's run through the relay ended, which tells whether a
+   PermissionRequest's ask closed: `answered` with a decision Claude Code
+   applies, which closes the dialog; `cancelled` when Claude Code left
+   before any answer, as it aborts the turn's hooks when the user denies the
+   dialog in the tab; or `no_decision` when the run ended with no decision,
+   which leaves any dialog to the user. */
+export type HookRunEnd = 'answered' | 'cancelled' | 'no_decision';
 
 /* JSON with every object's keys in code unit order, so two hooks that carry
    the same input give the same text. */
@@ -137,9 +164,9 @@ function sortedJson(value: unknown): string {
     : item));
 }
 
-/* A SHA-256 of the tool's name and input that a PermissionRequest and the
-   PostToolUse or PostToolUseFailure of the same call share, or null for
-   another hook or one without them. Claude Code 2.1.337 adds the user's
+/* A SHA-256 of the tool's name and input that a PreToolUse, its
+   PermissionRequest and the PostToolUse or PostToolUseFailure of the same
+   call share, or null for another hook or one without them. Claude Code 2.1.337 adds the user's
    `answers` and `annotations` to an AskUserQuestion's input after its
    PermissionRequest, so a question's call is named by its `questions`
    alone. The digest keeps none of the input's text. */
@@ -150,26 +177,31 @@ function toolCallOf(input: HookInput): string | null {
   return createHash('sha256').update(sortedJson([input.tool_name, fields])).digest('hex');
 }
 
-/* Hands the tap what it sees of a hook. The tap only observes, so its error
-   never reaches the hook's answer. */
-function tapHook(observe: ((hook: ClaudeHookSeen) => void) | undefined, input: HookInput, startedAt: number): void {
-  if (!observe || typeof input.hook_event_name !== 'string') return;
-  const interrupt = input.hook_event_name === 'Interrupt';
+/* Hands the tap what it sees of a hook, and answers the wait it gives, if
+   any. The tap only observes otherwise, so its error never reaches the
+   hook's answer, and neither does its wait's. */
+function tapHook(observe: HookObserver | undefined, input: HookInput, startedAt: number): Promise<void> | null {
+  if (!observe || typeof input.hook_event_name !== 'string') return null;
+  const event = input.hook_event_name;
+  const interrupt = event === 'Interrupt';
   try {
-    observe({
-      event: input.hook_event_name,
+    const wait = observe({
+      event,
       notificationType: stringOrNull(input.notification_type),
       source: interrupt ? stringOrNull(input.source) : null,
       reason: interrupt ? stringOrNull(input.reason) : null,
       via: interrupt ? stringOrNull(input.via) : null,
-      toolName: input.hook_event_name === 'PermissionRequest' ? stringOrNull(input.tool_name) : null,
+      toolName: TOOL_NAME_HOOKS.has(event) ? stringOrNull(input.tool_name) : null,
+      toolUseId: TOOL_USE_HOOKS.has(event) ? stringOrNull(input.tool_use_id) || null : null,
       toolCall: toolCallOf(input),
       agentId: stringOrNull(input.agent_id),
       startedAt,
-      promptHead: input.hook_event_name === 'UserPromptSubmit' && typeof input.prompt === 'string' ? promptHead(input.prompt) : null,
+      promptHead: event === 'UserPromptSubmit' && typeof input.prompt === 'string' ? promptHead(input.prompt) : null,
     });
+    return wait ? wait.catch(() => undefined) : null;
   } catch {
     // An observer's failure leaves the hook as it is.
+    return null;
   }
 }
 
@@ -189,7 +221,7 @@ export async function runClaudeHook(
   input: Readable,
   startedAt = performance.now(),
   disconnect?: AbortSignal,
-  observe?: (hook: ClaudeHookSeen) => void,
+  observe?: HookObserver,
 ): Promise<string | undefined> {
   /* The wall time of `startedAt`, which is on performance.now()'s clock. */
   const startedWallMs = Date.now() - (performance.now() - startedAt);
@@ -201,7 +233,11 @@ export async function runClaudeHook(
     clearTimeout(stdinTimer);
     const event: HookInput | null = JSON.parse(body.toString('utf8'));
     if (typeof event?.hook_event_name !== 'string') return;
-    tapHook(observe, event, startedWallMs);
+    const wait = tapHook(observe, event, startedWallMs);
+    if (TAP_ONLY_HOOKS.has(event.hook_event_name)) {
+      await wait;
+      return;
+    }
     const posted = postedBody(body, event, startedWall);
     const sessions = dirname(sessionFolder);
     const factory = dirname(sessions);

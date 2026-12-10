@@ -205,12 +205,12 @@ describe('Factory desktop notification delivery', () => {
     expect(server.onEvent).toHaveBeenCalledOnce();
   });
 
-  it('coalesces quiet frames, tool steps and their batches, and checkpoints the final partial batch at quit', async () => {
+  it('coalesces quiet frames, tool steps among them, and checkpoints the final partial batch at quit', async () => {
     const server = sidecar();
     const first = server.start();
     await wait(() => expect(server.streams).toHaveLength(1));
     server.db.snapshot.as_of_seq = 102;
-    server.emit(Array.from({ length: 100 }, (_, i) => frame(101, i + 3, i % 2 ? 'tool.batch' : 'tool.used')).join(''));
+    server.emit(Array.from({ length: 100 }, (_, i) => frame(101, i + 3, i % 2 ? 'usage.request' : 'tool.used')).join(''));
     await wait(() => expect(server.onEvent).toHaveBeenCalledTimes(100));
     await first.stop();
     expect(server.db.cursor?.last_notified_seq).toBe(102);

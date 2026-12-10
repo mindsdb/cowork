@@ -185,6 +185,17 @@ describe('DocPane version history', () => {
     expect(await screen.findByRole('button', { name: /Edit with agent/ })).toBeInTheDocument();
   });
 
+  it('copies words of a version with that version named, for a chart to read its data from', async () => {
+    const user = userEvent.setup();
+    api.fetchDocClipboard.mockResolvedValue({ markdown: '', html: '' });
+    await lookAtVersion7(user);
+    selectWords(await screen.findByText('We launch in November.'), 0, 9);
+    await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }));
+    await waitFor(() => expect(api.fetchDocClipboard).toHaveBeenCalledWith('p1', 'a1', {
+      tab: 't_1', blocks: [expect.objectContaining({ id: 'b_lead', text: 'We launch' })], rev: 7,
+    }));
+  });
+
   it('takes the restored doc from the stream, like any other write', async () => {
     const user = userEvent.setup();
     await lookAtVersion7(user);

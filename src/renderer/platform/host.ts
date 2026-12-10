@@ -394,6 +394,13 @@ export async function actOnLibraryAttachment(id: string, action: LibraryFileActi
   return 'actionFailed';
 }
 
+/* Writes the window's local storage, where the Library keeps its drafts, to
+   disk now. The web build's storage needs no such write, and a failed one
+   leaves the draft to Chromium's own write a few seconds later. */
+export function flushLibraryDrafts(): void {
+  if (isElectron && typeof bridge.flushLibraryDrafts === 'function') void bridge.flushLibraryDrafts().catch(() => {});
+}
+
 export async function showItemInFolder(path: string): Promise<{ ok: boolean; reason?: string }> {
   if (isElectron && typeof bridge.showItemInFolder === 'function') {
     return bridge.showItemInFolder(path);
@@ -2727,6 +2734,7 @@ export const host = {
   openPath,
   showItemInFolder,
   actOnLibraryAttachment,
+  flushLibraryDrafts,
   supportsLibraryAttachmentActions,
   pickCodeFolder,
   detectClaudeCode,

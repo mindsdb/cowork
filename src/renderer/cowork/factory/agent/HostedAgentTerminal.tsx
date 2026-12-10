@@ -1,20 +1,25 @@
-import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useId, useState } from 'react';
-import { Info } from 'lucide-react';
+import { Info, TriangleAlert } from 'lucide-react';
+import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { homeDir } from '../../../platform/host';
 import Tooltip from '../../components/ui/Tooltip';
 import { writesCode } from '../../../../shared/factory-worktree';
+import Button from '../../components/ui/Button';
+import { agentTitle } from '../agents/agentsLabels';
+import { StartLine } from '../start/StartLine';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine } from './agentPage';
+import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
-/* One line above a hosted agent's Terminal names the version, the picks, the
-   folder and the branch a writer works on. Its info button holds the two
-   notes about this Terminal, on hover or focus, and a click or a key opens
-   them too, so a click never closes what it should show. The page puts it
-   above the agent's open cards. */
+/* One line above a hosted Claude Code agent's Terminal names the version, the
+   picks, the folder and the branch a writer works on. Its info button holds
+   the two notes about this Terminal, on hover or focus, and a click or a key
+   opens them too, so a click never closes what it should show. The page puts
+   it above the agent's open cards. A Codex tab's own lines sit in its
+   Terminal (HostedAgentTerminal). */
 export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; branch?: string | null }) {
   const { t } = useTranslation('factory');
   const notesId = useId();
@@ -32,16 +37,61 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
   </p>;
 }
 
-export function HostedAgentTerminal({ agent, focused }: { agent: HostedAgentInfo; focused?: boolean }) {
+/* A Codex tab's trust step: Codex opened with Cowork's hook definitions and
+   no start line, for the user to trust the hooks in /hooks. Start again
+   stops it and starts the agent with its start line. The agent's tab also
+   shows it alone, with no Terminal, for a trust step whose process exited
+   before Cowork restarted. */
+export function TrustStep({ startAgain }: { startAgain: Relaunch }) {
+  const { t } = useTranslation('factory');
+  const line = useId();
+  return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
+    <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
+    <p id={line}>{t('agent.trustHooks')}</p>
+    {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t('agent.startAgainFailed')}</span>}
+    <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
+      {t('agent.startAgain')}
+    </Button>
+  </div>;
+}
+
+/* A Codex restore or Resume with no conversation id opens Codex's picker,
+   which lists each conversation in the folder by its first message. The
+   agent's own conversation starts with the go's start line, and when no row
+   does, the line never ran, so the user starts a new conversation and pastes
+   it. */
+function PickHint({ line }: { line: string }) {
+  const { t } = useTranslation('factory');
+  return <div className="factory-agent__pick-hint">
+    <p className="factory-agent__note">{t('agent.pickHint')}</p>
+    <StartLine text={line} />
+  </div>;
+}
+
+/* `startAgain`: the trust step's Start again, given while the agent's tab
+   shows its trust step, which an ended agent no longer offers. The tab holds
+   it, so a pending click outlives this Terminal while the tab is hidden. */
+export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: HostedAgentInfo; startAgain?: Relaunch; focused?: boolean }) {
   const { t } = useTranslation('factory');
   const writer = agent.running && writesCode(agent.flowAgent);
   const state = useWorktreeAuthority(writer ? agent.sessionId : null);
+  const codex = agent.harness === 'codex_tab';
+  const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
-    {agent.setupOutput && <div className="factory-agent__lines">
-      <details className="factory-agent__setup" open>
+    {codex && startAgain && <TrustStep startAgain={startAgain} />}
+    {/* A Claude Code agent's notes sit behind its line's info button (HostedAgentLine). */}
+    {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
+    {/* The picker shows only while Codex runs. */}
+    {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
+    {(codex || agent.setupOutput) && <div className="factory-agent__lines">
+      {/* Codex's top line names its folder, and it has no SendMessage, so no
+          messages note: other agents reach it only through the sidecar's
+          mail_send tool. */}
+      {codex && <p className="factory-agent__top-line">{agentTopLine(agent, t)}</p>}
+      {agent.setupOutput && <details className="factory-agent__setup" open>
         <summary>{t('projectResources.setup', { ns: 'code' })}</summary>
         <pre>{agent.setupOutput}</pre>
-      </details>
+      </details>}
     </div>}
     {writer && <ReclaimWorktree sessionId={agent.sessionId} name={agent.name} call={state.call} refresh={state.refresh} />}
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}

@@ -70,7 +70,7 @@ export function documentStoreRequest(path: string, method: string): 'read' | 'wr
   if (method === 'GET' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/files\/.+$/.test(path)) return 'read';
   if (method === 'DELETE' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/?$/.test(path)) return 'write';
   if (method === 'POST' && /^\/api\/v1\/factory\/library\/pages\/actions(?:\/[^/]+\/undo)?\/?$/.test(path)) return 'write';
-  if (method === 'POST' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/(?:read|unread|restore|file|versions\/\d+\/restore)\/?$/.test(path)) return 'write';
+  if (method === 'POST' && /^\/api\/v1\/factory\/library\/pages\/[^/]+\/(?:read|unread|restore|file|versions|versions\/\d+\/restore)\/?$/.test(path)) return 'write';
   if (method === 'POST' && isLibraryCreatePath(path)) return 'write';
   return trayStoreRequest(path, method);
 }

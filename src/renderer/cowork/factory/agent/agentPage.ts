@@ -4,6 +4,7 @@
  */
 
 import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelLabel } from '../../lib/settingsTransform';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 
@@ -33,13 +34,31 @@ export function onFactoryAgentPageSelection(listener: SelectionListener): () => 
 
 const PERMISSION_MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'dontAsk', 'bypassPermissions']);
 
-/* "Opus 5.5" for claude-opus-5-5: the line already says Claude Code. */
-export function modelName(model: string): string {
-  return modelLabel(model).replace(/^Claude /, '');
+/* A model's name without "Claude ": the line already names the harness. */
+function withoutClaude(name: string): string {
+  return name.replace(/^Claude /, '');
 }
 
-/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". */
+/* "Opus 5.5" for claude-opus-5-5: the line already says Claude Code. */
+export function modelName(model: string): string {
+  return withoutClaude(modelLabel(model));
+}
+
+/* The name Cowork's composer gives a model, as its picker shows it:
+   "Sonnet 5.5" for MindsHub's sonnet-5-5 and "GPT-6.1 Sol" for gpt-sol-6-1.
+   `models` is the composer's catalog, whose names come from MindsHub's labels
+   (displayModelLabel in lib/settingsTransform). The name drops "Claude ", as
+   modelName does. An id the catalog doesn't list reads as modelName names it. */
+export function catalogModelName(model: string, models: readonly ModelPickerSource[] | undefined): string {
+  const name = models?.find(option => option.id === model)?.name;
+  return name ? withoutClaude(name) : modelName(model);
+}
+
+/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". The
+   user's own Codex reads "codex · <folder>": its command and its working
+   folder, with no folder line under it. */
 export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
+  if (agent.harness === 'codex_tab') return t('agent.codexTopLine', { path: agent.cwd });
   const parts = [
     agent.claudeVersion ? t('agent.claudeCodeVersion', { version: agent.claudeVersion }) : t('agent.claudeCode'),
     agent.model ? modelName(agent.model) : t('agent.defaultModel'),

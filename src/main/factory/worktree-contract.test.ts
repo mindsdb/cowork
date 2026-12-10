@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import {
-  HELD_CODES, PROPOSAL_PART_LABEL_MAX_CHARS, REFUSAL_CODES, RESERVED_PORT_NAMES, UNCOMMITTED_LIMIT, WORKTREE_AUTHORITY_PATH,
+  HELD_CODES, hasRemoteIdentity, HOLDER_REASONS, PROPOSAL_PART_LABEL_MAX_CHARS, REFUSAL_CODES, RESERVED_PORT_NAMES, UNCOMMITTED_LIMIT, WORKTREE_AUTHORITY_PATH,
   WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, parseHeld, validAuthority, validPorts, validPreview, writesCode, type WorktreeOpening,
 } from '../../shared/factory-worktree';
 import { reacquireBody } from './launch-client';
@@ -16,6 +16,16 @@ const ports = { PORT: 41000, API_PORT: 49999, 'Réseau': 41001 };
 const files = ['src/login.ts', 'docs/notes ü.md'];
 
 describe('the shared worktree routes', () => {
+  it('reads a busy holder’s reason when it is one it knows, absent or null, and refuses any other', () => {
+    const preview = { held_by: 'build-12', holder_session_id: OLD, holder_busy: true, holder_background: false,
+      holder_state_since: null, ports: {}, uncommitted: [] };
+    for (const reason of [undefined, null, 'holder_codex_terminal']) {
+      expect(validPreview({ ...preview, holder_reason: reason })).toBe(true);
+      expect(validAuthority({ ...preview, holder_reason: reason, authorized: false })).toBe(true);
+    }
+    for (const reason of ['holder_codex_engine', 7, false]) expect(validPreview({ ...preview, holder_reason: reason })).toBe(false);
+  });
+
   it('reads a port for every supported environment name and refuses a malformed allocation', () => {
     expect(validPorts(ports)).toBe(true);
     for (const invalid of [{ PORT: 40999 }, { PORT: 50000 }, { PORT: '41000' }, { 'A=B': 41000 }, [41000]]) {
@@ -52,6 +62,9 @@ describe('the shared worktree routes', () => {
       '    acquired=sorted(routes.Acquired.model_fields),',
       '    preview=wt.WorktreePreview(**holder,ports=ports,uncommitted=uncommitted).model_dump(mode="json"),',
       '    authority=wt.Authority(**holder,authorized=False).model_dump(mode="json"),',
+      '    reasons=get_args(wt.HolderReason),',
+      '    codex_holder=wt.WorktreePreview(**{**holder, "holder_busy": True}, holder_reason="holder_codex_terminal", ports=ports,',
+      '        uncommitted=[]).model_dump(mode="json"),',
       '    prepared=PreparedFolders(worktrees=[tree],setup=None,ports=ports).model_dump(mode="json"))))',
     ];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', lines.join('\n'),
@@ -69,6 +82,47 @@ describe('the shared worktree routes', () => {
     expect(validPreview(result.preview)).toBe(true);
     expect(result.preview.uncommitted).toEqual([{ repo: 'alpha-api', paths: files, more: 3 }]);
     expect(validAuthority(result.authority)).toBe(true);
+    expect(result.authority.holder_reason).toBeNull();
+    expect(result.reasons).toEqual([...HOLDER_REASONS]);
+    expect(validPreview(result.codex_holder)).toBe(true);
+    expect(result.codex_holder).toMatchObject({ holder_busy: true, holder_reason: 'holder_codex_terminal' });
     expect(parseWorktreesAnswer(result.prepared)).toMatchObject({ ports, worktrees: [{ reused: true }] });
+  }, 90_000);
+});
+
+/* A checkout with no remote runs in place, and any other gets a worktree at
+   its base branch, so the Codex read before the go names the ref by this
+   rule (repositoryCheckout() in HostedStartComposer.tsx). */
+describe('whether a repository has a remote', () => {
+  const ch = (code: number) => String.fromCharCode(code);
+  const rows: [string | null, string | null][] = [
+    ['acme/app', null], ['acme/app', 'https://github.com/acme/app.git'], ['acme/app', 'git@github.com:acme/app.git'], ['acme/app', ''],
+    ['acme/app', '/work/app'], ['acme/app', ' /work/app'], ['acme/app', `${ch(0x85)}/work/app`], ['acme/app', `${ch(0x3000)}/work/app`],
+    ['acme/app', `${ch(0xfeff)}/work/app`], ['acme/app', 'C:\\work\\app'], ['acme/app', 'c:/work'], ['acme/app', 'C:work'], ['acme/app', '   '],
+    ['group/sub/app', null], ['app', null], ['', null], [null, null], ['a//b', null], ['./b', null], ['a/..', null], ['/a/b', null], ['a/b/', null],
+    ['a/b c', null], [`a/b${ch(0xa0)}`, null], [`a/b${ch(0x85)}`, null], [`a/b${ch(0x2028)}`, null], [`a/b${ch(0x1c)}`, null],
+    [`a/b${ch(0x1f)}`, null], [`a/b${ch(0)}`, null], [`a/b${ch(0x7f)}`, null], [`a/b${ch(0xfeff)}`, null], [`a/b${ch(0x200b)}`, null],
+    ['a/b\\c', null], ['a/b:c', null], ['a/b?', null], ['a/b#', null], ['a/b@c', null], ['ünï/cödé', null],
+  ];
+
+  it('reads a row with no repository or a source on this computer as one with none', () => {
+    expect(hasRemoteIdentity({ repository: 'acme/app', source_url: 'https://github.com/acme/app.git' })).toBe(true);
+    expect(hasRemoteIdentity({ repository: 'acme/app', source_url: '/work/app' })).toBe(false);
+    expect(hasRemoteIdentity({ repository: 'app' })).toBe(false);
+    expect(hasRemoteIdentity({})).toBe(false);
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)('answers as the paired sidecar’s has_remote_identity() does', () => {
+    const lines = [
+      'import json, sys',
+      'from types import SimpleNamespace',
+      'from cowork.factory.work_item_repositories import has_remote_identity',
+      'rows = json.loads(sys.argv[1])',
+      'print(json.dumps([has_remote_identity(resource=SimpleNamespace(repository=r, source_url=s)) for r, s in rows]))',
+    ];
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', lines.join('\n'), JSON.stringify(rows)],
+      { encoding: 'utf8', timeout: 90_000 });
+    expect(rows.map(([repository, source_url]) => hasRemoteIdentity({ repository, source_url }))).toEqual(JSON.parse(output));
   }, 90_000);
 });

@@ -40,24 +40,24 @@ export type InboxView =
   | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
-/* A Claude Code agent's ask notification, which opens the agent on its
-   Terminal with the ask's card above it: in place in its work item's tab, or
-   in its own tab when one is open (useFactoryWindow). The Inbox's own view
-   stays as it was. */
+/* An agent's ask notification, which opens the agent where its page shows
+   the ask: an Anton agent's Chat, or a Claude Code agent's Terminal with the
+   ask's card above it. It opens in place in its work item's tab, or in its
+   own tab (useFactoryWindow). The Inbox's own view stays as it was. */
 export interface AgentOpening {
   kind: 'agent';
   sessionId: string;
-  workItemId: string;
-  notification: Extract<FactoryNotificationTarget, { kind: 'agent' }>;
+  workItemId: string | null;
+  notification: Extract<FactoryNotificationTarget, { kind: 'agent' | 'coordinator' }>;
 }
 
 /*
- * Whether an agent's ask notification opens the agent rather than its work
- * item's page. Only a hosted Claude Code agent's page shows asks above its
- * Terminal, and only the ones agentPageAsks picks, so any other ask opens the
- * work item's page, which shows it. An ask the store no longer holds still
- * opens the agent. Before the first snapshot the harness is unknown, and the
- * work item's page shows the ask.
+ * Whether a Claude Code agent's ask notification opens the agent rather than
+ * its work item's page. Only a hosted Claude Code agent's page shows asks
+ * above its Terminal, and only the ones agentPageAsks picks, so any other ask
+ * opens the work item's page, which shows it. An ask the store no longer holds
+ * still opens the agent. Before the first snapshot the harness is unknown, and
+ * the work item's page shows the ask.
  */
 export function notificationOpensAgent(target: Extract<FactoryNotificationTarget, { kind: 'agent' }>,
   snapshot: InboxSnapshot | null, asks: readonly FactoryAsk[]): boolean {
@@ -111,7 +111,7 @@ export interface FactoryInbox {
 interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
-  /* Brings the Inbox, or a Claude Code agent's ask, into the main area. */
+  /* Brings the Inbox, or an agent's ask, into the main area. */
   onOpen: (view: InboxView | AgentOpening) => void;
 }
 
@@ -212,9 +212,15 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show(OPEN_LIST);
       return;
     }
-    /* A Claude Code agent's page shows its own asks above its Terminal, so
-       the click opens the agent when that page shows this ask. */
-    if (target.kind === 'agent' && notificationOpensAgent(target, known, asksRef.current)) {
+    /* Desktop main marks an Anton agent's ask from its row (ask-notifier.ts),
+       so the click needs no snapshot: it opens the agent, whose Chat shows
+       the ask, rather than its work item's page or the coordinator's view. */
+    if ((target.kind === 'agent' || target.kind === 'coordinator') && target.anton && target.sessionId) {
+      show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.kind === 'agent' ? target.workItemId : null,
+        notification: target });
+    } else if (target.kind === 'agent' && notificationOpensAgent(target, known, asksRef.current)) {
+      /* A Claude Code agent's page shows its own asks above its Terminal, so
+         the click opens the agent when that page shows this ask. */
       show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.workItemId, notification: target });
     } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });

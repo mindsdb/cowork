@@ -1,10 +1,12 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { authFetch } from '../../api';
+import { ASK_MORE_TIME_PATH } from '../../../../shared/factory-contract';
+import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot } from './types';
 import { AskAnswerRefused, postFactoryAnswer, useFactoryAsks } from './useFactoryAsks';
 import { FactoryAskCards } from './FactoryAskCards';
+import type { ShownChecks } from '../start/useHostedPreflight';
 
 const hostedLaunch = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -12,7 +14,7 @@ vi.mock('../../../platform/host', async importActual => ({
   factoryLaunch: { launch: hostedLaunch, supportsHostedClaude: () => false, readMemory: async () => null },
 }));
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1', submitAnswer: vi.fn() }));
 
 class Stream extends EventTarget {
   static instances: Stream[] = [];
@@ -25,6 +27,13 @@ class Stream extends EventTarget {
     this.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({ kind, data, seq, project_id: 'p1', ...envelope }) }));
   }
 }
+
+/* What a Start click shows before a launch: a warning the user starts past,
+   and the project the checks ran with, which the launch options carry. */
+const shown: ShownChecks = {
+  acknowledgedWarnings: [{ code: 'sideload_no_worktree', level: 'warning' }],
+  checkContext: { projectId: 'p1', flowAgent: 'build' },
+};
 
 const open: FactoryAsk = {
   ask_id: 'ask/1', session_id: 's1', agent_name: 'Build', project_id: 'p1', work_item_id: '12',
@@ -407,6 +416,26 @@ it("tells a view of no model request's telemetry", async () => {
   expect(moved).toHaveBeenCalledOnce();
 });
 
+/* A tray send changes no store a view reads: the Library page that shows
+   the send reads its tray again from its own stream. */
+it("tells a view of no tray send's change, and the Inbox reads nothing for it", async () => {
+  vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const moved = vi.fn();
+  renderHook(() => useFactoryAsks('one', { onStoreMoved: moved, followInbox: true }));
+  await openStream();
+  const stream = Stream.instances[0];
+  const reads = vi.mocked(authFetch).mock.calls.length;
+  vi.useFakeTimers();
+  await act(async () => {
+    stream.frame('tray_send.changed', { page_id: 'p1', send_id: 's1' }, 13);
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(moved).not.toHaveBeenCalled();
+  expect(vi.mocked(authFetch).mock.calls.length).toBe(reads);
+  act(() => stream.frame('mail.sent', {}, 14));
+  expect(moved).toHaveBeenCalledOnce();
+});
+
 it("reads a refused answer's status and detail", async () => {
   const body = { decision: 'start', opened_seq: 12, pick: { model: null, effort: null, ultracode: false }, memory_level: null } as const;
   vi.mocked(authFetch).mockResolvedValueOnce(json({ detail: 'unsupported_start_proposal' }, 422));
@@ -653,6 +682,23 @@ it('starts the accepted proposal from its current opening once, including when t
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(ask.ask_id, undefined, {expectedOpenedSeq: 12, acknowledgedWarnings: undefined});
 });
 
+/* Main runs Claude Code for a launch that names no harness, and the go
+   check then refuses the Codex tab's go. */
+it("names the user's own Codex to main when an answered start launches it", async () => {
+  const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ ask_id: row.ask_id, state: 'answered' }) : json(snapshot([row])));
+  hostedLaunch.mockResolvedValue({ ok: true, agent: { sessionId: 'start-12' } });
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  const body = { decision: 'start' as const, opened_seq: 12, pick: { harness: 'codex_tab' as const, model: null, effort: null, ultracode: false },
+    memory_level: null };
+  await act(async () => { await view.result.current.answer(row.ask_id, body); });
+  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
+    expectedOpenedSeq: 12, acknowledgedWarnings: undefined, harness: 'codex_tab',
+  });
+});
+
 it('recovers a committed proposal answer when its response is lost, for the submitted opening and picks only', async () => {
   const row = { ...open, kind: 'next_agent' as const, opened_seq: 12 };
   const body = { decision: 'start' as const, opened_seq: 12, pick: { model: 'opus', effort: 'low' as const, ultracode: false }, memory_level: null };
@@ -669,8 +715,10 @@ it('recovers a committed proposal answer when its response is lost, for the subm
   await act(async () => { await expect(view.result.current.answer(row.ask_id, body)).rejects.toThrow(); });
   expect(hostedLaunch).not.toHaveBeenCalled();
   recovered = actual;
-  await act(async () => { await view.result.current.answer(row.ask_id, body); });
-  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, { expectedOpenedSeq: 12, acknowledgedWarnings: undefined });
+  await act(async () => { await view.result.current.answer(row.ask_id, body, shown); });
+  expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext,
+  });
 });
 
 it('takes an engine opening’s source from the event and its card’s close time from the closing event', async () => {
@@ -768,6 +816,21 @@ it('keeps the writing hand-off available when Code cannot provide its worktree',
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 
+it('asks for an edit when the sidecar refuses a Codex tab start line that Codex would run as a shell command', async () => {
+  const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
+    ? json({ detail: 'codex_start_line_shell' }, 422) : json(snapshot([row])));
+  const view = renderHook(() => useFactoryAsks('store'));
+  await openStream();
+  await act(async () => {
+    await expect(view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12,
+      pick: { harness: 'codex_tab', model: null, effort: null, ultracode: false }, memory_level: null,
+      start_line: '\u00a0!touch x' })).rejects.toThrow('Edit the start line before starting this agent.');
+  });
+  expect(view.result.current.asks[0]).toMatchObject({ state: 'open' });
+  expect(hostedLaunch).not.toHaveBeenCalled();
+});
+
 it('asks for another Start when the go no longer matches what the card showed', async () => {
   const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12, handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
   vi.mocked(authFetch).mockImplementation(async (_url, options) => options?.method === 'POST'
@@ -783,7 +846,7 @@ it('asks for another Start when the go no longer matches what the card showed', 
   expect(hostedLaunch).not.toHaveBeenCalled();
 });
 
-it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %s click to main before posting any answer', async harness => {
+it.each(['claude_code', 'codex_engine', 'codex_tab'] as const)('sends the edited branch and %s click to main before posting any answer', async harness => {
   const row: FactoryAsk = { ...open, kind: 'next_agent', opened_seq: 12,
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } };
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([row])));
@@ -794,11 +857,11 @@ it.each(['claude_code', 'codex_engine'] as const)('sends the edited branch and %
   const view = renderHook(() => useFactoryAsks('store'));
   await openStream();
   await act(async () => {
-    await expect(view.result.current.answer(row.ask_id, body, [], branch)).rejects.toThrow('The worktree for this agent is unavailable');
+    await expect(view.result.current.answer(row.ask_id, body, shown, branch)).rejects.toThrow('The worktree for this agent is unavailable');
   });
   expect(hostedLaunch).toHaveBeenCalledExactlyOnceWith(row.ask_id, undefined, {
-    expectedOpenedSeq: 12, acknowledgedWarnings: [], branch, branchApproval: body,
-    ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }),
+    expectedOpenedSeq: 12, acknowledgedWarnings: shown.acknowledgedWarnings, checkContext: shown.checkContext, branch, branchApproval: body,
+    ...(harness === 'codex_engine' && { engineWorkItemId: branch.workItemId }), ...(harness === 'codex_tab' && { harness }),
   });
   expect(fetch.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   expect(view.result.current.asks[0].state).toBe('open');
@@ -914,4 +977,228 @@ it("draws a page question's opening as a page question, and reads the snapshot f
   act(() => Stream.instances[0].frame('ask.withdrawn', { ask_id: 'pq_1', opened_seq: 13, reason: 'answered on the page' }, 14));
   await waitFor(() => expect(view.result.current.asks[0]).toMatchObject({ ask_id: 'pq_1', state: 'withdrawn', page_id: 'pg_plan', line: 9, item_key: 'q1' }));
   expect(view.result.current.asks[0].page_title).toBeUndefined();
+});
+
+describe('an Anton ask', () => {
+  const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  /* As cowork-server's anton_stream adapter opens a question: its options
+     carry Anton's values, and the ask names the chat and question it answers. */
+  const antonAsk = (askId: string, questionId: string, fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+    ...open, ask_id: askId, kind: 'question', grant: null, source: 'anton_stream', harness: 'anton', session_id: 'conv-1',
+    conversation_id: 'conv-1', question_id: questionId, summary: 'Which database?', expiry_effect: 'model_told',
+    expires_at: inMinutes(4), questions: [{ text: 'Which database?', multi_select: false, is_other: true, options: [
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+    ...fields,
+  });
+  const factoryPosts = () => vi.mocked(authFetch).mock.calls.filter(([url, init]) => init?.method === 'POST' && String(url).endsWith('/answer'));
+
+  it("answers on Anton's own route, with the Inbox's source only where the view passes it, and shows sent until the close", async () => {
+    const first = antonAsk('anton-1', 'ask:1');
+    const second = antonAsk('anton-2', 'ask:2');
+    let current = snapshot([first, second]);
+    vi.mocked(authFetch).mockImplementation(async () => json(current));
+    vi.mocked(submitAnswer).mockResolvedValue({ accepted: true });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(2));
+    await act(() => view.result.current.answer(first.ask_id, { answers: [{ index: 0, values: ['pg'], text: null }] },
+      undefined, undefined, undefined, undefined, { source: 'inbox' }));
+    expect(submitAnswer).toHaveBeenLastCalledWith('conv-1', 'ask:1', { values: ['pg'] }, { source: 'inbox', signal: expect.any(AbortSignal) });
+    expect(view.result.current.asks.find(row => row.ask_id === first.ask_id)?.sent_at).toEqual(expect.any(String));
+    /* The agent tab and the coordinator panel pass no source. */
+    await act(() => view.result.current.answer(second.ask_id, { answers: [{ index: 0, values: [], text: ' Keep both ' }] }));
+    expect(submitAnswer).toHaveBeenLastCalledWith('conv-1', 'ask:2', { text: 'Keep both' }, { signal: expect.any(AbortSignal) });
+    expect(vi.mocked(submitAnswer).mock.lastCall?.[3]?.source).toBeUndefined();
+    expect(factoryPosts()).toEqual([]);
+    /* Anton's route writes no sent_at on the ask, so a snapshot read before
+       the close keeps the window's own mark. */
+    const reads = vi.mocked(authFetch).mock.calls.length;
+    act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')));
+    await waitFor(() => expect(vi.mocked(authFetch).mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => {});
+    expect(view.result.current.asks.find(row => row.ask_id === first.ask_id)?.sent_at).toEqual(expect.any(String));
+    current = snapshot([second], 13);
+    act(() => Stream.instances[0].frame('ask.answered', { ask_id: first.ask_id, answered_in: 'inbox' }));
+    await waitFor(() => expect(view.result.current.asks.find(row => row.ask_id === first.ask_id)?.state).toBe('answered'));
+  });
+
+  it.each([
+    ['not_found', 'hold_lost'],
+    ['already_answered', 'moved_on'],
+    ['rejected', '400'],
+    ['error', 'Anton answer not sent'],
+  ] as const)("reads Anton's %s as %s, and posts nothing to the Factory's answer route", async (status, expected) => {
+    const anton = antonAsk('anton-1', 'ask:1');
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([anton])));
+    vi.mocked(submitAnswer).mockResolvedValue({ status });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    let refusal: unknown;
+    await act(async () => {
+      refusal = await view.result.current.answer(anton.ask_id, { answers: [{ index: 0, values: ['my'], text: null }] })
+        .then(() => null, (error: unknown) => error);
+    });
+    expect(refusal instanceof AskAnswerRefused && refusal.reason ? refusal.reason : (refusal as Error).message).toBe(expected);
+    expect(view.result.current.asks[0]).toMatchObject({ state: 'open', submitting: false, movedOn: status === 'already_answered' });
+    expect(factoryPosts()).toEqual([]);
+  });
+
+  it("answers an Anton ask that closed since its card drew on Anton's route, never the Factory's", async () => {
+    const anton = antonAsk('anton-1', 'ask:1');
+    let current = snapshot([anton]);
+    vi.mocked(authFetch).mockImplementation(async () => json(current));
+    vi.mocked(submitAnswer).mockResolvedValue({ status: 'not_found' });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    current = snapshot([], 13);
+    act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')));
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(0));
+    await act(async () => {
+      await view.result.current.answer(anton.ask_id, { answers: [{ index: 0, values: ['pg'], text: null }] }).catch(() => {});
+    });
+    expect(submitAnswer).toHaveBeenCalledOnce();
+    expect(factoryPosts()).toEqual([]);
+  });
+
+  it("asks for More time on the Factory's more-time route, and shows the deadline the next snapshot names", async () => {
+    const anton = antonAsk('anton-1', 'ask:1');
+    const later = inMinutes(9);
+    let current = snapshot([anton]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([{ ...anton, expires_at: later }], 13);
+      return json({ ask_id: anton.ask_id, expires_at: later });
+    });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(anton.ask_id, { more_time: true }));
+    /* The sidecar's route, as the paired contract test pins ASK_MORE_TIME_PATH. */
+    expect(authFetch).toHaveBeenCalledWith('http://localhost' + ASK_MORE_TIME_PATH.replace('{ask_id}', 'anton-1'),
+      { method: 'POST', signal: expect.any(AbortSignal) });
+    await waitFor(() => expect(view.result.current.asks[0].expires_at).toBe(later));
+    expect(submitAnswer).not.toHaveBeenCalled();
+    expect(factoryPosts()).toEqual([]);
+  });
+
+  /* ASK_MORE_TIME_PATH carries an id the way every other ask route does:
+     a plain id as it is, any other as ~ and its base64url bytes. */
+  it.each([
+    ['anton-1', 'anton-1/more-time'],
+    ['~old', '~fm9sZA/more-time?id_encoding=base64url'],
+    ['📝/id', '~8J-TnS9pZA/more-time?id_encoding=base64url'],
+  ])('asks for More time on %s through its canonical URL', async (id, expected) => {
+    const anton = antonAsk(id, 'ask:1');
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => init?.method === 'POST'
+      ? json({ ask_id: id, expires_at: inMinutes(9) }) : json(snapshot([anton])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(() => view.result.current.answer(id, { more_time: true }));
+    expect(vi.mocked(authFetch).mock.calls.find(([, init]) => init?.method === 'POST')?.[0])
+      .toBe('http://localhost/api/v1/factory/asks/' + expected);
+  });
+
+  it('refuses More time for an ask that is not Anton’s without posting anything', async () => {
+    vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    await act(async () => {
+      await expect(view.result.current.answer(open.ask_id, { more_time: true })).rejects.toThrow('More time is for an Anton ask');
+    });
+    expect(vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([]);
+  });
+
+  /* Only a 409 that names moved_on means Anton stopped waiting; any other
+     refusal is More time's own failure, which the card shows. */
+  it.each([
+    [403, { detail: 'window_proof_required' }],
+    [404, { detail: 'not_found' }],
+    [422, { detail: 'invalid' }],
+    [409, { reason: 'other' }],
+  ] as const)('refuses More time on a %s, and keeps the ask open and not moved on', async (status, body) => {
+    const anton = antonAsk('anton-1', 'ask:1');
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => init?.method === 'POST' ? json(body, status) : json(snapshot([anton])));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toHaveLength(1));
+    let refusal: unknown;
+    await act(async () => {
+      refusal = await view.result.current.answer(anton.ask_id, { more_time: true }).then(() => null, (error: unknown) => error);
+    });
+    expect(refusal).toBeInstanceOf(AskAnswerRefused);
+    expect(refusal).toMatchObject({ status, reason: null });
+    expect(view.result.current.asks[0]).toMatchObject({ state: 'open', submitting: false, movedOn: false, expires_at: anton.expires_at });
+  });
+
+  it('keeps an Anton ask that expired before the visit in the expired history', async () => {
+    const expired = antonAsk('anton-1', 'ask:1', { state: 'expired', closed_at: '2026-12-02T11:05:00Z' });
+    vi.mocked(authFetch).mockImplementation(async () => json({ ...snapshot([]), recent_expired_asks: [expired] }));
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks).toEqual([expect.objectContaining({ ask_id: 'anton-1', state: 'expired' })]));
+  });
+
+  /* The work item's page and the agent's tab each draw the same ask from the
+     window's one store, so More time's new deadline and a moved-on mark reach
+     both copies, whichever copy asked. */
+  it("moves the deadline in both copies of the card, and marks both moved on when Anton stopped waiting", async () => {
+    const anton = antonAsk('anton-1', 'ask:1');
+    const later = inMinutes(9);
+    let current = snapshot([anton]);
+    let refuse = false;
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      if (refuse) return json({ reason: 'moved_on' }, 409);
+      current = snapshot([{ ...anton, expires_at: later }], 13);
+      return json({ ask_id: anton.ask_id, expires_at: later });
+    });
+    function Views() {
+      const { asks, answer } = useFactoryAsks('one');
+      return <>
+        <section aria-label="Work item page"><FactoryAskCards asks={asks} onOpenTerminal={vi.fn()}
+          onAnswer={(askId, body, shownChecks, branch, worktree, codexCheckouts) =>
+            answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: 'inbox' })} /></section>
+        <section aria-label="Agent tab"><FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} /></section>
+      </>;
+    }
+    render(<Views />);
+    await openStream();
+    const waits = (minutes: number) => `Anton waits ${minutes} more min, then ends its turn without an answer · More time adds 5 minutes`;
+    expect(await screen.findAllByText(waits(4))).toHaveLength(2);
+    const [page] = screen.getAllByRole('button', { name: 'More time' });
+    await waitFor(() => expect(page).toBeEnabled());
+    fireEvent.click(page);
+    await waitFor(() => expect(screen.getAllByText(waits(9))).toHaveLength(2));
+    refuse = true;
+    fireEvent.click(screen.getAllByRole('button', { name: 'More time' })[1]);
+    await waitFor(() => expect(screen.getAllByText(/· Agent reports it moved on$/)).toHaveLength(2));
+    expect(screen.queryByText(waits(9))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    for (const button of screen.getAllByRole('button', { name: 'More time' })) expect(button).toBeDisabled();
+  });
+});
+
+it('closes a Codex engine ask and an Anton ask a restart withdrew as Cowork restarted from the snapshot alone', async () => {
+  /* A window that loads after a quit and relaunch never hears the ask.withdrawn. */
+  const restarted = { state: 'withdrawn', withdrawal_reason: 'Cowork restarted', closed_at: '2026-12-02T11:04:00Z' } as const;
+  const engine: FactoryAsk = { ...open, ...restarted, ask_id: 'engine', source: 'engine', harness: 'codex_engine', opened_seq: 12 };
+  const anton: FactoryAsk = { ...open, ...restarted, ask_id: 'anton', source: 'anton_stream', harness: 'anton', kind: 'question',
+    grant: null, conversation_id: 's1', question_id: 'ask:1', opened_seq: 13, summary: 'Which database?',
+    questions: [{ text: 'Which database?', options: [], multi_select: false, is_other: true }] };
+  /* Another harness's withdrawn ask is no card the snapshot restores. */
+  const hook: FactoryAsk = { ...open, ...restarted, ask_id: 'hook', source: 'hook', harness: 'claude_code', opened_seq: 14 };
+  vi.mocked(authFetch).mockImplementation(async () => json({ ...snapshot([], 14), recent_restarted_asks: [engine, anton, hook] }));
+  function View() {
+    const { asks, answer } = useFactoryAsks('one');
+    return <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />;
+  }
+  render(<View />);
+  await openStream();
+  await waitFor(() => expect(screen.getAllByText(/· Cowork restarted$/)).toHaveLength(2));
+  expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
 });

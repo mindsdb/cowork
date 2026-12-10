@@ -184,3 +184,11 @@ it('keeps the chat composer\'s visible "Agents" word and plain harness name', ()
   const trigger = screen.getByRole('button', { name: 'Agents Claude' });
   expect(within(trigger).getByText('Agents')).not.toHaveClass('sr-only');
 });
+
+it('maps each Start path to its harness and back, and reads no harness as Claude Code', async () => {
+  const { pathHarness, startPath } = await import('./harnessOptions');
+  const { START_HARNESSES } = await import('../../../../shared/factory-contract');
+  expect((['claudeOwn', 'codexMindsHub', 'codexOwn'] as const).map(pathHarness)).toEqual(['claude_code', 'codex_engine', 'codex_tab']);
+  for (const harness of START_HARNESSES) expect(pathHarness(startPath(harness))).toBe(harness);
+  expect(startPath()).toBe('claudeOwn');
+});

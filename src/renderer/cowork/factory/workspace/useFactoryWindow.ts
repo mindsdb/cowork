@@ -19,16 +19,19 @@ interface WindowOptions {
 }
 
 /*
- * A Claude Code agent's ask notification opens the agent on its Terminal, in
- * place in its work item's tab from that tab's root, unless the agent has its
- * own tab open, which takes focus instead. The root carries the notification,
- * so a click from an older store closes the tab (expireNotifications), and the
- * agent's visit carries it so its page shows the ask's card first.
+ * An agent's ask notification opens the agent where its page shows the ask: an
+ * Anton agent on its Chat, and a Claude Code agent on its Terminal with the
+ * ask's card first. It opens in place in its work item's tab, from that tab's
+ * root, unless the agent has its own tab open, which takes focus instead, or
+ * has no work item. The root carries the notification, so a click from an
+ * older store closes the tab (expireNotifications), and a Claude Code agent's
+ * visit carries it too, so its page shows the ask's card first.
  */
 export function openAgentOpening(tabs: Pick<WorkspaceTabs, 'layout' | 'open'>, next: AgentOpening): void {
-  const agent: WorkspaceRoute = { kind: 'agent', id: next.sessionId, section: 'terminal', notification: next.notification };
-  if (paneFor(tabs.layout, routeKey(agent)) >= 0) {
-    tabs.open(agent, { atRoot: true });
+  const agent: WorkspaceRoute = next.notification.anton ? { kind: 'agent', id: next.sessionId }
+    : { kind: 'agent', id: next.sessionId, section: 'terminal', notification: next.notification };
+  if (!next.workItemId || paneFor(tabs.layout, routeKey(agent)) >= 0) {
+    tabs.open({ ...agent, notification: next.notification }, { atRoot: true });
     return;
   }
   const item: WorkspaceRoute = { kind: 'workItem', id: next.workItemId, notification: next.notification };

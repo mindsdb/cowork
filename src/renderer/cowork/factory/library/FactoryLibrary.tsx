@@ -30,6 +30,7 @@ import {
   FileRestoreLine, MissingFileLine, showsFileOutcome, useFileRestore, useFocusFallback, type FileRestoreOutcome,
   WatcherStoppedNotice,
 } from './PageFileLines';
+import { pruneDrafts } from './pageDraft';
 import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences, useLibrarySearch } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
@@ -271,6 +272,13 @@ export function ProjectLibrary({ projectId, projectName, serverOnline, projectSe
   const location = history.at(-1);
   const { pages, listing, trash, waiting, moving, move, written, trayChanges, epoch, loading, error, stale, loadedAt, retry, invalidate, watcherStopped, fileRead, listRead } =
     useLibraryPages(projectId, listen, location?.unlisted?.project_id);
+  /* Each read of the project's whole list, the Trash and the reminded pages
+     included, proves gone a page it no longer holds, and that page's stored
+     draft goes. The tabs, the search and the filters never narrow it. */
+  useEffect(() => {
+    if (projectId === null || listRead === undefined) return;
+    pruneDrafts(projectId, new Set([...pages, ...trash, ...waiting].map(page => page.page_id)));
+  }, [projectId, listRead, pages, trash, waiting]);
   const [waitingOpen, setWaitingOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
   const waitingView = waitingOpen && !trashOpen;

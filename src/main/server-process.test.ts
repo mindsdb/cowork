@@ -18,6 +18,8 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import type { BeforeSendResponse } from 'electron';
+import type { HookRunEnd } from './factory/cowork-hook';
+import type { TerminalWriteReceipt } from './factory/terminal-typing';
 import { installHookShim } from './factory/hook-shim';
 import { installWarmHookShim } from './factory/hook-relay';
 import { listenToClaudeHooks } from './factory/hook-taps';
@@ -962,13 +964,31 @@ describe('dev-mode uv resolution', () => {
       const listener = vi.fn();
       const unlisten = listenToClaudeHooks(listener);
       const hook = {
-        event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolCall: null, agentId: null,
-        startedAt: 0, promptHead: null,
+        event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolUseId: null,
+        toolCall: null, agentId: null, startedAt: 0, promptHead: null,
       };
-      tap('relay-session', hook);
+      /* The end of a hook's run that has not ended. */
+      const running = new Promise<HookRunEnd>(() => undefined);
+      expect(tap('relay-session', hook, running)).toBeNull();
       unlisten();
       expect(terminalInputCounter().keysSince('relay-session', mark)).toBe(true);
       expect(listener).toHaveBeenCalledExactlyOnceWith('relay-session', hook);
+      /* A PreToolUse marks the tool pending, and the relay answers it once
+         Cowork's Enter on its way to the pty has its receipt. */
+      let land: (receipt: TerminalWriteReceipt) => void = () => undefined;
+      terminalInputCounter().coworkEnterSent('relay-session', new Promise<TerminalWriteReceipt>((resolve) => { land = resolve; }));
+      const wait = tap('relay-session', { ...hook, event: 'PreToolUse', toolName: null, toolUseId: 'toolu_1' }, running);
+      expect(wait).toBeInstanceOf(Promise);
+      expect(terminalInputCounter().toolPending('relay-session')).toBe(true);
+      land({ writtenAt: new Date().toISOString() });
+      await wait;
+      /* A call's mark clears once its ask closes, from the end of the hook's
+         run that the relay hands over. */
+      tap('relay-session', { ...hook, event: 'PostToolUse', toolName: null, toolUseId: 'toolu_1' }, running);
+      tap('relay-session', { ...hook, event: 'PreToolUse', toolUseId: 'toolu_2', toolCall: 'call-2' }, running);
+      tap('relay-session', { ...hook, toolCall: 'call-2' }, Promise.resolve<HookRunEnd>('cancelled'));
+      expect(terminalInputCounter().toolPending('relay-session')).toBe(true);
+      await vi.waitFor(() => expect(terminalInputCounter().toolPending('relay-session')).toBe(false));
       terminalInputCounter().forget('relay-session');
       child.emit('exit', 0, null);
       expect(stop).toHaveBeenCalledOnce();
@@ -977,7 +997,7 @@ describe('dev-mode uv resolution', () => {
     }
   });
 
-  it('keeps the installed cold hook command when the optional relay cannot bind', async () => {
+  it('keeps the installed cold hook command when the optional relay cannot bind, and logs why', async () => {
     enterDevMode();
     setPlatform('darwin');
     envState.kind = 'dev';
@@ -987,12 +1007,24 @@ describe('dev-mode uv resolution', () => {
       setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
       expect(installHookShim).toHaveBeenCalledWith(accountState.dataRoot);
       expect(installWarmHookShim).toHaveBeenCalledWith(accountState.dataRoot, expect.any(Function));
+      /* A relay that can't start leaves the hooks without the tap, which the
+         warning names. */
+      const logged = warn.mock.calls.flatMap(([line]) => {
+        try {
+          return [JSON.parse(String(line)) as { event: string; log_level: string }];
+        } catch {
+          return [];
+        }
+      });
+      expect(logged).toContainEqual(expect.objectContaining({ event: 'factory_hook_relay_unavailable', log_level: 'WARNING' }));
       child.emit('exit', 0, null);
     } finally {
+      warn.mockRestore();
       envState.kind = 'prod';
     }
   });

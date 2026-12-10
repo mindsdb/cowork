@@ -897,6 +897,7 @@
     "addCredits": "クレジットを追加",
     "errors": {
       "creditsRequired": "閲覧者分析を収集するにはクレジットを追加してください。",
+      "creditsRequiredMember": "閲覧者分析にはクレジットが必要です。組織の管理者に残高の追加を依頼してください。",
       "trackingOff": "先に閲覧者分析をオンにしてください。",
       "saveFailed": "設定を保存できませんでした。"
     }

@@ -1,12 +1,12 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './e2e', testMatch: ['library-reader.spec.ts', 'library-versions.spec.ts', 'library-images.spec.ts', 'library-needs-word.spec.ts'],
+  testDir: './e2e', testMatch: ['library-reader.spec.ts', 'library-versions.spec.ts', 'library-images.spec.ts', 'library-needs-word.spec.ts', 'library-editor.spec.ts'],
   workers: 1, timeout: 30_000, reporter: 'list',
-  use: { baseURL: 'http://127.0.0.1:5367', viewport: { width: 1280, height: 720 }, trace: 'retain-on-failure' },
+  use: { baseURL: 'http://127.0.0.1:5369', viewport: { width: 1280, height: 720 }, trace: 'retain-on-failure' },
   webServer: {
     command: 'npx vite build --config e2e/library-reader/vite.config.ts && npx vite preview --config e2e/library-reader/vite.config.ts',
-    url: 'http://127.0.0.1:5367',
+    url: 'http://127.0.0.1:5369',
     timeout: 300_000,
   },
 });

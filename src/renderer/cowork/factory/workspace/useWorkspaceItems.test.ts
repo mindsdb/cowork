@@ -91,3 +91,30 @@ it.each(['welcome', 'start'] as const)('opens the agent in place over its work i
   act(() => result.current.tabs.history(-1));
   expect(result.current.tabs.route).toEqual({ kind: 'workItem', id: '12' });
 });
+
+/* Its trust step shows only in Terminal, and Chat isn't on this build. */
+it("opens a Codex tab's trust-step launch on Terminal, and an ordinary launch on Chat", () => {
+  const trust: HostedAgentInfo = { ...next, harness: 'codex_tab', trustStep: true };
+  const { result } = mount();
+  act(() => result.current.tabs.open({ kind: 'inbox' }, { otherPane: true }));
+  act(() => result.current.items.started('inbox', '12', trust));
+  expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'review', section: 'terminal' });
+
+  act(() => result.current.tabs.open({ kind: 'agent', id: 'build' }));
+  act(() => result.current.items.started('agent:build', '12', { ...trust, sessionId: 'debug', trustStep: false }));
+  expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'debug' });
+});
+
+it("opens a coordinator's trust-step launch on Terminal from its broadcast", () => {
+  const opened = vi.spyOn(factoryLaunch, 'onOpened');
+  try {
+    const { result } = mount();
+    const coordinator: HostedAgentInfo = { ...next, harness: 'codex_tab', sessionId: 'coord-1', workItemId: null, flowAgent: 'coordinator' };
+    act(() => opened.mock.lastCall![0]({ ...coordinator, trustStep: true }));
+    expect(result.current.tabs.route).toEqual({ kind: 'agent', id: 'coord-1', section: 'terminal' });
+    act(() => opened.mock.lastCall![0]({ ...coordinator, sessionId: 'coord-2' }));
+    expect(result.current.tabs.route).toStrictEqual({ kind: 'agent', id: 'coord-2' });
+  } finally {
+    opened.mockRestore();
+  }
+});

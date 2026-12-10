@@ -344,7 +344,7 @@ interface TrayWords {
   screen: Record<string, string>;
   watch: { restarted: string; restartedAsk: string; restartedWorking: string; hooks: string };
   stopped: { cleared: string; leftover: string };
-  sent: { notDelivered: string; stoppedByHook: string; resolve: string; takeBack: string };
+  sent: { notDelivered: string; resolve: string; takeBack: string };
 }
 
 function trayWords(locale: string): TrayWords {
@@ -410,7 +410,7 @@ const FAILURES = [['unavailable', 'failed'], ['page_check_failed', 'page_check_f
 const SENT_ROW_WORDS: Record<string, (words: TrayWords) => string> = {
   taken_back: words => words.reasons.taken_back,
   not_delivered: words => words.sent.notDelivered,
-  stopped_by_hook: words => words.sent.stoppedByHook,
+  stopped_by_hook: words => words.reasons.stopped_by_hook,
   taken_back_by_user: words => words.reasons.taken_back_by_user,
 };
 const sentRowWords = (words: TrayWords, reason: string): string | null => SENT_ROW_WORDS[reason]?.(words) ?? null;
@@ -581,7 +581,7 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
 
   await tray.locator('[data-tray-tab="sent"]').click();
   await expect(tray.getByRole('tab', { name: 'Sent 1' })).toBeVisible();
-  await expect(row).toHaveAttribute('data-taken-back', '');
+  await expect(row).toHaveAttribute('data-returned', 'taken_back_by_user');
   await fitsTheTray(row.locator('p').nth(1), returned, 'the Back to tray words on the Sent row');
   await expect(row.getByRole('button')).toHaveCount(0);
   /* The taken-back row draws the board's amber attention border. */
@@ -598,25 +598,26 @@ test('Back to tray returns a send\'s notes to the Notes tab and keeps its row in
   await tray.locator('[data-tray-tab="sent"]').click();
   await expect(tray.getByRole('tab', { name: 'Sent 1' })).toBeVisible();
   const kept = tray.locator('[data-send-id="send-returned"]');
-  await expect(kept).toHaveAttribute('data-taken-back', '');
+  await expect(kept).toHaveAttribute('data-returned', 'taken_back_by_user');
   await expect(kept).toContainText(returned);
   await expect(kept.getByRole('button')).toHaveCount(0);
 
-  /* A send that came back on its own draws its row from the notes list's
-     return, with the same head, state line and amber border. */
+  /* A send that came back on its own lists as returned while its note is in
+     the tray, with the same head, state line and amber border. */
   await page.goto('/?tray=sends&reason=stopped_by_hook&theme=dark');
   await page.getByRole('button', { name: 'Tray, 1 note' }).click();
   await tray.locator('[data-tray-tab="sent"]').click();
   const stopped = tray.locator('[data-send-id="send-returned"]');
-  await expect(stopped).toContainText(named(words.sent.stoppedByHook));
+  await expect(stopped).toContainText(named(words.reasons.stopped_by_hook));
   await expectBoardRow(stopped);
   expectColor(await stopped.evaluate(el => getComputedStyle(el).borderTopColor), BOARD_ATTENTION, 'the returned row\'s border');
 });
 
 /* The page's kind sits in a chip above the title, and the byline under it
    names the work item as a link (ENG-5152), inside the reader's column, so
-   the header is taller than before them. The selection toolbar, the Tray
-   button, the marks' numbers and an open note box must still sit where they
+   the header is taller than before them. The Tray button leads the page's
+   actions in the row the chip starts, above the title. The selection
+   toolbar, the Tray button, the marks' numbers and an open note box must still sit where they
    belong, and a header that grows later must carry the numbers, the toolbar
    and the note box with the page, the note box with its typed words. */
 test('the kind chip, the byline link and a header that grows leave the toolbar, the Tray button, the numbers and the note box in place', async ({ page }) => {
@@ -630,9 +631,9 @@ test('the kind chip, the byline link and a header that grows leave the toolbar, 
   await expect(itemLink).toBeVisible();
   const [chipBox, titleBox, buttonBox, linkBox] = [(await chip.boundingBox())!, (await title.boundingBox())!,
     (await trayButton.boundingBox())!, (await itemLink.boundingBox())!];
-  expect(buttonBox.y, 'the Tray button sits below the chip').toBeGreaterThanOrEqual(chipBox.y + chipBox.height);
-  expect(buttonBox.y, 'the Tray button sits on the title row').toBeLessThan(titleBox.y + titleBox.height);
-  expect(buttonBox.y + buttonBox.height).toBeGreaterThan(titleBox.y);
+  expect(buttonBox.y, 'the Tray button sits on the chip\'s row').toBeLessThan(chipBox.y + chipBox.height);
+  expect(buttonBox.y + buttonBox.height, 'the Tray button sits on the chip\'s row').toBeGreaterThan(chipBox.y);
+  expect(buttonBox.y + buttonBox.height, 'the Tray button sits above the title').toBeLessThanOrEqual(titleBox.y);
   /* The byline's link sits under the title, clear of the Tray button. */
   expect(linkBox.y, 'the byline link sits under the title').toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
   expect(linkBox.x + linkBox.width <= buttonBox.x || linkBox.y >= buttonBox.y + buttonBox.height,

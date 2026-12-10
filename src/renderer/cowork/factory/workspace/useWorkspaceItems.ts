@@ -9,6 +9,12 @@ import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { routeKey, selectedTab, type WorkspaceRoute } from './workspaceModel';
 import type { WorkspaceTabs } from './useWorkspaceTabs';
 
+/* A Codex tab's trust step shows only in its Terminal, so its tab opens
+   there. Every other launch opens on Chat. */
+function opensOnTerminal(agent: FactoryAgentInfo): boolean {
+  return agent.harness !== 'codex_engine' && agent.trustStep === true;
+}
+
 export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: FactoryInbox, restoredKeys: string[] | null, active: boolean,
   enabled: boolean, bringToFront: () => void) {
   const { t } = useTranslation('factory');
@@ -40,7 +46,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
       /* Work-item launches navigate through the initiating card's receipt. */
       if (agent.workItemId) return;
       live.current.remember(agent);
-      live.current.openAgent(agent.sessionId, false);
+      live.current.openAgent(agent.sessionId, opensOnTerminal(agent));
     });
     return () => { unselect(); unsubscribe(); };
   }, [enabled, scope]);
@@ -48,7 +54,7 @@ export function useWorkspaceItems(scope: string, tabs: WorkspaceTabs, inbox: Fac
     if (!active || current.current !== visit || visit.key !== sourceKey || id !== agent.workItemId) return;
     remember(agent);
     const itemRoute: WorkspaceRoute = { kind: 'workItem', id };
-    const agentRoute: WorkspaceRoute = { kind: 'agent', id: agent.sessionId };
+    const agentRoute: WorkspaceRoute = { kind: 'agent', id: agent.sessionId, ...(opensOnTerminal(agent) && { section: 'terminal' as const }) };
     if (tabs.route?.kind === 'start' || tabs.route?.kind === 'welcome' || tabs.route?.kind === 'inbox') {
       if (!inbox.latest.some(entry => entry.item.id === id)) inbox.load.retry();
       /* The agent opens in place in its work item's tab, so Back shows the work item's page. */

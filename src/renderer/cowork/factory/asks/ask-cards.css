@@ -79,6 +79,11 @@
   outline-offset: 2px;
 }
 .factory-ask .code-decision-tray__question { color: var(--ink); font: 500 13.5px/1.45 var(--font-sans); }
+/* An Anton ask's wait, in D-Expiry's muted sub line: 12px --ink-3. In the
+   light theme --ink-3 falls to 4.48:1 on the card's amber tint over --bg,
+   below WCAG AA, so the line takes --ink-2 there. */
+.factory-ask .factory-ask__waits { color: var(--ink-3); font-size: 12px; }
+body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--ink-2); }
 /* A grant's command, paths and hosts show in full, wrapped, never cut short. */
 .factory-ask .code-decision-tray__question code {
   color: var(--ink);
@@ -169,6 +174,11 @@
   background: none;
   color: var(--ink-3);
   font-size: 12px;
+}
+/* A closed Anton card keeps its text and takes the closed row's frame. */
+.factory-ask--closed {
+  border-color: color-mix(in srgb, var(--border-01) 60%, transparent);
+  background: none;
 }
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }

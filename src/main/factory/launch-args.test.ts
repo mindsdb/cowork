@@ -26,6 +26,7 @@ function input(overrides: Partial<ClaudeArgsInput> = {}): ClaudeArgsInput {
     ultracode: false,
     permissionMode: null,
     extraDirs: [],
+    coworkTools: 'flags',
     startLine: 'Start work on the linked issue',
     ...overrides,
   };
@@ -92,6 +93,16 @@ describe('buildClaudeArgs', () => {
       '--append-system-prompt-file', `${FOLDER}/memory.md`,
       '--', 'Start work on the linked issue',
     ]);
+  });
+
+  /* Claude Code exits 1 on either flag under disableSideloadFlags. */
+  it.each(['local_entry', 'none'] as const)('leaves out --plugin-dir and --mcp-config and keeps every other flag for %s', (coworkTools) => {
+    const full = { model: 'opus', effort: 'high', permissionMode: 'default', extraDirs: ['/w/two'] };
+    const locked = args({ ...full, coworkTools });
+    expect(locked).not.toContain('--plugin-dir');
+    expect(locked).not.toContain('--mcp-config');
+    expect(locked).toEqual(args(full).filter((arg, at, all) => ![arg, all[at - 1]].some((a) => a === '--plugin-dir' || a === '--mcp-config')));
+    expect(operands(locked)).toEqual(['Start work on the linked issue']);
   });
 
   it('adds model, effort, permission mode and one --add-dir per extra repository before --', () => {
@@ -255,7 +266,9 @@ describe('buildClaudeArgs', () => {
 /* A relaunch's lists end on an option's value, so claude reads no prompt
    and waits at its own: nothing starts a turn until the user types. */
 describe("a relaunch's argument lists", () => {
-  const relaunch = { name: 'build-12b', harnessSessionId: HARNESS_ID, sessionFolder: FOLDER, permissionMode: 'default', extraDirs: ['/w/one', '/w/two'] } as const;
+  const relaunch = {
+    name: 'build-12b', harnessSessionId: HARNESS_ID, sessionFolder: FOLDER, permissionMode: 'default', extraDirs: ['/w/one', '/w/two'], coworkTools: 'flags',
+  } as const;
 
   it('give claude no prompt on a resume', () => {
     for (const resumeEffort of ['xhigh', null]) {

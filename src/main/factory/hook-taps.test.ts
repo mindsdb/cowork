@@ -3,8 +3,8 @@ import type { ClaudeHookSeen } from './cowork-hook';
 import { claudeHookSeen, listenToClaudeHooks } from './hook-taps';
 
 const HOOK: ClaudeHookSeen = {
-  event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolCall: null,
-  agentId: null, startedAt: 1_000, promptHead: 'snda',
+  event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
+  toolCall: null, agentId: null, startedAt: 1_000, promptHead: 'snda',
 };
 
 describe("the relay's hook listeners", () => {

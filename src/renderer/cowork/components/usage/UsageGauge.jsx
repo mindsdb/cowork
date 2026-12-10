@@ -14,7 +14,7 @@ import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { host } from '../../../platform/host';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
 import { useAccountUser } from '../../hooks/useAccountUser';
-import { offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, offersBilling } from '../../lib/billingLinks';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -168,9 +168,12 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   const upgrade = useUpgradeOffer();
   const user = useAccountUser(false);
   const personal = user?.orgIsPersonal !== false;
-  // Only someone who can't add funds is asked to have an owner do it: a
-  // team organization's billing owner can add them.
-  const billingOwner = useHubUsageContext()?.usage?.isBillingOwner === true;
+  // Only a member who can't add funds is asked to have an admin do it, in a
+  // team organization or someone else's personal one.
+  const hubRead = useHubUsageContext()?.usage;
+  const asksAdmin = asksAdminForFunds(hubRead);
+  // Balance use is the plan owner's setting (ENG-4707), not a wallet permission.
+  const billingOwner = hubRead?.isBillingOwner === true;
   const offerTier = upgrade.tier && upgrade.canOffer(upgrade.tier) ? upgrade.tier : null;
   const consoleLink = useConsoleLink();
 
@@ -194,6 +197,14 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   };
   // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
   const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
+  /* Who is asked to have someone else act. With balance use off (ENG-4707),
+     money alone won't help: anyone but the plan's owner asks an owner to turn
+     it on. Otherwise a member who can't add funds asks an admin to. */
+  const askLine = gauge.balanceUseOff
+    ? (!personal && !billingOwner
+      ? (gauge.balance?.empty && asksAdmin ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')
+      : null)
+    : (asksAdmin ? 'usageGauge.askOwner' : null);
   const turnOnBalanceUse = () => {
     trackBillingOpened('balance_use_off');
     host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner: billingOwner })));
@@ -216,10 +227,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           )}
         </div>
       )}
-      {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
+      {gauge.willStop && copy.showsMoney && askLine && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
-          {/* With balance use off, money alone won't help: the owner has to turn it on (ENG-4707). */}
-          {t(!gauge.balanceUseOff ? 'usageGauge.askOwner' : gauge.balance?.empty ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')}
+          {t(askLine)}
         </div>
       )}
       {gauge.balance && copy.showsMoney && (

@@ -19,11 +19,11 @@ const styles = {
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
 };
 
-function FactorySearchModal({ open, onClose, openTab }) {
+function FactorySearchModal({ open, onClose, openTab, models }) {
   const { t, i18n } = useTranslation('factory');
   const [query, setQuery] = useState('');
   const { results, busy, error, complete } = useSearchLookup(open, query, searchFactory);
-  const groups = useMemo(() => searchGroups(results, t, i18n.language), [results, t, i18n.language]);
+  const groups = useMemo(() => searchGroups(results, t, i18n.language, models), [results, t, i18n.language, models]);
   const selected = useRef(null);
   useEffect(() => { if (open) selected.current = null; }, [open]);
   function finalFocus() {
@@ -76,8 +76,8 @@ function FactorySearchModal({ open, onClose, openTab }) {
   );
 }
 
-export function WorkspaceSearchModal({ factory, accountKey, openTab, ...props }) {
+export function WorkspaceSearchModal({ factory, accountKey, openTab, factoryModels, ...props }) {
   /* A palette belongs to one workspace and account, even when an earlier query is still in flight. */
-  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openTab={openTab} />
+  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openTab={openTab} models={factoryModels} />
     : <SearchModal key={accountKey} {...props} />;
 }

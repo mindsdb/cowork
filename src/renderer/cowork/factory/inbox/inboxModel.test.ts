@@ -174,6 +174,12 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
   });
 
+  it("keeps each agent row's harness it knows, the user's own Codex included, and reads another as none", () => {
+    const harnesses = ['claude_code', 'codex_engine', 'codex_tab', 'anton', 'a_newer_harness'];
+    const body = { epoch: 1, as_of_seq: 3, sessions: harnesses.map(harness => agent(harness, null, { harness: harness as never })) };
+    expect(parseInboxSnapshot(body).sessions.map(row => row.harness)).toEqual(['claude_code', 'codex_engine', 'codex_tab', 'anton', null]);
+  });
+
   it("reads an ask's proposal, and a proposal out of the contract's shape as an error", () => {
     const proposal = {
       flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
@@ -248,6 +254,33 @@ describe('the snapshot', () => {
     ]);
     expect(parsed.open_asks[0].questions).toEqual([question]);
     expect(parsed.recent_expired_asks?.[0].source).toBe('mcp');
+  });
+
+  it("reads an Anton ask's chat, question and option values, and any of them out of shape as an error", () => {
+    const question = { text: 'Which database?', multi_select: false, is_other: true, options: [
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null, value: null },
+    ] };
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('anton', {
+      kind: 'question', source: 'anton_stream', harness: 'anton', questions: [question] }), conversation_id: 'conv-1', question_id: 'ask:1', ...fields }] })
+      .open_asks[0];
+    const parsed = read({});
+    expect(parsed).toMatchObject({ conversation_id: 'conv-1', question_id: 'ask:1', source: 'anton_stream' });
+    expect(parsed.questions[0].options).toEqual([
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null },
+    ]);
+    expect(read({ conversation_id: null, question_id: undefined })).toMatchObject({ conversation_id: null });
+    for (const fields of [{ conversation_id: 7 }, { question_id: {} },
+      { questions: [{ ...question, options: [{ label: 'Postgres', description: null, value: 1 }] }] }]) {
+      expect(() => read(fields), JSON.stringify(fields)).toThrow(MalformedBody);
+    }
+  });
+
+  it("reads an Anton agent's row with its harness, and the line for a deleted chat", () => {
+    const rows = parseInboxSnapshot({ ...fourGroups(), sessions: [
+      agent('conv-1', 'wi_1', { harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted' }),
+      { ...agent('later', 'wi_2'), harness: 'a_newer_harness' },
+    ] }).sessions;
+    expect(rows.map(row => [row.harness, row.line_code])).toEqual([['anton', 'chat_deleted'], [null, 'working']]);
   });
 
   it("reads an ask's terminal reason, and a reason a newer sidecar adds as none", () => {

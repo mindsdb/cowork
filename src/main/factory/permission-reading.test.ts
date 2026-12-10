@@ -289,8 +289,11 @@ describe('the Claude Code reading', () => {
       expect(await readClaude(files, {}, { baseRef: 'main' })).toEqual(claudeReading({}));
     });
 
-    it('says a failed git read went unread, apart from the files that stop Start, and keeps the user’s warning', async () => {
-      const readGitBlob = vi.fn<PermissionReadingSources['readGitBlob']>(async () => { throw new Error('git exited 128'); });
+    it.each([
+      ['a failed git read', new Error('git exited 128')],
+      ['a base ref that names no commit yet', Object.assign(new Error('The base ref names no commit'), { code: 'ENOREF' })],
+    ])('says %s went unread, apart from the files that stop Start, and keeps the user’s warning', async (_case, failure) => {
+      const readGitBlob = vi.fn<PermissionReadingSources['readGitBlob']>(async () => { throw failure; });
       const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'dontAsk' } }) }, { readGitBlob }, { baseRef: 'main' });
       expect(reading).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'user', sharedSettingsUnread: true }));
       expect(classifyPermission(reading)).toMatchObject({ setting: { kind: 'dont_ask' }, unreadable: null });
@@ -629,9 +632,9 @@ describe('the permission line, both ways', () => {
     if (process.env.BOTH_WAYS_TABLE) writeFileSync(process.env.BOTH_WAYS_TABLE, JSON.stringify(rows, null, 2));
   });
 
-  it('reads the setting at the base and the head, and launches a "Codex · your sign-in" go at neither', () => {
+  it('reads the setting at the base and the head, and launches a "Codex · your sign-in" go at the head only', () => {
     expect([base.readsPermission, bridgeReadsPermission()]).toEqual([true, true]);
-    expect([base.codexTabLaunches, codexTabLaunches()]).toEqual([false, false]);
+    expect([base.codexTabLaunches, codexTabLaunches()]).toEqual([false, true]);
   });
 
   for (const agent of CLAUDE_AGENTS) {

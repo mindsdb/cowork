@@ -109,7 +109,9 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
     expect(identity?.commandLine).toContain(process.execPath);
     expect(identity?.startedAt).toBeTruthy();
     expect(await processStartedAt(pid)).toBe(identity?.startedAt);
-    expect(await processStartedAt(process.pid)).not.toBe(identity?.startedAt);
+    // ps gives macOS start times to the second, and a fresh test worker can
+    // start in the same second as its child, so compare with init instead.
+    expect(await processStartedAt(1)).not.toBe(identity?.startedAt);
   });
 
   it('reads a port as held while a process listens on it, even a paused one', async () => {

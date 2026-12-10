@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
-import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
-import { agentTitle, costCell, lineTone, recordsLine, stateLine, timeInState, watchLine, workItemLabel } from './agentsLabels';
+import { TOOLS_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
+import {
+  agentTitle, costCell, harnessLabel, lineTone, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
+  workItemLabel,
+} from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
 const inbox = sharedTranslator('factoryInbox');
@@ -51,6 +54,59 @@ describe('workItemLabel', () => {
   });
 });
 
+describe('harnessLabel and pickLine', () => {
+  it('names Anton as it is, in the filter and on a row', () => {
+    expect(harnessLabel(t, 'anton')).toBe('Anton');
+    expect(harnessLabel(t, 'claude_code')).toBe('Claude Code');
+    expect(harnessLabel(t, 'codex_engine')).toBe('Codex');
+  });
+
+  it("names an Anton agent's model and never an effort, though its chat picked one", () => {
+    const anton = (pick: InboxAgent['pick']) => agent('a1', 'wi_1', { harness: 'anton', flow_agent: 'answer', pick });
+    expect(pickLine(t, anton({ model: 'claude-sonnet-5-5', effort: null }), undefined)).toBe('Anton · Sonnet 5.5');
+    expect(pickLine(t, anton({ model: 'claude-sonnet-5-5', effort: 'medium' }), undefined)).toBe('Anton · Sonnet 5.5');
+    /* A chat reset to Model Router holds no model, and the row names none. */
+    expect(pickLine(t, anton({ model: null, effort: null }), undefined)).toBe('Anton');
+    expect(pickLine(t, agent('b1', 'wi_1', { pick: { model: 'claude-opus-5-5', effort: 'high' } }), undefined))
+      .toBe('Claude Code · Opus 5.5 · High');
+  });
+
+  it("names an Anton agent's MindsHub model as Cowork's composer does, and an id its catalog doesn't list as before", () => {
+    /* A composer catalog: names from MindsHub's labels for the ids an Anton
+       chat picks (displayModelLabel). */
+    const catalog = [{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+    const anton = (model: string) => agent('a1', 'wi_1', { harness: 'anton', flow_agent: 'answer', pick: { model, effort: 'high' } });
+    expect(pickLine(t, anton('gpt-sol-6-1'), catalog)).toBe('Anton · GPT-6.1 Sol');
+    expect(pickLine(t, anton('sonnet-5-5'), catalog)).toBe('Anton · Sonnet 5.5');
+    expect(pickLine(t, anton('gpt-sol-7-0'), catalog)).toBe('Anton · GPT Sol 7 0');
+  });
+});
+
+describe('stateLine for an agent whose chat was deleted', () => {
+  const deleted = agent('a1', 'wi_1', {
+    harness: 'anton', flow_agent: 'answer', group: 'ended', state: 'done', line_code: 'chat_deleted', state_since: minutesAgo(30),
+  });
+
+  it('says so in plain ink, and shows only when it ended', () => {
+    expect(stateLine(t, inbox, deleted, NOW)).toBe('Its chat was deleted');
+    expect(lineTone('chat_deleted')).toBe('plain');
+    expect(time(deleted)).toBe(clock(minutesAgo(30)));
+  });
+});
+
+describe('stateLine for an Anton agent whose turn was cut off', () => {
+  /* As cowork-server's session_state.py ends a cut turn: the row is
+     interrupted, in the stopped group, with the turn_cut line. */
+  const cut = agent('a1', 'wi_1', {
+    harness: 'anton', flow_agent: 'answer', group: 'stopped', state: 'interrupted', line_code: 'turn_cut', state_since: minutesAgo(5),
+  });
+
+  it('says the turn was cut off and how to go on, in plain ink', () => {
+    expect(stateLine(t, inbox, cut, NOW)).toBe('Its turn was cut off before it finished. Send a message to continue.');
+    expect(lineTone('turn_cut')).toBe('plain');
+  });
+});
+
 describe('watchLine', () => {
   it.each(['managed_hooks_only', 'all_hooks_off'] as const)('explains %s while telemetry still measures cost', cause => {
     const blocked = agent('w2', 'wi_1', {
@@ -96,6 +152,23 @@ describe('watchLine', () => {
 
   it('says nothing at full watch', () => {
     expect(watchLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+});
+
+describe('toolsLine', () => {
+  it("says an agent started without Cowork's sideload flags, and leaves its watch line as it reads", () => {
+    const sideloadOff = agent('w1', 'wi_1', { tools_cause: 'sideload_flags' });
+    expect(toolsLine(t, sideloadOff)).toBe('Started without Cowork’s sideload flags, so Cowork sees its terminal only');
+    expect(watchLine(t, sideloadOff)).toBeNull();
+    expect(stateLine(t, inbox, sideloadOff, NOW)).toBeNull();
+  });
+
+  it('says nothing for an agent that started with them', () => {
+    expect(toolsLine(t, agent('w1', 'wi_1'))).toBeNull();
+  });
+
+  it.each([...TOOLS_CAUSES])('has a line for %s in the catalog', cause => {
+    expect(toolsLine(t, agent('w1', 'wi_1', { tools_cause: cause }))).not.toMatch(/^tools\.causes\./);
   });
 });
 
