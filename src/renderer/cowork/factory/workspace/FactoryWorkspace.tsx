@@ -6,7 +6,7 @@ import { tabKeyTarget } from '../../components/doc/tabKeyTarget';
 import StatusDot from '../../components/collection/StatusDot';
 import { useToastManager } from '../../components/ui/Toast';
 import { GROUP_TONES } from '../agents/AgentRow';
-import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from '../keys/factoryKeys';
+import { dialogOwnsFactoryKeys, factoryEditorOwnsFormatKey, factoryTerminalOwnsControl } from '../keys/factoryKeys';
 import type { AgentGroup } from '../inbox/inboxModel';
 import { Icon } from '../../components/ui/Icon';
 import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -116,7 +116,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
     const handleKey = (event: KeyboardEvent) => {
       if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey
         || event.isComposing || event.defaultPrevented || dialogOwnsFactoryKeys(event.composedPath()[0])
-        || factoryTerminalOwnsControl(event)) return;
+        || factoryTerminalOwnsControl(event) || factoryEditorOwnsFormatKey(event)) return;
       let run: (() => void) | undefined;
       switch (event.key.toLowerCase()) {
         case '1': case '2': case '3': {

@@ -1,6 +1,7 @@
 import {
-  forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ForwardedRef,
+  forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ForwardedRef,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { history, historyKeymap, indentMore, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { html } from '@codemirror/lang-html';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -9,8 +10,14 @@ import {
   Compartment, EditorSelection, EditorState, Prec, Transaction, type ChangeSpec, type Extension, type StateCommand,
   type Text, type TransactionSpec,
 } from '@codemirror/state';
-import { drawSelection, EditorView, keymap } from '@codemirror/view';
+import { drawSelection, EditorView, keymap, showPanel, type KeyBinding } from '@codemirror/view';
 
+import MarkdownToolbar from './MarkdownToolbar';
+import {
+  continueMarkdownBlock, FORMAT_COMMANDS, FORMAT_KEYS, linkSelectionTo, nestListItems, unnestListItems,
+  type MarkdownFormat,
+} from './markdownCommands';
+import { htmlToMarkdown } from './htmlToMarkdown';
 import { specialCharPlaceholders } from './markdownEditorSpecialChars';
 import { markdownEditorStyleTags, markdownEditorTheme } from './markdownEditorTheme';
 import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } from './markdownEditorText';
@@ -50,7 +57,13 @@ import { LONE_SURROGATES, normalizeLineBreaks, wellFormed, type LineSeparator } 
    - The text holds no lone surrogate: one in the opening text, in
      replaceText's text or left by an edit becomes U+FFFD.
    - Spellcheck is on, since Library pages are prose.
-   - drawSelection draws the board's 2px caret, which a native caret can't. */
+   - drawSelection draws the board's 2px caret, which a native caret can't.
+   - A toolbar above the source formats the selection, as do Cmd-B, Cmd-I,
+     Cmd-E and Cmd-K (Ctrl off macOS). Enter continues a list or a quote, and
+     Tab and Shift-Tab nest a list item. A paste of a web page's formatting
+     arrives as Markdown, and a pasted address over selected words links
+     them. markdownCommands holds each edit, and each keeps the exact-text
+     rule above. A read-only editor shows no toolbar and runs none of them. */
 
 export interface MarkdownEditorProps {
   /* The text to open, without the file's byte order mark (splitFileText's
@@ -120,6 +133,7 @@ const readOnlyMode = /*@__PURE__*/ new Compartment();
 const accessibleName = /*@__PURE__*/ new Compartment();
 const localPhrases = /*@__PURE__*/ new Compartment();
 const undoHistory = /*@__PURE__*/ new Compartment();
+const toolbarPanel = /*@__PURE__*/ new Compartment();
 
 /* The start of the text's line `number`, counted from 1, with a number
    before the first line or past the last taken as that line. */
@@ -283,6 +297,37 @@ const keepWellFormed = /*@__PURE__*/ EditorState.transactionFilter.of(tr => {
   return [tr, { changes: repairs, sequential: true }];
 });
 
+/* Cmd-B, Cmd-I, Cmd-E and Cmd-K, or Ctrl off macOS. Each key that reaches
+   the editor stays the editor's even when its command changes nothing, so
+   the browser's own bold never runs from the text. The Factory's window
+   handler reads the keys first, and it leaves them to an editable editor
+   alone (factoryEditorOwnsFormatKey). */
+const formatKeys: readonly KeyBinding[] = (Object.entries(FORMAT_KEYS) as [MarkdownFormat, string][])
+  .map(([format, letter]) => ({ key: `Mod-${letter}`, run: FORMAT_COMMANDS[format], preventDefault: true }));
+
+/* A paste of one web address over selected words links them. A paste that
+   carries a web page's, a doc's or an email's formatting arrives as
+   Markdown with the file's line break; htmlToMarkdown parses the HTML in a
+   document that never joins the page, so nothing in it loads or runs. Text
+   with no formatting, and a copy from a code editor, paste as plain text
+   through CodeMirror's own handler. */
+function pasteAsMarkdown(separator: LineSeparator): Extension {
+  return EditorView.domEventHandlers({
+    paste(event, view) {
+      const data = event.clipboardData;
+      if (!data || view.state.readOnly) return false;
+      const linked = linkSelectionTo(view.state, data.getData('text/plain'));
+      const html = data.getData('text/html');
+      const fromCodeEditor = data.types ? Array.from(data.types).includes('vscode-editor-data') : false;
+      const markdown = linked || !html || fromCodeEditor ? null : htmlToMarkdown(html, separator);
+      if (!linked && markdown === null) return false;
+      event.preventDefault();
+      view.dispatch(linked ?? { ...view.state.replaceSelection(markdown ?? ''), scrollIntoView: true, userEvent: 'input.paste' });
+      return true;
+    },
+  });
+}
+
 interface EditorEvents {
   changed(text: string): void;
   save(): void;
@@ -311,14 +356,20 @@ function editorExtensions(
       },
     }])),
     keymap.of([
-      { key: 'Enter', run: insertLineBreak, shift: insertLineBreak },
-      { key: 'Tab', run: indentMore, shift: dedentLines },
+      ...formatKeys,
+      { key: 'Enter', run: target => continueMarkdownBlock(target) || insertLineBreak(target), shift: insertLineBreak },
+      {
+        key: 'Tab',
+        run: target => nestListItems(target) || indentMore(target),
+        shift: target => unnestListItems(target) || dedentLines(target),
+      },
       ...standardKeymap.filter(binding => binding.key !== 'Enter'),
       ...historyKeymap,
     ]),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ spellcheck: 'true' }),
     EditorView.clipboardInputFilter.of(text => normalizeLineBreaks(text, separator)),
+    pasteAsMarkdown(separator),
     /* Transaction filters run last to first, so keepWellFormed sees the
        change keepCrlfWhole leaves. */
     keepWellFormed,
@@ -327,6 +378,7 @@ function editorExtensions(
     drawSelection(),
     markdownEditorTheme,
     readOnlyMode.of([]),
+    toolbarPanel.of([]),
     accessibleName.of([]),
     EditorView.updateListener.of(update => {
       if (update.docChanged) events.changed(update.state.sliceDoc());
@@ -361,6 +413,13 @@ function MarkdownEditorBody({
      mounts, which replaceText() may change, so the view opens on it, and the
      last text after the view closes. */
   const detachedTextRef = useRef(opened.text);
+  /* The toolbar's element, which CodeMirror holds as a top panel inside the
+     editor's border while the editor is editable. */
+  const [toolbarElement] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'cm-markdown-toolbar-panel';
+    return element;
+  });
   /* The view reads the newest callbacks here, so a new one never rebuilds it. */
   const callbacksRef = useRef({ onChange, onSave });
   useLayoutEffect(() => {
@@ -398,9 +457,12 @@ function MarkdownEditorBody({
      text and the undo history. */
   useEffect(() => {
     viewRef.current?.dispatch({
-      effects: readOnlyMode.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+      effects: [
+        readOnlyMode.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+        toolbarPanel.reconfigure(readOnly ? [] : showPanel.of(() => ({ dom: toolbarElement, top: true }))),
+      ],
     });
-  }, [readOnly]);
+  }, [readOnly, toolbarElement]);
   useEffect(() => {
     viewRef.current?.dispatch({
       effects: accessibleName.reconfigure(EditorView.contentAttributes.of({
@@ -441,8 +503,16 @@ function MarkdownEditorBody({
     focus: () => viewRef.current?.focus(),
   }), []);
 
+  const runFormat = useCallback((format: MarkdownFormat) => {
+    const view = viewRef.current;
+    if (!view) return;
+    FORMAT_COMMANDS[format](view);
+    view.focus();
+  }, []);
+
   return <>
     <div ref={parentRef} className={className} />
+    {!readOnly && createPortal(<MarkdownToolbar onFormat={runFormat} />, toolbarElement)}
     {hint && <span id={hintId} hidden>{hint}</span>}
   </>;
 }

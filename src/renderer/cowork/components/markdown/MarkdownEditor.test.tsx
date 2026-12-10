@@ -308,19 +308,22 @@ describe('MarkdownEditor keeps the file text', () => {
     expect(view.state.doc.lines).toBe(4);
   });
 
-  it('pastes a URL over selected words as plain text, not as a link', () => {
+  it('links selected words to a pasted URL, and pastes it as typed with nothing selected', () => {
     const { editor } = renderEditor({ initialText: 'See the docs.' });
     editorView().dispatch({ selection: { anchor: 8, head: 12 } });
     paste('https://example.com/docs');
-    expect(editor().getText()).toBe('See the https://example.com/docs.');
+    expect(editor().getText()).toBe('See the [docs](https://example.com/docs).');
+    editorView().dispatch({ selection: { anchor: editorView().state.doc.length } });
+    paste('https://example.com');
+    expect(editor().getText()).toBe('See the [docs](https://example.com/docs).https://example.com');
   });
 
-  it('adds a plain line break on Enter after a numbered item, and renumbers nothing', () => {
+  it('starts the next number on Enter after a numbered item, and renumbers nothing after it', () => {
     const { editor } = renderEditor({ initialText: '1. a\r\n2. b', separator: '\r\n' });
     editorView().dispatch({ selection: { anchor: 4 } });
     const event = pressKey({ key: 'Enter', code: 'Enter', keyCode: 13 });
     expect(event.defaultPrevented).toBe(true);
-    expect(editor().getText()).toBe('1. a\r\n\r\n2. b');
+    expect(editor().getText()).toBe('1. a\r\n2. \r\n2. b');
   });
 
   it.each<[string, string, LineSeparator, number, string]>([
@@ -329,7 +332,8 @@ describe('MarkdownEditor keeps the file text', () => {
     ['adds one line break between brackets', 'Call run() now.', '\n', 9, 'Call run(\n) now.'],
     ['adds no space after an inner U+FEFF', 'Intro\n﻿# Part two', '\n', 7, 'Intro\n﻿\n# Part two'],
     ['keeps the spaces after the caret', 'a  b', '\n', 1, 'a\n  b'],
-    ['starts the new line with the tabs and spaces before the caret', '\t  - a\r\nb', '\r\n', 6, '\t  - a\r\n\t  \r\nb'],
+    ['starts the new line with the tabs and spaces before the caret', '\t  a\r\nb', '\r\n', 4, '\t  a\r\n\t  \r\nb'],
+    ['continues a list item at its indent', '\t  - a\r\nb', '\r\n', 6, '\t  - a\r\n\t  - \r\nb'],
     ['copies no indent past the caret', '    x', '\n', 2, '  \n    x'],
     ['clears a line that holds only spaces and tabs, and starts the new line empty', '- a\r\n \t \r\nb', '\r\n', 7,
       '- a\r\n\r\n\r\nb'],
@@ -343,15 +347,15 @@ describe('MarkdownEditor keeps the file text', () => {
   });
 
   it('leaves no trailing whitespace when Enter follows Enter after an indented line', () => {
-    const { editor } = renderEditor({ initialText: '  - a\nb\n' });
+    const { editor } = renderEditor({ initialText: '  a\nb\n' });
     const view = editorView();
-    view.dispatch({ selection: { anchor: 5 } });
+    view.dispatch({ selection: { anchor: 3 } });
     pressEnter();
-    expect(editor().getText()).toBe('  - a\n  \nb\n');
+    expect(editor().getText()).toBe('  a\n  \nb\n');
     pressEnter();
     pressEnter();
-    expect(editor().getText()).toBe('  - a\n\n\n\nb\n');
-    expect(view.state.selection.main.head).toBe('  - a\n\n\n'.length);
+    expect(editor().getText()).toBe('  a\n\n\n\nb\n');
+    expect(view.state.selection.main.head).toBe('  a\n\n\n'.length);
   });
 
   it('adds the same line break on Shift-Enter, and replaces only the selection', () => {
