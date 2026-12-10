@@ -1451,9 +1451,11 @@
       "bodyMember": "Ask an admin of your organization to add funds, or wait for the allowance to reset, then continue in this task."
     },
     "windowExhausted": {
-      "title": "Your plan limit is used up",
+      "title": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
       "body": "Add credits to continue now, or wait until more is available, then continue in this task.",
-      "bodyMember": "Ask an admin of your organization to add funds, or wait until more is available, then continue in this task."
+      "bodyUntil": "Add credits to continue now, or wait until {time}, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or wait until more is available, then continue in this task.",
+      "bodyUntilMember": "Ask an admin of your organization to add funds, or wait until {time}, then continue in this task."
     },
     "windowBalanceOff": {
       "title": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",

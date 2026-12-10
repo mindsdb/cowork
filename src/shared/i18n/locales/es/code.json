@@ -1451,9 +1451,11 @@
       "bodyMember": "Pide a un administrador de tu organización que agregue fondos, o espera a que se renueve el cupo, y luego continúa en esta tarea."
     },
     "windowExhausted": {
-      "title": "Agotaste el límite de tu plan",
+      "title": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}",
       "body": "Agrega créditos para continuar ahora o espera a que haya más disponible, y luego continúa en esta tarea.",
-      "bodyMember": "Pide a un administrador de tu organización que agregue fondos, o espera a que haya más disponible, y luego continúa en esta tarea."
+      "bodyUntil": "Agrega créditos para continuar ahora o espera hasta las {time}, y luego continúa en esta tarea.",
+      "bodyMember": "Pide a un administrador de tu organización que agregue fondos, o espera a que haya más disponible, y luego continúa en esta tarea.",
+      "bodyUntilMember": "Pide a un administrador de tu organización que agregue fondos, o espera hasta las {time}, y luego continúa en esta tarea."
     },
     "windowBalanceOff": {
       "title": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}",

@@ -1451,9 +1451,11 @@
       "bodyMember": "请让你所在组织的管理员充值，或等待额度重置后在此任务中继续。"
     },
     "windowExhausted": {
-      "title": "你的套餐限额已用完",
+      "title": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额",
       "body": "立即充值即可继续，或等到有更多可用后在此任务中继续。",
-      "bodyMember": "请让你所在组织的管理员充值，或等到有更多可用后在此任务中继续。"
+      "bodyUntil": "立即充值即可继续，或等到 {time} 后在此任务中继续。",
+      "bodyMember": "请让你所在组织的管理员充值，或等到有更多可用后在此任务中继续。",
+      "bodyUntilMember": "请让你所在组织的管理员充值，或等到 {time} 后在此任务中继续。"
     },
     "windowBalanceOff": {
       "title": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额",

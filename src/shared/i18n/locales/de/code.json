@@ -1451,9 +1451,11 @@
       "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
     },
     "windowExhausted": {
-      "title": "Ihr Planlimit ist aufgebraucht",
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
       "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
-      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort."
+      "bodyUntil": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntilMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort."
     },
     "windowBalanceOff": {
       "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",

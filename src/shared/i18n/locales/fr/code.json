@@ -1451,9 +1451,11 @@
       "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez la réinitialisation du quota, puis continuez dans cette tâche."
     },
     "windowExhausted": {
-      "title": "Vous avez atteint la limite de votre forfait",
+      "title": "Vous avez atteint votre limite {window, select, 7d {hebdomadaire} 5h {de session} other {du forfait}}",
       "body": "Ajoutez des crédits pour continuer maintenant, ou attendez que plus soit disponible, puis continuez dans cette tâche.",
-      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez que plus soit disponible, puis continuez dans cette tâche."
+      "bodyUntil": "Ajoutez des crédits pour continuer maintenant, ou attendez jusqu’à {time}, puis continuez dans cette tâche.",
+      "bodyMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou attendez que plus soit disponible, puis continuez dans cette tâche.",
+      "bodyUntilMember": "Demandez à un administrateur de votre organisation d’ajouter des fonds, ou attendez jusqu’à {time}, puis continuez dans cette tâche."
     },
     "windowBalanceOff": {
       "title": "Vous avez atteint votre limite {window, select, 7d {hebdomadaire} 5h {de session} other {du forfait}}",

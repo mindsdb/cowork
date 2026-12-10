@@ -79,6 +79,14 @@ describe('UsageGaugeRail', () => {
     expect(button).not.toHaveAccessibleName(/plan limit/);
   });
 
+  it('keeps the free allowance\'s name when auth sends Free its session and weekly windows', () => {
+    const read = plusRead(100, 40, 18.6);
+    renderRail({ ...read, plan: { ...read.plan, tier: 'free' } });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
   it('draws nothing on an own model key', () => {
     renderRail(plusRead(10, 10), { providerType: 'openai' });
     expect(screen.queryByRole('button')).toBeNull();

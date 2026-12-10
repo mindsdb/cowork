@@ -1451,9 +1451,11 @@
       "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che la quota si rinnovi, poi continua in questa attività."
     },
     "windowExhausted": {
-      "title": "Hai esaurito il limite del piano",
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
       "body": "Aggiungi crediti per continuare subito oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
-      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che ci sia altro disponibile, poi continua in questa attività."
+      "bodyUntil": "Aggiungi crediti per continuare subito oppure attendi fino alle {time}, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntilMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi fino alle {time}, poi continua in questa attività."
     },
     "windowBalanceOff": {
       "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",

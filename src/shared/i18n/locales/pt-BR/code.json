@@ -1451,9 +1451,11 @@
       "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde a renovação da cota e continue nesta tarefa."
     },
     "windowExhausted": {
-      "title": "O limite do seu plano acabou",
+      "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
       "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa.",
-      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até haver mais disponível e continue nesta tarefa."
+      "bodyUntil": "Adicione créditos para continuar agora ou aguarde até {time} e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyUntilMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até {time} e continue nesta tarefa."
     },
     "windowBalanceOff": {
       "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",

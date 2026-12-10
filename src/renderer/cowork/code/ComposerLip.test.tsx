@@ -124,7 +124,7 @@ describe('ComposerLip', () => {
   it.each([
     ['included_allowance_exhausted', 'Your included allowance is used up', ALLOWANCE_RESETS, 'included_allowance_exhausted'],
     ['free_air_daily_spend_fuse_exceeded', 'Free models are paused', 'They resume when the daily budget resets. Add credits or choose another model to continue now.', 'free_serving_paused'],
-    ['window_allowance_exhausted', 'Your plan limit is used up', 'Add credits to continue now, or wait until more is available, then continue in this task.', 'window_allowance_exhausted'],
+    ['window_allowance_exhausted', "You've used your plan limit", 'Add credits to continue now, or wait until more is available, then continue in this task.', 'window_allowance_exhausted'],
   ])('offers credits when %s blocks the turn until a reset', (code, title, body, billingTrigger) => {
     const { onAddCredits } = renderFailure(code, 'upstream 429');
     expect(screen.getByText(`${title}.`)).toBeInTheDocument();
@@ -134,6 +134,34 @@ describe('ComposerLip', () => {
     // not as a drained wallet.
     expect(onAddCredits).toHaveBeenCalledWith(billingTrigger);
     expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument();
+  });
+
+  describe('a spent plan window with the balance empty', () => {
+    const spent = (extra: Record<string, unknown>) => {
+      const event = failure('window_allowance_exhausted', 'upstream 429');
+      return { ...event, data: { ...event.data, ...extra } };
+    };
+    const resetAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+
+    it('names the session limit and when more is available, as chat does', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, spent({ window: '5h', reset_at: resetAt })), 'GPT 5.6 Sol');
+      expect(notice?.title).toBe("You've used your session limit");
+      expect(notice?.body).toBe(`Add credits to continue now, or wait until ${formatResetTime(resetAt)}, then continue in this task.`);
+      expect(notice).toMatchObject({ addCredits: true, billingTrigger: 'window_allowance_exhausted' });
+    });
+
+    it('names the weekly limit and waits for more when the stop carries no time', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, spent({ window: '7d' })), 'GPT 5.6 Sol');
+      expect(notice?.title).toBe("You've used your weekly limit");
+      expect(notice?.body).toBe('Add credits to continue now, or wait until more is available, then continue in this task.');
+    });
+
+    it('asks a member to have an admin add funds, with the time when there is one', () => {
+      const timed = failureNotice(accountFailure(session(), undefined, spent({ window: '5h', reset_at: resetAt })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      expect(timed?.body).toBe(`Ask an admin of your organization to add funds, or wait until ${formatResetTime(resetAt)}, then continue in this task.`);
+      const untimed = failureNotice(accountFailure(session(), undefined, spent({ window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      expect(untimed?.body).toBe('Ask an admin of your organization to add funds, or wait until more is available, then continue in this task.');
+    });
   });
 
   it('offers credits or another model when the plan does not cover the model', async () => {
