@@ -11,6 +11,8 @@ import { Icon } from '../../components/ui/Icon';
 import Tooltip from '../../components/ui/Tooltip';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { extraFoldersFailure, readExtraFolders, saveExtraFolders, type ExtraFoldersFailure } from './extraFolders';
+/* The list takes Code's Repositories list look, whose rules live in code.css. */
+import '../../code/code.css';
 
 /* The row's read of the saved list. */
 type Loaded =
