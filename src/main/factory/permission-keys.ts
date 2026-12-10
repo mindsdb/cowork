@@ -15,8 +15,9 @@
  *   folder, Claude Code reads no project or local file, and neither does
  *   this. The managed settings files on disk are read for the same keys, for
  *   the plugins they turn on.
- * - Each MCP server's name, `url` and `command`, never its `env`, `headers` or
- *   `args`, from: the top-level `mcpServers` of .claude.json in the user's home
+ * - Each MCP server's name, `url` and `command`, and whether one of its
+ *   `args` names Linear or GitHub, never its `env`, `headers` or an `args`
+ *   value, from: the top-level `mcpServers` of .claude.json in the user's home
  *   (or $CLAUDE_CONFIG_DIR), and its local-scope `projects[<path>].mcpServers`
  *   for the working folder and the main checkout's root; the working folder's
  *   .mcp.json; managed-mcp.json; and each installed plugin that isn't turned
@@ -62,10 +63,14 @@ export const MAX_CONFIG_FILE_BYTES = 64 * 1024 * 1024;
 
 /* How one file is read. `followLinks` resolves links on the path first,
    for a file of the user's own; `strictUtf8` fails on bytes that aren't
-   UTF-8, as Codex does, in place of decoding them as U+FFFD. */
+   UTF-8, as Codex does, in place of decoding them as U+FFFD. `keepBom`
+   keeps a leading byte-order mark in a strict read's text, which the strict
+   decode drops otherwise, for a file whose reader refuses one, as Codex's
+   JSON parse does. */
 export interface ConfigReadOptions {
   readonly followLinks?: boolean;
   readonly strictUtf8?: boolean;
+  readonly keepBom?: boolean;
 }
 
 /* The text of a file, or a thrown error with the errno `code` of the failed
@@ -164,7 +169,7 @@ export const diskConfigFiles: ConfigFiles = {
     const bytes = await readConfigBytes(options.followLinks ? await realpath(path) : path, maxBytes);
     if (!options.strictUtf8) return bytes.toString('utf8');
     try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: options.keepBom === true }).decode(bytes);
     } catch {
       throw new NotUtf8(path);
     }
@@ -231,6 +236,10 @@ export interface McpServerKey {
   readonly toolServer: string;
   readonly url: string | null;
   readonly command: string | null;
+  /* Whether one of its arguments names Linear or GitHub, as the package of
+     `npx -y @modelcontextprotocol/server-github` does. The values stay
+     unread: an argument can hold a token. */
+  readonly argsNameLinearOrGitHub: boolean;
   readonly source: McpServerSource;
 }
 
@@ -340,13 +349,21 @@ export function pluginToolServerName(pluginName: string, serverName: string): st
   return toolServerName(`plugin:${pluginName}:${serverName}`);
 }
 
-/* A server is a Linear or GitHub server when its name, url or command
-   contains `linear` or `github`, in any case. */
+function namesLinearOrGitHub(value: string | null): boolean {
+  const text = value?.toLowerCase() ?? '';
+  return text.includes('linear') || text.includes('github');
+}
+
+/* Whether a server's `args` list holds a string that contains `linear` or
+   `github`, in any case. */
+export function argsNameLinearOrGitHub(args: unknown): boolean {
+  return Array.isArray(args) && args.some((arg) => typeof arg === 'string' && namesLinearOrGitHub(arg));
+}
+
+/* A server is a Linear or GitHub server when its name, url, command or one
+   of its arguments contains `linear` or `github`, in any case. */
 export function isLinearOrGitHubServer(server: McpServerKey): boolean {
-  return [server.name, server.toolServer, server.url, server.command].some((value) => {
-    const text = value?.toLowerCase() ?? '';
-    return text.includes('linear') || text.includes('github');
-  });
+  return server.argsNameLinearOrGitHub || [server.name, server.toolServer, server.url, server.command].some(namesLinearOrGitHub);
 }
 
 export function isObject(value: unknown): value is Record<string, unknown> {
@@ -484,7 +501,8 @@ async function readSettings(reader: ConfigReader, file: SettingsFile): Promise<S
   };
 }
 
-/* name, url and command of each entry in an `mcpServers` map. */
+/* name, url and command of each entry in an `mcpServers` map, and whether
+   its args name Linear or GitHub. */
 function serverKeys(
   reader: ConfigReader,
   path: string,
@@ -503,6 +521,7 @@ function serverKeys(
       toolServer: toolServer(name),
       url: typeof config.url === 'string' ? config.url : null,
       command: typeof config.command === 'string' ? config.command : null,
+      argsNameLinearOrGitHub: argsNameLinearOrGitHub(config.args),
       source,
     });
   }

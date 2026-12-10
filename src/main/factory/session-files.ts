@@ -98,6 +98,12 @@ export function coworkMcpPath(accountHome: string): string {
   return join(accountHome, 'bin', 'cowork-mcp');
 }
 
+/* The helper a Codex tab's telemetry runs for its Authorization header
+   (hook-shim.ts installs it). */
+export function coworkOtelHeadersPath(accountHome: string): string {
+  return join(accountHome, 'bin', 'cowork-otel-headers');
+}
+
 /* One session's capability tokens, each for one purpose: the sidecar's
    cowork/capability_tokens.py CapabilityPurpose names them. */
 export interface CapabilityTokens {
@@ -220,26 +226,33 @@ async function keepPrivateDirectory(path: string): Promise<void> {
   if (!isPrivateDirectory(stat)) throw new UnsafeFolder(path);
 }
 
-/* A new file with mode 0600: O_EXCL refuses a file or link already there,
-   and O_NOFOLLOW a link. The mode is set again on the descriptor and checked
+/* A new file with `mode`: O_EXCL refuses a file or link already there, and
+   O_NOFOLLOW a link. The mode is set again on the descriptor and checked
    before the content goes in. A file this call made is removed again when a
-   later step fails. */
-async function writePrivateFile(path: string, content: string): Promise<void> {
+   later step fails, its close included. */
+async function writeNewFile(path: string, content: string, mode: number): Promise<void> {
   const flags = fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW;
-  const handle = await open(path, flags, FILE_MODE);
+  const handle = await open(path, flags, mode);
   try {
-    await handle.chmod(FILE_MODE);
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== FILE_MODE) {
-      throw new Error(`${path} is not a private file`);
+    try {
+      await handle.chmod(mode);
+      const stat = await handle.stat();
+      if (!stat.isFile() || stat.uid !== process.getuid?.() || (stat.mode & 0o777) !== mode) {
+        throw new Error(`${path} is not a new file of this user with mode ${mode.toString(8)}`);
+      }
+      await handle.writeFile(content, 'utf8');
+    } finally {
+      await handle.close();
     }
-    await handle.writeFile(content, 'utf8');
   } catch (error) {
     await rm(path, { force: true });
     throw error;
-  } finally {
-    await handle.close();
   }
+}
+
+/* A new file with mode 0600, as writeNewFile() makes it. */
+function writePrivateFile(path: string, content: string): Promise<void> {
+  return writeNewFile(path, content, FILE_MODE);
 }
 
 /* A hidden name beside `path` that no other call picks. */
@@ -247,16 +260,24 @@ function besideName(path: string, kind: 'tmp' | 'new' | 'old'): string {
   return join(dirname(path), `.${basename(path)}.${randomBytes(8).toString('hex')}.${kind}`);
 }
 
-/* Writes a new private file beside `path` and renames it over `path`. */
-async function replacePrivateFile(path: string, content: string): Promise<void> {
+/* Writes a new file with `mode` beside `path`, under a hidden name that ends
+   in `.tmp` (`.<name>.<16 hex digits>.tmp`), and renames it over `path`, so a
+   reader sees the old file or the new one. The new file is removed when any
+   step fails; only a crash leaves it. */
+export async function replaceFileBeside(path: string, content: string, mode: number): Promise<void> {
   const temp = besideName(path, 'tmp');
-  await writePrivateFile(temp, content);
+  await writeNewFile(temp, content, mode);
   try {
     await rename(temp, path);
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
   }
+}
+
+/* Writes a new private file beside `path` and renames it over `path`. */
+function replacePrivateFile(path: string, content: string): Promise<void> {
+  return replaceFileBeside(path, content, FILE_MODE);
 }
 
 /* plugin/skills/<name>/SKILL.md for each skill, in `skillsDir`, which exists. */

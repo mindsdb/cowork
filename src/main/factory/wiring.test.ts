@@ -56,9 +56,11 @@ describe('the factory start bridge in the preload', () => {
     await import('../preload');
     const bridge = exposed.current?.factoryHealth as FactoryHealthBridge | undefined;
 
-    expect(bridge).toMatchObject({ cliVersions: expect.any(Function) });
+    expect(bridge).toMatchObject({ cliVersions: expect.any(Function), codexModels: expect.any(Function) });
     await bridge?.cliVersions();
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CLI_VERSIONS);
+    await bridge?.codexModels?.();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_CODEX_MODELS);
   });
 
   /* Without it, host.ts's flushLibraryDrafts does nothing, and a Library draft

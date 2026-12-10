@@ -193,6 +193,8 @@ export interface CoordinatorRowProps {
   models: readonly ModelPickerSource[] | undefined;
   /* Opens the coordinator's panel; without it the row offers no Open. */
   onOpen?: (sessionId: string) => void;
+  /* Opens the coordinator's tab on its Terminal, for Open Terminal. */
+  onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
 
 /* "The general project · Claude Code · Opus 5.5 · open 2 h 40 min", its
@@ -200,10 +202,17 @@ export interface CoordinatorRowProps {
    coordinator shows its state's own line, or when it stopped, instead. An
    ended coordinator, or one never launched, says neither. Once the user
    deleted its records, as Delete all does, "records deleted" stands in place
-   of its time, and the agents' records line sits under its details. */
-export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen }: CoordinatorRowProps) {
+   of its time, and the agents' records line sits under its details. Below
+   full watch, as a coordinator in a terminal tab sits until its hooks reach
+   Cowork, it says what Cowork can't see, such as "Asks show in its
+   terminal", and offers Open Terminal beside Open. */
+export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
+  const { t: factoryT } = useTranslation('factory');
+  const watch = watchLine(t, agent);
+  const terminal = opensTerminal(agent);
+  const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
   const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
   let standing: string | null = null;
   if (agent.group === 'stopped') {
@@ -235,8 +244,12 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
     title={inbox('agents.coordinator')}
     description={details || undefined}
     meta={<StatusDot tone={GROUP_TONES[agent.group]}>{group}</StatusDot>}
-    actions={onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
-      onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}>
+    actions={(terminal || onOpen) && <>
+      {terminal && <Button size="sm" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
+      {onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
+        onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
+    </>}>
+    {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {records && <div className={RECORDS_LINE}>{records}</div>}
   </ListItem>;
 }

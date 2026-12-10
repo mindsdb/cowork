@@ -37,7 +37,7 @@ export type AgentGroup = typeof AGENT_GROUPS[number];
 
 /* The harnesses a launch makes an agent row for; the Agents list's harness
    filter offers these. */
-export const AGENT_HARNESSES = ['claude_code', 'codex_engine', 'anton'] as const;
+export const AGENT_HARNESSES = ['claude_code', 'codex_engine', 'codex_tab', 'anton'] as const;
 export type AgentHarness = typeof AGENT_HARNESSES[number];
 
 export function isAgentHarness(value: unknown): value is AgentHarness {
@@ -100,7 +100,7 @@ export interface InboxAgent {
   work_item_id: string | null;
   /* The launch's handle, such as build-12. */
   name: string;
-  harness: AgentHarness | 'codex_tab' | null;
+  harness: AgentHarness | null;
   flow_agent: string;
   pick: AgentPick | null;
   conversation_count: number;
@@ -112,6 +112,18 @@ export interface InboxAgent {
   last_signal_at: string | null;
   /* When the latest launch began; null before the first launch. */
   launched_at: string | null;
+  /* The latest launch's seq (SessionRow.launch_seq), which Start again names
+     when desktop main holds no tab of the agent, as after a restart. null
+     before the first launch, and on a row stored before the sidecar recorded
+     it. */
+  launch_seq: number | null;
+  /* The latest launch opened a Codex tab's trust step (SessionRow.trust_step). */
+  trust_step: boolean;
+  /* The latest launch still owes the agent its go's start line
+     (SnapshotSessionRow.owes_start_line): it opened the trust step, or it is
+     a Start again no process registered on. While the row's group is
+     stopped, Start again starts the agent on launch_seq. */
+  owes_start_line: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
   /* Set when the agent started without Cowork's skills and tools. */
@@ -322,7 +334,7 @@ function agent(value: unknown): InboxAgent {
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
     name: text(row.name),
-    harness: isAgentHarness(row.harness) || row.harness === 'codex_tab' ? row.harness : null,
+    harness: isAgentHarness(row.harness) ? row.harness : null,
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick as AgentPick | null,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -333,6 +345,9 @@ function agent(value: unknown): InboxAgent {
     state_since: stamp(row.state_since),
     last_signal_at: optionalStamp(row.last_signal_at),
     launched_at: optionalStamp(row.launched_at),
+    launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
+    trust_step: row.trust_step === true,
+    owes_start_line: row.owes_start_line === true,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     tools_cause: known(TOOLS_CAUSES, optionalText(row.tools_cause)),

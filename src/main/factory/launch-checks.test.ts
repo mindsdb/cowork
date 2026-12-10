@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LAUNCH_CHECK_CODES, type LaunchCheck } from '../../shared/factory-launch-checks';
-import type { ClaudeVersionRead } from './claude-cli';
+import type { TabCliVersionRead } from './claude-cli';
 import { projectLaunchChecks, runLaunchPreflight, shellStartupFile, type LaunchPreflightDeps } from './launch-checks';
 import type { LoginShellRead } from './login-shell-env';
 import type { SideloadAnswer } from '../../shared/factory-contract';
@@ -23,7 +23,7 @@ function harness(options: {
   reads?: LoginShellRead[];
   /* PATH values that hold `claude`. */
   claudeOn?: string[];
-  version?: ClaudeVersionRead;
+  version?: TabCliVersionRead;
   healthy?: boolean;
   installed?: string[];
   reinstall?: () => void;
@@ -32,8 +32,8 @@ function harness(options: {
   const reads = [...(options.reads ?? [goodRead()])];
   const readShell = vi.fn(async () => reads.length > 1 ? reads.shift()! : reads[0]);
   const claudeOn = options.claudeOn ?? ['/Users/me/.local/bin:/usr/bin'];
-  const current: ClaudeVersionRead = { ok: true, version: '2.1.337' };
-  const readVersion = vi.fn(async (): Promise<ClaudeVersionRead> => options.version ?? current);
+  const current: TabCliVersionRead = { ok: true, version: '2.1.337' };
+  const readVersion = vi.fn(async (): Promise<TabCliVersionRead> => options.version ?? current);
   const installed = new Set(options.installed ?? ['cowork-hook', 'cowork-mcp']);
   const reinstall = vi.fn(options.reinstall ?? (() => { installed.add('cowork-hook'); }));
   return {
@@ -65,7 +65,7 @@ describe('runLaunchPreflight', () => {
     const preflight = await runLaunchPreflight(deps);
     expect(preflight.checks).toEqual([]);
     expect(preflight.harnessVersion).toBe('2.1.337');
-    expect(preflight.launch?.claudePath).toBe('/Users/me/.local/bin/claude');
+    expect(preflight.launch?.cliPath).toBe('/Users/me/.local/bin/claude');
     expect(preflight.launch?.tabEnv.env.CLAUDE_CODE_DISABLE_AGENT_VIEW).toBe('1');
     expect(readVersion).toHaveBeenCalledWith('/Users/me/.local/bin/claude', preflight.launch?.tabEnv.env);
   });
@@ -78,7 +78,7 @@ describe('runLaunchPreflight', () => {
     const preflight = await runLaunchPreflight(deps);
     expect(readShell.mock.calls).toEqual([[{}], [{ fresh: true }]]);
     expect(codes(preflight.checks)).toEqual([]);
-    expect(preflight.launch?.claudePath).toBe('/opt/claude/bin/claude');
+    expect(preflight.launch?.cliPath).toBe('/opt/claude/bin/claude');
   });
 
   it("refuses with cli_missing when the fresh read has no claude either, and runs no version read", async () => {
@@ -196,7 +196,7 @@ describe("the sideload lock's check", () => {
 
   it("warns when the lock is on and the project's agent runs in its own folder", async () => {
     const { deps } = harness({ sideload: { sideload_locked: true, project_folder: true } });
-    expect((await runLaunchPreflight(deps, CONTEXT)).checks).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
+    expect((await runLaunchPreflight(deps, 'claude_code', CONTEXT)).checks).toEqual([{ code: 'sideload_no_worktree', level: 'warning' }]);
   });
 
   it.each([
@@ -205,7 +205,7 @@ describe("the sideload lock's check", () => {
     ['the sidecar gives no answer', null],
   ] as const)('stays quiet when %s', async (_case, sideload) => {
     const { deps } = harness({ sideload });
-    expect((await runLaunchPreflight(deps, CONTEXT)).checks).toEqual([]);
+    expect((await runLaunchPreflight(deps, 'claude_code', CONTEXT)).checks).toEqual([]);
   });
 
   it('asks nothing without a project to check', async () => {
@@ -241,5 +241,73 @@ describe('shellStartupFile', () => {
     expect(shellStartupFile('/opt/homebrew/bin/fish')).toBe('~/.config/fish/config.fish');
     expect(shellStartupFile('/bin/sh')).toBe('~/.profile');
     expect(shellStartupFile('/opt/homebrew/bin/nu')).toBeNull();
+  });
+});
+
+describe('runLaunchPreflight for a Codex tab', () => {
+  function codex(version: TabCliVersionRead | null) {
+    const base = harness();
+    const readCodexVersion = vi.fn(async (): Promise<TabCliVersionRead> => version ?? { ok: true, version: '0.174.0' });
+    const deps: LaunchPreflightDeps = {
+      ...base.deps,
+      findClaude: () => null,
+      findCodex: (env) => version === null ? null : `${env.PATH.split(':')[0]}/codex`,
+      readCodexVersion,
+    };
+    return { deps, readCodexVersion, readVersion: base.readVersion };
+  }
+
+  it('reads codex on the tab PATH and starts with no check', async () => {
+    const { deps, readCodexVersion, readVersion } = codex({ ok: true, version: '0.174.0' });
+    const preflight = await runLaunchPreflight(deps, 'codex_tab');
+    expect(preflight.checks).toEqual([]);
+    expect(preflight.harnessVersion).toBe('0.174.0');
+    expect(preflight.launch?.cliPath).toBe('/Users/me/.local/bin/codex');
+    expect(readCodexVersion).toHaveBeenCalledWith('/Users/me/.local/bin/codex', expect.objectContaining({ PATH: '/Users/me/.local/bin:/usr/bin' }));
+    expect(readVersion).not.toHaveBeenCalled();
+  });
+
+  it('refuses when codex isn’t on the tab PATH, and needs no claude', async () => {
+    const preflight = await runLaunchPreflight(codex(null).deps, 'codex_tab');
+    expect(codes(preflight.checks)).toEqual(['codex_missing']);
+    expect(preflight.checks[0].level).toBe('refusal');
+  });
+
+  it('warns below the recorded minimum and when the version can’t be read', async () => {
+    const old = await runLaunchPreflight(codex({ ok: true, version: '0.130.0' }).deps, 'codex_tab');
+    expect(old.checks).toEqual([{ code: 'codex_below_minimum', level: 'warning', detail: { version: '0.130.0' } }]);
+    const unread = await runLaunchPreflight(codex({ ok: false, reason: 'timed_out', detail: 'SIGKILL' }).deps, 'codex_tab');
+    expect(unread.checks).toEqual([{ code: 'codex_below_minimum', level: 'warning', detail: { version: null } }]);
+  });
+
+  it.each([
+    ['0.173.0', []],
+    ['0.172.99', [{ code: 'codex_below_minimum', level: 'warning', detail: { version: '0.172.99' } }]],
+    ['0.173.0-alpha.1', [{ code: 'codex_below_minimum', level: 'warning', detail: { version: '0.173.0-alpha.1' } }]],
+    ['0.173.1-alpha.1', []],
+  ] as const)('warns on %s only when it predates the recorded minimum', async (version, checks) => {
+    const preflight = await runLaunchPreflight(codex({ ok: true, version }).deps, 'codex_tab');
+    expect(preflight.checks).toEqual(checks);
+    expect(preflight.harnessVersion).toBe(version);
+  });
+
+  it('reads the login shell again, fresh, when codex isn’t on the first read’s PATH', async () => {
+    const base = harness({ reads: [goodRead({ PATH: '/usr/bin' }), goodRead({ PATH: '/opt/codex/bin:/usr/bin' })] });
+    const deps: LaunchPreflightDeps = {
+      ...base.deps,
+      findClaude: () => null,
+      findCodex: (env) => env.PATH === '/opt/codex/bin:/usr/bin' ? '/opt/codex/bin/codex' : null,
+      readCodexVersion: async () => ({ ok: true, version: '0.175.0' }),
+    };
+    const preflight = await runLaunchPreflight(deps, 'codex_tab');
+    expect(base.readShell.mock.calls).toEqual([[{}], [{ fresh: true }]]);
+    expect(preflight.checks).toEqual([]);
+    expect(preflight.launch?.cliPath).toBe('/opt/codex/bin/codex');
+  });
+
+  it('skips the Claude effort export check', async () => {
+    const { deps } = codex({ ok: true, version: '0.174.0' });
+    const exported = await runLaunchPreflight({ ...deps, readShell: async () => goodRead({ CLAUDE_CODE_EFFORT_LEVEL: 'high' }) }, 'codex_tab');
+    expect(codes(exported.checks)).toEqual([]);
   });
 });

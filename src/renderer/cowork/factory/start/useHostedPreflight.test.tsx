@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 it("shows the shared checks, then the project's own, and only the shared ones for a card with no project", async () => {
-  const withProject = renderHook(() => useHostedPreflight(true, NO_REPO));
+  const withProject = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
   await waitFor(() => expect(withProject.result.current).toEqual([EFFORT, SIDELOAD]));
   expect(launch.preflight).toHaveBeenCalledExactlyOnceWith();
   expect(launch.projectChecks).toHaveBeenCalledExactlyOnceWith(NO_REPO);
@@ -45,7 +45,7 @@ it("shows the shared checks, then the project's own, and only the shared ones fo
 it('shows nothing until both reads answered', async () => {
   let answer!: (checks: readonly LaunchCheck[]) => void;
   launch.projectChecks.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-  const card = renderHook(() => useHostedPreflight(true, NO_REPO));
+  const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
   await waitFor(() => expect(launch.preflight).toHaveBeenCalled());
   expect(card.result.current).toBeNull();
   await act(async () => answer([SIDELOAD]));
@@ -53,9 +53,9 @@ it('shows nothing until both reads answered', async () => {
 });
 
 it('reads the shared checks once for every card, keeps each project its own, and reads once for cards of the same project', async () => {
-  const bare = renderHook(() => useHostedPreflight(true, NO_REPO));
-  const other = renderHook(() => useHostedPreflight(true, REPO));
-  const sameAsBare = renderHook(() => useHostedPreflight(true, NO_REPO));
+  const bare = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
+  const other = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
+  const sameAsBare = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
   await waitFor(() => expect(bare.result.current).toEqual([EFFORT, SIDELOAD]));
   await waitFor(() => expect(other.result.current).toEqual([EFFORT]));
   expect(sameAsBare.result.current).toBe(bare.result.current);
@@ -64,22 +64,22 @@ it('reads the shared checks once for every card, keeps each project its own, and
 
   /* A launch's refusal replaces the shared checks on every card and the
      project checks on its own project's cards. */
-  act(() => setHostedChecks([SIDELOAD], REPO));
+  act(() => setHostedChecks('claude_code', [SIDELOAD], undefined, REPO));
   expect(other.result.current).toEqual([SIDELOAD]);
   expect(bare.result.current).toEqual([SIDELOAD]);
 });
 
 it('keeps apart the checks of two agents on one project', async () => {
   launch.projectChecks.mockImplementation(async context => (context.flowAgent === 'build' ? [] : [SIDELOAD]));
-  const starter = renderHook(() => useHostedPreflight(true, NO_REPO));
-  const writer = renderHook(() => useHostedPreflight(true, { projectId: 'no-repo', flowAgent: 'build' }));
+  const starter = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
+  const writer = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, { projectId: 'no-repo', flowAgent: 'build' }));
   await waitFor(() => expect(starter.result.current).toEqual([EFFORT, SIDELOAD]));
   await waitFor(() => expect(writer.result.current).toEqual([EFFORT]));
 });
 
 it('reads one project again on its Retry, and every read once on window focus', async () => {
-  const bare = renderHook(() => useHostedPreflight(true, NO_REPO));
-  const other = renderHook(() => useHostedPreflight(true, REPO));
+  const bare = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
+  const other = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
   await waitFor(() => expect(other.result.current).toEqual([EFFORT]));
   expect(bare.result.current).toEqual([EFFORT, SIDELOAD]);
   launch.preflight.mockClear();
@@ -98,7 +98,7 @@ it('reads one project again on its Retry, and every read once on window focus', 
 });
 
 it('keeps the shared checks for a card that moves to another project or agent, and reads only its new project', async () => {
-  const card = renderHook(({ context }) => useHostedPreflight(true, context), { initialProps: { context: REPO as LaunchCheckContext } });
+  const card = renderHook(({ context }) => useHostedPreflight(true, 'claude_code', undefined, context), { initialProps: { context: REPO as LaunchCheckContext } });
   await waitFor(() => expect(card.result.current).toEqual([EFFORT]));
   let pending!: (checks: readonly LaunchCheck[]) => void;
   launch.projectChecks.mockImplementationOnce(() => new Promise(resolve => { pending = resolve; }));
@@ -114,7 +114,7 @@ it('keeps the shared checks for a card that moves to another project or agent, a
 it("reads again for a card that moved to another project, and drops the old project's answer", async () => {
   let answer!: (checks: readonly LaunchCheck[]) => void;
   launch.projectChecks.mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
-  const card = renderHook(({ projectId }) => useHostedPreflight(true, { projectId, flowAgent: 'start_work' }), { initialProps: { projectId: 'no-repo' } });
+  const card = renderHook(({ projectId }) => useHostedPreflight(true, 'claude_code', undefined, { projectId, flowAgent: 'start_work' }), { initialProps: { projectId: 'no-repo' } });
   card.rerender({ projectId: 'repo' });
   await waitFor(() => expect(card.result.current).toEqual([EFFORT]));
   expect(launch.projectChecks).toHaveBeenLastCalledWith(REPO);
@@ -124,7 +124,7 @@ it("reads again for a card that moved to another project, and drops the old proj
 
 it('waits for the sidecar when a read fails', async () => {
   launch.preflight.mockRejectedValueOnce(new Error('gone'));
-  const card = renderHook(() => useHostedPreflight(true, REPO));
+  const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
   await waitFor(() => expect(card.result.current).toEqual([{ code: 'sidecar_waiting', level: 'wait' }]));
 });
 
@@ -132,7 +132,7 @@ it('runs no project checks on a shell from before them', async () => {
   const saved = launch.projectChecks;
   Reflect.deleteProperty(launch, 'projectChecks');
   try {
-    const card = renderHook(() => useHostedPreflight(true, NO_REPO));
+    const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
     await waitFor(() => expect(card.result.current).toEqual([EFFORT]));
   } finally {
     launch.projectChecks = saved;
@@ -140,7 +140,7 @@ it('runs no project checks on a shell from before them', async () => {
 });
 
 it('reads nothing while disabled', () => {
-  const card = renderHook(() => useHostedPreflight(false, NO_REPO));
+  const card = renderHook(() => useHostedPreflight(false, 'claude_code', undefined, NO_REPO));
   expect(card.result.current).toBeNull();
   expect(launch.preflight).not.toHaveBeenCalled();
   expect(launch.projectChecks).not.toHaveBeenCalled();

@@ -1,11 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ANSWER_REFUSALS, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
+import { ANSWER_REFUSALS, CODEX_START_LINE_SHELL, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
+import type { CodexCheckout } from '../../../../shared/factory-launch';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { StartRequestError } from '../start/startRequest';
-import { readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import { launchHarness, readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
@@ -74,7 +75,9 @@ export class AskAnswerRefused extends Error {
     the sidecar refuses with a 409 because it can't give the agent a code
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
-    the status. Every other refusal throws AskAnswerRefused. */
+    the status. A Codex tab's Start whose start line Codex would run as a
+    shell command throws a StartRequestError asking for an edit. Every other
+    refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerResult> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
@@ -98,6 +101,11 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
       throw new Error(String(response.status));
     }
     const body: Record<string, unknown> | null = readRefusalObject(text);
+    /* The card refuses such a line first (isRefusedCodexStartLine), so this
+       is the sidecar's own check of the same rule, before the go is spent. */
+    if ('pick' in answer && response.status === 422 && body?.detail === CODEX_START_LINE_SHELL) {
+      throw new StartRequestError(sharedTranslator('factory')('handoff.invalidStartLine'));
+    }
     const named = (value: unknown) => (typeof value === 'string' ? value : null);
     throw new AskAnswerRefused(response.status, named(body?.detail), answerRefusal(response.status, body), named(body?.reason));
   }
@@ -723,7 +731,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   }, [store]);
 
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
-    { source }: AnswerOptions = {}) => {
+    codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
     if (!synchronized.current) throw new Error('Factory is reconnecting');
@@ -757,7 +765,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }),
+          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -775,7 +783,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...(worktree && { worktree }), ...(branch && { branch }) });
+          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
       /* The agent's own view answered first. The finally below shows the

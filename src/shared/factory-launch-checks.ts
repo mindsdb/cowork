@@ -1,8 +1,11 @@
 /*
- * The checks desktop main runs before a Claude Code agent launches, which the
+ * The checks desktop main runs before a Claude Code or Codex agent launches, which the
  * Start box shows for Start work and the next-agent ask shows under "Before
  * <agent> starts". runLaunchPreflight() in src/main/factory/launch-checks.ts
- * makes them, and the window keys each line's text on `code`.
+ * makes them, a Codex launch adds its config's (codexConfigChecks() in
+ * src/main/factory/codex-config.ts) and, for a first launch, its repository
+ * checkouts' trust (codexCheckoutChecks() there), and the window keys each
+ * line's text on `code`.
  *
  * A refusal keeps Start off, a warning lets the user start anyway, and a wait
  * holds the launch until it clears.
@@ -19,6 +22,14 @@ export const LAUNCH_CHECK_CODES = [
   'claude_below_2_1_310',
   'effort_env_exported',
   'shim_missing',
+  'codex_missing',
+  'codex_below_minimum',
+  'codex_folder_untrusted',
+  'codex_folder_trust_unknown',
+  'codex_project_config_untrusted',
+  'codex_project_server_url_private',
+  'codex_server_name_unaddressable',
+  'codex_server_name_reserved',
   'sideload_no_worktree',
 ] as const;
 
@@ -26,8 +37,7 @@ export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
 
 export type LaunchCheckLevel = 'refusal' | 'warning' | 'wait';
 
-/* The helpers in <cowork home>/bin that a Claude Code tab's settings.json and
-   mcp.json name. */
+/* The helpers in <cowork home>/bin that a tab's hooks and MCP servers name. */
 export type ShimHelper = 'cowork-hook' | 'cowork-mcp';
 
 /* Why the login shell read failed, as readLoginShellEnv() in
@@ -72,6 +82,44 @@ export type LaunchCheck =
   /* Helpers still missing from <cowork home>/bin after desktop main
      reinstalled the one it owns. */
   | { readonly code: 'shim_missing'; readonly level: 'warning'; readonly detail: { readonly helpers: readonly ShimHelper[] } }
+  /* `codex` is on no PATH entry of the tab's environment, even after a
+     fresh read of the login shell. */
+  | { readonly code: 'codex_missing'; readonly level: 'refusal' }
+  /* `codex --version` printed a release below MIN_RECORDED_CODEX_VERSION, or
+     none (version null), so Cowork can't record the tab in full. */
+  | { readonly code: 'codex_below_minimum'; readonly level: 'warning'; readonly detail: { readonly version: string | null } }
+  /* The system file or the user's config.toml marks the tab's folder, or
+     its main checkout, untrusted, so Codex would load none of the folder's
+     rules and Cowork's asks before git push and gh's writes would never
+     come. The user trusts the folder in Codex, then retries. */
+  | { readonly code: 'codex_folder_untrusted'; readonly level: 'refusal' }
+  /* No Codex config layer holds a trust entry for a repository's main
+     checkout, so Codex asks "Trust this folder?" itself as the tab opens,
+     with "Trust and continue" and "Back to Agent Command Center". Codex
+     loads the folder's rules, and so Cowork's asks before git push and gh's
+     writes, only once the user picks "Trust and continue". */
+  | { readonly code: 'codex_folder_trust_unknown'; readonly level: 'warning' }
+  /* The folder has no trust entry, and its .codex/config.toml (`file`)
+     defines a Linear or GitHub server (`name`) no other layer defines.
+     "Trust and continue" would load the server with no ask, and no `-c`
+     override reaches a server Codex hasn't loaded. The user trusts the
+     repository in Codex, then starts again. */
+  | { readonly code: 'codex_project_config_untrusted'; readonly level: 'refusal'; readonly detail: { readonly file: string; readonly name: string } }
+  /* The folder is trusted, and its .codex/config.toml (`file`) alone defines
+     a Linear or GitHub server (`name`) at a url with a user name, a query
+     or a fragment. Codex's loads with no folder need the server's url from
+     a `-c` override, and a url that may hold a secret never goes into
+     Codex's arguments, which other processes can read. The user defines the
+     server in their own config.toml, then starts again. */
+  | { readonly code: 'codex_project_server_url_private'; readonly level: 'refusal'; readonly detail: { readonly file: string; readonly name: string } }
+  /* A Linear or GitHub server, one of its tools, its plugin, or a ChatGPT
+     app, one of its links or tools has a name no `-c` override can reach,
+     such as one with a dot, so it can't be made to ask first. */
+  | { readonly code: 'codex_server_name_unaddressable'; readonly level: 'refusal'; readonly detail: { readonly name: string } }
+  /* The system file, the user's config.toml or the folder's
+     .codex/config.toml names a server `cowork` or `cowork_hooks`, which
+     Codex would merge into Cowork's server of that name. */
+  | { readonly code: 'codex_server_name_reserved'; readonly level: 'refusal'; readonly detail: { readonly name: string } }
   /* Managed settings set disableSideloadFlags, and the agent runs in its
      Project's own folder, which Cowork doesn't own, so it starts without
      Cowork's skills and MCP entry. */

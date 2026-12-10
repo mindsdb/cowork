@@ -29,7 +29,7 @@
  * and waits at its prompt: nothing starts a turn until the user types.
  */
 
-import type { CoworkTools, PermissionModeFlag, RelaunchAnswer } from '../../shared/factory-contract';
+import type { ClaudeRelaunchAnswer, CoworkTools, PermissionModeFlag } from '../../shared/factory-contract';
 import {
   buildClaudeSessionArgs,
   type ClaudeArgsRefusal,
@@ -127,7 +127,8 @@ export function resumePermissionMode(input: ResumePermissionInput): PermissionMo
 }
 
 export interface RelaunchArgsInput {
-  readonly answer: RelaunchAnswer;
+  /* A Claude Code answer, which always names its conversation. */
+  readonly answer: ClaudeRelaunchAnswer;
   readonly sessionFolder: string;
   /* lastPermissionMode's answer for answer.harness_session_id. */
   readonly transcriptMode: TranscriptMode;

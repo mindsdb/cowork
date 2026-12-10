@@ -7,6 +7,7 @@ import {
   CLAUDE_CODE_FULL_RECORDS_VERSION,
   CLAUDE_CODE_POST_MODEL_SWITCH_VERSION,
   claudeCodeAtLeast,
+  codexVersionFromOutput,
   findClaudeOnPath,
   parseClaudeCodeVersion,
   readClaudeVersion,
@@ -99,6 +100,21 @@ describe('parseClaudeCodeVersion', () => {
     expect(parseClaudeCodeVersion('2.1.335 (Claude Code)\n')).toBe('2.1.335');
     expect(parseClaudeCodeVersion('  2.10.0 (Claude Code)')).toBe('2.10.0');
     expect(parseClaudeCodeVersion('Claude Code 2.1.335')).toBeNull();
+  });
+});
+
+describe('codexVersionFromOutput', () => {
+  it('reads the version after the name on the first line, as codex-cli 0.175.0 prints it', () => {
+    expect(codexVersionFromOutput('codex-cli 0.175.0\n')).toBe('0.175.0');
+    expect(codexVersionFromOutput('codex-cli 1.0\n')).toBeNull();
+    expect(codexVersionFromOutput('codex-cli\n0.175.0\n')).toBeNull();
+  });
+
+  it('keeps a prerelease suffix, cut at 32 characters', () => {
+    expect(codexVersionFromOutput('codex-cli 0.173.0-alpha.1\n')).toBe('0.173.0-alpha.1');
+    expect(codexVersionFromOutput('codex-cli 0.173.0-\n')).toBe('0.173.0');
+    expect(codexVersionFromOutput('codex-cli 0.173.0+build.7\n')).toBe('0.173.0');
+    expect(codexVersionFromOutput(`codex-cli 0.173.0-${'a'.repeat(40)}\n`)).toBe(`0.173.0-${'a'.repeat(32)}`);
   });
 });
 

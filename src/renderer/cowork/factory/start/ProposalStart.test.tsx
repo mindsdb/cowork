@@ -5,7 +5,9 @@ import { copyText } from '../../lib/clipboard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { AskProposal, ClaudeAskProposal, FactoryAsk } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
+import type { LaunchResult } from '../../../../shared/factory-launch';
 import { readFirstStart } from './firstStart';
+import { forgetSpawnChecks } from './spawnChecks';
 
 const host = vi.hoisted(() => ({
   previewWorktree: vi.fn(async () => ({ kind: 'ok', value: {
@@ -52,6 +54,7 @@ const start = () => screen.getByRole('button', { name: /^Start$/ });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  forgetSpawnChecks();
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
@@ -170,7 +173,7 @@ describe("a next agent's proposal", () => {
 
   /* The sidecar starts a coordinator's proposal only on Claude Code, so its
      card offers no Codex even where this build runs the engine. The Start
-     box's own proposal keeps both harnesses. */
+     box's own proposal keeps every harness. */
   it.each([
     ["a coordinator's", false, fromCoordinator('start_work')],
     ["the Start box's own", true, proposed('start_work')],
@@ -181,7 +184,8 @@ describe("a next agent's proposal", () => {
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
     expect(within(menu).getByRole('menuitemradio', { name: 'Claude' })).toBeVisible();
-    expect(within(menu).queryByRole('menuitemradio', { name: 'Codex' }) !== null).toBe(offered);
+    expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
+      .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
   });
 
   /* The sidecar starts a coordinator's proposal only on a Draft whose first
@@ -208,6 +212,22 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this agent. Try again.');
+  });
+
+  /* A first agent's line is all the sidecar's words, and the Start box's go
+     records the line for the harness the click picks, so the card shows that
+     harness's line. */
+  it("shows a first agent's start line for the harness the card picks", async () => {
+    const claude = 'Start work on work item 12 (docs). Read it with work_item_get for wi_12, load your Factory skills docs and '
+      + 'start-work (in Claude Code, cowork-factory:docs and cowork-factory:start-work) and follow them. Then save your findings with '
+      + 'library_write.';
+    const codex = 'Start work on work item 12 (docs). Read it with work_item_get for wi_12. Then save your findings with library_write.';
+    render(cards(proposed('start_work', { start_line: claude, start_line_heads: { claude_code: claude, codex_engine: claude, codex_tab: codex } })));
+    expect(screen.getByText(claude)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    expect(screen.getByText(codex)).toBeVisible();
+    expect(screen.queryByText(claude)).toBeNull();
   });
 
   it("shows Cowork's own start line with no proposer, and says when Copy fails", async () => {
@@ -266,6 +286,33 @@ describe("a next agent's proposal", () => {
       expect(await screen.findByText('The launch request changed. Check the picks and click Start to try again.')).toBeVisible();
       expect(host.launch).not.toHaveBeenCalled();
     }
+  });
+
+  /* Main runs Claude Code for a launch that names no harness, and the go
+     check then refuses the Codex tab's go. */
+  it("launches the Start box's held Codex tab go again with its harness", async () => {
+    const pick = { harness: 'codex_tab', model: null, effort: null, ultracode: false } as const;
+    const record = {
+      work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'open', work_kind: 'small_fix',
+      flow_agent: 'start_work', pick, session_id: null,
+    } as const;
+    onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
+    host.launch.mockResolvedValue(success);
+    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved' });
+    const codex: FactoryAsk = { ...proposed('start_work'),
+      proposal: { ...proposal, flow_agent: 'start_work', harness: 'codex_tab', launch_mode: null, effort: null } };
+    render(<FactoryAskCards asks={[codex]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
+      recoveries={[{ record, held: null, refresh: vi.fn() }]} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    expect(onAnswer.mock.calls[0][1]).toMatchObject({ pick });
+    // The answer names the Project's checkouts, whose trust main reads before the go.
+    expect(onAnswer.mock.calls[0][5]).toEqual([{ path: '/work/project', baseRef: null, includeCopy: false }]);
+    expect(await screen.findByText('Repository setup failed.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', 'retry', {
+      expectedOpenedSeq: 37, harness: 'codex_tab', codexCheckouts: [{ path: '/work/project', baseRef: null, includeCopy: false }],
+    }));
   });
 
   it.each([
@@ -464,5 +511,169 @@ describe("a first agent's card with a settings file Cowork can't use", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+  });
+});
+
+/* A Codex tab's spawn reads the config of the folder Codex starts in, after
+   the go, and the checks before the go never read it. When the spawn refuses,
+   the sidecar reopens the ask at a new opened_seq, and each view mounts that
+   card anew. */
+describe("the checks a Codex tab's spawn refused after the go", () => {
+  const codexTab = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+    ...proposed('pr_review'), proposal: { ...proposal, flow_agent: 'pr_review', harness: 'codex_tab', launch_mode: null, effort: null },
+    ...fields,
+  });
+  const reopened = codexTab({ opened_seq: 41, opened_at: '2026-12-01T09:31:00Z', launch_failure_reason: 'spawn_failed' });
+  const refused: LaunchResult = { ok: false, refusal: { code: 'spawn_checks',
+    checks: [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }] } };
+  const reserved = 'Codex’s config.toml has its own server named cowork';
+  /* The Inbox keeps a card whose Start it sent; the work item's page doesn't. */
+  const inbox = (ask: FactoryAsk) => <FactoryAskCards retainStarts asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+  const workItem = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+  const reopenedCard = () => document.querySelector<HTMLElement>('[data-factory-opening="seq:41"]');
+  /* Every read the cards asked for has answered. */
+  async function readsAnswered() {
+    await waitFor(() => expect(host.preflight).toHaveBeenCalled());
+    await act(async () => { await Promise.all(host.preflight.mock.results.map(result => result.value)); });
+  }
+  async function sendStart(view: ReturnType<typeof render>, ask: FactoryAsk) {
+    view.rerender(inbox(ask));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+  }
+
+  it.each([
+    ['the launch answers before the sidecar reopens the ask', false],
+    ['the sidecar reopens the ask before the launch answers', true],
+  ])('shows them on the reopened card and holds its Start through a read again on focus, when %s', async (_label, reopenFirst) => {
+    let answer!: (result: LaunchResult) => void;
+    onAnswer.mockImplementation(() => new Promise(done => { answer = done; }));
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    const reopen = () => {
+      view.rerender(inbox(codexTab({ state: 'answered', decision: 'start' })));
+      view.rerender(inbox(reopened));
+    };
+    if (reopenFirst) reopen();
+    await act(async () => answer(refused));
+    if (!reopenFirst) {
+      /* The card that sent Start shows them too, and holds its Start. */
+      expect(await screen.findByText(reserved)).toBeVisible();
+      expect(start()).toBeDisabled();
+      reopen();
+    }
+    await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
+    expect(within(reopenedCard()!).getAllByRole('alert').some(alert =>
+      alert.textContent?.includes("Next agent didn't start: Codex didn't start."))).toBe(true);
+    await readsAnswered();
+    expect(start()).toBeDisabled();
+    /* A read again on focus never reads what the spawn read. */
+    const reads = host.preflight.mock.calls.length;
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(host.preflight.mock.calls.length).toBeGreaterThan(reads));
+    await readsAnswered();
+    expect(within(reopenedCard()!).getByText(reserved)).toBeVisible();
+    expect(start()).toBeDisabled();
+    await userEvent.click(start());
+    fireEvent.keyDown(start(), { key: 'Enter', metaKey: true });
+    expect(onAnswer).toHaveBeenCalledOnce();
+  });
+
+  it('reads the checks again at Retry, spends no go, and turns Start on once they come back clean', async () => {
+    onAnswer.mockResolvedValue(refused);
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(inbox(reopened));
+    await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
+    await readsAnswered();
+    const reads = host.preflight.mock.calls.length;
+    await userEvent.click(within(reopenedCard()!).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(host.preflight.mock.calls.length).toBeGreaterThan(reads);
+    expect(screen.queryByText(reserved)).toBeNull();
+    expect(onAnswer).toHaveBeenCalledOnce();
+    /* The next Start makes a new go of the reopened card. */
+    onAnswer.mockResolvedValue(success);
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer.mock.calls[1][1]).toMatchObject({ decision: 'start', opened_seq: 41 });
+  });
+
+  it('keeps Start off after a Retry whose read refuses, with that read’s check', async () => {
+    onAnswer.mockResolvedValue(refused);
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(inbox(reopened));
+    await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
+    host.preflight.mockResolvedValue([{ code: 'codex_folder_untrusted', level: 'refusal' }]);
+    await userEvent.click(within(reopenedCard()!).getByRole('button', { name: 'Retry' }));
+    expect(await within(reopenedCard()!).findByText('Codex doesn’t trust this repository')).toBeVisible();
+    await readsAnswered();
+    expect(start()).toBeDisabled();
+  });
+
+  it('holds Start on every copy of the reopened card, one that mounts later too, and a Retry on one releases them all', async () => {
+    onAnswer.mockResolvedValue(refused);
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(<>{inbox(reopened)}{workItem(reopened)}</>);
+    await waitFor(() => expect(screen.getAllByText(reserved)).toHaveLength(2));
+    await readsAnswered();
+    const starts = () => screen.getAllByRole('button', { name: /^Start$/ });
+    expect(starts().map(button => (button as HTMLButtonElement).disabled)).toEqual([true, true]);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Retry' })[1]);
+    await waitFor(() => expect(starts().every(button => !(button as HTMLButtonElement).disabled)).toBe(true));
+    expect(screen.queryByText(reserved)).toBeNull();
+  });
+
+  /* Claude Code reads none of Codex's config, so a switch to it may start. */
+  it('neither shows nor holds them for a pick off the Codex tab, and holds Start again back on it', async () => {
+    onAnswer.mockResolvedValue(refused);
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(inbox(reopened));
+    await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(reserved)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    /* With no Codex · MindsHub on offer, the menu's one Codex row says Codex alone. */
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    expect(await within(reopenedCard()!).findByText(reserved)).toBeVisible();
+    await readsAnswered();
+    expect(start()).toBeDisabled();
+  });
+
+  it('drops them once a later go of the ask ends another way', async () => {
+    onAnswer.mockResolvedValueOnce(refused).mockResolvedValueOnce({ ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } });
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(inbox(reopened));
+    await waitFor(() => expect(within(reopenedCard()!).getByText(reserved)).toBeVisible());
+    await userEvent.click(screen.getByRole('button', { name: 'Agents Codex · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    /* The sidecar reopens the ask again with the go's Claude Code pick. */
+    view.rerender(inbox({ ...reopened, opened_seq: 45, proposal: { ...proposal, flow_agent: 'pr_review' } }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    await waitFor(() => expect(host.preflight).toHaveBeenCalledWith('codex_tab', [{ path: '/work/project', baseRef: null, includeCopy: false }]));
+    await readsAnswered();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(reserved)).toBeNull();
+  });
+
+  it('shows none on a card of a later reopen that no spawn check caused', async () => {
+    onAnswer.mockResolvedValue(refused);
+    const view = render(<></>);
+    await sendStart(view, codexTab());
+    view.rerender(inbox(codexTab({ opened_seq: 41, launch_failure_reason: 'files_failed' })));
+    await readsAnswered();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(reserved)).toBeNull();
   });
 });

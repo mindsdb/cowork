@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { factoryLaunch } from '../../../platform/host';
 import { ListGroup } from '../../components/collection';
-import { onOpenFactoryAgentPage } from '../agent/agentPage';
+import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { AgentRow, CoordinatorRow, type AgentRowProps } from './AgentRow';
@@ -289,6 +289,24 @@ describe('an Agents row', () => {
   });
 });
 
+describe("a Codex · your sign-in agent's row", () => {
+  /* No hook has reached Cowork, so the sidecar holds the row below full watch. */
+  const tab = agent('t1', 'wi_1', {
+    name: 'build-2', harness: 'codex_tab', watch_level: 'none', pick: { model: null, effort: 'high' },
+    watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'], watch_action_code: 'open_terminal',
+  });
+
+  it('names its harness, says asks show in its terminal, and opens its tab on Terminal', async () => {
+    const open = vi.fn();
+    render(rowOf(tab, { onOpenAgent: open }));
+    const row = document.querySelector<HTMLElement>('[data-session-id="t1"]')!;
+    expect(row).toHaveTextContent('Codex · your sign-in · High');
+    expect(within(row).getByText('Asks show in its terminal · chat view and cost unavailable')).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Open Terminal' }));
+    expect(open).toHaveBeenCalledExactlyOnceWith('t1', true);
+  });
+});
+
 describe("an Agents row's Stop now and Force stop", () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -384,6 +402,30 @@ describe("the coordinator's row", () => {
   const show = (row: InboxAgent) => render(<ListGroup aria-label="The coordinator">
     <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
+
+  it('says asks show in its terminal at watch level telemetry, and Open Terminal opens its tab on Terminal', async () => {
+    const opened = vi.fn();
+    const stop = onFactoryAgentPageSelection(opened);
+    const onOpen = vi.fn();
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={coordinator({ harness: 'codex_tab', pick: { model: null }, watch_level: 'telemetry',
+        watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal' })}
+        projectName={() => 'general'} now={NOW} models={undefined} onOpen={onOpen} />
+    </ListGroup>);
+    expect(screen.getByText('The general project · Codex · your sign-in · open 2 h 40 min')).toBeVisible();
+    expect(screen.getByText('Asks show in its terminal · chat view unavailable')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Terminal' }));
+    stop();
+    expect(opened).toHaveBeenCalledExactlyOnceWith('coord', true);
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /^Open the coordinator/ })).toBeVisible();
+  });
+
+  it('offers no Open Terminal at full watch', () => {
+    show(coordinator({ harness: 'codex_tab', watch_level: 'full' }));
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    expect(screen.queryByText(/Asks show in its terminal/)).toBeNull();
+  });
 
   it('offers no Open while no coordinator panel can open it', () => {
     render(<ListGroup aria-label="The coordinator">

@@ -561,6 +561,9 @@ describe("the Agents list's saved view", () => {
     expect(row('n1')).toHaveTextContent('$3.10 · 42 min');
 
     await userEvent.click(screen.getByRole('combobox', { name: 'Harness' }));
+    /* The engine and the user's own Codex each have their own name, and Anton has its own. */
+    expect(screen.getAllByRole('option').map(option => option.textContent))
+      .toEqual(['All harnesses', 'Claude Code', 'Codex', 'Codex · your sign-in', 'Anton']);
     await userEvent.click(screen.getByRole('option', { name: 'Codex' }));
     await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }]));
     expect(await screen.findByText('No agents match these filters.')).toBeVisible();

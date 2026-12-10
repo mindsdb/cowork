@@ -51,10 +51,12 @@ export function factoryNotificationBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on'
 }
 
 /* The preload's `factoryHealth` member (preload.ts), for the Factory health
-   pane. The renderer reaches it only through platform/host.ts. */
+   pane and the Start box's Codex model menu. The renderer reaches it only
+   through platform/host.ts. */
 export function factoryHealthBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryHealthBridge {
   return {
     cliVersions: () => ipc.invoke(IPC.FACTORY_CLI_VERSIONS),
+    codexModels: () => ipc.invoke(IPC.FACTORY_CODEX_MODELS),
   };
 }
 
@@ -76,7 +78,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     return () => { ipc.removeListener(channel, listener); };
   }
   return {
-    preflight: () => ipc.invoke(IPC.FACTORY_LAUNCH_PREFLIGHT),
+    preflight: (harness, checkouts) => ipc.invoke(IPC.FACTORY_LAUNCH_PREFLIGHT,
+      ...(harness === undefined ? [] : checkouts === undefined ? [harness] : [harness, checkouts])),
     projectChecks: (context) => ipc.invoke(IPC.FACTORY_LAUNCH_PROJECT_CHECKS, context),
     supportsEngine: () => true,
     supportsHostedClaude: () => hostedAgentsRun(process.platform, process.arch),
@@ -100,6 +103,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onExit: (callback) => subscribe<[string, number | null, boolean?]>(IPC.FACTORY_TERMINAL_EXIT, callback),
     onOpened: (callback) => subscribe<[HostedAgentInfo]>(IPC.FACTORY_AGENT_OPENED, callback),
     resumeAgent: (sessionId) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId),
+    startAgain: (sessionId, launchSeq) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(launchSeq === undefined ? [] : [launchSeq])),
     restoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD),
     dismissRestoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD_DISMISS),
     onRestoreCard: (callback) => subscribe<[RestoreCard | null]>(IPC.FACTORY_RESTORE_CARD_CHANGED, callback),

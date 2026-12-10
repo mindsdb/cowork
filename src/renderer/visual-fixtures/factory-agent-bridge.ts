@@ -4,7 +4,7 @@
    Terminal replays a short Claude Code screen. ?case=exited shows the
    agent after its process exited with code 0, and ?case=exited-alone after
    its process was killed without Cowork asking (code 137), so the tab
-   offers Resume. */
+   offers Resume. ?case=codex-trust shows a Codex tab's trust step. */
 
 import type { HostedAgentInfo } from '../../shared/factory-launch';
 
@@ -12,6 +12,7 @@ const params = new URLSearchParams(window.location.search);
 const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
+const codexTrust = params.get('case') === 'codex-trust';
 
 const E = '\x1b[';
 const RULE = `${E}2m${'─'.repeat(96)}${E}0m`;
@@ -38,11 +39,19 @@ const SCREEN = [
   `  ${E}36m⏸ manual mode on${E}0m ${E}2m(shift+tab to cycle)${E}0m`,
   '',
 ].join('\r\n');
+const CODEX_SCREEN = [
+  '',
+  `${E}33m●${E}0m This folder has hooks from Cowork. Trust them?`,
+  `  ${E}2mRun /hooks, then choose Trust all and continue.${E}0m`,
+  '',
+  '> /hooks',
+].join('\r\n');
 
 export const fixtureAgent: HostedAgentInfo = {
+  ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
   sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
-  name: 'start-work-12',
-  flowAgent: 'start_work',
+  name: codexTrust ? 'build-12' : 'start-work-12',
+  flowAgent: codexTrust ? 'build' : 'start_work',
   workItemId: 'wi_12',
   claudeVersion: '2.1.336',
   model: 'claude-haiku-5-5',
@@ -64,7 +73,7 @@ Object.assign(window, { antontron: {
     page: async (sessionId: string, after: number) => {
       if (sessionId !== fixtureAgent.sessionId) return null;
       return {
-        items: after < 1 ? [{ seq: 1, data: SCREEN }] : [],
+        items: after < 1 ? [{ seq: 1, data: codexTrust ? CODEX_SCREEN : SCREEN }] : [],
         firstSeq: 1,
         nextSeq: 1,
         status: exited ? 'exited' : 'running',
@@ -78,6 +87,11 @@ Object.assign(window, { antontron: {
     onExit: () => () => {},
     onOpened: () => () => {},
     resumeAgent: async () => ({ ok: true }),
+    startAgain: async () => ({ ok: true }),
+    /* The Codex case's Build holds its branch's folder. */
+    worktreeAuthority: async () => ({ kind: 'ok', value: {
+      authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
+    } }),
     restoreCard: async () => null,
     async dismissRestoreCard() {},
     onRestoreCard: () => () => {},

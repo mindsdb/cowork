@@ -58,6 +58,9 @@ export const IPC = {
   FACTORY_NOTIFIER_CHANGE: 'factory:notifier-change',
   FACTORY_NOTIFIER_SYSTEM_SETTINGS: 'factory:notifier-system-settings',
   FACTORY_CLI_VERSIONS: 'factory:cli-versions',
+  /* The models the installed Codex ships with, for the "Codex · your
+     sign-in" model menu (src/main/factory/ipc.ts). */
+  FACTORY_CODEX_MODELS: 'factory:codex-models',
   /* Settings › Factory › Records (src/main/factory/ipc.ts): Delete all, and
      the account's stores that still hold the records marker. */
   FACTORY_RECORDS_DELETE_ALL: 'factory:records-delete-all',
@@ -103,6 +106,8 @@ export const IPC = {
      says it drew the dialog and answers it, and main withdraws it by id once
      the ask is over. */
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  /* Start again after a Codex tab's trust step. */
+  FACTORY_START_AGAIN: 'factory:start-again',
   FACTORY_RESTORE_CARD: 'factory:restore-card',
   FACTORY_RESTORE_CARD_DISMISS: 'factory:restore-card-dismiss',
   FACTORY_RESTORE_CARD_CHANGED: 'factory:restore-card-changed',

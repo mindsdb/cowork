@@ -1,3 +1,5 @@
+import type { StartHarness } from './factory-contract';
+
 /*
  * Every word claude 2.1.335 runs as something other than a session when it is
  * the first operand:
@@ -33,7 +35,7 @@ const REFUSED_START_LINES: ReadonlySet<string> = new Set([...CLAUDE_COMMAND_WORD
 
 /* A lone surrogate can't be encoded as UTF-8, so the start line would not
    arrive as written. */
-const LONE_SURROGATE = /\p{Cs}/u;
+export const LONE_SURROGATE = /\p{Cs}/u;
 
 export function isRefusedStartLine(startLine: string): boolean {
   if (startLine.trim() === '') return true;
@@ -41,9 +43,41 @@ export function isRefusedStartLine(startLine: string): boolean {
   return REFUSED_START_LINES.has(startLine) || REFUSED_START_LINES.has(startLine.trim());
 }
 
-/* The Engine create contract and the hand-off answer count Unicode code points. */
-export function validHandoffStartLine(value: string, engine: boolean): boolean {
+/* Codex 0.175.0's TUI runs a first prompt that starts with `!` as a shell
+   command, so the model never gets it and the go is spent. A line whose
+   first character past any whitespace is `!` is refused, and cowork-server
+   refuses the same hand-off answer with 422 codex_start_line_shell. */
+export function isRefusedCodexStartLine(startLine: string): boolean {
+  return startLine.trim() === '' || startLine.includes('\0') || LONE_SURROGATE.test(startLine)
+    || startLine.trimStart().startsWith('!');
+}
+
+/* The Engine create contract and the hand-off answer count Unicode code
+   points. Each hosted harness refuses its own lines: Claude Code its command
+   and flag words, a Codex tab a leading `!`. */
+export function validHandoffStartLine(value: string, harness: StartHarness): boolean {
   if (!value.trim() || value.includes('\0') || LONE_SURROGATE.test(value)) return false;
   if (value.length > 200_000 && Array.from(value).length > 200_000) return false;
-  return engine || !isRefusedStartLine(value);
+  if (harness === 'codex_tab') return !isRefusedCodexStartLine(value);
+  return harness === 'codex_engine' || !isRefusedStartLine(value);
+}
+
+/* The sidecar's own opening words of a proposal's start line on each harness
+   its card can pick (Proposal.start_line_heads in cowork-server's
+   cowork/factory/ask_records.py). They name the agent's skills only where
+   they reach, so a Codex tab's words name none. */
+export type StartLineHeads = Readonly<Partial<Record<StartHarness, string>>>;
+
+/* `line`, shown for harness `from`, as the line for harness `to`: when it
+   still opens with the sidecar's words for `from`, those words give way to
+   the words for `to`, and the rest, a note or the user's edit, stays. A line
+   whose opening the user rewrote stays as written. cowork-server's
+   start_line_for_harness (cowork/factory/handoffs.py) applies the same rule
+   to a line sent for the proposal's harness, so the line the card sends is
+   the line the go records. */
+export function startLineForHarness(line: string, heads: StartLineHeads | undefined, from: StartHarness, to: StartHarness): string {
+  const shown = heads?.[from];
+  const picked = heads?.[to];
+  if (shown === undefined || picked === undefined || !line.startsWith(shown)) return line;
+  return picked + line.slice(shown.length);
 }

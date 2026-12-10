@@ -53,8 +53,11 @@ export function catalogModelName(model: string, models: readonly ModelPickerSour
   return name ? withoutClaude(name) : modelName(model);
 }
 
-/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". */
+/* "Claude Code 2.1.322 · Opus 5.5 · xhigh · ultracode · plan mode". The
+   user's own Codex reads "codex · <folder>": its command and its working
+   folder, with no folder line under it. */
 export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
+  if (agent.harness === 'codex_tab') return t('agent.codexTopLine', { path: agent.cwd });
   const parts = [
     agent.claudeVersion ? t('agent.claudeCodeVersion', { version: agent.claudeVersion }) : t('agent.claudeCode'),
     agent.model ? modelName(agent.model) : t('agent.defaultModel'),

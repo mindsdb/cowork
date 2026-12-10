@@ -9,6 +9,9 @@ import { requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import { createStartWorkItem, readStartPrefill, StartCreateRefused } from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { FactoryAsk } from '../asks/types';
+import { forgetSpawnChecks } from './spawnChecks';
 import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
 import { sharedTranslator } from '../../../lib/i18n';
 
@@ -58,6 +61,7 @@ const t = sharedTranslator('factory');
 
 beforeEach(() => {
   vi.resetAllMocks();
+  forgetSpawnChecks();
   sessionStorage.clear();
   host.supportsEngine.mockReturnValue(true);
   host.supportsHostedClaude.mockReturnValue(true);
@@ -370,7 +374,7 @@ describe('Factory Start', () => {
     vi.mocked(readStartPrefill).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
     render(<FactoryStartBox {...props} embedded />);
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
     expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeEnabled();
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(readStartPrefill).not.toHaveBeenCalled();
@@ -434,18 +438,18 @@ describe('Factory Start', () => {
       harness === 'codex_engine' ? projectOpening : harnessDefault);
     render(<FactoryStartBox {...props} />);
     await fill('Answer the question', 'General');
-    async function selectHarness(name: 'Claude' | 'Codex') {
+    async function selectHarness(name: 'Claude' | 'Codex · MindsHub') {
       await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
       await userEvent.click(screen.getByRole('menuitemradio', { name }));
     }
-    await selectHarness('Codex');
+    await selectHarness('Codex · MindsHub');
     await screen.findByText(t('startBox.prefillSource.project_default'));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/^Model$/);
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     await selectHarness('Claude');
     await screen.findByText(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
-    await selectHarness('Codex');
+    await selectHarness('Codex · MindsHub');
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
@@ -702,8 +706,9 @@ describe('Factory Start', () => {
     await userEvent.click(agents);
     const menu = await screen.findByRole('menu', { name: 'Who runs PR review' });
     const claude = within(menu).getByRole('menuitemradio', { name: 'Claude' });
-    const codex = within(menu).getByRole('menuitemradio', { name: 'Codex' });
-    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex]);
+    const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
+    const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
+    expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, codex, ownCodex]);
     expect(claude).toHaveTextContent('you pay, on your plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
@@ -883,9 +888,11 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   }
   await user.click(screen.getByRole('button', { name: supported ? 'Agents Claude · your sign-in' : 'Agents Codex · MindsHub' }));
   const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
-  const codex = within(menu).getByRole('menuitemradio', { name: 'Codex' });
+  /* Without terminal tabs the engine is the one Codex path, so its row says Codex alone. */
+  const codex = within(menu).getByRole('menuitemradio', { name: supported ? 'Codex · MindsHub' : 'Codex' });
   const rows = within(menu).getAllByRole('menuitemradio');
-  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex] : [codex]);
+  expect(rows).toEqual(supported ? [within(menu).getByRole('menuitemradio', { name: 'Claude' }), codex,
+    within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' })] : [codex]);
   expect(cliVersions).toHaveBeenCalledOnce();
   expect(codex).not.toHaveAttribute('title');
   expect(codex).toHaveTextContent('your MindsHub credits');
@@ -899,6 +906,119 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: 'wi_12' }));
   expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false } }), expect.anything());
   if (!supported) expect(host.preflight).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['in place in a checkout with no remote', { kind: 'repository', local_path: '/work/project' }, { path: '/work/project', baseRef: null, includeCopy: false }],
+  ['at the default branch of a checkout with a remote, with the include copy',
+    { id: 'app', kind: 'repository', local_path: '/work/project', repository: 'acme/app', default_branch: 'main' },
+    { path: '/work/project', baseRef: 'main', includeCopy: true }],
+])("starts the user's own Codex in a Codex tab %s, on its own prefill and checks", async (_case, row, checkout) => {
+  fetchProject.mockResolvedValue({ resources: [row] });
+  cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+  const kindRow: ResolvedStartPrefill = {
+    prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: 'ultra', ultracode: false, mode: 'manual' },
+    prefill_source: 'kind_of_work_table',
+  };
+  vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? kindRow : harnessDefault);
+  let missing = true;
+  host.preflight.mockImplementation(async (harness?: string) => harness === 'codex_tab' && missing ? [{ code: 'codex_missing', level: 'refusal' }] : []);
+  const user = userEvent.setup();
+  render(<FactoryStartBox {...props} />);
+  await fill('Trace the export', 'Feature');
+  await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  const own = await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' });
+  expect(own).toHaveTextContent('your ChatGPT plan or key');
+  expect(own).not.toHaveAttribute('title');
+  await user.click(own);
+  expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible();
+  await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'feature', expect.any(AbortSignal), 'codex_tab'));
+  expect(await screen.findByRole('button', { name: 'Effort' })).toHaveTextContent('Ultra');
+  expect(screen.queryByRole('switch', { name: 'Ultracode' })).toBeNull();
+  expect(await screen.findByText("The Codex CLI isn't installed on this computer")).toBeVisible();
+  // A Codex tab's checks name the Project's checkout and the ref its worktree is made at, which main reads before the go.
+  expect(host.preflight).toHaveBeenCalledWith('codex_tab', [checkout]);
+  expect(host.preflight).not.toHaveBeenCalledWith('codex_tab');
+  expect(start()).toBeDisabled();
+  missing = false;
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  await user.click(start());
+  await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+  expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ harness: 'codex_tab', codexCheckouts: [checkout] }));
+  expect(host.launch.mock.calls[0][2]).not.toHaveProperty('engineWorkItemId');
+  expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+    opening: kindRow, pick: { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false },
+  });
+});
+
+it("names Codex, not Claude Code, when a Codex tab's launch fails after the go", async () => {
+  cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+  const kindRow: ResolvedStartPrefill = {
+    prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' },
+    prefill_source: 'kind_of_work_table',
+  };
+  vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? kindRow : harnessDefault);
+  host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'launch_failed', reason: 'spawn_failed' } });
+  const user = userEvent.setup();
+  render(<FactoryStartBox {...props} />);
+  await fill('Trace the export', 'Feature');
+  await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  await user.click(start());
+  expect(await screen.findByRole('alert')).toHaveTextContent("Start work didn't start: Codex didn't start.");
+});
+
+/* The spawn reads the config of the folder Codex starts in, after the go.
+   The sidecar reopens the ask, and its card in the Inbox or on the work item
+   mounts anew. */
+it("holds Start on the Start box and on the reopened ask's card while the checks a Codex tab's spawn refused stand, until a Retry", async () => {
+  cliVersions.mockResolvedValue({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'version', version: '0.173.0' } });
+  const kindRow: ResolvedStartPrefill = {
+    prefill: { harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual' },
+    prefill_source: 'kind_of_work_table',
+  };
+  vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? kindRow : harnessDefault);
+  host.readPermission.mockResolvedValue(null);
+  host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'spawn_checks',
+    checks: [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }] } });
+  const reserved = 'Codex’s config.toml has its own server named cowork';
+  const user = userEvent.setup();
+  const view = render(<FactoryStartBox {...props} />);
+  await fill('Trace the export', 'Feature');
+  await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
+  await waitFor(() => expect(start()).toBeEnabled());
+  await user.click(start());
+  expect(await screen.findByText(reserved)).toBeVisible();
+  /* The sidecar reopened the ask for the spawn failure. */
+  status = { ...status, state: 'open', opened_seq: 4 };
+  const reopened: FactoryAsk = {
+    ask_id: 'ask12', kind: 'next_agent', project_id: alpha.id, session_id: null, agent_name: null, work_item_id: 'wi_12',
+    summary: 'Start the first agent', opened_at: '2026-12-01T09:31:00Z', opened_seq: 4, state: 'open', grant: null,
+    questions: [], secret: false, answerable_in: ['inbox'], expires_at: null, decision: null, sent_at: null,
+    refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false, launch_failure_reason: 'spawn_failed',
+    proposal: { flow_agent: 'start_work', harness: 'codex_tab', launch_mode: null, model: null, effort: null, ultracode: false,
+      start_line: '', proposed_by_session_id: null, proposed_by_name: null },
+  };
+  /* A Start box that mounts again, as after a visit elsewhere, and the
+     reopened ask's card both read the checks the window kept. */
+  view.rerender(<><FactoryStartBox key="again" {...props} /><FactoryAskCards asks={[reopened]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} /></>);
+  const card = () => within(document.querySelector<HTMLElement>('[data-factory-ask="ask12"]')!);
+  expect(await card().findByText(reserved)).toBeVisible();
+  await waitFor(() => expect(screen.getAllByText(reserved)).toHaveLength(2));
+  const starts = () => screen.getAllByRole('button', { name: /^Start$/ });
+  /* Every read of the checks has answered, and none sees what the spawn read. */
+  await waitFor(() => expect(fetchProject.mock.calls.length).toBeGreaterThan(1));
+  await act(async () => { await Promise.all([...fetchProject.mock.results, ...host.preflight.mock.results].map(result => result.value)); });
+  expect(starts().map(button => (button as HTMLButtonElement).disabled)).toEqual([true, true]);
+  /* The Start box's Retry reads the checks again, and the Start box and the card both let Start go. */
+  const box = screen.getAllByRole('button', { name: 'Retry' }).find(button => !document.querySelector('[data-factory-ask]')!.contains(button))!;
+  await user.click(box);
+  await waitFor(() => expect(starts().every(button => !(button as HTMLButtonElement).disabled)).toBe(true));
+  expect(screen.queryByText(reserved)).toBeNull();
+  expect(host.launch).toHaveBeenCalledOnce();
 });
 
 describe('Update it with an agent', () => {

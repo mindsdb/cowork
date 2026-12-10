@@ -1,5 +1,5 @@
 /*
- * The user's own `claude`, as an agent's tab will run it: found on the tab
+ * The user's own `claude` or `codex`, as an agent's tab will run it: found on the tab
  * environment's PATH (launch-env.ts) and asked for its version, so the
  * preflight (launch-checks.ts) can refuse a missing CLI and warn about an old
  * one, the launch can leave out what an old one rejects, and the session
@@ -38,7 +38,8 @@ export const CLAUDE_CODE_FULL_RECORDS_VERSION = '2.1.310';
 const VERSION_TIMEOUT_MS = 10_000;
 const VERSION_OUTPUT_BYTES = 64 * 1024;
 
-export type ClaudeVersionRead =
+/* What `claude --version` or `codex --version` gave in the tab's environment. */
+export type TabCliVersionRead =
   | { readonly ok: true; readonly version: string }
   /* `detail` is the exit code or signal of a run that failed, else null. */
   | { readonly ok: false; readonly reason: ClaudeVersionFailureReason; readonly detail: string | null };
@@ -53,18 +54,26 @@ function isExecutableFile(file: string): boolean {
   }
 }
 
-/* The path of the first `claude` on `env`'s PATH, or null. */
-export function findClaudeOnPath(
+/* The path of the first `name` on `env`'s PATH, or null. */
+export function findOnTabPath(
+  name: 'claude' | 'codex',
   env: Readonly<Record<string, string>>,
   isExecutable: (file: string) => boolean = isExecutableFile,
 ): string | null {
   const key = envKey(env, 'PATH');
   for (const dir of (key ? env[key] : '').split(delimiter)) {
     if (!isAbsolute(dir)) continue;
-    const candidate = join(dir, 'claude');
+    const candidate = join(dir, name);
     if (isExecutable(candidate)) return candidate;
   }
   return null;
+}
+
+export function findClaudeOnPath(
+  env: Readonly<Record<string, string>>,
+  isExecutable: (file: string) => boolean = isExecutableFile,
+): string | null {
+  return findOnTabPath('claude', env, isExecutable);
 }
 
 /* "2.1.335" from "2.1.335 (Claude Code)", or null for anything else. The
@@ -75,14 +84,43 @@ export function parseClaudeCodeVersion(stdout: string): string | null {
   return match ? `${match[1]}.${match[2]}.${match[3]}` : null;
 }
 
+/* Codex prints a name before its version, as in "codex-cli 0.175.0", so this
+   takes the first x.y.z anywhere on the first line, with the prerelease
+   suffix that follows it, as in "0.173.0-alpha.1". The record keeps what
+   Codex printed, and isOlderVersion() reads a prerelease as older than its
+   release. The suffix is cut at 32 characters, which keeps the version inside
+   the go body's harness_version bound (HarnessVersionText in cowork-server's
+   cowork/factory/contract.py). */
+export function codexVersionFromOutput(stdout: string): string | null {
+  const match = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]{1,32})?/.exec(stdout.split(/\r?\n/, 1)[0] ?? '');
+  return match ? match[0] : null;
+}
+
 export function readClaudeVersion(
   claudePath: string,
   env: Readonly<Record<string, string>>,
   cwd: string = homedir(),
-): Promise<ClaudeVersionRead> {
+): Promise<TabCliVersionRead> {
+  return readTabCliVersion(claudePath, env, parseClaudeCodeVersion, cwd);
+}
+
+export function readCodexVersion(
+  codexPath: string,
+  env: Readonly<Record<string, string>>,
+  cwd: string = homedir(),
+): Promise<TabCliVersionRead> {
+  return readTabCliVersion(codexPath, env, codexVersionFromOutput, cwd);
+}
+
+function readTabCliVersion(
+  cliPath: string,
+  env: Readonly<Record<string, string>>,
+  parse: (stdout: string) => string | null,
+  cwd: string,
+): Promise<TabCliVersionRead> {
   return new Promise((resolve) => {
     const child = execFile(
-      claudePath,
+      cliPath,
       ['--version'],
       { env, cwd, timeout: VERSION_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: VERSION_OUTPUT_BYTES, encoding: 'utf8' },
       (error, stdout) => {
@@ -92,7 +130,7 @@ export function readClaudeVersion(
           resolve({ ok: false, reason: timedOut ? 'timed_out' : 'failed', detail });
           return;
         }
-        const version = parseClaudeCodeVersion(String(stdout));
+        const version = parse(String(stdout));
         resolve(version ? { ok: true, version } : { ok: false, reason: 'unrecognized', detail: null });
       },
     );

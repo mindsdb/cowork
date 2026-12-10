@@ -4,7 +4,7 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
-import { agentProposal, isWorkItemCard, type FactoryAsk } from '../asks/types';
+import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk } from './ProposalStart';
@@ -27,7 +27,7 @@ interface WorkItemStartProps extends StartCatalog {
   storeKey: string;
   workItemId: string;
   workItemTitle?: string;
-  repositories?: readonly { resource_id: string }[];
+  repositories?: readonly SelectedRepository[];
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;

@@ -174,6 +174,12 @@ describe('the snapshot', () => {
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
   });
 
+  it("keeps each agent row's harness it knows, the user's own Codex included, and reads another as none", () => {
+    const harnesses = ['claude_code', 'codex_engine', 'codex_tab', 'anton', 'a_newer_harness'];
+    const body = { epoch: 1, as_of_seq: 3, sessions: harnesses.map(harness => agent(harness, null, { harness: harness as never })) };
+    expect(parseInboxSnapshot(body).sessions.map(row => row.harness)).toEqual(['claude_code', 'codex_engine', 'codex_tab', 'anton', null]);
+  });
+
   it("reads an ask's proposal, and a proposal out of the contract's shape as an error", () => {
     const proposal = {
       flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,

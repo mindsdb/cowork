@@ -25,7 +25,7 @@ export function agent(sessionId: string, workItemId: string | null, fields: Part
     session_id: sessionId, project_id: 'p1', work_item_id: workItemId, name: 'Build', harness: 'claude_code', flow_agent: 'build',
     pick: { model: 'claude-opus-5-5', effort: 'high' }, conversation_count: 1, background_tasks: 0, recurring_crons: 0,
     permission_mode: null, state: 'working', state_since: minutesAgo(31), last_signal_at: minutesAgo(1),
-    launched_at: null, watch_level: 'full', watch_cause: null, tools_cause: null, line_code: 'working',
+    launched_at: null, launch_seq: null, trust_step: false, owes_start_line: false, watch_level: 'full', watch_cause: null, tools_cause: null, line_code: 'working',
     line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
     action_code: null, group: 'working', watch_codes: [], watch_action_code: null, records_deleted: false,
     ...fields,

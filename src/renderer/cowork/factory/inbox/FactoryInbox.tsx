@@ -50,8 +50,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* Every card here, on the list and on a work item's page, answers as the
      Inbox: Anton's answer route records an answer sent with this source as
      answered in the Inbox, and any other as answered in the agent's tab. */
-  const answer: AnswerAsk = (askId, body, warnings, branch, worktree) =>
-    inbox.answer(askId, body, warnings, branch, worktree, { source: ANSWER_SOURCE_INBOX });
+  const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts) =>
+    inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: ANSWER_SOURCE_INBOX });
   const rulesRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('factoryInbox');
   const onLaunchOutcome = useLaunchOutcome(agent => {

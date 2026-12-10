@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import type { RelaunchAnswer } from '../../shared/factory-contract';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import type { ClaudeRelaunchAnswer } from '../../shared/factory-contract';
 import {
   buildClaudeFreshArgs,
   buildClaudeResumeArgs,
@@ -7,6 +7,7 @@ import {
   resumePermissionMode,
   type ClaudeFreshArgsInput,
   type ClaudeResumeArgsInput,
+  type RelaunchArgsInput,
 } from './resume-args';
 import type { TranscriptMode } from './transcript-mode';
 
@@ -40,12 +41,13 @@ function fresh(overrides: Partial<ClaudeFreshArgsInput> = {}): ClaudeFreshArgsIn
   };
 }
 
-function answer(overrides: Partial<RelaunchAnswer> = {}): RelaunchAnswer {
+function answer(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
   return {
     session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 42, name: 'build-12b', flow_agent: 'build',
-    work_item_id: 'wi_12', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'],
+    work_item_id: 'wi_12', harness: 'claude_code', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
-    permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {}, ...overrides,
+    permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+    start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
 }
 
@@ -151,6 +153,11 @@ describe('resumePermissionMode', () => {
 });
 
 describe('buildRelaunchArgs', () => {
+  it('takes only a Claude Code answer, whose conversation id is never null', () => {
+    expectTypeOf<RelaunchArgsInput['answer']>().toEqualTypeOf<ClaudeRelaunchAnswer>();
+    expectTypeOf<RelaunchArgsInput['answer']['harness_session_id']>().toEqualTypeOf<string>();
+  });
+
   it.each([false, true])('leaves out the sideload flags under the lock for a resume and a fresh session (empty %s)', (empty) => {
     const result = buildRelaunchArgs({
       answer: answer({ conversation_empty: empty }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'local_entry',
@@ -257,7 +264,7 @@ describe('buildRelaunchArgs', () => {
 
   it('refuses what the builders refuse', () => {
     expect(buildRelaunchArgs({
-      answer: answer({ resume_effort: 'turbo' as RelaunchAnswer['resume_effort'] }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags',
+      answer: answer({ resume_effort: 'turbo' as ClaudeRelaunchAnswer['resume_effort'] }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags',
     })).toEqual({ ok: false, refused: 'effort' });
   });
 });

@@ -16,8 +16,8 @@ import type { LaunchCheck } from '../../shared/factory-launch-checks';
    Open with `npm run dev:renderer` at /factory-agent-fixture.html;
    ?case=exited shows the agent after it exited, ?case=exited-alone after its
    process was killed without Cowork asking (code 137), with Resume and End
-   agent in its tab's header, ?case=checks the checks and refusals, and
-   ?theme=dark the dark pass. */
+   agent in its tab's header, ?case=codex-trust a Codex tab's trust step,
+   ?case=checks the checks and refusals, and ?theme=dark the dark pass. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -59,7 +59,7 @@ function StartBoxRefusals() {
 
 const page = params.get('case') === 'setup' ? (
   <main style={{ padding: 24, maxWidth: 560 }} data-shot="setup-failure">
-    <LaunchRefusalNote agent="Start work" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
+    <LaunchRefusalNote agent="Start work" harness="claude_code" refusal={{ code: 'setup_failed', output: 'Repository setup exited with code 1.', timedOut: false }}
       onRetry={() => {}} onStartAnyway={() => {}} />
   </main>
 ) : params.get('case') === 'checks' ? (
@@ -68,16 +68,16 @@ const page = params.get('case') === 'setup' ? (
       <LaunchChecks checks={CHECKS} agent="Start work" heading onRetry={() => {}} />
     </section>
     <section data-shot="launch-refusals" style={{ display: 'grid', gap: 8 }}>
-      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Start work" />
-      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Start work" onRetry={() => {}} />
-      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Start work" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_refused', go: 'go_used' }} agent="Start work" harness="claude_code" />
+      <LaunchRefusalNote refusal={{ code: 'launch_failed', reason: 'worktree_failed' }} agent="Start work" harness="claude_code" onRetry={() => {}} />
+      <LaunchRefusalNote refusal={{ code: 'go_unanswered' }} agent="Start work" harness="claude_code" onRetry={() => {}} />
     </section>
     <section data-shot="start-box-refusals" style={{ display: 'grid', gap: 8 }}>
       <StartBoxRefusals />
     </section>
   </main>
 ) : (
-  <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : 'agent-page'}
+  <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust' : 'agent-page'}
     style={{ height: 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section="terminal" active receipt={fixtureAgent}
       inbox={{ load: { snapshot: null, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
