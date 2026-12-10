@@ -15,14 +15,14 @@
 import { useEffect, useState } from 'react';
 import { useConversationTranscript } from '../../../lib/chatTranscriptContext';
 import i18n from '../../../../lib/i18n';
-import { fetchDatasources, fetchOAuthCatalogue } from '../../../api';
+import { fetchArtifacts, fetchDatasources, fetchOAuthCatalogue } from '../../../api';
 import { host } from '../../../../platform/host';
 import { saveArtifactFile } from '../../../lib/artifactDownload';
 import { trackDataSourceConnected } from '../../../lib/analytics';
 import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
 import {
-  artifactDeckExports, deckCopyOutcome, deckCopyPrompt, driveCannotConnect, isAgentDeckExport,
+  artifactDeckExports, currentEarlierCopy, deckCopyOutcome, deckCopyPrompt, driveCannotConnect, isAgentDeckExport,
 } from '../../../lib/deckExport';
 import { postPreviewPrint } from '../usePreviewView';
 
@@ -42,7 +42,7 @@ const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
  * @param {{
- *   artifact: { id?: string } | null,
+ *   artifact: { id?: string, slug?: string, projectId?: string } | null,
  *   workspace: { capabilities?: object | null } | null,
  *   iframeRef: { current: HTMLIFrameElement | null },
  *   chatLive: boolean,
@@ -69,6 +69,8 @@ export function useDeckExport({
     .filter((format) => format !== 'google-slides' || drive === 'can');
   const [copyState, setCopy] = useState(/** @type {DeckCopy | null} */ (null));
   const [noticeState, setNotice] = useState(/** @type {DeckNotice | null} */ (null));
+  // A finished copy whose earlier file is being checked against the deck.
+  const [checking, setChecking] = useState(/** @type {{ done: DeckCopy, outcome: ReturnType<typeof deckCopyOutcome> } | null} */ (null));
   const copy = copyState?.deckId === deckId ? copyState : null;
   // The copy's own chat, from the app's task state when the viewer follows
   // another one or none; the viewer's transcript when that is the same chat.
@@ -197,9 +199,27 @@ export function useDeckExport({
       setCopy({ ...copyState, sawTurn: true });
     } else if (outcome.status !== 'pending' && copyState.sawTurn) {
       setCopy(null);
-      setNotice(finished(copyState, outcome));
+      if (outcome.earlier) setChecking({ done: copyState, outcome });
+      else setNotice(finished(copyState, outcome));
     }
   }
+
+  // A turn that changed no file may have found the earlier copy up to date:
+  // offered only when the server's copy is newer than the deck's last change.
+  useEffect(() => {
+    if (!checking) return undefined;
+    let live = true;
+    const { done, outcome } = checking;
+    fetchArtifacts({ projectId: artifact?.projectId || undefined })
+      .then((list) => currentEarlierCopy(list, artifact?.slug || '', outcome.earlier?.slug || ''))
+      .catch(() => null)
+      .then((current) => {
+        if (!live) return;
+        setChecking(null);
+        setNotice(finished(done, current ? { ...outcome, status: 'ready', card: current } : outcome));
+      });
+    return () => { live = false; };
+  }, [checking, artifact?.projectId, artifact?.slug]);
 
   useEffect(() => {
     if (!listsSlides) return undefined;

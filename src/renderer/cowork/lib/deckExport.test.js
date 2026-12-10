@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
-  driveCannotConnect, parseDeckCopyPrompt,
+  currentEarlierCopy, driveCannotConnect, parseDeckCopyPrompt,
 } from './deckExport';
 
 const user = (content) => ({ role: 'user', content });
@@ -67,15 +67,24 @@ describe('deckCopyOutcome', () => {
     expect(deckCopyOutcome(chat, prompt, 1)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
   });
 
-  it("never offers an earlier copy for a turn that made or changed no file", () => {
-    const earlier = [user(prompt), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt)];
-    // The deck changed since and the copy failed in words, or the turn waits on a question: neither is ready.
-    expect(deckCopyOutcome([...earlier, { role: 'assistant', content: "I couldn't create the PowerPoint." }], prompt, 1)).toEqual({ status: 'done' });
+  it('names the earlier copy, in any wording, for a turn that changed no file', () => {
+    const older = 'Make an editable PowerPoint (.pptx) copy of the web presentation `retro`: the same slides.';
+    const said = { role: 'assistant', content: 'The copy is already up to date.' };
+    const out = deckCopyOutcome([user(older), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt), said], prompt, 0);
+    expect(out).toMatchObject({ status: 'done', earlier: { title: 'Retro (PowerPoint)' } });
+    expect(out.card).toBeUndefined();
+  });
+
+  it('names no earlier copy while the turn waits on a question, after a failure, or for another deck or format', () => {
+    const earlier = [user(prompt), reply(made('pptx')), user(prompt)];
     const asking = { role: 'assistant', content: 'Overwrite the existing copy?', steps: [{ badge: 'AskUser', status: 'in_progress', data: {} }] };
-    expect(deckCopyOutcome([...earlier, asking], prompt, 1).status).not.toBe('ready');
+    expect(deckCopyOutcome([...earlier, asking], prompt, 1)).toEqual({ status: 'done' });
+    expect(deckCopyOutcome([...earlier, { role: 'error', content: 'boom' }], prompt, 1)).toEqual({ status: 'failed' });
+    const other = deckCopyPrompt({ slug: 'budget' }, 'pptx');
+    const said = { role: 'assistant', content: 'Done.' };
+    expect(deckCopyOutcome([user(other), reply(made('pptx')), user(prompt), said], prompt, 0)).toEqual({ status: 'done' });
     const slides = deckCopyPrompt({ slug: 'retro' }, 'google-slides');
-    const said = { role: 'assistant', content: "Google Slides couldn't be made." };
-    expect(deckCopyOutcome([user(slides), reply(made('pptx')), user(slides), said], slides, 1)).toEqual({ status: 'done' });
+    expect(deckCopyOutcome([...earlier.slice(0, 2), user(slides), said], slides, 0)).toEqual({ status: 'done' });
   });
 
   it('carries the Google Slides link from the reply, rebuilt from its id', () => {
@@ -137,5 +146,20 @@ describe('parseDeckCopyPrompt', () => {
     expect(parseDeckCopyPrompt(`${sent} Also add a summary slide.`)).toBeNull();
     expect(parseDeckCopyPrompt(sent.replace('Do not redesign it', 'Redesign it'))).toBeNull();
     expect(parseDeckCopyPrompt(null)).toBeNull();
+  });
+});
+
+describe('currentEarlierCopy', () => {
+  const deck = { slug: 'retro', mtime: 1000 };
+  it('gives the copy only when it was written at or after the deck last changed', () => {
+    expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 1200 }], 'retro', 'retro-pptx')).toMatchObject({ slug: 'retro-pptx' });
+    expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 1000 }], 'retro', 'retro-pptx')).toMatchObject({ slug: 'retro-pptx' });
+    expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 900 }], 'retro', 'retro-pptx')).toBeNull();
+  });
+
+  it('gives nothing when either is missing or has no time', () => {
+    expect(currentEarlierCopy([deck], 'retro', 'retro-pptx')).toBeNull();
+    expect(currentEarlierCopy([{ slug: 'retro' }, { slug: 'retro-pptx', mtime: 1200 }], 'retro', 'retro-pptx')).toBeNull();
+    expect(currentEarlierCopy(null, 'retro', 'retro-pptx')).toBeNull();
   });
 });

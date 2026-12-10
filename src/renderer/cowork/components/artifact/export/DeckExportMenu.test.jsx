@@ -13,10 +13,13 @@ const mocks = vi.hoisted(() => ({
   saveArtifactFile: vi.fn(async () => true),
   fetchDatasources: vi.fn(async () => ({ connections: [{ engine: 'google_drive' }] })),
   fetchOAuthCatalogue: vi.fn(async () => [{ engine: 'google_drive', status: 'available' }]),
+  fetchArtifacts: vi.fn(async () => []),
   host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })), openExternal: vi.fn(async () => undefined) },
   trackDataSourceConnected: vi.fn(),
 }));
-vi.mock('../../../api', () => ({ fetchDatasources: mocks.fetchDatasources, fetchOAuthCatalogue: mocks.fetchOAuthCatalogue }));
+vi.mock('../../../api', () => ({
+  fetchDatasources: mocks.fetchDatasources, fetchOAuthCatalogue: mocks.fetchOAuthCatalogue, fetchArtifacts: mocks.fetchArtifacts,
+}));
 vi.mock('../../../../platform/host', () => ({ host: mocks.host }));
 vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: mocks.trackDataSourceConnected }));
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
@@ -169,6 +172,29 @@ describe('DeckExportMenu', () => {
     expect(screen.getByRole('button', { name: /^Export/ })).not.toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(mocks.saveArtifactFile).toHaveBeenCalledWith(pptx);
+  });
+
+  // Asked again, the agent may find its earlier copy up to date and change nothing.
+  it.each([
+    ['newer than the deck', 1200, /PowerPoint ready/],
+    ['older than the deck', 900, /See this deck's chat/],
+  ])('offers an earlier copy the turn left alone only when it is %s', async (_, copyAt, shown) => {
+    const startCopy = vi.fn(async () => true);
+    const prompt = deckCopyPrompt(DECK, 'pptx');
+    const pptx = { ext: 'pptx', slug: 'retro-pptx', serveUrl: '/s/retro.pptx' };
+    mocks.fetchArtifacts.mockResolvedValueOnce([{ ...DECK, mtime: 1000 }, { ...pptx, mtime: copyAt }]);
+    const before = [{ role: 'user', content: prompt }, { role: 'assistant', steps: [{ badge: 'Artifact', data: pptx }] }];
+    const { rerender } = render(<Harness startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    await pick('PowerPoint');
+    rerender(<Harness chatLive chatMessages={[...before, { role: 'user', content: prompt }]} startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />);
+    rerender(<Harness
+      chatMessages={[...before, { role: 'user', content: prompt }, { role: 'assistant', content: 'The copy is already up to date.' }]}
+      startCopy={startCopy}
+      frameWindow={{ postMessage: vi.fn() }}
+    />);
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(shown));
+    expect(mocks.fetchArtifacts).toHaveBeenCalled();
   });
 
   it('offers Try again when the copy fails, and the deck stays as it was', async () => {
