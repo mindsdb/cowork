@@ -69,6 +69,15 @@ describe('deckCopyOutcome', () => {
     expect(deckCopyOutcome(chat, prompt, 1)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
   });
 
+  it('finds that copy when an older wording of the request made it', () => {
+    const older = 'Make an editable PowerPoint (.pptx) copy of the web presentation `retro`: the same slides.';
+    const chat = [user(older), reply(made('pptx', { title: 'Retro (PowerPoint)' })), user(prompt), { role: 'assistant', content: 'Updated it.' }];
+    expect(deckCopyOutcome(chat, prompt, 0)).toMatchObject({ status: 'ready', card: { title: 'Retro (PowerPoint)' } });
+    const slides = deckCopyPrompt({ slug: 'retro' }, 'google-slides');
+    expect(deckCopyOutcome([user(older), reply(made('pptx')), user(slides), { role: 'assistant', content: 'Done.' }], slides, 0))
+      .toEqual({ status: 'done' });
+  });
+
   it("doesn't offer another deck's copy, or an earlier copy after a failed turn", () => {
     const other = deckCopyPrompt({ slug: 'budget' }, 'pptx');
     const said = { role: 'assistant', content: 'Done.' };
