@@ -18,6 +18,7 @@ import { ADDON_REQUEST_TIMEOUT_MS, foldAddonMessages, isValidLocalKey } from './
 import { NO_SERVER_ANSWER_CODE, readRefusalBody, readRefusalObject, readRetryAfter, refusalMessage } from './lib/httpRefusal';
 import { host } from '../platform/host';
 import { asCloudError } from './lib/cloudErrors';
+import { isCloudItem } from './lib/cloudItems';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
@@ -672,11 +673,18 @@ export async function fetchSessions({ onItems } = {}) {
     .filter(Boolean);
 }
 
-export async function fetchSession(id, { timeoutMs } = {}) {
+function conversationReadCalls(call) {
+  return {
+    fetchSession: (id, options) => _fetchSession(call, id, options),
+  };
+}
+export const { fetchSession } = conversationReadCalls(req);
+
+async function _fetchSession(call, id, { timeoutMs } = {}) {
   try {
     const [meta, raw] = await Promise.all([
-      req(`/conversations/${encodeURIComponent(id)}`, { timeoutMs }).catch(() => null),
-      req(_itemsPath(id, { limit: MESSAGE_PAGE_LIMIT }), { timeoutMs }).catch(() => null),
+      call(`/conversations/${encodeURIComponent(id)}`, { timeoutMs }).catch(() => null),
+      call(_itemsPath(id, { limit: MESSAGE_PAGE_LIMIT }), { timeoutMs }).catch(() => null),
     ]);
     // A failed transcript read is unavailable, not an empty conversation.
     // Recovery must keep the visible transcript and its interruption notice.
@@ -1055,10 +1063,17 @@ export function streamNewSession(text, opts = {}) {
 // is identical between fresh-turn and reconnect paths.
 /** `strict` rethrows a failed or timed-out check instead of answering "not
  *  running", for a caller that must tell the two apart. */
-export async function fetchInFlightStatus(conversationId, { strict = false, timeoutMs } = {}) {
+function inFlightCalls(call) {
+  return {
+    fetchInFlightStatus: (conversationId, options) => _fetchInFlightStatus(call, conversationId, options),
+  };
+}
+export const { fetchInFlightStatus } = inFlightCalls(req);
+
+async function _fetchInFlightStatus(call, conversationId, { strict = false, timeoutMs } = {}) {
   if (!conversationId) return { in_flight: false, has_buffer: false, latest_seq: 0 };
   try {
-    return await req(`/responses/in-flight?conversation_id=${encodeURIComponent(conversationId)}`, { timeoutMs });
+    return await call(`/responses/in-flight?conversation_id=${encodeURIComponent(conversationId)}`, { timeoutMs });
   } catch (err) {
     if (strict) throw err;
     return { in_flight: false, has_buffer: false, latest_seq: 0 };
@@ -1084,10 +1099,13 @@ export async function fetchInFlightList() {
   }
 }
 
+// `base` points the tail at the cloud pass-through for a cloud run (ENG-4938);
+// it is a fetch stream either way, which the pass-through's window proof needs.
 export function tailInFlight(conversationId, {
   fromSeq = 0,
   model = 'anton',
   idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS,
+  base = BASE,
   onChunk, onProgress, onToolResult, onDone, onError, onEvent,
 } = {}) {
   const ctrl = turnStreamController(onEvent);
@@ -1108,7 +1126,7 @@ export function tailInFlight(conversationId, {
   (async () => {
     try {
       bumpIdle();
-      const url = `${BASE}/responses/tail?conversation_id=${encodeURIComponent(conversationId)}&from_seq=${fromSeq}&model=${encodeURIComponent(model)}`;
+      const url = `${base}/responses/tail?conversation_id=${encodeURIComponent(conversationId)}&from_seq=${fromSeq}&model=${encodeURIComponent(model)}`;
       const res = await authFetch(url, {
         method: 'GET',
         headers: { Accept: 'text/event-stream' },
@@ -1328,10 +1346,17 @@ export async function cancelScratchpad(name) {
 // cancel as a stall instead of a Stop, and an older server ignores the field.
 // No caller in this app sets it: Stop sends none, and an idle stall ends only
 // this tab's reader and sends no cancel at all.
-export async function cancelResponse(conversationId, { reason } = {}) {
+function cancelCalls(call) {
+  return {
+    cancelResponse: (conversationId, options) => _cancelResponse(call, conversationId, options),
+  };
+}
+export const { cancelResponse } = cancelCalls(req);
+
+async function _cancelResponse(call, conversationId, { reason } = {}) {
   if (!conversationId) return { status: 'gone', conversation_id: conversationId };
   try {
-    const res = await req('/responses/cancel', {
+    const res = await call('/responses/cancel', {
       method: 'POST',
       body: JSON.stringify({ conversation_id: conversationId, ...(reason ? { reason } : {}) }),
       timeoutMs: SHORT_REQUEST_TIMEOUT_MS,
@@ -1484,7 +1509,13 @@ export async function unpublishArtifact(path) {
 // within a project, desktop still by path. Keeping the choice here means call sites
 // don't each have to branch on the mode. A bare string is still accepted so any
 // stray caller keeps working on desktop.
-export async function deleteArtifact(artifact) {
+// A cloud card (ENG-4938) is deleted in the cloud, never on the local server,
+// whichever surface asks.
+export function deleteArtifact(artifact) {
+  return isCloudItem(artifact) ? cloudApi.deleteArtifact(artifact) : _deleteArtifact(BASE, artifact);
+}
+
+async function _deleteArtifact(base, artifact) {
   // A full identity only: a card replayed from a pre-widening conversation
   // carries the short id, which the endpoint cannot resolve — it has to fall
   // through to the slug the way it did before ids were widened.
@@ -1495,7 +1526,7 @@ export async function deleteArtifact(artifact) {
     : `/artifacts/?path=${encodeURIComponent(
         typeof artifact === 'string' ? artifact : (artifact?.folder || artifact?.path || ''),
       )}`;
-  const res = await authFetch(BASE + url, { method: 'DELETE' });
+  const res = await authFetch(base + url, { method: 'DELETE' });
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
   return { status: 'deleted' };
 }
@@ -1920,19 +1951,29 @@ let _settingsLock = Promise.resolve();
    the `reasoning_efforts`/`default_reasoning_effort` it advertises) and merges a
    static effort catalog for direct providers. Returns null on any failure so the
    caller keeps the static lists baked into transformSettingsRows. */
-export async function fetchRecommendedModels({ refresh = false, scope = 'all' } = {}) {
-  try {
-    // `refresh` skips the server's short listing cache, so a wallet top-up shows at once.
-    // scope 'minds' forces only the MindsHub leg; a BYO endpoint keeps its cache.
-    const query = refresh ? `?refresh=true${scope === 'minds' ? '&refresh_scope=minds' : ''}` : '';
-    const data = await req(`/settings/recommended-models${query}`);
-    if (data && typeof data === 'object') {
-      noteRefreshScopes(data.refreshScopes);
-      return data;
-    }
-  } catch { /* fall back to static lists */ }
-  return null;
+function recommendedModelCalls(call, { onData = () => {}, strict = false } = {}) {
+  return {
+    async fetchRecommendedModels({ refresh = false, scope = 'all' } = {}) {
+      try {
+        // `refresh` skips the server's short listing cache, so a wallet top-up shows at once.
+        // scope 'minds' forces only the MindsHub leg; a BYO endpoint keeps its cache.
+        const query = refresh ? `?refresh=true${scope === 'minds' ? '&refresh_scope=minds' : ''}` : '';
+        const data = await call(`/settings/recommended-models${query}`);
+        if (data && typeof data === 'object') {
+          onData(data);
+          return data;
+        }
+      } catch (err) {
+        if (strict) throw err;
+        /* fall back to static lists */
+      }
+      return null;
+    },
+  };
 }
+export const { fetchRecommendedModels } = recommendedModelCalls(req, {
+  onData: (data) => noteRefreshScopes(data.refreshScopes),
+});
 
 // ── MindsHub workspaces ──────────────────────────────────────────────
 //
@@ -4520,6 +4561,17 @@ export const cloudApi = Object.freeze({
   ...projectListCalls(cloudReq, { strict: true }),
   ...artifactListCalls(cloudReq),
   ...connectorSpecCalls(cloudReq),
+  // The cloud task form's model picker: the cloud's own catalog.
+  ...recommendedModelCalls(cloudReq, { strict: true }),
+  // A cloud run, read-only on the desktop: its transcript, whether it is
+  // still going, its live stream (fetch, never EventSource), and Stop.
+  ...conversationReadCalls(cloudReq),
+  ...inFlightCalls(cloudReq),
+  ...cancelCalls(cloudReq),
+  tailInFlight: (conversationId, options = {}) => tailInFlight(conversationId, { ...options, base: CLOUD_BASE }),
+  // A cloud card's delete: the cloud's own org-mode route, which also takes
+  // its page down. Never the local server.
+  deleteArtifact: (artifact) => cloudAware(() => _deleteArtifact(CLOUD_BASE, artifact)),
   // What the cloud may run as a database connection:
   // { manifestVersion, datasources: { <connector id>: { methods: { <method>: { available } } } } }.
   // Also the probe for whether this desktop reaches a cloud at all.

@@ -50,6 +50,7 @@ import { localFileAttachments } from './lib/localFileAttachments';
 import { useScheduleFromAnswer } from './hooks/useScheduleFromAnswer';
 import TasksView from './views/TasksView';
 import ScheduleDetailView from './views/ScheduleDetailView';
+import CloudRunView from './views/CloudRunView';
 import ArtifactsView from './views/ArtifactsView';
 import CustomizeView from './views/CustomizeView';
 import SettingsView from './views/settings/SettingsView';
@@ -1065,6 +1066,9 @@ function AppCore() {
   // and its scheduled tasks, kept apart from the local ones above.
   const cloud = useCloud();
   const cloudSchedules = useCloudSchedules(cloud.state);
+  // The cloud conversation open read-only (route 'cloud-run'): a cloud task's
+  // run or a cloud artifact's chat, and where Back returns to.
+  const [cloudRun, setCloudRun] = useState(null);
   const [pins, setPins] = useState([]);
   const [connectors, setConnectors] = useState([]);
   // Cloud database connections, held apart from `connectors`. That array is
@@ -7449,6 +7453,25 @@ function AppCore() {
     scheduleFromAnswer.submit(payload, scheduleDraft?.answerKey, options)
   );
 
+  // A cloud conversation, read-only (ENG-4938): opened from a cloud task's run
+  // or Run now, or a cloud artifact's chat. Back returns where it came from.
+  const openCloudRun = (conversationId, { title = '', back = route } = {}) => {
+    if (!conversationId) return;
+    setCloudRun({ conversationId, title, back });
+    setRoute('cloud-run');
+  };
+  // The cloud task calls, with Run now opening the run it started, as the
+  // local Run now does.
+  const cloudScheduleCalls = host.isElectron ? {
+    ...cloudSchedules,
+    onRunNow: async (id, options) => {
+      const result = await cloudSchedules.onRunNow(id, options);
+      const task = cloudSchedules.scheduled.find((s) => s.id === id);
+      if (result?.conversation_id) openCloudRun(result.conversation_id, { title: task?.title || '' });
+      return result;
+    },
+  } : null;
+
   const handleRunScheduleNow = async (id, options) => {
     const result = await runScheduleNow(id, options);
     // The server creates the conversation eagerly and returns its id.
@@ -8242,7 +8265,7 @@ function AppCore() {
             notifyPrefs={canEditScheduleNotifyPrefs ? scheduleNotifyPrefs : undefined}
             onNotifyPrefsChange={setScheduleNotifyPrefs}
             agentLabel={agentLabel}
-            cloud={host.isElectron ? cloudSchedules : null}
+            cloud={cloudScheduleCalls}
           />
         )}
 
@@ -8265,7 +8288,7 @@ function AppCore() {
           // runs happen there, so there is no run conversation to open here.
           const localTask = scheduled.find((s) => s.id === selectedScheduleId) || null;
           const cloudTask = localTask ? null : (cloudSchedules.scheduled.find((s) => s.id === selectedScheduleId) || null);
-          const calls = cloudTask ? cloudSchedules : null;
+          const calls = cloudTask ? cloudScheduleCalls : null;
           return (
             <ScheduleDetailView
               task={localTask || cloudTask}
@@ -8274,7 +8297,7 @@ function AppCore() {
               modelMeta={modelMeta}
               connectors={cloudTask ? cloudSchedules.connectors : composerConnectors}
               agentLabel={agentLabel}
-              cloud={host.isElectron ? cloudSchedules : null}
+              cloud={cloudScheduleCalls}
               fetchRuns={calls ? calls.fetchRuns : undefined}
               onBack={() => { setSelectedScheduleId(null); setRoute('scheduled'); }}
               onUpdate={calls ? calls.onUpdate : handleUpdateSchedule}
@@ -8287,12 +8310,23 @@ function AppCore() {
               onResume={calls ? calls.onResume : handleResumeSchedule}
               onRunNow={calls ? calls.onRunNow : handleRunScheduleNow}
               onReviewedAutoPause={markAutoPauseReviewed}
-              onStopRun={calls ? undefined : handleStopScheduleRun}
+              onStopRun={calls ? calls.onStopRun : handleStopScheduleRun}
               onOpenSettings={openSettings}
-              onOpenRunSession={calls ? undefined : openScheduleRun}
+              onOpenRunSession={calls
+                ? (cid) => openCloudRun(cid, { title: cloudTask.title || '', back: 'schedule-detail' })
+                : openScheduleRun}
             />
           );
         })()}
+
+        {route === 'cloud-run' && cloudRun && (
+          <CloudRunView
+            key={cloudRun.conversationId}
+            conversationId={cloudRun.conversationId}
+            title={cloudRun.title}
+            onBack={() => { setRoute(cloudRun.back || 'home'); setCloudRun(null); }}
+          />
+        )}
 
         {route === 'artifacts' && (
           // The viewer hands a message to an artifact's chat without leaving
@@ -8326,6 +8360,7 @@ function AppCore() {
             resolveRepairConversation={resolveArtifactRepairConversation}
             onEditDocWithAgent={editDocWithAgent}
             onOpenConversation={selectTask}
+            onOpenCloudConversation={(id, artifact) => openCloudRun(id, { title: artifact?.title || '', back: 'artifacts' })}
             onOpenProject={(p) => {
               // Pin the project so ProjectsView opens directly in detail
               // (its `selectedProject` effect mirrors that into local

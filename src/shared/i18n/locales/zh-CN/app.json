@@ -293,6 +293,16 @@
     "signIn": "登录",
     "unreachableTitle": "目前无法连接 MindsHub 云端",
     "unreachableBody": "这台电脑上的一切照常可用。请稍后再试。",
-    "retry": "重试"
+    "retry": "重试",
+    "run": {
+      "untitled": "云端对话",
+      "readOnly": "只读：此任务在你的 MindsHub 云端运行。请在浏览器中的 Cowork 里提出修改。",
+      "stop": "停止",
+      "stopping": "正在停止…",
+      "stopFailed": "无法停止此运行。它可能仍在云端进行。",
+      "loading": "正在从你的云端加载…",
+      "loadFailed": "无法从你的云端加载此对话。",
+      "running": "正在处理…"
+    }
   }
 }

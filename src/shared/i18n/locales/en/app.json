@@ -293,6 +293,16 @@
     "signIn": "Sign in",
     "unreachableTitle": "Can't reach MindsHub cloud right now",
     "unreachableBody": "Everything on this computer keeps working. Try again in a moment.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "run": {
+      "untitled": "Cloud conversation",
+      "readOnly": "Read-only: this runs in your MindsHub cloud. Ask for changes in Cowork in the browser.",
+      "stop": "Stop",
+      "stopping": "Stopping…",
+      "stopFailed": "Couldn't stop this run. It may still be going in the cloud.",
+      "loading": "Loading from your cloud…",
+      "loadFailed": "Couldn't load this conversation from your cloud.",
+      "running": "Working…"
+    }
   }
 }

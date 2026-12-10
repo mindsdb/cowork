@@ -598,7 +598,8 @@
     "bulkDeleteTitle": "{count, plural, other {아티팩트 #개를 삭제할까요?}}",
     "bulkDeleteMessage": "공유 링크가 먼저 작동을 멈추고, 그다음 파일이 삭제됩니다. 되돌릴 수 없습니다.",
     "bulkDeleted": "{count, plural, other {아티팩트 #개를 삭제했습니다.}}",
-    "bulkDeleteFailed": "{total}개 중 {failed}개를 삭제하지 못했습니다: {message}"
+    "bulkDeleteFailed": "{total}개 중 {failed}개를 삭제하지 못했습니다: {message}",
+    "stoppedInCloud": "공유를 중지했습니다. 이제 본인만 열 수 있습니다."
   },
   "compare": {
     "refused": "이쪽은 마지막 턴을 아직 처리하는 중이어서 메시지를 받지 못했습니다. 메시지는 아래 입력란에 다시 넣어 두었습니다.",

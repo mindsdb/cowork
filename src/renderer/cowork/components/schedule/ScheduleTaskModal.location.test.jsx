@@ -74,6 +74,17 @@ describe('ScheduleTaskModal — where it runs', () => {
     expect(screen.getByText("Can't reach MindsHub cloud right now.")).toBeInTheDocument();
   });
 
+  it("keeps a cloud task's model from the cloud's own catalog", async () => {
+    const { onSubmit } = renderModal({
+      cloud: cloud('ready', { models: [{ id: 'claude-x', name: 'Claude X' }], modelMeta: { modelEnabled: { 'claude-x': true } } }),
+      task: { id: 't1', title: 'Report', prompt: 'Send it', cadence: 'daily', model: 'claude-x', __cloud__: true },
+    });
+    expect(screen.getByText('Claude X')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].model).toBe('claude-x');
+  });
+
   it('edits a cloud task in place, without asking again', () => {
     renderModal({
       cloud: cloud('ready'),

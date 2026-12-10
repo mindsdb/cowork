@@ -293,6 +293,16 @@
     "signIn": "Anmelden",
     "unreachableTitle": "MindsHub Cloud ist gerade nicht erreichbar",
     "unreachableBody": "Alles auf diesem Computer funktioniert weiter. Versuchen Sie es gleich noch einmal.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "run": {
+      "untitled": "Cloud-Unterhaltung",
+      "readOnly": "Nur lesen: Das läuft in Ihrer MindsHub Cloud. Änderungen fordern Sie in Cowork im Browser an.",
+      "stop": "Stoppen",
+      "stopping": "Wird gestoppt…",
+      "stopFailed": "Dieser Lauf konnte nicht gestoppt werden. Er läuft in der Cloud möglicherweise noch.",
+      "loading": "Wird aus Ihrer Cloud geladen…",
+      "loadFailed": "Diese Unterhaltung konnte nicht aus Ihrer Cloud geladen werden.",
+      "running": "Wird bearbeitet…"
+    }
   }
 }

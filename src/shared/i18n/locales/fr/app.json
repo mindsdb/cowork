@@ -293,6 +293,16 @@
     "signIn": "Se connecter",
     "unreachableTitle": "Impossible de joindre le cloud MindsHub pour le moment",
     "unreachableBody": "Tout ce qui est sur cet ordinateur continue de fonctionner. Réessayez dans un instant.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "run": {
+      "untitled": "Conversation dans le cloud",
+      "readOnly": "Lecture seule : ceci s'exécute dans votre cloud MindsHub. Demandez des modifications dans Cowork depuis le navigateur.",
+      "stop": "Arrêter",
+      "stopping": "Arrêt…",
+      "stopFailed": "Impossible d'arrêter cette exécution. Elle est peut-être toujours en cours dans le cloud.",
+      "loading": "Chargement depuis votre cloud…",
+      "loadFailed": "Impossible de charger cette conversation depuis votre cloud.",
+      "running": "En cours…"
+    }
   }
 }

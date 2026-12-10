@@ -293,6 +293,16 @@
     "signIn": "로그인",
     "unreachableTitle": "지금은 MindsHub 클라우드에 연결할 수 없습니다",
     "unreachableBody": "이 컴퓨터의 모든 항목은 계속 작동합니다. 잠시 후 다시 시도하세요.",
-    "retry": "다시 시도"
+    "retry": "다시 시도",
+    "run": {
+      "untitled": "클라우드 대화",
+      "readOnly": "읽기 전용: MindsHub 클라우드에서 실행됩니다. 변경은 브라우저의 Cowork에서 요청하세요.",
+      "stop": "중지",
+      "stopping": "중지하는 중…",
+      "stopFailed": "이 실행을 중지하지 못했습니다. 클라우드에서 아직 실행 중일 수 있습니다.",
+      "loading": "클라우드에서 불러오는 중…",
+      "loadFailed": "클라우드에서 이 대화를 불러오지 못했습니다.",
+      "running": "작업 중…"
+    }
   }
 }

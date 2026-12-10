@@ -598,7 +598,8 @@
     "bulkDeleteTitle": "{count, plural, other {删除 # 个产出物？}}",
     "bulkDeleteMessage": "先停用共享链接，再删除文件。此操作无法撤销。",
     "bulkDeleted": "{count, plural, other {已删除 # 个产出物。}}",
-    "bulkDeleteFailed": "{total} 个中有 {failed} 个无法删除：{message}"
+    "bulkDeleteFailed": "{total} 个中有 {failed} 个无法删除：{message}",
+    "stoppedInCloud": "已停止共享。现在只有你可以打开它。"
   },
   "compare": {
     "refused": "这一侧仍在处理上一轮，因此没有收到你的消息。消息已放回下方的输入框中。",

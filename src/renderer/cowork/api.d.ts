@@ -326,6 +326,16 @@ export const cloudApi: Readonly<{
   fetchArtifactsStrict(options?: { projectId?: string; projectPath?: string }): Promise<Array<Record<string, unknown>>>;
   fetchConnector(id: string): Promise<Record<string, unknown>>;
   fetchDatasourceCapabilities(): Promise<DatasourceCapabilities>;
+  /** The cloud's model catalog, for a cloud task's model picker. */
+  fetchRecommendedModels(opts?: { refresh?: boolean; scope?: 'all' | 'minds' }): Promise<RecommendedModels | null>;
+  /** A cloud run, read-only: its transcript (null when it can't be read). */
+  fetchSession(id: string, options?: { timeoutMs?: number }): Promise<({ id: string; messages: unknown[] } & Record<string, unknown>) | null>;
+  fetchInFlightStatus(conversationId: string, options?: { strict?: boolean; timeoutMs?: number }): Promise<{ in_flight: boolean; has_buffer: boolean; latest_seq: number }>;
+  cancelResponse(conversationId: string, options?: { reason?: string }): Promise<{ status: 'ok' | 'gone' | 'error' } & Record<string, unknown>>;
+  /** The run's live stream, through fetch. Returns the stream's abort handle. */
+  tailInFlight(conversationId: string, options?: Record<string, unknown>): unknown;
+  /** Deletes a cloud artifact (and takes its page down) on the cloud. */
+  deleteArtifact(artifact: Record<string, unknown>): Promise<{ status: 'deleted' }>;
 }>;
 
 export interface MoveToCloudPreview {

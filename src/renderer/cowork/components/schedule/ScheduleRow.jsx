@@ -42,8 +42,8 @@ function cadenceLabel(cadence) {
 
 export default function ScheduleRow({
   task, busy = false, projects = [], onOpenProject,
-  // A task from the person's cloud (ENG-4938): labelled so, and it can't be
-  // stopped from here (its run is in the cloud).
+  // A task from the person's cloud (ENG-4938): labelled so; its actions go to
+  // the cloud.
   cloud = false,
   onOpen, onRunNow, onStopRun, onPause, onResume, onEdit, onDelete,
 }) {
@@ -101,7 +101,7 @@ export default function ScheduleRow({
           <>
             {/* While a run is going there is nothing to start: the same
                 place stops it instead. */}
-            {task.running && !cloud ? (
+            {task.running ? (
               <Button variant="subtle" size="sm" onClick={() => onStopRun?.(task)} disabled={busy}>
                 {busy ? <Spinner /> : Ico.stop(12)}
                 {t('scheduleRow.stop')}

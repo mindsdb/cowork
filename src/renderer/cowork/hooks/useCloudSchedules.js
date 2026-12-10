@@ -4,23 +4,51 @@ import { CLOUD_STATE } from '../lib/cloudErrors';
 import { refreshCloud } from '../lib/cloudAvailability';
 import { markCloud } from '../lib/cloudItems';
 import { toDatasourceRows } from '../lib/datasourceConnectionRows';
+import { recommendedModelOptions } from '../lib/settingsTransform';
+import { stopScheduleRun } from '../lib/stopScheduleRun';
 
 const NONE = Object.freeze([]);
-const EMPTY = Object.freeze({ scheduled: NONE, projects: NONE, connectors: NONE });
+const NO_META = Object.freeze({});
+const EMPTY = Object.freeze({ scheduled: NONE, projects: NONE, connectors: NONE, models: NONE, modelMeta: NO_META });
+
+/**
+ * The cloud's model catalog as the schedule form's model picker reads it: a
+ * cloud task always runs on MindsHub, so its list is the MindsHub one.
+ * @param {object|null} data the cloud's /settings/recommended-models answer
+ */
+export function cloudModelPicker(data) {
+  if (!data || typeof data !== 'object') return { models: NONE, modelMeta: NO_META };
+  const models = recommendedModelOptions(data.recommendedModels, 'minds-cloud', data.modelLabels || {})
+    .map((o) => ({ id: o.id, name: o.label }));
+  return {
+    models,
+    modelMeta: {
+      modelProviders: data.modelProviders,
+      modelFamilies: data.modelFamilies,
+      modelEnabled: data.modelEnabled,
+      modelDisabledReasons: data.modelDisabledReasons,
+      modelCoveredByTier: data.modelCoveredByTier,
+      modelEfforts: data.modelEfforts,
+    },
+  };
+}
 
 // Module-level so a page's effect keyed on it doesn't re-run every render.
 const fetchCloudRuns = (id, options) => cloudApi.fetchScheduleRuns(id, options);
+const cancelCloudRun = (conversationId) => cloudApi.cancelResponse(conversationId);
 
 // One read of everything the cloud's Scheduled section needs. Never throws:
 // a refusal empties the list and has the shared cloud state look again.
 async function loadCloudSchedules() {
   try {
-    const [data, projects, datasources] = await Promise.all([
+    const [data, projects, datasources, catalog] = await Promise.all([
       cloudApi.fetchSchedules(),
       cloudApi.fetchProjects().catch(() => NONE),
       cloudApi.listDatasourceConnections().catch(() => NONE),
+      cloudApi.fetchRecommendedModels().catch(() => null),
     ]);
     return {
+      ...cloudModelPicker(catalog),
       scheduled: (Array.isArray(data?.schedules) ? data.schedules : []).map(markCloud),
       projects: Array.isArray(projects) ? projects : NONE,
       connectors: toDatasourceRows(datasources),
@@ -70,6 +98,8 @@ export function useCloudSchedules(cloudState) {
     scheduled: shown.scheduled,
     projects: shown.projects,
     connectors: shown.connectors,
+    models: shown.models,
+    modelMeta: shown.modelMeta,
     refresh,
     onCreate: after((payload) => cloudApi.createSchedule(payload)),
     onUpdate: after((id, payload) => cloudApi.updateSchedule(id, payload)),
@@ -78,6 +108,9 @@ export function useCloudSchedules(cloudState) {
     onResume: after((id) => cloudApi.resumeSchedule(id)),
     // A cloud run happens in the cloud: nothing to open or attach to here.
     onRunNow: after((id, options) => cloudApi.runScheduleNow(id, options)),
+    // Stop a cloud run the way a local one stops: its newest running run's
+    // turn, cancelled through the cloud's responses/cancel.
+    onStopRun: (id) => stopScheduleRun(id, { fetchRuns: fetchCloudRuns, cancel: cancelCloudRun, refresh }),
     fetchRuns: fetchCloudRuns,
   };
 }

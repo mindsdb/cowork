@@ -293,6 +293,16 @@
     "signIn": "Entrar",
     "unreachableTitle": "Não é possível acessar a nuvem do MindsHub agora",
     "unreachableBody": "Tudo neste computador continua funcionando. Tente de novo em instantes.",
-    "retry": "Tentar de novo"
+    "retry": "Tentar de novo",
+    "run": {
+      "untitled": "Conversa na nuvem",
+      "readOnly": "Somente leitura: isto é executado na sua nuvem do MindsHub. Peça alterações no Cowork no navegador.",
+      "stop": "Parar",
+      "stopping": "Parando…",
+      "stopFailed": "Não foi possível parar esta execução. Ela ainda pode estar em andamento na nuvem.",
+      "loading": "Carregando da sua nuvem…",
+      "loadFailed": "Não foi possível carregar esta conversa da sua nuvem.",
+      "running": "Trabalhando…"
+    }
   }
 }

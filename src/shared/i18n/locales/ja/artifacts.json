@@ -598,7 +598,8 @@
     "bulkDeleteTitle": "{count, plural, other {#件のアーティファクトを削除しますか？}}",
     "bulkDeleteMessage": "共有リンクが無効になった後、ファイルが削除されます。元に戻すことはできません。",
     "bulkDeleted": "{count, plural, other {#件のアーティファクトを削除しました。}}",
-    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}"
+    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}",
+    "stoppedInCloud": "共有を停止しました。今はあなただけが開けます。"
   },
   "compare": {
     "refused": "この側は前のターンをまだ処理中だったため、メッセージを受け取っていません。メッセージは下の入力欄に戻してあります。",

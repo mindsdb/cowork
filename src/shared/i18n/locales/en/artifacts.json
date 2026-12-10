@@ -598,7 +598,8 @@
     "bulkDeleteTitle": "{count, plural, one {Delete # artifact?} other {Delete # artifacts?}}",
     "bulkDeleteMessage": "Shared links stop working first, then the files are removed. This can't be undone.",
     "bulkDeleted": "{count, plural, one {Deleted # artifact.} other {Deleted # artifacts.}}",
-    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}"
+    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}",
+    "stoppedInCloud": "Stopped sharing. Only you can open it now."
   },
   "compare": {
     "refused": "This side was still working on its last turn, so it didn't get your message. It's back in the box below.",

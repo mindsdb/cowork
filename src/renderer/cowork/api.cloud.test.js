@@ -60,3 +60,44 @@ describe('cloud API base', () => {
     await expect(moveArtifactToCloud({ projectId: 'p', artifactId: 'a' })).rejects.toMatchObject({ code: 'bundle_refused', message: 'Too large' });
   });
 });
+
+describe('cloud runs and models through the pass-through', () => {
+  it('reads the cloud model catalog', async () => {
+    const fetchMock = respond(200, { recommendedModels: { 'minds-cloud': ['m1'] } });
+    vi.stubGlobal('fetch', fetchMock);
+    await cloudApi.fetchRecommendedModels();
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/cloud/settings/recommended-models`);
+  });
+
+  it('reads a cloud run and stops it through responses/cancel', async () => {
+    const fetchMock = vi.fn(async (url) => new Response(JSON.stringify(
+      String(url).includes('/items') ? { items: [], has_more: false } : { id: 'c1', title: 'Run' },
+    ), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    await cloudApi.fetchSession('c1');
+    expect(fetchMock.mock.calls.every(([u]) => String(u).startsWith(`${BASE}/cloud/conversations/c1`))).toBe(true);
+    await cloudApi.fetchInFlightStatus('c1');
+    expect(fetchMock.mock.calls.at(-1)[0]).toBe(`${BASE}/cloud/responses/in-flight?conversation_id=c1`);
+    await expect(cloudApi.cancelResponse('c1')).resolves.toMatchObject({ status: 'ok' });
+    expect(fetchMock.mock.calls.at(-1)[0]).toBe(`${BASE}/cloud/responses/cancel`);
+  });
+
+  it('streams a cloud run with fetch from the cloud tail', async () => {
+    const enc = new TextEncoder();
+    const body = new ReadableStream({
+      start(c) {
+        c.enqueue(enc.encode('data: {"type":"response.output_text.delta","delta":"Hi"}\n\n'));
+        c.enqueue(enc.encode('data: {"type":"response.completed"}\n\n'));
+        c.close();
+      },
+    });
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const chunks = [];
+    await new Promise((resolve) => {
+      cloudApi.tailInFlight('c1', { onChunk: (d) => chunks.push(d), onDone: resolve, onError: resolve });
+    });
+    expect(String(fetchMock.mock.calls[0][0]).startsWith(`${BASE}/cloud/responses/tail?conversation_id=c1`)).toBe(true);
+    expect(chunks).toEqual(['Hi']);
+  });
+});

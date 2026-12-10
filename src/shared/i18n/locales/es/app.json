@@ -293,6 +293,16 @@
     "signIn": "Iniciar sesión",
     "unreachableTitle": "No se puede conectar con la nube de MindsHub ahora",
     "unreachableBody": "Todo lo de esta computadora sigue funcionando. Vuelve a intentarlo en un momento.",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "run": {
+      "untitled": "Conversación en la nube",
+      "readOnly": "Solo lectura: esto se ejecuta en tu nube de MindsHub. Pide cambios en Cowork en el navegador.",
+      "stop": "Detener",
+      "stopping": "Deteniendo…",
+      "stopFailed": "No se pudo detener esta ejecución. Puede que siga en curso en la nube.",
+      "loading": "Cargando desde tu nube…",
+      "loadFailed": "No se pudo cargar esta conversación desde tu nube.",
+      "running": "Trabajando…"
+    }
   }
 }

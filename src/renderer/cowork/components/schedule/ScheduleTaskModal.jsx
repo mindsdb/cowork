@@ -53,6 +53,7 @@ const NO_PROJECT = '__no_project__';
 // in the cloud, whose projects carry no path here (ENG-4938).
 const projectValue = (p) => p?.path || p?.id || '';
 const NO_ITEMS = Object.freeze([]);
+const NO_META = Object.freeze({});
 
 // The server's value for "run on the account's default models". A run whose
 // pinned model can't be served falls back to it.
@@ -97,15 +98,14 @@ export default function ScheduleTaskModal({
   initial = null,          // new schedule only: what to start from (startingForm)
   projects: localProjects = [],
   models: localModels = [],
-  modelMeta = {},
+  modelMeta: localModelMeta = {},
   connectors: localConnectors = [],  // the account's connections; a task can leave some out
   defaultProjectPath = '',
   busy = false,
   agentLabel,
   // The person's cloud (useCloudSchedules), desktop only (ENG-4938): with it,
   // a new task asks where it runs, and a cloud task uses the cloud's own
-  // projects and connections. The cloud's models aren't reachable from here,
-  // so a cloud task runs on the account's default models.
+  // projects, connections and model catalog.
   cloud = null,
 }) {
   const { t } = useTranslation('projects');
@@ -117,7 +117,9 @@ export default function ScheduleTaskModal({
     ? t('scheduleTaskModal.location.signInFirst')
     : cloud?.state === CLOUD_STATE.UNREACHABLE ? t('scheduleTaskModal.location.unreachable') : '';
   const projects = inCloud ? (cloud?.projects || NO_ITEMS) : localProjects;
-  const models = inCloud ? NO_ITEMS : localModels;
+  // A cloud task picks from the cloud's own catalog (useCloudSchedules).
+  const models = inCloud ? (cloud?.models || NO_ITEMS) : localModels;
+  const modelMeta = inCloud ? (cloud?.modelMeta || NO_META) : localModelMeta;
   const connectors = inCloud ? (cloud?.connectors || NO_ITEMS) : localConnectors;
   // The projects an edited task's stored id resolves against. Not `projects`:
   // that one follows the location choice, and switching it must not reset

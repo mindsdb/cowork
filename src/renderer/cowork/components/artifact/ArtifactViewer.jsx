@@ -386,7 +386,9 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  // Comments go through the local server's comments relay, which can't
+  // answer for a cloud artifact (ENG-4938): off for a cloud card.
+  const commentsEnabled = !isCloudItem(artifact) && !documentType && !!artifactKey && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );
