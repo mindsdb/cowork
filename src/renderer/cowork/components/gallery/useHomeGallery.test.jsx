@@ -68,6 +68,33 @@ describe('useHomeGallery', () => {
     expect(trackGalleryShown).toHaveBeenCalledWith('mode');
   });
 
+  it('keeps the start an opening named, for the column to begin the use case with', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    expect(result.current.pickedStart).toBeNull();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(result.current.pickedStart).toBe('improve');
+  });
+
+  it('has no start when a use case is opened without one, even after one that had a start', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides', { start: 'make' }));
+    act(() => result.current.showFor('games'));
+    expect(result.current.place.mode).toBe('games');
+    expect(result.current.pickedStart).toBeNull();
+  });
+
+  it('forgets the start once the use case leaves the box', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides', { start: 'document' }));
+    act(() => result.current.clearMode());
+    expect(result.current.pickedStart).toBeNull();
+  });
+
   it('shows every use case again once the use case leaves the box', async () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.manifest).not.toBeNull());

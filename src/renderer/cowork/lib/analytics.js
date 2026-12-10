@@ -67,8 +67,8 @@ const EVENTS = {
   ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share panel knows which it shows
   ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
-  AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?, example_id?, entry_placement? } — only on the first task within 30 min of a console handoff
-  COMPOSER_READY:           'composer_ready',           // { entry_source, example_id, prefilled, composer_blocked, entry_placement?, first_visit? } — a console handoff reached Home; composer_blocked when the provider panel stood in for the composer
+  AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?: 'console'|'site', example_id?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — only on the first task within 30 min of a console or website handoff
+  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, first_visit? } — a console or website handoff reached Home; composer_blocked when the provider panel stood in for the composer
   ONBOARDING_ROW_CLICKED:   'onboarding_row_clicked',   // { step_id } — a checklist row was clicked (a finished row is inert and sends nothing)
   ONBOARDING_STEP_COMPLETED:'onboarding_step_completed',// { step_id, via: 'checklist'|'composer' } — once per step per browser
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
@@ -88,7 +88,7 @@ const EVENTS = {
   // Never the task's title or text.
   HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', age_days } — once per task per app run
   HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'open', state } — opened from its row
-  NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed? } — the first message of a new task; never carries its text
+  NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'site_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — the first message of a new task; never carries its text
   FIRST_QUERY:              'first_query',              // {}  once per user (ENG-501)
   FIRST_RESPONSE:           'first_response',           // { outcome: 'success'|'error', reason } once per user (ENG-736)
   // SERIES DISCONTINUITY, read this before trending token_cap_hit. The series
@@ -931,21 +931,23 @@ export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } =
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 
-// Where the next task came from, when Home was opened by a console link. Held
-// here rather than threaded through App's send path because the handoff is
-// consumed in HomeView and the event fires in App; it attributes exactly one
-// task and is then cleared. Ids only: never prompt text.
+// Where the next task came from, when Home was opened by a console or website
+// link. Held here rather than threaded through App's send path because the
+// handoff is consumed in HomeView and the event fires in App; it attributes
+// exactly one task and is then cleared. Ids and checked slugs only: never
+// prompt text or the link itself.
 // Bounded in time too: a task started long after the handoff, say after an
 // afternoon spent in existing conversations, is not the one the link led to.
 const ENTRY_ATTRIBUTION_TTL_MS = 30 * 60 * 1000;
 let pendingEntryAttribution = null;
 
-export function setEntryAttribution(entrySource, exampleId, placement) {
+export function setEntryAttribution(entrySource, exampleId, placement, arrival) {
   pendingEntryAttribution = entrySource
     ? {
       entry_source: entrySource,
       example_id: exampleId || null,
       entry_placement: placement || null,
+      arrival: arrivalProps(arrival),
       at: Date.now(),
     }
     : null;
@@ -955,6 +957,24 @@ export function setEntryAttribution(entrySource, exampleId, placement) {
 // link named one; absent rather than null so a missing placement reads as
 // "not recorded", the same as before the console sent it.
 const placementProps = (placement) => (placement ? { entry_placement: placement } : {});
+
+// A website handoff's use case, start, landing page, campaign and ad content,
+// as event properties. Only the values the link carried, each already checked
+// by the handoff; absent rather than null, like entry_placement.
+const ARRIVAL_PROPS = [
+  ['useCase', 'entry_use_case'],
+  ['start', 'entry_start'],
+  ['landing', 'entry_landing'],
+  ['campaign', 'entry_campaign'],
+  ['content', 'entry_content'],
+];
+function arrivalProps(arrival) {
+  const props = {};
+  for (const [key, prop] of ARRIVAL_PROPS) {
+    if (typeof arrival?.[key] === 'string' && arrival[key]) props[prop] = arrival[key];
+  }
+  return props;
+}
 
 // `exampleId` rides with a send whose start is only known when it goes out
 // (the own-work mode a console link opened): set on arrival, it would also
@@ -970,6 +990,7 @@ export function trackAgentSessionStarted({ exampleId } = {}) {
         entry_source: pending.entry_source,
         example_id: exampleId || pending.example_id,
         ...placementProps(pending.entry_placement),
+        ...pending.arrival,
       }
       : {}
   );
@@ -1072,13 +1093,16 @@ export function trackExamplePicked(exampleId, list) {
  * `startVia` is a start label that rode with the send the same way, and wins
  * over one set with setStartVia.
  */
+// The `via` of a task started from Home that a handoff opened.
+const ENTRY_VIA = { console: 'console_link', site: 'site_link' };
+
 export function trackNewTaskMessageSent({ text, attachments = 0, start, taskMode, startVia }) {
   const entry = pendingEntryAttribution && Date.now() - pendingEntryAttribution.at <= ENTRY_ATTRIBUTION_TTL_MS
     ? pendingEntryAttribution : null;
   const pending = pendingStartVia;
   pendingStartVia = null;
   const fresh = pending && Date.now() - pending.at <= START_VIA_TTL_MS;
-  const via = startVia || (fresh ? pending.via : (entry?.entry_source === 'console' ? 'console_link' : 'composer'));
+  const via = startVia || (fresh ? pending.via : (ENTRY_VIA[entry?.entry_source] || 'composer'));
   const body = typeof text === 'string' ? text : '';
   const props = {
     start_kind: start?.start_kind || 'free_text',
@@ -1094,23 +1118,24 @@ export function trackNewTaskMessageSent({ text, attachments = 0, start, taskMode
     props.mode_line = taskMode.mode_line;
     props.example_placed = taskMode.example_placed;
   }
-  Object.assign(props, placementProps(entry?.entry_placement));
+  Object.assign(props, placementProps(entry?.entry_placement), entry?.arrival);
   capture(EVENTS.NEW_TASK_MESSAGE_SENT, props);
 }
 
-// The console handoff's arrival: the Home composer is on screen and usable,
+// A console or website handoff's arrival: the Home composer is on screen and usable,
 // with the sample in it (`prefilled`) or empty. Separate from the console's
 // click, which only says the user asked to come here. `blocked` is the arrival
 // that found the connect-a-provider panel instead of a composer; it is still
 // recorded, once, so a person who never gets a composer is not read as never
 // having arrived.
-export function trackComposerReady(entrySource, exampleId, prefilled, placement, { blocked = false } = {}) {
+export function trackComposerReady(entrySource, exampleId, prefilled, placement, { blocked = false, arrival = null } = {}) {
   capture(EVENTS.COMPOSER_READY, {
     entry_source: entrySource,
     example_id: exampleId || null,
     prefilled: Boolean(prefilled),
     composer_blocked: Boolean(blocked),
     ...placementProps(placement),
+    ...arrivalProps(arrival),
   });
 }
 
