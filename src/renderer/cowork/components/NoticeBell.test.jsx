@@ -28,10 +28,10 @@ describe('NoticeBell', () => {
     expect(badgeText(120)).toBe('99+');
   });
 
-  it('has no badge when everything is read', () => {
+  // Only with something to show: no bell at all when everything is read.
+  it('draws no bell when everything is read', () => {
     renderBell({ unreadCount: 0 });
-    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
-    expect(screen.queryByTestId('notice-badge')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
   });
 
   it('reads the list on opening and lists the notices, a new kind included', async () => {
@@ -72,11 +72,14 @@ describe('NoticeBell', () => {
     expect(markAllRead).toHaveBeenCalledTimes(1);
   });
 
-  it('says so quietly when there is nothing', async () => {
+  it('stays while its list is open after everything is marked read, then goes', async () => {
     const user = userEvent.setup();
-    renderBell({ notices: [], unreadCount: 0 });
-    await user.click(screen.getByRole('button', { name: 'Notifications' }));
-    expect(await screen.findByText('No notifications')).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Mark all read' })).toBeNull();
+    const handlers = { showList: vi.fn(), openNotice: vi.fn(), markAllRead: vi.fn() };
+    const { rerender } = render(<NoticeBell available unreadCount={2} notices={notices} listStatus="ready" {...handlers} />);
+    await user.click(screen.getByRole('button', { name: /Notifications/ }));
+    rerender(<NoticeBell available unreadCount={0} notices={notices} listStatus="ready" {...handlers} />);
+    expect(screen.getByRole('menu', { name: 'Notifications' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
   });
 });

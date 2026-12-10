@@ -279,21 +279,13 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
-  it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
+  // The web shows no Cowork / Code tabs in the sidebar: New task's switch is
+  // where people find Code mode there.
+  it('shows no Cowork / Code tabs on the hosted web shell', () => {
     hostMock.isWeb = true;
-    const onWorkspaceChange = vi.fn();
-    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
-    expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
-    const code = screen.getByRole('button', { name: 'Code' });
-    // No "Desktop" pill beside Code (ENG-4923).
-    expect(code).not.toHaveTextContent('Desktop');
-    expect(code.parentElement).not.toHaveClass('workspace-mode-switch--tagged');
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(code);
-
-    expect(await screen.findByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
-    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} />);
+    expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Code/ })).toBeNull();
   });
 
   it('shows no Code entry inside the mobile app', () => {

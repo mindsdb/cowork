@@ -9,7 +9,7 @@ import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
-import UserMenu from './UserMenu';
+import UserMenu, { SidebarPlanStatus } from './UserMenu';
 import { ProviderIcon } from './ProviderIcon';
 import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
 import { Bell } from 'lucide-react';
@@ -20,10 +20,8 @@ import OnboardingChecklist from './onboarding/OnboardingChecklist';
 import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
-import DesktopOfferModal from './DesktopOfferModal';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import RailRecentTasks, { railRecents } from './RailRecentTasks';
-import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../../shared/product-name';
@@ -605,7 +603,6 @@ export default function Sidebar({
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
 
-  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
 
   // Anchor for the first-artifact tip — the Live Artifacts nav row (the
   // count badge sits at its right edge, where the tip's arrow points).
@@ -871,14 +868,9 @@ export default function Sidebar({
             onChange={onWorkspaceChange}
           />
         )}
-        {/* The web build shows the same switch; Code stays unselected and
-            only opens the offer of the desktop app, where Code runs. */}
-        {desktopOfferAvailable() && (
-          <WorkspaceModeSwitch
-            value="cowork"
-            onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }}
-          />
-        )}
+        {/* Desktop only. On the web, where Code only offers the desktop app,
+            the sidebar stays clean: New task's own Cowork / Code switch is
+            where people find Code mode. */}
 
         {/* The primary action follows the active workspace. Code tasks stay
             distinct from Cowork conversations, but use the same shell grammar. */}
@@ -1207,6 +1199,8 @@ export default function Sidebar({
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
             Above the workspace control, which stays docked with the account row. */}
+        {/* The plan and its upgrade sit right above the usage they explain. */}
+        {showsUserMenu && <SidebarPlanStatus />}
         {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
@@ -1330,11 +1324,6 @@ export default function Sidebar({
         }}
       />
 
-      <DesktopOfferModal
-        feature={codeOfferOpen ? 'code_mode' : null}
-        entry="sidebar_switch"
-        onClose={() => setCodeOfferOpen(false)}
-      />
     </aside>
   );
 }

@@ -214,9 +214,10 @@ const EVENTS = {
   NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
   // The web build's offers of the desktop app, opened only when the person
   // picks an entry for something the browser can't do (lib/desktopOffer).
-  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'sidebar_switch'|
-  // 'mobile_drawer'|'new_project'|'chat_context'|'connector_directory'|
-  // 'connector_note'.
+  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|
+  // 'new_project'|'chat_context'|'connector_directory'|'connector_note', and
+  // 'sidebar_switch' until the web sidebar's Cowork / Code tabs were dropped
+  // (ENG-5349; the web's Code offer is New task's switch now).
   // connector_id only for connectors. offer says what the dialog's main button
   // did: 'download', or for a connector a member can stand in for,
   // 'connect_custom'|'build_custom'.
