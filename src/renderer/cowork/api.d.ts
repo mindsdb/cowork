@@ -145,6 +145,7 @@ export interface SavedConnectorResult {
 }
 
 export function fetchDatasources(): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 export function fetchConnector(id: string): Promise<ConnectorSpec>;
 export interface ConnectorDraftField {
   name: string;

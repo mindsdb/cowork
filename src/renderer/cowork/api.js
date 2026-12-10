@@ -2636,6 +2636,12 @@ export async function fetchDatasources() {
   return { connections: Array.isArray(data) ? data : [] };
 }
 
+/** The built-in sign-in connectors and whether each can be connected here. */
+export async function fetchOAuthCatalogue() {
+  const data = await req('/connectors/oauth/catalogue');
+  return Array.isArray(data?.items) ? data.items : [];
+}
+
 // DEPRECATED: Legacy manual-form save — the real save flow now goes through
 // streamDataVaultSubmission → POST /connectors/submissions. The old
 // POST /datasources and POST /datasources/validate endpoints no longer

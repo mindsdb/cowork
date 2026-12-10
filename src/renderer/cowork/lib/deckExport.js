@@ -33,6 +33,18 @@ export function artifactDeckExports(workspace, artifact) {
   return Array.isArray(formats) ? formats.filter((format) => DECK_EXPORT_LABEL_KEYS.has(format)) : [];
 }
 
+/**
+ * Whether Google Drive can't be connected on this deployment: no Google
+ * sign-in is set up for it and nothing is connected already (an own-key
+ * connection counts). Unknown, or a catalogue without Drive, is not "can't".
+ *
+ * @param {Array<{ engine?: string, status?: string }> | null | undefined} catalogue
+ */
+export function driveCannotConnect(catalogue) {
+  const drive = (catalogue || []).find((item) => item?.engine === 'google_drive');
+  return drive?.status === 'needs_config';
+}
+
 /** Whether the format is made by an agent turn rather than in the browser. */
 export const isAgentDeckExport = (format) => format === 'pptx' || format === 'google-slides';
 

@@ -12,10 +12,11 @@ const mocks = vi.hoisted(() => ({
   reportDownloaded: vi.fn(),
   saveArtifactFile: vi.fn(async () => true),
   fetchDatasources: vi.fn(async () => ({ connections: [{ engine: 'google_drive' }] })),
+  fetchOAuthCatalogue: vi.fn(async () => [{ engine: 'google_drive', status: 'available' }]),
   host: { isWeb: false, oauthConnect: vi.fn(async () => ({ ok: true })), openExternal: vi.fn(async () => undefined) },
   trackDataSourceConnected: vi.fn(),
 }));
-vi.mock('../../../api', () => ({ fetchDatasources: mocks.fetchDatasources }));
+vi.mock('../../../api', () => ({ fetchDatasources: mocks.fetchDatasources, fetchOAuthCatalogue: mocks.fetchOAuthCatalogue }));
 vi.mock('../../../../platform/host', () => ({ host: mocks.host }));
 vi.mock('../../../lib/analytics', () => ({ trackDataSourceConnected: mocks.trackDataSourceConnected }));
 vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportDownloaded: mocks.reportDownloaded }));
@@ -57,6 +58,26 @@ afterEach(() => {
 describe('DeckExportMenu', () => {
   it('lists PDF, PowerPoint and Google Slides, and no Word', async () => {
     render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+    ]);
+  });
+
+  it('leaves out Google Slides where Google Drive cannot be connected', async () => {
+    mocks.fetchOAuthCatalogue.mockResolvedValueOnce([{ engine: 'google_drive', status: 'needs_config' }]);
+    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await waitFor(() => expect(mocks.fetchOAuthCatalogue).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['PDF', 'PowerPointAbout a minute']);
+  });
+
+  it('keeps Google Slides when the connector list cannot be read', async () => {
+    mocks.fetchOAuthCatalogue.mockRejectedValueOnce(new Error('offline'));
+    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await waitFor(() => expect(mocks.fetchOAuthCatalogue).toHaveBeenCalled());
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
