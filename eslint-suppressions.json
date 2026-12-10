@@ -1,7 +1,7 @@
 {
   "src/main/app.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 10
+      "count": 9
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 8
@@ -328,7 +328,7 @@
   },
   "src/renderer/cowork/App.jsx": {
     "no-empty": {
-      "count": 6
+      "count": 5
     },
     "no-unused-vars": {
       "count": 13
@@ -1570,11 +1570,6 @@
   "src/renderer/cowork/hooks/useScheduleRunNotifications.js": {
     "react-hooks/refs": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/hooks/useServerControl.js": {
-    "no-empty": {
-      "count": 2
     }
   },
   "src/renderer/cowork/hooks/useThemeSkin.js": {

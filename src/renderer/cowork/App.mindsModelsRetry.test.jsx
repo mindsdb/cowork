@@ -6,11 +6,12 @@
    (`mindsCatalog: 'stored'`) shows the picker and is re-fetched until a live
    one arrives. With no provider configured, nothing polls.
 
-   Mounting pattern copied from App.modelPicker.test.jsx. Real timers: the
-   first retry is 2 s after settings load, and a full App does not run under
-   fake ones. */
+   Mounting pattern copied from App.modelPicker.test.jsx. Fake setTimeout that
+   also follows the wall clock, as App.askUser.send.test.jsx's schedule poll
+   uses: a full App needs its timers to keep running, and each test moves the
+   clock past the retries it waits for instead of sleeping through them. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -102,7 +103,13 @@ async function openHome(user) {
 
 const retries = (scope) => spies.fetchRecommendedModels.mock.calls.filter(([opts]) => opts?.refresh && opts.scope === scope);
 
+/* Moves App's clock forward, running every retry due in that time. */
+async function wait(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   window.history.replaceState(null, '', '/');
   __resetDraftsForTests();
   spies.fetchSessions.mockReset().mockResolvedValue([]);
@@ -112,6 +119,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   setOrgMode(false);
 });
 
@@ -125,6 +133,7 @@ describe('an empty MindsHub model list', () => {
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
 
     // The 2 s retry, or the 7 s one when the 2 s one ran before the list was there.
+    await wait(7_000);
     expect(await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 8_000 })).toBeInTheDocument();
     expect(retries('minds').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
@@ -132,6 +141,9 @@ describe('an empty MindsHub model list', () => {
   }, 15_000);
 
   it('on a desktop signed in to MindsHub, reads as loading and retries on a click', async () => {
+    // Nothing here waits on a retry, and the pill's focus does not survive the
+    // fake clock, so this test runs on the real one.
+    vi.useRealTimers();
     spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'minds_cloud' });
     const user = userEvent.setup();
     await openHome(user);
@@ -140,7 +152,8 @@ describe('an empty MindsHub model list', () => {
     expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
     await user.click(pill);
-    // A click within 5 s of a timed retry waits for the refresher's throttle window.
+    // A click within 5 s of a timed retry waits for the refresher's throttle
+    // window, which runs on the wall clock: hence the longer find.
     const picker = await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 6_000 });
     // The click forces only the MindsHub listing, never a custom endpoint's as well.
     expect(retries('minds').length).toBeGreaterThan(0);
@@ -155,7 +168,7 @@ describe('an empty MindsHub model list', () => {
 
     // Home is open, and with no provider it shows the connect card where the composer goes.
     expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
-    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    await wait(2_500);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
   });
@@ -171,10 +184,11 @@ describe('an empty MindsHub model list', () => {
     expect(await screen.findByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     // The 2 s retry asks again although the list is not empty.
+    await wait(2_000);
     await waitFor(() => expect(retries('minds')).toHaveLength(1), { timeout: 4_000 });
 
     // The live answer clears the marker, so the 7 s retry never comes.
-    await new Promise((resolve) => { setTimeout(resolve, 5_500); });
+    await wait(5_500);
     expect(retries('minds')).toHaveLength(1);
   }, 15_000);
 
@@ -183,7 +197,7 @@ describe('an empty MindsHub model list', () => {
     await openHome(userEvent.setup());
 
     expect(await screen.findByRole('button', { name: 'Model Router' })).toBeInTheDocument();
-    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    await wait(2_500);
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
   });

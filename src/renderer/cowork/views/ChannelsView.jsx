@@ -281,12 +281,16 @@ function ChannelCard({ plugin, status, onChanged }) {
               label={<>{f.label}{isSet ? <Badge variant="muted" size="xs">{t('channels.fieldSet')}</Badge> : null}</>}
               required={f.required}
               error={fieldErrors[f.name]}
+              // The description says what belongs in the field. As a placeholder
+              // it was cut off once it outgrew the input (the 8-Bit typeface is
+              // wider) and vanished on the first keystroke.
+              help={f.description || undefined}
             >
               <input
                 type={f.secret ? 'password' : 'text'}
                 className="channels-input"
                 value={draft[f.name] ?? (f.secret ? '' : (stored ?? ''))}
-                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : (f.description || '')}
+                placeholder={f.secret && isSet ? t('channels.secretPlaceholder') : undefined}
                 onChange={(e) => setField(f.name, e.target.value)}
                 autoComplete="off"
                 spellCheck={false}

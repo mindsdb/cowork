@@ -79,6 +79,7 @@ vi.mock('./api', () => ({
 }));
 
 import { NewTaskPanel } from './NewTaskPanel';
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { codingApi } from './api';
 import { useCodingCatalog } from './useCodingCatalog';
 
@@ -569,6 +570,34 @@ describe('NewTaskPanel', () => {
 
     expect(await screen.findByText('Add credits or choose an available model.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /start task/i })).toBeDisabled();
+  });
+
+  it('asks a member who cannot add funds to get an admin to, or choose an available model', async () => {
+    const user = userEvent.setup();
+    const lockedProject = { ...project, default_model: 'fable' };
+    const usage = { reachable: true, isBillingOwner: false, walletCanConsume: false };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} } as never}>
+        <NewTaskPanel
+          busy={false}
+          error=""
+          defaultEngineId="codex"
+          defaultModel="gpt-5.6-sol"
+          models={models}
+          modelMeta={modelMeta}
+          projects={[lockedProject]}
+          selectedProjectId={lockedProject.id}
+          onProjectChange={vi.fn()}
+          onOpenProjectSettings={vi.fn()}
+          onCreate={vi.fn(async () => {})}
+        />
+      </HubUsageContext.Provider>,
+    );
+
+    await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Build it');
+
+    expect(await screen.findByText('Ask an admin of your organization to add funds, or choose an available model.')).toBeInTheDocument();
+    expect(screen.queryByText('Add credits or choose an available model.')).not.toBeInTheDocument();
   });
 
   it('says a spent budget stops a project default model, and never mentions credits', async () => {

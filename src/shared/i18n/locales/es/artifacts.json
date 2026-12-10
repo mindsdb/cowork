@@ -897,6 +897,7 @@
     "addCredits": "Añadir créditos",
     "errors": {
       "creditsRequired": "Añade créditos para recopilar análisis de visitantes.",
+      "creditsRequiredMember": "El análisis de visitantes necesita créditos. Pide a un administrador de tu organización que agregue fondos.",
       "trackingOff": "Activa primero el análisis de visitantes.",
       "saveFailed": "No se pudo guardar el ajuste."
     }

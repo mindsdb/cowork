@@ -282,7 +282,8 @@
       "incompatible": "Das Backend hat normal geantwortet, ist aber eine ältere, inkompatible Version; möglicherweise gibt es kein Fehlerprotokoll.",
       "credentialClear": "Das Backend wurde gestoppt, bevor es den Grund ausgegeben hat, daher gibt es kein Protokoll zum Senden.",
       "default": "Es wurde noch kein Protokoll erfasst, daher gibt es nichts zu senden."
-    }
+    },
+    "crashLog": "Ausgabe des Backends, das um {time} angehalten wurde"
   },
   "restartConfirm": {
     "confirm": "Trotzdem neu starten",

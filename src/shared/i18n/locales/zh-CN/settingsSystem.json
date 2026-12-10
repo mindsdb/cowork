@@ -210,6 +210,8 @@
       "spentDate": "积分已用（{date}）",
       "spentThisPeriod": "积分本期已用",
       "notOwner": "只有组织的账单所有者才能充值或更改自动充值设置。",
+      "askAdmin": "请让你所在组织的管理员充值。",
+      "autoTopUpYouCan": "你也可以设置自动充值。",
       "emptyMobile": "你的余额已用完。付费模型不可用。"
     },
     "signIn": {
@@ -242,6 +244,7 @@
       "afterCap": "达到限额后，任务将按 API 价格从余额继续，或暂停到有更多可用时。",
       "afterCapIfOn": "达到限额后，任务将暂停到有更多可用时；如已在账单中开启余额使用，则按 API 价格继续。",
       "afterCapBalanceOff": "达到限额后，任务将暂停到有更多可用时。在账单中开启余额使用即可按 API 价格继续。",
+      "afterCapBalanceOffMember": "达到限额后，任务将暂停到有更多可用时。请让你组织的所有者开启余额使用。",
       "refresh": "{windows, select, 5h {短时限额计算你最近 5 小时的用量，不会在固定日期重置。} 7d {每周限额计算你最近 7 天的用量，不会在固定日期重置。} other {短时限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。}}",
       "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
       "manage": "管理"

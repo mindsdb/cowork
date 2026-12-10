@@ -800,8 +800,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
 
   async function replay(record: LaunchRecovery): Promise<boolean> {
     const { scope, sessionId, operation: op } = record;
-    const matches = () => deps.currentScope() === scope && deps.generation() !== null;
-    if (!matches()) return false;
+    const stillCurrent = () => deps.currentScope() === scope && deps.generation() !== null;
+    if (!stillCurrent()) return false;
     switch (op.kind) {
       case 'revoke': {
         const result = await deps.client.revokeTokens(sessionId, op.seq);
@@ -834,12 +834,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         // A launch the user ended has no row for its visibility, but the
         // sidecar still keeps its exit's receipt.
         if (!launchEnded && op.visible !== null) {
-          if (!matches()) return false;
+          if (!stillCurrent()) return false;
           const result = await deps.client.setVisible(sessionId, op.visible, op.seq);
           if (!result.ok) return staleLaunch(result);
         }
         if (!op.exit) return true;
-        if (!matches()) return false;
+        if (!stillCurrent()) return false;
         const result = await deps.client.hostedTabExit(sessionId, op.exit, op.seq);
         return result.ok || staleLaunch(result);
       }
@@ -1958,11 +1958,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return turn;
   }
 
-  /* Clears the kept output of each exited tab `matches` accepts, open or among
+  /* Clears the kept output of each exited tab `chosen` accepts, open or among
      the recent ones. */
-  function forgetExited(matches: (tab: HostedTab) => boolean): void {
+  function forgetExited(chosen: (tab: HostedTab) => boolean): void {
     for (const tab of new Set([...tabs.values(), ...recent])) {
-      if (tab.exit !== null && matches(tab)) tab.buffer.clear();
+      if (tab.exit !== null && chosen(tab)) tab.buffer.clear();
     }
   }
 

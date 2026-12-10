@@ -36,6 +36,7 @@ export const IPC = {
 
   // Server
   SERVER_RESTART: 'server:restart',
+  SERVER_STATE: 'server:state',
   SERVER_UPDATE_STATUS: 'server:update-status',
 
   /* The start guard's failure screens (src/main/factory/ipc.ts): the state is

@@ -84,6 +84,22 @@ describe('UtilitiesView sharing analytics', () => {
 
     api.publishArtifact.mockRejectedValueOnce(new Error('down'));
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
-    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error' }));
+    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error', status: null }));
+
+    api.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('Service temporarily unavailable'), { status: 503 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenLastCalledWith(draft, { entry: 'utilities', reason: 'server_error', status: 503 }));
+  });
+
+  it('does not record a refresh that fails after a save as an unanswered save', async () => {
+    const draft = { ...artifact, publishedUrl: '', accessMode: undefined };
+    api.fetchPublishable.mockResolvedValueOnce({ publishReady: true, artifacts: [draft], history: [] });
+    api.publishArtifact.mockResolvedValueOnce({ url: 'https://minds.example/r', accessMode: 'public', result: { report_id: 'rep-5' } });
+    api.fetchPublishable.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<UtilitiesView kind="publish" />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error', status: null }));
+    expect(report.reportAccessChanged).toHaveBeenCalledTimes(1);
   });
 });
