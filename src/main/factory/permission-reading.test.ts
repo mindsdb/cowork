@@ -390,8 +390,9 @@ describe('the Codex reading', () => {
       { approvalPolicy: 'on-request', defaultPermissions: ':workspace', fileKeys: ['approval_policy', 'default_permissions'] }, 'setting', false],
     ['a custom default_permissions profile', 'default_permissions = "wide"\n', { defaultPermissions: 'wide', fileKeys: ['default_permissions'] },
       'unclear', false],
-    ['a granular approval table', '[approval_policy.granular]\nsandbox_approval = true\n',
+    ['a granular approval table', '[approval_policy.granular]\nsandbox_approval = true\nrules = true\nmcp_elicitations = true\n',
       { approvalPolicy: 'granular', fileKeys: ['approval_policy'] }, 'unclear', false],
+    ['never as a table', 'approval_policy = { never = {} }\n', { approvalPolicy: 'never', fileKeys: ['approval_policy'] }, 'skips_asks_refuses', false],
   ])('reads %s', async (_case, text, fields, kind, retiredPolicy) => {
     const reading = await readCodex({ [CODEX_CONFIG]: text });
     expect(reading).toEqual(codexReading(fields));
@@ -674,8 +675,14 @@ describe('what the reading leaves out', () => {
 
 describe('codexPermissionKeys', () => {
   const read = (keys: object) => ({
-    kind: 'read', keys: { approvalPolicy: null, sandboxMode: null, defaultPermissions: null, approvalLayer: null, userKeys: [], managedKeys: [], ...keys },
+    kind: 'read', keys: {
+      approvalPolicy: null, sandboxMode: null, defaultPermissions: null, approvalLayer: null, userKeys: [], managedKeys: [], invalid: null, ...keys,
+    },
   });
+  const invalidOf = (layers: Parameters<typeof codexPermissionKeys>[0]) => {
+    const keys = codexPermissionKeys(layers);
+    return keys.kind === 'read' ? keys.keys.invalid : keys;
+  };
 
   it('keeps only the three keys', () => {
     expect(codexPermissionKeys([{ kind: 'user', text: 'model = "o5"\napproval_policy = "on-request"\n[mcp_servers.linear]\ncommand = "linear"\n' }]))
@@ -719,6 +726,74 @@ describe('codexPermissionKeys', () => {
       .toEqual({ kind: 'unknown', layer: 'system', cause: 'legacy_profile' });
     expect(codexPermissionKeys([{ kind: 'user', text: 'approval_policy = "never"\n' }, { kind: 'managed', text: 'profile = "a"\n' }]))
       .toEqual({ kind: 'unknown', layer: 'managed', cause: 'legacy_profile' });
+  });
+
+  /* Each value Codex 0.175.0 exited on as it loaded the merge ("unknown
+     variant", "missing field", "expected empty table", "default_permissions
+     requires a `[permissions]` table", "refers to undefined profile",
+     "refers to unknown built-in profile"), from the layer the merge takes it
+     from. */
+  it.each([
+    ['an approval_policy it doesn’t know', 'user', 'approval_policy = "bogus"\n', 'approval_policy', 'approval_policy = "bogus"'],
+    ['"granular" as a word', 'user', 'approval_policy = "granular"\n', 'approval_policy', 'approval_policy = "granular"'],
+    ['a policy’s name in another case', 'project', 'approval_policy = "On-Request"\n', 'approval_policy', 'approval_policy = "On-Request"'],
+    ['a granular table without its required fields', 'user', '[approval_policy.granular]\nsandbox_approval = true\n', 'approval_policy',
+      '[approval_policy.granular]'],
+    ['a granular table with a field that isn’t a boolean', 'user',
+      '[approval_policy.granular]\nsandbox_approval = true\nrules = true\nmcp_elicitations = true\nskill_approval = 3\n', 'approval_policy',
+      '[approval_policy.granular]'],
+    ['a table that names an old policy', 'system', '[approval_policy.reject]\nsandbox_approval = true\n', 'approval_policy', '[approval_policy.reject]'],
+    ['a policy’s table with something under it', 'user', 'approval_policy = { never = { x = 1 } }\n', 'approval_policy', '[approval_policy.never]'],
+    ['an empty approval table', 'managed', 'approval_policy = {}\n', 'approval_policy', '[approval_policy]'],
+    ['a sandbox_mode it doesn’t know', 'user', 'sandbox_mode = "bogus"\n', 'sandbox_mode', 'sandbox_mode = "bogus"'],
+    ['a sandbox_mode it doesn’t know, beside a default_permissions that applies', 'user',
+      'sandbox_mode = "external-sandbox"\ndefault_permissions = ":workspace"\n', 'sandbox_mode', 'sandbox_mode = "external-sandbox"'],
+    ['a built-in profile it doesn’t know', 'system', 'default_permissions = ":bogus"\n', 'default_permissions', 'default_permissions = ":bogus"'],
+    ['a built-in profile’s name in another case', 'managed', 'default_permissions = ":Workspace"\n', 'default_permissions',
+      'default_permissions = ":Workspace"'],
+    ['a profile with no [permissions] table', 'user', 'default_permissions = "workspace"\n', 'default_permissions', 'default_permissions = "workspace"'],
+    ['a profile the [permissions] table doesn’t define', 'project', 'default_permissions = "mine"\n[permissions.other.filesystem]\n":root" = "read"\n',
+      'default_permissions', 'default_permissions = "mine"'],
+  ] as const)('names %s, by its layer', (_case, layer, text, key, setting) => {
+    expect(invalidOf([{ kind: layer, text }])).toEqual({ layer, key, setting });
+  });
+
+  /* Each of these started Codex 0.175.0: it checks the merged value, and it
+     looks up the profile of a default_permissions only where that key
+     applies the sandbox. */
+  it.each([
+    ['each policy as a word', [{ kind: 'user', text: 'approval_policy = "on-failure"\n' }], { approvalPolicy: 'on-failure' }],
+    ['a policy’s table over an empty table', [{ kind: 'user', text: 'approval_policy = { never = {} }\n' }], { approvalPolicy: 'never' }],
+    ['a policy’s table over an empty list', [{ kind: 'user', text: 'approval_policy = { on-request = [] }\n' }], { approvalPolicy: 'on-request' }],
+    ['a whole granular table, with a key Codex ignores',
+      [{ kind: 'user', text: '[approval_policy.granular]\nsandbox_approval = true\nrules = false\nmcp_elicitations = true\nrequest_permissions = true\nnotes = 1\n' }],
+      { approvalPolicy: 'granular' }],
+    ['a granular table two files complete',
+      [{ kind: 'system', text: '[approval_policy.granular]\nsandbox_approval = true\n' }, { kind: 'user', text: '[approval_policy.granular]\nrules = true\nmcp_elicitations = false\n' }],
+      { approvalPolicy: 'granular' }],
+    ['a project file’s sandbox_mode over the user’s unknown one',
+      [{ kind: 'user', text: 'sandbox_mode = "bogus"\n' }, { kind: 'project', text: 'sandbox_mode = "read-only"\n' }], { sandboxMode: 'read-only' }],
+    ['the user’s approval_policy over the system file’s unknown one',
+      [{ kind: 'system', text: 'approval_policy = "bogus"\n' }, { kind: 'user', text: 'approval_policy = "on-request"\n' }], { approvalPolicy: 'on-request' }],
+    ['a managed sandbox_mode over the user’s unknown one',
+      [{ kind: 'user', text: 'sandbox_mode = "bogus"\n' }, { kind: 'managed', text: 'sandbox_mode = "read-only"\n' }], { sandboxMode: 'read-only' }],
+    ['each built-in profile', [{ kind: 'user', text: 'default_permissions = ":danger-full-access"\n' }], { defaultPermissions: ':danger-full-access' }],
+    ['a profile its own file defines',
+      [{ kind: 'user', text: 'default_permissions = "mine"\n[permissions.mine.filesystem]\n":root" = "read"\n' }], { defaultPermissions: 'mine' }],
+    ['a profile only the project file defines',
+      [{ kind: 'user', text: 'default_permissions = "mine"\n' }, { kind: 'project', text: '[permissions.mine.filesystem]\n":root" = "read"\n' }],
+      { defaultPermissions: 'mine' }],
+    ['a managed profile the user’s file defines',
+      [{ kind: 'user', text: '[permissions.corp.filesystem]\n":root" = "read"\n' }, { kind: 'managed', text: 'default_permissions = "corp"\n' }],
+      { defaultPermissions: 'corp' }],
+    ['an undefined profile a higher file’s sandbox_mode outranks',
+      [{ kind: 'system', text: 'default_permissions = "typo"\n' }, { kind: 'user', text: 'sandbox_mode = "read-only"\n' }], { sandboxMode: 'read-only' }],
+    ['an undefined profile a higher file’s built-in replaces',
+      [{ kind: 'user', text: 'default_permissions = "typo"\n' }, { kind: 'project', text: 'default_permissions = ":workspace"\n' }],
+      { defaultPermissions: ':workspace' }],
+  ] as const)('names nothing for %s', (_case, layers, keys) => {
+    const read = codexPermissionKeys(layers);
+    expect(read).toMatchObject({ kind: 'read', keys: { ...keys, invalid: null } });
   });
 
   it('gives a file’s keys no prototype to reach', () => {

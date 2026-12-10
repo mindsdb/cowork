@@ -53,9 +53,14 @@
  * Codex 0.175.0 won't start on some settings at all: a top-level `profile`
  * in the system, user or managed file, and approval_policy = "untrusted" as
  * the merged value. The launch refuses these before the go, by the file
- * that sets them (codex_config_retired_setting, retiredSetting()). It reads
- * an ask-first key of a type Codex refuses, such as approval_policy = 5, as
- * a config it can't read.
+ * that sets them (codex_config_retired_setting, retiredSetting()). Nor will
+ * it start on a merged value it never took: an approval_policy or a
+ * sandbox_mode it doesn't know, and a default_permissions that applies and
+ * names neither a built-in profile nor a [permissions.<name>] table of the
+ * merged files. The launch refuses these by the file too
+ * (codex_config_invalid_setting, invalidSetting()). It reads an ask-first
+ * key of a type Codex refuses, such as approval_policy = 5, as a config it
+ * can't read.
  *
  * Codex also loads its config with no folder, as for the account read it
  * makes as it starts, and that load has no project layer but still checks
@@ -110,8 +115,8 @@ import { dirname, join } from 'node:path';
 import { parse as parseToml, TomlDate } from 'smol-toml';
 import { diagnostic } from '../../shared/diagnostics';
 import { COWORK_MCP_SERVER } from '../../shared/factory-contract';
-import type { CodexRetiredSettingFix, LaunchCheck } from '../../shared/factory-launch-checks';
-import type { CodexPermissionReading } from '../../shared/factory-permission';
+import type { CodexSettingFix, CodexSettingRefusal, LaunchCheck } from '../../shared/factory-launch-checks';
+import type { CodexConfigKey, CodexPermissionReading } from '../../shared/factory-permission';
 import { codexUrlMayHoldSecret, COWORK_HOOKS_SERVER, isCodexKeyPart } from './codex-args';
 import type { IncludedFile } from './git-read';
 import { argsNameLinearOrGitHub, diskConfigFiles, errorCode, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
@@ -220,7 +225,10 @@ export interface CodexLaunchConfig {
   readonly managedSkipsAsks: CodexManagedSetting | null;
   /* A setting Codex 0.175.0 no longer supports and won't start on, by the
      file that sets it (retiredSetting()), or null. */
-  readonly retiredSetting: CodexRetiredSetting | null;
+  readonly retiredSetting: CodexSettingRefusal | null;
+  /* A value Codex 0.175.0 never took and won't start on, by the file that
+     sets it (invalidSetting()), or null. */
+  readonly invalidSetting: CodexSettingRefusal | null;
   /* The ask-first keys of the system file, the user's config.toml, the
      project file of a folder Codex trusts and the managed file, merged as
      Codex merges them (codexPermissionKeys() in permission-reading.ts). */
@@ -231,16 +239,6 @@ export interface CodexLaunchConfig {
 export interface CodexManagedSetting {
   readonly file: string;
   readonly setting: string;
-}
-
-/* A config file's setting that Codex 0.175.0 no longer supports and won't
-   start on, and how the user gets past it. */
-export interface CodexRetiredSetting {
-  readonly file: string;
-  /* The line as the refusal shows it: `profile`, or
-     `approval_policy = "untrusted"`. */
-  readonly setting: string;
-  readonly fix: CodexRetiredSettingFix;
 }
 
 /* One file's entry for a plugin, with the tools tables it names for the
@@ -796,24 +794,37 @@ async function readProjectFile(
   return { folderTrust, file, source: folderTrust === 'untrusted' ? null : await readCodexConfigText(files, file, 'project') };
 }
 
+/* The refusal of a setting Codex won't start on, by the layer that sets
+   it, whose file `fileOf` names. The user removes the line from their own
+   file or a project file, sets the same key in their own file over the
+   system file's, since Codex checks the merge, and leaves anything else in
+   the system or managed file to an administrator. A top-level `profile` in
+   the system file stops Codex whatever the user's file sets. */
+function settingRefusal(
+  layer: CodexLayerKind, key: CodexConfigKey | 'profile', setting: string, fileOf: (layer: CodexLayerKind) => string,
+): CodexSettingRefusal {
+  const fix: CodexSettingFix = layer === 'user' || layer === 'project' ? 'remove'
+    : layer === 'system' && key !== 'profile' ? 'outrank' : 'administrator';
+  return { file: fileOf(layer), key, setting, fix };
+}
+
 /* A setting Codex 0.175.0 no longer supports and won't start on, from the
    permission keys' read, or null: a top-level `profile` in the system, user
    or managed file, or approval_policy "untrusted" as the files merge.
    Codex checks the merge, so a higher file's approval_policy over a lower
-   file's "untrusted" starts. `fileOf` names a layer's file. The user removes
-   the line from their own file or a project file, sets approval_policy in
-   their own file over the system file's, and leaves anything else in the
-   system or managed file to an administrator. */
-function retiredSetting(read: CodexKeysRead, fileOf: (layer: CodexLayerKind) => string): CodexRetiredSetting | null {
-  const found = read.kind === 'unknown'
-    ? read.cause === 'legacy_profile' ? { layer: read.layer, setting: 'profile' } : null
-    : read.keys.approvalPolicy === 'untrusted' && read.keys.approvalLayer !== null
-      ? { layer: read.keys.approvalLayer, setting: 'approval_policy = "untrusted"' } : null;
-  if (found === null) return null;
-  const { layer, setting } = found;
-  const fix: CodexRetiredSettingFix = layer === 'user' || layer === 'project' ? 'remove'
-    : layer === 'system' && setting !== 'profile' ? 'outrank' : 'administrator';
-  return { file: fileOf(layer), setting, fix };
+   file's "untrusted" starts. */
+function retiredSetting(read: CodexKeysRead, fileOf: (layer: CodexLayerKind) => string): CodexSettingRefusal | null {
+  if (read.kind === 'unknown') return read.cause === 'legacy_profile' ? settingRefusal(read.layer, 'profile', 'profile', fileOf) : null;
+  const { approvalPolicy, approvalLayer } = read.keys;
+  if (approvalPolicy !== 'untrusted' || approvalLayer === null) return null;
+  return settingRefusal(approvalLayer, 'approval_policy', 'approval_policy = "untrusted"', fileOf);
+}
+
+/* A value Codex 0.175.0 never took and won't start on, from the permission
+   keys' read (CodexPermissionKeys.invalid), or null. */
+function invalidSetting(read: CodexKeysRead, fileOf: (layer: CodexLayerKind) => string): CodexSettingRefusal | null {
+  const invalid = read.kind === 'read' ? read.keys.invalid : null;
+  return invalid === null ? null : settingRefusal(invalid.layer, invalid.key, invalid.setting, fileOf);
 }
 
 /* The launch's read: the system file, the user's config.toml and the
@@ -903,6 +914,7 @@ export async function readCodexLaunchConfig(
       reservedServers: union(...layers.map((layer) => layer.reservedServers)),
       managedSkipsAsks: skipped === null ? null : { file: admin.managed, setting: skipped },
       retiredSetting: retiredSetting(keys, fileOf),
+      invalidSetting: invalidSetting(keys, fileOf),
       reading: codexPermissionReading(keys, where, admin),
     };
   } catch (error) {
@@ -963,14 +975,12 @@ function unaddressable(config: CodexLaunchConfig): string | null {
    that only a trusted folder's project file defines at a url that may hold
    a secret, a name the launch can't make ask first, a server that would
    merge into Cowork's own, a managed file that outranks an ask, or a
-   setting Codex no longer supports, which it won't start on. Each is a
-   refusal. */
+   setting Codex no longer supports or a value it never took, which it won't
+   start on. Each is a refusal. */
 export function codexConfigChecks(config: CodexLaunchConfig): LaunchCheck[] {
   const checks: LaunchCheck[] = [];
-  if (config.retiredSetting !== null) {
-    const { file, setting, fix } = config.retiredSetting;
-    checks.push({ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } });
-  }
+  if (config.retiredSetting !== null) checks.push({ code: 'codex_config_retired_setting', level: 'refusal', detail: config.retiredSetting });
+  if (config.invalidSetting !== null) checks.push({ code: 'codex_config_invalid_setting', level: 'refusal', detail: config.invalidSetting });
   if (config.folderTrust === 'untrusted') checks.push({ code: 'codex_folder_untrusted', level: 'refusal' });
   if (config.unloadedServer !== null) {
     checks.push({ code: 'codex_project_config_untrusted', level: 'refusal', detail: { file: config.unloadedServer.file, name: config.unloadedServer.name } });

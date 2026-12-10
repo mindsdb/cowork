@@ -364,8 +364,8 @@ function codexSetting(sandboxMode: CodexSandboxMode, reading: CodexPermissionRea
     : { kind: 'sandbox', sandboxMode, approvalPolicy: 'on-request' };
 }
 
-/* Codex no longer supports `approval_policy = "untrusted"` and may not start
-   with it, so the ask shows the notice. */
+/* Codex 0.175.0 no longer supports `approval_policy = "untrusted"` and won't
+   start with it, so the ask shows the notice. */
 function retiredApprovalPolicy(reading: CodexPermissionReading): boolean {
   return reading.approvalPolicy === 'untrusted';
 }
@@ -393,34 +393,33 @@ export function codexSandboxUnderManaged(managed: string, flag: string): string 
   return flag === managed || flag === 'read-only' ? flag : 'read-only';
 }
 
-/* What the managed file does to the sandbox "Ask in the Inbox for this
-   agent" passes (codexAskFirstArgs() in src/main/factory/codex-args.ts),
-   which the line notes. */
+/* What the managed file does to a setting Cowork recommends: the sandbox
+   "Ask in the Inbox for this agent" passes at the start (codexAskFirstArgs()
+   in src/main/factory/codex-args.ts), or the one it recommends after the go
+   on the plan. The line notes either. */
 export type CodexManagedSandbox =
   /* The managed file's default_permissions, `profile`, outranks the
-     launch's `-c default_permissions`, so the agent runs with that profile. */
+     setting's `-c default_permissions`, so the agent runs with that profile. */
   | { readonly kind: 'profile'; readonly profile: string }
   /* The managed file's sandbox_mode, `sandboxMode`, holds --sandbox to that
      value or read-only (codexSandboxUnderManaged()), so the agent runs
      read-only. */
   | { readonly kind: 'read_only'; readonly sandboxMode: string };
 
-/* How the managed file changes the sandbox Ask in the Inbox passes the
-   agent, or null when the agent runs with that sandbox. The managed file is
-   the highest layer, so when it sets default_permissions, the reading's
+/* How the managed file changes `setting`, one of codexRecommendation()'s,
+   or null when the agent runs with it. The managed file is the highest
+   layer, so when it sets default_permissions, the reading's
    default_permissions is its value, and when it sets sandbox_mode alone,
    the reading's sandbox_mode is. */
-export function codexManagedSandbox(agent: PermissionAgent, reading: CodexPermissionReading): CodexManagedSandbox | null {
-  const start = codexRecommendation(agent, reading)?.start;
+export function codexManagedSandbox(setting: CodexSetting, reading: CodexPermissionReading): CodexManagedSandbox | null {
   const keys = reading.managed?.keys ?? [];
-  if (start === undefined) return null;
-  if (start.kind === 'profile') {
+  if (setting.kind === 'profile') {
     const profile = reading.defaultPermissions;
-    return keys.includes('default_permissions') && profile !== null && profile !== start.defaultPermissions ? { kind: 'profile', profile } : null;
+    return keys.includes('default_permissions') && profile !== null && profile !== setting.defaultPermissions ? { kind: 'profile', profile } : null;
   }
   const sandboxMode = reading.sandboxMode;
   if (!keys.includes('sandbox_mode') || sandboxMode === null) return null;
-  return codexSandboxUnderManaged(sandboxMode, start.sandboxMode) === start.sandboxMode ? null : { kind: 'read_only', sandboxMode };
+  return codexSandboxUnderManaged(sandboxMode, setting.sandboxMode) === setting.sandboxMode ? null : { kind: 'read_only', sandboxMode };
 }
 
 export type PermissionRecommendation = ClaudeRecommendation | CodexRecommendation;

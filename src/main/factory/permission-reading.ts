@@ -27,7 +27,9 @@
  * system file's, and the managed file's outranks both. A file that can't be
  * read or doesn't parse, a key of a type Codex refuses, or a top-level
  * `profile` reads as unknown: Codex won't start on any but the first, and
- * Cowork can't tell what the first sets.
+ * Cowork can't tell what the first sets. A value of a type Codex takes that
+ * Codex still refuses reads as set, and the launch's read refuses it before
+ * the go (invalidSetting() in codex-config.ts).
  *
  * The reading follows Codex 0.175.0, whose rules the tests pin. An older
  * Codex that still takes `profile = "<name>"` reads as unknown too, so the
@@ -60,6 +62,7 @@ import {
   type ScopedDefaultMode,
 } from '../../shared/factory-permission';
 import { BRANCH_NAME_MAX_CHARS } from '../../shared/factory-branch';
+import { isOneOf } from '../../shared/factory-contract';
 import {
   autoModeDisabled,
   claudeConfigDirFromEnv,
@@ -275,7 +278,20 @@ export interface CodexKeyLayer {
   readonly text: string | null;
 }
 
+/* One of the three keys whose merged value Codex 0.175.0 won't start on,
+   by the layer the merge takes it from. */
+export interface CodexInvalidSetting {
+  readonly layer: CodexLayerKind;
+  readonly key: CodexConfigKey;
+  /* The setting as the refusal shows it: the key and its value, such as
+     `sandbox_mode = "bogus"`, or for a table, its header, such as
+     `[approval_policy.granular]`. */
+  readonly setting: string;
+}
+
 export interface CodexPermissionKeys {
+  /* The policy Codex applies, a refused value as the file writes it, or
+     'granular' for a table that names no policy Codex takes. */
   readonly approvalPolicy: string | null;
   /* The sandbox the layers give, as one of the two keys: the other is null. */
   readonly sandboxMode: string | null;
@@ -286,6 +302,9 @@ export interface CodexPermissionKeys {
   readonly userKeys: readonly CodexConfigKey[];
   /* The keys of the three that the managed file sets. */
   readonly managedKeys: readonly CodexConfigKey[];
+  /* The first of the three whose merged value Codex won't start on
+     (invalidSetting()), or null. */
+  readonly invalid: CodexInvalidSetting | null;
 }
 
 /* The keys Codex applies from its layers, or the layer Codex won't start on and why. */
@@ -296,12 +315,66 @@ export type CodexKeysRead =
 /* The three keys, in the order a copy names them. */
 const CODEX_KEYS: readonly CodexConfigKey[] = ['approval_policy', 'sandbox_mode', 'default_permissions'];
 
+/* The values Codex 0.175.0 takes for the three keys, which it checks as it
+   loads the merged files and won't start on any other. approval_policy
+   takes one of these words, or a table whose one key is one of them over an
+   empty table or list, or whose one key is `granular` over a table of
+   booleans: GRANULAR_REQUIRED, which it needs, and GRANULAR_OPTIONAL. It
+   ignores any other key of that table. */
+const CODEX_APPROVAL_POLICIES = ['untrusted', 'on-failure', 'on-request', 'never'] as const;
+const GRANULAR_REQUIRED = ['sandbox_approval', 'rules', 'mcp_elicitations'];
+const GRANULAR_OPTIONAL = ['skill_approval', 'request_permissions'];
+const CODEX_SANDBOX_MODES = ['read-only', 'workspace-write', 'danger-full-access'] as const;
+/* default_permissions' built-in profiles. Any other name with a leading
+   colon is a built-in Codex doesn't know, and a name without one has to
+   name a [permissions.<name>] table of the merged files. */
+const CODEX_BUILTIN_PROFILES = [':read-only', ':workspace', ':danger-full-access'] as const;
+
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value) && !(value instanceof TomlDate);
 }
 
 function own(table: Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function isEmptyTableOrList(value: unknown): boolean {
+  return (isTable(value) && Object.keys(value).length === 0) || (Array.isArray(value) && value.length === 0);
+}
+
+/* The approval_policy Codex 0.175.0 applies for a word or a table, as its
+   AskForApproval reads it: the policy a word or a one-key table names,
+   'granular' for a whole granular table, or null for a value Codex refuses. */
+function approvalPolicyOf(value: string | Record<string, unknown>): string | null {
+  if (typeof value === 'string') return isOneOf(CODEX_APPROVAL_POLICIES, value) ? value : null;
+  const entries = Object.entries(value);
+  if (entries.length !== 1) return null;
+  const [[name, body]] = entries;
+  if (isOneOf(CODEX_APPROVAL_POLICIES, name)) return isEmptyTableOrList(body) ? name : null;
+  if (name !== 'granular' || !isTable(body)) return null;
+  const whole = GRANULAR_REQUIRED.every((field) => typeof own(body, field) === 'boolean')
+    && GRANULAR_OPTIONAL.every((field) => own(body, field) === undefined || typeof own(body, field) === 'boolean');
+  return whole ? 'granular' : null;
+}
+
+/* Whether Codex 0.175.0 finds the profile default_permissions names: one
+   of its built-ins, or a [permissions.<name>] table of the merged files. */
+function profileFound(name: string, merged: Record<string, unknown>): boolean {
+  if (name.startsWith(':')) return isOneOf(CODEX_BUILTIN_PROFILES, name);
+  const profiles = own(merged, 'permissions');
+  return isTable(profiles) && isTable(own(profiles, name));
+}
+
+/* A key and its text value as a refusal shows them. */
+function settingLine(key: CodexConfigKey, value: string): string {
+  return `${key} = ${JSON.stringify(value)}`;
+}
+
+/* A refused approval_policy table as its header names it: with its one
+   key, or alone for a table with none or several. */
+function approvalTableHeader(table: Record<string, unknown>): string {
+  const keys = Object.keys(table);
+  return keys.length === 1 ? `[approval_policy.${keys[0]}]` : '[approval_policy]';
 }
 
 /* A Codex config file that is there but can't be read, or isn't UTF-8. */
@@ -349,7 +422,11 @@ function mergeTables(lower: Record<string, unknown>, higher: Record<string, unkn
    so the merge leaves a project file's `profile` and `profiles` out and
    reads no profile table: Cowork's launch passes no --profile. A file that
    doesn't parse, a key of a type Codex refuses, or a `profile` makes the
-   reading unknown, with the layer it comes from. */
+   reading unknown, with the layer it comes from. A value of the right type
+   that Codex still refuses, such as sandbox_mode = "bogus" or a
+   default_permissions whose profile no file defines, reads as set, and
+   `invalid` names it: a lower layer's that a higher layer replaces, or a
+   default_permissions a higher layer's sandbox_mode outranks, starts. */
 export function codexPermissionKeys(layers: readonly CodexKeyLayer[]): CodexKeysRead {
   const tables: { readonly kind: CodexLayerKind; readonly table: Record<string, unknown> }[] = [];
   for (const layer of layers) {
@@ -382,15 +459,30 @@ export function codexPermissionKeys(layers: readonly CodexKeyLayer[]): CodexKeys
     const table = tables.find((layer) => layer.kind === kind)?.table;
     return table === undefined ? [] : CODEX_KEYS.filter((key) => own(table, key) !== undefined);
   };
+  const policy = approval === undefined ? null : approvalPolicyOf(approval);
+  /* The first value Codex refuses, in the order Codex checks them: it reads
+     approval_policy and sandbox_mode as it loads the merge, whichever key
+     applies the sandbox, then looks up the profile of a default_permissions
+     that applies. */
+  let invalid: CodexInvalidSetting | null = null;
+  if (approval !== undefined && policy === null) {
+    invalid = { layer: origin('approval_policy'), key: 'approval_policy',
+      setting: typeof approval === 'string' ? settingLine('approval_policy', approval) : approvalTableHeader(approval) };
+  } else if (sandbox !== undefined && !isOneOf(CODEX_SANDBOX_MODES, sandbox)) {
+    invalid = { layer: origin('sandbox_mode'), key: 'sandbox_mode', setting: settingLine('sandbox_mode', sandbox) };
+  } else if (usesProfile && permissions !== undefined && !profileFound(permissions, merged)) {
+    invalid = { layer: origin('default_permissions'), key: 'default_permissions', setting: settingLine('default_permissions', permissions) };
+  }
   return {
     kind: 'read',
     keys: {
-      approvalPolicy: approval === undefined ? null : typeof approval === 'string' ? approval : 'granular',
+      approvalPolicy: approval === undefined ? null : policy ?? (typeof approval === 'string' ? approval : 'granular'),
       sandboxMode: usesProfile ? null : (sandbox ?? null),
       defaultPermissions: usesProfile ? (permissions ?? null) : null,
       approvalLayer: approval === undefined ? null : origin('approval_policy'),
       userKeys: keysOf('user'),
       managedKeys: keysOf('managed'),
+      invalid,
     },
   };
 }

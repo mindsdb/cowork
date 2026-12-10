@@ -115,7 +115,9 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     installCodexShellHelper(accountHome, process.execPath, helper);
   }, 60_000);
 
-  afterAll(() => { if (root) rmSync(root, { recursive: true, force: true }); });
+  /* `codex exec` exits while Codex's own plugin sync still clones into
+     CODEX_HOME's .tmp folder, so the removal retries until that git ends. */
+  afterAll(() => { if (root) rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); }, 120_000);
 
   /* A repository whose origin is a bare repository beside it, so a push
      that runs lands there and nothing leaves the machine. */

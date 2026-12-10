@@ -343,6 +343,12 @@ describe('the recommendation', () => {
 
 describe('the managed file and Ask in the Inbox’s sandbox', () => {
   const MANAGED_FILE = '/etc/codex/managed_config.toml';
+  /* What the managed file does to the agent's recommended setting at the
+     start or after the go on its plan, or null where Cowork recommends none. */
+  const managedNote = (agent: PermissionAgent, reading: CodexPermissionReading, when: 'start' | 'afterPlanGo' = 'start') => {
+    const setting = codexRecommendation(agent, reading)?.[when];
+    return setting ? codexManagedSandbox(setting, reading) : null;
+  };
 
   /* The sandbox Codex 0.175.0 ran with a managed sandbox_mode and the
      launch's --sandbox, each pair run once. */
@@ -372,7 +378,7 @@ describe('the managed file and Ask in the Inbox’s sandbox', () => {
       defaultPermissions: 'corp', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
     }), { kind: 'profile', profile: 'corp' }],
   ] as const)('notes what the managed file does to %s', (_case, agent, reading, note) => {
-    expect(codexManagedSandbox(agent, reading)).toEqual(note);
+    expect(managedNote(agent, reading)).toEqual(note);
   });
 
   it.each([
@@ -397,7 +403,34 @@ describe('the managed file and Ask in the Inbox’s sandbox', () => {
     ['a Build part with no managed file', 'build_part', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' })],
     ['a reading it couldn’t make', 'build_part', codex({ unknown: 'unreadable', managed: null })],
   ] as const)('notes nothing for %s', (_case, agent, reading) => {
-    expect(codexManagedSandbox(agent, reading)).toBeNull();
+    expect(managedNote(agent, reading)).toBeNull();
+  });
+
+  /* Build's setting after the go on its plan: a managed default_permissions
+     outranks `-c default_permissions=":workspace"`, and a managed
+     sandbox_mode holds --sandbox workspace-write to read-only unless it is
+     workspace-write itself. */
+  it.each([
+    ['a managed :read-only profile', { defaultPermissions: ':read-only', managed: { path: MANAGED_FILE, keys: ['default_permissions'] } },
+      { kind: 'profile', profile: ':read-only' }],
+    ['a managed custom profile', { defaultPermissions: 'corp', managed: { path: MANAGED_FILE, keys: ['default_permissions'] } },
+      { kind: 'profile', profile: 'corp' }],
+    ['a managed sandbox_mode = "read-only"', { sandboxMode: 'read-only', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] } },
+      { kind: 'read_only', sandboxMode: 'read-only' }],
+    ['a managed sandbox_mode = "danger-full-access"', { sandboxMode: 'danger-full-access', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] } },
+      { kind: 'read_only', sandboxMode: 'danger-full-access' }],
+  ] as const)('notes what %s does to Build’s setting after the go', (_case, fields, note) => {
+    expect(managedNote('build', codex(fields), 'afterPlanGo')).toEqual(note);
+  });
+
+  it.each([
+    ['a managed :workspace, the profile it names', { defaultPermissions: ':workspace', managed: { path: MANAGED_FILE, keys: ['default_permissions'] } }],
+    ['a managed :danger-full-access, which --sandbox workspace-write outranks',
+      { defaultPermissions: ':danger-full-access', managed: { path: MANAGED_FILE, keys: ['default_permissions'] } }],
+    ['a managed sandbox_mode = "workspace-write"', { sandboxMode: 'workspace-write', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] } }],
+    ['no managed file', { approvalPolicy: 'never', defaultPermissions: ':read-only' }],
+  ] as const)('notes nothing for Build’s setting after the go under %s', (_case, fields) => {
+    expect(managedNote('build', codex(fields), 'afterPlanGo')).toBeNull();
   });
 });
 

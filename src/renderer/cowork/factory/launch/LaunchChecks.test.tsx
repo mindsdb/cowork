@@ -149,17 +149,33 @@ describe('LaunchChecks', () => {
   });
 
   it.each([
-    ['remove', '~/.codex/config.toml', 'profile', 'Codex won’t start with it. Remove that line from the file, then retry.'],
-    ['outrank', '/etc/codex/config.toml', 'approval_policy = "untrusted"',
+    ['remove', '~/.codex/config.toml', 'profile', 'profile', 'Codex won’t start with it. Remove that line from the file, then retry.'],
+    ['outrank', '/etc/codex/config.toml', 'approval_policy', 'approval_policy = "untrusted"',
       'Codex won’t start with it. Set approval_policy in your own Codex config.toml, which outranks that file, then retry.'],
-    ['administrator', '/etc/codex/managed_config.toml', 'profile',
+    ['administrator', '/etc/codex/managed_config.toml', 'profile', 'profile',
       'Codex won’t start with it. An administrator sets that file, so ask them to remove the line, then retry.'],
-  ] as const)('shows a setting Codex no longer supports as a card whose fix is to %s', (fix, file, setting, body) => {
-    render(<LaunchChecks agent="Build" checks={[{ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } }]} />);
+  ] as const)('shows a setting Codex no longer supports as a card whose fix is to %s', (fix, file, key, setting, body) => {
+    const check = { code: 'codex_config_retired_setting', level: 'refusal', detail: { file, key, setting, fix } } as const;
+    render(<LaunchChecks agent="Build" checks={[check]} />);
     const card = screen.getByRole('alert');
     expect(card.querySelector('.factory-launch-checks__title')?.textContent).toBe(`${file} sets ${setting}, which Codex no longer supports`);
     expect(bodyOf(card)).toBe(body);
-    expect(launchGate([{ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } }])).toBe('refused');
+    expect(launchGate([check])).toBe('refused');
+  });
+
+  it.each([
+    ['remove', '~/.codex/config.toml', 'approval_policy', '[approval_policy.granular]', 'Codex won’t start with it. Remove that line from the file, then retry.'],
+    ['outrank', '/etc/codex/config.toml', 'sandbox_mode', 'sandbox_mode = "bogus"',
+      'Codex won’t start with it. Set sandbox_mode in your own Codex config.toml, which outranks that file, then retry.'],
+    ['administrator', '/etc/codex/managed_config.toml', 'default_permissions', 'default_permissions = "corp"',
+      'Codex won’t start with it. An administrator sets that file, so ask them to remove the line, then retry.'],
+  ] as const)('shows a value Codex never took as a card of its own title whose fix is to %s', (fix, file, key, setting, body) => {
+    const check = { code: 'codex_config_invalid_setting', level: 'refusal', detail: { file, key, setting, fix } } as const;
+    render(<LaunchChecks agent="Build" checks={[check]} />);
+    const card = screen.getByRole('alert');
+    expect(card.querySelector('.factory-launch-checks__title')?.textContent).toBe(`${file} sets ${setting}, which Codex doesn’t accept`);
+    expect(bodyOf(card)).toBe(body);
+    expect(launchGate([check])).toBe('refused');
   });
 
   it('shows a repository with no Codex trust entry as a warning line about “Trust and continue”, which leaves Start on', () => {

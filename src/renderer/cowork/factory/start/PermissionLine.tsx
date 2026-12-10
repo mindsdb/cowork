@@ -6,8 +6,8 @@ import { useTranslation } from '../../../lib/i18n';
 import { NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
 import {
   classifyPermission, codexManagedSandbox, permissionCopies, permissionRecommendation, readingSkipsAsks, settingsStopStart,
-  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexPermissionReading,
-  type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
+  type ClaudeOwnScope, type ClaudePermissionReading, type ClaudeRecommendation, type ClaudeSettingsProblem, type CodexManagedSandbox,
+  type CodexPermissionReading, type CodexRecommendation, type CodexSetting, type PermissionCopy, type PermissionHarness, type PermissionReading,
   type PermissionRecommendation,
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
@@ -197,6 +197,31 @@ const UNTRUSTED_NOTES = {
   managed: 'permission.untrustedManaged',
 } as const;
 
+/* The managed file's note on a setting Cowork recommends, by when the
+   setting applies and what the file does to it: at the start, the sandbox
+   "Ask in the Inbox for this agent" passes; after the go on the plan, the
+   one the recommendation names for then. */
+const MANAGED_SANDBOX_NOTES = {
+  start: { profile: 'permission.codexManagedProfile', read_only: 'permission.codexManagedSandbox' },
+  afterPlanGo: { profile: 'permission.codexManagedProfileAfterGo', read_only: 'permission.codexManagedSandboxAfterGo' },
+} as const satisfies Record<'start' | 'afterPlanGo', Record<CodexManagedSandbox['kind'], string>>;
+
+/* The flag that passes a setting's sandbox, without its approval policy. */
+function codexSandboxFlag(setting: CodexSetting): string {
+  return setting.kind === 'profile' ? `-c default_permissions="${setting.defaultPermissions}"` : `--sandbox ${setting.sandboxMode}`;
+}
+
+/* The note on what Codex runs in place of `setting` under the managed file
+   (`file`), which keeps its own profile or holds the sandbox to read-only.
+   The profile note after the go also names the flag the file outranks. */
+function managedSandboxRow(t: TFunction, when: 'start' | 'afterPlanGo', sandbox: CodexManagedSandbox, setting: CodexSetting,
+  agent: string, file: string): LineRow {
+  const code = sandbox.kind === 'profile'
+    ? { file, setting: `default_permissions = "${sandbox.profile}"`, ...(when === 'afterPlanGo' ? { after: codexSandboxFlag(setting) } : {}) }
+    : { file, setting: `sandbox_mode = "${sandbox.sandboxMode}"` };
+  return { key: `managed:${when}`, text: withCode(t, MANAGED_SANDBOX_NOTES[when][sandbox.kind], { agent }, code) };
+}
+
 /* The line when Cowork can't tell what Codex applies, by why. */
 function codexUnknownLine(t: TFunction, reading: CodexPermissionReading, file: string): ReactNode {
   return reading.unknown === 'legacy_profile'
@@ -208,6 +233,14 @@ function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: Fl
   const { setting, retiredPolicy } = classifyPermission(reading);
   const keys = codexKeysText(reading);
   const recommendation = permissionRecommendation(flowAgent, reading);
+  /* The recommendation shows where the user's own setting differs from it. */
+  const shown = recommendation === null || codexMatches(reading, recommendation) ? null : recommendation;
+  /* What the managed file does to the sandbox Ask in the Inbox passes, and
+     to the setting the shown recommendation names for after the go on the
+     plan. Where it keeps the latter from applying, the recommendation names
+     no step after the go, and a note names what Codex runs instead. */
+  const startManaged = recommendation && codexManagedSandbox(recommendation.start, reading);
+  const afterManaged = shown?.afterPlanGo ? codexManagedSandbox(shown.afterPlanGo, reading) : null;
   const userFile = shownCodexFile(reading, 'config.toml');
   /* The unknown line and the retired policy's note name the file they come from. */
   const file = reading.adminFile?.path ?? userFile;
@@ -219,18 +252,8 @@ function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: Fl
     notes.push({ key: 'managed', text: withCode(t, approval ? 'permission.codexManagedApproval' : 'permission.codexManaged', {}, {
       file: managed.path, userFile, keys: managed.keys.join(', '), ...(approval ? { setting: 'approval_policy' } : {}),
     }) });
-    /* The sandbox Ask in the Inbox passes, which the managed file can keep
-       from applying. */
-    const sandbox = codexManagedSandbox(flowAgent, reading);
-    if (sandbox?.kind === 'profile') {
-      notes.push({ key: 'managedProfile', text: withCode(t, 'permission.codexManagedProfile', { agent }, {
-        file: managed.path, setting: `default_permissions = "${sandbox.profile}"`,
-      }) });
-    } else if (sandbox?.kind === 'read_only') {
-      notes.push({ key: 'managedSandbox', text: withCode(t, 'permission.codexManagedSandbox', { agent }, {
-        file: managed.path, setting: `sandbox_mode = "${sandbox.sandboxMode}"`,
-      }) });
-    }
+    if (recommendation && startManaged) notes.push(managedSandboxRow(t, 'start', startManaged, recommendation.start, agent, managed.path));
+    if (shown?.afterPlanGo && afterManaged) notes.push(managedSandboxRow(t, 'afterPlanGo', afterManaged, shown.afterPlanGo, agent, managed.path));
   }
   if (retiredPolicy) {
     notes.push({ key: 'untrusted', text: withCode(t, UNTRUSTED_NOTES[reading.adminFile?.layer ?? 'user'], {}, {
@@ -251,7 +274,7 @@ function codexLines(t: TFunction, reading: CodexPermissionReading, flowAgent: Fl
        codexConfigChecks() in src/main/factory/codex-config.ts). */
     lineStopsStart: setting.kind === 'unknown',
     sources: [],
-    recommendation: recommendation === null || codexMatches(reading, recommendation) ? null : recommendation,
+    recommendation: shown && afterManaged ? { ...shown, afterPlanGo: null } : shown,
     copyNote: null,
     notes,
     warning,

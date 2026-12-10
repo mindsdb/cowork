@@ -12,6 +12,7 @@
  */
 
 import type { FlowAgent } from './factory-contract';
+import type { CodexConfigKey } from './factory-permission';
 
 export const LAUNCH_CHECK_CODES = [
   'cli_missing',
@@ -33,6 +34,7 @@ export const LAUNCH_CHECK_CODES = [
   'sideload_no_worktree',
   'codex_managed_config_skips_asks',
   'codex_config_retired_setting',
+  'codex_config_invalid_setting',
 ] as const;
 
 export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
@@ -46,11 +48,25 @@ export type ShimHelper = 'cowork-hook' | 'cowork-mcp';
    src/main/factory/login-shell-env.ts reports it. */
 export type ShellReadFailureReason = 'unsupported_platform' | 'timed_out' | 'shell_failed' | 'no_output';
 
-/* How the user gets past a Codex setting Codex no longer supports: remove
-   the line from their own config.toml or a project file, set
-   approval_policy in their own config.toml, which outranks the system
-   file's, or ask the administrator who sets the system or managed file. */
-export type CodexRetiredSettingFix = 'remove' | 'outrank' | 'administrator';
+/* How the user gets past a Codex setting Codex won't start on: remove the
+   line from their own config.toml or a project file, set the same key in
+   their own config.toml, which outranks the system file's, or ask the
+   administrator who sets the system or managed file. */
+export type CodexSettingFix = 'remove' | 'outrank' | 'administrator';
+
+/* A Codex config file's setting that Codex 0.175.0 won't start on, and how
+   the user gets past it. */
+export interface CodexSettingRefusal {
+  /* The file that sets it. */
+  readonly file: string;
+  /* The top-level key it sets, which the `outrank` fix names. */
+  readonly key: CodexConfigKey | 'profile';
+  /* The setting as the refusal shows it: `profile`, a key and its value,
+     such as `sandbox_mode = "bogus"`, or a table's header, such as
+     `[approval_policy.granular]`. */
+  readonly setting: string;
+  readonly fix: CodexSettingFix;
+}
 
 /* Why `claude --version` gave no version. */
 export type ClaudeVersionFailureReason = 'timed_out' | 'failed' | 'unrecognized';
@@ -137,15 +153,17 @@ export type LaunchCheck =
      (managedSkipsAsks() in src/main/factory/codex-config.ts). A tool would
      run, or an ask go to a reviewer agent, with no ask to the user. */
   | { readonly code: 'codex_managed_config_skips_asks'; readonly level: 'refusal'; readonly detail: { readonly file: string; readonly setting: string } }
-  /* A Codex config file (`file`) sets `setting`, which Codex 0.175.0 no
-     longer supports and won't start on: a top-level `profile`, or
-     approval_policy "untrusted" as the files merge (retiredSetting() in
+  /* A Codex config file sets a setting Codex 0.175.0 no longer supports
+     and won't start on: a top-level `profile`, or approval_policy
+     "untrusted" as the files merge (retiredSetting() in
      src/main/factory/codex-config.ts). The go would make the branch and the
      worktree before Codex exits. */
-  | {
-    readonly code: 'codex_config_retired_setting'; readonly level: 'refusal';
-    readonly detail: { readonly file: string; readonly setting: string; readonly fix: CodexRetiredSettingFix };
-  }
+  | { readonly code: 'codex_config_retired_setting'; readonly level: 'refusal'; readonly detail: CodexSettingRefusal }
+  /* A Codex config file sets a value Codex 0.175.0 never takes and won't
+     start on: an approval_policy or a sandbox_mode it doesn't know, or a
+     default_permissions that names no profile it finds, as the files merge
+     (invalidSetting() in src/main/factory/codex-config.ts). */
+  | { readonly code: 'codex_config_invalid_setting'; readonly level: 'refusal'; readonly detail: CodexSettingRefusal }
   /* Managed settings set disableSideloadFlags, and the agent runs in its
      Project's own folder, which Cowork doesn't own, so it starts without
      Cowork's skills and MCP entry. */

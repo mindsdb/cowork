@@ -3825,7 +3825,7 @@ describe('a Codex tab', () => {
     return {
       userExporter: false, askServers: ASK_SERVERS, apps: [],
       folderTrust: folder === null ? null : 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [], managedSkipsAsks: null,
-      retiredSetting: null, reading: READING, ...over,
+      retiredSetting: null, invalidSetting: null, reading: READING, ...over,
     };
   }
 
@@ -4026,7 +4026,8 @@ describe('a Codex tab', () => {
   it('refuses, before the go, what the one checkout’s project file adds: a reserved or unaddressable name, a server Codex hasn’t loaded, or a setting Codex won’t start on', async () => {
     const unloaded = { file: '/Users/me/src/repo/.codex/config.toml', name: 'github' };
     const secret = { file: '/Users/me/src/wt/.codex/config.toml', name: 'linear' };
-    const retired = { file: '/Users/me/src/wt/.codex/config.toml', setting: 'approval_policy = "untrusted"', fix: 'remove' } as const;
+    const retired = { file: '/Users/me/src/wt/.codex/config.toml', key: 'approval_policy', setting: 'approval_policy = "untrusted"', fix: 'remove' } as const;
+    const invalid = { file: '/Users/me/src/wt/.codex/config.toml', key: 'sandbox_mode', setting: 'sandbox_mode = "bogus"', fix: 'remove' } as const;
     for (const [over, checks] of [
       [{ reservedServers: ['cowork'] }, [{ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork' } }]],
       [{ apps: [{ id: 'connector_lin', tools: [], links: ['acme.ws'] }] },
@@ -4036,6 +4037,7 @@ describe('a Codex tab', () => {
       [{ privateUrlServer: secret }, [{ code: 'codex_project_server_url_private', level: 'refusal', detail: secret }]],
       /* A setting Codex won't start on, which the go would meet only after it made the branch and the worktree. */
       [{ retiredSetting: retired }, [{ code: 'codex_config_retired_setting', level: 'refusal', detail: retired }]],
+      [{ invalidSetting: invalid }, [{ code: 'codex_config_invalid_setting', level: 'refusal', detail: invalid }]],
     ] as const satisfies readonly (readonly [Partial<CodexLaunchConfig>, readonly LaunchCheck[]])[]) {
       const { h, codex, launcher } = codexHarness();
       vi.mocked(codex.config).mockImplementation(async (_env, folder) => codexConfig(folder, isCheckoutRead(folder) ? over : {}));

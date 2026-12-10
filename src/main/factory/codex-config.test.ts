@@ -9,7 +9,7 @@ import {
   codexCheckoutChecks, codexCheckoutConfigChecks, codexConfigChecks, codexFolderTrust, codexLaunchConfig,
   readCodexCheckoutTrust, readCodexLaunchConfig, type CodexLaunchConfig, type CodexRefFolder,
 } from './codex-config';
-import type { CodexRetiredSettingFix, LaunchCheck } from '../../shared/factory-launch-checks';
+import type { CodexSettingFix, LaunchCheck } from '../../shared/factory-launch-checks';
 import type { IncludedFile } from './git-read';
 import { diskConfigFiles, type ConfigFiles } from './permission-keys';
 import { CODEX_ADMIN_FILES } from './permission-reading';
@@ -501,12 +501,14 @@ describe('the managed layer', () => {
   });
 });
 
-describe('a setting Codex no longer supports', () => {
+describe('a setting Codex won’t start on', () => {
   const FILE = '/repo/.codex/config.toml';
   const folder = { cwd: '/repo', mainCheckoutRoot: null };
   const trusted = '[projects."/repo"]\ntrust_level = "trusted"\n';
-  const refusal = (file: string, setting: string, fix: CodexRetiredSettingFix): LaunchCheck =>
-    ({ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } });
+  const refusal = (file: string, key: 'profile' | 'approval_policy', setting: string, fix: CodexSettingFix): LaunchCheck =>
+    ({ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, key, setting, fix } });
+  const invalid = (file: string, key: 'approval_policy' | 'sandbox_mode' | 'default_permissions', setting: string, fix: CodexSettingFix): LaunchCheck =>
+    ({ code: 'codex_config_invalid_setting', level: 'refusal', detail: { file, key, setting, fix } });
   const checksOf = async (contents: Record<string, string>): Promise<LaunchCheck[]> => {
     const read = await readCodexLaunchConfig({}, HOME, folder, memoryFiles(contents));
     if (read === null) throw new Error('expected a launch config');
@@ -521,7 +523,7 @@ describe('a setting Codex no longer supports', () => {
     ['the system file', { [SYSTEM]: 'profile = "team"\n[profiles.team]\nsandbox_mode = "workspace-write"\n' }, SYSTEM, 'administrator'],
     ['the managed file', { [MANAGED]: 'profile = "team"\n' }, MANAGED, 'administrator'],
   ] as const)('refuses a top-level profile in %s before the go, by the file', async (_case, contents, file, fix) => {
-    expect(await checksOf(contents)).toEqual([refusal(file, 'profile', fix)]);
+    expect(await checksOf(contents)).toEqual([refusal(file, 'profile', 'profile', fix)]);
   });
 
   it('refuses nothing for a trusted project file’s profile, which Codex ignores, or for a profiles table nothing picks', async () => {
@@ -537,12 +539,66 @@ describe('a setting Codex no longer supports', () => {
     ['the managed file', { [CONFIG]: 'approval_policy = "on-request"\n', [MANAGED]: 'approval_policy = "untrusted"\n' }, MANAGED, 'administrator'],
     ['a trusted project file', { [CONFIG]: trusted, [FILE]: 'approval_policy = "untrusted"\n' }, FILE, 'remove'],
   ] as const)('refuses approval_policy = "untrusted" from %s before the go, by the file', async (_case, contents, file, fix) => {
-    expect(await checksOf(contents)).toEqual([refusal(file, 'approval_policy = "untrusted"', fix)]);
+    expect(await checksOf(contents)).toEqual([refusal(file, 'approval_policy', 'approval_policy = "untrusted"', fix)]);
   });
 
   it('refuses nothing where a higher file’s approval_policy replaces "untrusted", as Codex starts then', async () => {
     expect(await checksOf({ [SYSTEM]: 'approval_policy = "untrusted"\n', [CONFIG]: 'approval_policy = "on-request"\n' })).toEqual([]);
     expect(await checksOf({ [CONFIG]: 'approval_policy = "untrusted"\n', [MANAGED]: 'approval_policy = "on-request"\n' })).toEqual([]);
+  });
+
+  it('refuses "untrusted" as a table, which Codex reads as the word', async () => {
+    expect(await checksOf({ [CONFIG]: 'approval_policy = { untrusted = {} }\n' })).toEqual([refusal(CONFIG, 'approval_policy', 'approval_policy = "untrusted"', 'remove')]);
+  });
+
+  /* Codex 0.175.0 exits on a merged value it never took: an unknown variant
+     of approval_policy or sandbox_mode, a granular table without its
+     required fields, and a default_permissions that applies and names no
+     profile it finds. The user removes their own line, outranks the system
+     file's with the same key, and asks an administrator about the managed
+     file. */
+  it.each([
+    ['sandbox_mode = "bogus" in config.toml', { [CONFIG]: 'sandbox_mode = "bogus"\n' }, CONFIG, 'sandbox_mode', 'sandbox_mode = "bogus"', 'remove'],
+    ['sandbox_mode = "bogus" in the system file', { [SYSTEM]: 'sandbox_mode = "bogus"\n' }, SYSTEM, 'sandbox_mode', 'sandbox_mode = "bogus"', 'outrank'],
+    ['sandbox_mode = "bogus" in the managed file', { [MANAGED]: 'sandbox_mode = "bogus"\n' }, MANAGED, 'sandbox_mode', 'sandbox_mode = "bogus"', 'administrator'],
+    ['sandbox_mode = "bogus" in a trusted project file', { [CONFIG]: trusted, [FILE]: 'sandbox_mode = "bogus"\n' }, FILE, 'sandbox_mode',
+      'sandbox_mode = "bogus"', 'remove'],
+    ['approval_policy = "bogus" in config.toml', { [CONFIG]: 'approval_policy = "bogus"\n' }, CONFIG, 'approval_policy', 'approval_policy = "bogus"', 'remove'],
+    ['approval_policy = "bogus" in the system file', { [SYSTEM]: 'approval_policy = "bogus"\n' }, SYSTEM, 'approval_policy', 'approval_policy = "bogus"',
+      'outrank'],
+    ['a granular table without rules in config.toml', { [CONFIG]: '[approval_policy.granular]\nsandbox_approval = true\n' }, CONFIG, 'approval_policy',
+      '[approval_policy.granular]', 'remove'],
+    ['a default_permissions with no [permissions] table in config.toml', { [CONFIG]: 'default_permissions = "workspace"\n' }, CONFIG,
+      'default_permissions', 'default_permissions = "workspace"', 'remove'],
+    ['an unknown built-in profile in the system file', { [SYSTEM]: 'default_permissions = ":bogus"\n' }, SYSTEM, 'default_permissions',
+      'default_permissions = ":bogus"', 'outrank'],
+    ['an undefined profile in the managed file', { [MANAGED]: 'default_permissions = "corp"\n[permissions.other.filesystem]\n":root" = "read"\n' }, MANAGED,
+      'default_permissions', 'default_permissions = "corp"', 'administrator'],
+    ['an undefined profile in a trusted project file', { [CONFIG]: trusted, [FILE]: 'default_permissions = "mine"\n' }, FILE, 'default_permissions',
+      'default_permissions = "mine"', 'remove'],
+  ] as const)('refuses %s before the go, by the file', async (_case, contents, file, key, setting, fix) => {
+    expect(await checksOf(contents)).toEqual([invalid(file, key, setting, fix)]);
+  });
+
+  it('refuses the retired policy and a value Codex never took side by side', async () => {
+    expect(await checksOf({ [CONFIG]: 'approval_policy = "untrusted"\nsandbox_mode = "bogus"\n' })).toEqual([
+      refusal(CONFIG, 'approval_policy', 'approval_policy = "untrusted"', 'remove'), invalid(CONFIG, 'sandbox_mode', 'sandbox_mode = "bogus"', 'remove'),
+    ]);
+  });
+
+  /* Each of these started Codex 0.175.0. */
+  it.each([
+    ['a project file’s sandbox_mode over config.toml’s unknown one', { [CONFIG]: `sandbox_mode = "bogus"\n${trusted}`, [FILE]: 'sandbox_mode = "read-only"\n' }],
+    ['config.toml’s approval_policy over the system file’s unknown one', { [SYSTEM]: 'approval_policy = "bogus"\n', [CONFIG]: 'approval_policy = "never"\n' }],
+    ['config.toml’s built-in profile over the system file’s undefined one', { [SYSTEM]: 'default_permissions = "typo"\n', [CONFIG]: 'default_permissions = ":workspace"\n' }],
+    ['config.toml’s sandbox_mode over the system file’s undefined profile', { [SYSTEM]: 'default_permissions = "typo"\n', [CONFIG]: 'sandbox_mode = "read-only"\n' }],
+    ['a profile only a trusted project file defines', { [CONFIG]: `default_permissions = "mine"\n${trusted}`, [FILE]: '[permissions.mine.filesystem]\n":root" = "read"\n' }],
+    ['a managed profile config.toml defines', { [CONFIG]: '[permissions.corp.filesystem]\n":root" = "read"\n', [MANAGED]: 'default_permissions = "corp"\n' }],
+    ['a whole granular table', { [CONFIG]: '[approval_policy.granular]\nsandbox_approval = true\nrules = true\nmcp_elicitations = false\n' }],
+    ['never as a table', { [CONFIG]: 'approval_policy = { never = {} }\n' }],
+    ['each built-in profile and sandbox', { [SYSTEM]: 'sandbox_mode = "danger-full-access"\n', [CONFIG]: 'default_permissions = ":read-only"\n' }],
+  ])('refuses nothing for %s', async (_case, contents) => {
+    expect(await checksOf(contents)).toEqual([]);
   });
 });
 
@@ -1233,7 +1289,7 @@ describe('the launch’s config checks', () => {
   function config(over: Partial<CodexLaunchConfig>): CodexLaunchConfig {
     return {
       userExporter: false, askServers: [], apps: [], folderTrust: 'trusted', unloadedServer: null, privateUrlServer: null, reservedServers: [],
-      managedSkipsAsks: null, retiredSetting: null,
+      managedSkipsAsks: null, retiredSetting: null, invalidSetting: null,
       reading: {
         harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
         managed: null, configFile: CONFIG, rulesFile: `${HOME}/.codex/rules/default.rules`, codexHomeFromEnv: false,
