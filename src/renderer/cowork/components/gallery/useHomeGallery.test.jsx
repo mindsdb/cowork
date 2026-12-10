@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { StrictMode } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useHomeGallery } from './useHomeGallery';
 import { GALLERY_OPEN_KEY, opensByItself } from './galleryRules';
@@ -439,6 +440,85 @@ describe('useHomeGallery records each opening\'s first visit and link', () => {
     await waitFor(() => expect(result.current.manifest).not.toBeNull());
     act(() => result.current.showFor('slides'));
     expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: false }]]);
+  });
+});
+
+// A link's opening while the task list loads happens at once; only its record
+// waits until the list has loaded, so it can say whether this is a first visit.
+describe('useHomeGallery with a link opening while the task list loads', () => {
+  const loading = async (props) => {
+    const hook = mount({ holdForLink: true, tasksStatus: 'loading', ...props });
+    await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+    act(() => hook.result.current.showFor('slides', { start: 'make' }));
+    act(() => hook.result.current.letLinkGo());
+    return hook;
+  };
+  const settle = () => new Promise((r) => { setTimeout(r, 20); });
+
+  it('opens at once on the link\'s use case and start, and records it once the list is ready, as a first visit', async () => {
+    const { result, rerender } = await loading({ firstRun: false });
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(result.current.pickedStart).toBe('make');
+    await settle();
+    expect(trackGalleryShown).not.toHaveBeenCalled();
+    rerender({ holdForLink: true, tasksStatus: 'ready', firstRun: true });
+    await settle();
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBeNull();
+  });
+
+  it('records it once, under StrictMode and as the visit moves on', async () => {
+    const hook = renderHook((p) => useHomeGallery({
+      onHome: true, tasks: [], consoleUrl: 'https://console.example.test', offered: true, holdForLink: true, ...p,
+    }), { initialProps: { tasksStatus: 'loading', firstRun: false }, wrapper: StrictMode });
+    await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+    act(() => hook.result.current.showFor('slides', { start: 'make' }));
+    act(() => hook.result.current.letLinkGo());
+    hook.rerender({ tasksStatus: 'ready', firstRun: true });
+    await settle();
+    // The first task ends the first visit: the record isn't made again.
+    hook.rerender({ tasksStatus: 'ready', firstRun: false });
+    await settle();
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+  });
+
+  it('records it as not a first visit when the list failed', async () => {
+    const { rerender } = await loading({ firstRun: false });
+    rerender({ holdForLink: true, tasksStatus: 'failed', firstRun: false });
+    await settle();
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
+  });
+
+  it('stays open on the link\'s use case with no record while the list never loads', async () => {
+    const { result } = await loading({ firstRun: false });
+    await new Promise((r) => { setTimeout(r, 100); });
+    expect(result.current.open).toBe(true);
+    expect(result.current.place.mode).toBe('slides');
+    expect(trackGalleryShown).not.toHaveBeenCalled();
+  });
+
+  it('records the link\'s opening once even after the person closed it, and their close stands', async () => {
+    const { result, rerender } = await loading({ firstRun: false });
+    act(() => { result.current.close('button'); });
+    rerender({ holdForLink: true, tasksStatus: 'ready', firstRun: true });
+    await settle();
+    expect(result.current.open).toBe(false);
+    expect(window.localStorage.getItem(GALLERY_OPEN_KEY)).toBe('0');
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+  });
+
+  it('records the person\'s own opening meanwhile at once, not as the link\'s', async () => {
+    const { result, rerender } = await loading({ firstRun: false });
+    act(() => { result.current.close('button'); });
+    act(() => result.current.show('button'));
+    expect(trackGalleryShown.mock.calls).toEqual([['button', { firstVisit: false, fromLink: false }]]);
+    rerender({ holdForLink: true, tasksStatus: 'ready', firstRun: true });
+    await settle();
+    expect(trackGalleryShown.mock.calls).toEqual([
+      ['button', { firstVisit: false, fromLink: false }],
+      ['mode', { firstVisit: true, fromLink: true }],
+    ]);
   });
 });
 

@@ -99,6 +99,16 @@ export function useHomeGallery({
 
   useEffect(() => { forgetGallerySettled(); }, []);
 
+  // Link openings made before the task list has loaded, recorded once it has.
+  const [linkRowsWaiting, setLinkRowsWaiting] = useState(0);
+  const linkRowsRecordedRef = useRef(0);
+  useEffect(() => {
+    if (tasksStatus === 'loading') return;
+    while (linkRowsRecordedRef.current < linkRowsWaiting) {
+      linkRowsRecordedRef.current += 1;
+      trackGalleryShown('mode', { firstVisit: firstRun, fromLink: true });
+    }
+  }, [linkRowsWaiting, tasksStatus, firstRun]);
   // `remember`: the person opened it, so it opens next time too. An opening
   // Cowork makes for a link isn't their choice.
   const show = useCallback((how, { remember = true, fromLink = false } = {}) => {
@@ -112,9 +122,12 @@ export function useHomeGallery({
     setNeeded(true);
     setOpen(true);
     setFocusSearch((n) => n + 1);
-    trackGalleryShown(how, { firstVisit: firstRun, fromLink });
+    // A link's opening before the task list has loaded is recorded once it
+    // has, when the record can say whether this is a first visit.
+    if (fromLink && tasksStatus === 'loading') setLinkRowsWaiting((n) => n + 1);
+    else trackGalleryShown(how, { firstVisit: firstRun, fromLink });
     if (!list.manifest && list.failure) load();
-  }, [offered, list, load, firstRun]);
+  }, [offered, list, load, firstRun, tasksStatus]);
 
   const hide = useCallback((how) => {
     setOpen(false);
