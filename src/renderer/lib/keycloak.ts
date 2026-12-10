@@ -39,7 +39,7 @@ const redirectUri = typeof window !== 'undefined' ? signInRedirectUri() : undefi
 
 // Web uses the `public-client` (browser redirect + web origins), same as the
 // MindsHub console. `anton-desktop` is the loopback-only PKCE client for the
-// native desktop app (redirectUris http://127.0.0.1:*) and can't serve a
+// native desktop app (loopback redirect only) and can't serve a
 // browser origin, so it must not be used here. The mobile app (ENG-4023)
 // signs in through the system browser and returns on an app-scheme redirect,
 // which only its own client, `cowork-mobile`, allows.
