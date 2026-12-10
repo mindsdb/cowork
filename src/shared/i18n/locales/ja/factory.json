@@ -442,7 +442,18 @@
     "kindsLoading": "作業の種類を読み込み中…",
     "kindsFailed": "このプロジェクトの作業の種類を読み込めませんでした。",
     "editKinds": "このプロジェクト用に編集",
-    "notFound": "このプロジェクトはもう存在しません。"
+    "notFound": "このプロジェクトはもう存在しません。",
+    "memoryFolder": "Claude Code のメモリフォルダー",
+    "memoryFolderDetail": "このプロジェクトの Claude Code エージェントは、ここに自動メモリを読み書きします。",
+    "memoryFolderDefault": "フォルダー: {path}（デフォルト）",
+    "memoryFolderOwn": "フォルダー: {path}",
+    "memoryFolderNone": "フォルダー: 各リポジトリ独自のもの（デフォルト）",
+    "memoryFolderChange": "フォルダーを変更…",
+    "memoryFolderUseDefault": "デフォルトを使用",
+    "memoryFolderLoading": "メモリフォルダーを読み込み中…",
+    "memoryFolderFailed": "メモリフォルダーを読み込めませんでした。",
+    "memoryFolderChangeFailed": "フォルダーを変更できませんでした。もう一度お試しください。",
+    "memoryFolderDialogTitle": "このプロジェクトのメモリフォルダーを選択"
   },
   "health": {
     "title": "ヘルス",
@@ -986,6 +997,68 @@
       "notServedAgain": "所属しなくなった組織の記録がまだこのMacにあります。Coworkの次回の起動時に削除されます。",
       "unnamed": "Coworkがどの組織にも結び付けられない記録がまだこのMacにあります。",
       "unnamedUnmarked": "Coworkがどの組織にも結び付けられない記録がまだこのMacにあります。削除するには、もう一度すべての記録を削除してください。"
+    }
+  },
+  "standards": {
+    "title": "標準と学習",
+    "yours": "あなたの標準",
+    "coding": {
+      "title": "コーディング標準",
+      "text": "Build、Review、Debug、PR review が毎回の開始時に読み込みます。"
+    },
+    "writing": {
+      "title": "文章のスタイル",
+      "text": "すべてのエージェントが毎回の開始時に読み込みます。"
+    },
+    "review": {
+      "title": "レビューのルール",
+      "text": "Review と PR review が毎回の開始時に読み込みます。"
+    },
+    "none": "なし。エージェントは自分のスキルだけに従います。",
+    "meta": "{source} · {bytes, number} バイト",
+    "source": {
+      "edited": "Cowork で編集",
+      "outside": "Cowork の外で編集"
+    },
+    "edit": "編集",
+    "reimport": "再インポート",
+    "import": "ファイルをインポート",
+    "clear": {
+      "button": "クリア",
+      "title": "{name}をクリアしますか？",
+      "body": "エージェントは次回の開始時から読み込まなくなります。以前のバージョンは履歴に残ります。",
+      "confirm": "クリア"
+    },
+    "tooLarge": "このファイルは {bytes, number} バイトです。エージェントが読み込めるのは最大 {limit, number} バイトです。短くするか、コーディング標準とレビューのルールに分けてください。",
+    "pending": "Cowork は以前の変更をまだ公開しています。少し待ってからもう一度お試しください。",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "overCap": "ディスク上のファイルがエージェントの読み込める大きさを超えているため、収まる最新のバージョンを読み込みます。",
+    "loading": "読み込み中…",
+    "readFailed": "標準を読み込めませんでした。",
+    "retry": "再試行",
+    "learn": {
+      "title": "エージェントが学ぶこと",
+      "save": "エージェントが学んだことを保存",
+      "claudeCode": "Claude Code は独自の自動メモリも保持します。Claude Code で /memory を使ってオフにできます。"
+    },
+    "folder": {
+      "title": "Claude Code のメモリフォルダー",
+      "text": "Claude Code エージェントは、独自のフォルダーを指定していないすべてのプロジェクトで、ここに自動メモリを読み書きします。",
+      "none": "各リポジトリ独自のもの",
+      "choose": "選択",
+      "clear": "クリア",
+      "dialogTitle": "Claude Code のメモリフォルダーを選択",
+      "readFailed": "フォルダーを読み込めませんでした。"
+    },
+    "dialog": {
+      "editTitle": "{name}を編集",
+      "reimportTitle": "{name}を再インポート",
+      "reimportLead": "{file} が、エージェントが今読み込んでいる内容を置き換えます。保存するまで何も変わりません。",
+      "editorLabel": "{name}",
+      "now": "エージェントが今読み込んでいる内容",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "saving": "保存中…"
     }
   },
   "permission": {

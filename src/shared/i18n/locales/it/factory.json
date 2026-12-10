@@ -402,7 +402,18 @@
     "kindsDiffer": "{count, plural, one {# tipo differisce dalle tue impostazioni per tutti i progetti.} other {# tipi differiscono dalle tue impostazioni per tutti i progetti.}}",
     "kindsLoading": "Caricamento dei tipi di lavoro…",
     "kindsFailed": "Impossibile caricare i tipi di lavoro di questo progetto.",
-    "editKinds": "Modifica per questo progetto"
+    "editKinds": "Modifica per questo progetto",
+    "memoryFolder": "Cartella della memoria di Claude Code",
+    "memoryFolderDetail": "Gli agenti Claude Code di questo progetto caricano e salvano qui la memoria automatica.",
+    "memoryFolderDefault": "Cartella: {path} (predefinita)",
+    "memoryFolderOwn": "Cartella: {path}",
+    "memoryFolderNone": "Cartella: quella di ogni repository (predefinita)",
+    "memoryFolderChange": "Cambia cartella…",
+    "memoryFolderUseDefault": "Usa la predefinita",
+    "memoryFolderLoading": "Caricamento della cartella della memoria…",
+    "memoryFolderFailed": "Impossibile caricare la cartella della memoria.",
+    "memoryFolderChangeFailed": "Impossibile cambiare la cartella. Riprova.",
+    "memoryFolderDialogTitle": "Scegli la cartella della memoria di questo progetto"
   },
   "health": {
     "title": "Stato",
@@ -946,6 +957,68 @@
       "notServedAgain": "Un’organizzazione di cui non fai più parte contiene ancora dei record su questo Mac. Cowork li eliminerà al suo prossimo avvio.",
       "unnamed": "Su questo Mac ci sono ancora record che Cowork non riesce ad associare a un’organizzazione.",
       "unnamedUnmarked": "Su questo Mac ci sono ancora record che Cowork non riesce ad associare a un’organizzazione. Elimina di nuovo tutti i record per eliminarli."
+    }
+  },
+  "standards": {
+    "title": "Standard e apprendimento",
+    "yours": "I tuoi standard",
+    "coding": {
+      "title": "Standard di codice",
+      "text": "Build, Review, Debug e PR review lo caricano a ogni avvio."
+    },
+    "writing": {
+      "title": "Registro di scrittura",
+      "text": "Ogni agente lo carica a ogni avvio."
+    },
+    "review": {
+      "title": "Regole di revisione",
+      "text": "Review e PR review le caricano a ogni avvio."
+    },
+    "none": "Nessuno. Gli agenti seguono solo le loro skill.",
+    "meta": "{source} · {bytes, number} byte",
+    "source": {
+      "edited": "Modificato in Cowork",
+      "outside": "Modificato fuori da Cowork"
+    },
+    "edit": "Modifica",
+    "reimport": "Reimporta",
+    "import": "Importa un file",
+    "clear": {
+      "button": "Cancella",
+      "title": "Cancellare {name}?",
+      "body": "Gli agenti smettono di caricarlo dal loro prossimo avvio. Le versioni precedenti restano nella cronologia.",
+      "confirm": "Cancella"
+    },
+    "tooLarge": "Questo file è di {bytes, number} byte. Gli agenti caricano al massimo {limit, number}. Accorcialo, oppure dividilo tra Standard di codice e Regole di revisione.",
+    "pending": "Cowork sta ancora pubblicando una modifica precedente. Riprova tra un momento.",
+    "failed": "Impossibile salvare. Riprova.",
+    "overCap": "Il file sul disco supera la dimensione che gli agenti caricano, quindi caricano la sua versione più recente che rientra.",
+    "loading": "Caricamento…",
+    "readFailed": "Impossibile caricare i tuoi standard.",
+    "retry": "Riprova",
+    "learn": {
+      "title": "Cosa imparano gli agenti",
+      "save": "Salva cosa imparano gli agenti",
+      "claudeCode": "Claude Code tiene anche una propria memoria automatica. Disattivala con /memory in Claude Code."
+    },
+    "folder": {
+      "title": "Cartella della memoria di Claude Code",
+      "text": "Gli agenti Claude Code caricano e salvano qui la memoria automatica, in ogni progetto che non indica la propria.",
+      "none": "Quella di ogni repository",
+      "choose": "Scegli",
+      "clear": "Cancella",
+      "dialogTitle": "Scegli la cartella della memoria di Claude Code",
+      "readFailed": "Impossibile caricare la cartella."
+    },
+    "dialog": {
+      "editTitle": "Modifica {name}",
+      "reimportTitle": "Reimporta {name}",
+      "reimportLead": "{file} sostituisce ciò che gli agenti caricano ora. Nulla cambia finché non salvi.",
+      "editorLabel": "{name}",
+      "now": "Ciò che gli agenti caricano ora",
+      "cancel": "Annulla",
+      "save": "Salva",
+      "saving": "Salvataggio…"
     }
   },
   "workPicks": {

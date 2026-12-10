@@ -37,6 +37,11 @@ vi.mock('../workPicks/api', async importOriginal => ({
   ...await importOriginal<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(),
 }));
 import { listKindPicks, type KindPickRow } from '../workPicks/api';
+vi.mock('../standards/standardsApi', async importOriginal => ({
+  ...await importOriginal<typeof import('../standards/standardsApi')>(),
+  readMemoryFolders: vi.fn(), setMemoryFolder: vi.fn(), clearMemoryFolder: vi.fn(),
+}));
+import { clearMemoryFolder, readMemoryFolders, setMemoryFolder } from '../standards/standardsApi';
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import {
@@ -101,6 +106,7 @@ beforeEach(() => {
   localStorage.clear();
   resetSkillLibraryCache();
   vi.mocked(listKindPicks).mockResolvedValue([]);
+  vi.mocked(readMemoryFolders).mockResolvedValue({ default: null, project: null, effective: null });
   stored = project('main');
   codingApi.projects.mockImplementation(async () => ({ items: [stored], unified_projects: true }));
   codingApi.project.mockImplementation(async () => stored);
@@ -254,6 +260,37 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(await within(dialog).findByText('Couldn’t load this project’s kinds of work.')).toBeVisible();
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
     expect(await within(dialog).findByText('0 kinds differ from your own.')).toBeVisible();
+  });
+
+  it("shows the project's Claude Code memory folder, sets its own, and goes back to the default", async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(readMemoryFolders).mockResolvedValue({ default: '/memory/default', project: null, effective: '/memory/default' });
+    vi.mocked(host.pickCodeFolder).mockResolvedValue({ ok: true, path: '/memory/alpha' });
+    vi.mocked(setMemoryFolder).mockResolvedValue({ default: '/memory/default', project: '/memory/alpha', effective: '/memory/alpha' });
+    vi.mocked(clearMemoryFolder).mockResolvedValue({ default: '/memory/default', project: null, effective: '/memory/default' });
+    const dialog = await openFromFactoryView(user);
+
+    expect(within(dialog).getByText('Claude Code memory folder')).toBeVisible();
+    expect(within(dialog).getByText('Claude Code agents in this project load and save auto memory here.')).toBeVisible();
+    const line = await within(dialog).findByText((_text, node) => node?.textContent === 'Folder: /memory/default (the default)' && node.tagName === 'P');
+    expect(within(line).getByText('/memory/default')).toHaveClass('font-mono');
+    expect(readMemoryFolders).toHaveBeenCalledWith('alpha-id', expect.any(AbortSignal));
+    expect(within(dialog).queryByRole('button', { name: 'Use the default' })).toBeNull();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Change folder…' }));
+    expect(host.pickCodeFolder).toHaveBeenCalledWith({ title: 'Choose this project’s memory folder' });
+    expect(setMemoryFolder).toHaveBeenCalledWith({ path: '/memory/alpha', project_id: 'alpha-id' });
+    expect(await within(dialog).findByText((_text, node) => node?.textContent === 'Folder: /memory/alpha' && node.tagName === 'P')).toBeVisible();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Use the default' }));
+    expect(clearMemoryFolder).toHaveBeenCalledWith('alpha-id');
+    expect(await within(dialog).findByText((_text, node) => node?.textContent === 'Folder: /memory/default (the default)' && node.tagName === 'P')).toBeVisible();
+  });
+
+  it("says each repository keeps its own folder when neither the project nor the user names one", async () => {
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user);
+    expect(await within(dialog).findByText('Folder: each repository’s own (the default)')).toBeVisible();
   });
 
   it("closes the dialog and opens App's Connectors page from the Connections button", async () => {

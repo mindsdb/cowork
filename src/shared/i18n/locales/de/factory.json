@@ -402,7 +402,18 @@
     "kindsDiffer": "{count, plural, one {# Arbeitsart weicht von Ihrer projektübergreifenden Auswahl ab.} other {# Arbeitsarten weichen von Ihrer projektübergreifenden Auswahl ab.}}",
     "kindsLoading": "Arbeitsarten werden geladen…",
     "kindsFailed": "Die Arbeitsarten dieses Projekts konnten nicht geladen werden.",
-    "editKinds": "Für dieses Projekt bearbeiten"
+    "editKinds": "Für dieses Projekt bearbeiten",
+    "memoryFolder": "Gedächtnisordner von Claude Code",
+    "memoryFolderDetail": "Claude-Code-Agenten in diesem Projekt laden und speichern hier ihr automatisches Gedächtnis.",
+    "memoryFolderDefault": "Ordner: {path} (Standard)",
+    "memoryFolderOwn": "Ordner: {path}",
+    "memoryFolderNone": "Ordner: der eigene jedes Repositorys (Standard)",
+    "memoryFolderChange": "Ordner ändern…",
+    "memoryFolderUseDefault": "Standard verwenden",
+    "memoryFolderLoading": "Gedächtnisordner wird geladen…",
+    "memoryFolderFailed": "Der Gedächtnisordner konnte nicht geladen werden.",
+    "memoryFolderChangeFailed": "Der Ordner konnte nicht geändert werden. Versuche es noch einmal.",
+    "memoryFolderDialogTitle": "Gedächtnisordner dieses Projekts auswählen"
   },
   "health": {
     "title": "Zustand",
@@ -946,6 +957,68 @@
       "notServedAgain": "Eine Organisation, der Sie nicht mehr angehören, enthält auf diesem Mac noch Einträge. Cowork löscht sie beim nächsten Start.",
       "unnamed": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann.",
       "unnamedUnmarked": "Auf diesem Mac sind noch Einträge, die Cowork keiner Organisation zuordnen kann. Löschen Sie erneut alle Einträge, um sie zu löschen."
+    }
+  },
+  "standards": {
+    "title": "Standards und Lernen",
+    "yours": "Deine Standards",
+    "coding": {
+      "title": "Coding-Standards",
+      "text": "Build, Review, Debug und PR-Review laden sie bei jedem Start."
+    },
+    "writing": {
+      "title": "Schreibstil",
+      "text": "Jeder Agent lädt ihn bei jedem Start."
+    },
+    "review": {
+      "title": "Review-Regeln",
+      "text": "Review und PR-Review laden sie bei jedem Start."
+    },
+    "none": "Keine. Agenten folgen nur ihren Skills.",
+    "meta": "{source} · {bytes, number} Bytes",
+    "source": {
+      "edited": "In Cowork bearbeitet",
+      "outside": "Außerhalb von Cowork bearbeitet"
+    },
+    "edit": "Bearbeiten",
+    "reimport": "Neu importieren",
+    "import": "Datei importieren",
+    "clear": {
+      "button": "Leeren",
+      "title": "{name} leeren?",
+      "body": "Agenten laden sie ab ihrem nächsten Start nicht mehr. Die früheren Versionen bleiben im Verlauf.",
+      "confirm": "Leeren"
+    },
+    "tooLarge": "Diese Datei hat {bytes, number} Bytes. Agenten laden höchstens {limit, number}. Kürze sie oder teile sie auf Coding-Standards und Review-Regeln auf.",
+    "pending": "Cowork veröffentlicht noch eine frühere Änderung. Versuche es gleich noch einmal.",
+    "failed": "Speichern fehlgeschlagen. Versuche es noch einmal.",
+    "overCap": "Die Datei auf der Festplatte ist größer, als Agenten laden. Sie laden daher ihre neueste Version, die passt.",
+    "loading": "Wird geladen…",
+    "readFailed": "Deine Standards konnten nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "learn": {
+      "title": "Was Agenten lernen",
+      "save": "Speichern, was Agenten lernen",
+      "claudeCode": "Claude Code führt zusätzlich ein eigenes automatisches Gedächtnis. Schalte es in Claude Code mit /memory aus."
+    },
+    "folder": {
+      "title": "Gedächtnisordner von Claude Code",
+      "text": "Claude-Code-Agenten laden und speichern hier ihr automatisches Gedächtnis, in jedem Projekt, das keinen eigenen Ordner nennt.",
+      "none": "Der eigene jedes Repositorys",
+      "choose": "Auswählen",
+      "clear": "Leeren",
+      "dialogTitle": "Gedächtnisordner von Claude Code auswählen",
+      "readFailed": "Der Ordner konnte nicht geladen werden."
+    },
+    "dialog": {
+      "editTitle": "{name} bearbeiten",
+      "reimportTitle": "{name} neu importieren",
+      "reimportLead": "{file} ersetzt, was Agenten jetzt laden. Bis du speicherst, ändert sich nichts.",
+      "editorLabel": "{name}",
+      "now": "Was Agenten jetzt laden",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "saving": "Wird gespeichert…"
     }
   },
   "workPicks": {

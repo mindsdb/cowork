@@ -27,6 +27,7 @@
       "factoryWork": "工作",
       "factoryProjects": "项目",
       "factoryHealth": "运行状况",
+      "factoryStandards": "规范与学习",
       "factoryKinds": "工作类型"
     }
   },
@@ -376,6 +377,7 @@
     "mode": {
       "title": "记忆模式",
       "subtitle": "{agent} 更新长期记忆的方式。",
+      "factorySubtitle": "{agent} 和 Factory 智能体如何更新长期记忆。",
       "ariaLabel": "记忆模式",
       "autopilot": "自动",
       "autopilotHint": "{agent} 自动更新长期记忆。",

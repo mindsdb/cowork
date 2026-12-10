@@ -402,7 +402,18 @@
     "kindsDiffer": "{count, plural, one {# tipo difere da sua configuração.} other {# tipos diferem da sua configuração.}}",
     "kindsLoading": "Carregando tipos de trabalho…",
     "kindsFailed": "Não foi possível carregar os tipos de trabalho deste projeto.",
-    "editKinds": "Editar para este projeto"
+    "editKinds": "Editar para este projeto",
+    "memoryFolder": "Pasta de memória do Claude Code",
+    "memoryFolderDetail": "Os agentes do Claude Code deste projeto carregam e salvam aqui a memória automática.",
+    "memoryFolderDefault": "Pasta: {path} (a padrão)",
+    "memoryFolderOwn": "Pasta: {path}",
+    "memoryFolderNone": "Pasta: a de cada repositório (a padrão)",
+    "memoryFolderChange": "Trocar pasta…",
+    "memoryFolderUseDefault": "Usar a padrão",
+    "memoryFolderLoading": "Carregando a pasta de memória…",
+    "memoryFolderFailed": "Não foi possível carregar a pasta de memória.",
+    "memoryFolderChangeFailed": "Não foi possível trocar a pasta. Tente de novo.",
+    "memoryFolderDialogTitle": "Escolher a pasta de memória deste projeto"
   },
   "health": {
     "title": "Status",
@@ -946,6 +957,68 @@
       "notServedAgain": "Uma organização da qual você não faz mais parte ainda tem registros neste Mac. O Cowork vai excluí-los na próxima vez que iniciar.",
       "unnamed": "Ainda há registros neste Mac que o Cowork não consegue associar a nenhuma organização.",
       "unnamedUnmarked": "Ainda há registros neste Mac que o Cowork não consegue associar a nenhuma organização. Exclua todos os registros de novo para excluí-los."
+    }
+  },
+  "standards": {
+    "title": "Padrões e aprendizado",
+    "yours": "Seus padrões",
+    "coding": {
+      "title": "Padrões de código",
+      "text": "Build, Review, Debug e PR review o carregam a cada início."
+    },
+    "writing": {
+      "title": "Registro de escrita",
+      "text": "Todo agente o carrega a cada início."
+    },
+    "review": {
+      "title": "Regras de revisão",
+      "text": "Review e PR review as carregam a cada início."
+    },
+    "none": "Nenhum. Os agentes seguem só as próprias skills.",
+    "meta": "{source} · {bytes, number} bytes",
+    "source": {
+      "edited": "Editado no Cowork",
+      "outside": "Editado fora do Cowork"
+    },
+    "edit": "Editar",
+    "reimport": "Reimportar",
+    "import": "Importar um arquivo",
+    "clear": {
+      "button": "Limpar",
+      "title": "Limpar {name}?",
+      "body": "Os agentes deixam de carregá-lo no próximo início. As versões anteriores continuam no histórico.",
+      "confirm": "Limpar"
+    },
+    "tooLarge": "Este arquivo tem {bytes, number} bytes. Os agentes carregam no máximo {limit, number}. Encurte-o ou divida-o entre Padrões de código e Regras de revisão.",
+    "pending": "O Cowork ainda está publicando uma alteração anterior. Tente de novo em instantes.",
+    "failed": "Não foi possível salvar. Tente de novo.",
+    "overCap": "O arquivo no disco passa do tamanho que os agentes carregam, então eles carregam a versão mais recente que cabe.",
+    "loading": "Carregando…",
+    "readFailed": "Não foi possível carregar seus padrões.",
+    "retry": "Tentar de novo",
+    "learn": {
+      "title": "O que os agentes aprendem",
+      "save": "Salvar o que os agentes aprendem",
+      "claudeCode": "O Claude Code também mantém a própria memória automática. Desative-a com /memory no Claude Code."
+    },
+    "folder": {
+      "title": "Pasta de memória do Claude Code",
+      "text": "Os agentes do Claude Code carregam e salvam aqui a memória automática, em todo projeto que não indicar a própria.",
+      "none": "A de cada repositório",
+      "choose": "Escolher",
+      "clear": "Limpar",
+      "dialogTitle": "Escolher a pasta de memória do Claude Code",
+      "readFailed": "Não foi possível carregar a pasta."
+    },
+    "dialog": {
+      "editTitle": "Editar {name}",
+      "reimportTitle": "Reimportar {name}",
+      "reimportLead": "{file} substitui o que os agentes carregam agora. Nada muda até você salvar.",
+      "editorLabel": "{name}",
+      "now": "O que os agentes carregam agora",
+      "cancel": "Cancelar",
+      "save": "Salvar",
+      "saving": "Salvando…"
     }
   },
   "workPicks": {

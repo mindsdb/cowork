@@ -29,6 +29,7 @@ declare const Ico: {
   externalLink: IconRenderer;
   folder: IconRenderer;
   globe: IconRenderer;
+  graduationCap: IconRenderer;
   grid: IconRenderer;
   image: IconRenderer;
   key: IconRenderer;

@@ -165,7 +165,7 @@ describe('SettingsView — the Factory group', () => {
     expect(screen.queryByRole('textbox', { name: 'Branch prefix' })).toBeNull();
   });
 
-  it('shows Projects, Notifications, Terminal, Records and Health under Factory when the route answers, and opens the clicked project', async () => {
+  it('shows Projects, Notifications, Terminal, Records, Health and Standards and learning under Factory when the route answers, and opens the clicked project', async () => {
     routes.factory = async () => jsonRes({ factory_api_version: 1, branch: 'factory-m0', commit: null });
     const user = userEvent.setup();
     const { onOpenFactoryProject } = renderSettings({ section: 'factoryProjects' });
@@ -178,7 +178,8 @@ describe('SettingsView — the Factory group', () => {
     expect(items.indexOf('Terminal')).toBe(items.indexOf('Notifications') + 1);
     expect(items.indexOf('Records')).toBe(items.indexOf('Terminal') + 1);
     expect(items.indexOf('Health')).toBe(items.indexOf('Records') + 1);
-    expect(items.indexOf('Coding agent')).toBe(items.indexOf('Health') + 1);
+    expect(items.indexOf('Standards and learning')).toBe(items.indexOf('Health') + 1);
+    expect(items.indexOf('Coding agent')).toBe(items.indexOf('Standards and learning') + 1);
     expect(within(nav()).getByText('Factory')).toBeInTheDocument();
     expect(within(nav()).getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
 

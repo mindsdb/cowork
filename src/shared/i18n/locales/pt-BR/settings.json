@@ -27,6 +27,7 @@
       "factoryWork": "Trabalho",
       "factoryProjects": "Projetos",
       "factoryHealth": "Status",
+      "factoryStandards": "Padrões e aprendizado",
       "factoryKinds": "Tipos de trabalho"
     }
   },
@@ -376,6 +377,7 @@
     "mode": {
       "title": "Modo de memória",
       "subtitle": "Como {agent} atualiza a memória de longo prazo.",
+      "factorySubtitle": "Como {agent} e os agentes do Factory atualizam a memória de longo prazo.",
       "ariaLabel": "Modo de memória",
       "autopilot": "Automático",
       "autopilotHint": "{agent} atualiza a memória de longo prazo automaticamente.",
