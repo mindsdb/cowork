@@ -392,6 +392,45 @@ describe('Factory Start', () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
   });
 
+  it('opens the saved Max from Settings and starts the engine at the selected Ultra', async () => {
+    const opening: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, effort: 'max' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(opening);
+    render(<FactoryStartBox {...props} modelMeta={{ modelEfforts: {
+      'gpt-sol-6-1': { efforts: ['xhigh', 'max', 'ultra'] },
+    } }} />);
+    await fill('Test the renderer', 'Tests');
+    const effort = screen.getByRole('button', { name: 'Effort' });
+    expect(effort).toHaveTextContent('Max');
+    await userEvent.click(effort);
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', 'Xhigh', 'Max', 'Ultra']);
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Ultra' }));
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
+      opening, pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'ultra', ultracode: false },
+    }), expect.any(AbortSignal));
+  });
+
+  it('retains Ultra from the user default with an inherited engine model', async () => {
+    const opening: ResolvedStartPrefill = { prefill_source: 'user_default', prefill: { ...testsRow.prefill, model: null, effort: 'ultra' } };
+    vi.mocked(readStartPrefill).mockResolvedValue(opening);
+    render(<FactoryStartBox {...props} modelMeta={{
+      engineCatalog: { defaultModel: 'gpt-5.6-sol', source: 'live', models: [{ id: 'gpt', name: 'GPT' }] },
+      modelEfforts: { gpt: { efforts: ['max', 'ultra'] } },
+    }} />);
+    await fill('Test the renderer', 'Tests');
+    const effort = screen.getByRole('button', { name: 'Effort' });
+    expect(effort).toHaveTextContent('Ultra');
+    await userEvent.click(effort);
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort']);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
+      opening, pick: { harness: 'codex_engine', model: null, effort: 'ultra', ultracode: false },
+    }), expect.any(AbortSignal));
+  });
+
   it('opens Tests on its engine row, limits effort to the model and sends the original row with an edited pick', async () => {
     host.supportsEngine.mockReturnValue(true);
     vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
@@ -403,7 +442,8 @@ describe('Factory Start', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     expect(await screen.findByRole('menuitemradio', { name: 'Medium' })).toBeVisible();
     expect(screen.getByRole('menuitemradio', { name: 'Xhigh' })).toBeVisible();
-    expect(screen.queryByRole('menuitemradio', { name: 'Max' })).toBeNull();
+    expect(screen.getByRole('menuitemradio', { name: 'Max' })).toBeVisible();
+    expect(screen.queryByRole('menuitemradio', { name: 'Ultra' })).toBeNull();
     expect(screen.queryByRole('menuitemcheckbox')).toBeNull();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));

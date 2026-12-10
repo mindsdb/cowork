@@ -586,9 +586,9 @@ const askFirstDetail = (agent: string) =>
   `That runs ${agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.`;
 const askInInbox = () => screen.getByRole('button', { name: 'Ask in the Inbox for this agent' });
 function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
-  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null, profile: null,
-    unknown: false, configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false,
-    ...fields };
+  return { harness: 'codex_tab', approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null,
+    fileKeys: ['approval_policy', 'sandbox_mode'], unknown: null, adminFile: null, managed: null, configFile: '/Users/dev/.codex/config.toml',
+    rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
 }
 
 /* The permission line codexReading() gives. */

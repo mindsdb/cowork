@@ -287,5 +287,11 @@
     "reminderExpired": "L’heure du rappel est passée. Choisissez une autre heure.",
     "retryExpired": "Cette action est trop ancienne pour être réessayée. Vérifiez les pages avant de choisir une autre action.",
     "selectionChanged": "Les pages sélectionnées ont changé. Vérifiez la liste et sélectionnez-les à nouveau."
+  },
+  "descriptionEdit": {
+    "shared": "vous et les agents la tenez à jour",
+    "edit": "cliquer pour modifier",
+    "done": "Terminé",
+    "history": "Historique"
   }
 }

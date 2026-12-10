@@ -1,10 +1,13 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { includedByCheckout, readGitBlob } from './git-read';
+import { readCodexLaunchConfig } from './codex-config';
+import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
+import { diskConfigFiles } from './permission-keys';
 
 const GIT_ENV = {
   PATH: process.env.PATH ?? '',
@@ -90,7 +93,7 @@ describe('includedByCheckout', () => {
   const FILE = '.codex/config.toml';
   let count = 0;
   /* Whether the copy takes FILE from `folder`'s repository. */
-  const takes = async (folder: string) => (await includedByCheckout(folder, FILE, GIT_ENV)) !== null;
+  const takes = async (folder: string) => (await includedByCheckout(folder, FILE, GIT_ENV)).kind === 'copied';
 
   /* A checkout with one commit, the files `files` names written after it, and nothing staged. */
   function checkout(files: Record<string, string>, tracked: Record<string, string> = {}): string {
@@ -116,12 +119,13 @@ describe('includedByCheckout', () => {
     ['a pattern', '*.toml\n'],
   ])('takes an ignored file the include file lists by %s', async (_case, include) => {
     const folder = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': include, [FILE]: '' });
-    expect(await includedByCheckout(folder, FILE, GIT_ENV)).toBe(path.join(fs.realpathSync(folder), FILE));
+    expect(await includedByCheckout(folder, FILE, GIT_ENV)).toEqual({ kind: 'copied', path: path.join(fs.realpathSync(folder), FILE) });
   });
 
-  it('takes no ignored file the include file doesn’t list, and none with no include file', async () => {
-    expect(await takes(checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.env\n', [FILE]: '' }))).toBe(false);
-    expect(await takes(checkout({ '.gitignore': '.codex/\n', [FILE]: '' }))).toBe(false);
+  it('leaves out an ignored file the include file doesn’t list, and every file with no include file', async () => {
+    expect(await includedByCheckout(checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.env\n', [FILE]: '' }), FILE, GIT_ENV))
+      .toEqual({ kind: 'left_out' });
+    expect(await includedByCheckout(checkout({ '.gitignore': '.codex/\n', [FILE]: '' }), FILE, GIT_ENV)).toEqual({ kind: 'left_out' });
   });
 
   it('takes no listed file Git doesn’t ignore, and none Git tracks', async () => {
@@ -136,16 +140,78 @@ describe('includedByCheckout', () => {
 
   it('reads a checkout in a subfolder by its repository’s top level, as the sidecar copies from there', async () => {
     const top = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.codex/\n', [FILE]: '', 'apps/web/readme': '' });
-    expect(await includedByCheckout(path.join(top, 'apps/web'), FILE, GIT_ENV)).toBe(path.join(fs.realpathSync(top), FILE));
+    expect(await includedByCheckout(path.join(top, 'apps/web'), FILE, GIT_ENV)).toEqual({ kind: 'copied', path: path.join(fs.realpathSync(top), FILE) });
     const nested = checkout({ 'apps/web/.gitignore': '.codex/\n', 'apps/web/.worktreeinclude': '.codex/\n', 'apps/web/.codex/config.toml': '' });
     expect(await takes(path.join(nested, 'apps/web'))).toBe(false);
   });
 
-  it('throws when Git can’t answer', async () => {
+  it('answers git_failed when Git exits with its own failure, as the sidecar then skips the copy', async () => {
     fs.writeFileSync(path.join(plain, '.worktreeinclude'), '.codex/\n');
-    await expect(includedByCheckout(plain, FILE, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root })).rejects.toThrow();
+    expect(await includedByCheckout(plain, FILE, { ...GIT_ENV, GIT_CEILING_DIRECTORIES: root })).toEqual({ kind: 'git_failed' });
+  });
+
+  /* The sidecar runs its own git, with its own PATH and a 120 s timeout, so
+     a git the tab's environment can't start, or one past GIT_TIMEOUT_MS, says
+     nothing of the copy. */
+  it('throws when git doesn’t start, never answering git_failed', async () => {
     const folder = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.codex/\n', [FILE]: '' });
     await expect(includedByCheckout(folder, FILE, { ...GIT_ENV, PATH: '/nonexistent' })).rejects.toThrow();
+  });
+
+  /* A git whose `ls-files` sleeps a second past GIT_TIMEOUT_MS, then runs as
+     the real git does. */
+  function slowGit(): string {
+    const bin = fs.mkdtempSync(path.join(root, 'slow-git-'));
+    const real = execFileSync('/usr/bin/which', ['git'], { env: GIT_ENV, encoding: 'utf8' }).trim();
+    const seconds = GIT_TIMEOUT_MS / 1000 + 1;
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = ls-files ] && sleep ${seconds} && break; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
+    return bin;
+  }
+
+  it('throws when git runs past its timeout, never answering git_failed', async () => {
+    const folder = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.codex/\n', [FILE]: '' });
+    const env = { ...GIT_ENV, PATH: `${slowGit()}:${GIT_ENV.PATH}` };
+    await expect(includedByCheckout(folder, FILE, env)).rejects.toThrow('git did not run');
+  }, GIT_TIMEOUT_MS + 10_000);
+
+  /* Permission cells: root reads past a mode of 000, so they need another user. */
+  const asRoot = process.getuid?.() === 0;
+
+  /* A checkout whose include file Git can't read, so `git ls-files
+     --exclude-from` fails, and one whose include file is a link into a
+     folder no one may search, so its stat fails. Each restores its modes
+     before the folders are removed. */
+  function unreadableInclude(): string {
+    const folder = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.codex/\n', [FILE]: '' });
+    fs.chmodSync(path.join(folder, '.worktreeinclude'), 0o000);
+    return folder;
+  }
+  function unsearchableInclude(): string {
+    const folder = checkout({ '.gitignore': '.codex/\n.locked/\n', '.locked/include': '.codex/\n', [FILE]: '' });
+    fs.symlinkSync('.locked/include', path.join(folder, '.worktreeinclude'));
+    fs.chmodSync(path.join(folder, '.locked'), 0o000);
+    return folder;
+  }
+  function restoreModes(folder: string): void {
+    for (const [name, mode] of [['.worktreeinclude', 0o644], ['.locked', 0o755]] as const) {
+      try {
+        fs.chmodSync(path.join(folder, name), mode);
+      } catch {
+        /* That checkout has no such name, or the name is a link, whose target the other entry restores. */
+      }
+    }
+  }
+
+  it.skipIf(asRoot)('answers git_failed for an include file Git can’t read, and throws when its stat fails', async () => {
+    const unreadable = unreadableInclude();
+    const unsearchable = unsearchableInclude();
+    try {
+      expect(await includedByCheckout(unreadable, FILE, GIT_ENV)).toEqual({ kind: 'git_failed' });
+      await expect(includedByCheckout(unsearchable, FILE, GIT_ENV)).rejects.toMatchObject({ code: 'EACCES' });
+    } finally {
+      restoreModes(unreadable);
+      restoreModes(unsearchable);
+    }
   });
 
   /* Checkouts whose answers differ between the rule's steps: listed and
@@ -198,5 +264,68 @@ describe('includedByCheckout', () => {
     const sidecarAnswers = JSON.parse(output) as boolean[];
     expect(sidecarAnswers).toContain(true);
     expect(await Promise.all(folders.map(takes))).toEqual(sidecarAnswers);
+  }, 90_000);
+
+  it.skipIf(!sidecar || asRoot)('fails where the paired sidecar’s _copy_included() fails, and skips the copy where it does', async () => {
+    const unreadable = unreadableInclude();
+    const unsearchable = unsearchableInclude();
+    const target = fs.mkdtempSync(path.join(root, 'target-'));
+    try {
+      /* Each checkout's copy into an empty worktree: the notes and whether FILE arrived, or the error it raised. */
+      const lines = [
+        'import json, sys',
+        'from pathlib import Path',
+        'from cowork.coding.workspace import GitRunner',
+        'from cowork.factory.worktrees import _copy_included',
+        'answers = []',
+        'for folder, target in json.loads(sys.argv[1]):',
+        '    try:',
+        '        notes = _copy_included(GitRunner(), repository="repo", source_path=folder, path=target)',
+        `        answers.append({"notes": notes, "copied": (Path(target) / ${JSON.stringify(FILE)}).exists()})`,
+        '    except Exception as error:',
+        '        answers.append({"raised": type(error).__name__})',
+        'print(json.dumps(answers))',
+      ];
+      const pairs = [[unreadable, path.join(target, 'a')], [unsearchable, path.join(target, 'b')]];
+      for (const [, worktree] of pairs) fs.mkdirSync(worktree);
+      const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', lines.join('\n'), JSON.stringify(pairs)],
+        { encoding: 'utf8', timeout: 90_000, env: { ...process.env, ...GIT_ENV } });
+      const [skipped, raised] = JSON.parse(output) as [{ notes: string[]; copied: boolean }, { raised: string }];
+      expect(skipped.copied).toBe(false);
+      expect(skipped.notes).toEqual([expect.stringContaining('could not list the .worktreeinclude files')]);
+      expect(await includedByCheckout(unreadable, FILE, GIT_ENV)).toEqual({ kind: 'git_failed' });
+      expect(raised).toEqual({ raised: 'PermissionError' });
+      await expect(includedByCheckout(unsearchable, FILE, GIT_ENV)).rejects.toMatchObject({ code: 'EACCES' });
+    } finally {
+      restoreModes(unreadable);
+      restoreModes(unsearchable);
+    }
+  }, 90_000);
+
+  it.skipIf(!sidecar)('refuses before the go where a slow git times out and the paired sidecar’s _copy_included() still copies the file', async () => {
+    const folder = checkout({ '.gitignore': '.codex/\n', '.worktreeinclude': '.codex/\n', '.codex/config.toml': '[mcp_servers.cowork]\ncommand = "x"\n' });
+    git(folder, 'branch', '-M', 'main');
+    const env = { ...GIT_ENV, PATH: `${slowGit()}:${GIT_ENV.PATH}` };
+    const home = fs.mkdtempSync(path.join(root, 'home-'));
+    fs.mkdirSync(path.join(home, '.codex'));
+    fs.writeFileSync(path.join(home, '.codex', 'config.toml'), `[projects."${fs.realpathSync(folder)}"]\ntrust_level = "trusted"\n`);
+    const target = fs.mkdtempSync(path.join(root, 'target-'));
+    const lines = [
+      'import json, sys',
+      'from pathlib import Path',
+      'from cowork.coding.workspace import GitRunner',
+      'from cowork.factory.worktrees import _copy_included',
+      'notes = _copy_included(GitRunner(), repository="repo", source_path=sys.argv[1], path=sys.argv[2])',
+      `print(json.dumps({"notes": notes, "copied": (Path(sys.argv[2]) / ${JSON.stringify(FILE)}).exists()}))`,
+    ];
+    /* The sidecar's copy and the read before the go run side by side, each with the slow git. */
+    const [copy, before] = await Promise.all([
+      promisify(execFile)('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', lines.join('\n'), folder, target],
+        { encoding: 'utf8', timeout: 90_000, env: { ...process.env, ...env, PATH: `${env.PATH}:${process.env.PATH}` } }),
+      readCodexLaunchConfig(env, home, { checkout: folder, mainCheckoutRoot: folder, ref: 'main', includeCopy: true }, diskConfigFiles,
+        { system: path.join(root, 'no-system.toml'), managed: path.join(root, 'no-managed.toml') }, readGitBlob, includedByCheckout),
+    ]);
+    expect(JSON.parse(copy.stdout)).toEqual({ notes: [], copied: true });
+    expect(before).toBeNull();
   }, 90_000);
 });

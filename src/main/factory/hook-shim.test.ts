@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { installHookShim, installOtelHeadersHelper } from './hook-shim';
+import { installCodexShellHelper, installHookShim, installOtelHeadersHelper } from './hook-shim';
 
 describe.skipIf(process.platform === 'win32')('the account-local hook shim', () => {
   let home: string;
@@ -67,5 +67,31 @@ describe.skipIf(process.platform === 'win32')('the telemetry headers helper', ()
   it.each([undefined, '', 'a"b', 'a b', 'a\\nb', '$(id)'])('prints nothing for the token %j', (token) => {
     installOtelHeadersHelper(home);
     expect(run(token)).toEqual({ status: 1, out: '' });
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('the shell check’s helper', () => {
+  let home: string;
+
+  beforeEach(() => { home = mkdtempSync('/tmp/cw-shell-'); });
+  afterEach(() => { rmSync(home, { recursive: true, force: true }); });
+
+  it('runs the latest build’s helper with only the shell-check argument, its stdin and a clean environment, and keeps mode 0700', () => {
+    const old = join(home, 'old helper.js');
+    const next = join(home, "new checkout's helper.js");
+    for (const [target, build] of [[old, 1], [next, 2]] as const) {
+      writeFileSync(target, 'let input = ""; process.stdin.on("data", (part) => { input += part; }).on("end", () => process.stdout.write(JSON.stringify(['
+        + build + ', process.argv.slice(2), input, process.env.ELECTRON_RUN_AS_NODE, process.env.NODE_DEBUG])));');
+    }
+    const helper = join(home, 'bin', 'cowork-codex-shell');
+    const run = () => JSON.parse(execFileSync(helper, [], { input: '{"tool_name":"Bash"}', encoding: 'utf8', env: { NODE_DEBUG: 'http', PATH: '/missing' } }));
+
+    installCodexShellHelper(home, process.execPath, old);
+    expect(run()).toEqual([1, ['codex-shell'], '{"tool_name":"Bash"}', '1', null]);
+    chmodSync(helper, 0o666);
+    installCodexShellHelper(home, process.execPath, next);
+    expect(run()).toEqual([2, ['codex-shell'], '{"tool_name":"Bash"}', '1', null]);
+    expect(statSync(helper).mode & 0o777).toBe(0o700);
+    expect(readFileSync(helper, 'utf8')).not.toContain(old);
   });
 });

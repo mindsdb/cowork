@@ -135,7 +135,9 @@
   "page": {
     "details": "Detalles",
     "detailsSummary": "ticket, rama, PR, creado",
-    "missing": "Este elemento de trabajo no está en la bandeja de entrada."
+    "missing": "Este elemento de trabajo no está en la bandeja de entrada.",
+    "renameHint": "Intro guarda · Esc cancela",
+    "title": "Título del elemento de trabajo"
   },
   "fields": {
     "number": "Número",

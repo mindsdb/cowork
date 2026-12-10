@@ -63,7 +63,9 @@ const EVENTS = {
   // null when the panel didn't know the audience before the save.
   ARTIFACT_ACCESS_CHANGED:  'artifact_access_changed',  // { was_shared, is_shared, was_audience, audience: 'unpublished'|'public'|'website'|'password'|'only_me'|'organization'|'specific'|'unknown', org_wide, team_count, people_count, notified }
   ARTIFACT_ACCESS_CHANGE_FAILED: 'artifact_access_change_failed', // { reason: publishFailure's list or 'left_live', http_status: HTTP status | null (status is text project-wide in PostHog) } — never counted as a share; 'left_live' is a Stop sharing or delete whose page the server could not take down, so nobody lost access
-  ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // {} — only when the copy succeeded
+  ARTIFACT_LINK_COPIED:     'artifact_link_copied',     // { access: the audience it was set to (artifact_access_changed's values), copied_from: 'panel'|'viewer_header' } — only when the copy succeeded
+  ARTIFACT_SHARE_PANEL_SHOWN: 'artifact_share_panel_shown', // { panel: 'choose_audience'|'current_access'|'first_share' } — once per open, when the Share panel knows which it shows
+  ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?, example_id?, entry_placement? } — only on the first task within 30 min of a console handoff
   COMPOSER_READY:           'composer_ready',           // { entry_source, example_id, prefilled, composer_blocked, entry_placement?, first_visit? } — a console handoff reached Home; composer_blocked when the provider panel stood in for the composer
@@ -72,7 +74,7 @@ const EVENTS = {
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
   // The Use Case Gallery column beside Home. Its own names, apart
   // from the console Gallery's gallery_* events, so neither funnel counts the other.
-  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'auto'|'button'|'checklist'|'preview' } — the column opened (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
+  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview' } — the column opened ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
   HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
@@ -214,9 +216,10 @@ const EVENTS = {
   NEXT_STEP_CLICKED:        'next_step_clicked',        // { step, result_kind, position }
   // The web build's offers of the desktop app, opened only when the person
   // picks an entry for something the browser can't do (lib/desktopOffer).
-  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'sidebar_switch'|
-  // 'mobile_drawer'|'new_project'|'chat_context'|'connector_directory'|
-  // 'connector_note'.
+  // feature: 'code_mode'|'local_folder'|'connector'; entry: 'mobile_drawer'|
+  // 'new_project'|'chat_context'|'connector_directory'|'connector_note', and
+  // 'sidebar_switch' until the web sidebar's Cowork / Code tabs were dropped
+  // (ENG-5349; the web's Code offer is New task's switch now).
   // connector_id only for connectors. offer says what the dialog's main button
   // did: 'download', or for a connector a member can stand in for,
   // 'connect_custom'|'build_custom'.
@@ -239,6 +242,8 @@ const ORG_STAMPED_EVENTS = new Set([
   EVENTS.ARTIFACT_ACCESS_CHANGED,
   EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED,
   EVENTS.ARTIFACT_LINK_COPIED,
+  EVENTS.ARTIFACT_SHARE_PANEL_SHOWN,
+  EVENTS.ARTIFACT_COPY_WARNING_ANSWERED,
   EVENTS.ARTIFACT_DOWNLOADED,
 ]);
 
@@ -908,8 +913,16 @@ export function trackArtifactAccessChangeFailed({ reason = 'error', status = nul
   });
 }
 
-export function trackArtifactLinkCopied(ref = {}) {
-  capture(EVENTS.ARTIFACT_LINK_COPIED, artifactProps(ref));
+export function trackArtifactLinkCopied({ access = 'unknown', copiedFrom = 'panel', ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_LINK_COPIED, { ...artifactProps(ref), access: access || 'unknown', copied_from: copiedFrom });
+}
+
+export function trackArtifactSharePanelShown({ panel, ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_SHARE_PANEL_SHOWN, { ...artifactProps(ref), panel });
+}
+
+export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_header', ...ref } = {}) {
+  capture(EVENTS.ARTIFACT_COPY_WARNING_ANSWERED, { ...artifactProps(ref), choice, copied_from: copiedFrom });
 }
 
 export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } = {}) {

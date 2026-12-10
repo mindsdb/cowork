@@ -20,15 +20,13 @@ import {
   allocateConversationId,
   sendablePicks,
   previewArtifact,
-  unpublishArtifact,
   artifactServeUrl,
 } from '../../api';
 // Only the feedback notice near the bottom of this file still draws an icon
 // here; the rest of the chrome moved to ArtifactViewerHeader/Body and took the
 // import with it, which left that one call site referencing nothing.
 import Ico from '../Icons';
-import { deleteArtifactAndSync } from '../../lib/artifactsStore';
-import { needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { useArtifactAuthorship } from '../../hooks/useArtifactAuthorship';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
 import { fetchAuthenticatedResponse } from '../../lib/authenticatedResource';
@@ -51,7 +49,6 @@ import {
 } from '../../lib/draftLinkRules';
 import { useDraftLinks } from '../../../lib/draftLinks';
 import { trackArtifactStatsOpened } from '../../lib/analytics';
-import { UNKNOWN_SHARE_SNAPSHOT, reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { artifactCommentsKey, artifactIdentity } from '../../lib/artifactIdentity';
 import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
@@ -59,13 +56,13 @@ import { hasViewerAnalytics } from '../../lib/orgSharing';
 import { useBlobImageSrc } from '../AttachmentThumbnail';
 import { Modal } from '../ui/Modal';
 import { ConfirmModal } from '../ConfirmModal';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from './ArtifactDeleteConfirm';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
 import { useLiveApp } from '../../hooks/useLiveApp';
 import { launchLiveAppPrompt, liveAppViewerNotice } from '../../lib/liveAppState';
 import { usePublish } from './publish/usePublish';
-import { stopSharingNotice } from './publish/linkLeftLive';
 import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // Imported past the index so a test that mocks './comments' keeps the real
 // posting and image upload, which used to live in this file.
@@ -241,8 +238,7 @@ export function ArtifactViewer({
   const [publishedSessionEnded, setPublishedSessionEnded] = useState(false);
   const publishedDeadlineRef = useRef(0);
   const [backendPort, setBackendPort] = useState(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const deletion = useArtifactDeleteConfirm();
   // Manual-reload counter — bumped by the link-pill reload button to
   // force a fresh mount/fetch even when the artifact's mtime is unchanged.
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -1713,36 +1709,22 @@ export function ArtifactViewer({
   };
 
   const onTrash = () => {
-    if (pub.busy || deleteBusy) return;
+    if (pub.busy || deletion.busy) return;
     if (!hasActionPath) {
       setErr(disabledReason || t('viewer.noLocalPath'));
       return;
     }
-    setConfirmDelete(true);
+    deletion.request();
   };
 
   const onConfirmDelete = async () => {
-    // Deletion is centralized through cowork-server (not shell.trashItem)
-    // so the server's unpublish-before-delete guard always runs. The whole
-    // artifact folder is removed (not just the primary file) so metadata.json
-    // goes too and the artifact disappears from the listing.
-    setDeleteBusy(true);
+    // The whole artifact folder is removed (not just the primary file) so
+    // metadata.json goes too and the artifact disappears from the listing.
     setErr('');
     try {
-      // Desktop's path-addressed delete needs a client-side unpublish first.
-      // SaaS performs both operations atomically on the scoped server route.
-      let leftLive = '';
-      const before = pub.accessLoaded ? shareSnapshot(pub) : UNKNOWN_SHARE_SNAPSHOT;
-      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: isPublished });
-      if (clientUnpublishes) {
-        leftLive = stopSharingNotice(await unpublishArtifact(actionPath));
-        reportWithdrawal(artifact, { entry: 'viewer_delete', before, leftLive: !!leftLive });
-      }
-      await deleteArtifactAndSync(artifact);
-      // On Web the server takes the page down as part of the delete, and the
-      // delete fails if it cannot, so a delete that succeeded took it down.
-      if (!clientUnpublishes && isPublished) reportWithdrawal(artifact, { entry: 'viewer_delete', before });
-      setConfirmDelete(false);
+      const { leftLive } = await deleteArtifactWithPage(artifact, {
+        orgMode, entry: 'viewer_delete', unpublishPath: actionPath, publish: pub,
+      });
       onDelete?.(actionPath, { notice: leftLive });
       // The artifact is gone but its page is still open to anyone with the
       // link: say so here rather than close over it.
@@ -1752,10 +1734,7 @@ export function ArtifactViewer({
       }
       onClose?.();
     } catch (e) {
-      setConfirmDelete(false);
       setErr(e?.message || t('viewer.deleteFailed'));
-    } finally {
-      setDeleteBusy(false);
     }
   };
 
@@ -1834,7 +1813,7 @@ export function ArtifactViewer({
     opensDraftLinkInTab: !!draftLinkRef,
     backendPort,
     artifact,
-    deleteBusy,
+    deleteBusy: deletion.busy,
     onReload,
     onOpenInBrowserTab,
     onOpenFolder,
@@ -2244,18 +2223,7 @@ export function ArtifactViewer({
         }}
       />
 
-      {/* Delete confirmation */}
-      <ConfirmModal
-        open={confirmDelete}
-        title={t('viewer.deleteTitle')}
-        message={t('viewer.deleteMessage', { title })}
-        confirmLabel={t('common.delete')}
-        destructive
-        busy={deleteBusy}
-        busyLabel={t('status.deleting')}
-        onConfirm={onConfirmDelete}
-        onClose={() => { if (!deleteBusy) setConfirmDelete(false); }}
-      />
+      <ArtifactDeleteConfirm title={title} dialog={deletion.dialog(onConfirmDelete)} />
     </Modal>
   );
 }

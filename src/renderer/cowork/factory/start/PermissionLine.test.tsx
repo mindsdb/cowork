@@ -15,8 +15,9 @@ function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermission
 }
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
-  return { harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
+  return { harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: '/Users/dev/.codex/config.toml', rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false,
+    ...fields };
 }
 
 function show(view: PermissionView, flowAgent: FlowAgent = 'build', agent = 'Build', askFirst = false, disabled = false) {
@@ -295,21 +296,116 @@ describe('the Claude Code line', () => {
 describe('the Codex tab line', () => {
   it('shows the untrusted notice, with no recommendation and nothing to copy', () => {
     show(reading(codex({ approvalPolicy: 'untrusted' })), 'answer', 'Answer');
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from ~/.codex/config.toml.')).toBeVisible();
     expect(screen.queryByText(/^Recommended for/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
   });
 
   it('names the file under $CODEX_HOME in the untrusted notice', () => {
     show(reading(codex({ approvalPolicy: 'untrusted', codexHomeFromEnv: true })), 'answer', 'Answer');
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from $CODEX_HOME/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from $CODEX_HOME/config.toml.')).toBeVisible();
+  });
+
+  it('names Codex’s system file in the untrusted notice when the policy comes from it, and sends the user to config.toml, which outranks it', async () => {
+    const user = userEvent.setup();
+    show(reading(codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted", which /etc/codex/config.toml sets, and won’t start with it. '
+      + 'Set approval_policy in ~/.codex/config.toml, which outranks that file.')).toBeVisible();
+    expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
+    expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
+    expect(paste('Paste this at the top of ~/.codex/config.toml to make it your default for every agent.')).toBeVisible();
+  });
+
+  it('names Codex’s managed file in the untrusted notice when the policy comes from it, with nothing to copy', () => {
+    const managed = { path: '/etc/codex/managed_config.toml', keys: ['approval_policy'] } as const;
+    show(reading(codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'managed', path: managed.path }, managed })), 'answer', 'Answer');
+    expect(row('Codex no longer supports approval_policy = "untrusted", which /etc/codex/managed_config.toml sets, and won’t start with it. '
+      + 'Only an administrator can change that file.')).toBeVisible();
+    expect(screen.queryByText(/^Recommended for/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('names Codex’s system file when that is the file it couldn’t read, as a line that keeps Start off', () => {
+    show(reading(codex({ unknown: 'unreadable', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } })), 'answer', 'Answer');
+    expect(row('Permissions: unknown, since Cowork couldn’t read /etc/codex/config.toml.').closest('li')).toHaveAttribute('data-level', 'warning');
+  });
+
+  it.each([
+    ['config.toml', null, '~/.codex/config.toml'],
+    ['the managed file', { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const, '/etc/codex/managed_config.toml'],
+  ])('says Codex won’t start on a top-level profile in %s, by the file, with nothing to copy', (_case, adminFile, file) => {
+    show(reading(codex({ unknown: 'legacy_profile', adminFile })), 'answer', 'Answer');
+    expect(row(`Permissions: unknown, since Codex no longer supports profile in ${file} and won’t start with it.`).closest('li'))
+      .toHaveAttribute('data-level', 'warning');
+    expect(screen.queryByRole('button', { name: 'Copy setting' })).toBeNull();
+  });
+
+  it('names the keys the managed file sets, which a copy into config.toml can’t change', () => {
+    show(reading(codex({ sandboxMode: 'read-only', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] } })), 'answer', 'Answer');
+    expect(row('/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for sandbox_mode.')).toBeVisible();
+  });
+
+  it('says a managed custom profile outranks the sandbox Ask in the Inbox passes, which keeps that profile', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: 'corp', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
+    expect(row('With “Ask in the Inbox for this agent”, Codex still runs Answer with default_permissions = "corp". '
+      + '/etc/codex/managed_config.toml, which an administrator sets, outranks the sandbox Cowork passes.')).toBeVisible();
+  });
+
+  it('says what Codex runs Build with after the go under a managed profile, and drops the step it outranks from the recommendation', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: ':read-only', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: -c default_permissions=":read-only" --ask-for-approval on-request.')).toBeVisible();
+    expect(screen.queryByText(/after your go on the plan\./)).toBeNull();
+    expect(row('After your go on the plan, Codex still runs Build with default_permissions = ":read-only". '
+      + '/etc/codex/managed_config.toml, which an administrator sets, outranks -c default_permissions=":workspace".')).toBeVisible();
+    expect(screen.queryByText(/With “Ask in the Inbox for this agent”/)).toBeNull();
+  });
+
+  it('says Codex runs Build read-only after the go under a managed sandbox_mode it holds to read-only', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', sandboxMode: 'danger-full-access', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    expect(row('After your go on the plan, Codex still runs Build read-only. An administrator sets sandbox_mode = "danger-full-access" in '
+      + '/etc/codex/managed_config.toml, and Codex then runs any other sandbox as read-only.')).toBeVisible();
+  });
+
+  it('keeps Build’s step after the go where a managed sandbox_mode lets it apply', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', sandboxMode: 'workspace-write', managed: { path: '/etc/codex/managed_config.toml', keys: ['sandbox_mode'] },
+    })), 'build', 'Build');
+    expect(row('Recommended for Build: --sandbox read-only --ask-for-approval on-request, then --sandbox workspace-write --ask-for-approval on-request '
+      + 'after your go on the plan.')).toBeVisible();
+    expect(screen.queryByText(/^After your go on the plan/)).toBeNull();
+  });
+
+  it('notes nothing more where Ask in the Inbox’s read-only sandbox outranks a managed built-in profile', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', defaultPermissions: ':danger-full-access', managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
+    expect(screen.queryByText(/With “Ask in the Inbox for this agent”/)).toBeNull();
+  });
+
+  it('says a managed approval_policy outranks the ask-first choice too', () => {
+    show(reading(codex({
+      approvalPolicy: 'never', adminFile: { layer: 'managed', path: '/etc/codex/managed_config.toml' },
+      managed: { path: '/etc/codex/managed_config.toml', keys: ['approval_policy', 'default_permissions'] },
+    })), 'answer', 'Answer');
+    expect(row('/etc/codex/managed_config.toml, which an administrator sets, outranks ~/.codex/config.toml for approval_policy, default_permissions. '
+      + 'Its approval_policy also outranks “Ask in the Inbox for this agent”.')).toBeVisible();
   });
 
   it('keeps the full-access warning beside the untrusted notice', () => {
     show(reading(codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' })));
     expect(row('This agent runs without Codex’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and git push, '
       + 'which still ask first.')).toBeVisible();
-    expect(row('Codex no longer supports approval_policy = "untrusted" and may not start. Remove it from ~/.codex/config.toml.')).toBeVisible();
+    expect(row('Codex no longer supports approval_policy = "untrusted" and won’t start with it. Remove it from ~/.codex/config.toml.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeVisible();
   });
 
@@ -361,7 +457,7 @@ describe('the Codex tab line', () => {
 
   it('copies the read-only recommendation for Answer as TOML that replaces the keys the file sets', async () => {
     const user = userEvent.setup();
-    show(reading(codex({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write' })), 'answer', 'Answer');
+    show(reading(codex({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write', fileKeys: ['approval_policy', 'sandbox_mode'] })), 'answer', 'Answer');
     expect(row('Recommended for Answer: --sandbox read-only --ask-for-approval on-request.')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
@@ -371,31 +467,11 @@ describe('the Codex tab line', () => {
 
   it('copies default_permissions in place of sandbox_mode, and names the file under $CODEX_HOME', async () => {
     const user = userEvent.setup();
-    show(reading(codex({ defaultPermissions: ':workspace', codexHomeFromEnv: true, configFile: '/opt/codex/config.toml',
+    show(reading(codex({ defaultPermissions: ':workspace', fileKeys: ['default_permissions'], codexHomeFromEnv: true, configFile: '/opt/codex/config.toml',
       rulesFile: '/opt/codex/rules/default.rules' })), 'answer', 'Answer');
     await user.click(screen.getByRole('button', { name: 'Copy setting' }));
     expect(parseToml(await navigator.clipboard.readText())).toEqual({ approval_policy: 'on-request', default_permissions: ':read-only' });
     expect(paste('Replace default_permissions in $CODEX_HOME/config.toml with these lines.')).toBeVisible();
-  });
-
-  it('copies the lines for the active profile’s table, with no table header', async () => {
-    const user = userEvent.setup();
-    show(reading(codex({ profile: 'yolo', approvalPolicy: 'never', sandboxMode: 'danger-full-access' })), 'answer', 'Answer');
-    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
-    const lines = await navigator.clipboard.readText();
-    expect(lines).not.toContain('[');
-    expect(parseToml(lines)).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only' });
-    expect(paste('Set these under [profiles.yolo] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
-  });
-
-  it('quotes a profile name TOML can’t write bare, so the table it names is the profile’s', async () => {
-    const user = userEvent.setup();
-    show(reading(codex({ profile: 'gpt-4.1', approvalPolicy: 'never' })), 'answer', 'Answer');
-    await user.click(screen.getByRole('button', { name: 'Copy setting' }));
-    expect(paste('Set these under [profiles."gpt-4.1"] in ~/.codex/config.toml, in place of the lines there.')).toBeVisible();
-    const table = [...document.querySelectorAll('.factory-permission__paste code')].map(node => node.textContent).find(text => text?.startsWith('['));
-    const file = `profile = "gpt-4.1"\n${table}\n${await navigator.clipboard.readText()}`;
-    expect(parseToml(file)).toEqual({ profile: 'gpt-4.1', profiles: { 'gpt-4.1': { approval_policy: 'on-request', sandbox_mode: 'read-only' } } });
   });
 
   it('adds one prefix rule per Git verb for Build, for rules/default.rules, and none for git push', async () => {

@@ -56,6 +56,16 @@ it('asks first on a Claude Code pick the Start box sends, and sends a Codex pick
   expect(startBoxPick({ ...tab, ask_first: true })).toStrictEqual({ ...tab, ask_first: true });
 });
 
+it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort', async effort => {
+  const pick = { harness: 'codex_engine', model: 'gpt-example', effort, ultracode: false } as const;
+  const opening = { prefill_source: 'kind_of_work_table', prefill: { ...pick, launch_mode: null, mode: 'manual' } } as const;
+  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: true, state: 'approved',
+    pick, opening, work_kind: 'debug', flow_agent: 'start_work', session_id: null };
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
+  expect(await readFirstStart('wi_12', new AbortController().signal)).toEqual(record);
+  expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
+});
+
 it("reads a Codex tab hand-off's go with the session its setup reserved", async () => {
   const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: false, state: 'approved',
     pick: { harness: 'codex_tab', model: null, effort: 'high', ultracode: false }, work_kind: 'general', flow_agent: 'build',

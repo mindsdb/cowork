@@ -773,7 +773,7 @@
       "count": 1
     },
     "no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "src/renderer/cowork/components/SkillModal.jsx": {
@@ -914,7 +914,7 @@
       "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 3
+      "count": 2
     }
   },
   "src/renderer/cowork/components/artifact/publish/SharedWithMenu.jsx": {
