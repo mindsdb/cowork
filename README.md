@@ -451,6 +451,8 @@ assets/
 
 In Factory, open Inbox, Agents, Library, or Start work from the side bar. Opening the same item again focuses its tab, including when it is in the other pane. Inside a work item, follow an agent or page and use Back or Forward to return. Closing an agent tab leaves its session running. End agent is a separate action on the agent page.
 
+Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
+
 The Welcome tab and the Start work tab show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
 Use **Split right** or drag a tab to the other half of the window to work side by side. Drag the divider to resize the panes. Command-click a Library link to open it in the other pane. If its tab already exists, it moves there with its history. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores the tabs, split and selected work item. A temporary load failure offers Retry or Close. A confirmed deletion removes the missing item.
