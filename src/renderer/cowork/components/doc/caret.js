@@ -1,5 +1,6 @@
 // Caret and selection helpers for contentEditable blocks.
-import { htmlToInline } from './docModel';
+import { htmlToInline, rangeToInline } from './docModel';
+import { editingHost } from './crossEdit';
 
 function selectionIn(el) {
   const sel = typeof window !== 'undefined' ? window.getSelection() : null;
@@ -57,17 +58,22 @@ export function splitAtCaret(el) {
   const tail = document.createRange();
   tail.selectNodeContents(el);
   tail.setStart(hit.range.startContainer, hit.range.startOffset);
-  const wrapA = document.createElement('div');
-  wrapA.appendChild(head.cloneContents());
-  const wrapB = document.createElement('div');
-  wrapB.appendChild(tail.cloneContents());
-  return { before: htmlToInline(wrapA), after: htmlToInline(wrapB) };
+  return { before: rangeToInline(head), after: rangeToInline(tail) };
+}
+
+/**
+ * Focus a text field. One inside the canvas's editable root takes no focus of
+ * its own (a real browser ignores it): the root does.
+ */
+export function focusField(el) {
+  el.focus({ preventScroll: true });
+  if (document.activeElement !== el) editingHost(el)?.focus({ preventScroll: true });
 }
 
 /** Place the caret at 'start' | 'end' | a plain-text offset, or select it 'all'. */
 export function placeCaret(el, where = 'end') {
   if (!el) return;
-  el.focus({ preventScroll: true });
+  focusField(el);
   const sel = window.getSelection();
   if (!sel) return;
   const range = document.createRange();

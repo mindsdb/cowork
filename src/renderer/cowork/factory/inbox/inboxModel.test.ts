@@ -250,6 +250,33 @@ describe('the snapshot', () => {
     expect(parsed.recent_expired_asks?.[0].source).toBe('mcp');
   });
 
+  it("reads an Anton ask's chat, question and option values, and any of them out of shape as an error", () => {
+    const question = { text: 'Which database?', multi_select: false, is_other: true, options: [
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null, value: null },
+    ] };
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('anton', {
+      kind: 'question', source: 'anton_stream', harness: 'anton', questions: [question] }), conversation_id: 'conv-1', question_id: 'ask:1', ...fields }] })
+      .open_asks[0];
+    const parsed = read({});
+    expect(parsed).toMatchObject({ conversation_id: 'conv-1', question_id: 'ask:1', source: 'anton_stream' });
+    expect(parsed.questions[0].options).toEqual([
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null },
+    ]);
+    expect(read({ conversation_id: null, question_id: undefined })).toMatchObject({ conversation_id: null });
+    for (const fields of [{ conversation_id: 7 }, { question_id: {} },
+      { questions: [{ ...question, options: [{ label: 'Postgres', description: null, value: 1 }] }] }]) {
+      expect(() => read(fields), JSON.stringify(fields)).toThrow(MalformedBody);
+    }
+  });
+
+  it("reads an Anton agent's row with its harness, and the line for a deleted chat", () => {
+    const rows = parseInboxSnapshot({ ...fourGroups(), sessions: [
+      agent('conv-1', 'wi_1', { harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted' }),
+      { ...agent('later', 'wi_2'), harness: 'a_newer_harness' },
+    ] }).sessions;
+    expect(rows.map(row => [row.harness, row.line_code])).toEqual([['anton', 'chat_deleted'], [null, 'working']]);
+  });
+
   it("reads an ask's terminal reason, and a reason a newer sidecar adds as none", () => {
     const reason = (value: unknown) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('one'), terminal_reason: value }] })
       .open_asks[0].terminal_reason;
@@ -278,4 +305,19 @@ describe('the snapshot', () => {
     after.work_items.push(workItem(5, { title: 'E done, renamed', state: 'done' }));
     expect(countUpdates(buildEntries(before), buildEntries(after))).toBe(1);
   });
+});
+
+it('joins an existing outside edit when a project gains its first open item', () => {
+  const open = ask('mem1', { kind: 'memory_change', memory_change: {
+    slot: 'rules', scope: 'project', external_version_id: '2', diff: '', initial_snapshot: false,
+  } });
+  const store = { epoch: 1, as_of_seq: 38, open_asks: [open] };
+  expect(buildEntries(parseInboxSnapshot(store))).toEqual([]);
+  const entries = buildEntries(parseInboxSnapshot({ ...store, work_items: [
+    workItem(1), workItem(2, { project_id: 'other' }), workItem(3, { state: 'done' }),
+  ] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([true, false, false]);
+  expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
+    memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
 });

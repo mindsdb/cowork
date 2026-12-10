@@ -1,6 +1,6 @@
 import type { WindowSpan } from '../../../shared/factory-input';
 import i18n from '../../lib/i18n';
-import { getApiOrigin, isElectron, serverStart } from '../../platform/host';
+import { getApiOrigin, isElectron, serverStart, type ServerControlResult } from '../../platform/host';
 import { getCodeFixtureApi } from './fixtures';
 import type { RepositoryStatus, TaskRepositorySetup } from './repositorySetupModels';
 import { workspaceReasonText } from './workspaceMode';
@@ -832,9 +832,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     // the server may have committed one before the connection dropped.
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
-    if (!recovered.running) {
-      throw new Error(recovered.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
-    }
+    if (!recovered.running) throw new Error(serviceDownText(recovered));
     response = await fetch(url, request);
   }
   if (!response.ok) {
@@ -879,9 +877,13 @@ function errorFolder(response: Response): string | null {
 async function ensureCodeService(): Promise<void> {
   if (!isElectron) return;
   const result = await serverStart();
-  if (!result.running) {
-    throw new Error(result.error || i18n.t('api.serviceStartFailed', { ns: 'code' }));
-  }
+  if (!result.running) throw new Error(serviceDownText(result));
+}
+
+// Why the local service is down: the person stopped it, or a start failed.
+function serviceDownText(result: ServerControlResult): string {
+  if (result.stoppedByPerson) return i18n.t('api.serviceStopped', { ns: 'code' });
+  return result.error || i18n.t('api.serviceStartFailed', { ns: 'code' });
 }
 
 const liveCodingApi = {

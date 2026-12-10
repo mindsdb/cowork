@@ -1,9 +1,9 @@
 import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'electron';
 
 import {
-  DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH, FACTORY_KIND_OF_WORK_PATH,
-  FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH, isLibraryCreatePath,
-  RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, WORK_KINDS,
+  ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
+  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH,
+  isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -135,18 +135,25 @@ function attestedSession(method: string, path: string): string | null {
   }
 }
 
-/* SESSION_RECORDS_PATH as a pattern, its session id one path segment, which
-   the first group captures still encoded. */
-const SESSION_RECORDS_ROUTE = new RegExp('^' + SESSION_RECORDS_PATH
-  .split('{session_id}')
-  .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  .join('([^/]+)') + '$');
+/* A path template as a pattern, its placeholder one path segment, which the
+   first group captures still encoded. */
+function routePattern(template: string, placeholder: string): RegExp {
+  return new RegExp('^' + template
+    .split(placeholder)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('([^/]+)') + '$');
+}
+
+const SESSION_RECORDS_ROUTE = routePattern(SESSION_RECORDS_PATH, '{session_id}');
+const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 
 /* Launches, ask answers, workspace file reads and an agent's records delete
    belong to the signed-in document: the Start box, the coordinator's start,
    the first-start and launch-opening reads, a work item's manual gate, a
-   session's submitted input, an ask's conflict hunks and rule sources, its
-   undo, the ask-answer route, where the sidecar reads the body and
+   session's submitted input, an ask's conflict hunks, rule sources, memory
+   diff and undo, an Anton ask's More time (cowork-server's more_time,
+   cowork/factory/ask_routes.py, which checks the account through
+   start_owner), the ask-answer route, where the sidecar reads the body and
    distinguishes a Start from ordinary answers, and Delete records… on an
    agent's row. */
 function isFactorySessionRequest(method: string, path: string): boolean {
@@ -156,7 +163,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   if (method === 'GET') {
     return path === FACTORY_SEARCH_PATH
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/(first-start|launch-opening)$/.test(path)
-      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source)$/.test(path);
+      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
   if (method === 'PUT' || method === 'DELETE') {
     return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)
@@ -164,7 +171,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   }
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH
-      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path)
+      || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/gate$/.test(path)
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }

@@ -2,13 +2,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ANSWER_REFUSALS, type AnswerRefusal, type FactoryEventSource } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { parseRefusalBody, readRefusalObject } from '../../lib/httpRefusal';
 import { StartRequestError } from '../start/startRequest';
 import { readFirstStart, readLaunchOpening, samePick } from '../start/firstStart';
+import type { ShownChecks } from '../start/useHostedPreflight';
 import { factoryLaunch } from '../../../platform/host';
-import { authFetch, BASE } from '../../api';
+import { authFetch, BASE, submitAnswer, type AnswerSource } from '../../api';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
@@ -16,9 +16,11 @@ import { HARNESSES } from '../health/coverage';
 import { record } from '../health/parseHelpers';
 import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
 import { askRoute } from './askRoute';
+import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isEngineAsk, isPageQuestion,
-  type AskAnswer, type AskKind, type AskState, type FactoryAsk, type FactoryAskSnapshot, type LaunchAnswer,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
+  type LaunchAnswer,
 } from './types';
 
 interface AnswerResult {
@@ -73,7 +75,7 @@ export class AskAnswerRefused extends Error {
     worktree, or because its go no longer holds, throws a StartRequestError in
     the card's words. Any other 409 to a Start throws an Error whose message is
     the status. Every other refusal throws AskAnswerRefused. */
-export async function postFactoryAnswer(askId: string, answer: AskAnswer, signal: AbortSignal): Promise<AnswerResult> {
+export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerResult> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -106,6 +108,37 @@ async function ruleRefusal(response: Response) {
   const body = readRefusalObject(await response.text().catch(() => ''));
   const reason = body?.reason ?? body?.detail;
   return new Error(typeof reason === 'string' ? reason : String(response.status));
+}
+
+/** Where the view that calls `answer` shows its cards. The Inbox and a work
+    item's page pass `inbox`; the agent tab and the coordinator panel pass
+    none, which the sidecar records as an answer from the agent's own tab. */
+export interface AnswerOptions {
+  source?: AnswerSource;
+}
+
+/* Posts an Anton ask's answer to Anton's own route and returns the receipt
+   the card shows as Sent until the ask's closing event. A refusal because
+   Anton no longer waits on the answer raises no alert on the card: the
+   question is gone (hold_lost), which the next snapshot shows, or another
+   view answered it first (moved_on). */
+async function postAntonAskAnswer(ask: AntonAsk, body: FactoryAnswerBody, options: AnswerOptions & { signal: AbortSignal }): Promise<AnswerResult> {
+  if (!('answers' in body) || body.answers.length !== 1) throw new Error('Anton takes one answer to its one question');
+  const result = await submitAnswer(ask.conversation_id, ask.question_id, antonAnswer(body.answers[0]), options);
+  const status = 'status' in result ? result.status : result.accepted === true ? 'accepted' : 'error';
+  if (status === 'accepted') return { ask_id: ask.ask_id, state: 'open', sent_at: new Date().toISOString() };
+  if (status === 'not_found') throw new AskAnswerRefused(404, null, 'hold_lost');
+  if (status === 'already_answered') throw new AskAnswerRefused(409, null, 'moved_on');
+  if (status === 'rejected') throw new AskAnswerRefused(400, null);
+  throw new Error('Anton answer not sent');
+}
+
+/* Asks the sidecar for More time on an Anton ask. A 409 means Anton no longer
+   waits on it, which marks the ask moved on, as a refused answer does. */
+async function requestMoreTime(askId: string, signal: AbortSignal): Promise<void> {
+  const outcome = await postMoreTime(askId, signal);
+  if (outcome.kind === 'moved_on') throw new AskAnswerRefused(409, null, 'moved_on', 'moved_on');
+  if (outcome.kind === 'refused') throw new AskAnswerRefused(outcome.status, null);
 }
 
 export async function postFirstStartAnswer(
@@ -269,6 +302,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      mounted again, as after the user leaves its page and comes back, keeps its
      answers off until the ask closes. */
   const movedOn = useRef(new Set<string>());
+  /* When this window sent an answer to each open Anton ask, by
+     askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
+     store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
+  const antonSent = useRef(new Map<string, string>());
   const showPending = useRef<() => void>(() => {});
   const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
   /* Another store starts from nothing. The reset follows the store during
@@ -286,6 +323,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
   const openById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
+  /* The last row this view holds for an ask, open or closed. */
+  const knownById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
 
   const synchronized = useRef(false);
   /* How many mounted views follow `usage.request` frames (followUsage). */
@@ -326,6 +365,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     const closed = new Map<string, FactoryAsk>();
     const recentHistory = new Map<string, FactoryAsk>();
     const disappeared = new Map<string, FactoryAsk>();
+    /* A snapshot read or the stream's close can move an ask out of the open
+       cards at any moment, so a lookup by id reads the closed rows too. */
+    function rowById(id: string) {
+      return [seen, disappeared, closed].map(rows => Array.from(rows.values()).find(candidate => candidate.ask_id === id))
+        .find(Boolean);
+    }
+    knownById.current = rowById;
     /* The text the user sent for each page question this window answered, by
        its projection key. No event carries it, and the answer's receipt, its
        `ask.answered` frame and a snapshot read that no longer lists the ask
@@ -333,6 +379,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     const sentText = new Map<string, string>();
     sending.current = new Set();
     movedOn.current = new Set();
+    antonSent.current = new Map();
     synchronized.current = false;
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
@@ -373,8 +420,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           announcementState = { opened: false, minute: false };
           announcements.set(rowKey, announcementState);
         }
+        const sentHere = antonSent.current.get(rowKey);
         return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
-          submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey) };
+          submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
+          ...(sentHere && !ask.sent_at && { sent_at: sentHere }) };
       }).concat(Array.from(terminal.values(), ask => ({ ...ask, storeEpoch: epoch, disconnected: !synchronized.current }))));
     }
 
@@ -540,6 +589,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             activeAnswerSignal.current = answerController.signal;
             sending.current = new Set();
             movedOn.current = new Set();
+            antonSent.current = new Map();
             closed.clear();
             sentText.clear();
             previews.clear();
@@ -561,12 +611,20 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             setFileRead(read => read + 1);
           }
           recentHistory.clear();
-          /* An expired MCP question, and an engine ask its engine's own record
-             expired, close to one row after a reload too, at the time the
-             snapshot's closed_at names. */
+          /* An expired MCP question, an engine ask its engine's own record
+             expired, and an Anton ask Anton stopped waiting on close to one
+             row after a reload too, at the time the snapshot's closed_at names. */
           for (const expired of snapshot.recent_expired_asks ?? []) {
-            if (expired.state !== 'expired' || !(isAgentQuestion(expired) || isEngineAsk(expired))) continue;
+            if (expired.state !== 'expired' || !(isAgentQuestion(expired) || isEngineAsk(expired) || isAntonAsk(expired))) continue;
             recentHistory.set(askProjectionKey(expired), expired);
+          }
+          /* An Anton or Codex engine ask that a quit or restart withdrew
+             closes as "Cowork restarted" in a window opened after the
+             relaunch too, which never heard its ask.withdrawn: the snapshot
+             names the close's time and reason. */
+          for (const restarted of snapshot.recent_restarted_asks ?? []) {
+            if (restarted.state !== 'withdrawn' || !(isEngineAsk(restarted) || isAntonAsk(restarted))) continue;
+            recentHistory.set(askProjectionKey(restarted), restarted);
           }
           for (const saved of snapshot.recent_rule_saves ?? []) {
             if (saved.kind === 'rule_proposal' && saved.state === 'answered') {
@@ -589,6 +647,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           /* A moved_on mark lasts while its ask stays open. */
           for (const rowKey of movedOn.current) {
             if (!seen.has(rowKey)) movedOn.current.delete(rowKey);
+          }
+          for (const rowKey of antonSent.current.keys()) {
+            if (!seen.has(rowKey)) antonSent.current.delete(rowKey);
           }
           scheduleRefresh(snapshot.open_asks);
           if (connection && connection === openedStream) {
@@ -617,8 +678,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
       /* A snapshot read or the stream's close can come before the answer's
          receipt and move the row out of the open cards. */
-      const row = [seen, disappeared, closed].map(rows => Array.from(rows.values()).find(candidate => candidate.ask_id === result.ask_id))
-        .find(Boolean);
+      const row = rowById(result.ask_id);
       if (!row || ('opened_seq' in body && body.opened_seq !== row.opened_seq)) return;
       const rowKey = askProjectionKey(row);
       if (answerText !== null && isPageQuestion(row)) {
@@ -661,7 +721,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, [store]);
 
-  const answer = useCallback(async (askId: string, body: AskAnswer, warnings?: readonly LaunchCheck[], branch?: BranchTarget, worktree?: WorktreeTarget) => {
+  const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
+    { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
     if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
     if (!synchronized.current) throw new Error('Factory is reconnecting');
@@ -672,12 +733,29 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     sending.current.add(askId);
     showPending.current();
     const opening = openById.current(askId);
+    /* An Anton ask's answer and More time never go to the Factory's answer
+       route. The ask may have closed since its card drew, so the check reads
+       its last known row too. */
+    const known = opening ?? knownById.current(askId);
+    const anton = known && isAntonAsk(known) ? known : null;
     try {
+      if ('more_time' in body) {
+        if (!anton) throw new Error('More time is for an Anton ask');
+        await requestMoreTime(askId, signal);
+        return;
+      }
+      if (anton) {
+        const result = await postAntonAskAnswer(anton, body, { source, signal });
+        if (activeAnswerSignal.current !== signal) return;
+        if (opening && result.sent_at) antonSent.current.set(askProjectionKey(opening), result.sent_at);
+        receivedAnswer.current(result, body);
+        return;
+      }
       const submitted = 'pick' in body ? body : null;
       const workItemId = opening?.work_item_id;
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
-          expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings, branch, branchApproval: submitted, ...(worktree && { worktree }),
+          expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
           ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
@@ -695,7 +773,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          soon as its answer reaches the event stream, even before this POST
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
-        return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, acknowledgedWarnings: warnings,
+        return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
           ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {

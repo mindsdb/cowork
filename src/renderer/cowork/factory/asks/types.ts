@@ -29,10 +29,18 @@ export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * AskOption. One choice of a question. */
 export interface AskOption {
-  /** What an answer names when it picks this option. */
+  /** What the card shows, and what an answer names when the option carries no value. */
   label: string;
-  /** What picking it does, as the Codex engine describes it. A question from the Factory MCP tool has none. */
+  /** What picking it does, as the Codex engine or Anton describes it. A question from the Factory MCP tool has none. */
   description: string | null;
+  /** What an answer names when it picks this option: Anton's own value for
+      it, which its answer route checks. Missing on every other asker's option. */
+  value?: string | null;
+}
+
+/** What an answer names when it picks this option. */
+export function optionValue(option: AskOption): string {
+  return option.value ?? option.label;
 }
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as AskQuestion. */
@@ -61,6 +69,20 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
+export interface MemoryChange {
+  slot: RuleItem['slot'];
+  scope: 'global' | 'project' | 'managed';
+  external_version_id: string;
+  diff: string;
+  initial_snapshot: boolean;
+  /** The file is gone. Revert writes the comparison version back; Keep leaves it removed. */
+  removed?: boolean;
+  revert_pending?: boolean;
+  suspected_writer?: string | null;
+  changed_at?: string | null;
+}
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -74,6 +96,12 @@ export interface FactoryAsk {
   agent_name: string | null;
   project_id: string;
   work_item_id: string | null;
+  /** The chat and the question an Anton ask answers through Anton's own
+      route; null on every other ask, and missing from a sidecar that
+      predates them. Mirrors AskOpening in cowork-server's
+      cowork/factory/ask_records.py. */
+  conversation_id?: string | null;
+  question_id?: string | null;
   summary: string;
   proposal?: AskProposal | null;
   /** A next-agent ask's engine setting: the mode its agent would run in on
@@ -92,6 +120,7 @@ export interface FactoryAsk {
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];
+  memory_change?: MemoryChange | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -134,8 +163,10 @@ export interface FactoryAsk {
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
-  /** Shared by every view until this ask closes or its store is replaced. */
-  announcementState?: { opened: boolean; minute: boolean };
+  /** Shared by every view until this ask closes or its store is replaced.
+      `minuteDeadline` is the deadline whose last minute was announced, so a
+      deadline that More time moved gets its own. */
+  announcementState?: { opened: boolean; minute: boolean; minuteDeadline?: string };
 }
 
 /* A proposal's harness and an effort that harness takes: one of Claude Code's
@@ -336,6 +367,16 @@ export function isEngineAsk(ask: FactoryAsk): boolean {
   return ask.source === 'engine' && ask.harness === 'codex_engine' && (ask.kind === 'permission' || ask.kind === 'question');
 }
 
+/** An Anton ask: one Anton agent's question or write approval, which its
+    chat shows on its own card. The window answers it through Anton's answer
+    route, by the chat and question it names. */
+export type AntonAsk = FactoryAsk & { conversation_id: string; question_id: string };
+
+export function isAntonAsk(ask: FactoryAsk): ask is AntonAsk {
+  return ask.source === 'anton_stream' && ask.harness === 'anton' && ask.kind === 'question'
+    && Boolean(ask.conversation_id && ask.question_id);
+}
+
 /** A question about an item in a Library page's "Needs your word" section,
  * which the user answers in free text and the sidecar writes back under it. */
 export function isPageQuestion(ask: FactoryAsk): boolean {
@@ -343,7 +384,12 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
 }
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
-  return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || Boolean(agentProposal(ask));
+  return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
+    || Boolean(agentProposal(ask));
+}
+
+export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
+  return ask.kind === 'memory_change' && ask.state === 'open' && ask.memory_change != null;
 }
 
 /** A question without options, or one whose asker also takes other text. */
@@ -369,16 +415,29 @@ export type { LaunchAnswer } from '../../../../shared/factory-launch';
 export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
   | { decision: 'send_back'; opened_seq: number; note: string };
 
-export type AskAnswer = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+/** An Anton ask's More time: the sidecar moves the ask's deadline, and
+    Anton's own, by five minutes. It goes through the views' answer function,
+    so every copy of the card shares its outcome, but it answers nothing and
+    never goes to the Factory's answer route. */
+export interface MoreTimeRequest { more_time: true }
+
+/** What the Factory's answer route takes. */
+export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
   | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
+
+export type AskAnswer = FactoryAnswerBody | MoreTimeRequest;
 
 export interface FactoryAskSnapshot {
   epoch: number;
   as_of_seq: number;
   open_asks: FactoryAsk[];
-  /** The latest expired asks whose card closes to one row: MCP questions, and a Codex engine's approvals and questions. */
+  /** The latest expired asks whose card closes to one row: MCP questions, a Codex engine's approvals and questions, and Anton's. */
   recent_expired_asks?: FactoryAsk[];
+  /** The latest Anton and Codex engine asks that a quit or restart withdrew as "Cowork restarted", each with its
+      `closed_at` and `withdrawal_reason` (FactoryState in cowork-server's cowork/factory/schemas.py). */
+  recent_restarted_asks?: FactoryAsk[];
   recent_rule_saves?: FactoryAsk[];
 }

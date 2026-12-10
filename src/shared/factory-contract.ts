@@ -226,6 +226,10 @@ export const LAUNCH_FAILED_REASONS = [
   'config_unreadable',
   'files_failed',
   'spawn_failed',
+  /* Under disableSideloadFlags, the agent would run in its Project's folder
+     with none of Cowork's tools, and the go carried no acknowledgment of the
+     launch check that says so. */
+  'sideload_unconfirmed',
 ] as const;
 export type LaunchFailedReason = (typeof LAUNCH_FAILED_REASONS)[number];
 
@@ -312,6 +316,12 @@ export const MCP_TOKEN_KEY = 'mcp';
    mcp.json gives Cowork's tools, so Claude Code names them
    mcp__cowork__<tool>. */
 export const COWORK_MCP_SERVER = 'cowork';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py (SESSION_FOLDER_ENV),
+   which cowork/factory/mcp_bridge.py repeats. The variable every hosted
+   Claude Code tab gets, naming its session folder, so the shared local-scope
+   `cowork` entry's cowork-mcp, which has no argument, finds the session. */
+export const COWORK_SESSION_FOLDER_ENV = 'COWORK_SESSION_FOLDER';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Cowork's MCP tools
    that write outside Cowork, to GitHub or Linear: a hosted session asks
@@ -413,6 +423,10 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar. */
   readonly memory_md: string;
   readonly plugin_skills: readonly PluginSkill[];
+  /* Whether the user's last managed_settings_resolved shows
+     disableSideloadFlags, so the launch leaves out --plugin-dir and
+     --mcp-config. */
+  readonly sideload_locked: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -433,14 +447,57 @@ export interface HostedTabSpawned {
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
+  readonly cowork_tools: CoworkTools;
 }
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. How a launch gave
+   the agent Cowork's skills and MCP server: `flags` with --plugin-dir and
+   --mcp-config, `local_entry` with skill folders in its worktree and the
+   shared local-scope `cowork` entry under disableSideloadFlags, `none` when
+   the lock left an agent with no worktree without them. */
+export const COWORK_TOOLS = ['flags', 'local_entry', 'none'] as const;
+export type CoworkTools = (typeof COWORK_TOOLS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
+   POST /api/v1/responses/answer, so the sidecar records an answer to Anton's
+   question as given in the Inbox. The agent's tab and the coordinator's panel
+   send no header, which the sidecar records as an answer in the agent's tab. */
+export const ANSWER_SOURCE_HEADER = 'X-Cowork-Answer-Source';
+export const ANSWER_SOURCE_INBOX = 'inbox';
+
+/* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
+   live-only frame that More time puts on a chat's stream; its `timeout_s`
+   states the seconds the question has left. */
+export const ASK_USER_EXTENDED_EVENT = 'response.ask_user_extended';
+
+/* Mirrored in cowork-server's cowork/factory/anton_asks.py. More time
+   moves an Anton ask's deadline by MORE_TIME_SECONDS, which the waits lines
+   state as "More time adds 5 minutes" (factory.json's asks.anton). */
+export const MORE_TIME_SECONDS = 300;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export const ASK_MORE_TIME_PATH = '/api/v1/factory/asks/{ask_id}/more-time';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const HOSTED_TAB_VISIBILITY_PATH = '/api/v1/factory/hosted-tabs/{session_id}/visibility';
 export const REPAIR_MCP_SHIM_PATH = '/api/v1/factory/launches/repair-mcp-shim';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   GET, from desktop main's launch checks: whether the user's last
+   managed_settings_resolved shows disableSideloadFlags, and, with a
+   `project_id` query, whether that project has no repository, so an agent
+   started for it runs in the Project's own folder. */
+export const SIDELOAD_PATH = '/api/v1/factory/sideload';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. */
+export interface SideloadAnswer {
+  readonly sideload_locked: boolean;
+  readonly project_folder: boolean;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    quitting: true while Cowork quits, so the row stays open for a restore. */
@@ -559,6 +616,8 @@ export interface RelaunchAnswer {
   readonly conversation_empty: boolean;
   readonly memory_md: string;
   readonly plugin_skills: readonly PluginSkill[];
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly sideload_locked: boolean;
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
      name: the new process gets them in its environment, as the go's did. */
@@ -1202,8 +1261,10 @@ export const STOP_READY_PATH = '/api/v1/factory/agents/stop-ready';
 export const STOP_OBSERVATION_PATH = '/api/v1/factory/agents/stop-observation';
 export const STOP_SESSION_ID_MAX_CHARS = 255;
 
-/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands. */
-export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine'] as const;
+/* Values mirrored by StopCommand and StopObservation in cowork.factory.stop_commands.
+   An Anton command names its conversation in harness_session_id and the turn's
+   run in engine_turn_id. */
+export const STOP_HARNESSES = ['claude_code', 'codex_tab', 'codex_engine', 'anton'] as const;
 export type StopHarness = typeof STOP_HARNESSES[number];
 export const STOP_OBSERVATION_OUTCOMES = [
   'authorized', 'force_authorized', 'dispatched', 'forced', 'no_row', 'dialog', 'force_offered',

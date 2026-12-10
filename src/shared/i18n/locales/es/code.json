@@ -1035,6 +1035,7 @@
       "noAgent": "No hay ningún agente de código disponible.",
       "modelRestricted": "Un administrador restringió este modelo. Elige otro modelo.",
       "addCredits": "Agrega créditos o elige un modelo disponible.",
+      "addCreditsMember": "Pide a un administrador de tu organización que agregue fondos, o elige un modelo disponible.",
       "noModels": "No hay modelos de código disponibles.",
       "chooseModel": "Elige un modelo para continuar.",
       "chooseFolder": "Elige una carpeta para continuar.",
@@ -1363,6 +1364,7 @@
   },
   "api": {
     "serviceStartFailed": "No se pudo iniciar el servicio local de Code.",
+    "serviceStopped": "Detuviste el backend local. Haz clic en \"Iniciar backend\" en Configuración › Backend para volver a iniciarlo.",
     "requestFailed": "Falló la solicitud de código ({status})",
     "outdatedBackend": "Esta versión de escritorio está conectada a un backend anterior que no admite el Modo Código. Reinicia la app con la versión correspondiente de cowork-server."
   },
@@ -1439,7 +1441,8 @@
     "thisModel": "Este modelo",
     "insufficientCredits": {
       "title": "{model} necesita créditos",
-      "body": "Agrega créditos o elige otro modelo y luego continúa en esta tarea."
+      "body": "Agrega créditos o elige otro modelo y luego continúa en esta tarea.",
+      "bodyMember": "Pide a un administrador de tu organización que agregue fondos, o elige otro modelo, y luego continúa en esta tarea."
     },
     "authFailed": {
       "title": "Tu inicio de sesión no corresponde a este servidor",
@@ -1455,23 +1458,31 @@
     },
     "allowanceExhausted": {
       "title": "Agotaste tu cupo incluido",
-      "body": "Agrega créditos para continuar ahora o espera a que se renueve el cupo, y luego continúa en esta tarea."
+      "body": "Agrega créditos para continuar ahora o espera a que se renueve el cupo, y luego continúa en esta tarea.",
+      "bodyMember": "Pide a un administrador de tu organización que agregue fondos, o espera a que se renueve el cupo, y luego continúa en esta tarea."
     },
     "windowBalanceOff": {
       "title": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}",
       "body": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo.",
       "bodyUntil": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyUntilMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
       "bodyFunds": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
-      "bodyUntilFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API."
+      "bodyFundsMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+      "bodyUntilFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "bodyUntilFundsMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
     },
     "notInTierBalanceOff": {
       "title": "{model} no está en tu plan",
       "body": "Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
-      "bodyFunds": "Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
+      "bodyMember": "Pide a un propietario de tu organización que active el uso del saldo.",
+      "bodyFunds": "Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API.",
+      "bodyFundsMember": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
     },
     "freeAirPaused": {
       "title": "Los modelos gratuitos están en pausa",
-      "body": "Se reanudan cuando se reinicie el presupuesto diario. Agrega créditos o elige otro modelo para continuar ahora."
+      "body": "Se reanudan cuando se reinicie el presupuesto diario. Agrega créditos o elige otro modelo para continuar ahora.",
+      "bodyMember": "Se reanudan cuando se reinicie el presupuesto diario. Pide a un administrador de tu organización que agregue fondos, o elige otro modelo para continuar ahora."
     },
     "notStarted": {
       "title": "La tarea no se inició",

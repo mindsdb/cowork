@@ -282,7 +282,8 @@
       "incompatible": "Le backend a répondu normalement, mais il s’agit d’une ancienne version incompatible ; il n’y a peut-être aucun journal d’erreurs.",
       "credentialClear": "Le backend s’est arrêté avant d’indiquer la raison : il n’y a donc aucun journal à envoyer.",
       "default": "Aucun journal n’a encore été enregistré : il n’y a rien à envoyer."
-    }
+    },
+    "crashLog": "Sortie du backend qui s’est arrêté à {time}"
   },
   "restartConfirm": {
     "confirm": "Redémarrer quand même",

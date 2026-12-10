@@ -1,17 +1,18 @@
 /*
  * The words an Agents row shows: its title, its picks, its state's own line,
- * what Cowork can't see of it, whether its records were deleted, its time in
- * its state, and its cost. `t` is
+ * what Cowork can't see of it, what it started without, whether its records
+ * were deleted, its time in its state, and its cost. `t` is
  * the `factoryAgents` translator and `inbox` the `factoryInbox` one, whose
  * time units, harness names and Ultracode tag the Inbox already shows.
  */
 import { PERMISSION_LABELS, isPermissionMode } from '../../code/permissions';
 import { effortLabel } from '../../code/reasoning';
 import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
 import type { SessionState } from '../../../../shared/factory-contract';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { dayLabel, duration, hoursAndMinutes, type Translate } from '../inbox/inboxLabels';
+import { ANTON_NAME, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
 import type { WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
@@ -51,24 +52,31 @@ export function workItemLabel(t: Translate, option: WorkItemOption, loaded: bool
   return loaded ? t('filters.otherAccountWorkItem') : t('filters.savedWorkItem');
 }
 
-/* "Claude Code" or "Codex", as the Agents list's rows and filter name them; a
-   harness this build doesn't name keeps its id. `t` is the `factoryAgents`
-   translator. */
+/* "Claude Code", "Codex" or "Anton", as the Agents list's rows and filter
+   name them; a harness this build doesn't name keeps its id. The product name
+   Anton stays as it is in every language (ANTON_NAME). `t` is the
+   `factoryAgents` translator. */
 export function harnessLabel(t: Translate, harness: string): string {
-  if (harness === 'anton') return 'Anton';
+  if (harness === 'anton') return ANTON_NAME;
   if (harness === 'codex_tab') return t('harnesses.codex_engine');
   return t('harnesses.' + harness, { defaultValue: harness });
 }
 
 /* "Claude Code · Opus 5.5 · High", or "Codex · GPT-6.1 Sol · High · Full
-   access" for a Codex agent, which also names its permission mode. */
-export function pickLine(t: Translate, agent: InboxAgent): string {
+   access" for a Codex agent, which also names its permission mode. An Anton
+   agent's line names its model alone, "Anton · Sonnet 5.5", as the Agents
+   board draws it, even when its chat picked an effort, and names the model as
+   Cowork's composer does (pickParts, from `models`, the composer's catalog). */
+export function pickLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
   const mode = agent.harness === 'codex_engine' && agent.permission_mode && isPermissionMode(agent.permission_mode)
     ? PERMISSION_LABELS[agent.permission_mode] : null;
   return [
-    agent.harness ? harnessLabel(t, agent.harness) : null,
-    agent.pick?.model ? modelName(agent.pick.model) : null,
-    agent.pick?.effort ? effortLabel(agent.pick.effort) : null,
+    ...pickParts({
+      harness: agent.harness,
+      model: agent.pick?.model,
+      harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+      effortName: agent.pick?.effort ? effortLabel(agent.pick.effort) : null,
+    }, models),
     mode,
   ].filter(Boolean).join(' · ');
 }
@@ -105,11 +113,13 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });
     case 'interrupted': return t('line.interrupted');
+    case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');
     case 'failed_exit': return args.exit_code === null ? t('line.failed') : t('line.failedExit', { code: args.exit_code });
     case 'trust_not_accepted': return t('line.trustNotAccepted');
     case 'managed_settings_rejected': return t('line.managedSettingsRejected');
     case 'task_deleted': return t('line.taskDeleted');
+    case 'chat_deleted': return t('line.chatDeleted');
     case 'archived': return t('line.archived');
     default: return null;
   }
@@ -181,6 +191,14 @@ export function watchLine(t: Translate, agent: InboxAgent): string | null {
   }
   const parts = [asks, unavailable].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;
+}
+
+/* "Started without Cowork's sideload flags, so Cowork sees its terminal
+   only", from the row's tools_cause. Its own line beside any watch line: the
+   agent's hooks still reach Cowork, so its state reads as usual. Null for a
+   row that started with them. */
+export function toolsLine(t: Translate, agent: InboxAgent): string | null {
+  return agent.tools_cause ? t('tools.causes.' + agent.tools_cause) : null;
 }
 
 /* "Records deleted · its findings and PRs stay" once the user deleted the

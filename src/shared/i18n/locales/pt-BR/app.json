@@ -282,7 +282,8 @@
       "incompatible": "O backend respondeu normalmente, mas é uma versão antiga incompatível; pode não haver log de erros.",
       "credentialClear": "O backend parou antes de escrever o motivo, então não há log para enviar.",
       "default": "Nenhum log foi capturado ainda, então não há nada para enviar."
-    }
+    },
+    "crashLog": "Saída do backend que parou às {time}"
   },
   "restartConfirm": {
     "confirm": "Reiniciar mesmo assim",

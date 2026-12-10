@@ -16,6 +16,7 @@ import {
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import { authFetch, BASE } from '../../api';
+import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record } from '../health/parseHelpers';
 import { count } from '../inbox/inboxModel';
@@ -24,14 +25,10 @@ import { isAgentHarness, type AgentsPreferences } from './agentsModel';
 /* cowork-server's window routes. */
 export const AGENTS_PREFERENCES_PATH = '/factory/agents/preferences';
 
-/* The contract's paths start at the sidecar's root, and BASE (../../api)
-   already ends in this prefix. */
-const API_PREFIX = '/api/v1';
-
-/* A contract path for one agent, under BASE, its id encoded as one path
-   segment. */
-function sessionRoute(contractPath: string, sessionId: string): string {
-  return contractPath.slice(API_PREFIX.length).replace('{session_id}', () => encodeURIComponent(sessionId));
+/** A contract path for one agent, under BASE, its id encoded as one path
+    segment. */
+export function sessionRoute(contractPath: ContractPath<`factory/sessions/{session_id}/${string}`>, sessionId: string): string {
+  return underBase(contractPath).replace('{session_id}', () => encodeURIComponent(sessionId));
 }
 
 export function closeCheckPath(sessionId: string): string {

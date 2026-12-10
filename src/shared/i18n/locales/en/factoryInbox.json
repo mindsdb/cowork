@@ -306,5 +306,35 @@
     "publishPending": "Your decision is waiting to be written to memory. Retry to finish saving.",
     "replacementChanged": "The rule you wanted to replace changed. Review the card again before saving.",
     "readOnlyScope": "New agents can only read lessons saved to this project. Deselect the global lesson to continue."
+  },
+  "memoryChange": {
+    "pending": "Another memory update is still being saved. Try again when it finishes.",
+    "retryRevert": "Retry Revert",
+    "title": {
+      "rules": "Your rules changed outside Cowork",
+      "lessons": "Your lessons changed outside Cowork",
+      "profile": "Your profile changed outside Cowork"
+    },
+    "slot": {
+      "rules": "rules",
+      "lessons": "lessons",
+      "profile": "profile"
+    },
+    "writer": "A program on this Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {may have edited} other {edited}} this project’s {slot} {time}. Keep the change, or go back to your last version.",
+      "global": "{writer} {attribution, select, suspected {may have edited} other {edited}} your global {slot} {time}. Keep the change, or go back to your last version.",
+      "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork."
+    },
+    "see": "See the change",
+    "hide": "Hide the change",
+    "revert": "Revert",
+    "keep": "Keep",
+    "noDifferences": "This version matches the comparison version.",
+    "initialSnapshot": "Compared with the initial snapshot.",
+    "removed": "The file was removed.",
+    "revertReached": "The Revert already changed the file. Retry Revert to finish it.",
+    "changed": "The file changed again. Review the latest change before answering.",
+    "failed": "The answer could not be saved. Try again."
   }
 }

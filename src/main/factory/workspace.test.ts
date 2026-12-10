@@ -32,18 +32,20 @@ describe('the saved workspace', () => {
     const store = new WorkspaceStore(() => ({ root, orgId }));
     const first = store.read();
     expect(first.layout).toBeNull();
-    store.save(first.scope, layout);
+    store.save(first.scope, { ...layout, mode: 'factory' });
     orgId = 'new-org';
     expect(() => store.save(first.scope, layout)).toThrow('changed account');
     const second = store.read();
     expect(second.layout).toBeNull();
-    store.save(second.scope, { ...layout, activePane: 0, splitFraction: .6 });
+    store.save(second.scope, { ...layout, mode: 'code', activePane: 0, splitFraction: .6 });
     orgId = null;
     const relaunch = new WorkspaceStore(() => ({ root, orgId }));
-    expect(relaunch.read().layout).toMatchObject({ activePane: 1, splitFraction: .4, recent: [right.key, left.key] });
+    expect(relaunch.read().layout).toMatchObject({ mode: 'factory', activePane: 1, splitFraction: .4, recent: [right.key, left.key] });
     expect(relaunch.read().layout?.panes.map(pane => pane.active)).toEqual([left.key, right.key]);
     expect(readFileSync(path.join(root, 'factory-workspace.json'), 'utf8')).not.toContain('Do not store titles');
     expect(() => relaunch.save(first.scope, layout)).toThrow('changed account');
+    orgId = 'new-org';
+    expect(relaunch.read().layout?.mode).toBe('code');
   });
 
   it('preserves the last good file on invalid input or an unreadable file', () => {
@@ -54,6 +56,7 @@ describe('the saved workspace', () => {
     const saved = readFileSync(file, 'utf8');
     for (const wrong of [
       { ...layout, activePane: 2 },
+      { ...layout, mode: 'unknown' },
       { ...layout, panes: [...layout.panes, layout.panes[0]] },
       { ...layout, panes: [layout.panes[0], layout.panes[0]] },
       { ...layout, recent: ['gone'] },

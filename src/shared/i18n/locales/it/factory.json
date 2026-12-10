@@ -288,6 +288,7 @@
       "answered": "Risposta ricevuta",
       "allowed": "Consentita da te una volta",
       "answered_in_tab": "L’agente segnala di aver proseguito",
+      "answeredInChat": "Risposta data nella chat dell’agente",
       "withdrawn": "Ritirata",
       "answerUnconfirmed": "Impossibile confermare quale risposta sia stata applicata",
       "restarted": "Cowork si è riavviato",
@@ -353,6 +354,16 @@
       "answeredSentence": "Tu: {answer} Riportato nel risultato.",
       "closed": "Questa domanda è già chiusa.",
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
+    },
+    "anton": {
+      "asks": "Anton chiede: {question}",
+      "asked": "Anton ha chiesto: {question}",
+      "waitsQuestion": "Anton attende ancora {minutes, plural, one {# min} other {# min}}, poi termina il suo turno senza risposta · Più tempo aggiunge 5 minuti",
+      "waitsApproval": "Anton attende ancora {minutes, plural, one {# min} other {# min}}, poi prosegue senza la modifica · Più tempo aggiunge 5 minuti",
+      "moreTime": "Più tempo",
+      "moreTimeFailed": "Cowork non ha potuto aggiungere altro tempo.",
+      "expiredQuestion": "Scaduta alle {time} · Anton è stato informato che non è arrivata alcuna risposta",
+      "expiredApproval": "Scaduta alle {time} · Anton ha proseguito senza la modifica"
     }
   },
   "reader": {
@@ -541,7 +552,8 @@
       "claude_below_2_1_310": "Aggiorna Claude Code per registrare per intero i subagenti e le scritture nella cache",
       "claude_below_2_1_337": "Claude Code deve essere aggiornato prima che tu possa rispondere alle richieste di {agent} dalla Posta in arrivo.",
       "effort_env_exported": "La tua shell imposta CLAUDE_CODE_EFFORT_LEVEL, che sostituisce l’impegno scelto per {agent}.",
-      "shim_missing": "Manca {helpers} nella cartella bin di Cowork, quindi {agent} funziona senza alcuni hook e strumenti di Cowork."
+      "shim_missing": "Manca {helpers} nella cartella bin di Cowork, quindi {agent} funziona senza alcuni hook e strumenti di Cowork.",
+      "sideload_no_worktree": "Le competenze e gli strumenti di Cowork non possono essere caricati: la tua organizzazione disattiva le opzioni di sideload di Claude Code e questo progetto non ha un repository da cui caricarli. {agent} parte senza di essi."
     },
     "refusals": {
       "row_pending": "L’agente è stato avviato. Cowork sta salvando la sua scheda.",
@@ -581,7 +593,8 @@
       "spawn_failed": "Claude Code non è partito",
       "branch_missing": "Cowork non ha creato il branch dell’elemento di lavoro prima di questo avvio",
       "port_name_reserved": "un nome di porta del progetto sostituirebbe una variabile necessaria all’agente",
-      "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata"
+      "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata",
+      "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Avvia di nuovo per vedere l’avviso"
     }
   },
   "workspace": {

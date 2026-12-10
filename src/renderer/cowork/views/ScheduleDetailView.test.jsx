@@ -383,11 +383,15 @@ describe('ScheduleDetailView — controls by state', () => {
     expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
   });
 
-  it('says a task that can never run can\'t run, with no switch to resume it', async () => {
-    setup({ task: { ...TASK, state: 'disabled', actions: [] } });
+  it.each([
+    ['recurring', { cadence: 'daily', enabled: false }],
+    ['one-off', { cadence: 'once', enabled: false }],
+  ])('says a %s task that can never run can\'t run, with nothing to resume or run', async (_kind, fields) => {
+    setup({ task: { ...TASK, ...fields, state: 'disabled', actions: [] } });
     const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
     expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
     expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run now' })).not.toBeInTheDocument();
     expect(screen.getByText('Can’t run')).toBeInTheDocument();
   });
 

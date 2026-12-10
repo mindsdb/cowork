@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { authFetch } from '../../api';
+import { authFetch, submitAnswer } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { factoryLaunch } from '../../../platform/host';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
@@ -19,7 +21,7 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
   AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
 }));
@@ -61,10 +63,11 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
-  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage }: {
+  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
   onCapture?: () => void; onOpen?: () => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
+  models?: ModelPickerSource[];
 }) {
   const inbox = useFactoryInbox({ enabled: inboxEnabled, storeKey, onOpen });
   const lines = useIgnoredEnvLines(true, true);
@@ -75,7 +78,8 @@ function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectN
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} onCapture={onCapture} />}
     </nav>
-    <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage} />}</main>
+    <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage}
+      models={models} />}</main>
   </>;
 }
 
@@ -294,6 +298,32 @@ describe('the side bar', () => {
     expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
   });
 
+  /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
+     row for it, unlike an MCP coordinator's question (above). */
+  it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
+    state = snapshot({ open_asks: [ask('anton-coordinator', {
+      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      conversation_id: 'coordinator-1', question_id: 'ask:1', summary: 'Which milestone comes first?', expiry_effect: 'model_told',
+      expires_at: minutesAgo(-10), questions: [{ text: 'Which milestone comes first?', options: [], multi_select: false, is_other: true }],
+    })], sessions: [agent('coordinator-1', null, { harness: 'anton', flow_agent: 'coordinator', name: 'Anton' })] });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      const lines = useIgnoredEnvLines(true, true);
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return <>
+        <nav aria-label="Test sidebar"><InboxSidebarSection inbox={inbox} active visible envLines={lines} /></nav>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} /></main>
+      </>;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+    expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+    expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull();
+    expect(screen.queryByText('Which milestone comes first?')).toBeNull();
+  });
+
   it.each(['codex_engine', 'codex_tab', 'claude_code'] as const)('opens the expired %s question in its session', async harness => {
     const question = ask('coordinator-question', {
       kind: 'question', harness, session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -340,6 +370,42 @@ describe('the side bar', () => {
     await userEvent.click(within(screen.getByRole('list', { name: 'Needs you' })).getByRole('button', { name: /A asks/ }));
     expect(screen.queryByText('Which commit?')).toBeNull();
   });
+
+  it.each(['work item page', 'agent tab'])(
+    'shows an Anton ask that a quit withdrew as Cowork restarted on the %s, from the snapshot alone',
+    async surface => {
+      /* A window that loads after a quit and relaunch never hears the
+         ask.withdrawn, so only the snapshot names the close: its
+         recent_restarted_asks, as FactoryState in cowork-server's
+         cowork/factory/schemas.py sends it. */
+      const withdrawn = ask('anton-1', {
+        kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 30,
+        conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(1), expiry_effect: 'model_told',
+        questions: [{ text: 'Which database?', multi_select: false, is_other: true,
+          options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+        state: 'withdrawn', withdrawal_reason: 'Cowork restarted', closed_at: minutesAgo(4),
+      });
+      state.open_asks = [];
+      state.sessions[0] = agent('a1', 'wi_1', { name: 'answer-1', flow_agent: 'answer', harness: 'anton', state: 'interrupted',
+        group: 'stopped', line_code: 'interrupted' });
+      state.recent_restarted_asks = [withdrawn];
+      vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([]);
+      function AgentTab() {
+        const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+        return <FactoryAgentTab sessionId="a1" inbox={inbox} active onOutcome={() => {}} onClose={() => {}} />;
+      }
+      render(surface === 'agent tab' ? <AgentTab /> : <Window storeKey="account-1" />);
+      await openStream();
+      if (surface === 'work item page') {
+        const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+        await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
+      }
+      expect(await screen.findByText(/· Cowork restarted$/)).toBeVisible();
+      expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
+      expect(screen.queryByText(/Anton waits/)).toBeNull();
+    });
 
   it('keeps an arriving coordinator card below the work-item rows while the pointer is over a row', async () => {
     render(<Window storeKey="account-1" />);
@@ -391,6 +457,30 @@ describe('the side bar', () => {
     const posts = calls.mock.calls.filter(([, options]) => options?.method === 'POST');
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: ['part b'], text: null }] });
+  });
+
+  it("answers an Anton agent's question on its work item's page as given in the Inbox, on Anton's own route", async () => {
+    /* As cowork-server's anton_stream adapter opens it: the agent's
+       session is its chat, and each option carries Anton's value. */
+    const question = ask('anton-1', {
+      kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'a1', work_item_id: 'wi_1', opened_seq: 40,
+      conversation_id: 'a1', question_id: 'ask:1', summary: 'Which database?', expires_at: minutesAgo(-4), expiry_effect: 'model_told',
+      questions: [{ text: 'Which database?', multi_select: false, is_other: true,
+        options: [{ label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+    });
+    state.open_asks = [question];
+    state.sessions = state.sessions.map(row => row.session_id === 'a1' ? { ...row, harness: 'anton' } : row);
+    vi.mocked(submitAnswer).mockResolvedValue({ accepted: true });
+    render(<Window storeKey="account-1" />);
+    await openStream();
+    const needsYou = await screen.findByRole('list', { name: 'Needs you' });
+    await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
+    const choice = await screen.findByRole('button', { name: 'Postgres' });
+    await waitFor(() => expect(choice).toBeEnabled());
+    await userEvent.click(choice);
+    await waitFor(() => expect(submitAnswer).toHaveBeenCalledOnce());
+    expect(submitAnswer).toHaveBeenCalledWith('a1', 'ask:1', { values: ['pg'] }, { source: 'inbox', signal: expect.any(AbortSignal) });
+    expect(vi.mocked(authFetch).mock.calls.filter(([, options]) => options?.method === 'POST')).toEqual([]);
   });
 
   it('keeps an opening seen while collapsed pending until its drawer row is on screen', async () => {
@@ -1036,6 +1126,17 @@ describe('Work items and the work item page', () => {
     } finally { stop(); }
   });
 
+  it("names an Anton agent on its work item's page as the Agents list does: Anton, the composer's model name and no effort", async () => {
+    state = fourGroups();
+    state.sessions[1] = agent('b1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', harness: 'anton', state: 'idle', group: 'idle',
+      pick: { model: 'gpt-sol-6-1', effort: 'high' } });
+    render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    await userEvent.click(await sidebar.findByRole('button', { name: /B runs/ }));
+    const main = within(screen.getByRole('main'));
+    expect(main.getByRole('button', { name: 'Answer · Anton · GPT-6.1 Sol · Idle' })).toBeVisible();
+  });
+
   it('opens the page from a row, shows the same page on a second click, and lays out its chips, description, agents and folded Details', async () => {
     state = fourGroups();
     state.work_items[1] = workItem(2, { title: 'B runs', session_ids: ['b1', 'b2', 'b3', 'b4'], priority: 2, notes_page_id: 'note-2',
@@ -1153,14 +1254,14 @@ it("opens the work item's page from its title in a Library page's byline", async
 it("says the Inbox is loading, or failed with Retry, for a page opened before the Inbox loads", async () => {
   const retry = vi.fn();
   const { rerender } = render(<WorkItemPage entry={undefined} load={{ loading: true, failed: false, snapshot: null, retry }}
-    titleOf={() => undefined} />);
+    titleOf={() => undefined} models={undefined} />);
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
-    titleOf={() => undefined} />);
+    titleOf={() => undefined} models={undefined} />);
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: false, snapshot: snapshot(), retry }}
-    titleOf={() => undefined} />);
+    titleOf={() => undefined} models={undefined} />);
   expect(screen.getByRole('heading', { name: 'This work item isn’t in the Inbox.' })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
 });
@@ -1168,13 +1269,13 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
 it('shows no breadcrumb while loading or after a failed load, and no empty box or Agents section for a bare work item', () => {
   const retry = vi.fn();
   const { rerender } = render(<WorkItemPage entry={undefined} load={{ loading: true, failed: false, snapshot: null, retry }}
-    titleOf={() => undefined} />);
+    titleOf={() => undefined} models={undefined} />);
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
-    titleOf={() => undefined} />);
+    titleOf={() => undefined} models={undefined} />);
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
   const [entry] = buildEntries(snapshot({ work_items: [workItem(1, { priority: 0, due: null, notes_page_id: null })], sessions: [] }));
-  rerender(<WorkItemPage entry={entry} titleOf={() => undefined} />);
+  rerender(<WorkItemPage entry={entry} titleOf={() => undefined} models={undefined} />);
   expect(screen.queryByRole('button', { name: 'Work items' })).toBeNull();
   expect(screen.getByRole('button', { name: 'No priority' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Set due date' })).toBeVisible();
@@ -1187,7 +1288,7 @@ it("shows where a captured work item came from beside its times", async () => {
   const entries = buildEntries(snapshot({ work_items: [workItem(1, {
     origin: { page_id: null, session_id: null, url: 'https://github.com/example/repo/issues/7', line: null },
   })] }));
-  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} />);
+  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
   await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
   expect(screen.getByText('Captured from')).toBeVisible();
   expect(screen.getByRole('link', { name: 'https://github.com/example/repo/issues/7' })).toBeVisible();
@@ -1198,7 +1299,7 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'linear', ref: 'ENG-1', url: 'https://linear.app/example/issue/ENG-1' },
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
-  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} />);
+  render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
   await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
   expect(screen.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
   expect(screen.queryByRole('link', { name: 'PR 2' })).toBeNull();
@@ -1224,4 +1325,44 @@ it('filters work items by open rules, shows their chip and opens the card on an 
   expect(within(main).getByRole('button', { name: 'Rules' })).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(within(main).getByRole('button', { name: 'B runs' }));
   expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
+});
+
+it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {
+  const row = ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: true } });
+  state = snapshot({ open_asks: [row], work_items: [
+    workItem(1), workItem(2), workItem(3, { project_id: 'p2' }), workItem(4, { state: 'done' }),
+  ] });
+  const prior = vi.mocked(authFetch).getMockImplementation()!;
+  vi.mocked(authFetch).mockImplementation(async (url, init) => {
+    if (url.endsWith('/factory/asks/mem1/answer') && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ decision: 'keep', external_version_id: '3' });
+      state = { ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 };
+      return json({ ask_id: 'mem1', state: 'answered' });
+    }
+    return prior(url, init);
+  });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  expect(main.getByRole('button', { name: 'Work item 1' })).toBeVisible();
+  expect(main.getByRole('button', { name: 'Work item 2' })).toBeVisible();
+  expect(main.queryByRole('button', { name: 'Work item 3' })).toBeNull();
+  expect(main.queryByRole('button', { name: /rule to review/i })).toBeNull();
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await userEvent.click(main.getByRole('button', { name: 'Work item 2' }));
+  const updated = { ...row, refused_at: new Date().toISOString(), memory_change: { ...row.memory_change!, external_version_id: '3', suspected_writer: 'Build' } };
+  await frame({ ...state, open_asks: [updated], as_of_seq: state.as_of_seq + 1 }, 'ask.updated', {
+    ask_id: row.ask_id, opened_seq: row.opened_seq, external_version_id: '3',
+  });
+  expect(await main.findByText(/Build may have edited/)).toBeVisible();
+  expect(main.getByText('An answer came from outside this window. Cowork refused it.')).toBeVisible();
+  expect(main.getAllByRole('heading', { name: 'Your rules changed outside Cowork' })).toHaveLength(1);
+  await userEvent.click(main.getByRole('button', { name: 'Keep' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Keep' })).toBeNull());
+  await userEvent.click(within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name: 'Inbox' }));
+  await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
 });

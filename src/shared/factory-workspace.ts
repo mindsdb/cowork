@@ -9,7 +9,10 @@ export interface WorkspaceLocation {
   section?: 'chat' | 'terminal' | 'messages';
 }
 
+export type WorkspaceMode = 'cowork' | 'code' | 'factory';
+
 export interface SavedWorkspace {
+  mode?: WorkspaceMode;
   panes: { tabs: { key: string; history: WorkspaceLocation[]; index: number }[]; active: string | null }[];
   activePane: number;
   splitFraction: number;
@@ -94,5 +97,7 @@ export function savedWorkspace(value: unknown): SavedWorkspace {
   });
   if (!Array.isArray(value.recent) || !value.recent.every((key: unknown) => text(key) && keys.has(key))
     || new Set(value.recent).size !== value.recent.length) return invalid();
-  return { panes, activePane: value.activePane, splitFraction: value.splitFraction, recent: [...value.recent] };
+  const mode = value.mode;
+  if (mode !== undefined && mode !== 'cowork' && mode !== 'code' && mode !== 'factory') return invalid();
+  return { ...(mode === undefined ? {} : { mode }), panes, activePane: value.activePane, splitFraction: value.splitFraction, recent: [...value.recent] };
 }

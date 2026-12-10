@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem } from '../renderer/cowork/factory/asks/types';
+import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -17,6 +17,7 @@ import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
   COWORK_MCP_SERVER,
+  COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
   CLAUDE_EFFORT_LEVELS,
   isOneOf,
@@ -67,6 +68,11 @@ import {
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   ANSWER_REFUSALS,
+  ANSWER_SOURCE_HEADER,
+  ANSWER_SOURCE_INBOX,
+  ASK_MORE_TIME_PATH,
+  ASK_USER_EXTENDED_EVENT,
+  MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
@@ -145,8 +151,10 @@ import {
   type TrayPrompt, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type SessionEndRequest,
   type AgentViewRequest,
+  COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
 } from './factory-contract';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
+import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
@@ -155,7 +163,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
   type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -404,6 +412,25 @@ describe('the factory launch contract with the sidecar', () => {
     expect(SESSION_CLOSE_KEEP_PATH).toBe('/api/v1/factory/sessions/{session_id}/close-request/keep');
   });
 
+  it('pins every harness Stop now and Stop all reach, Anton included', () => {
+    expect(STOP_HARNESSES).toEqual(['claude_code', 'codex_tab', 'codex_engine', 'anton']);
+  });
+
+  it('pins the header that marks an answer to Anton as given in the Inbox', () => {
+    expect(ANSWER_SOURCE_HEADER).toBe('X-Cowork-Answer-Source');
+    expect(ANSWER_SOURCE_INBOX).toBe('inbox');
+  });
+
+  /* The waits lines state More time's minutes in words, so a new
+     MORE_TIME_SECONDS needs new copy in every locale. */
+  it("pins More time's route, its seconds, the copy that states them, and the frame it puts on the chat's stream", () => {
+    expect(ASK_MORE_TIME_PATH).toBe('/api/v1/factory/asks/{ask_id}/more-time');
+    expect(MORE_TIME_SECONDS).toBe(300);
+    expect(english.asks.anton.waitsQuestion).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(english.asks.anton.waitsApproval).toContain(`More time adds ${MORE_TIME_SECONDS / 60} minutes`);
+    expect(ASK_USER_EXTENDED_EVENT).toBe('response.ask_user_extended');
+  });
+
   it("pins the records routes, their refusals, the cleanup failure, the pending delete marker, Code's refusal of a deleted engine agent and the header that names a refusal's code", () => {
     expect(SESSION_RECORDS_PATH).toBe('/api/v1/factory/sessions/{session_id}/records');
     expect(FACTORY_RECORDS_PATH).toBe('/api/v1/factory/records');
@@ -537,7 +564,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness_session_id: tab.harness_session_id, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       model: 'claude-sonnet-5-5', effort: 'xhigh', ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits',
       permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: { PORT: 41000 },
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true, ports: { PORT: 41000 },
     } satisfies RelaunchAnswer;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
@@ -820,7 +847,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }],
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -941,6 +968,27 @@ describe('the factory launch contract with the sidecar', () => {
     }
   }, 30000);
 
+  it.skipIf(!sidecar)('matches the paired sidecar’s sideload route, answer, tools values, row cause and session folder variable', () => {
+    const answer = { sideload_locked: true, project_folder: false } satisfies SideloadAnswer;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract, mcp_bridge, session_state',
+      'answer = contract.SideloadAnswer.model_validate(json.load(sys.stdin))',
+      'print(json.dumps([contract.SIDELOAD_PATH, list(contract.SideloadAnswer.model_fields), answer.model_dump(mode="json"),',
+      '                  get_args(contract.CoworkTools), get_args(contract.HostedTabSpawned.model_fields["cowork_tools"].annotation),',
+      '                  get_args(session_state.ToolsCause), contract.SESSION_FOLDER_ENV, mcp_bridge.SESSION_FOLDER_ENV]))',
+    ].join('\n')], { encoding: 'utf8', input: JSON.stringify(answer), timeout: 25_000 });
+    const [path, fields, parsed, tools, spawnedTools, causes, folderEnv, bridgeEnv] = JSON.parse(output);
+    expect(path).toBe(SIDELOAD_PATH);
+    expect(fields.sort()).toEqual(Object.keys(answer).sort());
+    expect(parsed).toEqual(answer);
+    expect(tools).toEqual([...COWORK_TOOLS]);
+    expect(spawnedTools).toEqual([...COWORK_TOOLS]);
+    expect(causes).toEqual([...TOOLS_CAUSES]);
+    expect([folderEnv, bridgeEnv]).toEqual([COWORK_SESSION_FOLDER_ENV, COWORK_SESSION_FOLDER_ENV]);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s event sources', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
@@ -949,6 +997,32 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(get_args(EventSource)))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...EVENT_SOURCES]);
+  }, 30_000);
+
+  /* A header or source renamed on one side records every Inbox answer to
+     Anton as given in the agent's tab, without an error. A renamed extend
+     frame lets the chat's idle window cut a question More time extended, and
+     a renamed path takes More time's window proof away. CancelRequest ignores
+     a field it doesn't declare, so a renamed run guard would let Stop cancel
+     whatever turn the chat runs now. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s Anton answer, More time and cancel names', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.streaming.turn_observers import ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT',
+      'from cowork.factory.anton_asks import MORE_TIME_SECONDS',
+      'from cowork.factory.contract import ASK_MORE_TIME_PATH',
+      'from cowork.api.v1.endpoints.responses import CancelRequest',
+      'print(json.dumps([ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS,',
+      '  ASK_MORE_TIME_PATH, list(CancelRequest.model_fields)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [header, source, extended, seconds, moreTime, cancelFields] =
+      JSON.parse(output) as [string, string, string, number, string, string[]];
+    expect([header, source, extended, seconds, moreTime]).toEqual([
+      ANSWER_SOURCE_HEADER, ANSWER_SOURCE_INBOX, ASK_USER_EXTENDED_EVENT, MORE_TIME_SECONDS, ASK_MORE_TIME_PATH,
+    ]);
+    /* Every field desktop main posts, which the type checker holds to AntonCancelRequest's keys. */
+    const posted = Object.keys({ conversation_id: true, expected_run_id: true } satisfies Record<keyof AntonCancelRequest, true>);
+    expect(cancelFields).toEqual(expect.arrayContaining(posted));
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s answer refusals', () => {
@@ -971,8 +1045,29 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([...ENGINE_WITHDRAWALS]);
   }, 30_000);
 
+  it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
+    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
+      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    } satisfies Required<MemoryChange>;
+    const answers = (['keep', 'revert'] as const).map(decision =>
+      ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.ask_records import MemoryChange',
+      'from cowork.factory.memory_change_asks import MemoryChangeAnswer, MemoryChangeDiff',
+      'from cowork.factory.ask_routes import get_memory_change_diff, router',
+      'change, answers = json.load(sys.stdin)',
+      'route = next(r for r in router.routes if r.endpoint is get_memory_change_diff)',
+      'diff = MemoryChangeDiff(external_version_id=change["external_version_id"], diff=change["diff"])',
+      'print(json.dumps([MemoryChange.model_validate(change).model_dump(mode="json"), diff.model_dump(),',
+      '    [MemoryChangeAnswer.model_validate(a).model_dump() for a in answers], route.path, sorted(route.methods)]))',
+    ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
+      '/asks/{ask_id}/memory-change/diff', ['GET']]);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
-    const option = { label: 'peg', description: null } satisfies AskOption;
+    const option = { label: 'peg', description: null, value: null } satisfies AskOption;
     const question = { text: 'Which parser?', options: [option], multi_select: false, is_other: true } satisfies AskQuestion;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',

@@ -123,7 +123,8 @@
     "cancel": "Annulla",
     "confirm": "Ripristina",
     "restoring": "Ripristino…",
-    "restoreFailed": "Impossibile ripristinare la versione {version}. Riprova."
+    "restoreFailed": "Impossibile ripristinare la versione {version}. Riprova.",
+    "restoreRefused": "Impossibile ripristinare la versione {version}: {reason}."
   },
   "diff": {
     "title": "Versione {before} e versione {after}",
@@ -131,6 +132,83 @@
     "loading": "Caricamento del confronto…",
     "loadError": "Impossibile caricare il confronto.",
     "unchangedLines": "{count, plural, one {# riga invariata} other {# righe invariate}}"
+  },
+  "edit": {
+    "view": "Vista",
+    "read": "Leggi",
+    "edit": "Modifica",
+    "loadingEditor": "Caricamento dell’editor…",
+    "editorLabel": "Markdown",
+    "hint": "Stai modificando «{title}». Premi Esc, poi Tab, per uscire dall’editor.",
+    "saved": "Salvato, versione {version}",
+    "notSaved": "Non salvato: {reason}",
+    "restored": "Bozza non salvata ripristinata ({time}).",
+    "discard": "Scarta",
+    "draftFull": "La tua bozza non viene conservata su questo computer perché lo spazio di archiviazione di questa finestra è pieno. Salva per conservare le modifiche.",
+    "draftUnavailable": "La tua bozza non viene conservata su questo computer perché questa finestra non può usare il suo spazio di archiviazione. Salva per conservare le modifiche.",
+    "closingNotSaved": "Impossibile salvare le modifiche a «{title}». Cowork conserva la bozza e la ripristina quando riapri la pagina.",
+    "baseByline": "Tu · la tua modifica parte da qui",
+    "baseSide": "Versione {version} · tu",
+    "phrases": {
+      "controlCharacter": "Carattere di controllo",
+      "selectionDeleted": "Selezione eliminata",
+      "names": {
+        "null": "nullo",
+        "bell": "campanello",
+        "backspace": "backspace",
+        "newline": "avanzamento riga",
+        "verticalTab": "tabulazione verticale",
+        "carriageReturn": "ritorno carrello",
+        "escape": "escape",
+        "zeroWidthSpace": "spazio a larghezza zero",
+        "leftToRightMark": "segno da sinistra a destra",
+        "rightToLeftMark": "segno da destra a sinistra",
+        "lineSeparator": "separatore di riga",
+        "paragraphSeparator": "separatore di paragrafo",
+        "leftToRightOverride": "forzatura da sinistra a destra",
+        "rightToLeftOverride": "forzatura da destra a sinistra",
+        "leftToRightIsolate": "isolamento da sinistra a destra",
+        "rightToLeftIsolate": "isolamento da destra a sinistra",
+        "popDirectionalIsolate": "fine dell’isolamento direzionale",
+        "zeroWidthNoBreakSpace": "spazio unificatore a larghezza zero",
+        "objectReplacement": "sostituzione di oggetto"
+      }
+    },
+    "reasons": {
+      "unreachable": "Cowork non riesce a raggiungere la raccolta",
+      "timeout": "la raccolta non ha risposto in tempo",
+      "too_large": "la pagina supera {limit} MB",
+      "window_proof_required": "questa finestra non può dimostrare di avere il permesso di scrivere",
+      "page_file_read_only": "il file della pagina è di sola lettura",
+      "disk_full": "il disco è pieno",
+      "store_busy": "la raccolta è occupata; riprova tra un momento",
+      "page_file_not_text": "il file della pagina non è testo UTF-8 valido",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della pagina",
+      "page_file_too_large": "il file della pagina è troppo grande",
+      "page_file_link": "il file della pagina è un collegamento simbolico",
+      "not_found": "la pagina non esiste più",
+      "invalid": "la raccolta ha rifiutato il testo",
+      "outdated": "la raccolta è più vecchia di questa finestra e non può salvare le modifiche",
+      "unknown": "si è verificato un errore"
+    },
+    "newer": {
+      "session": "{writer} ha salvato la versione {version} mentre stavi modificando.",
+      "external": "Una modifica al di fuori di Cowork ha salvato la versione {version} mentre stavi modificando.",
+      "externalSuspected": "Una modifica al di fuori di Cowork, forse fatta da {writer}, ha salvato la versione {version} mentre stavi modificando.",
+      "user": "Hai salvato la versione {version} mentre stavi modificando.",
+      "showDiff": "Mostra le differenze",
+      "merge": "Unisci",
+      "mergeFailed": "Impossibile caricare le versioni da unire. Riprova.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "Unione interrotta: tu e {writer} avete modificato le stesse righe. Ogni conflitto è segnato.",
+      "external": "Unione interrotta: tu e una modifica al di fuori di Cowork avete modificato le stesse righe. Ogni conflitto è segnato.",
+      "user": "Unione interrotta: la tua bozza e un altro tuo salvataggio hanno modificato le stesse righe. Ogni conflitto è segnato.",
+      "back": "Torna alla bozza",
+      "yourDraft": "La tua bozza",
+      "mark": "Conflitto:"
+    }
   },
   "add": {
     "button": "Aggiungi alla raccolta",

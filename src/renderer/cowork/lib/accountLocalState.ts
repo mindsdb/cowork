@@ -10,6 +10,7 @@
  * Web gets the same protection: org mode scopes the server, but two accounts
  * used in one browser profile still share this origin's localStorage.
  */
+import { forgetPageDrafts } from '../factory/library/pageDraft';
 
 // Which account the state in this origin belongs to.
 const LAST_ACCOUNT_STORAGE_NAME = 'anton.lastAccount';
@@ -33,9 +34,16 @@ const ACCOUNT_SCOPED_PREFIXES = [
   'anton.orgBrandingCache', // orgBrandingCache.js — first-paint org branding
   'anton:pinned-projects', // ProjectsView.jsx — which projects were pinned
   'cowork:home-task-seen', // finishedTasks.js + useSeenMarks.ts — which finished tasks Home has shown as seen
+  'cowork:library-page-draft:', // factory/library/pageDraft.ts: unsaved Library page edits, per page and base version
   'mindshub-code:last-project', // useCodeProjects.ts — last code project opened
   'mindshub-code:last-folder', // useNewTaskDraft.ts — last folder-only task's folder
   'mindshub-code-terminal:', // TaskTerminal.tsx — per coding session, one each
+];
+
+// sessionStorage keys holding account data. sessionStorage outlives a
+// same-tab sign-out redirect, so these need clearing too.
+const SESSION_SCOPED_KEYS = [
+  'cowork.artifactAudiences.v1', // useArtifactAudiences.js — who each restricted artifact reaches
 ];
 
 function isAccountScoped(key: string): boolean {
@@ -138,6 +146,7 @@ export function purgeStaleAccountState(
         if (key && isAccountScoped(key)) doomed.push(key);
       }
       for (const key of doomed) store.removeItem(key);
+      forgetPageDrafts(); // pageDraft.ts: a pending Library draft write would put a removed draft back
       removed = doomed.length;
     }
     store.setItem(LAST_ACCOUNT_STORAGE_NAME, accountId);
@@ -197,6 +206,7 @@ export function purgeOrganizationScopedState(
         if (key && isAccountScoped(key)) doomed.push(key);
       }
       for (const key of doomed) store.removeItem(key);
+      forgetPageDrafts(); // pageDraft.ts: a pending Library draft write would put a removed draft back
       removed = doomed.length;
     }
     store.setItem(LAST_ORGANIZATION_KEY, organizationId);
@@ -204,6 +214,49 @@ export function purgeOrganizationScopedState(
   } catch {
     return false;
   }
+}
+
+/**
+ * Drop this origin's account-scoped state and its owner markers at sign-out.
+ * Returns how many keys were removed.
+ *
+ * The purges above wait for a different account to sign in, which leaves the
+ * previous account's conversations and drafts readable in a shared browser
+ * until then. Sign-out on web removes them at once instead.
+ */
+export function clearAccountScopedStateForSignOut(): number {
+  let removed = 0;
+  try {
+    const store = globalThis.localStorage;
+    if (store) {
+      // Collect first: removeItem during the index walk reshuffles the keys.
+      const doomed: string[] = [];
+      for (let i = 0; i < store.length; i += 1) {
+        const key = store.key(i);
+        if (key && (isAccountScoped(key) || key === LAST_ACCOUNT_STORAGE_NAME || key === LAST_ORGANIZATION_KEY)) {
+          doomed.push(key);
+        }
+      }
+      for (const key of doomed) store.removeItem(key);
+      removed += doomed.length;
+    }
+  } catch {
+    // Unavailable in some privacy modes; nothing was stored there either.
+  }
+  try {
+    const session = globalThis.sessionStorage;
+    if (session) {
+      for (const key of SESSION_SCOPED_KEYS) {
+        if (session.getItem(key) !== null) {
+          session.removeItem(key);
+          removed += 1;
+        }
+      }
+    }
+  } catch {
+    // Same as above.
+  }
+  return removed;
 }
 
 /**

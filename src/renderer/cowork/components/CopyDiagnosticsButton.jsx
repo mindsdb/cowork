@@ -69,6 +69,7 @@ export default function CopyDiagnosticsButton({ requestId, code, health }) {
       requestId,
       code,
       log: diag?.recentLog,
+      crash: diag?.lastCrash ?? null,
     });
     setState(await copyText(text) ? 'copied' : 'failed');
   };

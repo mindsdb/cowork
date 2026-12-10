@@ -106,6 +106,39 @@ describe('useBootDecisions', () => {
     expect(d.setServerHelpOpen).not.toHaveBeenCalled();
   });
 
+  /* A backend that dies after boot is main's to restart; the status pill
+     already says so, and a modal would cover the recovery. */
+  it('never fires the watchdog after the server has been online once', () => {
+    vi.useFakeTimers();
+    const { hook, d } = render({ serverOnline: true });
+    hook.rerender({ ...d, serverOnline: false });
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
+  });
+
+  it('holds the watchdog while main reports the backend busy, and counts again once it settles', () => {
+    vi.useFakeTimers();
+    const { hook, d } = render({ serverOnline: false, serverBusy: true });
+    act(() => { vi.advanceTimersByTime(30_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
+
+    hook.rerender({ ...d, serverBusy: false });
+    act(() => { vi.advanceTimersByTime(11_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(d.setServerHelpOpen).toHaveBeenCalledOnce();
+    expect(d.setServerHelpOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('stops a running watchdog when main reports a start', () => {
+    vi.useFakeTimers();
+    const { hook, d } = render({ serverOnline: false });
+    act(() => { vi.advanceTimersByTime(6_000); });
+    hook.rerender({ ...d, serverBusy: true });
+    act(() => { vi.advanceTimersByTime(12_000); });
+    expect(d.setServerHelpOpen).not.toHaveBeenCalled();
+  });
+
   it('redirects to Settings when config_ready is explicitly false (Electron)', () => {
     const { d } = render({ serverOnline: true, health: { config_ready: false } });
     expect(d.setSettingsSection).toHaveBeenCalledWith('agent');

@@ -36,6 +36,8 @@ const order = vi.hoisted(() => ({ events: [] as string[] }));
 const server = vi.hoisted(() => ({
   stopDelayMs: 5,
   running: true,
+  /** A sidecar that died unasked and waits for its restart timer. */
+  restartPending: false,
   stopServer: vi.fn(),
   startServer: vi.fn(async () => { order.events.push('start'); server.running = true; return { ok: true, port: 26866 }; }),
   forceReapServer: vi.fn(async () => { order.events.push('reap'); }),
@@ -48,6 +50,7 @@ vi.mock('./server-process', () => ({
   forceReapServer: server.forceReapServer,
   getServerOrigin: () => 'http://127.0.0.1:26866',
   isServerRunning: () => server.running,
+  serverRestartPending: () => server.restartPending,
 }));
 
 const tasks = vi.hoisted(() => ({ count: vi.fn(async (): Promise<number | null> => 0) }));
@@ -153,6 +156,7 @@ beforeEach(() => {
   controller.launchInstall.mockClear();
   controller.beginInstall.mockClear();
   server.running = true;
+  server.restartPending = false;
   server.startServer.mockClear();
   tasks.count.mockClear();
   tasks.count.mockResolvedValue(0);
@@ -161,6 +165,8 @@ beforeEach(() => {
   server.stopServer.mockReset();
   server.stopServer.mockImplementation(() => new Promise<void>((resolve) => {
     order.events.push('stop:begin');
+    // A stop cancels a restart that waits for its timer.
+    server.restartPending = false;
     setTimeout(() => { order.events.push('stop:done'); server.running = false; resolve(); }, server.stopDelayMs);
   }));
   controller.state.snapshot = { ...controller.state.snapshot, phase: 'ready-to-install' };
@@ -252,6 +258,18 @@ describe('installShellAutoUpdate', () => {
     controller.launch.mockImplementation(() => { throw new Error('installer launch failed'); });
     expect(await installShellAutoUpdate()).toBe(false);
     expect(server.startServer).not.toHaveBeenCalled();
+  });
+
+  it('starts the sidecar again after an aborted install when it was waiting for a restart', async () => {
+    // The sidecar died unasked and its restart timer had not fired. The
+    // install's stop cancels that restart, so the abort has to start it.
+    server.running = false;
+    server.restartPending = true;
+    controller.launch.mockImplementation(() => { throw new Error('installer launch failed'); });
+    expect(await installShellAutoUpdate()).toBe(false);
+    expect(order.events).toEqual(['begin-install', 'stop:begin', 'stop:done', 'abort', 'start']);
+    expect(server.startServer).toHaveBeenCalledTimes(1);
+    expect(server.running).toBe(true);
   });
 });
 

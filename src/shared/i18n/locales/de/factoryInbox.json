@@ -306,5 +306,35 @@
     "publishPending": "Deine Entscheidung wartet darauf, gespeichert zu werden. Versuche es erneut, um sie zu speichern.",
     "replacementChanged": "Die zu ersetzende Regel hat sich geändert. Prüfe die Karte vor dem Speichern erneut.",
     "readOnlyScope": "Neue Agenten können nur in diesem Projekt gespeicherte Lektionen lesen. Wähle die globale Lektion ab, um fortzufahren."
+  },
+  "memoryChange": {
+    "pending": "Eine andere Speicheränderung wird noch gespeichert. Versuche es danach erneut.",
+    "retryRevert": "Zurücksetzen erneut versuchen",
+    "title": {
+      "rules": "Deine Regeln wurden außerhalb von Cowork geändert",
+      "lessons": "Deine Lektionen wurden außerhalb von Cowork geändert",
+      "profile": "Dein Profil wurde außerhalb von Cowork geändert"
+    },
+    "slot": {
+      "rules": "Regeln",
+      "lessons": "Lektionen",
+      "profile": "Profil"
+    },
+    "writer": "Ein Programm auf diesem Mac",
+    "message": {
+      "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
+      "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her.",
+      "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalte die Änderung, um sie in Cowork zu erfassen."
+    },
+    "see": "Änderung anzeigen",
+    "hide": "Änderung ausblenden",
+    "revert": "Zurücksetzen",
+    "keep": "Behalten",
+    "noDifferences": "Diese Version entspricht der Vergleichsversion.",
+    "initialSnapshot": "Vergleich mit der ersten erfassten Version.",
+    "removed": "Die Datei wurde entfernt.",
+    "revertReached": "Das Zurücksetzen hat die Datei bereits geändert. Versuche das Zurücksetzen erneut, um es abzuschließen.",
+    "changed": "Die Datei wurde erneut geändert. Prüfe die neueste Änderung vor deiner Antwort.",
+    "failed": "Die Antwort konnte nicht gespeichert werden. Versuche es erneut."
   }
 }

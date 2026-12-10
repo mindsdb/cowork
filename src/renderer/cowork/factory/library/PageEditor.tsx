@@ -1,0 +1,762 @@
+import {
+  Suspense, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode,
+  type Ref,
+} from 'react';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
+import { LIBRARY_MAX_BODY_BYTES } from '../../../../shared/factory-contract';
+import Button from '../../components/ui/Button';
+import MarkdownEditor from '../../components/markdown/LazyMarkdownEditor';
+import type { MarkdownEditorHandle } from '../../components/markdown/MarkdownEditor';
+import type { SpecialCharacterName } from '../../components/markdown/markdownEditorSpecialChars';
+import {
+  breaksLinesWith, joinFileText, normalizeLineBreaks, splitFileText, type EditorText,
+} from '../../components/markdown/markdownEditorText';
+import { dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
+import { DraftDiff } from './DraftDiff';
+import { EditNotice } from './EditNotice';
+import { mergeBase, wholeTextClash } from './mergeBase';
+import { NewerVersionBar } from './NewerVersionBar';
+import { reportClosingSaveFailure } from './closingSaveFailures';
+import { clearPageDraft, readPageDraft, type PageDraft } from './pageDraft';
+import { setTabEditMark, type PageEditMark } from './pageEditMarks';
+import { setTabEditSave } from './pageEditSaves';
+import { pageGroup, readVersion, type PageDetail, type PageVersion, type PageVersionDetail } from './pages';
+import { formatMegabytes } from './sourcePages';
+import type { StatusLine } from './StatusRegion';
+import { threeWayMerge, type MergeClash } from './threeWayMerge';
+import { useNewerVersion } from './useNewerVersion';
+import {
+  DRAFT_IDLE_MS, usePageSave, type SaveFailure, type SaveOutcome, type SaveState, type StoredBody,
+} from './usePageSave';
+import { VersionDiff } from './VersionDiff';
+import { WorkspaceTabContext } from '../workspace/workspaceTabContext';
+
+
+export interface PageEditView {
+  /* The draft's save state for the page's bar. Its live text is in the page
+     from the start, empty while nothing changed, so a screen reader reads
+     its first words. */
+  statusText: ReactNode;
+  /* The lines for the status region over the body. */
+  notices: StatusLine[];
+  /* The editor, which fills the rest of the page's height, or a diff in its
+     place, which takes its own height. */
+  body: ReactNode;
+  /* The lines about the last save, for the status region after the body. */
+  afterBody: StatusLine[];
+  /* The version the draft builds on. */
+  baseVersion: number;
+  /* Saves the draft, and answers what the save left. */
+  save: () => Promise<SaveOutcome>;
+}
+
+/* What the page asks of its edit session. */
+export interface PageEditHandle {
+  /* Focuses what shows in the editor's place: the editor, or the button
+     that closes the diff or the clash view there. */
+  focus(): void;
+  /* Saves the draft, as the bar's Cmd-S does, and answers what the save left. */
+  save(): Promise<SaveOutcome>;
+}
+
+export interface PageEditSessionProps {
+  /* The page as the switch to Edit found it. The session reads it once, when
+     it mounts, so a later read of the page never changes the editor's text. */
+  page: PageDetail;
+  /* The page's head now, as the Library list knows it. */
+  headVersion: number;
+  /* The page's writer's name, and the writer's session. A `session` version
+     another session saved names that session's agent. */
+  agent: string | null;
+  writerSessionId: string | null;
+  connected: boolean;
+  /* Whether the page shows. A restored draft's two minutes start once it does,
+     so its line and Discard show before it saves itself. */
+  visible?: boolean;
+  /* Whether the editor takes focus as it opens: when the user pressed Edit,
+     or the page's pane has the user's focus. */
+  focusOnOpen?: boolean;
+  /* The line the editor opens at, with the caret at its start and the line
+     at the top of the view: the line of the block at the top of the reader
+     when Read switched to Edit. Without it, the editor opens at the top. */
+  initialLine?: number;
+  handle?: Ref<PageEditHandle>;
+  /* Called when a line's button shows something in the editor's place or
+     changes the editor's text, so the page closes a diff of its own that
+     covers the editor. */
+  onBodyShown?: () => void;
+  /* Another edit of the page started in the window, so this one finished:
+     its draft went out as a closing save. Called with what that save left
+     once it ended, for the page to go back to Read. */
+  onFinished: (outcome: SaveOutcome) => void;
+  children: (edit: PageEditView) => ReactNode;
+}
+
+/* An edit session that holds its page's one editor in the window. */
+interface OpenEdit {
+  /* Saves the draft as a closing save, then calls the session's onFinished.
+     `handOverRestored` puts a restored draft the user hasn't touched in that
+     save too. Without it, the session lets that draft go unsaved and leaves
+     it in the window. */
+  finish: (handOverRestored: boolean) => void;
+}
+
+/* The open edit session of each page. The workspace can show one page in two
+   panes, or in a work item's tab and in the page's own tab, and each of them
+   could open the page in Edit, with an editor writing the one draft the
+   window keeps of the page. */
+const openEdits = new Map<string, OpenEdit>();
+
+/* The pages an edit is about to open on, each with the claim of the wait that
+   will open it. Each wait claims with a claim of its own, and the newest
+   claim wins: a wait opens its edit only while its claim still holds, and
+   lets go of its own claim alone. A page that mounts in the same commit as
+   another of the page sees the claim, so only one of them opens the
+   restored draft. */
+const claimedEdits = new Map<string, object>();
+
+/* Claims the page for the edit the wait that holds `claim` is about to open. */
+export function claimPageEdit(pageId: string, claim: object): void {
+  claimedEdits.set(pageId, claim);
+}
+
+/* Whether `claim` is still the page's newest claim. */
+export function holdsPageEditClaim(pageId: string, claim: object): boolean {
+  return claimedEdits.get(pageId) === claim;
+}
+
+/* Ends `claim` on the page, when it still holds it. */
+export function releasePageEdit(pageId: string, claim: object): void {
+  if (claimedEdits.get(pageId) === claim) claimedEdits.delete(pageId);
+}
+
+function finishOpenEdit(pageId: string, handOverRestored: boolean): void {
+  const open = openEdits.get(pageId);
+  if (!open) return;
+  openEdits.delete(pageId);
+  open.finish(handOverRestored);
+}
+
+/*
+ * Finishes the page's open edit session, if there is one, so that an edit
+ * the user is about to open becomes the page's only one. The session saves
+ * its draft as a closing save, a restored draft the user left untouched
+ * included, which settledPageSaves() waits for, so the edit about to open
+ * waits for it there and opens on the version it saved; the session's page
+ * then goes back to Read. A failed save leaves the draft in the window,
+ * where the edit about to open restores it.
+ */
+export function finishPageEdit(pageId: string): void {
+  finishOpenEdit(pageId, true);
+}
+
+/* What the editor shows. `checking`: a draft on another version than the
+   page's waits for that version's stored body, which says whether it holds
+   a change. `open`: the editor's document. `docKey` names it, and a new key
+   opens `file` in a new document. `restoredAt` is when the restored draft
+   was written, while its notice shows. */
+type Opening =
+  | { kind: 'checking'; docKey: number; draft: PageDraft }
+  | { kind: 'open'; docKey: number; file: EditorText; restoredAt: number | null };
+
+/* What shows in the editor's place. The editor stays mounted, hidden, so
+   its text and its undo history stay. `focus` says when the editor takes
+   focus as it shows again: `always` after a button in the page closed what
+   showed, and `ifLost` when what showed went away with focus inside it. The
+   clash view's Back to the draft takes focus as the view opens, unless the
+   user moved focus while Merge loaded its versions. */
+type EditBody =
+  | { kind: 'editor'; focus?: 'always' | 'ifLost' }
+  | { kind: 'diff'; before: number; after: number }
+  | { kind: 'clash'; draft: string; theirs: PageVersionDetail; clashes: MergeClash[] };
+
+/* A merge of one newer version: on its way, or its versions failed to load. */
+interface MergeRun {
+  version: number;
+  state: 'loading' | 'failed';
+}
+
+/* The page's draft as the edit found it. `unchanged`: it holds the page's
+   text, so it holds no change. */
+interface FoundDraft {
+  draft: PageDraft | null;
+  unchanged: boolean;
+}
+
+/* Each English name of a character the editor's placeholders stand for
+   (markdownEditorSpecialChars' SPECIAL_CHARACTER_NAMES), with its key under
+   edit.phrases.names. The editor's phrases carry each translated name under
+   its English one, as they carry CodeMirror's other words, and the editor
+   names a placeholder's character with it in its title and aria-label. The
+   type keeps this table to exactly the editor's names. */
+const CONTROL_CHARACTER_NAMES: Readonly<Record<SpecialCharacterName, string>> = {
+  'null': 'null',
+  'bell': 'bell',
+  'backspace': 'backspace',
+  'newline': 'newline',
+  'vertical tab': 'verticalTab',
+  'carriage return': 'carriageReturn',
+  'escape': 'escape',
+  'zero width space': 'zeroWidthSpace',
+  'left-to-right mark': 'leftToRightMark',
+  'right-to-left mark': 'rightToLeftMark',
+  'line separator': 'lineSeparator',
+  'paragraph separator': 'paragraphSeparator',
+  'left-to-right override': 'leftToRightOverride',
+  'right-to-left override': 'rightToLeftOverride',
+  'left-to-right isolate': 'leftToRightIsolate',
+  'right-to-left isolate': 'rightToLeftIsolate',
+  'pop directional isolate': 'popDirectionalIsolate',
+  'zero width no-break space': 'zeroWidthNoBreakSpace',
+  'object replacement': 'objectReplacement',
+};
+
+/* The failed saves no later attempt of the same text can land: the page is
+   gone or in the Trash, or the Library refused the text itself. Retry shows
+   for every other failure, which a later attempt can get past: the sidecar
+   answers again, the disk frees up, the window gets its proof back, the
+   Library updates, or the user trims the text. */
+const RETRY_CANNOT_LAND: ReadonlySet<SaveFailure> = new Set<SaveFailure>(['not_found', 'invalid']);
+
+function draftFile(draft: PageDraft): EditorText {
+  return { text: draft.text, separator: draft.separator, bom: draft.bom };
+}
+
+function restoredOpening(draft: PageDraft, docKey: number): Opening {
+  return { kind: 'open', docKey, file: draftFile(draft), restoredAt: draft.savedAt };
+}
+
+/* A draft that holds the stored body of the version it started from holds no
+   change. */
+function holdsNoChange(draft: PageDraft, stored: StoredBody): boolean {
+  return stored.version === draft.baseVersion && joinFileText(draftFile(draft)) === stored.body;
+}
+
+/* A draft that holds the page's text holds no change either, whatever
+   version it started from, as when a save of it landed but its answer was
+   lost before the window closed. */
+function holdsPageText(draft: PageDraft, page: PageDetail): boolean {
+  return joinFileText(draftFile(draft)) === page.body_markdown;
+}
+
+/* Whether the window holds a draft of the page that may hold a change, which
+   an edit of the page restores. The draft of an edit open on the page, or
+   about to open for another claim, is that edit's own: with no `claim`, any
+   claim on the page holds the draft back, and with one, only that claim
+   lets it through. */
+export function holdsRestorableDraft(page: PageDetail, claim?: object): boolean {
+  if (openEdits.has(page.page_id)) return false;
+  if (claimedEdits.get(page.page_id) !== claim) return false;
+  const draft = readPageDraft(page.page_id);
+  return draft !== null && !holdsPageText(draft, page);
+}
+
+function withoutNotice(opening: Opening): Opening {
+  return opening.kind === 'open' && opening.restoredAt !== null ? { ...opening, restoredAt: null } : opening;
+}
+
+/* Whether the editor holds a restored draft the user hasn't touched, which
+   isn't in the saver yet. `keep` hands it over through `onKeep` and answers
+   whether there was one to hand; `hold` records that the editor now holds
+   one, or no longer does. */
+function useUntouchedDraft(initial: boolean, onKeep: () => void) {
+  const untouched = useRef(initial);
+  const keep = useCallback((): boolean => {
+    if (!untouched.current) return false;
+    untouched.current = false;
+    onKeep();
+    return true;
+  }, [onKeep]);
+  const hold = useCallback((value: boolean) => {
+    untouched.current = value;
+  }, []);
+  return { keep, hold };
+}
+
+/*
+ * One edit of one page. It opens the page's draft when the window holds one,
+ * else the page's text, saves the draft as usePageSave does, and offers the
+ * newer versions others save meanwhile, with Show diff and Merge. It hands
+ * the page the parts of its Edit layout: the bar's save text, the lines over
+ * the body, the body and the lines after it.
+ *
+ * A restored draft the user hasn't touched isn't in the saver yet, so
+ * Discard can drop it with no save: the saver has no way to drop a change it
+ * was given, and React's development remount closes the saver once at mount,
+ * which would save it. Every save trigger hands it to the saver first: a
+ * change, a save, two idle minutes and leaving the page. The bar says
+ * "Unsaved changes" for it all along.
+ */
+export function PageEditSession({
+  page, headVersion, agent, writerSessionId, connected, visible = true, focusOnOpen = true, initialLine, handle, onBodyShown,
+  onFinished, children,
+}: PageEditSessionProps): ReactNode {
+  const { t } = useTranslation('factoryLibrary');
+  const { t: tArtifacts } = useTranslation('artifacts');
+  const [opened] = useState(page);
+  const [{ draft, unchanged }] = useState((): FoundDraft => {
+    const found = readPageDraft(page.page_id);
+    return { draft: found, unchanged: found !== null && holdsPageText(found, page) };
+  });
+  const [opening, setOpening] = useState((): Opening => {
+    if (draft === null || unchanged) return { kind: 'open', docKey: 0, file: splitFileText(opened.body_markdown), restoredAt: null };
+    return draft.baseVersion === opened.version ? restoredOpening(draft, 0) : { kind: 'checking', docKey: 0, draft };
+  });
+  const startVersion = draft !== null && !unchanged ? draft.baseVersion : opened.version;
+  const file = opening.kind === 'open' ? opening.file : draftFile(opening.draft);
+  /* The editor's text, which the saver and a merge read. It keeps the last
+     text after the editor closes. */
+  const textRef = useRef(file.text);
+  /* The last stored body the window read: the base version's, or the one a
+     merge read as its base. */
+  const baseBody = useRef<StoredBody | null>({ version: opened.version, body: opened.body_markdown });
+  const editor = useRef<MarkdownEditorHandle>(null);
+  const showDiffButton = useRef<HTMLButtonElement>(null);
+  const raceDiffButton = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const mergeLoad = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
+  const [body, setBody] = useState<EditBody>({ kind: 'editor' });
+  const [merge, setMerge] = useState<MergeRun | null>(null);
+  const now = useNow();
+  const {
+    state, baseVersion, ownVersions, race, noteChange, save: saveDraft, retry, rebase, clearRace, close, draftFailure,
+  } = usePageSave({
+    pageId: opened.page_id,
+    baseVersion: startVersion,
+    baseBody: startVersion === opened.version ? opened.body_markdown : null,
+    separator: file.separator,
+    bom: file.bom,
+    getText: () => textRef.current,
+    listedIn: pageGroup(opened.kind) ? opened.project_id : undefined,
+  });
+  /* Hands a restored draft the user hasn't touched to the saver, which keeps
+     it from here on. The restored notice and its Discard go with it. A draft
+     that still holds the restored text keeps the time it was written, so a
+     later restore of it names that time. */
+  const handOver = useCallback(() => {
+    setOpening(withoutNotice);
+    noteChange(draft !== null && textRef.current === draft.text ? draft.savedAt : undefined);
+  }, [noteChange, draft]);
+  const { keep: keepRestored, hold: holdRestored } = useUntouchedDraft(
+    opening.kind === 'open' && opening.restoredAt !== null, handOver);
+  const { newer, versions } = useNewerVersion({ pageId: opened.page_id, baseVersion, ownVersions, headVersion, connected });
+  const phrases = useMemo(() => ({
+    'Control character': t('edit.phrases.controlCharacter'),
+    'Selection deleted': t('edit.phrases.selectionDeleted'),
+    ...Object.fromEntries(Object.entries(CONTROL_CHARACTER_NAMES).map(([name, key]) => [name, t('edit.phrases.names.' + key)])),
+  }), [t]);
+
+  /* The session holds the page's one editor in the window. An edit the user
+     starts on the page calls finishPageEdit() before it waits to open, which
+     hands a restored draft the user hasn't touched to the saver, so the
+     closing save carries it too. An edit that opened while this one did
+     finishes this one here, and leaves such a draft unsaved: that edit
+     restored the same draft, and keeps it. */
+  const finished = useRef(onFinished);
+  useLayoutEffect(() => { finished.current = onFinished; }, [onFinished]);
+  useEffect(() => {
+    const edit: OpenEdit = {
+      finish: handOverRestored => {
+        if (handOverRestored) keepRestored();
+        else holdRestored(false);
+        void close().then(outcome => finished.current(outcome));
+      },
+    };
+    finishOpenEdit(opened.page_id, false);
+    openEdits.set(opened.page_id, edit);
+    return () => {
+      if (openEdits.get(opened.page_id) === edit) openEdits.delete(opened.page_id);
+    };
+  }, [opened, keepRestored, holdRestored, close]);
+
+  /* A draft that holds the page's text holds no change, and goes. */
+  useEffect(() => {
+    if (unchanged) clearPageDraft(opened.page_id);
+  }, [unchanged, opened]);
+
+  /* Opens a version's stored body in a new document, on that version, with
+     its byte order mark and line breaks, so nothing is left to save. */
+  const openVersion = useCallback((version: number, stored: string) => {
+    const next = splitFileText(stored);
+    holdRestored(false);
+    textRef.current = next.text;
+    baseBody.current = { version, body: stored };
+    rebase(version, stored, { separator: next.separator, bom: next.bom });
+    noteChange();
+    setOpening(current => ({ kind: 'open', docKey: current.docKey + 1, file: next, restoredAt: null }));
+  }, [rebase, noteChange, holdRestored]);
+
+  /* Drops the page's draft and opens the page's text on the page's version. */
+  const openOnPage = useCallback(() => {
+    clearPageDraft(opened.page_id);
+    openVersion(opened.version, opened.body_markdown);
+  }, [opened, openVersion]);
+
+  /* A draft on another version opens once that version's body says whether
+     it holds a change. When the body can't load, the draft opens anyway: it
+     may hold the user's text, and a merge reads the body again. */
+  const checking = opening.kind === 'checking' ? opening.draft : null;
+  useEffect(() => {
+    if (!checking) return;
+    const controller = new AbortController();
+    const restore = () => {
+      textRef.current = checking.text;
+      holdRestored(true);
+      setOpening(current => restoredOpening(checking, current.docKey));
+    };
+    readVersion(opened.page_id, checking.baseVersion, controller.signal).then(version => {
+      if (controller.signal.aborted) return;
+      const stored = { version: version.version, body: version.body_markdown };
+      baseBody.current = stored;
+      if (holdsNoChange(checking, stored)) openOnPage();
+      else {
+        /* The saver learns its base's stored body, so a draft typed back to
+           it saves nothing. */
+        rebase(stored.version, stored.body);
+        restore();
+      }
+    }, () => {
+      if (!controller.signal.aborted) restore();
+    });
+    return () => controller.abort();
+  }, [checking, opened, openOnPage, holdRestored, rebase]);
+
+  /* A save reports its own failure in the save state, so the calls below
+     that a timer makes don't wait for it. A restored draft's two minutes run
+     while the page shows, so a page restored in a hidden tab keeps its line
+     and Discard until the user sees them. */
+  const restoredShown = opening.kind === 'open' && opening.restoredAt !== null;
+  useEffect(() => {
+    if (!restoredShown || !visible) return;
+    const timer = setTimeout(() => {
+      keepRestored();
+      void saveDraft();
+    }, DRAFT_IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [restoredShown, visible, keepRestored, saveDraft]);
+
+  /* Leaving the page saves a restored draft the user hasn't touched, as it
+     saves any unsaved draft; the saver's own close covers every other one,
+     and close() answers what that close's save left. The check waits one
+     task: React's development remount unmounts and mounts again at once, and
+     that must save nothing. Once the editor is gone, nothing on the page can
+     say that its closing save failed, so the failure goes to the workspace,
+     which shows it as a toast. Another edit of the page that holds the draft,
+     open or about to open, says so itself with its restored line, so a
+     failure while one does goes nowhere. */
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      mergeLoad.current?.abort();
+      setTimeout(() => {
+        if (mounted.current) return;
+        void (keepRestored() ? saveDraft() : close()).then(({ state: left }) => {
+          const pageId = opened.page_id;
+          if (left.kind !== 'failed' || openEdits.has(pageId) || claimedEdits.has(pageId)) return;
+          reportClosingSaveFailure({ id: crypto.randomUUID(), pageId, title: opened.title });
+        });
+      }, 0);
+    };
+  }, [keepRestored, saveDraft, close, opened]);
+
+  /* A diff shows in the editor's place while the line that opened it, the
+     newer line or the raced line, names its two versions. A save that moves
+     the base takes that line away, and with it the only button that closes
+     the diff, so the editor takes its place back. */
+  const isOpen = opening.kind === 'open';
+  const namedByALine = (shown: { before: number; after: number }) =>
+    (isOpen && newer !== null && shown.before === baseVersion && shown.after === newer.version)
+    || (race !== null && shown.before === race.first && shown.after === race.second);
+  if (body.kind === 'diff' && !namedByALine(body)) setBody({ kind: 'editor', focus: 'ifLost' });
+  /* The clash view shows the draft as Merge read it beside the version it
+     clashed with. A save, a merge or a rebase that moves the base to that
+     version or past it leaves nothing to merge there, so the editor takes
+     its place back in the same way. */
+  if (body.kind === 'clash' && baseVersion >= body.theirs.version) setBody({ kind: 'editor', focus: 'ifLost' });
+
+  /* The editor takes focus back once it shows again, after a button that
+     took focus goes away, so the keyboard stays in the page. */
+  useEffect(() => {
+    if (body.kind !== 'editor' || !body.focus) return;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (body.focus === 'always' || lost) editor.current?.focus();
+  }, [body]);
+
+  /* Back to the draft takes focus as Merge stops on a clash. It is the clash
+     view's one action, it sits in the editor's place, and Cmd-S reaches the
+     page from it. Merge, which had focus, stays on the line above. It takes
+     focus only from where focus was as Merge started, or from nowhere: a
+     user who moved focus while the versions loaded, to another pane or to
+     Versions, keeps it there, and the next key presses nothing in the clash
+     view. The stopped line still announces itself as an alert, and it names
+     the region focus enters. */
+  const focusAtMerge = useRef<Element | null>(null);
+  useEffect(() => {
+    if (body.kind !== 'clash') return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused === focusAtMerge.current) backButton.current?.focus();
+  }, [body]);
+
+  function showEditor() {
+    setBody({ kind: 'editor', focus: 'always' });
+  }
+
+  /* Focuses what shows in the editor's place: the editor, the pressed
+     button of the line whose diff shows, or Back to the draft. */
+  function focusShown() {
+    if (body.kind === 'editor') editor.current?.focus();
+    else if (body.kind === 'clash') backButton.current?.focus();
+    else if (race && body.before === race.first && body.after === race.second) raceDiffButton.current?.focus();
+    else showDiffButton.current?.focus();
+  }
+
+  /* Saves the draft, with a restored draft the user hasn't touched in it. */
+  const save = useCallback((): Promise<SaveOutcome> => {
+    keepRestored();
+    return saveDraft();
+  }, [keepRestored, saveDraft]);
+
+  useImperativeHandle(handle, () => ({ focus: focusShown, save }));
+
+  /* Shows a diff in the editor's place, over any diff of the page's own. */
+  function showInPlace(next: EditBody) {
+    onBodyShown?.();
+    setBody(next);
+  }
+
+  function changed(text: string) {
+    textRef.current = text;
+    /* The raced line names the last save, so the next change ends it. */
+    if (race) clearRace();
+    if (!keepRestored()) noteChange();
+  }
+
+  function discard() {
+    onBodyShown?.();
+    openOnPage();
+    showEditor();
+  }
+
+  /* A version's stored body, read again only when the window last read another. */
+  async function storedBody(version: number, signal: AbortSignal): Promise<string> {
+    const known = baseBody.current;
+    if (known?.version === version) return known.body;
+    const stored = await readVersion(opened.page_id, version, signal);
+    baseBody.current = { version, body: stored.body_markdown };
+    return stored.body_markdown;
+  }
+
+  /* Merges the draft and the newer version from the version both build on,
+     which mergeBase() finds in the version list: the draft's base, or an
+     older version when the newer one was saved from before it. Lines only
+     one side changed join the draft, and the draft moves onto the newer
+     version. Where both changed the same lines, the clash view opens in the
+     editor's place instead, and the draft stays as it is. It opens with every
+     line marked when the list links the two to no common version, since any
+     line the newer version lacks may be one the user saved. A draft with no
+     change from its base, when the newer version builds on that base, takes
+     the newer version whole. The byte order mark and the line break merge
+     too: the draft takes the newer version's where it kept the common
+     base's. A draft's lines keep their own breaks unless the newer version
+     rewrote every break in the file. A new line break opens the merged text
+     in a new document, since the editor splits its lines on the file's own.
+     A clean merge starts the editor's undo history over: an undo past the
+     merge would bring back text without the newer version's lines while the
+     draft says it builds on that version, and the next save would drop them. */
+  async function mergeNewer(target: PageVersion) {
+    focusAtMerge.current = document.activeElement;
+    onBodyShown?.();
+    mergeLoad.current?.abort();
+    const controller = new AbortController();
+    mergeLoad.current = controller;
+    setMerge({ version: target.version, state: 'loading' });
+    const from = mergeBase(versions, baseVersion, target);
+    let base: string | null;
+    let theirs: PageVersionDetail;
+    try {
+      [base, theirs] = await Promise.all([
+        from === null ? null : storedBody(from, controller.signal),
+        readVersion(opened.page_id, target.version, controller.signal),
+      ]);
+    } catch {
+      if (!controller.signal.aborted) setMerge({ version: target.version, state: 'failed' });
+      return;
+    }
+    if (controller.signal.aborted) return;
+    setMerge(null);
+    const draftText = textRef.current;
+    if (base === null) {
+      const clash = wholeTextClash(draftText, splitFileText(theirs.body_markdown).text);
+      showInPlace({ kind: 'clash', draft: draftText, theirs, clashes: [clash] });
+      return;
+    }
+    const baseFile = splitFileText(base);
+    if (from === baseVersion && draftText === baseFile.text && file.separator === baseFile.separator
+      && file.bom === baseFile.bom) {
+      openVersion(target.version, theirs.body_markdown);
+      showEditor();
+      return;
+    }
+    const theirFile = splitFileText(theirs.body_markdown);
+    const separator = file.separator === baseFile.separator ? theirFile.separator : file.separator;
+    const bom = file.bom === baseFile.bom ? theirFile.bom : file.bom;
+    const sameBreak = separator === file.separator;
+    /* A newer version that breaks no line the way the file did rewrote the
+       file's line breaks, and the draft takes the new break on every line.
+       Otherwise each line keeps its own break, as threeWayMerge writes the
+       draft's lines, and only the break the editor splits on moves to the
+       newer version's most common one. */
+    const rewritten = !sameBreak && !breaksLinesWith(theirFile.text, file.separator);
+    const result = threeWayMerge({
+      base, draft: rewritten ? normalizeLineBreaks(draftText, separator) : draftText, theirs: theirs.body_markdown, separator,
+    });
+    if (!result.ok) {
+      showInPlace({ kind: 'clash', draft: draftText, theirs, clashes: result.clashes });
+      return;
+    }
+    const merged: EditorText = { text: result.text, separator, bom };
+    const handle = editor.current;
+    if (handle && sameBreak) {
+      handle.replaceText(result.text, { resetHistory: true });
+      setOpening(current => (current.kind === 'open' ? { ...current, file: merged } : current));
+    } else {
+      /* The editor is still loading, or the line break changed, so the
+         merged text opens in a new document. */
+      setOpening(current => (current.kind === 'open' ? { ...current, docKey: current.docKey + 1, file: merged } : current));
+    }
+    textRef.current = result.text;
+    baseBody.current = { version: target.version, body: theirs.body_markdown };
+    /* The saver now holds the newer version's body as its base, so a merge
+       that only takes that version in leaves nothing to save. */
+    rebase(target.version, theirs.body_markdown, { separator, bom });
+    if (!keepRestored()) noteChange();
+    showEditor();
+  }
+
+  /* The diff of these two versions shows in the editor's place. */
+  function diffShows(before: number, after: number): boolean {
+    return body.kind === 'diff' && body.before === before && body.after === after;
+  }
+
+  /* The newer line's Show diff and the raced line's Show the diff open their
+     diff in the editor's place, and close it again while it shows. */
+  function toggleDiff(before: number, after: number) {
+    if (diffShows(before, after)) showEditor();
+    else showInPlace({ kind: 'diff', before, after });
+  }
+
+  function reason(failure: SaveFailure): string {
+    if (failure === 'too_large') {
+      return t('edit.reasons.too_large', { limit: formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale()) });
+    }
+    return t('edit.reasons.' + failure);
+  }
+
+  function statusWords(shown: SaveState): string | null {
+    switch (shown.kind) {
+      case 'clean': return null;
+      case 'unsaved': return tArtifacts('revisionBar.unsaved');
+      case 'saving': return tArtifacts('revisionBar.saving');
+      case 'saved': return t('edit.saved', { version: shown.version });
+      case 'failed': return t('edit.notSaved', { reason: reason(shown.reason) });
+    }
+  }
+
+  const shown: SaveState = restoredShown ? { kind: 'unsaved' } : state;
+  const words = statusWords(shown);
+  /* The workspace tab that holds the edit marks a draft that isn't saved. */
+  const tabKey = useContext(WorkspaceTabContext);
+  const [markOwner] = useState(() => ({}));
+  const mark: PageEditMark | null = shown.kind === 'saving' ? 'saving'
+    : shown.kind === 'unsaved' || shown.kind === 'failed' ? 'unsaved' : null;
+  useEffect(() => {
+    if (tabKey !== null) setTabEditMark(tabKey, markOwner, mark);
+  }, [tabKey, markOwner, mark]);
+  useEffect(() => () => {
+    if (tabKey !== null) setTabEditMark(tabKey, markOwner, null);
+  }, [tabKey, markOwner]);
+  /* The tab offers the edit's save to the workspace's Cmd-S, which runs it
+     while focus sits outside every view. */
+  useEffect(() => {
+    if (tabKey === null) return;
+    setTabEditSave(tabKey, markOwner, () => { void save(); });
+    return () => setTabEditSave(tabKey, markOwner, null);
+  }, [tabKey, markOwner, save]);
+  /* The page's role=status regions hold its lines, so the save state is a
+     polite live text of its own. It is in the page from the start, empty
+     and with no height while nothing changed: a screen reader reads the
+     changes of a live text, not the words it mounts with, so the first
+     "Unsaved changes" is read. Retry sits outside it, so a screen reader
+     reads the reason alone. Retry follows the text in its line, and moves
+     under it when the bar is too narrow for both. Its negative margins keep
+     that line as tall as the text's, so the text sits where it sits with no
+     Retry, and the padding holds Retry's box. The top padding is 4px more
+     than the bottom, so the text's first line centers on the bar's
+     controls. A failure no retry can get past shows no Retry. */
+  const statusText = <span className={'block font-body text-[12.5px] text-ink-3' + (words === null ? '' : ' pt-2 pb-1')}>
+    <span aria-live="polite">{words}</span>
+    {shown.kind === 'failed' && !RETRY_CANNOT_LAND.has(shown.reason)
+      && <Button size="sm" variant="subtle" className="-my-1 ml-2" onClick={() => {
+        /* The save Retry starts takes Retry away, so focus goes back first. */
+        focusShown();
+        void retry();
+      }}>{t('retry')}</Button>}
+  </span>;
+
+  /* Each line's key names what it says, so the status region announces a
+     line once, when it first shows. */
+  const notices: StatusLine[] = [];
+  if (isOpen && opening.restoredAt !== null) {
+    notices.push({ key: 'restored', line: <EditNotice tone="neutral"
+      actions={<Button size="sm" onClick={discard}>{t('edit.discard')}</Button>}>
+      {t('edit.restored', { time: dayLabel(new Date(opening.restoredAt).toISOString(), now, currentLocale()) })}
+    </EditNotice> });
+  }
+  if (isOpen && newer) {
+    notices.push({ key: `newer:${newer.version}`, line: <NewerVersionBar newer={newer} agent={agent}
+      writerSessionId={writerSessionId} onShowDiff={() => toggleDiff(baseVersion, newer.version)}
+      diffShown={diffShows(baseVersion, newer.version)} showDiffRef={showDiffButton}
+      onMerge={() => mergeNewer(newer)}
+      merging={merge?.version === newer.version && merge.state === 'loading'}
+      mergeFailed={merge?.version === newer.version && merge.state === 'failed'} /> });
+  }
+  if (draftFailure) {
+    notices.push({ key: `storage:${draftFailure}`, line: <EditNotice tone="warning">
+      {t(draftFailure === 'quota' ? 'edit.draftFull' : 'edit.draftUnavailable')}
+    </EditNotice> });
+  }
+  const afterBody: StatusLine[] = race ? [{ key: `race:${race.first}:${race.second}`, line: <EditNotice tone="neutral"
+    actions={<Button ref={raceDiffButton} size="sm" aria-pressed={diffShows(race.first, race.second)}
+      onClick={() => toggleDiff(race.first, race.second)}>
+      {t('versions.showDiff')}</Button>}>
+    {t('versions.raced', { first: race.first, second: race.second })}
+  </EditNotice> }] : [];
+
+  const loading = <p className="m-0 font-body text-sm text-ink-3">{t('edit.loadingEditor')}</p>;
+  const editorBody = opening.kind === 'checking' ? loading : <>
+    <div className={body.kind === 'editor' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+      <Suspense fallback={loading}>
+        {/* Only the first document opens at the reader's line. A version or
+            a merge that opens a new one starts at its top. */}
+        <MarkdownEditor ref={editor} docKey={opened.page_id + ':' + opening.docKey} initialText={opening.file.text}
+          initialLine={opening.docKey === 0 ? initialLine : undefined}
+          separator={opening.file.separator} onChange={changed} onSave={() => save()}
+          ariaLabel={t('edit.editorLabel')} hint={t('edit.hint', { title: opened.title })} phrases={phrases}
+          focusOnOpen={focusOnOpen} className="min-h-0 flex-1" />
+      </Suspense>
+    </div>
+    {/* A diff takes its own height and no more, so the lines after the body
+        follow it. */}
+    {body.kind !== 'editor' && <div className="flex min-h-0 flex-col">
+      {body.kind === 'diff' && <VersionDiff pageId={opened.page_id} before={body.before} after={body.after}
+        agent={agent} writerSessionId={writerSessionId} editBase={baseVersion} />}
+      {body.kind === 'clash' && <DraftDiff draft={body.draft} theirs={body.theirs} agent={agent} writerSessionId={writerSessionId}
+        clashes={body.clashes} onClose={showEditor} backRef={backButton} />}
+    </div>}
+  </>;
+
+  return children({ statusText, notices, body: editorBody, afterBody, baseVersion, save });
+}

@@ -338,6 +338,8 @@
     "changingOrg": "조직 변경 중",
     "organization": "조직",
     "account": "계정",
+    "plan": "{tier, select, free {무료 플랜} plus {Plus 플랜} pro {Pro 플랜} other {사용 중인 플랜}}",
+    "upgradeTo": "{tier, select, plus {Plus 시작하기} pro {Pro로 업그레이드} other {업그레이드}}",
     "settings": "설정",
     "billing": "결제 및 사용량",
     "members": "멤버",
@@ -472,7 +474,7 @@
     },
     "handoffHint": "이 프롬프트를 수정한 다음 준비되면 보내세요.",
     "signupWelcome": {
-      "fromDesktop": "계정이 준비되었습니다. 여기서 바로 시작하거나 {product} 앱으로 돌아가 로그인하세요.",
+      "fromDesktop": "계정이 준비되었습니다. 여기 브라우저에서 바로 시작하거나 {product} 데스크톱 앱을 열고 로그인하세요.",
       "dismiss": "닫기"
     },
     "ownWorkHeading": "{product}가 무엇을 작업할까요?",
@@ -590,7 +592,7 @@
       "orgBalance": "조직 잔액"
     },
     "balance": "잔액",
-    "askOwner": "조직 소유자에게 자금 추가를 요청하세요.",
+    "askOwner": "조직 관리자에게 잔액 충전을 요청하세요.",
     "askOwnerBalanceUse": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
     "askOwnerBalanceUseFunds": "조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
     "manage": "관리",
