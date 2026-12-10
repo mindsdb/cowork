@@ -6,6 +6,8 @@ type KeyHandler = (event: KeyboardEvent) => boolean;
 
 const xterm = vi.hoisted(() => ({
   written: [] as string[],
+  /* Each write's data and each resize, in order. */
+  drawn: [] as string[],
   options: {} as Record<string, unknown>,
   /* The class's localizable strings, which the view sets before it builds a
      terminal. */
@@ -87,6 +89,7 @@ vi.mock('@xterm/xterm', () => ({
        through onData while it parses, then calls the write's callback. */
     write(data: string, callback?: () => void) {
       xterm.written.push(data);
+      xterm.drawn.push(data);
       if (xterm.holdWrites) {
         if (callback) xterm.held.push(callback);
         return;
@@ -95,6 +98,11 @@ vi.mock('@xterm/xterm', () => ({
         if (data.includes(CURSOR_QUERY)) this.dataHandler?.(CURSOR_ANSWER);
         callback?.();
       });
+    }
+    resize(cols: number, rows: number) {
+      this.cols = cols;
+      this.rows = rows;
+      xterm.drawn.push(`resize ${cols}x${rows}`);
     }
     dispose() {}
   },
@@ -164,6 +172,7 @@ async function renderSplit(terminal: TerminalSource) {
 
 beforeEach(() => {
   xterm.written = [];
+  xterm.drawn = [];
   xterm.strings.promptLabel = '';
   xterm.strings.tooMuchOutput = '';
   xterm.keyHandler = null;
@@ -551,11 +560,78 @@ describe('TerminalView', () => {
     await waitFor(() => expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'xterm failed to load' })));
   });
 
+  it("replays each chunk at the pty's size when the program wrote it, then fits and sizes the process", async () => {
+    const terminal = source(page([
+      { seq: 1, data: 'a', size: { cols: 120, rows: 32 } },
+      { seq: 2, data: 'b', size: { cols: 60, rows: 32 } },
+      { seq: 3, data: 'c', size: { cols: 60, rows: 32 } },
+      { seq: 4, data: 'd' },
+      { seq: 5, data: 'e', size: { cols: 120, rows: 20 } },
+    ], 5));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(terminal.resize).toHaveBeenCalled());
+    expect(xterm.drawn).toEqual(['resize 120x32', 'a', 'resize 60x32', 'b', 'c', 'd', 'resize 120x20', 'e']);
+    expect(terminal.resize.mock.calls).toEqual([[80, 20]]);
+  });
+
+  it('holds a resize in the replay until xterm has parsed the chunk before it', async () => {
+    xterm.holdWrites = true;
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 60, rows: 24 } }, { seq: 2, data: 'b', size: { cols: 120, rows: 24 } }], 2));
+    render(<TerminalView source={terminal} label="zsh" className="screen" />);
+    await waitFor(() => expect(xterm.held).toHaveLength(1));
+    expect(xterm.drawn).toEqual(['resize 60x24', 'a']);
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(xterm.drawn).toEqual(['resize 60x24', 'a', 'resize 120x24', 'b']));
+    expect(terminal.resize).not.toHaveBeenCalled();
+    await act(async () => { xterm.held.shift()!(); });
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 24]]));
+  });
+
+  it('neither fits nor sizes the process while it is hidden, and does once it shows', async () => {
+    const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 120, rows: 32 } }], 1));
+    const shown = (hidden: boolean, sizesProcess: boolean) => <div hidden={hidden}>
+      <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={sizesProcess} />
+    </div>;
+    const view = render(shown(true, true));
+    await waitFor(() => expect(view.container.querySelector('.screen[inert]')).toBeNull());
+    expect(terminal.resize).not.toHaveBeenCalled();
+    view.rerender(shown(false, false));
+    view.rerender(shown(false, true));
+    await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+  });
+
+  it('sizes the process only at the size its pane settles on after it shows, never a size held for one frame', async () => {
+    const observed: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { observed.push(callback); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    try {
+      const terminal = source(page([{ seq: 1, data: 'a', size: { cols: 80, rows: 32 } }], 1));
+      const shown = (hidden: boolean) => <div hidden={hidden}>
+        <TerminalView source={terminal} label="zsh" className="screen" sizesProcess={!hidden} />
+      </div>;
+      const view = render(shown(false));
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32]]));
+      view.rerender(shown(true));
+      xterm.fitCols = 50;
+      view.rerender(shown(false));
+      xterm.fitCols = 120;
+      act(() => { for (const callback of observed) callback([], {} as ResizeObserver); });
+      await waitFor(() => expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(terminal.resize.mock.calls).toEqual([[80, 32], [120, 32]]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refits and resizes the process when a language change brings a new font', async () => {
     const terminal = source(page([], 0));
     render(<TerminalView source={terminal} label="zsh" className="screen" />);
-    await waitFor(() => expect(xterm.onData).not.toBeNull());
-    expect(terminal.resize).toHaveBeenLastCalledWith(80, 24);
+    await waitFor(() => expect(terminal.resize).toHaveBeenLastCalledWith(80, 24));
     try {
       document.body.style.setProperty('--font-mono', '"Noto Sans Mono CJK JP", monospace');
       xterm.fitCols = 96;
@@ -701,6 +777,42 @@ describe('TerminalView', () => {
     } finally {
       document.body.style.removeProperty('--ink');
       document.body.style.removeProperty('--ink-2');
+    }
+  });
+
+  it("draws an agent Terminal's output in --ink, through a theme change too", async () => {
+    document.body.style.setProperty('--ink', '#F2F6FF');
+    document.body.style.setProperty('--ink-2', '#C7D2E5');
+    try {
+      render(<TerminalView source={source(page([], 0))} label="claude" className="screen" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' });
+      xterm.options.theme = {};
+      document.body.setAttribute('data-theme', 'dark');
+      await waitFor(() => expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' }));
+    } finally {
+      document.body.removeAttribute('data-theme');
+      document.body.style.removeProperty('--ink');
+      document.body.style.removeProperty('--ink-2');
+    }
+  });
+
+  it('paints the background a box around it sets, and the app background elsewhere', async () => {
+    document.body.style.setProperty('--surface-0', '#0E1626');
+    const box = document.head.appendChild(document.createElement('style'));
+    box.textContent = '.boxed, .boxed * { --surface-0: #05080f; }';
+    try {
+      const boxed = render(<TerminalView source={source(page([], 0))} label="claude" className="screen boxed" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#05080f', cursorAccent: '#05080f' });
+      boxed.unmount();
+      xterm.onData = null;
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#0E1626' });
+    } finally {
+      document.body.style.removeProperty('--surface-0');
+      box.remove();
     }
   });
 

@@ -4,10 +4,11 @@ import { readFirstStart, readLaunchOpening } from './firstStart';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { writeFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { FactoryLaunchOpening, FactoryStartPick } from '../../../../shared/factory-contract';
+import { START_HARNESSES, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness } from '../../../../shared/factory-contract';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import matrixFile from './answeredCardMatrix.json';
 import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
+import codexTabBaseColumn from './answeredCardMatrix.base-0fe98455.json';
 import { agent, ask, minutesAgo } from '../inbox/inboxFixtures';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
@@ -561,13 +562,13 @@ function claudeReading(fields: Partial<ClaudePermissionReading> = {}): ClaudePer
 /* A hand-off as the sidecar sends it: every open next-agent ask with a work
    item carries the engine setting and the Claude Code folder, whatever its
    proposal's harness, since its card lets the user switch harness. */
-function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk> = {}, harness: 'claude_code' | 'codex_engine' = 'claude_code'): FactoryAsk {
+function handoffGate(flow_agent: 'answer' | 'build', fields: Partial<FactoryAsk> = {}, harness: StartHarness = 'claude_code'): FactoryAsk {
   return ask(`${flow_agent}-gate`, {
     kind: 'next_agent', work_item_id: 'wi_12', session_id: 'start-12', opened_seq: 42, project_id: 'p1',
     handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
     permission: flow_agent === 'answer' ? { engine_mode: 'read_only', skips_asks: false } : { engine_mode: 'supervised', skips_asks: false },
     agent_folder: { path: '/work/alpha', base_ref: 'main' },
-    proposal: harness === 'codex_engine'
+    proposal: harness !== 'claude_code'
       ? { flow_agent, harness, launch_mode: null, model: null, effort: null, ultracode: false, start_line: `Start ${flow_agent} on work item 12.`,
         proposed_by_session_id: null, proposed_by_name: null }
       : { flow_agent, harness, launch_mode: 'own_login', model: null, effort: null, ultracode: false, start_line: `Start ${flow_agent} on work item 12.`,
@@ -585,6 +586,8 @@ function codexReading(fields: Partial<CodexPermissionReading> = {}): CodexPermis
     rulesFile: '/Users/dev/.codex/rules/default.rules', codexHomeFromEnv: false, ...fields };
 }
 
+/* The permission line codexReading() gives. */
+const CODEX_TAB_LINE = 'Permissions: approval_policy = "on-request", sandbox_mode = "workspace-write", from your Codex settings.';
 const fullAccessLine = 'Permissions: Read only (plan task mode) until your go on the plan, then Full access, from the Code Project’s settings.';
 const engineSkipsAsks = 'This agent runs without Codex’s asks, so the Inbox gets none from it. Its gh and git push run with no ask.';
 const fullAccess = { permission: { engine_mode: 'full_access', skips_asks: true } } as const;
@@ -1096,13 +1099,13 @@ const CARD_VIEWS: readonly CardView[] = ['composer', 'folded', 'header'];
 
 interface MatrixCell {
   id: string;
-  harness: 'claude_code' | 'codex_engine';
+  harness: StartHarness;
   state: typeof CARD_STATES[number];
   expected: CardView;
 }
 
 function matrixCell(raw: { id: string; harness: string; state: string; expected: string }): MatrixCell {
-  if ((raw.harness !== 'claude_code' && raw.harness !== 'codex_engine') || !CARD_STATES.includes(raw.state as MatrixCell['state'])
+  if (!START_HARNESSES.includes(raw.harness as StartHarness) || !CARD_STATES.includes(raw.state as MatrixCell['state'])
     || !CARD_VIEWS.includes(raw.expected as CardView)) throw new Error('Bad matrix cell ' + raw.id);
   return raw as MatrixCell;
 }
@@ -1116,8 +1119,8 @@ function cardView(askId: string): CardView {
   return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
 }
 
-function startedPick(harness: MatrixCell['harness']): FactoryStartPick {
-  return { ...(harness === 'codex_engine' && { harness }), model: null, effort: null, ultracode: false };
+function startedPick(harness: StartHarness): FactoryStartPick {
+  return { ...(harness !== 'claude_code' && { harness }), model: null, effort: null, ultracode: false };
 }
 
 /* The work item's go record for a hand-off, as the sidecar's launch-opening read returns it. */
@@ -1131,7 +1134,7 @@ const setupFailed = { code: 'setup_failed', output: 'Fix the checkout.', timedOu
 async function showCell(cell: MatrixCell): Promise<CardView> {
   vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
   host.heldSetup.mockReset().mockResolvedValue(cell.state === 'held' || cell.state === 'claimed_held' ? setupFailed : null);
-  host.readPermission.mockReset().mockResolvedValue(claudeReading());
+  host.readPermission.mockReset().mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
   const open = handoffGate('answer', {}, cell.harness);
   const answered: FactoryAsk = { ...open, state: 'answered', decision: 'start' };
   const pick = startedPick(cell.harness);
@@ -1163,7 +1166,9 @@ async function showCell(cell: MatrixCell): Promise<CardView> {
 /* The both-ways check: the head folds a card only once its go started an
    agent, and every card the base offered Start or Retry on keeps it. With
    ANSWERED_MATRIX_OUT set, the test writes what this build shows instead,
-   which is how the base column was captured. */
+   which is how each base column was captured: Claude Code's and Codex ·
+   MindsHub's at the fold's first base, and Codex · your sign-in's at the
+   commit the fold merged onto, the first that had that harness. */
 it('folds only a started go in the answered-card matrix, and keeps Start wherever the base offered it', async () => {
   const seen: Record<string, CardView> = {};
   for (const cell of matrixCells) seen[cell.id] = await showCell(cell);
@@ -1172,14 +1177,19 @@ it('folds only a started go in the answered-card matrix, and keeps Start whereve
     writeFileSync(out, JSON.stringify(seen, null, 2) + '\n');
     return;
   }
+  /* Every harness Start offers has its cells, and each cell its one base. */
+  expect(new Set(matrixCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
+  const bases: readonly Record<string, string>[] = [baseColumn, codexTabBaseColumn];
+  expect(matrixCells.filter(cell => bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
   expect(seen).toEqual(Object.fromEntries(matrixCells.map(cell => [cell.id, cell.expected])));
-  const base: Record<string, string> = baseColumn;
+  const base: Record<string, string> = Object.assign({}, ...bases);
   const lostStart = matrixCells.filter(cell => base[cell.id] === 'composer' && seen[cell.id] !== 'composer');
   expect(lostStart.map(cell => cell.state).filter(state => state !== 'claimed' && state !== 'used')).toEqual([]);
 }, 60_000);
 
 it.each([
   { harness: 'codex_engine', label: 'Codex · MindsHub' },
+  { harness: 'codex_tab', label: 'Codex · your sign-in' },
   { harness: 'claude_code', label: 'Claude · your sign-in' },
 ] as const)('folds an answered Start Build? to one line naming $label, the harness its go started, with Open Build', async ({ harness, label }) => {
   vi.mocked(openFactoryAgentPage).mockClear();
@@ -1198,18 +1208,24 @@ it.each([
   expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('build-12', 'p1');
 });
 
-it("names the harness of the go it holds on an answered card's permission line, not the harness its proposal suggested", async () => {
-  host.readPermission.mockResolvedValue(claudeReading());
-  host.heldSetup.mockResolvedValue(setupFailed);
-  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick('codex_engine') }));
-  render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
-    projectId="p1" answer={vi.fn()} />);
-  expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
-  expect(await screen.findByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
-    + 'from the Code Project’s settings.'))).toBeVisible();
-  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
-});
+it.each([
+  { go: 'codex_engine', proposal: 'claude_code', agents: 'Codex · MindsHub', line: 'Permissions: Read only (plan task mode) until your go on the plan, '
+    + 'then Ask for approval, from the Code Project’s settings.', other: /from your Claude Code settings/ },
+  { go: 'codex_tab', proposal: 'claude_code', agents: 'Codex · your sign-in', line: CODEX_TAB_LINE, other: /from your Claude Code settings/ },
+  { go: 'claude_code', proposal: 'codex_tab', agents: 'Claude · your sign-in',
+    line: 'Permissions: plan until your go on the plan, from your Claude Code settings.', other: /from your Codex settings/ },
+] as const)("names the permission of $agents, the go it holds, on an answered card whose proposal suggested $proposal",
+  async ({ go, proposal, agents, line, other }) => {
+    host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());
+    host.heldSetup.mockResolvedValue(setupFailed);
+    vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick(go) }));
+    render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' }, proposal)]} workItemId="wi_12" storeKey="owner"
+      projectId="p1" answer={vi.fn()} />);
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(screen.getByRole('button', { name: `Agents ${agents}` })).toBeVisible();
+    expect(await screen.findByText(permissionRow(line))).toBeVisible();
+    expect(screen.queryByText(other)).toBeNull();
+  });
 
 it("reads Codex's settings and checks after a switch to the user's own Codex, and keeps Start off while its CLI is missing", async () => {
   host.readPermission.mockImplementation(async target => target.harness === 'codex_tab' ? codexReading() : claudeReading());

@@ -2,12 +2,14 @@
  * A hosted tab's Terminal output, kept in desktop main so it outlives the tab
  * and the pty host. Each chunk gets the next seq; the oldest chunks drop once
  * the buffer holds more than its bound in characters, keeping at least the
- * newest one. A view that mounts reads a page after the last seq it drew, then
- * takes the live stream from the page's next seq, as Code mode's Terminal does
- * over the sidecar's TerminalBuffer.
+ * newest one. Each chunk keeps the pty's size when claude wrote it, so a view
+ * that mounts at another size replays it at the size it was drawn for. A view
+ * that mounts reads a page after the last seq it drew, then takes the live
+ * stream from the page's next seq, as Code mode's Terminal does over the
+ * sidecar's TerminalBuffer.
  */
 
-import type { TerminalChunk, TerminalPage } from '../../shared/factory-launch';
+import type { TerminalChunk, TerminalPage, TerminalSize } from '../../shared/factory-launch';
 
 export const MAX_TERMINAL_BUFFER_CHARS = 4 * 1024 * 1024;
 
@@ -20,10 +22,10 @@ export class TerminalBuffer {
 
   constructor(private readonly maxChars: number = MAX_TERMINAL_BUFFER_CHARS) {}
 
-  append(data: string): TerminalChunk | null {
+  append(data: string, size?: TerminalSize): TerminalChunk | null {
     if (this.status !== 'running' || data === '') return null;
     this.lastSeq += 1;
-    const chunk = { seq: this.lastSeq, data };
+    const chunk: TerminalChunk = size ? { seq: this.lastSeq, data, size } : { seq: this.lastSeq, data };
     this.items.push(chunk);
     this.chars += data.length;
     while (this.chars > this.maxChars && this.items.length > 1) {

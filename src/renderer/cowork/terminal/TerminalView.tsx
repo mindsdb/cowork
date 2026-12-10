@@ -3,7 +3,8 @@ import type { Terminal } from '@xterm/xterm';
 import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch';
 import { useTranslation } from '../../lib/i18n';
 import { FACTORY_TERMINAL_FONT_SIZE, FACTORY_TERMINAL_LINE_HEIGHT, loadTerminalFont, terminalFontFamily } from './terminalFont';
-import { TERMINAL_SCROLLBACK_LINES, terminalTheme } from './terminalTheme';
+import { terminalFindKey } from './terminalFind';
+import { TERMINAL_SCROLLBACK_LINES, terminalTheme, type TerminalForeground } from './terminalTheme';
 
 /* Where a view's output comes from and its input goes: one process's buffer
    in desktop main. A caller keeps the same source for the same process, and
@@ -90,6 +91,12 @@ interface TerminalViewProps {
   answersStartupQueries?: boolean;
   /* Gets a function that moves focus into the terminal once it is open. */
   focusRef?: RefObject<(() => void) | null>;
+  /* Gets the terminal once it has drawn the replay, for a caller that adds
+     to it, such as a find bar. */
+  terminalRef?: RefObject<Terminal | null>;
+  /* Lets the find keys (terminalFind.ts) pass to the caller's find bar
+     instead of the process. Read when the terminal opens. */
+  findKeys?: boolean;
   /* Holds the element Cmd+Esc returns focus to, for a caller whose views
      mount again over the same place, such as a tab's Restart. The view starts
      from the element it holds, and writes back each origin it remembers or
@@ -100,6 +107,9 @@ interface TerminalViewProps {
   /* Watches the input, as a hosted agent's Terminal does to register a
      submitted line. Read when the terminal opens. */
   watchInput?: TerminalInputWatch;
+  /* The app color the output draws in: an agent's Terminal uses --ink, as
+     Code mode's terminals do, and the user's own panel --ink-2. */
+  foreground?: TerminalForeground;
   /* Called when the terminal can't open, such as when xterm fails to load,
      or when a step after the replay throws. */
   onError?: (reason: unknown) => void;
@@ -122,7 +132,7 @@ interface TerminalViewProps {
  * leaves the terminal when none did, and the process gets no keystroke. A
  * program that turned on focus reporting gets its focus-out report.
  */
-export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, returnFocusRef, onReady, watchInput, onError }: TerminalViewProps) {
+export function TerminalView({ source, label, className, preface = null, screenReaderMode = false, focusOnReady = true, sizesProcess = true, processKey, answersStartupQueries = false, focusRef, terminalRef, findKeys = false, returnFocusRef, onReady, watchInput, onError, foreground = '--ink-2' }: TerminalViewProps) {
   const { t } = useTranslation('factory');
   const containerRef = useRef<HTMLDivElement>(null);
   /* The terminal once it has drawn the replay. Screen reader mode reaches it
@@ -135,6 +145,8 @@ export function TerminalView({ source, label, className, preface = null, screenR
   const onReadyRef = useRef(onReady);
   const watchInputRef = useRef(watchInput);
   const onErrorRef = useRef(onError);
+  const foregroundRef = useRef(foreground);
+  const findKeysRef = useRef(findKeys);
   const sizesProcessRef = useRef(sizesProcess);
   const resizeProcessRef = useRef<(() => void) | null>(null);
 
@@ -145,6 +157,8 @@ export function TerminalView({ source, label, className, preface = null, screenR
     onReadyRef.current = onReady;
     watchInputRef.current = watchInput;
     onErrorRef.current = onError;
+    foregroundRef.current = foreground;
+    findKeysRef.current = findKeys;
   });
 
   useLayoutEffect(() => {
@@ -261,7 +275,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
         minimumContrastRatio: 4.5,
         scrollback: TERMINAL_SCROLLBACK_LINES,
         screenReaderMode: false,
-        theme: terminalTheme({ foreground: '--ink-2' }),
+        theme: terminalTheme({ foreground: foregroundRef.current, element: container }),
       });
       terminal = term;
       const fitAddon = new FitAddon();
@@ -272,7 +286,9 @@ export function TerminalView({ source, label, className, preface = null, screenR
          focus. */
       container.inert = true;
       fitAddon.fit();
+      const passesFindKeys = findKeysRef.current;
       term.attachCustomKeyEventHandler((event) => {
+        if (passesFindKeys && terminalFindKey(event)) return false;
         const action = terminalKeyAction(event, term.hasSelection());
         if (action === 'terminal') {
           /* xterm always cancels a Tab, but it cancels Shift+Tab only with
@@ -310,16 +326,13 @@ export function TerminalView({ source, label, className, preface = null, screenR
          holds the run's first output, or no output yet. A page that failed
          to load can't say. */
       const answersReplay = answersStartupQueriesRef.current && page !== null && page.firstSeq <= 1;
-      const replay: string[] = preface ? [`\x1b[2m${preface.replace(CONTROL_CHARACTERS, '')}\x1b[0m\r\n`] : [];
-      for (const chunk of page?.items ?? []) if (isNew(chunk)) replay.push(chunk.data);
+      const replay: TerminalChunk[] = [];
+      for (const chunk of page?.items ?? []) if (isNew(chunk)) replay.push(chunk);
       drawnSeq = Math.max(drawnSeq, page?.nextSeq ?? 0);
-      const arrived = pending;
-      pending = null;
-      for (const chunk of arrived) if (isNew(chunk)) replay.push(chunk.data);
 
       const watch = watchInputRef.current;
       if (watch) unsubscribe.push(watch(term, container));
-      let replaying = replay.length > 0;
+      let replaying = replay.length > 0 || pending.length > 0 || Boolean(preface);
       /* xterm answers each query it parses. A view drops its answers while
          it replays, since an earlier view answered those queries when they
          arrived, unless it answers startup queries over the run's first
@@ -341,6 +354,7 @@ export function TerminalView({ source, label, className, preface = null, screenR
         term.options.screenReaderMode = screenReaderRef.current;
         if (focusOnReadyRef.current && !interrupted) term.focus();
         if (focusRef) focusRef.current = () => term.focus();
+        if (terminalRef) terminalRef.current = term;
         onReadyRef.current?.({ interrupted });
       };
       /* The steps after the replay run outside xterm's write loop, so a
@@ -353,34 +367,70 @@ export function TerminalView({ source, label, className, preface = null, screenR
           onErrorRef.current?.(reason);
         }
       };
-      const endReplay = () => {
-        replaying = false;
-        queueMicrotask(settle);
+      /* A hidden view, such as a kept Terminal under another tab, section
+         or mode, has no size to fit, so it neither fits nor sizes the
+         process until it shows again. */
+      const hidden = () => container.closest('[hidden]') !== null;
+      /* Resolves once xterm has parsed the write, and with it every write
+         before it, so a resize lands between the chunks drawn before and
+         after it. */
+      const write = (data: string) => new Promise<void>((resolve) => { term.write(data, resolve); });
+      /* Draws the page, each chunk at the pty's size when the program wrote
+         it, then the chunks that arrived meanwhile, in order, and only then
+         hands the live stream to the subscription. A chunk with no size
+         draws at the view's own size. */
+      let drawing = true;
+      const drawReplay = async () => {
+        let written = preface ? write(`\x1b[2m${preface.replace(CONTROL_CHARACTERS, '')}\x1b[0m\r\n`) : null;
+        let queue = replay;
+        for (;;) {
+          for (const chunk of queue) {
+            const size = chunk.size;
+            if (size && (size.cols !== term.cols || size.rows !== term.rows)) {
+              await written;
+              if (disposed) return;
+              term.resize(size.cols, size.rows);
+            }
+            written = write(chunk.data);
+          }
+          await written;
+          if (disposed || !pending) return;
+          queue = pending.filter(isNew);
+          pending.length = 0;
+          if (queue.length === 0) {
+            pending = null;
+            return;
+          }
+        }
       };
-      if (replay.length === 0) settle();
-      replay.forEach((data, index) => {
-        if (index < replay.length - 1) term.write(data);
-        else term.write(data, endReplay);
-      });
-      const resizeProcess = () => {
-        if (sizesProcessRef.current) source.resize(term.cols, term.rows);
-      };
-      resizeProcessRef.current = resizeProcess;
-      resizeProcess();
       let lastSize = `${term.cols}x${term.rows}`;
+      const resizeProcess = () => {
+        if (!sizesProcessRef.current || drawing || hidden()) return;
+        fitAddon.fit();
+        lastSize = `${term.cols}x${term.rows}`;
+        source.resize(term.cols, term.rows);
+      };
+      /* The process takes a size only once the pane has held it for 80 ms. A
+         pane that just showed can measure a few rows short for a frame, and
+         Claude Code redraws its screen on every resize, so a size held for one
+         frame would cost it the rows that redraw drops. */
+      const sizeProcessSoon = () => {
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(resizeProcess, 80);
+      };
       const refit = () => {
+        if (drawing || hidden()) return;
         fitAddon.fit();
         const size = `${term.cols}x${term.rows}`;
         if (size === lastSize) return;
         lastSize = size;
-        window.clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(resizeProcess, 80);
+        sizeProcessSoon();
       };
       /* A theme or skin change recolors the terminal. A language change can
          change --font-mono, and a new font changes the cell, so the terminal
          refits and resizes the process. */
       themeObserver = new MutationObserver(() => {
-        term.options.theme = terminalTheme({ foreground: '--ink-2' });
+        term.options.theme = terminalTheme({ foreground: foregroundRef.current, element: container });
         const family = terminalFontFamily();
         if (family === term.options.fontFamily) return;
         void loadTerminalFont(family, FACTORY_TERMINAL_FONT_SIZE).then(() => {
@@ -393,6 +443,15 @@ export function TerminalView({ source, label, className, preface = null, screenR
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
       resizeObserver = new ResizeObserver(refit);
       resizeObserver.observe(container);
+      await drawReplay();
+      if (disposed) return;
+      drawing = false;
+      replaying = false;
+      if (!hidden()) fitAddon.fit();
+      lastSize = `${term.cols}x${term.rows}`;
+      resizeProcessRef.current = sizeProcessSoon;
+      sizeProcessSoon();
+      settle();
     };
     connect().catch((reason: unknown) => { if (!disposed) onErrorRef.current?.(reason); });
     return () => {
@@ -414,10 +473,11 @@ export function TerminalView({ source, label, className, preface = null, screenR
       resizeObserver?.disconnect();
       themeObserver?.disconnect();
       if (focusRef) focusRef.current = null;
+      if (terminalRef) terminalRef.current = null;
       readyTerminalRef.current = null;
       terminal?.dispose();
     };
-  }, [source, preface, focusRef, returnFocusRef, processKey]);
+  }, [source, preface, focusRef, terminalRef, returnFocusRef, processKey]);
 
   return <div ref={containerRef} role="group" className={className} aria-label={label} />;
 }

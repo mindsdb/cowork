@@ -18,11 +18,14 @@ const FALLBACKS: Record<ThemeToken, string> = {
 };
 
 /* xterm draws on a canvas, which can't resolve a CSS variable, so the theme
-   reads each app color as its computed value on <body>, where the theme and
-   skin set them. */
-export function terminalTheme({ foreground }: { foreground: TerminalForeground }): ITheme {
-  const style = getComputedStyle(document.body);
-  const token = (name: ThemeToken) => style.getPropertyValue(name).trim() || FALLBACKS[name];
+   reads each app color as its computed value on the terminal's element, which
+   takes them from <body>, where the theme and skin set them, unless a box
+   around it sets its own, as a Factory agent's Terminal box sets --surface-0.
+   <body> answers a color the element's own style leaves empty. */
+export function terminalTheme({ foreground, element = document.body }: { foreground: TerminalForeground; element?: Element }): ITheme {
+  const own = getComputedStyle(element);
+  const body = getComputedStyle(document.body);
+  const token = (name: ThemeToken) => own.getPropertyValue(name).trim() || body.getPropertyValue(name).trim() || FALLBACKS[name];
   return {
     background: token('--surface-0'),
     foreground: token(foreground),
