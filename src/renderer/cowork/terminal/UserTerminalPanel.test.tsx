@@ -919,6 +919,19 @@ describe('UserTerminalDock', () => {
     expect(bridge.write).not.toHaveBeenCalled();
   });
 
+  it("opens no find bar and steps to no prompt in the user's own shell (ENG-5311)", async () => {
+    const { bridge, view } = renderDock([tab({ id: 't1' })]);
+    await waitFor(() => expect(xterm.keyHandler).not.toBeNull());
+    const screen = view.container.querySelector('.user-terminal__screen')!;
+    for (const key of ['f', 'ArrowUp', 'ArrowDown']) {
+      fireEvent.keyDown(screen, { key, metaKey: true });
+      fireEvent.keyDown(screen, { key, ctrlKey: true, shiftKey: true });
+    }
+    await act(async () => {});
+    expect(view.queryByRole('search')).toBeNull();
+    expect(bridge.write).not.toHaveBeenCalled();
+  });
+
   it('keeps where focus came from for Cmd+Esc in the view a new tab mounts', async () => {
     const outside = addToBody(document.createElement('button'));
     const { bridge, view } = renderDock([tab({ id: 't1' })]);
