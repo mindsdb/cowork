@@ -881,7 +881,7 @@ describe('Home and the gallery with starts', () => {
     expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
     await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
-    expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
   });
 
   it('keeps the start picked while the person types in the box with the gallery open', async () => {

@@ -101,7 +101,7 @@ export function useHomeGallery({
 
   // `remember`: the person opened it, so it opens next time too. An opening
   // Cowork makes for a link isn't their choice.
-  const show = useCallback((how, { remember = true } = {}) => {
+  const show = useCallback((how, { remember = true, fromLink = false } = {}) => {
     if (!offered) return;
     if (remember) writeGalleryOpen(true);
     // Already open (the checklist row clicked beside it): nothing new was shown.
@@ -112,9 +112,9 @@ export function useHomeGallery({
     setNeeded(true);
     setOpen(true);
     setFocusSearch((n) => n + 1);
-    trackGalleryShown(how);
+    trackGalleryShown(how, { firstVisit: firstRun, fromLink });
     if (!list.manifest && list.failure) load();
-  }, [offered, list, load]);
+  }, [offered, list, load, firstRun]);
 
   const hide = useCallback((how) => {
     setOpen(false);
@@ -129,8 +129,8 @@ export function useHomeGallery({
   useEffect(() => {
     if (!onHome || chosen !== null || !opensItself || shownItselfRef.current) return;
     shownItselfRef.current = true;
-    trackGalleryShown(saved ? 'restored' : 'first_run');
-  }, [onHome, chosen, opensItself, saved]);
+    trackGalleryShown(saved ? 'restored' : 'first_run', { firstVisit: firstRun, fromLink: false });
+  }, [onHome, chosen, opensItself, saved, firstRun]);
 
   // A use case picked under Home's box opens the column on it: its finished
   // examples and its sample prompts (galleryFilter.filterGallery's `mode`).
@@ -140,7 +140,7 @@ export function useHomeGallery({
   const showFor = useCallback((modeId, { start = null, fromLink = Boolean(start) || heldForLink } = {}) => {
     setPlace({ ...START_PLACE, mode: modeId });
     setPickedStart(typeof start === 'string' && start ? start : null);
-    show('mode', { remember: !fromLink });
+    show('mode', { remember: !fromLink, fromLink });
   }, [show, heldForLink]);
 
   // The link that held the column won't open it after all.

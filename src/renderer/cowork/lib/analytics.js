@@ -74,7 +74,7 @@ const EVENTS = {
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
   // The Use Case Gallery column beside Home. Its own names, apart
   // from the console Gallery's gallery_* events, so neither funnel counts the other.
-  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview' } — the column opened ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
+  HOME_GALLERY_SHOWN:       'home_gallery_shown',       // { how: 'first_run'|'restored'|'button'|'checklist'|'mode'|'auto'|'preview', first_visit, from_link } — the column opened; first_visit = during the person's first visit (no task yet), from_link = the opening a website link made (use_case_start_picked's from_link) ('first_run': by itself on a new account's first visit; 'restored': by itself, as the person last left it, ENG-5349) (not sent when it was already open); 'preview' is a replayed first run (?gallery=first-run, never production)
   HOME_GALLERY_CLOSED:      'home_gallery_closed',      // { how: 'button'|'escape'|'started'|'own_work'|'own_task' } — it folded away; 'started' = an example was started from it, 'own_work' = Use my own file, 'own_task' = the person started a task of their own while it was open
   HOME_GALLERY_EXAMPLE_OPENED: 'home_gallery_example_opened', // { example_id, from: 'start_here'|'list'|'search'|'step' }
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
@@ -1055,8 +1055,8 @@ export function trackContinueClicked(taskId, { state } = {}) {
   });
 }
 
-export function trackGalleryShown(how) {
-  capture(EVENTS.HOME_GALLERY_SHOWN, { how });
+export function trackGalleryShown(how, { firstVisit = false, fromLink = false } = {}) {
+  capture(EVENTS.HOME_GALLERY_SHOWN, { how, first_visit: firstVisit, from_link: fromLink });
 }
 
 export function trackGalleryClosed(how) {

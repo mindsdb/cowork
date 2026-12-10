@@ -65,7 +65,7 @@ describe('useHomeGallery', () => {
     act(() => result.current.showFor('slides'));
     expect(result.current.open).toBe(true);
     expect(result.current.place).toEqual({ query: '', category: 'all', mode: 'slides', openId: null, openedFrom: null });
-    expect(trackGalleryShown).toHaveBeenCalledWith('mode');
+    expect(trackGalleryShown).toHaveBeenCalledWith('mode', { firstVisit: false, fromLink: false });
   });
 
   it('keeps the start an opening named, for the column to begin the use case with', async () => {
@@ -174,7 +174,7 @@ describe('useHomeGallery', () => {
     const { result } = await opened();
     expect(result.current.open).toBe(true);
     expect(result.current.focusSearch).toBeTruthy();
-    expect(trackGalleryShown).toHaveBeenCalledWith('button');
+    expect(trackGalleryShown).toHaveBeenCalledWith('button', { firstVisit: false, fromLink: false });
   });
 
   it('tries the list again when opened after it could not load', async () => {
@@ -283,7 +283,7 @@ describe('useHomeGallery on a first visit, and remembered', () => {
     const { result } = mount({ firstRun: true });
     expect(result.current.open).toBe(true);
     expect(result.current.focusSearch).toBe(0);
-    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run', { firstVisit: true, fromLink: false }));
     expect(trackGalleryShown).toHaveBeenCalledTimes(1);
   });
 
@@ -307,7 +307,7 @@ describe('useHomeGallery on a first visit, and remembered', () => {
     first.unmount();
     const next = mount();
     expect(next.result.current.open).toBe(true);
-    await waitFor(() => expect(trackGalleryShown).toHaveBeenLastCalledWith('restored'));
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenLastCalledWith('restored', { firstVisit: false, fromLink: false }));
   });
 
   it('does not count a fold Cowork made (an example started) as the person closing it', async () => {
@@ -340,8 +340,7 @@ describe('useHomeGallery with a website link on the way', () => {
     expect(result.current.place.mode).toBe('slides');
     expect(result.current.pickedStart).toBe('make');
     await new Promise((r) => setTimeout(r, 20));
-    expect(trackGalleryShown).toHaveBeenCalledTimes(1);
-    expect(trackGalleryShown).toHaveBeenCalledWith('mode');
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
   });
 
   it('doesn\'t save the link\'s opening as the person\'s choice', async () => {
@@ -383,15 +382,63 @@ describe('useHomeGallery with a website link on the way', () => {
     expect(result.current.place.mode).toBe('slides');
     expect(result.current.pickedStart).toBe('make');
     await new Promise((r) => setTimeout(r, 20));
-    expect(trackGalleryShown.mock.calls).toEqual([['mode']]);
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: true }]]);
   });
 
   it('opens by itself as before once the link is let go', async () => {
     const { result } = await arrive({ firstRun: true });
     act(() => result.current.letLinkGo());
     expect(result.current.open).toBe(true);
-    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalledWith('first_run'));
-    expect(trackGalleryShown).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalled());
+    expect(trackGalleryShown.mock.calls).toEqual([['first_run', { firstVisit: true, fromLink: false }]]);
+  });
+});
+
+// home_gallery_shown says whether each opening came on a first visit and
+// from a website link, so either group can be counted from the event alone.
+describe('useHomeGallery records each opening\'s first visit and link', () => {
+  it('a first-visit opening by itself: first visit, not from a link', async () => {
+    mount({ firstRun: true });
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalled());
+    expect(trackGalleryShown.mock.calls).toEqual([['first_run', { firstVisit: true, fromLink: false }]]);
+  });
+
+  it('an opening by itself on a later visit: not a first visit', async () => {
+    window.localStorage.setItem(GALLERY_OPEN_KEY, '1');
+    mount();
+    await waitFor(() => expect(trackGalleryShown).toHaveBeenCalled());
+    expect(trackGalleryShown.mock.calls).toEqual([['restored', { firstVisit: false, fromLink: false }]]);
+  });
+
+  it('a link\'s opening on a first visit: first visit, from the link', async () => {
+    const { result } = mount({ firstRun: true, holdForLink: true });
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides', { start: 'make' }));
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
+  });
+
+  it('the person\'s own button on a first visit: first visit, not from a link', async () => {
+    window.localStorage.setItem(GALLERY_OPEN_KEY, '0');
+    const { result } = mount({ firstRun: true });
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.show('button'));
+    expect(trackGalleryShown.mock.calls).toEqual([['button', { firstVisit: true, fromLink: false }]]);
+  });
+
+  it('the person\'s own button once the first visit is over: neither', async () => {
+    window.localStorage.setItem(GALLERY_OPEN_KEY, '0');
+    const { result, rerender } = mount({ firstRun: true });
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    rerender({ firstRun: false });
+    act(() => result.current.show('button'));
+    expect(trackGalleryShown.mock.calls).toEqual([['button', { firstVisit: false, fromLink: false }]]);
+  });
+
+  it('a use case the person opens under the box: not from a link', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: false, fromLink: false }]]);
   });
 });
 
