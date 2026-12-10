@@ -200,14 +200,14 @@
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
-    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Nichts startet, bevor du auf Start klickst.",
+    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Nichts startet, bevor Sie auf Start klicken.",
     "cloning": "mindsdb/factory-sample wird nach {folder} geklont…",
-    "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicke auf Start, wenn du bereit bist.",
+    "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf Start, wenn Sie bereit sind.",
     "failed": "Das Beispiel konnte nicht eingerichtet werden. Es wurde kein Projekt angelegt.",
     "button": "Ausprobieren",
     "cloningButton": "Wird geklont",
     "retry": "Erneut versuchen",
-    "task": "Korrigiere slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft."
+    "task": "Korrigieren Sie slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft."
   },
   "start": {
     "couldNotStartTitle": "Cowork konnte diesen Build nicht starten",
