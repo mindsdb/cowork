@@ -344,7 +344,7 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
 async function queueItem(r: Rig, kind: 'tray' | 'text'): Promise<string> {
   if (kind === 'tray') {
     r.queue.join({
-      sendId: 'ts_1', sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, parts: PARTS,
+      sendId: 'ts_1', sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1,
       reason: r.sidecar.holdFor,
     }, r.queue.fence());
     return 'ts_1';

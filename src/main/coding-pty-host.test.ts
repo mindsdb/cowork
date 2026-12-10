@@ -1,6 +1,9 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
-import { screenMessage } from './factory/claude-screen';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { renderScreen } from '../../tests/helpers/claudeScreens';
+import { dialogShows, screenMessage } from './factory/claude-screen';
 import { OUT_SETTLE_MS, RESTORE_SETTLE_MS } from './factory/restore-watch';
 import { promptHead } from './factory/screen-skeleton';
 
@@ -168,9 +171,28 @@ describe('coding-pty-host', () => {
       expect(rowsOf(second.screen)).toEqual(['three', '', '']);
     });
 
+    it('answers a read that comes while a frame is open once the chunk that closes the frame parsed', async () => {
+      const proc = fakePty();
+      spawnMock.mockReturnValue(proc);
+      parentPort.send({ ...START, screen: true });
+      await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
+      proc.emitData('\x1b[?2026hone\x1b[?2026l');
+      expect(rowsOf((await readScreen('r1')).screen)).toEqual(['one', '', '', '']);
+      proc.emitData('\x1b[?2026h\x1b[H\x1b[2Ktwo');
+      parentPort.send({ type: 'screen', requestId: 'r2' });
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      expect(parentPort.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'screen', requestId: 'r2' }));
+      proc.emitData(' three');
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      expect(parentPort.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'screen', requestId: 'r2' }));
+      proc.emitData('\x1b[?2026l');
+      expect(rowsOf((await readScreen('r2')).screen)).toEqual(['two three', '', '', '']);
+    });
+
     /* A lone Enter that reaches a permission dialog approves it, and Claude
        Code 2.1.337 makes the dialog live before it draws, so the host checks
-       its mirror once it parsed every chunk so far, right before it writes. */
+       its mirror once it parsed every chunk so far and no frame is open,
+       right before it writes. */
     describe("Cowork's Enter", () => {
       const COLS = 40;
       const rule = '─'.repeat(COLS);
@@ -212,6 +234,40 @@ describe('coding-pty-host', () => {
         await vi.waitFor(() => expect(receiptOf('w1')).toBeDefined());
         expect(receiptOf('e1').writtenAt).toEqual(expect.any(String));
         expect(proc.write.mock.calls).toEqual([['\r'], ['a'], ['b']]);
+      });
+
+      /* dialogs.ansi's Bash dialog over Cowork's typed words, its one render
+         pass framed as Claude Code 2.1.337 frames it under the tab's
+         CLAUDE_CODE_FORCE_SYNC_OUTPUT (launch-env.ts), and cut where the
+         dialog's top rule, title and description show over the box it
+         replaces, which still reads as that box. */
+      it('checks a flagged Enter at the end of the frame that draws a permission dialog, not between two of its chunks', async () => {
+        const raw = readFileSync(join(__dirname, 'factory', '__fixtures__', 'claude-screens', 'dialogs.ansi'));
+        const [start, cut, end] = [9728, 10178, 11506];
+        expect(dialogShows(await renderScreen(100, 30, raw.subarray(0, cut)))).toBe(false);
+        expect(dialogShows(await renderScreen(100, 30, raw.subarray(0, end)))).toBe(true);
+        const proc = fakePty();
+        spawnMock.mockReturnValue(proc);
+        parentPort.send({ ...START, cols: 100, rows: 30, screen: true });
+        await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
+        proc.emitData(raw.subarray(0, start).toString('utf8'));
+        proc.emitData(`\x1b[?2026h${raw.subarray(start, cut).toString('utf8')}`);
+        parentPort.send(enter('e1'));
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+        expect(receiptOf('e1')).toBeUndefined();
+        proc.emitData(`${raw.subarray(cut, end).toString('utf8')}\x1b[?2026l`);
+        await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toBe(false);
+        expect(proc.write).not.toHaveBeenCalled();
+      });
+
+      it('refuses a flagged Enter at its deadline while a frame stays open, with nothing written', async () => {
+        const proc = await started(true);
+        proc.emitData(`\x1b[?2026h${boxChunk}`);
+        parentPort.send({ ...enter('e1'), expiresAt: Date.now() + 30 });
+        await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toBe(false);
+        expect(proc.write).not.toHaveBeenCalled();
       });
 
       it('writes a flagged Enter with no mirror, where the screen check before it held the send', async () => {
@@ -322,6 +378,7 @@ describe('coding-pty-host', () => {
       const disposed = vi.fn();
       vi.doMock('@xterm/headless', () => ({
         Terminal: class {
+          parser = { registerCsiHandler: () => ({ dispose() {} }) };
           write(data: string) { if (data === 'too much') throw new Error('write data discarded'); }
           resize() {}
           dispose() { disposed(); }
@@ -363,6 +420,7 @@ describe('coding-pty-host', () => {
       const disposed = vi.fn();
       vi.doMock('@xterm/headless', () => ({
         Terminal: class {
+          parser = { registerCsiHandler: () => ({ dispose() {} }) };
           write(_data: string, parsed?: () => void) { parsed?.(); }
           resize() { throw new Error('resize failed'); }
           dispose() { disposed(); }

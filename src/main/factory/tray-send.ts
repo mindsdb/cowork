@@ -1782,6 +1782,6 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
 function joinOf(answer: TraySendAnswer, request: TraySendIpcRequest, outcome: Extract<TraySendOutcome, { kind: 'queued' }>): TrayJoin {
   return {
     sendId: answer.send_id, sessionId: answer.session_id, agentName: answer.agent_name, pageId: request.pageId,
-    noteCount: request.notes.length, parts: answer.parts, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
+    noteCount: request.notes.length, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
   };
 }

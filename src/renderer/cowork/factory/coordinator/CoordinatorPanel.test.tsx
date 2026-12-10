@@ -530,7 +530,7 @@ describe('with a running coordinator', () => {
     await settle();
     expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
     expect(box()).toHaveValue('');
-    expect(footLine()).toHaveTextContent('alpha coordinator reads it at its next step');
+    expect(footLine()).toHaveTextContent('Coordinator reads it at its next step');
     expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeDisabled();
     expect(startCoordinator).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -569,7 +569,7 @@ describe('with a running coordinator', () => {
     await settle();
     expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
     expect(box()).toHaveValue('');
-    expect(footLine()).toHaveTextContent('alpha coordinator reads it at its next step');
+    expect(footLine()).toHaveTextContent('Coordinator reads it at its next step');
     expect(footLine()).not.toHaveTextContent(/queue/i);
     expect(screen.queryByRole('region', { name: /^Queued for/ })).toBeNull();
     expect(screen.queryByText('What is blocked?')).toBeNull();
@@ -589,6 +589,21 @@ describe('with a running coordinator', () => {
     const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
     expect(within(list).getByText(line)).toBeVisible();
     expect(within(list).getByRole('button', { name: 'Send now' })).toBeEnabled();
+  });
+
+  /* Desktop main names the coordinator by its handle, as the sidecar's
+     session row does. Its queue names it as its tab, its Agents row and
+     the command refusal do. */
+  it('names the coordinator in its queue as its tab does, not by its handle', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'coord-general', flow_agent: 'coordinator' })] }));
+    const handle = queuedSnapshot();
+    renderWith(fakeQueue({ ...handle, queues: handle.queues.map(view => ({
+      ...view, agentName: 'coord-general', items: view.items.map(item => ({ ...item, agentName: 'coord-general' })),
+    })) }));
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText('Waits for your answer in Coordinator.')).toBeVisible();
+    expect(screen.queryByText(/coord-general/)).toBeNull();
   });
 
   it('keeps a command in the box, with the line that says where to type it', async () => {
@@ -645,7 +660,7 @@ describe('with a running coordinator', () => {
     await queue.push({ queues: [], returned: [back] });
     expect(box()).toHaveValue('also log the wait');
     expect(footLine()).toHaveTextContent(
-      'Not sent: alpha coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
+      'Not sent: Coordinator was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.',
     );
     expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
   });
@@ -709,7 +724,7 @@ describe('with a running coordinator', () => {
       returned({ sessionId: 'old-coord', agentName: 'alpha coordinator', cause: 'agent_ended' }),
     ] });
     expect(box()).toHaveValue('also log the wait');
-    expect(footLine()).toHaveTextContent('alpha coordinator ended before this was sent.');
+    expect(footLine()).toHaveTextContent('Coordinator ended before this was sent.');
   });
 
   /* Text for a coordinator this store's Inbox doesn't list comes here only

@@ -25,7 +25,6 @@ import {
   type SendRecordWrite,
   type TrayDelivery,
   type TrayNotesEdit,
-  type TrayPart,
   type TrayPrompt,
   type TrayRefusal,
   type TrayRelease,
@@ -215,8 +214,6 @@ export interface TrayJoin {
   readonly agentName: string;
   readonly pageId: string;
   readonly noteCount: number;
-  /* The message the sidecar keeps for the send. */
-  readonly parts: readonly TrayPart[];
   readonly reason: SendHoldReason;
   readonly screen?: ScreenBlocker;
 }
@@ -514,7 +511,6 @@ interface TrayEntry extends EntryBase {
   readonly kind: 'tray';
   readonly pageId: string;
   readonly noteCount: number;
-  parts: readonly TrayPart[];
   /* The release attempt whose answer never came, posted again at the next
      check, or null. */
   attemptId: string | null;
@@ -600,11 +596,6 @@ function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | '
   return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
 }
 
-/* The first line of a message's first typed part. */
-function summaryOf(parts: readonly TrayPart[]): string {
-  return parts.find((part) => part.kind === 'typed')?.text.split('\n')[0] ?? '';
-}
-
 /* Send now's dialog: the sidecar's `needs_you`, or the screen check's
    `dialog` blocker. */
 function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
@@ -654,7 +645,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return entry.kind === 'tray'
       ? {
         kind: 'tray', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, pageId: entry.pageId,
-        noteCount: entry.noteCount, summary: summaryOf(entry.parts), reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
+        noteCount: entry.noteCount, reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
       }
       : {
         kind: 'text', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text,
@@ -701,14 +692,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     changed();
   }
 
-  /* Gives the entry its newest hold reason, blocker and words, and pushes
-     only a change. */
-  function update(entry: Entry, reason: SendHoldReason, screen: ScreenBlocker | null, parts?: readonly TrayPart[]): void {
-    const newParts = entry.kind === 'tray' && parts !== undefined && summaryOf(parts) !== summaryOf(entry.parts);
-    if (entry.reason === reason && entry.screen === screen && !newParts) return;
+  /* Gives the entry its newest hold reason and blocker, and pushes only a
+     change. */
+  function update(entry: Entry, reason: SendHoldReason, screen: ScreenBlocker | null): void {
+    if (entry.reason === reason && entry.screen === screen) return;
     entry.reason = reason;
     entry.screen = screen;
-    if (entry.kind === 'tray' && parts !== undefined) entry.parts = parts;
     if (holds(entry)) changed();
   }
 
@@ -1037,7 +1026,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     if (answer.delivered === 'queued') {
       const reason = holdReasonOf(answer.reason) ?? entry.reason;
-      update(entry, reason, null, answer.parts);
+      update(entry, reason, null);
       return sendNow && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null };
     }
     const { result: outcome, typing } = await typeAs(entry, (cancelled, writing) => deps.typing.typeTray({
@@ -1057,7 +1046,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     switch (outcome.kind) {
       case 'queued': {
         const screen = outcome.screen ?? null;
-        update(entry, outcome.reason, screen, answer.parts);
+        update(entry, outcome.reason, screen);
         return sendNow && showsDialog(outcome.reason, screen) ? DIALOG : { kind: 'held', reason: outcome.reason, screen };
       }
       /* The sidecar returned the notes to the tray, as for a terminal
@@ -1423,12 +1412,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (stopped) return;
       const known = find(send.sendId);
       if (known) {
-        update(known, send.reason, send.screen ?? null, send.parts);
+        update(known, send.reason, send.screen ?? null);
         return;
       }
       const entry: TrayEntry = {
         kind: 'tray', id: send.sendId, sessionId: send.sessionId, agentName: send.agentName, pageId: send.pageId,
-        noteCount: send.noteCount, parts: send.parts, reason: send.reason, screen: send.screen ?? null,
+        noteCount: send.noteCount, reason: send.reason, screen: send.screen ?? null,
         queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null, unreadLogged: new Set(), heldInput: null, attemptId: null,
         typing: false,
       };

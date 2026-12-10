@@ -2,18 +2,24 @@
  * A hosted tab's queue: "Queued for {agent}:" and each waiting item, oldest
  * first, under the agent's row in Agents, at the foot of its Terminal, and
  * in the coordinator's panel. It shows nothing while the queue is empty. An
- * item a release types now reads "Sending…" and offers no action, and an
- * editor already open on it stays.
+ * item quotes the user's own words: a text send's text, and a tray send's
+ * notes (queuedWords). An item a release types now reads "Sending…" and
+ * offers no action, and an editor already open on it stays. Its lines name
+ * the agent as its tab, its Agents row and End agent's confirm do
+ * (agentTitle), such as "Build", and by the handle desktop main names, such
+ * as build-1, only while the Inbox snapshot doesn't list the agent.
  */
-import { useId, useState } from 'react';
+import { Fragment, useEffect, useId, useState } from 'react';
 import type { TraySendRowNote } from '../../../../shared/factory-contract';
 import type { QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
+import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
 import { trayMarkdown } from '../library/trayMarkdown';
 import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
 import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton } from './QueuedItem';
+import { queuedWords } from './queueModel';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
 import './send-queue.css';
 
@@ -21,6 +27,10 @@ const NOTES_TIMEOUT_MS = 10_000;
 /* How long a read that finds the send `sending` waits before it reads the
    sends list again. */
 const NOTES_RETRY_MS = 500;
+/* A row whose read failed, as while the sidecar restarts, reads again this
+   many times, this far apart, so its words still show. */
+const NOTES_REREADS = 5;
+const NOTES_REREAD_MS = 3_000;
 
 /* A queued tray send's notes, read from the sidecar's sends list, which
    holds them while the send waits. A release check moves the send to
@@ -44,15 +54,43 @@ async function queuedNotes(pageId: string, sendId: string): Promise<readonly Tra
   }
 }
 
-function QueueRow({ item, store, watchCause }: { item: QueuedItemRecord; store: SendQueueStore; watchCause: WatchCause | null }) {
+/* A queued tray send's notes, read when its row shows and again after each
+   edit desktop main took from the window, so the row quotes the words the
+   send carries now. Null for a text send, and until a read answers; a read
+   that fails keeps the notes read before and reads again (NOTES_REREADS). */
+function useShownNotes(item: QueuedItemRecord): readonly TraySendRowNote[] | null {
+  const { state } = useSendQueue();
+  const edits = state.edits.get(item.id) ?? 0;
+  const pageId = item.kind === 'tray' ? item.pageId : null;
+  const [notes, setNotes] = useState<readonly TraySendRowNote[] | null>(null);
+  useEffect(() => {
+    if (pageId === null) return undefined;
+    let live = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = (left: number) => {
+      void queuedNotes(pageId, item.id).then(notes => {
+        if (!live) return;
+        if (notes) setNotes(notes);
+        else if (left > 0) retry = setTimeout(() => read(left - 1), NOTES_REREAD_MS);
+      });
+    };
+    read(NOTES_REREADS);
+    return () => { live = false; clearTimeout(retry); };
+  }, [pageId, item.id, edits]);
+  return notes;
+}
+
+function QueueRow({ item, agent, store, watchCause }: {
+  item: QueuedItemRecord; agent: string; store: SendQueueStore; watchCause: WatchCause | null;
+}) {
   const { t } = useTranslation('factory');
   /* Edit's state: closed, a text send's editor, or a tray send's editor
      over the notes read when Edit was pressed. */
   const [editing, setEditing] = useState<'text' | readonly TraySendRowNote[] | null>(null);
   const editButton = useEditButton(editing !== null);
   const typing = item.typing === true;
-  const agent = item.agentName;
-  const words = item.kind === 'text' ? item.text : item.summary;
+  const notes = useShownNotes(item);
+  const words = item.kind === 'text' ? [item.text] : notes ? queuedWords(notes) : [];
   const lineLabel = (line: number) => t('sendQueue.lineLink', { line });
 
   async function markdown(): Promise<string | null> {
@@ -74,7 +112,9 @@ function QueueRow({ item, store, watchCause }: { item: QueuedItemRecord; store: 
 
   return <li data-queued-id={item.id} data-reason={item.reason} data-typing={typing ? '' : undefined}>
     <div className="code-prompt-queue__item">
-      <p title={words}><q>{words}</q></p>
+      <p title={words.join('\n') || undefined}>
+        {words.map((said, index) => <Fragment key={index}>{index > 0 && ' '}<q>{said}</q></Fragment>)}
+      </p>
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
       {editing === null && !typing && <div className="code-prompt-queue__actions">
         <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown} onEdit={() => { void edit(); }}
@@ -107,11 +147,12 @@ export function SendQueueList({ sessionId, session, className }: SendQueueListPr
   const queue = sessionId ? queueOf(state, sessionId) : null;
   if (!queue) return null;
   const watchCause = writerWatchCause(session ?? null);
+  const agent = session ? agentTitle(t, session) : queue.agentName;
   return <section className={className ? `factory-send-queue ${className}` : 'factory-send-queue'} aria-labelledby={headingId}
     data-send-queue={queue.sessionId}>
-    <h3 id={headingId} className="factory-send-queue__heading">{t('sendQueue.heading', { agent: queue.agentName })}</h3>
+    <h3 id={headingId} className="factory-send-queue__heading">{t('sendQueue.heading', { agent })}</h3>
     <ol className="factory-send-queue__items">
-      {queue.items.map(item => <QueueRow key={item.id} item={item} store={store} watchCause={watchCause} />)}
+      {queue.items.map(item => <QueueRow key={item.id} item={item} agent={agent} store={store} watchCause={watchCause} />)}
     </ol>
   </section>;
 }

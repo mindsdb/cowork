@@ -226,6 +226,8 @@ describe('an agent in the workspace', () => {
     const panel = screen.getByRole('tabpanel');
     expect(panel).toContainElement(list);
     expect(panel.lastElementChild).toBe(list);
+    /* The Terminal's foot caps the bar at 40% of the panel (send-queue.css). */
+    expect(list).toHaveClass('factory-send-queue', 'factory-send-queue--terminal');
     expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([older, newer]);
     expect(screen.queryByText('not this one')).toBeNull();
   });

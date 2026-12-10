@@ -23,10 +23,17 @@
  * credential. So do PWD, OLDPWD, SHLVL and `_`, which describe the shell that
  * did the read, not the tab, which runs in the agent's worktree.
  *
- * Two variables are added: CLAUDE_CODE_DISABLE_AGENT_VIEW=1, which turns off
- * ←, /background and "Move to background and exit", so the session can't
- * outlive its pty; and CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1, which
- * loads the CLAUDE.md files of each extra repository passed with --add-dir.
+ * Three variables are added: CLAUDE_CODE_DISABLE_AGENT_VIEW=1, which turns
+ * off ←, /background and "Move to background and exit", so the session can't
+ * outlive its pty; CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1, which
+ * loads the CLAUDE.md files of each extra repository passed with --add-dir;
+ * and CLAUDE_CODE_FORCE_SYNC_OUTPUT=1, which has Claude Code open and close
+ * each frame it draws with synchronized output's start and end, so the pty
+ * host reads its mirror only between frames (pty-host-screen.ts). Claude
+ * Code 2.1.337 frames its draws on its own only for a terminal it knows by
+ * TERM_PROGRAM, TERM or a terminal's own variable, and a tab's environment
+ * names none: the login shell starts without them, and the tab's TERM is
+ * xterm-256color. It ignores the switch while TMUX is set.
  *
  * The result holds the user's own credentials. It stays in desktop main's
  * memory: nothing here logs it, stores it or sends it to the window.
@@ -44,6 +51,7 @@ export const DISABLE_AGENT_VIEW = 'CLAUDE_CODE_DISABLE_AGENT_VIEW';
 export const TAB_ENV_ADDED: Readonly<Record<string, string>> = {
   [DISABLE_AGENT_VIEW]: '1',
   CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1',
+  CLAUDE_CODE_FORCE_SYNC_OUTPUT: '1',
 };
 
 /*

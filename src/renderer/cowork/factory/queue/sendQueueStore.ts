@@ -40,6 +40,10 @@ export interface SendQueueState {
   /* Each waiting item's notice. It goes with the item's next action, and
      with the item once it leaves the queue. */
   notices: ReadonlyMap<string, QueueNotice>;
+  /* How many of the window's edits desktop main took for each waiting item,
+     so every view of a tray send reads its notes again after one. The count
+     goes with the item once it leaves the queue. */
+  edits: ReadonlyMap<string, number>;
   /* Text sends the window's Remove took out of the queue, while desktop
      main's returned list doesn't hold them yet, so their words reach their
      box even before main pushes. */
@@ -81,6 +85,12 @@ function withoutId<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
   return next;
 }
 
+/* The map's entries for the waiting items alone, or the map itself when it
+   holds no other. */
+function waitingOnly<T>(map: ReadonlyMap<string, T>, waiting: ReadonlySet<string>): ReadonlyMap<string, T> {
+  return [...map.keys()].some(id => !waiting.has(id)) ? new Map([...map].filter(([id]) => waiting.has(id))) : map;
+}
+
 function noticesWithout(notices: ReadonlyMap<string, QueueNotice>, id: string): ReadonlyMap<string, QueueNotice> {
   if (!notices.has(id)) return notices;
   const next = new Map(notices);
@@ -116,7 +126,9 @@ export function returnedTo(state: SendQueueState, box: SendBox): ReturnedText[] 
    after none did. A read that fails keeps the snapshot the store holds,
    and a read that answers after a push keeps the push, which is newer. */
 export function createSendQueueStore(bridge: FactorySendQueueBridge): SendQueueStore {
-  let state: SendQueueState = { snapshot: EMPTY_SNAPSHOT, busy: new Set(), notices: new Map(), removed: [], taken: new Set() };
+  let state: SendQueueState = {
+    snapshot: EMPTY_SNAPSHOT, busy: new Set(), notices: new Map(), edits: new Map(), removed: [], taken: new Set(),
+  };
   const listeners = new Set<() => void>();
   let stopFollowing: (() => void) | null = null;
 
@@ -125,15 +137,13 @@ export function createSendQueueStore(bridge: FactorySendQueueBridge): SendQueueS
     for (const listener of [...listeners]) listener();
   }
 
-  /* A new snapshot drops the notices of items that left the queue, and the
-     removed texts its returned list now holds. */
+  /* A new snapshot drops the notices and edit counts of items that left the
+     queue, and the removed texts its returned list now holds. */
   function follow(snapshot: SendQueueSnapshot) {
     const waiting = new Set(snapshot.queues.flatMap(queue => queue.items.map(item => item.id)));
     const listed = new Set(snapshot.returned.map(text => text.id));
-    const notices = [...state.notices].some(([id]) => !waiting.has(id))
-      ? new Map([...state.notices].filter(([id]) => waiting.has(id))) : state.notices;
     const removed = state.removed.some(text => listed.has(text.id)) ? state.removed.filter(text => !listed.has(text.id)) : state.removed;
-    set({ snapshot, notices, removed });
+    set({ snapshot, notices: waitingOnly(state.notices, waiting), edits: waitingOnly(state.edits, waiting), removed });
   }
 
   function start() {
@@ -177,6 +187,7 @@ export function createSendQueueStore(bridge: FactorySendQueueBridge): SendQueueS
     if (outcome.kind === 'refused' || outcome.kind === 'failed') {
       change.notices = new Map(state.notices).set(id, outcome);
     }
+    if (outcome.kind === 'edited') change.edits = new Map(state.edits).set(id, (state.edits.get(id) ?? 0) + 1);
     if (outcome.kind === 'removed' && outcome.text !== null && item?.kind === 'text'
       && !state.snapshot.returned.some(text => text.id === id)) {
       change.removed = [...state.removed, {

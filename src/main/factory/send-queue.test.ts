@@ -229,7 +229,7 @@ const RECORD_2 = `rec_${'2'.padStart(32, '0')}`;
 
 function trayJoin(overrides: Partial<TrayJoin> = {}): TrayJoin {
   return {
-    sendId: 'ts_1', sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 2, parts: PARTS, reason: 'no_input_state',
+    sendId: 'ts_1', sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 2, reason: 'no_input_state',
     ...overrides,
   };
 }
@@ -960,7 +960,10 @@ describe('returned words', () => {
 });
 
 describe('the snapshot', () => {
-  it("lists each tab's items oldest first, with a tray send's summary and a held item's blocker", async () => {
+  /* A tray send's item carries no words of the message the agent gets,
+     whose first line is the send id and the page's file: each view reads
+     the user's own notes from the sidecar's sends list. */
+  it("lists each tab's items oldest first, with a tray send's note count and a held item's blocker", async () => {
     const h = harness();
     h.join(trayJoin({ reason: 'input_not_clear', screen: 'menu' }));
     const id = await queueText(h, 'input_not_clear');
@@ -970,16 +973,19 @@ describe('the snapshot', () => {
         { sessionId: SESSION, agentName: 'build-7', items: [
           {
             kind: 'tray', id: 'ts_1', sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 2,
-            summary: 'Notes on the intro (ts_1):', reason: 'input_not_clear', queuedAt: WALL, screen: 'menu',
+            reason: 'input_not_clear', queuedAt: WALL, screen: 'menu',
           },
           { kind: 'text', id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', reason: 'input_not_clear', queuedAt: WALL },
         ] },
         { sessionId: OTHER, agentName: 'review-2', items: [{
           kind: 'tray', id: 'ts_9', sessionId: OTHER, agentName: 'review-2', pageId: 'pg_1', noteCount: 1,
-          summary: 'Notes on the intro (ts_1):', reason: 'no_input_state', queuedAt: WALL,
+          reason: 'no_input_state', queuedAt: WALL,
         }] },
       ],
       returned: [],
+    });
+    expect(h.queue.snapshot().queues[1].items[0]).toEqual({
+      kind: 'tray', id: 'ts_9', sessionId: OTHER, agentName: 'review-2', pageId: 'pg_1', noteCount: 1, reason: 'no_input_state', queuedAt: WALL,
     });
     expect(h.pushes).toHaveLength(3);
     expect(h.pushes.at(-1)).toEqual(h.queue.snapshot());

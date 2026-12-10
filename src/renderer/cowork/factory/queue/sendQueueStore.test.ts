@@ -106,6 +106,25 @@ describe('the send queue store', () => {
     expect(store.getState().notices.size).toBe(0);
   });
 
+  /* Each view of a tray send reads its notes again after an edit desktop
+     main took, whichever view made it. */
+  it('counts the edits desktop main took for each waiting item, and drops the count with the item', async () => {
+    const fake = fakeBridge();
+    const store = createSendQueueStore(fake.bridge);
+    store.subscribe(() => {});
+    fake.push(queued);
+    fake.bridge.act.mockResolvedValueOnce({ kind: 'edited' }).mockResolvedValueOnce({ kind: 'failed', failure: 'unavailable' })
+      .mockResolvedValueOnce({ kind: 'edited' });
+    await store.act({ action: 'edit_text', id: REC, text: 'also log the wait on each retry' });
+    expect(store.getState().edits.get(REC)).toBe(1);
+    await store.act({ action: 'edit_text', id: REC, text: 'and the backoff' });
+    expect(store.getState().edits.get(REC)).toBe(1);
+    await store.act({ action: 'edit_text', id: REC, text: 'and the backoff' });
+    expect(store.getState().edits.get(REC)).toBe(2);
+    fake.push({ queues: [], returned: [] });
+    expect(store.getState().edits.size).toBe(0);
+  });
+
   it('brings a removed text back to its box once, whether or not main lists it, until the box takes it', async () => {
     const fake = fakeBridge();
     const store = createSendQueueStore(fake.bridge);

@@ -43,6 +43,10 @@ import { skeletonOf } from './screen-skeleton';
 
 const REPLAYED = fixtureScreens();
 
+/* The recorded launches' folder, for the narrow ones claude-screens.json
+   leaves out. */
+const SCREENS_DIR = join(__dirname, '__fixtures__', 'claude-screens');
+
 describe('the screen check on Claude Code 2.1.337 fixtures', () => {
   it('covers the states the live facts list', async () => {
     const labels = (await REPLAYED).map((replayed) => replayed.label);
@@ -215,6 +219,89 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readInputArea(await renderScreen(40, 6, [rule, '❯ one', 'two', rule].join('\r\n')))).toBeNull();
   });
 
+  /* Claude Code 2.1.337's own launches, idle under the session name
+     "coord-general" and under a name of 43 characters, and its trust prompt,
+     each recorded through a pty of 30 rows into a headless terminal made as
+     the pty host makes it, with the scratch folder's path and the plan's
+     name replaced by text of the same length. Claude Code draws the labeled
+     top rule across the full width, so at 29 columns "coord-general" leaves
+     14 `─`, and the long name loses its end and every `─` before it. These
+     launches stay out of claude-screens.json, whose states the release
+     gate's base capture (fixtures/release-gate-base-f8d1bb394.json) lists
+     one for one. */
+  it.each<[string, number, string]>([
+    ['narrow-29', 29, 'coord-general'],
+    ['narrow-40', 40, 'coord-general'],
+    ['narrow-80', 80, 'coord-general'],
+    ['long-name-29', 29, 'coord-quarterly-planning-…'],
+    ['long-name-80', 80, 'coord-quarterly-planning-notes-for-the-team'],
+  ])('reads the idle box under a labeled top rule at the width Claude Code draws it (%s)', async (file, cols, label) => {
+    const screen = await renderScreen(cols, 30, readFileSync(join(SCREENS_DIR, `${file}.ansi`)));
+    expect(readInputArea(screen)).toMatchObject({ glyph: '❯', text: '', label });
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    expect(dialogShows(screen)).toBe(false);
+  });
+
+  it('reads the trust prompt at 29 columns as no input box', async () => {
+    const screen = await renderScreen(29, 30, readFileSync(join(SCREENS_DIR, 'trust-29.ansi')));
+    expect(readInputArea(screen)).toBeNull();
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'blocked', blocker: 'unrecognized' });
+    expect(dialogShows(screen)).toBe(true);
+    expect(screenTypable(screen, 'normal')).toBe(false);
+  });
+
+  it('reads a labeled row with `─` under half the width as the top rule only across the full width, and never a row of the box', async () => {
+    const rule = '─'.repeat(29);
+    /* Up's recalled prompt at 29 columns holds nothing of Cowork's. */
+    const recalled = await renderScreen(29, 6, [`─── History 28/28 ${'─'.repeat(11)}`, '❯ fix the test', rule, '  ⏸ manual mode on'].join('\r\n'));
+    expect(readInputArea(recalled)?.label).toBe('History 28/28');
+    expect(readBoxMessage(recalled, typedMessage('fix the test'))).toBe('not_held');
+    expect(readInputArea(await renderScreen(29, 6, ['─── coord-general ─', '❯ ', rule].join('\r\n')))).toBeNull();
+    /* A row of the box that ends in a blank and `─` at the last column. */
+    const draft = await renderScreen(29, 6, [`${'─'.repeat(13)} coord-general ─`, '❯ words', `  ${'x'.repeat(25)} ─`, rule].join('\r\n'));
+    expect(readScreenVerdict(draft, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+
+  it("reads a dialog's padded row that ends in ` ─` as no rule, so a dialog taller than the screen shows no box while it draws", async () => {
+    /* A Bash dialog taller than the screen, read before its question and
+       choices draw: its top rule and title scrolled off, and a line of the
+       command, which the dialog pads with one blank, ends in " ─" at the
+       last column or holds `─` across half the row. */
+    for (const line of [` ${'a'.repeat(37)} ─`, ` x ${'─'.repeat(30)}`]) {
+      const screen = await renderScreen(40, 8, ['   echo one', '   echo two', line].join('\r\n'));
+      expect(readInputArea(screen)).toBeNull();
+      expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'blocked', blocker: 'unrecognized' });
+      expect(screenReadyForEnter(screen, 'normal')).toBe(false);
+      expect(dialogShows(screen)).toBe(true);
+    }
+  });
+
+  it("reads a dialog's first rows under the transcript's indented rows as no box, so the dialog never reads as a tall box's footer while it draws", async () => {
+    /* A Bash dialog's frame that redraws the whole screen, read between two
+       of its chunks: the tool line's "Waiting…" row is the top row, the
+       dialog's top rule and padded title and description show under it, and
+       nothing shows under them yet, so no footer shows. A padded row among
+       footer rows under the rule reads as a dialog's too. */
+    const rule = '─'.repeat(60);
+    for (const rows of [
+      ['  ⎿  Waiting…', '', rule, ' Bash command', ' Create empty file q4-ran.txt'],
+      ['  ⎿  Waiting…', '', rule, ' Bash command'],
+      ['  ⎿  Waiting…', '', rule],
+      ['      echo one', '      echo two)', '  ⎿  Waiting…', '', rule, ' Bash command', '', '  ⏸ manual mode on'],
+    ]) {
+      const screen = await renderScreen(60, 8, rows.join('\r\n'));
+      expect(readInputArea(screen)).toBeNull();
+      expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'blocked', blocker: 'unrecognized' });
+      expect(screenReadyForEnter(screen, 'normal')).toBe(false);
+      expect(dialogShows(screen)).toBe(true);
+    }
+    /* The same rows over the footer alone read as a box taller than the
+       screen. */
+    const tall = await renderScreen(60, 8, ['  ⎿  Waiting…', '', rule, '  ⏸ manual mode on'].join('\r\n'));
+    expect(readInputArea(tall)?.glyph).toBeNull();
+    expect(dialogShows(tall)).toBe(false);
+  });
+
   it('counts the footer rows, so a fourth row of text under the box reads as a menu', async () => {
     const rule = '─'.repeat(40);
     const rows = [rule, '❯ ', rule, '  one', '  two', '  three'];
@@ -272,6 +359,7 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
     expect(readScreenVerdict(await renderScreen(40, 4, ['', '', rule, '  ⏸ manual mode on'].join('\r\n')), 'normal'))
       .toEqual({ kind: 'blocked', blocker: 'unrecognized' });
     expect(readInputArea(await renderScreen(40, 4, ['not indented', '  two', rule, '  footer'].join('\r\n')))).toBeNull();
+    expect(readInputArea(await renderScreen(40, 4, ['  one', '  two', rule].join('\r\n')))).toBeNull();
   });
 
   /* A wrong read is a turn the screen read against the recording's truth. A

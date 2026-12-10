@@ -41,12 +41,19 @@ interface ReasonLineProps {
    line names the cause in the words the agent's Agents row shows, and a
    screen check's hold names what the check saw. */
 export function ReasonLine({ reason, agent, watchCause, screen = null, className }: ReasonLineProps) {
+  const words = useReasonWords(reason, agent, watchCause, screen);
+  return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>{words}</p>;
+}
+
+/* The words of ReasonLine's line, or null with no reason, for a view that
+   puts them in a line of its own. */
+export function useReasonWords(reason: SendHoldReason | null, agent: string, watchCause: WatchCause | null,
+  screen: ScreenBlocker | null = null): string | null {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
+  if (!reason) return null;
   const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
-  return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>
-    {t(reasonLine(reason, watchCause, screen), { agent, cause })}
-  </p>;
+  return t(reasonLine(reason, watchCause, screen), { agent, cause });
 }
 
 function noticeText(t: Translate, notice: QueueNotice, agent: string): string {

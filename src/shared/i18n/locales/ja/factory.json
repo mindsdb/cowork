@@ -849,7 +849,8 @@
         "working": "{agent} がメモに取り組んでいます · {time}",
         "answered": "回答済み",
         "resolved": "解決済み",
-        "queued": "送信待ち"
+        "queued": "送信待ち",
+        "queuedWhy": "送信待ち：{reason}"
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
       "resolve": "解決済みにする",

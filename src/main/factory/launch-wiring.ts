@@ -401,7 +401,7 @@ export function forkFactoryPtyHost(): PtyHost {
       unsent: false,
     }),
     /* The host answers with the mirror's rows once it has parsed every chunk
-       it got so far, or null with why. No answer within
+       it got so far and no frame is open, or null with why. No answer within
        SCREEN_READ_TIMEOUT_MS reads as a timeout, a host that is gone or
        took no question as gone, and an answer it can't read as no mirror;
        each holds the send. */

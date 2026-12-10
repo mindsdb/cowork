@@ -578,7 +578,7 @@ describe('a send to type', () => {
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null }]);
     expect(joined).toEqual([{
       sendId: 'ts_1', sessionId: SESSION, agentName: 'start-work-12', pageId: REQUEST.pageId, noteCount: REQUEST.notes.length,
-      parts: answer().parts, reason: 'unsent_text',
+      reason: 'unsent_text',
     }]);
   });
 
@@ -878,7 +878,6 @@ function leftover(outcome: TraySendOutcome): TraySendOutcome {
 describe("the writer's send queue", () => {
   const JOINED_TS_1 = {
     sendId: 'ts_1', sessionId: SESSION, agentName: 'start-work-12', pageId: REQUEST.pageId, noteCount: REQUEST.notes.length,
-    parts: answer().parts,
   };
 
   it('keeps a send the sidecar answers queued, and types and reports nothing', async () => {

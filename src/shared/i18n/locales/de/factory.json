@@ -809,7 +809,8 @@
         "working": "{agent} arbeitet an Ihren Notizen · {time}",
         "answered": "Beantwortet",
         "resolved": "Erledigt",
-        "queued": "In der Warteschlange"
+        "queued": "In der Warteschlange",
+        "queuedWhy": "In der Warteschlange: {reason}"
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
       "resolve": "Erledigen",

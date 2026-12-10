@@ -26,7 +26,7 @@ function text(id: string, words: string, reason: SendHoldReason = 'needs_you', m
 }
 
 const traySend: QueuedTraySend = {
-  kind: 'tray', id: 'send-1', sessionId: SESSION, agentName: 'Build', pageId: 'pg', noteCount: 2, summary: 'runs passed',
+  kind: 'tray', id: 'send-1', sessionId: SESSION, agentName: 'Build', pageId: 'pg', noteCount: 2,
   reason: 'input_not_clear', queuedAt: '2026-12-09T10:01:00Z',
 };
 
@@ -107,6 +107,19 @@ describe('a hosted tab’s queue', () => {
     expect(within(queue).getAllByRole('listitem').map(item => item.dataset.queuedId)).toEqual([NEWER]);
     await push(snapshotOf());
     expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('names the agent as its tab and Agents row do, and by its handle only while the Inbox doesn’t list it', async () => {
+    const handle = text(OLDER, 'also log the wait on each retry', 'needs_you', { agentName: 'build-1' });
+    const snapshot: SendQueueSnapshot = { queues: [{ sessionId: SESSION, agentName: 'build-1', items: [handle] }], returned: [] };
+    const listed = await showList(fakeQueue(snapshot).store, 1, agent(SESSION, 'wi_1', { name: 'build-1' }));
+    const queue = screen.getByRole('region', { name: 'Queued for Build:' });
+    expect(within(queue).getByText('Waits for your answer in Build.')).toBeVisible();
+    expect(within(queue).queryByText(/build-1/)).toBeNull();
+    listed.unmount();
+    await showList(fakeQueue(snapshot).store, 1, null);
+    expect(screen.getByRole('region', { name: 'Queued for build-1:' })).toBeInTheDocument();
+    expect(screen.getByText('Waits for your answer in build-1.')).toBeInTheDocument();
   });
 
   it.each([
@@ -239,6 +252,76 @@ describe('a hosted tab’s queue', () => {
     expect(bridge.type).not.toHaveBeenCalled();
   });
 
+  /* The message the agent gets opens with the send id and the page's file
+     ("send-1: notes from the Library tray on login-flake.md."), which the
+     row never shows: it quotes the user's own words, as the sends list
+     holds them while the send waits. */
+  it('quotes a tray send’s notes in the user’s own words, oldest first, and leaves its highlights out', async () => {
+    listTraySends.mockResolvedValue([sendsRow([...NOTES, { ...NOTES[0], note_id: 'n3', note: '  and on CI too  ' }])]);
+    const { store } = fakeQueue(snapshotOf(traySend));
+    await showList(store);
+    const row = rowOf('send-1');
+    expect([...row.querySelectorAll('.code-prompt-queue__item q')].map(quote => quote.textContent))
+      .toEqual(['Is this only on staging?', 'and on CI too']);
+    expect(row.querySelector('.code-prompt-queue__item p')).toHaveAttribute('title', 'Is this only on staging?\nand on CI too');
+    expect(within(row).getByText('2 notes')).toBeInTheDocument();
+    expect(row).not.toHaveTextContent(/send-1|notes from the Library tray/);
+    expect(listTraySends).toHaveBeenCalledExactlyOnceWith('pg', expect.any(AbortSignal));
+  });
+
+  it('quotes each passage of a send of highlights alone', async () => {
+    listTraySends.mockResolvedValue([sendsRow(NOTES.map(note => ({ ...note, note: null })))]);
+    const { store } = fakeQueue(snapshotOf(traySend));
+    await showList(store);
+    expect([...rowOf('send-1').querySelectorAll('.code-prompt-queue__item q')].map(quote => quote.textContent))
+      .toEqual(['runs passed', 'Part b…done']);
+  });
+
+  it('shows the count alone until the notes read, and after a read that fails', async () => {
+    listTraySends.mockRejectedValue(new Error('offline'));
+    const { store } = fakeQueue(snapshotOf(traySend));
+    await showList(store);
+    const row = rowOf('send-1');
+    expect(row.querySelector('.code-prompt-queue__item q')).toBeNull();
+    expect(row.querySelector('.code-prompt-queue__item p')).not.toHaveAttribute('title');
+    expect(within(row).getByText('2 notes')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Edit' })).toBeEnabled();
+  });
+
+  /* A read that fails, as while the sidecar restarts, reads again a few
+     seconds later, so the row's words still show. */
+  it('reads the notes again after a read that fails', async () => {
+    vi.useFakeTimers();
+    try {
+      listTraySends.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([sendsRow()]);
+      const { store } = fakeQueue(snapshotOf(traySend));
+      render(<SendQueueStoreProvider value={store}><SendQueueList sessionId={SESSION} session={ROW} /></SendQueueStoreProvider>);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(rowOf('send-1').querySelector('.code-prompt-queue__item q')).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(3_000); });
+      expect(rowOf('send-1').querySelector('.code-prompt-queue__item q')).toHaveTextContent('Is this only on staging?');
+      expect(listTraySends).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  /* An edit from any view, the tray's Sent tab among them, goes through the
+     window's one store, so every view of the send reads its words again. */
+  it('reads the notes again in every view once desktop main took an edit', async () => {
+    listTraySends.mockResolvedValue([sendsRow()]);
+    const { bridge, store } = fakeQueue(snapshotOf(traySend));
+    bridge.act.mockResolvedValue({ kind: 'edited' });
+    await showList(store, 2);
+    listTraySends.mockResolvedValue([sendsRow([{ ...NOTES[0], note: 'Only on staging, I think.' }, NOTES[1]])]);
+    await act(async () => { await store.act({ action: 'edit_notes', id: 'send-1', notes: [{ noteId: 'n1', note: 'Only on staging, I think.' }] }); });
+    await settle();
+    for (const region of screen.getAllByRole('region')) {
+      expect(rowOf('send-1', region).querySelector('.code-prompt-queue__item q')).toHaveTextContent('Only on staging, I think.');
+    }
+    expect(listTraySends).toHaveBeenCalledTimes(4);
+  });
+
   it('copies a tray send’s notes as Markdown, read from its send', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => {});
@@ -261,20 +344,22 @@ describe('a hosted tab’s queue', () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    listTraySends.mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
+    /* The row's own read of the words, then Copy's, which finds the send
+       `sending` and reads again. */
+    listTraySends.mockResolvedValueOnce([sendsRow()]).mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
     const { store } = fakeQueue(snapshotOf(traySend));
     await showList(store);
     await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Copy as Markdown' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     expect(writeText).toHaveBeenCalledWith(
       '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b…done\n\n[Line 5](library:pg#L5)');
-    expect(listTraySends).toHaveBeenCalledTimes(2);
+    expect(listTraySends).toHaveBeenCalledTimes(3);
     expect(within(rowOf('send-1')).getByRole('status')).toHaveTextContent('Copied as Markdown.');
   });
 
   it('opens Edit on a tray send’s notes read once a release check holds it again', async () => {
     const user = userEvent.setup();
-    listTraySends.mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
+    listTraySends.mockResolvedValueOnce([sendsRow()]).mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
     const { store } = fakeQueue(snapshotOf(traySend));
     await showList(store);
     await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Edit' }));

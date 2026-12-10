@@ -809,7 +809,8 @@
         "working": "{agent} is working on your notes · {time}",
         "answered": "Answered",
         "resolved": "Resolved",
-        "queued": "Queued"
+        "queued": "Queued",
+        "queuedWhy": "Queued: {reason}"
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",

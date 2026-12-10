@@ -4,9 +4,11 @@ import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from 
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type InboxAgent, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import type { RenderedText } from './anchorResolver';
+import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  CONTEXT_CHARS, fileName, folderPaused, folderWriter, isOpenSend, placeNote, quoteContext, rowAnswer, trayCount, trayRecipient,
-  WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer, type TrayWriterState,
+  CONTEXT_CHARS, fileName, folderPaused, folderWriter, handleSession, isOpenSend, placeNote, quoteContext, rowAnswer, trayAgentName,
+  trayCount, trayRecipient, WAITING_ASK_KINDS, withFolder, writerOpenAsk, writerState, writerWatchCause, type TrayRowAnswer,
+  type TrayWriterState,
 } from './trayModel';
 
 function anchor(quote: string, more: Partial<TrayAnchor> = {}): TrayAnchor {
@@ -225,7 +227,7 @@ describe('who Send reaches', () => {
   });
 
   it.each(['codex_tab', 'codex_engine', 'anton'] as const)('reads a %s writer as one tray sends don’t reach yet', harness => {
-    expect(trayRecipient(page, listed(harness), inbox('idle'))).toEqual({ kind: 'unsupported', name: 'Start work' });
+    expect(trayRecipient(page, listed(harness), inbox('idle'))).toEqual({ kind: 'unsupported', sessionId: 'build-1', name: 'Start work' });
   });
 
   it('follows the notes list when it says the page has no writer, whatever the page record says', () => {
@@ -321,5 +323,50 @@ describe('a writer factory-m0 paused', () => {
       expect(withFolder(recipient, snapshot, authority(false))).toBe(recipient);
     }
     expect(withFolder({ kind: 'none' }, inbox('idle'), authority(false))).toEqual({ kind: 'none' });
+  });
+});
+
+describe('the name the tray gives an agent', () => {
+  const t = sharedTranslator('factory');
+  /* Two Build agents, on work items 1 and 2: the sidecar names them build-1
+     and build-2 (_launch_names in cowork-server's
+     cowork/factory/launches.py), and their tabs "Build · <work item>". */
+  const snapshot = {
+    epoch: 1, as_of_seq: 1, open_asks: [],
+    sessions: [
+      { session_id: 's-1', work_item_id: 'w1', name: 'build-1', harness: 'claude_code', state: 'idle', flow_agent: 'build' },
+      { session_id: 's-2', work_item_id: 'w2', name: 'build-2', harness: 'claude_code', state: 'idle', flow_agent: 'build' },
+      { session_id: 's-3', work_item_id: 'w2', name: 'plan-2', harness: 'claude_code', state: 'idle', flow_agent: 'plan' },
+    ],
+    work_items: [],
+  } as unknown as InboxSnapshot;
+  const writer = (sessionId: string, name: string) => ({
+    kind: 'writer' as const, sessionId, name, state: 'idle' as const, row: 'idle' as const, item: null, watchCause: null, openAsk: false,
+  });
+
+  it('names an agent the Inbox snapshot lists by its title, as its tab does, and any other by its handle', () => {
+    expect(trayAgentName(t, snapshot, 's-1', 'build-1')).toBe('Build');
+    expect(trayAgentName(t, snapshot, 's-2', 'build-2')).toBe('Build');
+    expect(trayAgentName(t, snapshot, 's-9', 'review-4')).toBe('review-4');
+    expect(trayAgentName(t, snapshot, null, 'build-1')).toBe('build-1');
+    expect(trayAgentName(t, null, 's-1', 'build-1')).toBe('build-1');
+    /* A kind this build doesn't name keeps the handle, as agentTitle does. */
+    expect(trayAgentName(t, snapshot, 's-3', 'plan-2')).toBe('plan-2');
+  });
+
+  it('names an agent in the window’s language', async () => {
+    await changeLocale('de');
+    try {
+      expect(trayAgentName(t, snapshot, 's-1', 'build-1')).toBe('Umsetzung');
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it('reads the page’s writer’s session for a line that names it by its handle alone', () => {
+    expect(handleSession(writer('s-2', 'build-2'), 'build-2')).toBe('s-2');
+    expect(handleSession(writer('s-2', 'build-2'), 'build-1')).toBeNull();
+    expect(handleSession({ kind: 'unsupported', sessionId: 's-2', name: 'build-2' }, 'build-2')).toBe('s-2');
+    expect(handleSession({ kind: 'none' }, 'build-2')).toBeNull();
   });
 });

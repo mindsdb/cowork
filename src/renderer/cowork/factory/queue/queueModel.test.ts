@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { TRAY_HOLD_REASONS } from '../../../../shared/factory-contract';
+import { TRAY_HOLD_REASONS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
-  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES,
+  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, queuedWords, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES,
 } from './queueModel';
 
 describe('what a queued item offers', () => {
@@ -127,5 +127,26 @@ describe('the queue’s words', () => {
 
   it('says the dialog line for a dialog_open refusal', () => {
     expect(lookUp(REFUSAL_LINES.dialog_open)).toBe('Send now stays off while a permission or trust dialog is open.');
+  });
+});
+
+function rowNote(id: string, note: string | null, quote = 'runs passed', endQuote: string | null = null): TraySendRowNote {
+  return {
+    note_id: id, anchor: { page_id: 'pg', version: 3, block_line: 3, quote, end_quote: endQuote, prefix: '', suffix: '' }, note, line: 3,
+  };
+}
+
+describe('what a queued tray send quotes', () => {
+  it('quotes the words of each note that has some, in the send’s order, trimmed', () => {
+    expect(queuedWords([rowNote('n1', 'Is this only on staging?'), rowNote('n2', null), rowNote('n3', '\n and on CI too \n')]))
+      .toEqual(['Is this only on staging?', 'and on CI too']);
+  });
+
+  it('quotes each passage of a send of highlights alone, a long selection by its start and end', () => {
+    expect(queuedWords([rowNote('n1', null), rowNote('n2', '   ', 'Part b', 'done')])).toEqual(['runs passed', 'Part b…done']);
+  });
+
+  it('quotes nothing for a send whose notes didn’t read', () => {
+    expect(queuedWords([])).toEqual([]);
   });
 });

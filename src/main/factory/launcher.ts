@@ -220,7 +220,8 @@ export interface PtyHost {
      epoch, from which the host refuses it the same way. */
   writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
   /* The screen as the host's headless mirror renders it once every chunk the
-     host got so far is parsed, or why there is none (claude-screen.ts). */
+     host got so far is parsed and no frame Claude Code draws is open
+     (pty-host-screen.ts), or why there is none (claude-screen.ts). */
   readScreen(): Promise<ScreenRead>;
   /* Updates the host's restore watches. */
   updateRestoreWatch(update: RestoreWatchUpdate): void;

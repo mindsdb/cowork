@@ -39,9 +39,10 @@ export interface QueuedTraySend {
   readonly sessionId: string;
   readonly agentName: string;
   readonly pageId: string;
+  /* How many notes the send carries. The sidecar's sends list holds the
+     notes themselves while the send is queued (TraySendRow's `notes`), and
+     each view of the queue reads the user's words there. */
   readonly noteCount: number;
-  /* The first line of the message's first typed part. */
-  readonly summary: string;
   readonly reason: SendHoldReason;
   /* When the item joined the queue, an ISO time. */
   readonly queuedAt: string;

@@ -4,7 +4,7 @@
  * window offers only the actions that fit the item's hold reason and words
  * each outcome.
  */
-import { TRAY_HOLD_REASONS, type TrayReason } from '../../../../shared/factory-contract';
+import { TRAY_HOLD_REASONS, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
 import type { ScreenBlocker } from '../../../../shared/factory-tray';
 import type { SendHoldReason, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { WatchCause } from '../inbox/inboxModel';
@@ -132,3 +132,14 @@ export const RETURN_LINES: Readonly<Record<SendReturnCause, string>> = {
   agent_ended: 'sendQueue.returned.agent_ended',
   not_delivered: 'sendQueue.returned.not_delivered',
 };
+
+/* What a queued tray send's row quotes, in the send's note order: the words
+   of each note that has some, as the user wrote them, or, for a send of
+   highlights alone, each highlight's passage, as Edit quotes it. The
+   message the agent gets opens with the send id and the page's file
+   instead, so the row never shows it. */
+export function queuedWords(notes: readonly TraySendRowNote[]): string[] {
+  const words = notes.flatMap(note => (note.note?.trim() ? [note.note.trim()] : []));
+  if (words.length > 0) return words;
+  return notes.map(({ anchor }) => (anchor.end_quote === null ? anchor.quote : `${anchor.quote}…${anchor.end_quote}`));
+}

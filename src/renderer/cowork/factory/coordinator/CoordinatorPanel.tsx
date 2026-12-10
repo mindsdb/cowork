@@ -57,12 +57,14 @@ export interface CoordinatorPanelProps extends StartCatalog {
 }
 
 /* The line under the panel's box: what the last send came to, or why text
-   came back into the box. */
+   came back into the box. Each line names the coordinator "Coordinator", as
+   the panel's queue, its tab and its Agents row do, never by its handle,
+   such as coord-general. */
 type FootLine =
-  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly agent: string }
+  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
   | { readonly kind: 'failed'; readonly failure: SendFailure }
-  | { readonly kind: 'returned'; readonly cause: SendReturnCause; readonly agent: string };
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
 
 /* Whether text that came back to a coordinator's box belongs in this
    panel's: it went to this coordinator, or to another of this project's,
@@ -185,7 +187,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
         setPrefill(current => ({ text: added.map(text => text.text).join('\n'), bump: (current?.bump ?? 0) + 1, append: true }));
       }
       const last = back[back.length - 1];
-      setFootLine({ kind: 'returned', cause: last.cause, agent: last.agentName });
+      setFootLine({ kind: 'returned', cause: last.cause });
     };
     const stop = queue.subscribe(check);
     void Promise.resolve().then(check);
@@ -219,7 +221,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       outcome = { kind: 'failed', failure: 'unavailable' };
     }
     if (outcome.kind === 'typed') {
-      setFootLine({ kind: 'typed', state: outcome.state, agent: outcome.agentName });
+      setFootLine({ kind: 'typed', state: outcome.state });
     } else if (outcome.kind === 'refused' || outcome.kind === 'failed') {
       setFootLine(outcome);
       throw new Error(outcome.kind === 'refused' ? t(REFUSAL_LINES[outcome.refusal], { agent }) : t(FAILURE_LINES[outcome.failure], { agent }));
@@ -359,7 +361,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       </>}
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
-      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} />
+      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta
         draftKey={draftKey}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
@@ -377,10 +379,10 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
 
 function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {
   switch (line.kind) {
-    case 'typed': return t('tray.sent.states.' + line.state, { agent: line.agent });
+    case 'typed': return t('tray.sent.states.' + line.state, { agent });
     case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
     case 'failed': return t(FAILURE_LINES[line.failure], { agent });
-    case 'returned': return t(RETURN_LINES[line.cause], { agent: line.agent });
+    case 'returned': return t(RETURN_LINES[line.cause], { agent });
   }
 }
 

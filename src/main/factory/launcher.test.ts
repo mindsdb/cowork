@@ -2623,8 +2623,7 @@ describe('the send queue over the launcher', () => {
       push: () => {},
     });
     const join = (sendId: string) => queue!.join({
-      sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, parts: [{ kind: 'typed', text: 'Notes' }],
-      reason: 'no_input_state',
+      sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, reason: 'no_input_state',
     }, queue!.fence());
     /* Runs the queue's next release check and lets it finish. */
     async function poll(): Promise<void> {

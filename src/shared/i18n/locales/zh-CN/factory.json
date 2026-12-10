@@ -809,7 +809,8 @@
         "working": "{agent} 正在处理你的笔记 · {time}",
         "answered": "已回答",
         "resolved": "已解决",
-        "queued": "排队中"
+        "queued": "排队中",
+        "queuedWhy": "排队中：{reason}"
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
       "resolve": "标为已解决",

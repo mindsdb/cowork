@@ -809,7 +809,8 @@
         "working": "{agent} sta lavorando alle tue note · {time}",
         "answered": "Risposto",
         "resolved": "Risolto",
-        "queued": "In coda"
+        "queued": "In coda",
+        "queuedWhy": "In coda: {reason}"
       },
       "notDelivered": "{agent} potrebbe non aver letto il messaggio di Cowork: la sua sessione è finita o si è riavviata, o Cowork ha perso traccia dell’invio. Le tue note sono di nuovo nel vassoio.",
       "resolve": "Risolvi",

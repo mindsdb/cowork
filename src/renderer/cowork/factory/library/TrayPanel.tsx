@@ -5,6 +5,7 @@
 import { Inbox } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type Ref, type RefObject } from 'react';
 import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
+import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -17,11 +18,12 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, ReasonLine, useEditButton, type QueueAct } from '../queue/QueuedItem';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, useReasonWords, type QueueAct } from '../queue/QueuedItem';
 import { isHoldReason } from '../queue/queueModel';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
-  fileName, isOpenSend, quoteContext, writerSession, writerWatchCause, type TrayCount, type TrayRecipient, type TrayRowAnswer,
+  fileName, handleSession, isOpenSend, quoteContext, trayAgentName, writerSession, writerWatchCause, type TrayCount, type TrayRecipient,
+  type TrayRowAnswer,
 } from './trayModel';
 import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
@@ -359,16 +361,19 @@ const MENU_WIDTH = 320;
 
 /* The Send menu, on the canonical Select, which closes on Escape and on a
    press outside it and gives focus back to the picker. The picker names the
-   writer, and its option adds the writer's line. A writer whose harness
-   takes no tray send yet shows its name on a disabled picker. */
+   writer as its tab does (trayAgentName), and its option adds the writer's
+   line, which names its work item. A writer whose harness takes no tray
+   send yet shows its name on a disabled picker. */
 function SendTo({ writer }: { writer: TrayRecipient }) {
   const { t } = useTranslation('factory');
+  const snapshot = useInboxSnapshot();
   if (writer.kind === 'none') return <span className="font-body text-[12.5px] text-ink-3">{t('tray.writer.none')}</span>;
+  const name = trayAgentName(t, snapshot, writer.sessionId, writer.name);
   const option: SelectOption = {
     value: WRITER_OPTION,
-    triggerLabel: writer.name,
+    triggerLabel: name,
     label: <span className="library-tray-option">
-      <span className="font-medium text-ink">{writer.name}</span>
+      <span className="font-medium text-ink">{name}</span>
       {writer.kind === 'writer' && <span className="text-[12px] text-ink-3">{writerLine(t, writer)}</span>}
     </span>,
   };
@@ -385,7 +390,13 @@ interface SendFooterProps {
 function SendFooter({ tray, writer, onSend }: SendFooterProps) {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
-  const agent = (name: string | null) => name || (writer.kind !== 'none' ? writer.name : t('tray.writerFallback'));
+  const snapshot = useInboxSnapshot();
+  /* A notice names the writer by its handle, or by nothing, as a refusal
+     before the sidecar made a send does. */
+  const agent = (handle: string | null) => {
+    const named = handle || (writer.kind !== 'none' ? writer.name : null);
+    return named ? trayAgentName(t, snapshot, handleSession(writer, named), named) : t('tray.writerFallback');
+  };
   const notice = tray.notice;
   /* Send anyway answers only the send this window just made: a draft found
      before a reload may be long gone, and input_not_clear never offers it.
@@ -503,7 +514,7 @@ function SentTab({ tray, focus }: { tray: LibraryTray; focus: TrayFocus }) {
       ? <Empty title={t('tray.sent.emptyTitle')} body={t('tray.sent.emptyBody')} />
       : <div className="grid min-h-0 gap-2 overflow-y-auto">
         {returned && returnedWords && <ul className="m-0 grid list-none gap-2 p-0">
-          <ReturnedRow returned={returned} words={returnedWords} />
+          <ReturnedRow returned={returned} words={returnedWords} writer={tray.recipient} />
         </ul>}
         {listed.length > 0 && <ul data-open-sends="" className="m-0 grid list-none gap-2 p-0">
           {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray}
@@ -553,8 +564,8 @@ interface SentRowProps {
 /* A send's row: who it went to, how many notes, when, and what the writer
    did with it. An open send desktop main is done with offers Resolve, then
    Back to tray, which wrap onto a second line when the row is too narrow.
-   A queued send says why it waits and offers the queue's actions instead
-   (QueuedSend). So does a `sending` send that desktop main's queue still
+   A queued send says why it waits on its state line, "Queued: …", as the
+   board does, and offers the queue's actions instead (QueuedSend). So does a `sending` send that desktop main's queue still
    holds, as while a release check runs, so its line, its buttons and an
    open editor stay through the check. One the queue marks as typing reads
    "Sending…" and offers no action, though an editor already open stays.
@@ -567,14 +578,17 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
   const now = useNow();
   const snapshot = useInboxSnapshot();
   const { state: queue } = useSendQueue();
-  const agent = send.agent_name;
+  const agent = trayAgentName(t, snapshot, send.session_id, send.agent_name);
   const session = writerSession(snapshot, send.session_id);
   const returned = returnWords(tray, send);
   const item = findItem(queue.snapshot, send.send_id);
   const typing = !returned && item?.typing === true;
   const waits = !returned && !typing && (send.state === 'queued' || (send.state === 'sending' && item !== null));
   const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
+  const reason = waits ? queuedReason(send, item) : null;
+  const why = useReasonWords(reason, agent, writerWatchCause(session), item?.screen ?? null);
   const state = returned ? t(returned, { agent })
+    : why ? t('tray.sent.states.queuedWhy', { reason: why })
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
       : t('tray.sent.states.' + shownState, { agent });
@@ -587,7 +601,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
       <span>· {t('tray.sent.notes', { count: send.note_count })}</span>
       <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
-    <p className={`${STATE_LINE} ${tone}`}>{state}</p>
+    <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
@@ -596,10 +610,14 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
   </li>;
 }
 
-/* A queued send's line and actions under its "Queued": why it waits, as
-   desktop main's queue says it, or the sends list while the queue's
-   snapshot doesn't hold it, with the watch cause of the writer's row in
-   the Inbox snapshot, then the actions its reason offers. Copy as
+/* Why a queued send waits: desktop main's queue's reason, or the sends
+   list's while the queue's snapshot doesn't hold it. */
+function queuedReason(send: TraySendRow, item: ReturnType<typeof findItem>): SendHoldReason | null {
+  return item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
+}
+
+/* A queued send's actions under its "Queued: …" line: the ones its reason
+   offers (queuedReason). Copy as
    Markdown copies its notes with their quotes and line links, and Edit
    opens a box for each note's own words under its quote. The sends list
    holds a queued send's notes, and none while a release check has it
@@ -610,14 +628,13 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const snapshot = useInboxSnapshot();
-  const watchCause = writerWatchCause(writerSession(snapshot, send.session_id));
   const [editing, setEditing] = useState(false);
   const editButton = useEditButton(editing);
   const [notes, setNotes] = useState(send.notes);
   if (send.state === 'queued' && send.notes !== notes) setNotes(send.notes);
   const item = findItem(state.snapshot, send.send_id);
-  const reason = item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
-  const agent = send.agent_name;
+  const reason = queuedReason(send, item);
+  const agent = trayAgentName(t, snapshot, send.session_id, send.agent_name);
   const hasNotes = notes.length > 0;
   async function markdown(): Promise<string | null> {
     return hasNotes ? trayMarkdown(send.page_id, notes, line => t('sendQueue.lineLink', { line })) : null;
@@ -627,7 +644,6 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
     else store.notice(send.send_id, { kind: 'notes_unread' });
   }
   return <>
-    {reason && !typing && <ReasonLine reason={reason} agent={agent} watchCause={watchCause} screen={item?.screen} />}
     {editing
       ? <QueuedNotesEditor id={send.send_id} notes={notes} onDone={() => setEditing(false)} act={act} />
       : !typing && <div className="flex flex-wrap gap-1.5">
@@ -641,11 +657,13 @@ function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; t
 /* The row of a return the notes list names with one of SENT_RETURNS, for a
    send the sends list doesn't hold: who it went to, when it came back, and
    `words`, the key of its words there, with the board's amber attention
-   border. It offers no Resolve, since its notes are in the tray again. */
-function ReturnedRow({ returned, words }: { returned: TrayReturned; words: string }) {
+   border. It offers no Resolve, since its notes are in the tray again. The
+   return names the page's writer by its handle alone. */
+function ReturnedRow({ returned, words, writer }: { returned: TrayReturned; words: string; writer: TrayRecipient }) {
   const { t } = useTranslation('factory');
   const now = useNow();
-  const agent = returned.agent_name;
+  const snapshot = useInboxSnapshot();
+  const agent = trayAgentName(t, snapshot, handleSession(writer, returned.agent_name), returned.agent_name);
   return <li className="library-tray-sent" data-send-id={returned.send_id} data-attention="">
     <p className={ROW_HEAD}>
       <strong className="text-[13px] font-medium text-ink">{t('tray.sent.to', { agent })}</strong>
