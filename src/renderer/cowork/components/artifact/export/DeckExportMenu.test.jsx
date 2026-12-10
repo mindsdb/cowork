@@ -67,11 +67,34 @@ describe('DeckExportMenu', () => {
 
   it('leaves out Google Slides where Google Drive cannot be connected', async () => {
     mocks.fetchOAuthCatalogue.mockResolvedValueOnce([{ engine: 'google_drive', status: 'needs_config' }]);
+    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [{ engine: 'slack' }] });
     render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
-    await waitFor(() => expect(mocks.fetchOAuthCatalogue).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.fetchDatasources).toHaveBeenCalled());
     await userEvent.click(screen.getByRole('button', { name: /export/i }));
     const items = await screen.findAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual(['PDF', 'PowerPointAbout a minute']);
+  });
+
+  it('keeps Google Slides where only a connection the catalogue does not count reaches Drive', async () => {
+    mocks.fetchOAuthCatalogue.mockResolvedValueOnce([{ engine: 'google_drive', status: 'needs_config' }]);
+    mocks.fetchDatasources.mockResolvedValueOnce({ connections: [{ engine: 'google_drive' }] });
+    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    await waitFor(() => expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'PDF', 'PowerPointAbout a minute', 'Google SlidesAbout a minute',
+    ]));
+  });
+
+  it('holds Google Slides back until it is known whether Drive can be connected', async () => {
+    let answer;
+    mocks.fetchOAuthCatalogue.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<Harness startCopy={vi.fn()} frameWindow={{ postMessage: vi.fn() }} />);
+    await userEvent.click(screen.getByRole('button', { name: /export/i }));
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'PDF', 'PowerPointAbout a minute',
+    ]);
+    answer([{ engine: 'google_drive', status: 'available' }]);
+    await waitFor(() => expect(screen.getAllByRole('menuitem')).toHaveLength(3));
   });
 
   it('keeps Google Slides when the connector list cannot be read', async () => {
