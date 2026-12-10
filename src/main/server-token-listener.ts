@@ -2,8 +2,9 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
-  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH,
-  isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, WORK_KINDS,
+  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH, FACTORY_SEARCH_PATH,
+  FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
+  STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -154,8 +155,10 @@ const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
    diff and undo, an Anton ask's More time (cowork-server's more_time,
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
-   distinguishes a Start from ordinary answers, and Delete records… on an
-   agent's row. */
+   distinguishes a Start from ordinary answers, Delete records… on an
+   agent's row, and Settings' saves and clears of a standard and the memory
+   folder (cowork-server's cowork/factory/standards_routes.py, which checks the
+   account through start_owner). */
 function isFactorySessionRequest(method: string, path: string): boolean {
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
@@ -167,7 +170,8 @@ function isFactorySessionRequest(method: string, path: string): boolean {
   }
   if (method === 'PUT' || method === 'DELETE') {
     return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)
-      || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`);
+      || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`)
+      || STANDARD_KINDS.some(kind => path === factoryStandardPath(kind)) || path === FACTORY_MEMORY_FOLDER_PATH;
   }
   return method === 'POST'
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH

@@ -35,6 +35,17 @@ import {
   FACTORY_KIND_OF_WORK_PATH,
   FACTORY_START_PREFILL_PATH,
   FACTORY_DEFAULT_PICKS_PATH,
+  FACTORY_MEMORY_FOLDER_PATH,
+  FACTORY_STANDARD_PATH,
+  FACTORY_STANDARDS_PATH,
+  STANDARD_EDITED,
+  STANDARD_KINDS,
+  STANDARD_SOURCE_MAX_CHARS,
+  factoryStandardPath,
+  type MemoryFolders,
+  type MemoryFolderWrite,
+  type Standard,
+  type StandardWrite,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
   harnessOffers,
@@ -913,6 +924,45 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(ASK_ID_MAX_CHARS))',
     ].join('\n')], { input: JSON.stringify(answer), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
+  }, 30_000);
+
+  it('pins the standards and memory folder routes', () => {
+    expect(FACTORY_STANDARDS_PATH).toBe('/api/v1/factory/standards');
+    expect(FACTORY_STANDARD_PATH).toBe('/api/v1/factory/standards/{kind}');
+    expect(FACTORY_MEMORY_FOLDER_PATH).toBe('/api/v1/factory/memory-folder');
+    expect(STANDARD_KINDS).toEqual(['coding', 'writing', 'review']);
+    for (const kind of STANDARD_KINDS) expect(factoryStandardPath(kind)).toBe(FACTORY_STANDARD_PATH.replace('{kind}', kind));
+  });
+
+  /* Settings' standards and memory folder: each body as the sidecar's own
+     model takes it, naming every field, and the routes, kinds and bounds
+     under the same names. */
+  it.skipIf(!sidecar)("matches the paired sidecar's standards and memory folder contract", () => {
+    const standard = {
+      kind: 'coding', text: '# Coding\n', bytes: 9, source_name: 'coding.md', version: 3, updated_at: '2026-12-09T12:00:00Z',
+      over_cap_on_disk: false,
+    } satisfies Standard;
+    const blank = {
+      kind: 'review', text: '', bytes: 0, source_name: null, version: null, updated_at: null, over_cap_on_disk: true,
+    } satisfies Standard;
+    const save = { text: '# Coding\n', source_name: 'coding.md' } satisfies StandardWrite;
+    const typed = { text: 'Typed', source_name: null } satisfies StandardWrite;
+    const folders = { default: '/Users/me/memory', project: null, effective: '/Users/me/memory' } satisfies MemoryFolders;
+    const folder = { path: '/Users/me/project-memory', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20' } satisfies MemoryFolderWrite;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import standards_contract as c',
+      'from cowork.harnesses.memory.registry import StandardSlot',
+      'bodies = json.load(sys.stdin)',
+      'for model, body in zip([c.Standard, c.Standard, c.StandardWrite, c.StandardWrite, c.MemoryFolders, c.MemoryFolderWrite], bodies):',
+      '    assert model.model_validate(body).model_dump(mode="json") == body, (model.__name__, body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'print(json.dumps([c.FACTORY_STANDARDS_PATH, c.FACTORY_STANDARD_PATH, c.FACTORY_MEMORY_FOLDER_PATH, [s.value for s in StandardSlot],',
+      '    c.STANDARD_EDITED, c.STANDARD_SOURCE_MAX_CHARS]))',
+    ].join('\n')], { input: JSON.stringify([standard, blank, save, typed, folders, folder]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_STANDARDS_PATH, FACTORY_STANDARD_PATH, FACTORY_MEMORY_FOLDER_PATH, [...STANDARD_KINDS], STANDARD_EDITED, STANDARD_SOURCE_MAX_CHARS,
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
