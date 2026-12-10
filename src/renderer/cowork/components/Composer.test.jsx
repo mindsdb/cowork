@@ -299,22 +299,38 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
   });
 
   // An empty pick sends no effort, and the server then runs the turn at the
-  // effort saved beside the planning model in Settings. The pill has to say
-  // so, or a saved High runs while the pill reads Medium.
+  // effort saved beside the planning model in Settings, while the picked
+  // model is that planning model. The pill has to say so, or a saved High
+  // runs while the pill reads Medium.
   it('shows the effort saved in Settings when nothing was picked', () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'high' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'high' },
       model: MODELS[1],
       effort: '',
     });
     expect(effortPill()).toHaveTextContent('High effort');
   });
 
+  it("shows the picked model's default when it isn't the planning model the effort was saved for", () => {
+    renderComposer({
+      models: MODELS,
+      modelMeta: {
+        ...MODEL_META,
+        modelEfforts: { ...MODEL_EFFORTS, kimi: { efforts: ['low', 'high'], default: 'high' } },
+        planningModel: 'kimi',
+        planningReasoningEffort: 'low',
+      },
+      model: MODELS[1], // sonnet
+      effort: '',
+    });
+    expect(effortPill()).toHaveTextContent('Medium effort');
+  });
+
   it('lets an explicit pick win over the effort saved in Settings', () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'high' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'high' },
       model: MODELS[1],
       effort: 'low',
     });
@@ -324,7 +340,7 @@ describe('Composer — reasoning effort pill (ENG-2591)', () => {
   it("falls back to the model's default when the saved Settings effort is a level it does not offer", () => {
     renderComposer({
       models: MODELS,
-      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningReasoningEffort: 'max' },
+      modelMeta: { ...MODEL_META, modelEfforts: MODEL_EFFORTS, planningModel: 'sonnet', planningReasoningEffort: 'max' },
       model: MODELS[1],
       effort: '',
     });

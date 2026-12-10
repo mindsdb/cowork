@@ -462,15 +462,19 @@ export default function Composer({
   // pill always shows the level the task will run at: the explicit pick,
   // else the effort saved beside the planning model in Settings, else the
   // model's own default. The middle step mirrors the server: an empty pick
-  // sends no effort, and providers.build_llm_client then applies the saved
-  // planning effort to the turn, whichever model was picked here. Without it
-  // a saved High would run while the pill said Medium.
+  // sends no effort, and the server then applies the saved planning effort
+  // only when the picked model is the saved planning model; any other model
+  // runs at its own default.
   const effortLevels = useMemo(
     () => effortLevelsFor(model?.id, modelMeta?.modelEfforts),
     [model?.id, modelMeta?.modelEfforts],
   );
+  const savedEffortApplies = Boolean(model?.id)
+    && modelMeta?.planningModelStored !== false
+    && model.id === modelMeta?.planningModel;
   const resolvedEffort = effortLevels
-    ? (resolveEffort(effort, modelMeta?.planningReasoningEffort, effortLevels) ?? effortLevels.levels[0])
+    ? (resolveEffort(effort, savedEffortApplies ? modelMeta?.planningReasoningEffort : null, effortLevels)
+      ?? effortLevels.levels[0])
     : '';
 
   // With platform UI off, the operator's picker (lib/modelPicker) also sets
