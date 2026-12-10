@@ -3,7 +3,7 @@ import { agent, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtur
 import { MalformedBody } from '../health/parseHelpers';
 import { AGENT_GROUPS, parseInboxSnapshot, type TodayTotals } from '../inbox/inboxModel';
 import {
-  agentsList, canDeleteRecords, countActiveAgents, totalsAreToday, workItemOptions, workItemTitles,
+  AGENT_HARNESSES, agentsList, canDeleteRecords, countActiveAgents, totalsAreToday, workItemOptions, workItemTitles,
 } from './agentsModel';
 
 const ALL = { work_item_id: null, harness: null };
@@ -46,6 +46,18 @@ describe('agentsList', () => {
     expect(codex.shown).toBe(1);
     expect(ids(codex.groups.working)).toEqual(['w1']);
     expect(agentsList(rows, { work_item_id: 'wi_2', harness: 'codex_engine' }).shown).toBe(0);
+  });
+
+  it('offers Anton among the harness choices and lists only Anton agents under its filter', () => {
+    expect(AGENT_HARNESSES).toContain('anton');
+    const answer = agent('a1', 'wi_2', { group: 'idle', state: 'idle', harness: 'anton', flow_agent: 'answer', name: 'answer-2' });
+    const anton = agentsList([...rows, answer], { work_item_id: null, harness: 'anton' });
+    expect(anton.shown).toBe(1);
+    expect(ids(anton.groups.idle)).toEqual(['a1']);
+    expect(anton.total).toBe(8);
+    expect(ids(agentsList([...rows, answer], { work_item_id: 'wi_2', harness: 'anton' }).groups.idle)).toEqual(['a1']);
+    expect(agentsList([...rows, answer], { work_item_id: null, harness: 'claude_code' }).groups.idle.map(row => row.session_id))
+      .not.toContain('a1');
   });
 
   it('shows no agent for a work item id it has never seen, and keeps that id among the choices', () => {
@@ -129,6 +141,15 @@ describe('the snapshot parts the Agents list reads', () => {
     expect(parsed.sessions[0].launched_at).toBeNull();
     expect(parsed.session_costs).toEqual([]);
     expect(parsed.today).toBeNull();
+  });
+
+  it("reads an Anton agent's row and its deleted chat's line", () => {
+    const anton = { ...body.sessions[0], harness: 'anton', flow_agent: 'answer', state: 'done', group: 'ended', line_code: 'chat_deleted',
+      pick: { model: 'claude-sonnet-5-5', effort: null }, watch_level: 'full', watch_cause: null, watch_codes: [],
+      action_code: null, watch_action_code: null };
+    expect(parseInboxSnapshot({ ...body, sessions: [anton] }).sessions[0]).toMatchObject({
+      harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted',
+    });
   });
 
   it('reads a harness, state, watch cause, tools cause or line code a newer sidecar adds as null, and leaves out a newer watch code', () => {

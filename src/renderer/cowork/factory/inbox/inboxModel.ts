@@ -37,7 +37,7 @@ export type AgentGroup = typeof AGENT_GROUPS[number];
 
 /* The harnesses a launch makes an agent row for; the Agents list's harness
    filter offers these. */
-export const AGENT_HARNESSES = ['claude_code', 'codex_engine'] as const;
+export const AGENT_HARNESSES = ['claude_code', 'codex_engine', 'anton'] as const;
 export type AgentHarness = typeof AGENT_HARNESSES[number];
 
 export function isAgentHarness(value: unknown): value is AgentHarness {
@@ -68,6 +68,7 @@ export const LINE_CODES = [
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
+  'chat_deleted', 'turn_cut',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
 
@@ -99,7 +100,7 @@ export interface InboxAgent {
   work_item_id: string | null;
   /* The launch's handle, such as build-12. */
   name: string;
-  harness: AgentHarness | 'codex_tab' | 'anton' | null;
+  harness: AgentHarness | 'codex_tab' | null;
   flow_agent: string;
   pick: AgentPick | null;
   conversation_count: number;
@@ -321,7 +322,7 @@ function agent(value: unknown): InboxAgent {
     project_id: optionalText(row.project_id) ?? '',
     work_item_id: typeof row.work_item_id === 'string' ? row.work_item_id : null,
     name: text(row.name),
-    harness: isAgentHarness(row.harness) || row.harness === 'anton' || row.harness === 'codex_tab' ? row.harness : null,
+    harness: isAgentHarness(row.harness) || row.harness === 'codex_tab' ? row.harness : null,
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     pick: pick as AgentPick | null,
     conversation_count: optionalNumber(row.conversation_count, 0),
@@ -374,12 +375,14 @@ function boolean(value: unknown): boolean {
   return value;
 }
 
-/* An option's label, and the Codex engine's description of it, which is null
-   for a Factory MCP question. */
+/* An option's label, the Codex engine's or Anton's description of it, which
+   is null for a Factory MCP question, and Anton's value for it, which only an
+   Anton option carries. */
 function askOption(value: unknown): AskOption {
-  const { label, description } = record(value);
+  const { label, description, value: optionValue } = record(value);
   if (typeof label !== 'string' || (description !== null && typeof description !== 'string')) throw new MalformedBody();
-  return { label, description };
+  const picked = optionalText(optionValue);
+  return picked === null ? { label, description } : { label, description, value: picked };
 }
 
 function askQuestion(value: unknown): AskQuestion {
@@ -437,8 +440,10 @@ function ask(value: unknown): FactoryAsk {
     texts(grant.hosts);
   }
   const terminalReason = known(ASK_TERMINAL_REASONS, optionalText(row.terminal_reason));
-  /* A page question's card names its page and opens it at the item's line, counted from 1. */
-  for (const key of ['page_id', 'item_key', 'page_title']) optionalText(row[key]);
+  /* A page question's card names its page and opens it at the item's line,
+     counted from 1. An Anton ask names the chat and question its answer goes to,
+     and one a restart withdrew names why. */
+  for (const key of ['page_id', 'item_key', 'page_title', 'conversation_id', 'question_id', 'withdrawal_reason']) optionalText(row[key]);
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
@@ -466,6 +471,7 @@ export function parseInboxSnapshot(body: unknown): InboxSnapshot {
     as_of_seq: count(snapshot.as_of_seq),
     open_asks: snapshot.open_asks === undefined ? [] : list(snapshot.open_asks).map(ask),
     recent_expired_asks: snapshot.recent_expired_asks === undefined ? [] : list(snapshot.recent_expired_asks).map(ask),
+    recent_restarted_asks: snapshot.recent_restarted_asks === undefined ? [] : list(snapshot.recent_restarted_asks).map(ask),
     recent_rule_saves: snapshot.recent_rule_saves === undefined ? [] : list(snapshot.recent_rule_saves).map(ask),
     sessions: snapshot.sessions === undefined ? [] : list(snapshot.sessions).map(agent),
     work_items: snapshot.work_items === undefined ? [] : list(snapshot.work_items).map(workItem),

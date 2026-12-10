@@ -287,6 +287,7 @@
       "answered": "已答复",
       "allowed": "你已允许一次",
       "answered_in_tab": "智能体报告已继续执行",
+      "answeredInChat": "已在智能体的聊天中答复",
       "withdrawn": "已撤回",
       "answerUnconfirmed": "无法确认哪个答复已生效",
       "restarted": "Cowork 已重启",
@@ -351,6 +352,16 @@
       "answeredSentence": "你：{answer} 已写回调查结果。",
       "closed": "此问题已关闭。",
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
+    },
+    "anton": {
+      "asks": "Anton 提问：{question}",
+      "asked": "Anton 曾提问：{question}",
+      "waitsQuestion": "Anton 还会等待 {minutes, plural, other {# 分钟}}，之后将在没有答复的情况下结束本轮 · “延长时间”可增加 5 分钟",
+      "waitsApproval": "Anton 还会等待 {minutes, plural, other {# 分钟}}，之后将不做此更改并继续 · “延长时间”可增加 5 分钟",
+      "moreTime": "延长时间",
+      "moreTimeFailed": "Cowork 无法延长时间。",
+      "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
+      "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
     }
   },
   "reader": {

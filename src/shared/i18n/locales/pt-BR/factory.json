@@ -287,6 +287,7 @@
       "answered": "Respondida",
       "allowed": "Permitida uma vez por você",
       "answered_in_tab": "O agente informou que prosseguiu",
+      "answeredInChat": "Respondida no chat do agente",
       "withdrawn": "Retirada",
       "answerUnconfirmed": "Não foi possível confirmar qual resposta foi aplicada",
       "restarted": "O Cowork foi reiniciado",
@@ -351,6 +352,16 @@
       "answeredSentence": "Você: {answer} Registrado de volta no resultado.",
       "closed": "Esta pergunta já está fechada.",
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
+    },
+    "anton": {
+      "asks": "Anton pergunta: {question}",
+      "asked": "Anton perguntou: {question}",
+      "waitsQuestion": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois encerra o turno sem resposta · Mais tempo adiciona 5 minutos",
+      "waitsApproval": "Anton espera mais {minutes, plural, one {# min} other {# min}} e depois continua sem a alteração · Mais tempo adiciona 5 minutos",
+      "moreTime": "Mais tempo",
+      "moreTimeFailed": "O Cowork não conseguiu adicionar mais tempo.",
+      "expiredQuestion": "Expirou às {time} · Anton foi informado de que não houve resposta",
+      "expiredApproval": "Expirou às {time} · Anton continuou sem a alteração"
     }
   },
   "reader": {

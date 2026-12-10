@@ -364,6 +364,30 @@ describe('with a running coordinator', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'pg_plan', title: 'Release plan', line: 7 }), false);
   });
 
+  it("shows an Anton coordinator's question as its own Anton card, and answers it on Anton's route with no Inbox source", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    /* As cowork-server's anton_stream adapter opens a coordinator's
+       question: on no work item, on the chat whose conversation is the session. */
+    asksState.asks = [ask('anton-coord', {
+      kind: 'question', source: 'anton_stream', harness: 'anton', session_id: 'coord-1', work_item_id: null,
+      agent_name: 'alpha coordinator', conversation_id: 'coord-1', question_id: 'ask:1', summary: 'Which database?',
+      expiry_effect: 'model_told',
+      questions: [{ text: 'Which database?', multi_select: false, is_other: false, options: [
+        { label: 'Postgres', description: null, value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+    })];
+    const answer = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useFactoryAsks).mockImplementation(() => ({
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, retry: vi.fn(),
+      followUsage: vi.fn(() => () => {}),
+    }));
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();
+    expect(screen.getByText('Needs you')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
+    /* The panel passes no source, so the sidecar records the answer as given in the tab. */
+    expect(answer).toHaveBeenCalledExactlyOnceWith('anton-coord', { answers: [{ index: 0, values: ['pg'], text: null }] });
+  });
+
   it('shows its state, not Needs you, once its own ask is answered or sent', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     asksState.asks = [

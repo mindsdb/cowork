@@ -1,8 +1,8 @@
 import { FACTORY_SEARCH_TYPES, type FactorySearchHit, type FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import { effortLabel } from '../../code/reasoning';
-import { modelName } from '../agent/agentPage';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { harnessLabel } from '../agents/agentsLabels';
-import { dayLabel, type Translate } from '../inbox/inboxLabels';
+import { dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
 import { progressAgent } from '../inbox/progress';
 import { pageGroup } from '../library/pages';
@@ -45,15 +45,21 @@ type SearchRow = FactorySearchHit & {
   needsAttention?: boolean;
 };
 
-function row(hit: FactorySearchHit, t: Translate, now: number, locale: string): SearchRow {
+function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, models: readonly ModelPickerSource[] | undefined): SearchRow {
   switch (hit.type) {
     case 'work_item':
       return { ...hit, subtitle: workItemLine(hit, t, now, locale), needsAttention: hit.needs_you,
         statusLabel: hit.needs_you && t('factoryInbox:groups.needsYou') };
     case 'agent': {
       const state = t('factoryInbox:agentStates.' + hit.state, { defaultValue: t('factoryAgents:groups.' + hit.group) });
-      return { ...hit, subtitle: join(hit.work_item_title && t('search.onWorkItem', { title: hit.work_item_title }),
-        harnessLabel((k, vars) => t('factoryAgents:' + k, vars), hit.harness), hit.model && modelName(hit.model), hit.effort && effortLabel(hit.effort)),
+      /* An Anton agent reads as its Agents row does: "Anton · Sonnet 5.5", with no effort. */
+      const picks = pickParts({
+        harness: hit.harness,
+        model: hit.model,
+        harnessName: harnessLabel((k, vars) => t('factoryAgents:' + k, vars), hit.harness),
+        effortName: hit.effort ? effortLabel(hit.effort) : null,
+      }, models);
+      return { ...hit, subtitle: join(hit.work_item_title && t('search.onWorkItem', { title: hit.work_item_title }), ...picks),
         statusLabel: state, needsAttention: hit.group === 'needs_you' };
     }
     case 'page': {
@@ -89,10 +95,13 @@ function distinguishProjects(items: SearchRow[]) {
   });
 }
 
-/** The section order is fixed; each section preserves the sidecar’s match ranking. */
-export function searchGroups(results: FactorySearchHit[], t: Translate, locale: string, now = Date.now()) {
+/** The section order is fixed; each section preserves the sidecar’s match ranking.
+ * `models` is Cowork's composer catalog, which names an Anton agent's model,
+ * or undefined when the host has none. */
+export function searchGroups(results: FactorySearchHit[], t: Translate, locale: string,
+  models: readonly ModelPickerSource[] | undefined, now = Date.now()) {
   return FACTORY_SEARCH_TYPES.flatMap(type => {
-    const items = results.filter(hit => hit.type === type).map(hit => row(hit, t, now, locale));
+    const items = results.filter(hit => hit.type === type).map(hit => row(hit, t, now, locale, models));
     return items.length ? [{ key: type, label: t(groups[type]), items: distinguishProjects(items) }] : [];
   });
 }

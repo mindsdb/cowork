@@ -76,11 +76,13 @@
     "limitReached": "Hit a usage limit. It may go on by itself at the reset.",
     "limitReachedAt": "Hit a usage limit. Try again at {time}.",
     "interrupted": "Interrupted when Cowork closed, in the middle of a step",
+    "turnCut": "Its turn was cut off before it finished. Send a message to continue.",
     "failed": "Failed",
     "failedExit": "Failed: it exited with code {code}",
     "trustNotAccepted": "Failed: trust not accepted",
     "managedSettingsRejected": "Claude Code exits when your organization’s managed settings are rejected",
     "taskDeleted": "Its task was deleted",
+    "chatDeleted": "Its chat was deleted",
     "archived": "Its task was archived",
     "recordsDeleted": "Records deleted · its findings and PRs stay"
   },

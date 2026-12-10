@@ -76,11 +76,13 @@
     "limitReached": "Ha raggiunto un limite di utilizzo. Può riprendere da solo al ripristino.",
     "limitReachedAt": "Ha raggiunto un limite di utilizzo. Riprova a partire da {time}.",
     "interrupted": "Interrotto a metà di un passaggio alla chiusura di Cowork",
+    "turnCut": "Il suo turno è stato interrotto prima della fine. Invia un messaggio per continuare.",
     "failed": "Non riuscito",
     "failedExit": "Non riuscito: è terminato con il codice {code}",
     "trustNotAccepted": "Non riuscito: attendibilità non accettata",
     "managedSettingsRejected": "Claude Code si chiude quando le impostazioni gestite della tua organizzazione vengono rifiutate",
     "taskDeleted": "La sua attività è stata eliminata",
+    "chatDeleted": "La sua chat è stata eliminata",
     "archived": "La sua attività è stata archiviata",
     "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
   },

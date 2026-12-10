@@ -76,11 +76,13 @@
     "limitReached": "사용 한도에 도달했습니다. 초기화되면 스스로 계속할 수 있습니다.",
     "limitReachedAt": "사용 한도에 도달했습니다. {time} 이후에 다시 시도하세요.",
     "interrupted": "Cowork가 닫힐 때 단계 도중에 중단되었습니다",
+    "turnCut": "턴이 끝나기 전에 중단되었습니다. 계속하려면 메시지를 보내세요.",
     "failed": "실패",
     "failedExit": "실패: 코드 {code}(으)로 종료되었습니다",
     "trustNotAccepted": "실패: 신뢰가 승인되지 않았습니다",
     "managedSettingsRejected": "내 조직의 관리 설정이 거부되면 Claude Code가 종료됩니다",
     "taskDeleted": "작업이 삭제되었습니다",
+    "chatDeleted": "채팅이 삭제되었습니다",
     "archived": "작업이 보관되었습니다",
     "recordsDeleted": "기록 삭제됨 · 발견한 내용과 PR은 남습니다"
   },

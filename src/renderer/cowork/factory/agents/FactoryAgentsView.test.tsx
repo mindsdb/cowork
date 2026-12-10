@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, FactoryMemoryReading } from '../../../../shared/factory-launch';
 import { authFetch } from '../../api';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, SessionCost } from '../inbox/inboxModel';
@@ -155,12 +156,14 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 const onOpenCoordinator = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
+  models?: ModelPickerSource[];
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
   return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline onOpenCoordinator={onOpenCoordinator}
-    canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)} />;
+    canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
+    models={models} />;
 }
 
 const group = (name: string) => screen.getByRole('region', { name });
@@ -571,6 +574,47 @@ describe("the Agents list's saved view", () => {
     expect(screen.getByRole('switch', { name: 'Show cost' })).not.toBeChecked();
   });
 
+  it('lists an Anton agent as Anton and its model, offers Anton in the harness filter, and saves that filter', async () => {
+    state = board();
+    state.sessions.push(agent('a1', 'wi_2', { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
+      state: 'idle', line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } }));
+    await loaded();
+    /* The Anton agent has idled as long as answer-2, so the two keep their ids' order. */
+    expect(names('Idle')).toEqual(['a1', 'i1', 'i2']);
+    expect(row('a1')).toHaveTextContent('Answer');
+    expect(row('a1')).toHaveTextContent('Add retry to the uploader');
+    expect(row('a1')).toHaveTextContent('Anton · Sonnet 5.5');
+    expect(row('a1')).toHaveTextContent('idle 3 h');
+
+    await userEvent.click(screen.getByRole('combobox', { name: 'Harness' }));
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(expect.arrayContaining(['All harnesses', 'Claude Code', 'Codex', 'Anton']));
+    await userEvent.click(screen.getByRole('option', { name: 'Anton' }));
+    await waitFor(() => expect(patches).toEqual([{ harness: 'anton' }]));
+    await waitFor(() => expect(row('n1')).toBeNull());
+    expect(names('Idle')).toEqual(['a1']);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Harness' })).toHaveTextContent('Anton');
+  });
+
+  it("names an Anton agent's MindsHub model as Cowork's composer does, with no effort", async () => {
+    state = board();
+    state.sessions.push(agent('a1', 'wi_2', { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
+      state: 'idle', line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'gpt-sol-6-1', effort: 'high' } }));
+    render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
+    await waitFor(() => expect(row('a1')).not.toBeNull());
+    expect(row('a1')).toHaveTextContent('Anton · GPT-6.1 Sol');
+    expect(row('a1')).not.toHaveTextContent(/GPT Sol 6 1|High/);
+  });
+
+  it("names an Anton coordinator's MindsHub model in the pinned coordinator as the composer does", async () => {
+    state = snapshot({ sessions: [agent('coord', null, {
+      name: 'coordinator', flow_agent: 'coordinator', harness: 'anton', launched_at: null, pick: { model: 'gpt-sol-6-1' },
+    })] });
+    render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
+    const pinned = within(await screen.findByRole('region', { name: 'The coordinator' }));
+    expect(pinned.getByText('The general project · Anton · GPT-6.1 Sol')).toBeVisible();
+  });
+
   it('keeps the skeleton until the saved view answers, so no row its filters hide ever shows', async () => {
     saved = { work_item_id: 'wi_1', harness: null, show_cost: true };
     let answer!: () => void;
@@ -628,6 +672,27 @@ describe("the Agents list's row menu", () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'End agent' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(launch.endAgent).toHaveBeenCalledExactlyOnceWith('n1', []);
+  });
+
+  it("ends an Anton agent behind the same confirm body every harness shows", async () => {
+    state = snapshot({
+      work_items: [workItem(2, { title: 'Add retry to the sync job' })],
+      sessions: [agent('a1', 'wi_2', { name: 'answer-2', flow_agent: 'answer', harness: 'anton', group: 'idle', state: 'idle',
+        line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } })],
+    });
+    render(<Window />);
+    await screen.findByRole('region', { name: 'Idle' });
+    await userEvent.click(within(row('a1')).getByRole('button', { name: 'More for Answer' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'End agent' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'End Answer?' }));
+    expect(dialog.getByText('It stops now, without writing a note. Its findings stay on this work item.')).toBeVisible();
+    expect(dialog.getByText(
+      'The work item keeps going. You can start a new Answer from its page. To stop it and resume it later, use Stop instead.',
+    )).toBeVisible();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'End agent' })).toBeEnabled());
+    await userEvent.click(dialog.getByRole('button', { name: 'End agent' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(launch.endAgent).toHaveBeenCalledExactlyOnceWith('a1', []);
   });
 
   it("deletes a stopped agent's records behind their confirm, and its row then says so without waiting for a frame", async () => {

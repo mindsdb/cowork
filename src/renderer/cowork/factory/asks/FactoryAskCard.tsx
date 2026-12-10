@@ -8,8 +8,8 @@ import { DecisionTray } from '../../code/DecisionTray';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import {
-  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isEngineAsk,
-  isPageQuestion, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
+  agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk,
+  isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type QuestionReply,
 } from './types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -58,16 +58,19 @@ const standaloneAnnouncements = new WeakMap<FactoryAsk, AnnouncementState>();
 
 /* The announcement this ask is due in every view, marking it made: the last
    minute's once the ask has one, else its opening, or null once both are
-   made. */
+   made. A deadline that More time moved has a last minute of its own, due
+   again; the same deadline's is made once, however many copies tick. */
 function claimAnnouncement(ask: FactoryAsk, minute: boolean): 'minute' | 'opened' | null {
   let entry = ask.announcementState ?? standaloneAnnouncements.get(ask);
   if (!entry) {
     entry = { opened: false, minute: false };
     standaloneAnnouncements.set(ask, entry);
   }
+  if (entry.minute && entry.minuteDeadline !== ask.expires_at) entry.minute = false;
   if (minute && !entry.minute && ask.handoff?.kind !== 'final') {
     entry.opened = true;
     entry.minute = true;
+    entry.minuteDeadline = ask.expires_at ?? undefined;
     return 'minute';
   }
   if (entry.opened) return null;
@@ -166,17 +169,20 @@ const withdrawalLabels = new Map([
    cowork/factory/start_box.py), and only Start goes on from there. It refuses
    a page question's answer with `ask_closed` once the item is no longer open,
    and with a `page_file_*` reason when the page's file holds what Cowork can't
-   write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py). */
+   write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py).
+   An Anton ask's More time that the sidecar didn't take has its own message. */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
   closed: 'asks.pageQuestion.closed',
   pageFile: 'asks.pageQuestion.fileRefused',
+  moreTime: 'asks.anton.moreTimeFailed',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
 
 function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
+  if ('more_time' in body) return 'moreTime';
   if (!(cause instanceof AskAnswerRefused)) return 'notSent';
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
@@ -217,9 +223,13 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   }
   /* A coordinator's proposal closed with Not now; a hand-off's Not now holds its work. */
   if (ask.state === 'answered' && ask.kind === 'next_agent' && ask.decision === 'not_now' && !ask.handoff) return 'notStarted';
+  /* Anton's chat and the agent's tab both answer an Anton ask with no
+     source, so the sidecar closes it as answered in the tab. Either way the
+     user answered it there, and Anton did not move on without them. */
+  if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
-    if (tabOnly) return isEngineAsk(ask) ? 'inTab' : 'terminal';
+    if (tabOnly) return isEngineAsk(ask) || isAntonAsk(ask) ? 'inTab' : 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -228,6 +238,20 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
 function clockTime(at: string) {
   return new Date(at).toLocaleTimeString(currentLocale(), { hour: 'numeric', minute: '2-digit' });
 }
+
+/* An Anton ask's lines, by what Anton does once its wait runs out. On a
+   question it asked, Anton is told no answer came and ends its turn; on a
+   write it asked to approve, Anton goes on without the change. The open card
+   says how long Anton still waits, and the expired row says when the wait ran
+   out and what Anton did. */
+interface AntonLines {
+  waits: string;
+  expired: string;
+}
+const ANTON_LINES: Partial<Record<NonNullable<FactoryAsk['expiry_effect']>, AntonLines>> = {
+  model_told: { waits: 'asks.anton.waitsQuestion', expired: 'asks.anton.expiredQuestion' },
+  deny: { waits: 'asks.anton.waitsApproval', expired: 'asks.anton.expiredApproval' },
+};
 
 /* Stands in for an expired engine approval's command in the translated
    heading, so the command renders as code wherever the locale puts it. */
@@ -280,9 +304,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const seconds = useDeadline(ask.state === 'open' ? ask.expires_at : null);
   const minute = seconds !== null && seconds > 0 && seconds <= 60
     && Date.parse(ask.expires_at!) - Date.parse(ask.opened_at) > 60_000;
+  /* More than a minute remains, as after More time moved the deadline. */
+  const minuteAhead = seconds !== null && seconds > 60;
   const liveRegion = useRef<HTMLDivElement>(null);
   /* What the live region last announced for this ask. */
   const announcement = useRef('');
+  /* Whether this copy's live region holds the minute warning. */
+  const announcedMinute = useRef(false);
   const cardElement = useRef<HTMLElement>(null);
   const open = ask.state === 'open';
   /* The sidecar refused an answer to this ask as moved_on: the agent's own
@@ -292,6 +320,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
      engine's record of that answer. */
   const movedOn = open && ask.movedOn === true;
   const engine = isEngineAsk(ask);
+  /* Anton's own deadline is the ask's expires_at, which More time moves for
+     both, so the card's clock stops its answers as for any other ask. */
+  const anton = isAntonAsk(ask);
   /* _can_expire in cowork-server's cowork/factory/ask_broker.py leaves an
      engine ask's deadline to the engine, which counts its own and takes an
      answer past this clock's, as after a sleep, until its record closes the ask. */
@@ -308,6 +339,13 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const endedSummary = ask.handoff?.kind === 'ended'
     ? t('handoff.ended', { agent: t('writers.' + ask.handoff.flow_agent, { ns: 'factoryLibrary' }) }) : null;
   const summary = endedSummary ?? ask.summary;
+  const asked = ask.summary || ask.questions[0]?.text;
+  /* An Anton ask's heading names Anton and its question: "Anton asks" while it
+     is open, and "Anton asked" once it closed, as the board draws a closed
+     card's heading in the past tense. */
+  const antonHeading = anton && asked ? t(open ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
+  const antonLines = anton && ask.expiry_effect ? ANTON_LINES[ask.expiry_effect] : undefined;
+  const antonWaits = antonLines?.waits;
   /* A coordinator's proposal keeps the coordinator's Start and Not now; a
      hand-off follows its own, even were it to name a proposer. */
   const coordinatorProposal = !ask.handoff && Boolean(ask.proposal?.proposed_by_session_id);
@@ -427,6 +465,11 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   } else if (open && !tabOnly && !ask.secret && ask.kind === 'question') {
     actions.primary = { label: t('asks.sendAnswer'), disabled: !complete || !canAnswer,
       onClick: () => void send({ answers: ask.questions.map((_, index) => replyAt(index)) }) };
+    /* More time sits beside the answer while Anton still waits, bordered as
+       D-Expiry draws it. */
+    if (anton && ask.expires_at) {
+      actions.secondary = { label: t('asks.anton.moreTime'), outlined: true, disabled: !canAnswer, onClick: () => void send({ more_time: true }) };
+    }
   }
 
   if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
@@ -488,19 +531,31 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
      announcement never re-renders the card. A refusal's note shows in place
      of the announcement. */
   useEffect(() => {
-    if (!open || !announce) announcement.current = '';
-    else if (!cardElement.current?.closest('[inert], [hidden], [aria-hidden="true"]')) {
-      const due = claimAnnouncement(ask, minute);
-      if (due === 'minute') announcement.current = t('asks.minute', { ask: label });
-      else if (due === 'opened') {
-        announcement.current = ask.handoff?.kind === 'final' ? t('notifications.banner.summary', { agent: label, summary })
-          : agent ? t('asks.needsYou', { agent }) : t('asks.needsAnswer');
+    if (!open || !announce) {
+      announcement.current = '';
+      announcedMinute.current = false;
+    } else {
+      /* Once More time moves the deadline, the minute warning no longer
+         holds: each copy clears its own, whichever copy gave it. */
+      if (minuteAhead && announcedMinute.current) {
+        announcedMinute.current = false;
+        announcement.current = '';
+      }
+      if (!cardElement.current?.closest('[inert], [hidden], [aria-hidden="true"]')) {
+        const due = claimAnnouncement(ask, minute);
+        if (due === 'minute') {
+          announcement.current = t('asks.minute', { ask: label });
+          announcedMinute.current = true;
+        } else if (due === 'opened') {
+          announcement.current = ask.handoff?.kind === 'final' ? t('notifications.banner.summary', { agent: label, summary })
+            : agent ? t('asks.needsYou', { agent }) : t('asks.needsAnswer');
+        }
       }
     }
     const region = liveRegion.current;
     const words = refusalNote || announcement.current;
     if (region && region.textContent !== words) region.textContent = words;
-  }, [announce, open, agent, label, minute, t, ask, summary, refusalNote]);
+  }, [announce, open, agent, label, minute, minuteAhead, t, ask, summary, refusalNote]);
   const asker = ask.handoff?.kind === 'final' ? label : agent;
   /* The gray line names who asks and on which work item, then any state but
      Open. It falls back to the kind when the card knows neither. */
@@ -510,16 +565,18 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const sessionId = ask.session_id;
   const agentQuestion = isAgentQuestion(ask);
   const expiredQuestion = agentQuestion && ask.state === 'expired';
-  const showTerminal = !engine && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
-  /* An engine ask the Inbox can't answer goes to the agent's Chat in Factory. */
-  const showAgent = engine && sessionId && open && tabOnly;
-  const expiredAt = engine && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
+  const showTerminal = !engine && !anton && sessionId && open && (tabOnly || (ask.kind === 'permission' && ask.harness === 'claude_code'));
+  /* An engine or Anton ask the Inbox can't answer goes to the agent's Chat in
+     Factory: neither agent has a Terminal. */
+  const showAgent = (engine || anton) && sessionId && open && tabOnly;
+  const expiredAt = (engine || anton) && ask.state === 'expired' ? ask.closed_at ?? ask.expires_at : null;
   const cardIdentity = {
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
     'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
   };
-  /* An expired MCP question, and an engine ask its engine's own record
-     expired, close to one line with the agent to open. */
+  /* An expired MCP question, an engine ask its engine's own record expired,
+     and an Anton ask Anton stopped waiting on, close to one line with the
+     agent to open. Anton's line says when its wait ran out and what Anton did. */
   if (expiredQuestion || expiredAt) {
     const command = expiredAt && ask.kind === 'permission' ? ask.grant?.command : null;
     const [before, after = ''] = command ? t('asks.engineAskedToRun', { command: COMMAND_SLOT }).split(COMMAND_SLOT) : [];
@@ -529,9 +586,9 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       <div className="min-w-0">
         <h3 className="code-decision-tray__question">{command
           ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
-          : ask.summary || ask.questions[0]?.text || kind}</h3>
+          : antonHeading ?? (asked || kind)}</h3>
         {expiredAt
-          ? <time dateTime={expiredAt}>{t(ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt',
+          ? <time dateTime={expiredAt}>{t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'),
             { time: clockTime(expiredAt) })}</time>
           : ask.expires_at
             ? <time dateTime={ask.expires_at}>{t('asks.expiredAt', { time: clockTime(ask.expires_at) })}</time>
@@ -549,12 +606,14 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     </article>;
   }
   /* The card's keys, and a focus on the card itself, which unfolds it, bubble to
-     the wrapper, which only catches them. */
+     the wrapper, which only catches them. A closed Anton card (answered,
+     answered in its chat, or withdrawn) takes the closed row's neutral frame,
+     so it never reads as a question that still waits. */
   return (
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
-    <article {...cardIdentity} ref={cardElement} className="factory-ask" tabIndex={-1}>
+    <article {...cardIdentity} ref={cardElement} className={anton && !open ? 'factory-ask factory-ask--closed' : 'factory-ask'} tabIndex={-1}>
       <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
@@ -562,7 +621,7 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
             className="factory-ask__line">{line}</button>
           {next && <h3 className="code-decision-tray__question factory-ask__next">{t('handoff.startNext', { agent: t('writers.' + next.flow_agent, { ns: 'factoryLibrary' }) })}</h3>}
           {grantHeading ? <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{grantHeading}</h3>
-            : summary && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{summary}</h3>}
+            : (antonHeading ?? summary) && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{antonHeading ?? summary}</h3>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
             {pageQuestion && (cutTitle === pageTitle ? <p className="text-xs text-ink-3">{sourceLine(pageTitle)}</p>
@@ -615,20 +674,21 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
               /* The summary heading already shows a first question that repeats
                  it, so the heading names its group instead of a second legend. */
               const samePrompt = index === 0 && Boolean(ask.summary) && ask.summary === question.text;
-              /* An engine question takes one value, as an MCP question does, so its
-                 options are the same buttons. A pick sends a single question; in a
-                 set, each pick stays marked until Send answer. */
-              if ((engine || (agentQuestion && ask.questions.length === 1)) && !question.multi_select) {
+              /* An engine or Anton question takes one value, as an MCP question
+                 does, so its options are the same buttons. A pick sends a single
+                 question; in a set, each pick stays marked until Send answer. A
+                 pick names the option's value where Anton gives one. */
+              if ((engine || anton || (agentQuestion && ask.questions.length === 1)) && !question.multi_select) {
                 const sendsOnPick = ask.questions.length === 1;
                 return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
                   aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
                   {!samePrompt && <legend>{question.text}</legend>}
                   {question.options.length > 0 && <div className="factory-ask__choices">{question.options.map((option, optionIndex) => {
-                    const picked = !sendsOnPick && reply.values.includes(option.label);
+                    const picked = !sendsOnPick && reply.values.includes(optionValue(option));
                     const optionId = `${radioGroupId}-${index}-${optionIndex}`;
                     return <Button key={option.label} size="sm" variant={picked ? 'tinted' : 'default'} disabled={!canAnswer}
                       {...optionNaming(optionId, option)} aria-pressed={sendsOnPick ? undefined : picked} onClick={() => {
-                        const selected = { index, values: [option.label], text: null };
+                        const selected = { index, values: [optionValue(option)], text: null };
                         setReply(selected);
                         if (sendsOnPick) void send({ answers: [selected] });
                       }}><OptionText id={optionId} option={option} /></Button>;
@@ -647,11 +707,12 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
                   return <label key={option.label} className="code-question__option flex items-start gap-2">
                     <input type={question.multi_select ? 'checkbox' : 'radio'} name={question.multi_select ? undefined : radioGroupId + '-' + index}
                       className="mt-0.5 shrink-0 accent-accent" {...optionNaming(optionId, option)}
-                      checked={reply.values.includes(option.label)}
+                      checked={reply.values.includes(optionValue(option))}
                       onChange={event => {
+                        const value = optionValue(option);
                         const values = question.multi_select
-                          ? [...reply.values.filter(value => value !== option.label), ...(event.target.checked ? [option.label] : [])]
-                          : [option.label];
+                          ? [...reply.values.filter(picked => picked !== value), ...(event.target.checked ? [value] : [])]
+                          : [value];
                         const selected = { index, text: null, values };
                         setReply(selected);
                         if (ask.questions.length === 1 && !question.multi_select) void send({ answers: [selected] });
@@ -667,11 +728,18 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
               </fieldset>;
             })}
             {ask.kind === 'question' && ask.state === 'answered' && ask.decision && <p>{ask.decision}</p>}
-            {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p>{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
-              style: 'unit', unit: seconds > 60 ? 'minute' : 'second', unitDisplay: 'short',
-            }).format(seconds > 60 ? Math.ceil(seconds / 60) : seconds) })}</p>}
-            {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
-              <p>{t('asks.expiry.' + ask.expiry_effect)}</p>}
+            {/* An Anton ask's one line counts its wait in whole minutes, from
+                the snapshot's expires_at that every copy of the card reads, and
+                says what Anton does once it runs out. */}
+            {antonWaits ? seconds !== null && seconds > 0 && open && !ask.sent_at && !tabOnly && !movedOn
+              && <p className="factory-ask__waits">{t(antonWaits, { minutes: Math.ceil(seconds / 60) })}</p>
+              : <>
+                {seconds !== null && !tabOnly && !movedOn && (seconds > 0 || !engine) && <p>{t('asks.timeLeft', { time: new Intl.NumberFormat(currentLocale(), {
+                  style: 'unit', unit: seconds > 60 ? 'minute' : 'second', unitDisplay: 'short',
+                }).format(seconds > 60 ? Math.ceil(seconds / 60) : seconds) })}</p>}
+                {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
+                  <p>{t('asks.expiry.' + ask.expiry_effect)}</p>}
+              </>}
             {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
             {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
             {open && ask.disconnected && <p>{t('asks.reconnecting')}</p>}

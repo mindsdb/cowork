@@ -970,3 +970,232 @@ describe("a finding's question card", () => {
     expect(screen.getByRole('button', { name: 'Send answer' })).toBeVisible();
   });
 });
+
+describe('Anton asks', () => {
+  const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+  /* As cowork-server's anton_stream adapter opens them: a question whose
+     options carry Anton's values, and a write approval, a question whose
+     expiry lets Anton go on without the write. */
+  const antonQuestion: FactoryAsk = {
+    ...base, ask_id: 'anton-1', kind: 'question', grant: null, source: 'anton_stream', harness: 'anton', session_id: 'conv-1',
+    agent_name: 'Anton', conversation_id: 'conv-1', question_id: 'ask:1', summary: 'Which database?', expiry_effect: 'model_told',
+    questions: [{ text: 'Which database?', multi_select: false, is_other: true, options: [
+      { label: 'Postgres', description: 'primary', value: 'pg' }, { label: 'MySQL', description: null, value: 'my' }] }],
+  };
+  const antonApproval: FactoryAsk = {
+    ...antonQuestion, ask_id: 'anton-2', question_id: 'ask:2', summary: 'Write config.yaml?', expiry_effect: 'deny',
+    questions: [{ text: 'Write config.yaml?', multi_select: false, is_other: false, options: [
+      { label: 'Approve', description: null, value: 'approve' }, { label: 'Deny', description: null, value: 'deny' }] }],
+  };
+  const waitsQuestion = (minutes: number) =>
+    `Anton waits ${minutes} more min, then ends its turn without an answer · More time adds 5 minutes`;
+  const waitsApproval = (minutes: number) =>
+    `Anton waits ${minutes} more min, then goes on without the change · More time adds 5 minutes`;
+  function cards(asks: FactoryAsk[], onOpenAgent = vi.fn()) {
+    return <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
+  }
+
+  it("heads the card with Anton's question and answers an option by Anton's value", async () => {
+    render(cards([antonQuestion]));
+    expect(screen.getByRole('heading', { name: 'Anton asks: Which database?' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Postgres' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(antonQuestion.ask_id, { answers: [{ index: 0, values: ['pg'], text: null }] });
+  });
+
+  it('answers a write approval with Approve or Deny alone, while a question also takes a typed answer', () => {
+    const view = render(cards([{ ...antonApproval, expires_at: inMinutes(4) }]));
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Your answer')).toBeNull();
+    view.rerender(cards([{ ...antonQuestion, expires_at: inMinutes(4) }]));
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+  });
+
+  it('posts the values of a multi-select question’s picked options, never their labels', async () => {
+    const question = antonQuestion.questions[0];
+    render(cards([{ ...antonQuestion, expires_at: inMinutes(4), questions: [{ ...question, multi_select: true }] }]));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Postgres/ }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^MySQL/ }));
+    expect(screen.getByRole('checkbox', { name: /^Postgres/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /^MySQL/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(antonQuestion.ask_id, { answers: [{ index: 0, values: ['pg', 'my'], text: null }] });
+  });
+
+  /* A wait counted down would tell the user Anton stops a minute before it
+     does. The first three cases sit a few seconds past a whole minute, where
+     rounding to the nearest minute would count down, and an exact minute
+     stays that minute. */
+  it.each([
+    [241, 5],
+    [61, 2],
+    [10, 1],
+    [240, 4],
+  ])('counts %s seconds left as %s more min, rounding up', (seconds, minutes) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    render(cards([{ ...antonQuestion, expires_at: new Date(Date.now() + seconds * 1000).toISOString() }]));
+    expect(screen.getByText(waitsQuestion(minutes))).toBeVisible();
+  });
+
+  it('says how long Anton waits on a question and on a write approval, and what it does after', () => {
+    const view = render(cards([{ ...antonQuestion, expires_at: inMinutes(4) }]));
+    expect(screen.getByText(waitsQuestion(4))).toBeVisible();
+    expect(screen.queryByText(/Time left/)).toBeNull();
+    expect(screen.queryByText(/When time runs out/)).toBeNull();
+    view.rerender(cards([{ ...antonApproval, expires_at: inMinutes(4) }]));
+    expect(screen.getByText(waitsApproval(4))).toBeVisible();
+    view.rerender(cards([{ ...antonApproval, expires_at: inMinutes(4), sent_at: base.opened_at }]));
+    expect(screen.queryByText(waitsApproval(4))).toBeNull();
+  });
+
+  it('asks for More time beside the answer, and counts the wait from the deadline the snapshot moves', async () => {
+    /* The card's clock reads the time once a second, so the test holds the
+       time still: a click that took a few milliseconds would otherwise put a
+       deadline nine minutes from now a moment past the card's last reading. */
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    const asked = { ...antonQuestion, expires_at: inMinutes(4) };
+    const view = render(cards([asked]));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'More time' })); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(asked.ask_id, { more_time: true });
+    view.rerender(cards([{ ...asked, expires_at: inMinutes(9) }]));
+    expect(screen.getByText(waitsQuestion(9))).toBeVisible();
+    expect(screen.queryByText(waitsQuestion(4))).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it("draws the wait in D-Expiry's muted sub line and More time as its bordered secondary button", () => {
+    render(cards([{ ...antonQuestion, expires_at: inMinutes(4) }]));
+    expect(screen.getByText(waitsQuestion(4))).toHaveClass('factory-ask__waits');
+    expect(screen.getByRole('button', { name: 'More time' })).toHaveClass('btn', 'default');
+    expect(screen.getByRole('button', { name: 'More time' })).not.toHaveClass('subtle');
+  });
+
+  it("clears the minute warning once More time moves the deadline, and gives the moved deadline its own", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    /* The store's announcement state, shared by every copy of the card. */
+    const asked = { ...antonQuestion, expires_at: '2026-12-01T09:31:02Z', announcementState: { opened: false, minute: false } };
+    const view = render(cards([asked]));
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('status')).toHaveTextContent(/^About a minute remains for /);
+    view.rerender(cards([{ ...asked, expires_at: '2026-12-01T09:36:02Z' }]));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    /* 61 seconds before the moved deadline, then 60. */
+    act(() => vi.advanceTimersByTime(4 * 60_000 + 59_000));
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole('status')).toHaveTextContent(/^About a minute remains for /);
+  });
+
+  it('gives the minute warning in one copy only when two copies of the card tick apart', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(base.opened_at));
+    /* The store's announcement state, shared by both copies. The deadline is 62 seconds out. */
+    const announcementState = { opened: false, minute: false };
+    const asked = { ...antonQuestion, expires_at: '2026-12-01T09:31:02Z', announcementState };
+    const first = render(cards([asked]));
+    act(() => vi.advanceTimersByTime(500));
+    /* The second copy's clock reads the time half a second after the first's. */
+    const second = render(cards([asked]));
+    /* The first copy reads 60 seconds left and gives the warning; the second still reads 61. */
+    act(() => vi.advanceTimersByTime(1700));
+    /* A snapshot hands both copies a new ask object with the same deadline. */
+    const again = { ...asked };
+    first.rerender(cards([again]));
+    second.rerender(cards([again]));
+    act(() => vi.advanceTimersByTime(500));
+    const warnings = screen.getAllByRole('status').filter(region => /^About a minute remains for /.test(region.textContent ?? ''));
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("shows More time's own failure, and no failure when Anton has stopped waiting", async () => {
+    const asked = { ...antonQuestion, expires_at: inMinutes(4) };
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(500, null));
+    const view = render(cards([asked]));
+    await userEvent.click(screen.getByRole('button', { name: 'More time' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Cowork could not add more time.');
+    onAnswer.mockRejectedValueOnce(new AskAnswerRefused(409, null, 'moved_on', 'moved_on'));
+    await userEvent.click(screen.getByRole('button', { name: 'More time' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    /* The store marks the ask moved on for every copy of the card. */
+    view.rerender(cards([{ ...asked, movedOn: true }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByText(waitsQuestion(4))).toBeNull();
+    expect(screen.getByRole('button', { name: 'More time' })).toBeDisabled();
+  });
+
+  it("folds an expired ask to one line that says when, and what Anton's timeout did", async () => {
+    const closedAt = '2026-12-01T10:29:30Z';
+    const onOpenAgent = vi.fn();
+    const view = render(cards([{ ...antonQuestion, state: 'expired', closed_at: closedAt }], onOpenAgent));
+    const row = screen.getByRole('article');
+    expect(row).toHaveClass('factory-ask--expired');
+    expect(within(row).getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+    /* The whole line is one translation, past tense, and names Anton. */
+    const time = row.querySelector('time[datetime="' + closedAt + '"]');
+    expect(time?.textContent).toMatch(/^Expired at .+ · Anton was told no answer came$/);
+    expect(time?.nextElementSibling).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('conv-1', 'demo');
+    view.rerender(cards([{ ...antonApproval, state: 'expired', closed_at: closedAt }]));
+    expect(screen.getByRole('heading', { name: 'Anton asked: Write config.yaml?' })).toBeVisible();
+    const approvalTime = document.querySelector('time[datetime="' + closedAt + '"]');
+    expect(approvalTime?.textContent).toMatch(/^Expired at .+ · Anton went on without the change$/);
+    expect(approvalTime?.nextElementSibling).toBeNull();
+    expect(screen.getByRole('article')).not.toHaveTextContent(/engine|When time runs out/);
+  });
+
+  it("says an Anton ask answered in its chat was answered there, and keeps moved on for an open card the chat beat", () => {
+    const view = render(cards([{ ...antonQuestion, state: 'answered_in_tab', closed_at: '2026-12-01T10:29:30Z' }]));
+    expect(screen.getByText(/· Answered in the agent’s chat$/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+    expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
+    /* Another harness's ask that its tab answered keeps its own label. */
+    view.rerender(cards([{ ...antonQuestion, source: 'mcp', harness: 'claude_code', state: 'answered_in_tab' }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    view.rerender(cards([{ ...antonQuestion, expires_at: inMinutes(4), movedOn: true }]));
+    expect(screen.getByText(/· Agent reports it moved on$/)).toBeVisible();
+    expect(screen.queryByText(/Answered in the agent’s chat/)).toBeNull();
+  });
+
+  it('names a restart that withdrew the ask without live buttons', () => {
+    render(cards([{ ...antonQuestion, expires_at: inMinutes(4), state: 'withdrawn', withdrawal_reason: 'Cowork restarted' }]));
+    expect(screen.getByText(/· Cowork restarted$/)).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Anton asked: Which database?' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: /^Anton asks/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More time' })).toBeNull();
+    expect(screen.queryByText(waitsQuestion(4))).toBeNull();
+  });
+
+  it('draws a closed Anton card in the closed row’s neutral frame, and an open one in the amber box', () => {
+    const closed = [
+      { ...antonQuestion, state: 'withdrawn', withdrawal_reason: 'Cowork restarted' },
+      { ...antonQuestion, state: 'withdrawn', withdrawal_reason: 'Agent ended' },
+      { ...antonQuestion, state: 'answered', decision: 'Postgres' },
+      { ...antonQuestion, state: 'answered_in_tab' },
+    ] as const;
+    for (const ask of closed) {
+      const view = render(cards([ask]));
+      expect(view.container.querySelector('article.factory-ask')).toHaveClass('factory-ask--closed');
+      view.unmount();
+    }
+    render(cards([{ ...antonQuestion, expires_at: inMinutes(4) }]));
+    expect(document.querySelector('article.factory-ask')).not.toHaveClass('factory-ask--closed');
+  });
+
+  it("sends a tab-only Anton ask to the agent's tab, never a terminal", async () => {
+    const onOpenAgent = vi.fn();
+    render(cards([{ ...antonQuestion, answerable_in: ['tab'] }], onOpenAgent));
+    expect(screen.getByText(/· Answer this in the tab$/)).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Open the agent' }));
+    expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('conv-1', 'demo');
+  });
+});

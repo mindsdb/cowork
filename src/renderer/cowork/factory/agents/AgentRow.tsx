@@ -21,9 +21,10 @@ import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
 import type { MenuItem } from '../../components/ui/Menu';
-import { modelName, openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
-import { hoursAndMinutes } from '../inbox/inboxLabels';
+import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
 import { StopNowResult, useStopNow, type StopNowOptions } from '../useStopNow';
 import {
   agentTitle, costCell, harnessLabel, lineTone, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
@@ -106,13 +107,16 @@ export interface AgentRowProps {
   /* Some row in the list shows Open Terminal, so this row keeps room for it. */
   terminalColumn?: boolean;
   now: number;
+  /* Cowork's composer catalog, which names an Anton agent's model
+     (pickParts), or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
   onEnd: (agent: InboxAgent) => void;
   onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 export function AgentRow({
-  rowRef, agent, workItemTitle, cost, showCost, terminalColumn = false, now, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, workItemTitle, cost, showCost, terminalColumn = false, now, models, onEnd, onDeleteRecords, onOpenAgent,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -149,7 +153,7 @@ export function AgentRow({
     description={workItemTitle ?? undefined}
     meta={<>
       <span className={PICKS}>
-        <span className="min-w-0 truncate">{pickLine(t, agent)}</span>
+        <span className="min-w-0 truncate">{pickLine(t, agent, models)}</span>
         {agent.pick?.ultracode && <Badge size="sm" variant="accent">{inbox('fields.ultracode')}</Badge>}
       </span>
       <span className={cn(WHEN, whenFloor(showCost, terminalColumn))}>
@@ -184,6 +188,9 @@ export interface CoordinatorRowProps {
   agent: InboxAgent;
   projectName?: (projectId: string) => string | undefined;
   now: number;
+  /* Cowork's composer catalog, which names an Anton coordinator's model
+     (pickParts), or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
   /* Opens the coordinator's panel; without it the row offers no Open. */
   onOpen?: (sessionId: string) => void;
 }
@@ -194,7 +201,7 @@ export interface CoordinatorRowProps {
    ended coordinator, or one never launched, says neither. Once the user
    deleted its records, as Delete all does, "records deleted" stands in place
    of its time, and the agents' records line sits under its details. */
-export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: CoordinatorRowProps) {
+export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen }: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
@@ -208,8 +215,12 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: Coor
   const project = projectName?.(agent.project_id);
   const picks = [
     project ? t('coordinator.project', { name: project }) : null,
-    agent.harness ? harnessLabel(t, agent.harness) : null,
-    agent.pick?.model ? modelName(agent.pick.model) : null,
+    ...pickParts({
+      harness: agent.harness,
+      model: agent.pick?.model,
+      harnessName: agent.harness ? harnessLabel(t, agent.harness) : null,
+      effortName: null,
+    }, models),
   ].filter(Boolean).join(' · ');
   const details = [picks, standing].filter(Boolean).join(' · ');
   const needsYou = agent.group === 'needs_you';

@@ -287,6 +287,7 @@
       "answered": "Beantwortet",
       "allowed": "Von Ihnen einmal erlaubt",
       "answered_in_tab": "Der Agent meldet, dass er fortgefahren ist",
+      "answeredInChat": "Im Chat des Agenten beantwortet",
       "withdrawn": "Zurückgezogen",
       "answerUnconfirmed": "Es ließ sich nicht bestätigen, welche Antwort wirksam wurde",
       "restarted": "Cowork wurde neu gestartet",
@@ -351,6 +352,16 @@
       "answeredSentence": "Sie: {answer} In die Erkenntnis zurückgeschrieben.",
       "closed": "Diese Frage ist bereits geschlossen.",
       "fileRefused": "Cowork kann nicht in die Datei dieser Erkenntnis schreiben. Öffnen Sie die Erkenntnis, um sie zu prüfen."
+    },
+    "anton": {
+      "asks": "Anton fragt: {question}",
+      "asked": "Anton fragte: {question}",
+      "waitsQuestion": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und beendet dann seinen Durchlauf ohne Antwort · Mehr Zeit fügt 5 Minuten hinzu",
+      "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
+      "moreTime": "Mehr Zeit",
+      "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
+      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
     }
   },
   "reader": {
