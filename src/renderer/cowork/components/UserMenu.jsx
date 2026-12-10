@@ -152,6 +152,15 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
   );
 }
 
+/* The plan line in the sidebar, above the usage bar it explains ("Free plan ·
+   Get Plus" over "Session limit · 99% left") rather than under the account's
+   name. Lined up with the bar's right edge. Its clicks keep the `account_row`
+   placement, so the upgrade series stays one line across the move. */
+export function SidebarPlanStatus() {
+  const upgrade = useUpgradeOffer();
+  return <PlanStatus upgrade={upgrade} placement="account_row" className="justify-end pl-2 pr-[18px] pt-1" />;
+}
+
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
 // (ENG-4923); the menu then opens to the right of it.
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
@@ -447,16 +456,10 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     </button>
   );
 
-  // The plan sits under the row, outside the trigger: a button can't hold one.
-  const planLine = !compact && upgrade.eligible && upgrade.plan?.tier;
+  // The plan line sits above the usage bar (SidebarPlanStatus), not here.
   return (
     <>
-      {planLine ? (
-        <div className="flex-1 min-w-0 flex flex-col">
-          {trigger}
-          <PlanStatus upgrade={upgrade} placement="account_row" className="pl-[42px] pr-2 pb-1" />
-        </div>
-      ) : trigger}
+      {trigger}
       <Menu
         open={menuOpen}
         anchor={triggerRef.current}

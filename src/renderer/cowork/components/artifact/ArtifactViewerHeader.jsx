@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import Ico from '../Icons';
 import { ReportContentButton } from '../chat/ReportContentButton';
 import { artifactIdentity } from '../../lib/artifactIdentity';
 import { Badge, Button, Menu, Tooltip } from '../ui';
+import { MoreActionsMenu } from './MoreActionsMenu';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
@@ -14,7 +16,9 @@ import { IconButton } from './ArtifactViewerIconButton';
 import { maximizeKeyShortcuts } from './useViewerLayout';
 import { PreviewErrorsButton } from './PreviewErrorsButton';
 import { ArtifactExportMenu } from './export/ArtifactExportMenu';
-import { reportDownloaded } from '../../lib/artifactShareAnalytics';
+import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
+import { copyNeedsWarning } from './publish/sharePanel';
+import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
 import { useTranslation } from '../../../lib/i18n';
 
 export function ArtifactViewerHeader({
@@ -52,6 +56,12 @@ export function ArtifactViewerHeader({
   // A caller with no address to give still gets the pill, named by the
   // title, so ↗ keeps its place.
   const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
+  // "Choose who" at the copy warning opens the Share panel on its choices.
+  const [chooseSignal, setChooseSignal] = useState(0);
+  const owns = !!canManage && !!publishable && !!pub;
+  // Only the published page's own address warns: a live app or a draft link is another address.
+  const warnBeforeCopy = owns && shownAddress.kind === 'published' && copyNeedsWarning(pub);
+  const shareEntry = pub?.entry || 'viewer';
   const {
     canOpenInBrowserTab,
     canOpenLocalFile,
@@ -126,9 +136,8 @@ export function ArtifactViewerHeader({
       </div>
 
       {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
-          here rather than in the ⋯ menu, which org mode hides, and is offered
-          by the same rule as before: never a button that opens nothing, nor a
-          tab that would save a file instead of showing it. */}
+          never a button that opens nothing, nor a tab that would save a file
+          instead of showing it. */}
       <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         {shownAddress && (
           <ArtifactAddressPill
@@ -137,6 +146,14 @@ export function ArtifactViewerHeader({
             fallback={shownAddress.fallback}
             canOpen={!!canOpenInBrowserTab && canOpenAsTab}
             onOpen={onOpenInBrowserTab}
+            warnBeforeCopy={warnBeforeCopy}
+            onWarningAnswered={(choice) => {
+              reportCopyWarningAnswered(pub?.artifact || artifact, { entry: shareEntry, choice, copiedFrom: 'viewer_header' });
+              if (choice === COPY_WARNING_CHOICE.CHOOSE_WHO) setChooseSignal((n) => n + 1);
+            }}
+            onCopied={owns && shownAddress.kind === 'published' ? () => reportLinkCopied(pub.artifact || artifact, {
+              entry: shareEntry, access: shareSnapshot(pub).audience, copiedFrom: 'viewer_header',
+            }) : undefined}
           />
         )}
       </div>
@@ -180,6 +197,7 @@ export function ArtifactViewerHeader({
             disabledReason={disabledReason}
             openRequest={shareRequest}
             onRequestClosed={onShareRequestClosed}
+            chooseSignal={chooseSignal}
           />
         )}
         {/* Someone else's shared artifact (ENG-4455): the same "Shared"
@@ -189,9 +207,9 @@ export function ArtifactViewerHeader({
         {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
           <SharedWithMenu artifact={artifact} />
         )}
-        {/* Download is a visible control on every web host, org mode included,
-            where the ⋯ menu is hidden. Desktop opens the file in its default
-            app instead, and keeps Download in the Open button's menu. */}
+        {/* Download is a visible control on every web host, org mode included.
+            Desktop opens the file in its default app instead, and keeps
+            Download in the Open button's menu. */}
         {host.isWeb && canDownload && (
           <Tooltip content={t('documentPreview.download')}>
             <IconButton aria-label={t('documentPreview.download')} onClick={onDownload}>
@@ -247,36 +265,21 @@ export function ArtifactViewerHeader({
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve
             URL, and ArtifactViewer's onOpenInBrowserTab opens that same URL
-            from the browser-tab arrow, which shows whenever either exists. */}
-        {!orgMode && (
-          <Menu
-            ariaLabel={t('header.artifactActions')}
-            align="end"
-            width={190}
-            trigger={
-              <IconButton aria-label={t('header.moreActions')}>
-                {Ico.moreVert(16)}
-              </IconButton>
-            }
-            items={[
-              {
-                label: t('header.reloadPreview'),
-                icon: Ico.reload(14),
-                disabled: !hasActionPath,
-                onClick: onReload,
-              },
-              { divider: true },
-              {
-                label: t('common.delete'),
-                key: 'delete',
-                icon: Ico.trash(14),
-                danger: true,
-                disabled: deleteBusy || !hasActionPath || !canManage,
-                onClick: onTrash,
-              },
-            ].filter((item) => canManage || item.key !== 'delete')}
-          />
-        )}
+            from the browser-tab arrow, which shows whenever either exists.
+            The same menu in every mode: Reload reloads through whatever the
+            preview loads from, and Delete is disabled for a non-owner. */}
+        <MoreActionsMenu
+          items={[{
+            key: 'reload',
+            label: t('header.reloadPreview'),
+            icon: Ico.reload(14),
+            disabled: !hasActionPath,
+            onClick: onReload,
+          }]}
+          canManage={canManage}
+          deleteDisabled={deleteBusy || !hasActionPath}
+          onDelete={onTrash}
+        />
         {/* Maximize, then close. One group that never wraps apart, so close
             stays at the end of the line in every state. */}
         <div className="artifact-viewer-window-controls">

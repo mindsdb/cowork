@@ -1,9 +1,9 @@
 // DocPane — a doc open beside the chat (or in a modal from the library).
 //
 // Header: title, live state ("Agent is writing", "Saving…"), version history,
-// export, share, expand and close. It saves itself as you type, like a Google
-// Doc: no save button. The clock lists the versions its editing sessions left;
-// picking one shows it read-only, ready to restore.
+// export, share, the ⋯ menu (Delete), expand and close. It saves itself as you
+// type, like a Google Doc: no save button. The clock lists the versions its
+// editing sessions left; picking one shows it read-only, ready to restore.
 // Body: the tabs (two or more) and the page. The pane reports what the person
 // is looking at — tab, selection — so the next chat message carries it as the
 // doc view context. Cmd+Z and Shift+Cmd+Z are the doc's undo and redo
@@ -27,6 +27,7 @@ import DocHeaderTitle from './DocHeaderTitle';
 import { ShowTabsButton, TabRail, TabStrip, tabElementId, useTabsHidden } from './DocTabs';
 import { docPageTarget } from './docArtifact';
 import { useDoc } from './useDoc';
+import { lockBlocks, lockedBlocks, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks } from './agentLocks';
 import { noteArtifactRenamed } from '../../lib/artifactsStore';
 import { PendingEdits, useSaveIndicator } from './useSaveIndicator';
 import { downloadDocExport, fetchDoc, fetchDocClipboard, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
@@ -39,6 +40,9 @@ import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVe
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
 import { PublishMenu } from '../artifact/publish/PublishMenu';
+import { MoreActionsMenu } from '../artifact/MoreActionsMenu';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { usePublish } from '../artifact/publish/usePublish';
 import { maximizeKeyShortcuts } from '../artifact/useViewerLayout';
 import { ViewerModeRail } from '../artifact/ViewerModeRail';
@@ -128,11 +132,19 @@ export default function DocPane({
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
   railActions = [],
+  // The tab to open on (a doc docked from its preview keeps the tab it showed).
+  initialTab = null,
 }) {
+  // An undo or redo may not change a block the agent is editing (agentLocks).
+  const refuseStep = useCallback((ops) => touchesLocked(ops, lockedBlocks(artifactId)), [artifactId]);
   const {
     doc, status, error, capabilities, card, apply: applyOps, undo, redo, flash, agentActive, saving, writeError,
     clearWriteError,
-  } = useDoc({ projectRef, artifactId, transport: LOCAL_TRANSPORT });
+  } = useDoc({ projectRef, artifactId, transport: LOCAL_TRANSPORT, refuseStep });
+  const locked = useLockedBlocks(artifactId);
+  // The agent's write landing on a locked block, or the block going, unlocks it.
+  useEffect(() => { releaseWritten(artifactId, flash); }, [artifactId, flash]);
+  useEffect(() => { releaseMissing(artifactId, doc); }, [artifactId, doc]);
   const { t } = useTranslation('docs');
   // Export and full screen use the artifact viewer's own words.
   const { t: tArtifacts } = useTranslation('artifacts');
@@ -152,7 +164,7 @@ export default function DocPane({
   }, [artifactId, docTitle]);
   const pub = usePublish(shareTarget, { enabled: !!shareTarget });
   const canShare = !!shareTarget && capabilities?.canEdit !== false;
-  const [activeTab, setActiveTab] = useState(null);
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [unseen, setUnseen] = useState(new Set());
   const [notice, setNotice] = useState(null);
   const [narrow, setNarrow] = useState(false);
@@ -178,8 +190,22 @@ export default function DocPane({
   // Every "Edit with agent" entry in the canvas hangs off this handler. The
   // server's canAddressWithAgent already includes the right to edit (and, in
   // org mode, to run the agent); missing capabilities keep the entry, as they
-  // keep `editable`.
-  const askAgent = docsEnabled && capabilities?.canAddressWithAgent !== false ? onAskAgent : undefined;
+  // keep `editable`. The blocks an ask is about stay read-only until the
+  // agent's write lands on them or the request's turn is over: the sender
+  // calls `onTurnEnd` then, or answers false when nothing was sent.
+  const sendAsk = docsEnabled && capabilities?.canAddressWithAgent !== false ? onAskAgent : undefined;
+  const askAgent = useMemo(() => sendAsk && (async (ask) => {
+    if (!ask.blockIds?.length) return sendAsk(ask);
+    const release = lockBlocks(artifactId, ask.blockIds);
+    try {
+      const sent = await sendAsk({ ...ask, onTurnEnd: release });
+      if (sent === false) release();
+      return sent;
+    } catch (e) {
+      release();
+      throw e;
+    }
+  }), [sendAsk, artifactId]);
   const warn = useCallback((text) => setNotice({ tone: 'warn', text }), []);
 
   // Every edit from the page and the tabs comes through here: a deletion,
@@ -195,6 +221,7 @@ export default function DocPane({
   const stepBack = useCallback(async (kind) => {
     const done = await (kind === 'redo' ? redo() : undo());
     if (done === 'changed') warn(t(kind === 'redo' ? 'notice.cantRedo' : 'notice.cantUndo'));
+    if (done === 'locked') warn(t('notice.blockLocked'));
     return done;
   }, [undo, redo, warn, t]);
   const renameDoc = useCallback((title) => apply([{ op: 'rename_doc', title }]), [apply]);
@@ -426,7 +453,7 @@ export default function DocPane({
     return markdown ? copyRich({ text: markdown, html }) : null;
   }, 'export.copyFailed');
   useEffect(() => {
-    if (!notice) return undefined;
+    if (!notice || notice.sticky) return undefined;
     const t = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2600);
     return () => clearTimeout(t);
   }, [notice]);
@@ -529,6 +556,26 @@ export default function DocPane({
     }
   };
 
+  // Delete, as the artifact viewer's: confirmed first, then the pane closes.
+  const deletion = useArtifactDeleteConfirm();
+  const onConfirmDelete = async () => {
+    try {
+      // A doc is shared as its page, so that is what comes down.
+      const { leftLive } = await deleteArtifactWithPage(card, {
+        orgMode, entry: 'viewer_delete', unpublishPath: shareTarget?.path, publish: pub,
+      });
+      // The doc is gone but its page is still open to anyone with the link:
+      // say so here rather than close over it.
+      if (leftLive) {
+        setNotice({ tone: 'warn', text: leftLive, sticky: true });
+        return;
+      }
+      onClose?.();
+    } catch (e) {
+      warn(e?.message || tArtifacts('viewer.deleteFailed'));
+    }
+  };
+
   // Like Claude Docs and Notion, nothing at rest: a doc is always saved.
   // "Saving…" covers typed text waiting to be sent as well as the request; a
   // failed save shows its own banner.
@@ -590,6 +637,16 @@ export default function DocPane({
               { divider: true },
               { key: 'copy', label: t('export.copyMarkdown'), onClick: copyMarkdown },
             ]}
+          />
+        )}
+        {/* The artifact viewer's ⋯ menu, in every mode. The server sends the
+            card to the doc's owner only, and a delete needs it. */}
+        {doc && (
+          <MoreActionsMenu
+            canManage={editable}
+            deleteDisabled={!card || deletion.busy || !!pub.busy}
+            onDelete={deletion.request}
+            triggerClassName="doc-iconbtn"
           />
         )}
         {/* Expand or full screen, then close, past a divider: the artifact viewer's window controls. */}
@@ -681,6 +738,7 @@ export default function DocPane({
                         flash={version ? NO_FLASH : flash}
                         changed={changed}
                         agentLive={live}
+                        locked={version ? NO_BLOCKS : locked}
                         onAskAgent={version ? undefined : askAgent}
                         onSelectionChange={onSelectionChange}
                         onAddTab={addOnPage}
@@ -744,6 +802,7 @@ export default function DocPane({
       )}
       {version && <RestoreDialog history={history} shared={!!pub.publishedUrl} agentWriting={live} />}
       <RestoredNote history={history} />
+      <ArtifactDeleteConfirm title={doc?.title || headerTitle} dialog={deletion.dialog(onConfirmDelete)} />
     </section>
   );
 }

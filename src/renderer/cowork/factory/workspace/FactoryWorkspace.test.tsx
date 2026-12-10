@@ -251,6 +251,41 @@ describe('FactoryWorkspace', () => {
     } finally { platform.mockRestore(); }
   });
 
+  it.each([['Command on macOS', true], ['Control off macOS', false]] as const)(
+    'leaves B and K with %s to an editable Markdown editor, and keeps them on the body and in a read-only one', (_, mac) => {
+      const platform = vi.spyOn(host, 'isMac').mockReturnValue(mac);
+      try {
+        const toggle = vi.fn();
+        const search = vi.fn();
+        /* The content elements as CodeMirror draws them, editable and read-only. */
+        const editors = <>
+          <div className="cm-content" contentEditable suppressContentEditableWarning>
+            <div className="cm-line"><span>Editable text</span></div>
+          </div>
+          <div className="cm-content" contentEditable={false} suppressContentEditableWarning>
+            <div className="cm-line"><span>Read-only text</span></div>
+          </div>
+        </>;
+        render(<Workspace onToggleSidebar={toggle} onOpenSearch={search} itemContent={editors} />);
+        fireEvent.click(screen.getByText('Open item'));
+        const chord = (target: Element, key: string) => fireEvent.keyDown(target, { key, metaKey: mac, ctrlKey: !mac });
+        const editable = screen.getByText('Editable text');
+        expect(chord(editable, 'b')).toBe(true);
+        expect(chord(editable, 'k')).toBe(true);
+        expect(toggle).not.toHaveBeenCalled();
+        expect(search).not.toHaveBeenCalled();
+        expect(chord(document.body, 'b')).toBe(false);
+        expect(chord(document.body, 'k')).toBe(false);
+        expect(toggle).toHaveBeenCalledOnce();
+        expect(search).toHaveBeenCalledOnce();
+        const readOnly = screen.getByText('Read-only text');
+        expect(chord(readOnly, 'b')).toBe(false);
+        expect(chord(readOnly, 'k')).toBe(false);
+        expect(toggle).toHaveBeenCalledTimes(2);
+        expect(search).toHaveBeenCalledTimes(2);
+      } finally { platform.mockRestore(); }
+    });
+
   it('leaves workspace shortcuts untouched while Factory is inactive', () => {
     render(<Workspace keysActive={false} />);
     expect(press(screen.getByRole('textbox', { name: 'Shell' }), '1')).toBe(true);

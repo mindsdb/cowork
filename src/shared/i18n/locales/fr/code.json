@@ -1034,6 +1034,7 @@
       "noComputer": "Aucun ordinateur ne peut exécuter cette tâche.",
       "noAgent": "Aucun agent de code n’est disponible.",
       "modelRestricted": "Un administrateur a restreint ce modèle. Choisissez-en un autre.",
+      "zdrRestricted": "La conservation zéro des données est activée et ce modèle n'est pas conforme ZDR. Choisissez-en un autre.",
       "addCredits": "Ajoutez des crédits ou choisissez un modèle disponible.",
       "addCreditsMember": "Demandez à un administrateur de votre organisation d'ajouter des fonds, ou choisissez un modèle disponible.",
       "noModels": "Aucun modèle de code n’est disponible.",
@@ -1451,6 +1452,10 @@
     "modelUnavailable": {
       "title": "{model} n’est pas disponible",
       "body": "Choisissez un autre modèle, puis continuez dans cette tâche."
+    },
+    "zdrRestricted": {
+      "title": "{model} n’est pas disponible avec la conservation zéro des données",
+      "body": "La conservation zéro des données est activée pour votre organisation, ce modèle n'est donc pas disponible. Choisissez un autre modèle, puis poursuivez cette tâche."
     },
     "rateLimited": {
       "title": "MindsHub reçoit trop de requêtes à la fois",

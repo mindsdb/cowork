@@ -385,21 +385,13 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
-  it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
+  // The web shows no Cowork / Code tabs in the sidebar: New task's switch is
+  // where people find Code mode there.
+  it('shows no Cowork / Code tabs on the hosted web shell', () => {
     hostMock.isWeb = true;
-    const onWorkspaceChange = vi.fn();
-    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
-    expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
-    const code = screen.getByRole('button', { name: 'Code' });
-    // No "Desktop" pill beside Code (ENG-4923).
-    expect(code).not.toHaveTextContent('Desktop');
-    expect(code.parentElement).not.toHaveClass('workspace-mode-switch--tagged');
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    fireEvent.click(code);
-
-    expect(await screen.findByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
-    expect(onWorkspaceChange).not.toHaveBeenCalled();
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} />);
+    expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Code/ })).toBeNull();
   });
 
   it('shows no Code entry inside the mobile app', () => {
@@ -1084,3 +1076,57 @@ describe('Sidebar — Recent tasks', () => {
   });
 });
 
+
+// ENG-5349: the nav row reads "Artifacts"; hovering it says what lives there.
+describe('the Artifacts nav row', () => {
+  it('says "Documents & Artifacts" on hover in the expanded sidebar', async () => {
+    render(<Sidebar {...baseProps} />);
+    await userEvent.hover(screen.getByRole('button', { name: /^Artifacts/ }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+
+  it('says the same on hover on the collapsed rail', async () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    await userEvent.hover(screen.getByRole('button', { name: 'Artifacts' }));
+    expect(await screen.findByText('Documents & Artifacts')).toBeInTheDocument();
+  });
+});
+
+// ENG-5349: before the first task, the collapsed rail shows only what starting
+// one needs; the expanded sidebar shows everything. The rail's other icons
+// play in once when the first task arrives.
+describe('the sidebar on a first visit', () => {
+  const railHidden = ['Projects', 'Scheduled Tasks', 'Artifacts'];
+
+  it('keeps the expanded sidebar whole', () => {
+    render(<Sidebar {...baseProps} firstRun />);
+    for (const name of [...railHidden, 'Memory & Skills']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+    }
+  });
+
+  it('shows only New task and Connect Apps on the collapsed rail', () => {
+    render(<Sidebar {...baseProps} firstRun collapsed onToggleCollapsed={vi.fn()} />);
+    for (const name of railHidden) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${name}`) })).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /View all tasks/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /More/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /New task/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Connect Apps/ })).toBeInTheDocument();
+  });
+
+  it('plays the other rail icons in once when the first task arrives', () => {
+    const props = { ...baseProps, collapsed: true, onToggleCollapsed: vi.fn() };
+    const { rerender } = render(<Sidebar {...props} firstRun />);
+    rerender(<Sidebar {...props} firstRun={false} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).toHaveClass('sidebar-rail__group--reveal');
+  });
+
+  it('does not play them in on a load that already has tasks', () => {
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} />);
+    const projects = screen.getByRole('button', { name: /^Projects/ });
+    expect(projects.closest('.sidebar-rail__group')).not.toHaveClass('sidebar-rail__group--reveal');
+  });
+});
