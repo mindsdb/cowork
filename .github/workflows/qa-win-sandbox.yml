@@ -33,7 +33,9 @@ jobs:
         env:
           COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
           WINDOWS_SETUP_CHANNEL: stable
-          WINDOWS_SETUP_EXPECTED_URL: https://downloads.mindshub.ai/mindshub-cowork/windows/snapshots/mindshub-cowork-2.26.12.7.4-stable-0412fff.exe
+          # Stable has moved on since 0412fff, so the run pins that snapshot and its published checksum.
+          WINDOWS_SETUP_SNAPSHOT_URL: https://downloads.mindshub.ai/mindshub-cowork/windows/snapshots/mindshub-cowork-2.26.12.7.4-stable-0412fff.exe
+          WINDOWS_SETUP_SNAPSHOT_SHA256: 485f6ab39d607ec011be405316c4d4e4228ebcc83a36568010a4128c9b44919a
         run: npm run test:windows-setup
       - name: Restore the runner's root store
         if: always()
