@@ -618,12 +618,19 @@ function compareChanged(a: InboxEntry, b: InboxEntry): number {
   return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
 }
 
+/* The order an entry's wait began in among waits that began at the same
+   time: an ask's opening order (compareAsks), and a wait in a terminal after
+   every ask. */
+function waitSeq(entry: InboxEntry): number {
+  return entry.asks.length > 0 ? entry.asks[0].opened_seq ?? 0 : Number.POSITIVE_INFINITY;
+}
+
 /* Longest wait first, by `since`: the oldest ask's opening, or the start of
-   a wait in a terminal. Two asks opened at the same time keep the order they
-   opened in (compareAsks). */
+   a wait in a terminal. Then by waitSeq and the item's number, so the order
+   holds whatever order the entries come in. */
 function compareLongestWait(a: InboxEntry, b: InboxEntry): number {
-  const bothAsk = a.asks.length > 0 && b.asks.length > 0;
-  return time(a.since) - time(b.since) || (bothAsk ? compareAsks(a.asks[0], b.asks[0]) : 0) || a.item.number - b.item.number;
+  const seqA = waitSeq(a), seqB = waitSeq(b);
+  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || a.item.number - b.item.number;
 }
 
 const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {

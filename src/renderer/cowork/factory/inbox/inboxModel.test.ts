@@ -187,6 +187,20 @@ describe('the side bar groups', () => {
     expect(sideBarGroups(buildEntries(tied)).needs_you.map(entry => entry.item.number)).toEqual([22, 21]);
   });
 
+  it('lists waits that began at the same time in one order, whatever order the snapshot holds them in', () => {
+    const together = snapshot({
+      work_items: [workItem(1, { session_ids: ['b1'] }), workItem(2, { session_ids: ['t2'] }), workItem(3, { session_ids: ['b3'] })],
+      sessions: [agent('b1', 'wi_1', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) }),
+        agent('t2', 'wi_2', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('b3', 'wi_3', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) })],
+      open_asks: [ask('a1', { session_id: 'b1', opened_at: minutesAgo(3), opened_seq: 8 }),
+        ask('a3', { session_id: 'b3', opened_at: minutesAgo(3), opened_seq: 7 })],
+    });
+    const order = (s: typeof together) => sideBarGroups(buildEntries(s)).needs_you.map(entry => entry.item.number);
+    expect(order(together)).toEqual([3, 1, 2]);
+    expect(order({ ...together, work_items: [...together.work_items].reverse() })).toEqual([3, 1, 2]);
+  });
+
   it('puts an open to-do under To-dos whatever its state', () => {
     const todo = snapshot({ work_items: [workItem(1, { item_type: 'todo', state: 'in_progress' })] });
     expect(buildEntries(todo)[0].standing).toBe('todos');
