@@ -43,11 +43,13 @@ export function rememberSignInReturnPath(path: string, storage: Store = sessionS
   try {
     if (path === '/' || !isReturnPath(path)) storage?.removeItem(STORAGE_KEY);
     else storage?.setItem(STORAGE_KEY, JSON.stringify({ path, at: now }));
-  } catch {}
+  } catch {
+    // Without storage the person lands on the root, as on a first visit.
+  }
 }
 
 function takeSignInReturnPath(storage: Store, now: number): string | null {
-  let raw: string | null = null;
+  let raw: string | null;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);
@@ -73,5 +75,7 @@ export function prepareSignInReturn(loc: Loc = window.location, storage: Store =
   if (!path || loc.pathname !== '/') return;
   try {
     window.history.replaceState(window.history.state, '', `${path}${loc.search}${loc.hash}`);
-  } catch {}
+  } catch {
+    // The person stays on the root.
+  }
 }
