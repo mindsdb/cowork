@@ -12,11 +12,12 @@ const host = vi.hoisted(() => ({
   heldSetup: vi.fn(), onOpened: vi.fn(() => () => {}), agents: vi.fn(async () => []), readPermission: vi.fn(),
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
+const platform = vi.hoisted(() => ({ web: false }));
 const api = vi.hoisted(() => ({ cloneResource: vi.fn(), projectResources: vi.fn(), project: vi.fn(), createProject: vi.fn() }));
 // The card shows only on the desktop, whose sidecar clones into the home folder.
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...actual, isWeb: false, host: { ...actual.host, factoryHealth: { cliVersions } }, factoryLaunch: host };
+  return { ...actual, get isWeb() { return platform.web; }, host: { ...actual.host, factoryHealth: { cliVersions } }, factoryLaunch: host };
 });
 vi.mock('../../code/api', () => ({
   codingApi: { cloneResource: api.cloneResource, projectResources: api.projectResources, project: api.project, models: vi.fn(async () => ({ items: [] })) },
@@ -45,6 +46,7 @@ const harnessDefault = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  platform.web = false;
   sessionStorage.clear();
   host.supportsEngine.mockReturnValue(false);
   host.supportsHostedClaude.mockReturnValue(true);
@@ -92,22 +94,51 @@ describe('Try it', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('reuses the project that holds the sample, by its repository, without a clone', async () => {
+  it('reuses the project that holds the sample, by its repository, and puts a removed checkout back in place', async () => {
     const second = { id: 'second-id', name: 'factory-sample-2' };
     api.projectResources.mockImplementation(async (id: string) => ({ items: [{
       resource: id === second.id ? { ...clonedRow, source_url: 'git@github.com:mindsdb/factory-sample.git' }
         : { ...clonedRow, source_url: 'https://github.com/alex/factory-sample' },
       availability: { resource_id: clonedRow.id, status: 'available', eligible_computer_ids: [] },
     }] }));
+    // The sidecar clones a removed checkout back, and answers one still there as it is.
+    api.cloneResource.mockResolvedValue(clonedRow);
     // `factory-sample` holds another repository, so it is not the sample.
     render(<FactoryStartBox {...props} projects={[general, sample, second]} />);
     await userEvent.click(within(card()).getByRole('button', { name: t('trySample.button') }));
     await within(card()).findByRole('status');
     expect(api.projectResources.mock.calls.map(([id]) => id)).toEqual([sample.id, second.id]);
-    expect(api.cloneResource).not.toHaveBeenCalled();
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith({
+      id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '/Users/alex',
+    });
     expect(api.createProject).not.toHaveBeenCalled();
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample-2');
     expect(description()).toHaveValue(t('trySample.task'));
+  });
+
+  it('leaves a sample checkout under another folder name as it is', async () => {
+    api.projectResources.mockResolvedValue({ items: [{
+      resource: { ...clonedRow, local_path: '/Users/alex/code/my-sample' },
+      availability: { resource_id: clonedRow.id, status: 'available', eligible_computer_ids: [] },
+    }] });
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(within(card()).getByRole('button', { name: t('trySample.button') }));
+    await within(card()).findByRole('status');
+    expect(api.cloneResource).not.toHaveBeenCalled();
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
+  });
+
+  it('keeps the sample project when its folder is taken by other files, and says why', async () => {
+    api.projectResources.mockResolvedValue({ items: [{
+      resource: clonedRow, availability: { resource_id: clonedRow.id, status: 'available', eligible_computer_ids: [] },
+    }] });
+    api.cloneResource.mockRejectedValue(new Error('/Users/alex/factory-sample already exists. Choose another folder'));
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(within(card()).getByRole('button', { name: t('trySample.button') }));
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('/Users/alex/factory-sample already exists. Choose another folder');
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
   });
 
   it('makes no project when the clone fails, says why, and leaves the box as it was', async () => {
@@ -141,6 +172,34 @@ describe('Try it', () => {
     expect(card()).toBeVisible();
     view.unmount();
     render(<FactoryStartBox {...props} embedded={false} projects={[general]} />);
+    expect(screen.queryByRole('region', { name: t('trySample.title') })).toBeNull();
+  });
+
+  it('leaves a start under way alone when the clone finishes late, and hides while it runs', async () => {
+    let finish!: (row: ProjectResource) => void;
+    api.cloneResource.mockReturnValue(new Promise(done => { finish = done; }));
+    api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+    vi.mocked(createStartWorkItem).mockReturnValue(new Promise(() => {}));
+    render(<FactoryStartBox {...props} projects={[general]} />);
+    await userEvent.click(within(card()).getByRole('button', { name: t('trySample.button') }));
+    await userEvent.type(description(), 'My own work');
+    await userEvent.click(kind());
+    await userEvent.click(screen.getByRole('option', { name: /^Docs/i }));
+    const start = screen.getByRole('button', { name: /^Start/ });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+    expect(screen.queryByRole('region', { name: t('trySample.title') })).toBeNull();
+    finish(clonedRow);
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledOnce());
+    expect(description()).toHaveValue('My own work');
+    expect(kind()).toHaveTextContent('Docs');
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
+  });
+
+  it('stays off the web build, which has no home folder to clone into', () => {
+    platform.web = true;
+    render(<FactoryStartBox {...props} projects={[general]} />);
     expect(screen.queryByRole('region', { name: t('trySample.title') })).toBeNull();
   });
 });
