@@ -9,6 +9,8 @@ import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
+  /* The agents main's launch registry holds, as Electron answers them. */
+  hostedAgents: [],
   account: null,
   organization: null,
   readWorkspace: vi.fn(),
@@ -89,6 +91,7 @@ vi.mock('../../../platform/host', async (importOriginal) => {
       getShellUpdate: vi.fn(async () => null),
     },
     getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
+    factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents },
     factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onCloseTab: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
@@ -220,6 +223,7 @@ async function openHomeComposer(user) {
 
 beforeEach(() => {
   __resetDraftsForTests();
+  spies.hostedAgents = [];
   window.history.replaceState(null, '', '/');
   spies.account = null;
   spies.organization = null;
@@ -791,7 +795,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
       if (origin === 'an agent inside a work item') {
         const item = screen.getByRole('tabpanel', { name: 'B runs' });
         await user.click(within(item).getByRole('button', { name: /^Build/ }));
-        expect(await within(item).findByRole('tab', { name: 'Chat' })).toBeVisible();
+        expect(await within(item).findByRole('tab', { name: 'Terminal' })).toBeVisible();
       }
     }
     await user.click(startWork());
@@ -856,11 +860,14 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     await screen.findByRole('heading', { name: 'Start in other-id' });
     const { onStarted, projects } = spies.startBox.mock.lastCall[0];
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
+    spies.hostedAgents = [launched];
     act(() => onStarted('wi_2', launched));
-    expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'B runs' })).toHaveAttribute('aria-selected', 'true');
+    /* The new agent opens on its Terminal, in place in its work item's own tab. */
+    expect(await screen.findByText('Terminal session-2')).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Start work' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.queryByText('Terminal session-2')).toBeNull();
+    const item = screen.getByRole('tabpanel', { name: /B runs/ });
+    expect(within(item).getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(item).queryByRole('tab', { name: 'Chat' })).toBeNull();
   });
 
   it('discards a receipt that comes back after the user moved on', async () => {
@@ -962,11 +969,10 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await user.click(startWork());
     await screen.findByRole('heading', { name: /Start in/ });
     if (origin === 'a hosted agent') {
+      spies.hostedAgents = [launched];
       act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
-      await screen.findByRole('heading', { name: 'B runs' });
-      await user.click(within(screen.getByRole('tabpanel', { name: 'B runs' })).getByRole('button', { name: /^Build · Claude Code/ }));
-      const chat = await screen.findByRole('tab', { name: 'Chat' });
-      act(() => chat.focus());
+      const terminal = await screen.findByRole('tab', { name: 'Terminal' });
+      act(() => terminal.focus());
     }
     await user.keyboard('?');
     expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeVisible();
@@ -1216,11 +1222,10 @@ describe('a notification click', { timeout: 30_000 }, () => {
     fireEvent.click(await factorySwitch());
     fireEvent.click(within(factoryNav()).getByRole('button', { name: /^Start work/ }));
     await screen.findByRole('heading', { name: /Start in/ });
+    spies.hostedAgents = [launched];
     act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
-    const item = await screen.findByRole('tabpanel', { name: 'B runs' });
-    fireEvent.click(within(item).getByRole('button', { name: /^Build · Claude Code/ }));
+    const item = await screen.findByRole('tabpanel', { name: /B runs/ });
     const terminal = await within(item).findByRole('tab', { name: 'Terminal' });
-    fireEvent.click(terminal);
     expect(terminal).toHaveAttribute('aria-selected', 'true');
 
     act(() => spies.openNotification({ kind: 'work-item', workItemId: 'wi_2', askId: 'proposal', openedSeq: 38 }));
@@ -1229,9 +1234,12 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Review this change' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
+    /* A Claude Code agent's ask opens that agent on its Terminal, in place in the work item's tab, with the card above. */
     act(() => spies.openNotification({ kind: 'agent', workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
     expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
-    expect(screen.getAllByRole('heading', { name: 'Review this change' })).toHaveLength(1);
+    expect(within(item).getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(item).queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(screen.getAllByRole('tabpanel', { name: /B runs/ })).toHaveLength(1);
   });
 
   it('opens Work items from the folded side bar, and unfolds it only for Needs you', async () => {

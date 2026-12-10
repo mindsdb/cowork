@@ -22,6 +22,7 @@ import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 
@@ -68,7 +69,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(
 
 function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
   inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
-  onOpen?: () => void; storeKey?: string; projectName?: (id: string) => string | undefined;
+  onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
   models?: ModelPickerSource[];
@@ -608,6 +609,52 @@ describe('the side bar', () => {
     expect(await screen.findByRole('heading', { name: 'Ship both together?' })).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+  });
+
+  it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
+    state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
+    state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: 'wi_2', summary: 'Run this check?' }));
+    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
+    const onOpen = vi.fn();
+    render(<Window target={target} onOpen={onOpen} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
+    if (harness === 'claude_code') {
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: 'wi_2', notification: target });
+      /* The Inbox's own view stays on its list. */
+      expect(screen.getByRole('heading', { name: 'Work items' })).toBeVisible();
+    } else {
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'item', id: 'wi_2', notification: target });
+      expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
+    }
+  });
+
+  describe("an agent ask notification's landing", () => {
+    const target = { kind: 'agent' as const, workItemId: 'wi_2', sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 };
+    const clicked = (fields: Parameters<typeof ask>[1] = {}) =>
+      ask('clicked', { session_id: 'b1', work_item_id: 'wi_2', opened_seq: 39, storeEpoch: 1, ...fields });
+    const known = () => fourGroups();
+
+    it("opens the agent for an ask its page shows, and the work item's page for any other", () => {
+      expect(notificationOpensAgent(target, known(), [clicked()])).toBe(true);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'question', answerable_in: ['inbox', 'tab'] })])).toBe(false);
+      expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const codex = known();
+      codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
+      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const gone = known();
+      gone.work_items = gone.work_items.filter(item => item.id !== 'wi_2');
+      expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
+    });
+
+    it('opens the agent for an ask the store no longer holds', () => {
+      expect(notificationOpensAgent(target, known(), [])).toBe(true);
+    });
   });
 
   it('refreshes the shared Inbox and selected work-item ask with one read on focus', async () => {

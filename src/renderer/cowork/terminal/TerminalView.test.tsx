@@ -780,6 +780,42 @@ describe('TerminalView', () => {
     }
   });
 
+  it("draws an agent Terminal's output in --ink, through a theme change too", async () => {
+    document.body.style.setProperty('--ink', '#F2F6FF');
+    document.body.style.setProperty('--ink-2', '#C7D2E5');
+    try {
+      render(<TerminalView source={source(page([], 0))} label="claude" className="screen" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' });
+      xterm.options.theme = {};
+      document.body.setAttribute('data-theme', 'dark');
+      await waitFor(() => expect(xterm.options.theme).toMatchObject({ foreground: '#F2F6FF' }));
+    } finally {
+      document.body.removeAttribute('data-theme');
+      document.body.style.removeProperty('--ink');
+      document.body.style.removeProperty('--ink-2');
+    }
+  });
+
+  it('paints the background a box around it sets, and the app background elsewhere', async () => {
+    document.body.style.setProperty('--surface-0', '#0E1626');
+    const box = document.head.appendChild(document.createElement('style'));
+    box.textContent = '.boxed, .boxed * { --surface-0: #05080f; }';
+    try {
+      const boxed = render(<TerminalView source={source(page([], 0))} label="claude" className="screen boxed" foreground="--ink" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#05080f', cursorAccent: '#05080f' });
+      boxed.unmount();
+      xterm.onData = null;
+      render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
+      await waitFor(() => expect(xterm.onData).not.toBeNull());
+      expect(xterm.options.theme).toMatchObject({ background: '#0E1626' });
+    } finally {
+      document.body.style.removeProperty('--surface-0');
+      box.remove();
+    }
+  });
+
   it('falls back to a system monospace family when --font-mono is unset', async () => {
     render(<TerminalView source={source(page([], 0))} label="zsh" className="screen" />);
     await waitFor(() => expect(xterm.onData).not.toBeNull());
