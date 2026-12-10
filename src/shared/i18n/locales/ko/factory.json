@@ -839,6 +839,7 @@
       "leftover": "보내지 않음: Cowork가 입력하는 중에 {agent}이(가) 중지되어 Cowork의 글자가 입력에 남았을 수 있습니다. 거기서 Ctrl+U를 한 번 이상 빌 때까지 누르고 메시지를 보내세요(vim에서는 G, A 후). 그런 다음 메모를 다시 보내세요."
     },
     "sent": {
+      "openThread": "스레드 열기",
       "emptyTitle": "아직 보낸 항목이 없습니다.",
       "emptyBody": "이 페이지에서 보낸 메모와 에이전트가 메모로 하는 일이 여기에 표시됩니다.",
       "loading": "보낸 항목을 불러오는 중…",
@@ -862,6 +863,10 @@
       "resolve": "해결",
       "takeBack": "트레이로 되돌리기",
       "resolved": "해결됨"
+    },
+    "thread": {
+      "changed": "이후 변경된 텍스트",
+      "resolved": "해결됨 ({count})"
     },
     "noteBox": {
       "label": "선택 영역 메모",

@@ -5,7 +5,7 @@
  * main (platform/host's factoryTray), which types it into the writer's
  * terminal.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   TRAY_SEND_MAX_NOTES,
   TRAY_SENDING_TIMEOUT_SECONDS,
@@ -461,6 +461,9 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     if (send.state === 'returned') return send.reason;
     return send.send_id === listed?.send_id ? listed.reason : null;
   };
+  const listedReturnId = listed?.send_id;
+  const readerSends = useMemo(() => sendsList.data?.filter(send =>
+    send.state !== 'returned' && send.send_id !== listedReturnId), [sendsList.data, listedReturnId]);
   const openSendCount = sends.rows?.filter(listsAsOpen).length ?? 0;
   const failure = current.failure === 'takeBack' && current.refusedTakeBack !== null
     && cameBack(current.refusedTakeBack, sends.rows) ? null : current.failure;
@@ -659,6 +662,8 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     pageId,
     connected,
     notes: notes.rows ?? NO_NOTES,
+    sends: readerSends,
+    onResolveSend: resolve,
     onHighlight: async anchor => {
       const forPage = pageId;
       const saved = await create(anchor, null);

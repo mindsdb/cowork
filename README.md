@@ -19,6 +19,8 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ## Factory Library
 
+When you send notes to a page’s writer, the reader underlines the passages and opens a thread beside the first one. The writer’s reply appears there and in the tray’s Sent tab. Choose **Open the thread** to jump back to the passage. If the passage changes or disappears, look under **Text changed since** to open the version where you sent the notes. Resolving the thread also resolves the send in the tray.
+
 In the Factory Library, choose **Remind me later** on a page or press **Z** on its row. The reminder filter shows its return time and offers **Remind now**. A due page returns unread, including after a restart. Select rows with their checkboxes, Cmd-click, or Shift-click to mark them read, remind later, or move them to Trash together. One **Undo** reverses changes that still belong to that action. Pages keep any newer read marks, reminders, or moves to Trash. **Edit** on a page opens its Markdown in an editor that saves the file's exact text as a new version, keeps an unsaved draft on this computer, and merges a version saved in the meantime. [The editor, its drafts and its saves](FACTORY-DEV.md#factory-library)
 
 On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. History opens its versions, including edits made outside Cowork.

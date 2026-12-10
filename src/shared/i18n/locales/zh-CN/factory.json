@@ -799,6 +799,7 @@
       "leftover": "未发送：Cowork 输入时 {agent} 被停止了，输入中可能还留有 Cowork 的文字。请在那里按 Ctrl+U 至少一次直到输入为空，并发一条消息（vim 中先按 G 再按 A）。之后再发送你的笔记。"
     },
     "sent": {
+      "openThread": "打开讨论串",
       "emptyTitle": "还没有发送任何内容。",
       "emptyBody": "你从此页面发送的笔记会显示在这里，并显示代理如何处理它们。",
       "loading": "正在加载你的发送…",
@@ -822,6 +823,10 @@
       "resolve": "标为已解决",
       "takeBack": "退回托盘",
       "resolved": "已解决"
+    },
+    "thread": {
+      "changed": "此后已更改的文本",
+      "resolved": "已解决（{count}）"
     },
     "noteBox": {
       "label": "选中内容的笔记",

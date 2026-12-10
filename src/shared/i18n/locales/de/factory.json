@@ -799,6 +799,7 @@
       "leftover": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und Coworks Worte sind vielleicht in der Eingabe. Leeren Sie sie mit mindestens einem Ctrl+U, schicken Sie eine Nachricht, in vim nach G und A. Senden Sie dann neu."
     },
     "sent": {
+      "openThread": "Thread öffnen",
       "emptyTitle": "Noch nichts gesendet.",
       "emptyBody": "Notizen, die Sie von dieser Seite senden, erscheinen hier, mit dem, was der Agent damit macht.",
       "loading": "Ihre Sendungen werden geladen…",
@@ -822,6 +823,10 @@
       "resolve": "Erledigen",
       "takeBack": "Zurück in die Ablage",
       "resolved": "Erledigt"
+    },
+    "thread": {
+      "changed": "Text inzwischen geändert",
+      "resolved": "Erledigt ({count})"
     },
     "noteBox": {
       "label": "Notiz zur Auswahl",
