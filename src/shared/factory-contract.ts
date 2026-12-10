@@ -1461,7 +1461,7 @@ export const EXTRA_FOLDER_MAX_CHARS = 1024;
    checks each one. folder_not_absolute: empty, relative, holding NUL, or
    longer than EXTRA_FOLDER_MAX_CHARS. folder_missing: the path doesn't exist
    or can't be read. not_a_folder: the path isn't a folder.
-   inside_private_storage: Cowork's private storage, or a folder inside it.
+   inside_private_storage: Cowork's private storage, or a folder inside it, other than the Library folder and the folders inside it.
    contains_private_storage: a folder that holds Cowork's private storage,
    such as the home folder. user_config_folder: the user's agent settings or
    keys, a folder inside them, or one that holds them.
