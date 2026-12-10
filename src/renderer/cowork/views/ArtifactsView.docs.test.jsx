@@ -20,6 +20,7 @@ vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../components/ui/Toast', () => ({ useToastManager: () => ({ add: vi.fn() }) }));
 // The doc editor itself is tested on its own; here it only has to be the thing that opens.
 // It draws the real rail's actions (Open chat).
+const mockTurnEnd = vi.fn();
 vi.mock('../components/doc/DocPane', async () => {
   const { ViewerModeRail } = await import('../components/artifact/ViewerModeRail');
   return {
@@ -27,7 +28,7 @@ vi.mock('../components/doc/DocPane', async () => {
       <div role="region" aria-label={`Doc editor: ${title}`} data-artifact={artifactId}>
         <ViewerModeRail label="Viewer panels" tabs={[]} actions={railActions} />
         {onAskAgent && (
-          <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: 'Hire  two\nengineers', request: 'Make it three', tabId: 't_1', mode: 'edit' })}>
+          <button type="button" onClick={() => onAskAgent({ blockIds: ['b_1'], quote: 'Hire  two\nengineers', request: 'Make it three', tabId: 't_1', mode: 'edit', onTurnEnd: mockTurnEnd })}>
             Edit with agent
           </button>
         )}
@@ -95,6 +96,8 @@ describe('Edit with agent from a doc in the library', () => {
         artifactId: 'a1', projectId: 'p1', tab: 't_1', selection: { blockIds: ['b_1'], quote: 'Hire  two\nengineers' }, request: 'Make it three',
       },
       attachments: [],
+      // The app calls it once the request's turn is over: the doc unlocks the blocks then.
+      onTurnEnd: mockTurnEnd,
     });
     // Not as a comment's repair, whose path started a new chat under the doc's.
     expect(onAddressWithAgent).not.toHaveBeenCalled();

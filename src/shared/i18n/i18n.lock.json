@@ -101591,6 +101591,40 @@
       "text": "149508f427b9"
     }
   },
+  "docs:block.agentEditing": {
+    "de": {
+      "from": "c981067eaf35",
+      "text": "96328cb69970"
+    },
+    "es": {
+      "from": "c981067eaf35",
+      "text": "bcacd4d17798"
+    },
+    "fr": {
+      "from": "c981067eaf35",
+      "text": "d491c7d36844"
+    },
+    "it": {
+      "from": "c981067eaf35",
+      "text": "e6db383a3e0b"
+    },
+    "ja": {
+      "from": "c981067eaf35",
+      "text": "e6d23f34327a"
+    },
+    "ko": {
+      "from": "c981067eaf35",
+      "text": "4f710b8da7a0"
+    },
+    "pt-BR": {
+      "from": "c981067eaf35",
+      "text": "3975c092d89b"
+    },
+    "zh-CN": {
+      "from": "c981067eaf35",
+      "text": "193a8276c9e7"
+    }
+  },
   "docs:block.empty.callout": {
     "de": {
       "from": "91c8f6798db3",
@@ -105635,6 +105669,40 @@
     "zh-CN": {
       "from": "0e66373f45dc",
       "text": "1d0fd5f9336d"
+    }
+  },
+  "docs:notice.blockLocked": {
+    "de": {
+      "from": "5b2c4f3b1713",
+      "text": "a1fd7acdd115"
+    },
+    "es": {
+      "from": "5b2c4f3b1713",
+      "text": "688ab66949f6"
+    },
+    "fr": {
+      "from": "5b2c4f3b1713",
+      "text": "4b233900c3bc"
+    },
+    "it": {
+      "from": "5b2c4f3b1713",
+      "text": "74c152fd21ca"
+    },
+    "ja": {
+      "from": "5b2c4f3b1713",
+      "text": "00c415ec8bf4"
+    },
+    "ko": {
+      "from": "5b2c4f3b1713",
+      "text": "ca1658b0c78c"
+    },
+    "pt-BR": {
+      "from": "5b2c4f3b1713",
+      "text": "349103d3c175"
+    },
+    "zh-CN": {
+      "from": "5b2c4f3b1713",
+      "text": "3bdd74b946fc"
     }
   },
   "docs:notice.cantRedo": {

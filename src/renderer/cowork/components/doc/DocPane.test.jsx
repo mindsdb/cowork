@@ -742,6 +742,62 @@ describe('DocPane undo, notices and shortcuts', () => {
   });
 });
 
+describe('DocPane blocks the agent was asked to edit', () => {
+  const lead = () => document.querySelector('[data-block-id="b_lead"]');
+  /** Asks the agent about the lead paragraph from its block menu, in a doc of its own (the locks outlive a test). */
+  async function ask(onAskAgent, artifactId) {
+    const user = userEvent.setup();
+    render(<DocPane projectRef="p1" artifactId={artifactId} onAskAgent={onAskAgent} />);
+    await user.click(await screen.findByRole('button', { name: 'Options for Paragraph “Acme is the pick.”' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit with agent…' }));
+    await user.type(screen.getByPlaceholderText('What should change?'), 'Shorter{Enter}');
+  }
+
+  it('locks them, with a spinner, until the agent\'s write lands on them', async () => {
+    const onAskAgent = vi.fn(async () => true);
+    await ask(onAskAgent, 'a_lock_write');
+    expect(onAskAgent).toHaveBeenCalledWith(expect.objectContaining({ blockIds: ['b_lead'], onTurnEnd: expect.any(Function) }));
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    expect(screen.getByRole('status', { name: 'The agent is editing this block' })).toBeInTheDocument();
+    expect(screen.getByText('Sign by Friday').getAttribute('contenteditable')).toBe('true');
+
+    const written = doc(4);
+    written.tabs[0].blocks[0] = { ...written.tabs[0].blocks[0], text: 'Acme.', v: 4 };
+    act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 4, doc: written, touched: { t_1: ['b_lead'] } }));
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+    expect(screen.getByText('Acme.').getAttribute('contenteditable')).toBe('true');
+  });
+
+  it('unlocks them when the agent replaces the block', async () => {
+    await ask(vi.fn(async () => true), 'a_lock_replace');
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    const replaced = doc(4);
+    replaced.tabs[0].blocks[0] = { id: 'b_new', type: 'paragraph', text: 'Acme.', v: 4, by: 'agent' };
+    act(() => api.stream.handlers.onEvent({ type: 'doc.updated', by: 'agent', rev: 4, doc: replaced, removed: { t_1: ['b_lead'] } }));
+    await waitFor(() => expect(document.querySelector('.doc-block--locked')).toBeNull());
+    expect(screen.queryByRole('status', { name: 'The agent is editing this block' })).toBeNull();
+  });
+
+  it('unlocks them when the request\'s turn ends without touching them', async () => {
+    const onAskAgent = vi.fn(async () => true);
+    await ask(onAskAgent, 'a_lock_turn');
+    await waitFor(() => expect(lead()).toHaveClass('doc-block--locked'));
+    act(() => onAskAgent.mock.calls[0][0].onTurnEnd());
+    expect(lead()).not.toHaveClass('doc-block--locked');
+  });
+
+  it('unlocks them when the send fails', async () => {
+    await ask(vi.fn(async () => { throw new Error('no chat'); }), 'a_lock_threw');
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+  });
+
+  it('unlocks them when the request was not sent', async () => {
+    await ask(vi.fn(async () => false), 'a_lock_unsent');
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+    expect(screen.queryByRole('status', { name: 'The agent is editing this block' })).toBeNull();
+  });
+});
+
 describe('DocPane "Edit with agent"', () => {
   /** Picks the first `n` letters of `el`'s first words, as the person dragging over them. */
   function pick(el, n) {

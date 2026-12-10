@@ -25,6 +25,7 @@ export default function DocModal({ artifact, onClose, onAskAgent, conversationId
   return (
     <Modal open onClose={onClose} ariaLabel={artifact.title || t('doc')} {...modalProps}>
       <DocPane
+        key={artifact.id}
         variant="modal"
         fillsWindow={layout.maximized}
         maximized={layout.maximized}
