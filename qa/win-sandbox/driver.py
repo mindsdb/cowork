@@ -45,7 +45,7 @@ class Server:
         })
         env["OPENAI_COMPATIBLE_API_KEY"] = env["ANTON_OPENAI_API_KEY_CUSTOM"]
         self.provider_key = env["ANTON_OPENAI_API_KEY_CUSTOM"]
-        self.log = open(self.out / f"server-{self.args.sandbox}.log", "wb")
+        self.log = open(self.out / f"server-{self.args.label}.log", "wb")
         self.proc = subprocess.Popen([self.args.server_exe], env=env, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT)
         line = json.dumps({**self.handoff, "stdin_held_open": True}) + "\n"
         self.proc.stdin.write(line.encode()); self.proc.stdin.flush()
@@ -135,9 +135,11 @@ if __name__ == "__main__":
     ap.add_argument("--cowork-home", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--sandbox", default="on")
+    ap.add_argument("--label", default=None)
     ap.add_argument("--env-json")
     ap.add_argument("--checks", default=str(HERE / "checks.py"))
     args = ap.parse_args()
+    args.label = args.label or args.sandbox
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(HERE))
     import checks

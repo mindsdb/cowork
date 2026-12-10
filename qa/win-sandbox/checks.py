@@ -247,7 +247,7 @@ def http_get(url, timeout=10):
 
 
 def run_all(srv, args, out):
-    results = {"sandbox": args.sandbox, "health": srv.health, "platform": sys.platform}
+    results = {"sandbox": args.sandbox, "label": args.label, "health": srv.health, "platform": sys.platform}
     home = Path(args.home); cowork_home = Path(args.cowork_home)
     st, body = srv.call("GET", "/api/v1/health/", None)
     req = urllib.request.Request(f"http://127.0.0.1:{srv.port}/api/v1/health/", headers={"X-Cowork-App-Challenge": secrets.token_hex(32)})
@@ -255,10 +255,10 @@ def run_all(srv, args, out):
         server_pid = json.load(r).get("server_pid")
     results["server_pid"] = server_pid
 
-    proj = home / "Projects" / f"qa-project-{args.sandbox}"
+    proj = home / "Projects" / f"qa-project-{args.label}"
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "sales.csv").write_text("region,amount\nnorth,10.5\nsouth,20\neast,30.25\n")
-    st, body = srv.call("POST", "/api/v1/projects/", {"name": f"qa-project-{args.sandbox}", "path": str(proj)})
+    st, body = srv.call("POST", "/api/v1/projects/", {"name": f"qa-project-{args.label}", "path": str(proj)})
     results["project_create"] = [st, body[:300]]
     project_id = json.loads(body)["id"]
     conv = None
@@ -276,7 +276,7 @@ def run_all(srv, args, out):
         failed = [e for e in events if e.get("type") == "response.failed"]
         results[name] = {"seconds": round(time.time() - t0, 1), "tool_output": (text or "")[-6000:],
                          "parsed": parse_json(text), "failed": failed[:1]}
-        (out / f"events-{args.sandbox}-{name}.json").write_text(json.dumps(events, indent=1)[:400000])
+        (out / f"events-{args.label}-{name}.json").write_text(json.dumps(events, indent=1)[:400000])
         print(f"== {name}: {json.dumps(results[name])[:3000]}", flush=True)
         return results[name]
 
@@ -376,7 +376,7 @@ def run_all(srv, args, out):
     db = proj / "qa.sqlite"
     con = sqlite3.connect(db); con.execute("create table if not exists t(x)"); con.commit(); con.close()
     for label, path in (("4_probe_sqlite_in_project", db),):
-        body = {"connector_id": "sqlite", "method": "file", "name": f"qa-sqlite-{args.sandbox}",
+        body = {"connector_id": "sqlite", "method": "file", "name": f"qa-sqlite-{args.label}",
                 "conversation_id": conv, "values": {"database_path": str(path)}}
         reqp = urllib.request.Request(f"http://127.0.0.1:{srv.port}/api/v1/connectors/submissions/", method="POST",
                                       headers=srv.headers(), data=json.dumps(body).encode())
@@ -390,7 +390,7 @@ def run_all(srv, args, out):
         except Exception as e:
             lines.append(f"{type(e).__name__}: {e}")
         joined = "\n".join(lines)
-        (out / f"probe-{args.sandbox}-{label}.sse").write_text(joined)
+        (out / f"probe-{args.label}-{label}.sse").write_text(joined)
         deltas = "".join(json.loads(l[5:]).get("delta", "") for l in lines if l.startswith("data:") and '"delta"' in l and l[5:].strip().startswith("{"))
         completed = [l for l in lines if '"response.completed"' in l]
         results[label] = {"text": deltas[-2500:], "completed": completed[-1:] if completed else None}
@@ -400,5 +400,5 @@ def run_all(srv, args, out):
     creds_files = [str(p) for p in cowork_home.rglob("*") if p.is_file() and "qa-sqlite" in p.name]
     results["4_plaintext_creds_files_named_for_connection"] = creds_files
 
-    (out / f"results-{args.sandbox}.json").write_text(json.dumps(results, indent=1))
-    print("RESULTS_WRITTEN", out / f"results-{args.sandbox}.json")
+    (out / f"results-{args.label}.json").write_text(json.dumps(results, indent=1))
+    print("RESULTS_WRITTEN", out / f"results-{args.label}.json")

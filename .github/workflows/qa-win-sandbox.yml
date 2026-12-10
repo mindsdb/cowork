@@ -13,7 +13,7 @@ permissions:
 jobs:
   sandbox:
     runs-on: windows-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     env:
       QA_PG: '{"host": "127.0.0.1", "port": 5432, "user": "postgres", "password": "root", "dbname": "postgres"}'
     steps:
@@ -111,9 +111,22 @@ jobs:
           $envJson = Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json'
           $extra = @(); if (Test-Path $envJson) { $extra = @('--env-json', $envJson) }
           & $env:PY qa/win-sandbox/driver.py --server-exe $env:EXE --home $env:PROFILE_DIR --cowork-home (Join-Path $env:PROFILE_DIR '.cowork-stable') --out test-results/qa-admin --sandbox off @extra
+      - name: Apply the candidate hook fix to the installed anton, then the same checks (sandbox on, patched)
+        if: always()
+        shell: pwsh
+        env:
+          PY: ${{ steps.install.outputs.py }}
+          EXE: ${{ steps.install.outputs.exe }}
+          PROFILE_DIR: ${{ steps.install.outputs.profile }}
+        run: |
+          & $env:PY qa/win-sandbox/patch_hook.py
+          & $env:PY qa/win-sandbox/diag.py (Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json') $env:PROFILE_DIR test-results/qa-admin/diag-patched.txt
+          $envJson = Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json'
+          $extra = @(); if (Test-Path $envJson) { $extra = @('--env-json', $envJson) }
+          & $env:PY qa/win-sandbox/driver.py --server-exe $env:EXE --home $env:PROFILE_DIR --cowork-home (Join-Path $env:PROFILE_DIR '.cowork-stable') --out test-results/qa-admin --sandbox on --label on-patched @extra
       - name: Checks as a fresh standard (non-admin) user
         if: always()
-        timeout-minutes: 40
+        timeout-minutes: 55
         shell: pwsh
         env:
           PY: ${{ steps.install.outputs.py }}
@@ -130,23 +143,11 @@ jobs:
           "qastd in Administrators: $([bool](Get-LocalGroupMember -Group Administrators | Where-Object Name -like '*qastd'))"
           icacls C:\qa /grant 'qastd:(OI)(CI)F' /T /Q | Out-Null
           $cred = New-Object System.Management.Automation.PSCredential('qastd', (ConvertTo-SecureString $pw -AsPlainText -Force))
-          $started = $false
-          try {
-            Start-Process -Credential $cred -LoadUserProfile -WorkingDirectory C:\qa -FilePath 'C:\Program Files\PowerShell\7\pwsh.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\qa\std-user.ps1' -Wait
-            $started = $true
-            'Ran through Start-Process -Credential'
-          } catch {
-            "Start-Process -Credential failed: $_"
-          }
-          if (-not $started -or -not (Test-Path C:\qa\out-std\done.txt)) {
-            'Falling back to a scheduled task'
-            $action = New-ScheduledTaskAction -Execute 'C:\Program Files\PowerShell\7\pwsh.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\qa\std-user.ps1' -WorkingDirectory C:\qa
-            Register-ScheduledTask -TaskName qa-std -Action $action -User qastd -Password $pw -RunLevel Limited -Force | Out-Null
-            Start-ScheduledTask -TaskName qa-std
-            $deadline = (Get-Date).AddMinutes(35)
-            while (-not (Test-Path C:\qa\out-std\done.txt) -and (Get-Date) -lt $deadline) { Start-Sleep 10 }
-            Get-ScheduledTaskInfo -TaskName qa-std | Format-List | Out-String
-          }
+          $p = Start-Process -Credential $cred -LoadUserProfile -WorkingDirectory C:\qa -FilePath 'C:\Program Files\PowerShell\7\pwsh.exe' -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\qa\std-user.ps1' -PassThru
+          "Started as qastd: pid $($p.Id)"
+          $deadline = (Get-Date).AddMinutes(45)
+          while (-not (Test-Path C:\qa\out-std\done.txt) -and (Get-Date) -lt $deadline) { Start-Sleep 15 }
+          Get-Content C:\qa\out-std\progress.txt -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Force test-results/qa-std | Out-Null
           Copy-Item C:\qa\out-std\* test-results/qa-std/ -Recurse -ErrorAction SilentlyContinue
           Get-Content test-results/qa-std/versions.txt -ErrorAction SilentlyContinue
