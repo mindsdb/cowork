@@ -44,7 +44,7 @@ deployment:
   resources:
     limits:
       cpu: 200m
-      memory: 128Mi
+      memory: 128Qq
     requests:
       cpu: 50m
       memory: 128Mi
