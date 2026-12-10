@@ -6,6 +6,7 @@
 import { host } from '../../../../platform/host';
 import { useTranslation } from '../../../../lib/i18n';
 import { useHubUsageContext } from '../../../lib/hubUsageContext';
+import { asksAdminForFunds } from '../../../lib/billingLinks';
 import { USAGE_ACTIONS, usageActionUrl } from '../../../lib/usageWarnings';
 import { useConsoleLink } from '../../../hooks/useConsoleLink';
 
@@ -14,19 +15,22 @@ export const TRACKING_OFF_CODE = 'tracking_off';
 
 export function TrackingRefusal({ error, className = '' }) {
   const { t } = useTranslation('artifacts');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const usage = useHubUsageContext()?.usage;
+  const isBillingOwner = !!usage?.isBillingOwner;
+  // A member can't add funds: the line asks an admin to, with no link.
+  const asksAdmin = asksAdminForFunds(usage);
   const consoleLink = useConsoleLink();
   if (!error) return null;
   const credits = error.code === CREDITS_REQUIRED_CODE;
   const message = credits
-    ? t('analytics.errors.creditsRequired')
+    ? t(asksAdmin ? 'analytics.errors.creditsRequiredMember' : 'analytics.errors.creditsRequired')
     : error.code === TRACKING_OFF_CODE
       ? t('analytics.errors.trackingOff')
       : (error.message || t('analytics.errors.saveFailed'));
   return (
     <div role="alert" className={`flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] leading-[16px] text-ink-2 ${className}`}>
       <span>{message}</span>
-      {credits && (
+      {credits && !asksAdmin && (
         <button
           type="button"
           className="cursor-pointer border-0 bg-transparent p-0 font-body text-[12px] font-medium text-accent"

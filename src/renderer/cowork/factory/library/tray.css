@@ -192,27 +192,12 @@ body[data-theme="dark"] .library-tray-pill { color: #1a1300; }
 }
 .library-tray-picker[aria-expanded="true"] { border-color: var(--accent); }
 .library-tray-picker:disabled { opacity: 0.5; cursor: default; }
-.library-tray-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 5;
-  width: 320px;
-  padding: 4px;
-  border: 1px solid var(--line-2);
-  border-radius: 10px;
-  background: var(--surface-2);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-}
-.library-tray-option {
-  display: grid;
-  gap: 2px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  font: 13px var(--font-body, inherit);
-  cursor: pointer;
-}
-.library-tray-option[aria-selected="true"], .library-tray-option:hover { background: var(--surface-3); }
+/* The Send menu's option: the writer's name over its line, which wraps
+   inside the canonical Select's one-line label. Its inline-size
+   containment keeps the line out of the menu's width, so the menu stays at
+   the width TrayPanel gives it and the line wraps in it. The Select draws
+   the option's padding, its highlight and the menu around it. */
+.library-tray-option { display: grid; gap: 2px; white-space: normal; contain: inline-size; }
 
 .library-tray-sent {
   display: grid;

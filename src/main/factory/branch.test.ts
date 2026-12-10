@@ -3,12 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../shared/diagnostics', () => ({ diagnostic: vi.fn() }));
 
+import { CODEX_START_LINE_SHELL } from '../../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { BRANCH_CHECK_PATH, BRANCH_PATH, NO_REPOSITORY_REASONS, type BranchCheck, type BranchRefusal, type BranchResult, type BranchTarget } from '../../shared/factory-branch';
 import {
   BRANCH_CHECK_MS_PER_REPOSITORY,
   BRANCH_CREATE_MS_PER_REPOSITORY,
   createFactoryBranch,
+  parseBranchRefusal,
   parseBranchTarget,
   type BranchBody,
   type BranchCreateBody,
@@ -111,6 +113,12 @@ describe('making the branch', () => {
     ['no repository', answered(409, { error: 'no_repository' }), { error: 'no_repository' }],
     ['folders with no remote', answered(409, { error: 'no_remote_repository' }), { error: 'no_remote_repository' }],
     ['a refused name', answered(422, { error: 'invalid_branch_name' }), { error: 'invalid_branch_name' }],
+    ['a Codex start line that opens with !', answered(422, { detail: [
+      { type: 'value_error', loc: ['body', 'name'], msg: 'x' },
+      { type: 'codex_start_line_shell', loc: ['body', 'approval'], msg: 'Codex would run the start line as a shell command' },
+    ] }), { error: 'codex_start_line_shell' }],
+    ['another validation refusal', answered(422, { detail: [{ type: 'value_error', loc: ['body', 'approval'], msg: 'x' }] }), { error: 'unavailable' }],
+    ['the ask route’s refusal in a string detail', answered(422, { detail: 'codex_start_line_shell' }), { error: 'unavailable' }],
     ['Git’s failure', answered(503, { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: could not read from remote repository' }),
       { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: could not read from remote repository' }],
     ['a 409 it can’t read', answered(409, { error: 'branch_taken' }), { error: 'unavailable' }],
@@ -214,12 +222,21 @@ describe('the branch routes with the paired sidecar', () => {
       { error: 'ask_changed' }, { error: 'no_repository' }, { error: 'no_remote_repository' }, { error: 'code_worktree_unavailable' },
       { error: 'git_failed', resource_id: 'res_1', repo: 'alpha-api', git: 'fatal: unable to access' },
     ];
+    /* The hand-off's Codex start line that opens with `!`: the route's
+       request model refuses it, and FastAPI answers its errors as `detail`. */
+    const shell = { ...create, approval: { ...approval, start_line: '!git status', pick: { ...approval.pick, harness: 'codex_tab' } } };
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
+      'from pydantic import ValidationError',
       'from cowork.factory import branch_routes',
       'from cowork.factory.work_item_branch import BranchCheck, BranchResult, CheckState, CreateState, NoRepositoryReason',
-      'check, create, resume, answer, no_remote, result, refusals = json.load(sys.stdin)',
+      'check, create, resume, answer, no_remote, result, refusals, shell = json.load(sys.stdin)',
+      'try:',
+      '    branch_routes.BranchCreateRequest.model_validate(shell)',
+      '    raise SystemExit("the shell start line passed")',
+      'except ValidationError as error:',
+      '    shell_detail = json.loads(error.json(include_url=False, include_context=False, include_input=False))',
       'branch_routes.BranchRequest.model_validate(check)',
       'branch_routes.BranchCreateRequest.model_validate(create)',
       'branch_routes.BranchCreateRequest.model_validate(resume)',
@@ -234,9 +251,10 @@ describe('the branch routes with the paired sidecar', () => {
       '    assert set(body) == set(model.model_fields), (model.__name__, body)',
       '    model.model_validate(body)',
       'paths = sorted("/api/v1/factory" + route.path for route in branch_routes.router.routes if route.path.startswith("/work-items/"))',
-      'print(json.dumps([paths, sorted(get_args(CheckState)), sorted(get_args(CreateState)), sorted(get_args(NoRepositoryReason))]))',
-    ].join('\n')], { input: JSON.stringify([check, create, resume, answer, noRemote, result, refusals]), encoding: 'utf8', timeout: 25_000 });
-    const [paths, checkStates, createStates, noRepository] = JSON.parse(output) as string[][];
+      'print(json.dumps([paths, sorted(get_args(CheckState)), sorted(get_args(CreateState)), sorted(get_args(NoRepositoryReason)), shell_detail]))',
+    ].join('\n')], { input: JSON.stringify([check, create, resume, answer, noRemote, result, refusals, shell]), encoding: 'utf8', timeout: 25_000 });
+    const [paths, checkStates, createStates, noRepository, shellDetail] = JSON.parse(output) as [string[], string[], string[], string[], unknown];
+    expect(parseBranchRefusal(422, { detail: shellDetail })).toEqual({ error: CODEX_START_LINE_SHELL });
     expect(paths).toEqual([BRANCH_PATH, BRANCH_CHECK_PATH].sort());
     expect(checkStates).toEqual(['free', 'missing', 'own', 'taken', 'unreachable']);
     expect(createStates).toEqual(['created', 'own']);

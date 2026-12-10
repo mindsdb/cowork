@@ -143,6 +143,11 @@ function fixture(pages: PageSummary[]) {
 }
 /* Lets a page read the test started answer and render. */
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+/* Two animation frames: the page's StatusRegion holds a new line back that
+   long, so a check that no line shows runs after them. */
+const frames = () => act(() => new Promise<void>(resolve => {
+  requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+}));
 beforeEach(() => { Stream.instances = []; vi.stubGlobal('EventSource', Stream); });
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
@@ -285,6 +290,7 @@ it.each(['Library', 'workspace tab'])('refreshes an outside edit and a link chan
   const notify = () => act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
   notify();
   expect(await screen.findByText(state.markdown)).toBeInTheDocument();
+  await frames();
   expect(screen.queryByText(/Start work saved version/)).toBeNull();
   state.fileStates.set('p1', 'link');
   state.pages = [{ ...summary, head_version: 3, file_link: true }];
@@ -393,6 +399,36 @@ it('automatically recovers from a transient list failure', async () => {
   state.errorStatus = 0;
   await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
   expect(screen.getByRole('button', { name: summary.title })).toBeInTheDocument();
+});
+
+it('drops the stored drafts of pages its whole list no longer holds once that list loads, and keeps the rest', async () => {
+  localStorage.clear();
+  const draftKey = (pageId: string) => `cowork:library-page-draft:${pageId}:1`;
+  const store = (pageId: string, listedIn: string) => localStorage.setItem(draftKey(pageId),
+    JSON.stringify({ v: 1, text: 'Draft of ' + pageId, separator: '\n', bom: false, savedAt: 1, listedIn }));
+  for (const pageId of ['p1', 'plan', 'trashed', 'waiting', 'gone']) store(pageId, 'auth');
+  store('elsewhere', 'billing');
+  const state = fixture([
+    summary, { ...summary, page_id: 'plan', kind: 'plan', title: 'Retry plan' },
+    { ...summary, page_id: 'trashed', title: 'Trashed', trashed_at: '2026-12-03T12:00:00Z', purge_at: '2027-01-02T12:00:00Z' },
+    { ...summary, page_id: 'waiting', title: 'Waiting', remind_later: { until: '2026-12-09T09:00:00Z' } },
+  ]);
+  /* The Findings tab shows, so the plan's row is filtered out of view. */
+  state.preferences = { ...defaultPreferences, kind_tab: 'findings' };
+  state.errorStatus = 503;
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(localStorage.getItem(draftKey('gone'))).not.toBeNull();
+
+  state.errorStatus = 0;
+  fireEvent.click(retry);
+  await screen.findByText(summary.title);
+  expect(screen.queryByText('Retry plan')).toBeNull();
+  await waitFor(() => expect(localStorage.getItem(draftKey('gone'))).toBeNull());
+  for (const pageId of ['p1', 'plan', 'trashed', 'waiting', 'elsewhere']) {
+    expect(localStorage.getItem(draftKey(pageId))).not.toBeNull();
+  }
+  localStorage.clear();
 });
 
 it('keeps the list marked stale until the new connection has both rows and a stream', async () => {
@@ -505,7 +541,7 @@ it('names the writer and version of a new version once the open page shows it', 
   expect(await screen.findByText('Two lines added.')).toBeInTheDocument();
   expect(performance.now() - start).toBeLessThan(2000);
   // The line names the writer's agent, not its launch name.
-  expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2'));
 });
 
 it('names the agent that saved a new version when it is not the page\'s writer', async () => {
@@ -519,7 +555,7 @@ it('names the agent that saved a new version when it is not the page\'s writer',
     { page_id: 'p1', report_kind: 'findings', version: 2, concurrent_with: null, actor_name: 'start-14' }));
   expect(await screen.findByText('A Cause section.')).toBeInTheDocument();
   // An agent started to update the page saves it under its own name.
-  expect(screen.getByRole('status')).toHaveTextContent('start-14 saved version 2');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('start-14 saved version 2'));
 });
 
 it('waits to name a new version until the page shows its text', async () => {
@@ -542,7 +578,7 @@ it('waits to name a new version until the page shows its text', async () => {
   await act(async () => { release(); });
   expect(await screen.findByText('Version two.')).toBeInTheDocument();
   expect(screen.getByRole('status')).toBe(status);
-  expect(status).toHaveTextContent('Start work saved version 2');
+  await waitFor(() => expect(status).toHaveTextContent('Start work saved version 2'));
 });
 
 it.each([
@@ -559,7 +595,7 @@ it.each([
   act(() => Stream.instances[0].event('auth', 8, 'report.written',
     { page_id: 'p1', report_kind: 'findings', version: 4, concurrent_with: 3, ...actor }));
   expect(await screen.findByText('Line A. Line B.')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('2 versions were saved at once, 3 and 4. Both are kept.');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 versions were saved at once, 3 and 4. Both are kept.'));
 });
 
 it('names an edit made outside Cowork that a save kept before its own version', async () => {
@@ -572,8 +608,8 @@ it('names an edit made outside Cowork that a save kept before its own version', 
   act(() => Stream.instances[0].event('auth', 8, 'report.written',
     { page_id: 'p1', report_kind: 'findings', version: 6, concurrent_with: 5, concurrent_actor: 'external' }));
   expect(await screen.findByText('Saved after the outside edit.')).toBeInTheDocument();
-  expect(screen.getByRole('status'))
-    .toHaveTextContent('Start work saved version 6 after an edit outside Cowork, version 5. Both are kept.');
+  await waitFor(() => expect(screen.getByRole('status'))
+    .toHaveTextContent('Start work saved version 6 after an edit outside Cowork, version 5. Both are kept.'));
 });
 
 it('shows no line for a version saved before the page opened, or for an event that names no version', async () => {
@@ -590,6 +626,7 @@ it('shows no line for a version saved before the page opened, or for an event th
   state.markdown = 'Saved by an older sidecar.';
   act(() => Stream.instances[0].event('auth', 9, 'report.written', { page_id: 'p1', report_kind: 'findings' }));
   expect(await screen.findByText('Saved by an older sidecar.')).toBeInTheDocument();
+  await frames();
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
 });
 
@@ -613,12 +650,13 @@ it('stays on a linked page when the open page gets a new version, and shows it w
   expect(screen.getByRole('heading', { name: 'The other report' })).toBeInTheDocument();
   expect(screen.getByText(/^Body of the other report\./)).toBeInTheDocument();
   expect(screen.queryByText('The retry race, version 2.')).toBeNull();
+  await frames();
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
   fireEvent.click(screen.getByRole('button', { name: 'the retry race' }));
   expect(await screen.findByText('The retry race, version 2.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'The retry race' })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Start work saved version 2'));
 });
 
 it('keeps the header on the page the reader shows when the open page saves the same body again', async () => {
@@ -636,6 +674,7 @@ it('keeps the header on the page the reader shows when the open page saves the s
     { page_id: 'p1', report_kind: 'findings', version: 2, concurrent_with: null }));
   await waitFor(() => expect(listReads()).toBeGreaterThan(beforeSave));
   await settle();
+  await frames();
   const header = screen.getByRole('heading', { level: 1 }).textContent;
   const reader = view.container.querySelector('.library-reader [data-line="1"]')?.textContent;
   const status = screen.getByRole('status').textContent;
@@ -1244,6 +1283,7 @@ it('shows a save to a linked page from another project while its heading is open
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
   fireEvent.click(await screen.findByRole('button', { name: 'Follow the finding' }));
   expect(await screen.findByText('First observation.')).toBeInTheDocument();
+  await frames();
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
   state.pages = state.pages.map(page => page.page_id === remote.page_id ? { ...page, head_version: 2 } : page);
@@ -1252,7 +1292,7 @@ it('shows a save to a linked page from another project while its heading is open
     { page_id: remote.page_id, version: 2, concurrent_with: null }));
   expect(await screen.findByText('New observation.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: remote.title })).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Review saved version 2');
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Review saved version 2'));
 });
 
 it('copies the displayed linked page from its actions and returns focus to that page in the list', async () => {

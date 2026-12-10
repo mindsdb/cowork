@@ -40,8 +40,10 @@ const SURFACES = [
 describe.each(SURFACES)('%s', (_name, rel, presentationOnly) => {
   const src = readFileSync(resolve(SRC, rel), 'utf-8');
 
+  // `activeOrganizationLabel` (lib/orgSharing) wraps organizationLabel for the
+  // active organization, adding the token-claim and branding fallbacks.
   it('routes the organization name through organizationLabel', () => {
-    expect(src).toContain('organizationLabel');
+    expect(src).toMatch(/\b(organizationLabel|activeOrganizationLabel)\b/);
   });
 
   it('never interpolates a displayName into user-facing text', () => {

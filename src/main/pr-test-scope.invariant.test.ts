@@ -28,7 +28,7 @@ interface WorkflowJob {
   outputs?: Record<string, string>;
   steps?: WorkflowStep[];
   concurrency?: { group: string; 'cancel-in-progress': boolean | string; queue?: string };
-  strategy?: { matrix: { os: string[]; python: string[] } };
+  strategy?: { matrix: Record<string, (string | number)[]> };
 }
 
 interface Workflow {
@@ -76,6 +76,23 @@ function values(args: string[], flag: string) {
 }
 
 /**
+ * The names GitHub gives a job's runs, with each run's runner: one per matrix
+ * combination, values in the matrix's key order, and the matrix `os` as the
+ * runner when there is one.
+ */
+function jobRuns(id: string, job: WorkflowJob) {
+  if (!job.strategy) return [{ name: id, runner: job['runs-on']! }];
+  let combinations: Record<string, string | number>[] = [{}];
+  for (const [key, values] of Object.entries(job.strategy.matrix)) {
+    combinations = combinations.flatMap(combination => values.map(value => ({ ...combination, [key]: value })));
+  }
+  return combinations.map(combination => ({
+    name: `${id} (${Object.values(combination).join(', ')})`,
+    runner: String(combination.os ?? job['runs-on']),
+  }));
+}
+
+/**
  * The staging jobs a release PR skips when it reuses staging results, by name and
  * runner. Any condition that reads the reuse input can skip its job on reuse, and
  * so can a need on such a job, so the verifier must select that job. Any other job
@@ -88,15 +105,7 @@ function reusedStagingJobs(jobs: Record<string, WorkflowJob>) {
   const reused = new Map<string, string>();
   for (const [id, job] of Object.entries(jobs)) {
     if (!skipsOnReuse(job)) continue;
-    if (job.strategy) {
-      for (const os of job.strategy.matrix.os) {
-        for (const python of job.strategy.matrix.python) {
-          reused.set(`run-unit-tests / ${id} (${os}, ${python})`, os);
-        }
-      }
-    } else {
-      reused.set(`run-unit-tests / ${id}`, job['runs-on']!);
-    }
+    for (const { name, runner } of jobRuns(id, job)) reused.set(`run-unit-tests / ${name}`, runner);
   }
   return reused;
 }
@@ -190,9 +199,13 @@ describe('PR tests', () => {
     expect(pipeline['pr-tests'].name).toBe('PR tests');
     expect(values(args, '--pr-workflow')).toEqual(['dev-build-deploy.yml']);
     expect(values(args, '--pr-group')).toEqual([pipeline['pr-tests'].name]);
-    // A label run that ran its tests fresh shows this job; one that reused a
-    // result skips it. The name is the caller job, the suite job, and the unit job.
-    expect(values(args, '--pr-fresh-group')).toEqual(['test-suite / run-unit-tests / test']);
+    // A label run that ran its tests fresh shows these jobs; one that reused a
+    // result skips them. Each name is the caller job, the suite job, and the unit
+    // job. The shards and the typecheck show as soon as they start; `test`, which
+    // merges them, shows only once they finish.
+    expect(unit.test.needs).toEqual(['typecheck', 'unit-shard']);
+    const freshUnitJobs = ['typecheck', ...jobRuns('unit-shard', unit['unit-shard']).map(({ name }) => name), 'test'];
+    expect(values(args, '--pr-fresh-group')).toEqual(freshUnitJobs.map(name => `test-suite / run-unit-tests / ${name}`));
     expect(pipeline['test-suite'].uses).toBe('./.github/workflows/pr-test-suite.yml');
     expect(suite['run-unit-tests'].uses).toBe('./.github/workflows/tests-unit.yml');
     expect(unit.test.name).toBeUndefined();

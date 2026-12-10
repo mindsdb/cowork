@@ -9,16 +9,34 @@
  *   after 1.5; PermissionRequest waits up to a day for an answer from the
  *   tab or the Inbox. PostModelSwitch goes in only from Claude Code 2.1.251,
  *   and Interrupt, which a stopping Esc or Ctrl+C fires in place of Stop,
- *   only from 2.1.337. No PostToolBatch goes in: Claude Code waits on it
- *   before each batch of tool calls goes on, and a shim run added a median
- *   of more than 25 ms there (the warm relay's native client and its peer
- *   check spawn two processes, and the cold shim starts a node), so the
- *   sidecar folds a queued prompt at the PostToolUse of the batch's tool
- *   call and ends a drained turn no hook confirmed from the screen's idle
- *   read (its phantom backstop). No PreToolUse or MessageDisplay goes in:
+ *   only from 2.1.337.
+ * - The tool gate: PreToolUse for every tool, and from Claude Code 2.1.337
+ *   PermissionDenied, each with TOOL_GATE_HOOK_TIMEOUT_SECONDS. A lone Enter
+ *   that reaches a permission dialog approves it, and Claude Code 2.1.337
+ *   makes the dialog live up to about 36 ms before it draws, so no screen
+ *   read can keep a tray send's Enter out of it. Claude Code awaits
+ *   PreToolUse before its permission check, so desktop main marks the tool
+ *   pending at that hook and holds Cowork's Enter until the call's
+ *   PostToolUse, PostToolUseFailure or PermissionDenied (the one auto mode's
+ *   denial fires in place of the others), or the turn's end
+ *   (redirects.ts). The relay answers a PreToolUse once any Enter of
+ *   Cowork's on its way to the pty has its receipt (hook-relay.ts), so that
+ *   Enter reaches the prompt before the dialog is live. Neither hook goes
+ *   to the sidecar, which has no model for them: cowork-hook taps them and
+ *   answers with no output and no post. The gate costs each tool step one
+ *   shim run: on the warm relay, its native client and its peer check spawn
+ *   two processes, and the cold shim starts a node, which taps nothing, so
+ *   there only the screen gates the Enter (claude-screen.ts's toolMayAsk).
+ *   A long tool holds a send's Enter until it ends, with Cowork's words in
+ *   the box meanwhile.
+ * - No PostToolBatch goes in: Claude Code waits on it before each batch of
+ *   tool calls goes on, and a shim run added a median of more than 25 ms
+ *   there, so the sidecar folds a queued prompt at the PostToolUse of the
+ *   batch's tool call and ends a drained turn no hook confirmed from the
+ *   screen's idle read (its phantom backstop). No MessageDisplay goes in:
  *   what the writer's turn showed comes from the tab's screen
- *   (redirects.ts), and either hook would hold each tool step or each batch
- *   of a reply's lines for a shim run.
+ *   (redirects.ts), and the hook would hold each batch of a reply's lines
+ *   for a shim run.
  * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts,
  *   and no deny rule. Permission arrays merge with the user's own, and an ask
  *   rule wins over any allow rule.
@@ -54,11 +72,19 @@ export const PERMISSION_REQUEST_TIMEOUT_SECONDS = 86_400;
 export const PERMISSION_REQUEST_STATUS = 'Waiting for an answer here or in Cowork';
 export const OBSERVATIONAL_HOOK_TIMEOUT_SECONDS = 3;
 export const SESSION_END_HOOK_TIMEOUT_SECONDS = 1.5;
+/* The tool gate's hooks, which Claude Code awaits at each tool step: short,
+   since the relay answers within ENTER_RECEIPT_WAIT_MS (hook-relay.ts). */
+export const TOOL_GATE_HOOK_TIMEOUT_SECONDS = 2;
+/* The oldest Claude Code whose binary holds the PermissionDenied hook event.
+   Below it the launch leaves that hook out of settings.json. */
+export const CLAUDE_CODE_PERMISSION_DENIED_HOOK_VERSION = '2.1.337';
 
 export const HOOK_EVENTS = [
   'SessionStart',
   'UserPromptSubmit',
+  'PreToolUse',
   'PermissionRequest',
+  'PermissionDenied',
   'PostToolUse',
   'PostToolUseFailure',
   'Notification',
@@ -104,8 +130,8 @@ export interface SessionSettingsInput {
   readonly accountHome: string;
   readonly sessionFolder: string;
   /* The `claude --version` read at the go, or null when it gave none; then
-     PostModelSwitch and Interrupt, which need a known version, are left
-     out. */
+     PostModelSwitch, Interrupt and PermissionDenied, which need a known
+     version, are left out. */
   readonly claudeVersion: string | null;
   /* buildAskRules() in ask-rules.ts. */
   readonly askRules: readonly string[];
@@ -127,6 +153,7 @@ export function hookCommand(accountHome: string, sessionFolder: string): string 
 function hookTimeout(event: HookEvent): number {
   if (event === 'PermissionRequest') return PERMISSION_REQUEST_TIMEOUT_SECONDS;
   if (event === 'SessionEnd') return SESSION_END_HOOK_TIMEOUT_SECONDS;
+  if (event === 'PreToolUse' || event === 'PermissionDenied') return TOOL_GATE_HOOK_TIMEOUT_SECONDS;
   return OBSERVATIONAL_HOOK_TIMEOUT_SECONDS;
 }
 
@@ -159,10 +186,12 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   const atLeast = (minimum: string) => input.claudeVersion !== null && claudeCodeAtLeast(input.claudeVersion, minimum);
   const withModelSwitch = atLeast(CLAUDE_CODE_POST_MODEL_SWITCH_VERSION);
   const withInterrupt = atLeast(CLAUDE_CODE_INTERRUPT_HOOK_VERSION);
+  const withPermissionDenied = atLeast(CLAUDE_CODE_PERMISSION_DENIED_HOOK_VERSION);
   const hooks: Partial<Record<HookEvent, readonly HookMatcher[]>> = {};
   for (const event of HOOK_EVENTS) {
     if (event === 'PostModelSwitch' && !withModelSwitch) continue;
     if (event === 'Interrupt' && !withInterrupt) continue;
+    if (event === 'PermissionDenied' && !withPermissionDenied) continue;
     const hook: CommandHook = event === 'PermissionRequest'
       ? { type: 'command', command, timeout: hookTimeout(event), statusMessage: PERMISSION_REQUEST_STATUS }
       : { type: 'command', command, timeout: hookTimeout(event) };

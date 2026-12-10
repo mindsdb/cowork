@@ -12,6 +12,7 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Collapsible } from '../../components/ui/Collapsible';
 import { WorkItemDescription, type OpenLibraryTab } from '../library/LibraryPage';
+import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { InboxEntry } from './inboxModel';
 import type { InboxLoad } from './useFactoryInbox';
 import { dayLabel, sideBarTime, stateLabel, stepLabel } from './inboxLabels';
@@ -31,6 +32,9 @@ export interface WorkItemPageProps {
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
   navigationActive?: boolean;
+  /* Cowork's composer catalog, which names an Anton agent's model
+     (WorkItemAgents), or undefined when the host has none. */
+  models: readonly ModelPickerSource[] | undefined;
   children?: ReactNode;
 }
 
@@ -45,7 +49,7 @@ function Lines({ items }: { items: ReactNode[] }) {
   return <ul className="m-0 p-0 list-none grid gap-1">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>;
 }
 
-export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, children }: WorkItemPageProps) {
+export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, navigationActive, models, children }: WorkItemPageProps) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
   const locale = i18n.language;
@@ -95,7 +99,7 @@ export function WorkItemPage({ entry, load, titleOf, projectName, onOpenPage, na
         {item.notes_page_id && <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage} navigationActive={navigationActive} />}
       </div>
       {children}
-      <WorkItemAgents agents={entry.agents} />
+      <WorkItemAgents agents={entry.agents} models={models} />
       <Collapsible title={<>{t('page.details')}<span className="ms-2 text-ink-4">{t('page.detailsSummary')}</span></>}>
         <dl className="m-0 text-sm">
           {fields.filter(([, value]) => value !== null && value !== undefined && value !== false && value !== '')

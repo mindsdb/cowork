@@ -12,10 +12,11 @@
  */
 import { BASE } from '../api';
 
-/* Event kinds that change only an agent's costs: a model request's
-   telemetry. No view reads again for them, except a view that shows costs,
-   which follows them through useFactoryAsks' followUsage. */
-export const IGNORED_FRAME_KINDS: ReadonlySet<string> = new Set(['usage.request']);
+/* Event kinds no view reads again for: a model request's telemetry, which
+   changes only an agent's costs, and a tray send's change, which a Library
+   page follows from its own stream (useLibraryPages). A view that shows
+   costs follows the telemetry through useFactoryAsks' followUsage. */
+export const IGNORED_FRAME_KINDS: ReadonlySet<string> = new Set(['usage.request', 'tray_send.changed']);
 
 type FrameListener = (event: MessageEvent<string>) => void;
 type FrameKind = 'factory-event' | 'factory-state-changed';

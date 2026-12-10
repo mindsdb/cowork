@@ -284,6 +284,19 @@ it('answers the hand-off from the Factory chat without sending a turn into the s
   expect(codingApi.turn).not.toHaveBeenCalled();
 });
 
+it('approves its Codex · MindsHub plan from its own Chat, which offers no Open the agent', async () => {
+  vi.spyOn(factoryLaunch, 'worktreeAuthority').mockResolvedValue({ kind: 'ok', value: AUTHORIZED });
+  const plan = ask('plan', { session_id: agent.sessionId, work_item_id: agent.workItemId, kind: 'plan_review', opened_seq: 17,
+    harness: 'codex_engine', source: 'sidecar', answerable_in: ['inbox'], summary: 'Patch the retry loop', plan: 'Patch the retry loop',
+    parts: [], handoff: { kind: 'plan', flow_agent: 'build', report_written: false } });
+  const answer = vi.fn<FactoryInbox['answer']>().mockResolvedValue(undefined);
+  show({ project_id: 'p1' }, { ...agent, flowAgent: 'build' }, { asks: [plan], latest: [], answer });
+  expect(screen.getByRole('heading', { name: 'Approve Build’s plan?' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  expect(answer).toHaveBeenCalledExactlyOnceWith('plan', { decision: 'approve_review_edits', opened_seq: 17 });
+});
+
 it("says the agent's records were deleted in place of its chat, and reads nothing from Code mode", () => {
   vi.mocked(useCodingSession).mockClear();
   render(<EngineAgentRecordsDeleted />);

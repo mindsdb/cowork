@@ -110,6 +110,19 @@ describe('ModelSelect: a row a spent plan window closes (ENG-4707)', () => {
     return screen.findByRole('option', { name: /GLM 5\.3/ });
   };
 
+  it('shows a member the paused window as it is, not Needs credits, since funds alone would not run it', async () => {
+    const planValue = { ...plan('plus'), windows: [{ window: '5h', percentUsed: 100, resetsAt }], useBalanceBeyondPlan: false };
+    render(
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false, walletCanConsume: false, plan: planValue }, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, WINDOW_META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    const row = await screen.findByRole('option', { name: /GLM 5\.3/ });
+    expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();
+    expect(within(row).queryByText('Needs credits')).toBeNull();
+  });
+
   it('with balance use off, reads as paused until the window frees up and offers the setting', async () => {
     const row = await openGlm(false);
     expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();
@@ -133,6 +146,62 @@ describe('ModelSelect: a row a spent plan window closes (ENG-4707)', () => {
   });
 });
 
+describe('ModelSelect for a member who cannot add funds', () => {
+  it('reads Needs credits on a row outside the plan too, with no button, and says on hover to ask an admin', async () => {
+    const usage = { reachable: true, isBillingOwner: false, walletCanConsume: false, plan: plan('plus') };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    const opus = await screen.findByRole('option', { name: /Claude Opus 5\.5/ });
+    expect(within(opus).getByText('Needs credits')).toBeInTheDocument();
+    expect(within(opus).queryByText(/Needs Pro/)).toBeNull();
+    expect(within(opus).queryByRole('button')).toBeNull();
+    expect(opus).toHaveAttribute('title', 'Ask an admin of your organization to add funds.');
+  });
+});
+
+describe('ModelSelect with balance use off, for someone who cannot change the plan', () => {
+  const open = async (usage, name) => {
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    return screen.findByRole('option', { name });
+  };
+  const offPlan = { ...plan('plus'), useBalanceBeyondPlan: false };
+
+  it('reads a row outside the plan as not in the plan, not Needs credits, and says on hover to ask an owner', async () => {
+    const balance = { usd: 12, canConsume: true, alert: null };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: true, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(within(opus).getByText('Not in your plan')).toBeInTheDocument();
+    expect(within(opus).queryByText('Needs credits')).toBeNull();
+    expect(within(opus).queryByRole('button')).toBeNull();
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use.');
+  });
+
+  it('with an empty balance, asks the owner for funds as well', async () => {
+    const balance = { usd: 0, canConsume: false, alert: 'depleted' };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: false, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use and add funds.');
+  });
+
+  it('asks a role that may add funds itself only for the setting', async () => {
+    const balance = { usd: 0, canConsume: false, alert: 'depleted' };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: false, billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use.');
+  });
+
+  it('keeps the owner\'s Use balance on the same row', async () => {
+    const opus = await open({ reachable: true, isBillingOwner: true, plan: offPlan }, /Claude Opus 5\.5/);
+    expect(within(opus).getByRole('button', { name: 'Use balance' })).toBeInTheDocument();
+  });
+});
+
 describe('ModelSelect on Free: a row the wallet locks names the plan that includes it', () => {
   // A Free org with an empty wallet: auth locks priced models with no reason,
   // never model_not_in_tier.
@@ -142,7 +211,7 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
     modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro' },
   };
   const openFree = async (planValue = plan('free'), { isBillingOwner = true } = {}) => {
-    const usage = { reachable: true, isBillingOwner, plan: planValue };
+    const usage = { reachable: true, isBillingOwner, plan: planValue, ...(isBillingOwner ? {} : { walletCanConsume: false }) };
     render(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
         <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, FREE_META)} />
@@ -205,14 +274,22 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
   });
 
   it.each([
-    ['no plan on the read', null, true, true],
-    ['a team organization', plan('free'), false, true],
-    ['a member of a personal organization who is not its billing owner', plan('free'), true, false],
-  ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal, isBillingOwner) => {
+    ['no plan on the read', null, true],
+    ['a team organization', plan('free'), false],
+  ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal) => {
     account.current = { ...account.current, orgIsPersonal: personal };
-    const { glm } = await openFree(planValue, { isBillingOwner });
+    const { glm } = await openFree(planValue);
     expect(within(glm).getByText('Needs credits')).toBeInTheDocument();
     expect(within(glm).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(within(glm).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
+  });
+
+  it('keeps Needs credits for a member who cannot add funds, with no button, and says on hover to ask an admin', async () => {
+    const { glm, opus } = await openFree(plan('free'), { isBillingOwner: false });
+    for (const row of [glm, opus]) {
+      expect(within(row).getByText('Needs credits')).toBeInTheDocument();
+      expect(within(row).queryByRole('button')).toBeNull();
+      expect(row).toHaveAttribute('title', 'Ask an admin of your organization to add funds.');
+    }
   });
 });

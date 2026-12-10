@@ -2,16 +2,10 @@ import type { CliVersionRead, FactoryCliVersions } from '../../shared/factory-cl
 import { sanitizedParentEnv } from '../agent-env';
 import { readClaudeCodeVersion, readCliVersion } from '../coding-mode';
 import { lookUpOnPath, primeLoginShellPath } from '../uv-paths';
+import { codexVersionFromOutput } from './claude-cli';
 
 /* Short, because the Factory health pane waits on both reads as it opens. */
 const CLI_VERSION_TIMEOUT_MS = 3000;
-
-/* Codex prints a name before its version, as in "codex-cli 0.173.0", so this
-   takes the first x.y.z anywhere on the first line. */
-function codexVersionFromOutput(stdout: string): string | null {
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(stdout.split(/\r?\n/, 1)[0] ?? '');
-  return match ? `${match[1]}.${match[2]}.${match[3]}` : null;
-}
 
 /* `cmd` on the login shell's PATH: not_installed when the lookup finds it
    isn't there, and failed when the lookup itself fails, since whether it is

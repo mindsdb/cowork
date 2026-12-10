@@ -24,3 +24,16 @@ describe('TrackingRefusal', () => {
     );
   });
 });
+
+describe('TrackingRefusal for a member who cannot add funds', () => {
+  it('asks an admin to add funds and offers no link', () => {
+    render(
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: false, walletCanConsume: false } }}>
+        <TrackingRefusal error={{ code: CREDITS_REQUIRED_CODE }} />
+      </HubUsageContext.Provider>,
+    );
+
+    expect(screen.getByText('Viewer analytics need credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

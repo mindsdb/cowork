@@ -7,7 +7,8 @@ import { host } from '../../../platform/host';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../../hooks/useLogout';
 import { useMindsOrgs } from '../../hooks/useMindsOrgs';
-import { organizationLabel, orgDisplayName } from '../../../../shared/minds-orgs';
+import { useOrgBrandingName } from '../../hooks/useOrgBrandingName';
+import { activeOrganizationLabel } from '../../lib/orgSharing';
 import { accountInitials } from '../../lib/accountUser';
 import { MINDS_CONSOLE_HOME_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 import { Section, SettingsSectionPanel } from './settingsLayout';
@@ -130,10 +131,8 @@ export default function AccountSection({ isSsoConnected = false, ssoError = '', 
     'border border-solid rounded-card backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden';
   const CARD = `${CARD_BASE} border-line bg-surface-glass`;
 
-  // Through `organizationLabel` so this row and the account menu cannot
-  // disagree, and so a personal organization does not flash `Personal` and then
-  // swap to auth's long generated label once the listing lands (ENG-2109).
-  const orgName = organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(accountUser?.org, sharedTranslator('app'));
+  const brandingOrgName = useOrgBrandingName();
+  const orgName = activeOrganizationLabel(activeOrg, accountUser, brandingOrgName, sharedTranslator('app'));
 
   // Names the organization and account, as the account menu's console links do
   // (ENG-3274), so the console opens on the organization shown here rather

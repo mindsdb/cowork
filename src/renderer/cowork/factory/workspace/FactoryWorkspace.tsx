@@ -4,16 +4,21 @@ import { ChevronLeft, ChevronRight, Columns2, PanelLeftClose, PanelRightClose, B
 import { useTranslation } from '../../../lib/i18n';
 import { tabKeyTarget } from '../../components/doc/tabKeyTarget';
 import StatusDot from '../../components/collection/StatusDot';
+import { useToastManager } from '../../components/ui/Toast';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { dialogOwnsFactoryKeys, factoryTerminalOwnsControl } from '../keys/factoryKeys';
 import type { AgentGroup } from '../inbox/inboxModel';
 import { Icon } from '../../components/ui/Icon';
-import { shortcut } from '../../lib/shortcutLabel';
+import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
+import { onClosingSaveFailure, type ClosingSaveFailure } from '../library/closingSaveFailures';
+import { useTabEditMarks, type PageEditMark } from '../library/pageEditMarks';
+import { tabEditSave } from '../library/pageEditSaves';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
 import { FACTORY_ROW_GLYPHS, START_WORK_SHORTCUT, useFactoryRowLabels } from './FactorySideBar';
 import { FactoryStartColumn } from './FactoryStartColumn';
 import { ResizeHandle } from './ResizeHandle';
 import type { FactoryPage, FactoryWorkspaceProps } from './types';
+import { WorkspaceTabContext } from './workspaceTabContext';
 import { PanelLookProvider, type PanelLook } from './panelVisible';
 import { routeKey, selectedTab, type WorkspaceRoute } from './workspaceModel';
 import './factory-workspace.css';
@@ -21,6 +26,39 @@ import './factory-workspace.css';
 const GLYPHS = { welcome: House, inbox: List, agents: List, library: FACTORY_ROW_GLYPHS.library,
   start: Plus, workItem: SquareMenu, page: Book };
 const TAB_DRAG = 'application/x-factory-workspace-tab';
+
+/* A dot after the label of a tab that holds a page edit with unsaved text,
+   or a save on its way. Its words, the page bar's own, are the tab's
+   description, so the tab keeps its title alone as its name. */
+function EditMark({ id, mark }: { id: string; mark: PageEditMark }) {
+  const { t } = useTranslation('artifacts');
+  const words = t(mark === 'saving' ? 'revisionBar.saving' : 'revisionBar.unsaved');
+  return <>
+    <span className="factory-workspace__tab-mark" title={words} aria-hidden="true" />
+    <span id={id} hidden>{words}</span>
+  </>;
+}
+
+/* Shows each closing save that failed once its page's editor was gone as a
+   toast that names the page. It mounts only while a failure waits, so a
+   workspace mounted without the app's ToastProvider, as a test of its keys
+   mounts one, needs a provider only when such a save fails. Each toast
+   takes its failure's id, so a second run of the effect, as React's
+   development remount runs it, shows it once. */
+function ClosingSaveToasts({ failures, onShown }: {
+  failures: readonly ClosingSaveFailure[];
+  onShown: (shown: readonly ClosingSaveFailure[]) => void;
+}) {
+  const { t } = useTranslation('factoryLibrary');
+  const { add } = useToastManager();
+  useEffect(() => {
+    for (const failure of failures) {
+      add({ id: failure.id, title: t('edit.closingNotSaved', { title: failure.title }), type: 'warning' });
+    }
+    onShown(failures);
+  }, [failures, add, onShown, t]);
+  return null;
+}
 
 export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
   onStartWork, modeSwitch, startBox, coordinator, terminal, shown = true }: FactoryWorkspaceProps) {
@@ -90,6 +128,19 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
         case 'k': run = onOpenSearch; break;
         case 'b': run = onToggleSidebar; break;
         case 'n': run = onStartWork; break;
+        case 's': {
+          /* Cmd-S, or Ctrl-S off macOS, saves the active tab's page edit
+             while focus sits on the document's body or on the tab strip, as
+             it does after a mouse click on a tab. Inside a view, the editor
+             and the page take the key themselves. */
+          const target = event.composedPath()[0];
+          const outside = target === document.body || target === document.documentElement
+            || (target instanceof Element && target.closest('[data-factory-key-strip]') !== null);
+          const modifier = usesMacShortcuts() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+          const active = selectedTab(tabs.layout);
+          if (outside && modifier && active) run = tabEditSave(active.key);
+          break;
+        }
         case 'w': run = () => tabs.close(); break;
         case '[': run = () => tabs.history(-1); break;
         case ']': run = () => tabs.history(1); break;
@@ -104,8 +155,18 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
     return () => window.removeEventListener('keydown', handleKey, true);
   }, [keysActive, onOpenList, onOpenSearch, onToggleSidebar, onStartWork, tabs, toggleSplit]);
 
+  /* The closing saves that failed once their page's editor was gone, until
+     their toasts show. */
+  const [closingFailures, setClosingFailures] = useState<readonly ClosingSaveFailure[]>([]);
+  useEffect(() => onClosingSaveFailure(failure => setClosingFailures(waiting => [...waiting, failure])), []);
+  const closingFailuresShown = useCallback((shown: readonly ClosingSaveFailure[]) => {
+    setClosingFailures(waiting => waiting.filter(failure => !shown.includes(failure)));
+  }, []);
+
   const tabId = (key: string) => `${id}-tab-${key}`;
   const panelId = (key: string) => `${id}-panel-${key}`;
+  const markId = (key: string) => `${id}-mark-${key}`;
+  const editMarks = useTabEditMarks();
   const focusedTab = useRef<string | null>(null);
   const previousSelection = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -152,6 +213,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
                   {pane.tabs.map((tab, at) => {
                     const origin = tab.history[0];
                     const selected = tab.key === pane.active;
+                    const mark = editMarks.get(tab.key);
                     return (
                       <div role="presentation" className="factory-workspace__tab-wrap" data-selected={selected} key={tab.key}
                         draggable onDragStart={event => {
@@ -162,6 +224,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
                         onDragEnd={() => setDragging(null)}>
                         <button type="button" className="factory-workspace__tab" id={tabId(tab.key)} role="tab"
                           aria-selected={selected} aria-controls={panelId(tab.key)} tabIndex={selected ? 0 : -1}
+                          aria-describedby={mark ? markId(tab.key) : undefined}
                           title={title(origin)} onFocus={() => { focusedTab.current = tab.key; tabs.focus(index, tab.key); }} onClick={() => tabs.focus(index, tab.key)}
                           onKeyDown={event => {
                             const to = tabKeyTarget(event.key, at, pane.tabs.length, false);
@@ -170,6 +233,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
                             focusTab(index, pane.tabs[to].key);
                           }}>
                           {face(origin)}<span className="factory-workspace__tab-label">{title(origin)}</span>
+                          {mark && <EditMark id={markId(tab.key)} mark={mark} />}
                         </button>
                         <button type="button" className="icon-btn factory-workspace__close" tabIndex={selected ? 0 : -1}
                           aria-label={`${t('workspace.closeTab')} · ${title(origin)}`}
@@ -205,13 +269,15 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
               hidden={!visible} role="tabpanel" id={panelId(tab.key)} aria-labelledby={tabId(tab.key)} data-factory-look={`tab:${tab.key}`}
               data-factory-key-view={keysActive && active ? '' : undefined}
               onFocusCapture={() => { focusedTab.current = tab.key; tabs.focus(index, tab.key); }} onPointerDownCapture={() => tabs.focus(index, tab.key)}>
-              {child && <div className="factory-workspace__breadcrumb">
-                <span>{title(origin)}</span><Icon of={ChevronRight} size={12} /><span>{describeRoute?.(route)?.breadcrumb ?? title(route)}</span>
-              </div>}
-              {itemRoot && <div className="factory-workspace__work-item" hidden={child}>
-                {child ? slot(origin, { ...context, active: false, visible: false }) : slot(route, context)}
-              </div>}
-              {(!itemRoot || child) && slot(route, context)}
+              <WorkspaceTabContext.Provider value={tab.key}>
+                {child && <div className="factory-workspace__breadcrumb">
+                  <span>{title(origin)}</span><Icon of={ChevronRight} size={12} /><span>{describeRoute?.(route)?.breadcrumb ?? title(route)}</span>
+                </div>}
+                {itemRoot && <div className="factory-workspace__work-item" hidden={child}>
+                  {child ? slot(origin, { ...context, active: false, visible: false }) : slot(route, context)}
+                </div>}
+                {(!itemRoot || child) && slot(route, context)}
+              </WorkspaceTabContext.Provider>
             </div>;
           }))}
           {split && <ResizeHandle label={t('workspace.resizePanes')} vertical min={20} max={80}
@@ -245,6 +311,7 @@ export function FactoryWorkspace({ tabs, renderRoute, describeRoute, keysActive,
           value={terminalPanelHeight} step={TERMINAL_HEIGHT.step} onChange={terminalHeight.set} />
         <div className="factory-workspace__terminal" onFocusCapture={() => { focusedTab.current = null; }} style={{ height: terminalPanelHeight }}>{terminal}</div>
       </>}
+      {closingFailures.length > 0 && <ClosingSaveToasts failures={closingFailures} onShown={closingFailuresShown} />}
     </div>
   );
 }

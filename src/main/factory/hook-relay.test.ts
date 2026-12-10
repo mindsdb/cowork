@@ -4,10 +4,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { createServer } from 'node:http';
 import { createConnection, createServer as createSocketServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
-  canHostHookRelay, clientStart, HOOK_FRAME_MARKER, type HookRelay, keepWarmHookShim, reinstallHookShim, startHookRelay,
+  canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim,
+  reinstallHookShim, startHookRelay,
 } from './hook-relay';
+import type { HookRunEnd } from './cowork-hook';
+import { installHookShim } from './hook-shim';
+import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
 vi.mock('node:inspector', () => ({ url: () => inspectorState.url }));
@@ -72,7 +76,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
         join(__dirname, '../../../scripts/factory-hook-relay-client.m'), '-o', peerChecker]);
     } else {
       // The macOS native client uses getpeereid. Exercise framing on hosts that can't build it.
-      writeFileSync(peerChecker, '#!/bin/sh\nexit 42\n', { mode: 0o700 });
+      writeFileSync(peerChecker, `#!/bin/sh\nexit ${42 + HOOK_FRAME_MARKER[3]}\n`, { mode: 0o700 });
     }
   }, 30_000);
 
@@ -152,8 +156,90 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(await response(client)).toBe(ACCEPTED + decision);
     expect(seen).toEqual([{
       sessionId: 'one', event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: null,
-      toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
+      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
     }]);
+  });
+
+  /* Cowork's tool gate: Claude Code checks a tool's permission only once its
+     PreToolUse answers, so Cowork's Enter on its way to the pty lands before
+     any dialog that check opens. */
+  it("answers a PreToolUse once the tap's wait settles, and posts nothing to the sidecar", async () => {
+    await relay.stop();
+    let land: () => void = () => undefined;
+    const receipt = new Promise<void>((resolve) => { land = resolve; });
+    relay = await startHookRelay(home, peerChecker, (_sessionId, hook) => (hook.event === 'PreToolUse' ? receipt : undefined));
+    const posted: string[] = [];
+    sidecar.on('request', (req, res) => { posted.push(String(req.url)); req.resume(); res.end('{}'); });
+    const client = createConnection(relay.socketPath);
+    let answered = false;
+    const answer = response(client).then((text) => { answered = true; return text; });
+    client.write(frame(folder, 'PreToolUse'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(answered).toBe(false);
+    land();
+    expect(await answer).toBe(ACCEPTED);
+    expect(posted).toEqual([]);
+  });
+
+  /* The counter clears a call's mark once its ask closed: Claude Code
+     applies a decision, or aborts the hook as the user denies the dialog in
+     the tab. A hook that ends with no decision leaves the dialog to the
+     user. */
+  it("hands its tap how each hook's run ended: with a decision, by Claude Code leaving first, or with no decision", async () => {
+    await relay.stop();
+    const ends: Array<Promise<HookRunEnd>> = [];
+    relay = await startHookRelay(home, peerChecker, (_sessionId, _hook, end) => { ends.push(end); });
+    const decision = '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}}}';
+    const answers = [decision, '{}', null];
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => { held = resolve; });
+    sidecar.on('request', (req, res) => {
+      req.resume();
+      const answer = answers.shift();
+      if (answer === null) held();
+      else res.end(answer);
+    });
+    const decided = createConnection(relay.socketPath);
+    decided.write(frame(folder, 'PermissionRequest'));
+    expect(await response(decided)).toBe(ACCEPTED + decision);
+    const empty = createConnection(relay.socketPath);
+    empty.write(frame(folder, 'PermissionRequest'));
+    await response(empty);
+    const cancelled = createConnection(relay.socketPath);
+    cancelled.write(frame(folder, 'PermissionRequest'));
+    await holding;
+    cancelled.destroy();
+    await vi.waitFor(() => expect(ends).toHaveLength(3));
+    expect(await Promise.all(ends)).toEqual(['answered', 'no_decision', 'cancelled']);
+  });
+
+  it('answers a PreToolUse after ENTER_RECEIPT_WAIT_MS when the wait never settles, and logs a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await relay.stop();
+      relay = await startHookRelay(home, peerChecker, () => new Promise<void>(() => undefined));
+      const client = createConnection(relay.socketPath);
+      const started = performance.now();
+      client.write(frame(folder, 'PreToolUse'));
+      expect(await response(client)).toBe(ACCEPTED);
+      const took = performance.now() - started;
+      expect(ENTER_RECEIPT_WAIT_MS).toBe(1_000);
+      expect(took).toBeGreaterThanOrEqual(ENTER_RECEIPT_WAIT_MS - 5);
+      expect(took).toBeLessThan(ENTER_RECEIPT_WAIT_MS + 1_000);
+      expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)).event)).toContain('factory_hook_relay_enter_wait_bound');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* The pty host refuses Cowork's Enter from ENTER_WRITE_WINDOW_MS after it
+     registers, so an Enter whose receipt the relay stopped waiting for, or
+     whose PreToolUse Claude Code stopped waiting for, never reaches the
+     pty, and its receipt has the rest of the bound to come back. */
+  it("gives Cowork's Enter a write window inside the relay's bound and the hook's timeout", () => {
+    expect(ENTER_WRITE_WINDOW_MS).toBeGreaterThan(0);
+    expect(ENTER_RECEIPT_WAIT_MS - ENTER_WRITE_WINDOW_MS).toBeGreaterThanOrEqual(200);
+    expect(ENTER_RECEIPT_WAIT_MS).toBeLessThan(TOOL_GATE_HOOK_TIMEOUT_SECONDS * 1_000);
   });
 
   it("stamps a hook with its client's wall start, not the relay's accept", async () => {
@@ -189,6 +275,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
   it.each([
     ['mismatched UID', 'exit 1'],
     ['older executable', 'exit 0'],
+    ['a client from before the frame version, which answers 42 whatever frame it writes', 'exit 42'],
     ['unavailable checker', ''],
     ['unresponsive checker', 'exec /bin/sleep 10'],
   ])('never forwards a frame with %s', async (_reason, command) => {
@@ -241,6 +328,13 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     });
 
     const args = (socketPath: string) => [socketPath, cold, '/helper/cowork-hook.js', 'claude', folder];
+
+    it('answers --check-peer with 42 plus the frame version it writes, for a peer of this account', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      /* Node hands a child its piped stdin as one end of a socket pair, so
+         the peer is this process. */
+      expect(await runClient(peerChecker, ['--check-peer'], '')).toEqual({ stdout: '', code: 42 + HOOK_FRAME_MARKER[3] });
+    });
 
     it('forwards a permission hook to the warm relay and prints its answer, with no cold run', async ctx => {
       if (compilerMissing) ctx.skip(compilerMissing);
@@ -315,6 +409,70 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     });
   });
 
+  describe("the account's hook command at a sidecar's start", () => {
+    /* Each cold-path warning installWarmHookShim logged, by event. */
+    const coldWarnings = (warn: MockInstance<typeof console.warn>) => warn.mock.calls
+      .map(([line]) => JSON.parse(String(line)) as { event: string; log_level: string; logger: string })
+      .filter((line) => line.event.startsWith('factory_hook_relay_cold_'));
+    const shim = () => readFileSync(join(home, 'bin', 'cowork-hook'), 'utf8');
+    let warn: MockInstance<typeof console.warn>;
+    /* Vitest's worker runs with `--require`, which reads as instrumentation,
+       so each test runs as desktop main does, with none. */
+    const workerExecArgv = process.execArgv;
+
+    beforeEach(async () => {
+      /* The sidecar's start installs the cold command first, then asks for
+         the warm one (server-process.ts). */
+      await relay.stop();
+      installHookShim(home);
+      for (const name of ['NODE_DEBUG', 'NODE_DEBUG_NATIVE', 'NODE_OPTIONS', 'NODE_REPL_EXTERNAL_MODULE', 'NODE_V8_COVERAGE',
+        'ELECTRON_ENABLE_LOGGING', 'ELECTRON_LOG_FILE', 'DYLD_INSERT_LIBRARIES', 'DYLD_LIBRARY_PATH', 'DYLD_FRAMEWORK_PATH']) {
+        vi.stubEnv(name, '');
+      }
+      process.execArgv = [];
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warn.mockRestore();
+      vi.unstubAllEnvs();
+      process.execArgv = workerExecArgv;
+    });
+
+    it('installs the relay form with a client that answers the frame version', async () => {
+      const warm = await installWarmHookShim(home, undefined, peerChecker);
+      expect(warm).toBeDefined();
+      relay = warm!;
+      expect(shim()).toContain(relay.socketPath);
+      expect(coldWarnings(warn)).toEqual([]);
+    });
+
+    it('keeps the cold command, starts no relay and names the cause, for a client from before the frame version', async () => {
+      const older = join(home, 'older-client');
+      writeFileSync(older, '#!/bin/sh\nexit 42\n', { mode: 0o700 });
+      expect(await installWarmHookShim(home, undefined, older)).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(shim()).toContain('ELECTRON_RUN_AS_NODE=1');
+      expect(existsSync(relay.socketPath)).toBe(false);
+      expect(coldWarnings(warn)).toEqual([
+        { event: 'factory_hook_relay_cold_stale_client', log_level: 'WARNING', logger: 'main.factory.hook-relay' },
+      ].map((line) => expect.objectContaining(line)));
+    });
+
+    it('names a missing client as the cause', async () => {
+      expect(await installWarmHookShim(home, undefined, join(home, 'no-client'))).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(coldWarnings(warn).map((line) => line.event)).toEqual(['factory_hook_relay_cold_no_client']);
+    });
+
+    it('names Node instrumentation as the cause', async () => {
+      vi.stubEnv('NODE_OPTIONS', '--require=instrumentation');
+      expect(await installWarmHookShim(home, undefined, peerChecker)).toBeUndefined();
+      expect(shim()).not.toContain('hook.relay');
+      expect(coldWarnings(warn).map((line) => line.event)).toEqual(['factory_hook_relay_cold_instrumentation']);
+    });
+  });
+
   it('leaves the running relay in place on a second startup', async () => {
     await expect(startHookRelay(home)).rejects.toThrow('live hook relay');
     expect(statSync(relay.socketPath).isSocket()).toBe(true);
@@ -341,6 +499,43 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     const cold = readFileSync(shim, 'utf8');
     expect(cold).not.toContain(relay.socketPath);
     expect(cold).toContain('ELECTRON_RUN_AS_NODE=1');
+  });
+
+  /* Codex runs `cowork-hook codex` for its lifecycle events; both forms
+     exit 0 with no output and send the sidecar nothing. The relay form runs
+     only where the native client builds: production installs that form only
+     beside the built client, and the stand-in client above exits 42. */
+  describe('a Codex hook', () => {
+    let helper: string;
+
+    beforeAll(() => {
+      const compiled = join(tools, 'compiled');
+      execFileSync(join(__dirname, '../../../node_modules/.bin/tsc'), [
+        '--outDir', compiled, '--rootDir', join(__dirname, '../..'), '--module', 'commonjs', '--target', 'es2022',
+        '--moduleResolution', 'node', '--esModuleInterop', '--skipLibCheck', '--noCheck', join(__dirname, 'cowork-hook.ts'),
+      ]);
+      helper = join(compiled, 'main', 'factory', 'cowork-hook.js');
+    }, 60_000);
+
+    async function runsQuietly(install: () => void): Promise<void> {
+      let requests = 0;
+      sidecar.on('request', (_req, res) => { requests += 1; res.end('{}'); });
+      const input = JSON.stringify({ hook_event_name: 'SessionStart', session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
+      install();
+      const shim = join(home, 'bin', 'cowork-hook');
+      expect(execFileSync(shim, ['codex'], { input, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } })).toBe('');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(requests).toBe(0);
+    }
+
+    it('exits 0 quietly in the relay form', async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      await runsQuietly(() => installHookShim(home, process.execPath, helper, { client: peerChecker, socketPath: relay.socketPath }));
+    });
+
+    it('exits 0 quietly in the cold form', async () => {
+      await runsQuietly(() => installHookShim(home, process.execPath, helper));
+    });
   });
 });
 

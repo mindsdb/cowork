@@ -8,6 +8,7 @@
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { PageHeader } from '../../components/collection';
@@ -18,6 +19,7 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askProjectionKey, isAgentQuestion, isOpenMemoryChange, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
+import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { NotificationAsk } from './NotificationAsk';
 import { RestoreCard } from './RestoreCard';
@@ -44,7 +46,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   navigationActive?: boolean;
   projectName?: (id: string) => string | undefined;
 }) {
-  const { asks, answer, load } = inbox;
+  const { asks, load } = inbox;
+  /* Every card here, on the list and on a work item's page, answers as the
+     Inbox: Anton's answer route records an answer sent with this source as
+     answered in the Inbox, and any other as answered in the agent's tab. */
+  const answer: AnswerAsk = (askId, body, shownChecks, branch, worktree, codexCheckouts) =>
+    inbox.answer(askId, body, shownChecks, branch, worktree, codexCheckouts, { source: ANSWER_SOURCE_INBOX });
   const rulesRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation('factoryInbox');
   const onLaunchOutcome = useLaunchOutcome(agent => {
@@ -89,7 +96,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       <PageHeader crumbs={[{ label: t('inbox'), onClick: inbox.showList }]}
         title={t('notifications.banner.coordinator', { ns: 'factory', project: projectName?.(target.projectId) ?? target.projectId })} />
       <div className="px-8 flex flex-col gap-4">
-        {target.sessionId && <p>{session ? agentLine(t, session) : target.sessionId}</p>}
+        {target.sessionId && <p>{session ? agentLine(t, session, models) : target.sessionId}</p>}
         {target.askId && storeKey !== undefined && <NotificationAsk target={target} asks={asks} answer={answer}
           agentRow={() => session} onOpenPage={onOpenPage} />}
       </div>
@@ -118,7 +125,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} navigationActive={navigationActive}>
+      onOpenPage={onOpenPage} navigationActive={navigationActive} models={models}>
       {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
       {load.stale && <InboxLoadLine load={load} hasEntries />}

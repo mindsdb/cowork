@@ -1,6 +1,6 @@
 /*
- * What the window and desktop main share about a Claude Code agent that a go
- * launches in a Cowork tab: the launch's answer, the agent's Terminal output
+ * What the window and desktop main share about a Claude Code or Codex agent
+ * that a go launches in a Cowork tab: the launch's answer, the agent's Terminal output
  * and the preload's `factoryLaunch` member. src/main/factory/launcher.ts makes
  * the launch; the agent's page is in src/renderer/cowork/factory/agent/.
  */
@@ -12,9 +12,9 @@ import {
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
+  type HostedHarness, type LaunchFailedReason, type MemoryLevel, type RelaunchRefusal,
 } from './factory-contract';
-import type { LaunchCheck } from './factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
 
 /* Why a launch started nothing. */
@@ -37,9 +37,50 @@ export interface LaunchOptions {
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
   readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  /* The context the window ran the checks with, so the go runs them the same way. */
+  readonly checkContext?: LaunchCheckContext;
   /* The work item's branch, for an agent whose first start makes it. Desktop
      main makes it after the checks and before the go check. */
   readonly branch?: BranchTarget;
+  /* The hosted harness the go's pick names, so the checks look for its CLI.
+     Absent means Claude Code. The sidecar refuses a go whose pick differs. */
+  readonly harness?: HostedHarness;
+  /* A Codex tab's repository checkouts (CodexCheckout). Desktop main reads
+     Codex's config for them before the go: one Codex doesn't trust refuses
+     the launch, and one with no entry is a warning the window
+     acknowledges. */
+  readonly codexCheckouts?: readonly CodexCheckout[];
+}
+
+/* A repository checkout a Codex tab's launch names before the go, as the
+   Project names it or as a next-agent ask's agent_folder does. With one
+   checkout, desktop main reads Codex's config as the spawn will
+   (codexFirstRead() in launcher.ts). */
+export interface CodexCheckout {
+  /* The checkout's folder (isCheckoutPath). */
+  readonly path: string;
+  /* The ref the go makes the agent's worktree at: agent_folder's base_ref,
+     or the base branch of the repository the go makes it from. null when
+     the go works in `path` itself, as an in-place writer does and as a
+     checkout with no remote runs, or the window doesn't know the ref. */
+  readonly baseRef: string | null;
+  /* Whether the go copies into that worktree the ignored files the
+     checkout's .worktreeinclude lists, as it does for a work item's agent
+     and never for the coordinator. false with no baseRef. */
+  readonly includeCopy: boolean;
+}
+
+/* The most checkouts a launch or a preflight names, and the longest path. */
+export const CODEX_CHECKOUTS_MAX = 64;
+const CHECKOUT_PATH_MAX_CHARS = 4096;
+
+/* A repository checkout's folder as a Project stores it, which the sidecar
+   expands with Python's expanduser() before it makes a worktree there: an
+   absolute path, or `~` or a path under `~/`, with no `..` segment. */
+export function isCheckoutPath(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > CHECKOUT_PATH_MAX_CHARS || value.includes('\0')) return false;
+  if (!value.startsWith('/') && value !== '~' && !value.startsWith('~/')) return false;
+  return !value.split('/').includes('..');
 }
 
 export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string; readonly timedOut: boolean };
@@ -67,6 +108,10 @@ export type LaunchRefusal =
   | { readonly code: 'go_unanswered' }
   /* A step after the go check's yes failed; the ask stays open with this. */
   | { readonly code: 'launch_failed'; readonly reason: LaunchFailedReason }
+  /* The spawn's own read of the user's Codex config refused these checks
+     after the go check's yes, as a folder Codex doesn't trust: nothing
+     started, the sidecar reopened the ask, and Start makes a new go. */
+  | { readonly code: 'spawn_checks'; readonly checks: readonly LaunchCheck[] }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -107,7 +152,19 @@ export interface EngineAgentInfo {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
-  readonly harness?: 'claude_code';
+  /* Absent from an older shell's receipts, which ran only Claude Code. */
+  readonly harness?: HostedHarness;
+  /* A Codex tab's trust step: Codex opened with Cowork's hook definitions
+     and no start line. The Terminal shows the trust line with Start again,
+     running or exited, and never Resume. */
+  readonly trustStep?: boolean;
+  /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
+     no conversation id: the go's start line (the relaunch's pick_hint), which
+     the agent's own conversation starts with. The Terminal shows it with
+     Copy, so the user can paste it when the picker lists no conversation that
+     starts with it. null on every other Codex relaunch, and absent on a go
+     and on Claude Code. */
+  readonly pickHint?: string | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -115,7 +172,7 @@ export interface HostedAgentInfo {
   readonly flowAgent: string;
   /* null for the coordinator, which works on no work item. */
   readonly workItemId: string | null;
-  /* `claude --version` at the go, or null when it gave none. */
+  /* `claude --version` or `codex --version` at the go, or null when it gave none. */
   readonly claudeVersion: string | null;
   /* null: the harness default. */
   readonly model: string | null;
@@ -266,9 +323,14 @@ export interface FactoryLaunchBridge {
      from the user's files at each call, or null where hosted agents can't
      run. A shell from before the permission line answers null. */
   readPermission(request: PermissionReadRequest): Promise<PermissionReading | null>;
-  /* The checks for a Claude Code agent, run when the Start box or the
-     next-agent ask opens. */
-  preflight(): Promise<readonly LaunchCheck[]>;
+  /* The checks for a hosted agent on `harness` (Claude Code when absent),
+     run when the Start box or the next-agent ask opens. A Codex tab's
+     `checkouts` add the checks of Codex's config for them
+     (LaunchOptions.codexCheckouts); an older shell reads none. */
+  preflight(harness?: HostedHarness, checkouts?: readonly CodexCheckout[]): Promise<readonly LaunchCheck[]>;
+  /* The checks that depend on the project and agent a card starts. A shell
+     from before them has none. */
+  projectChecks?(context: LaunchCheckContext): Promise<readonly LaunchCheck[]>;
   /* Launches from the sidecar’s go. A branch approval first records the exact click in the branch transaction. */
   launch(askId: string, setupAction?: SetupAction, options?: LaunchOptions): Promise<LaunchResult>;
   /* The ask's held setup, or the branch refusal its last start got, so a
@@ -314,6 +376,13 @@ export interface FactoryLaunchBridge {
      them with `?.`. Resume relaunches an agent whose process exited without
      Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string): Promise<ResumeResult>;
+  /* Start again after a Codex tab's trust step: stops the trust process and
+     starts the agent with its start line, in the same Terminal. When this
+     run holds no tab of the agent, as after a restart, `launchSeq` names the
+     launch the agent row reads (InboxAgent.launch_seq), and the sidecar
+     decides whether that launch still owes its start line. An older shell
+     ignores it and answers not_found. */
+  startAgain?(sessionId: string, launchSeq?: number): Promise<ResumeResult>;
   /* The restore card for the current store, or null when none shows. */
   restoreCard?(): Promise<RestoreCard | null>;
   /* Closes the card until Cowork closes unexpectedly again. */

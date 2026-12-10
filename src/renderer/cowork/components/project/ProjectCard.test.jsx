@@ -84,3 +84,20 @@ describe.each([
     expect(screen.getByText(/Created by ana@acme\.com/)).toBeInTheDocument();
   });
 });
+
+// Schedules name their project only by id; the server sends no project name.
+describe.each([
+  ['ProjectCard', ProjectCard],
+  ['ProjectRow', ProjectRow],
+])('%s schedule count', (_name, Component) => {
+  const project = { id: 'p1', name: 'alpha', path: '/p/alpha' };
+  const scheduled = [
+    { id: 's1', title: 'Daily digest', projectId: 'p1' },
+    { id: 's2', title: 'Weekly report', projectId: 'p2' },
+  ];
+
+  it('counts the schedules whose projectId is the project', () => {
+    render(<Component project={project} tasks={[]} scheduled={scheduled} />);
+    expect(screen.getByText('1 schedule')).toBeInTheDocument();
+  });
+});

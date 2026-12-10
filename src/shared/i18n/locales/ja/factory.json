@@ -120,6 +120,7 @@
   "worktree": {
     "ports": "このワークツリーで使用できるポート: {ports}。",
     "busy": "{agent} がこのブランチのフォルダーで作業中です。待機状態になってから開始してください。",
+    "codexHolder": "{holder} のCodexは自身のターミナルで実行されています。ここで{agent}を開始するには、{holder}を終了してください。",
     "idle": "開始すると {agent} を停止し、このブランチのフォルダーを開きます。",
     "uncommitted": "{repo} の未コミットの変更: {files}",
     "checkFailed": "Cowork はワークツリーを確認できませんでした。再確認しています…",
@@ -129,6 +130,7 @@
     "moreFiles": "{count, plural, other {ほか # 件のファイル}}",
     "background": "{agent} がこのブランチのフォルダーでバックグラウンドタスクを実行中です。開始すると {agent} とともに停止します。",
     "resumeBusy": "{agent} がこのブランチのフォルダーで作業中です。待機状態になってから再開してください。",
+    "resumeCodexHolder": "{holder} のCodexは自身のターミナルで実行されています。ここでこのエージェントを再開するには、{holder}を終了してください。",
     "resumeFailed": "Cowork はこのエージェントにフォルダーを戻せませんでした。もう一度「再開」をお試しください。",
     "reconnecting": "Cowork に再接続しています… 入力した内容は、Cowork が応答し次第エージェントに届きます。",
     "refused": {
@@ -144,12 +146,15 @@
   },
   "handoff": {
     "approvePlan": "プランを承認",
+    "approvePlanQuestion": "{agent}のプランを承認しますか？",
     "estimate": "{low}～{high} 時間",
     "noteLimit": "4,000 文字以内で入力してください。",
     "openWorkItem": "作業項目を開く",
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "startNext": "{agent}を開始しますか？",
+    "startedOn": "{agent}を{harness}で開始しました。",
+    "openStarted": "{agent}を開く",
     "runsOn": "{agent} の実行環境",
     "startLine": "開始時の指示",
     "noReport": "レポートは作成されていません",
@@ -327,6 +332,7 @@
       "answered": "回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
+      "answeredInChat": "エージェントのチャットで回答済み",
       "withdrawn": "取り下げ済み",
       "answerUnconfirmed": "どちらの応答が適用されたか確認できませんでした",
       "restarted": "Coworkが再起動しました",
@@ -346,6 +352,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "planRevised": "プランが修正されました",
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
@@ -391,6 +398,16 @@
       "answeredSentence": "あなた: {answer} 調査結果に書き戻しました。",
       "closed": "この質問はすでに閉じています。",
       "fileRefused": "Coworkはこの調査結果のファイルに書き込めません。調査結果を開いて確認してください。"
+    },
+    "anton": {
+      "asks": "Antonからの質問：{question}",
+      "asked": "Antonが質問しました：{question}",
+      "waitsQuestion": "Antonはあと{minutes, plural, other {#分}}待ち、その後は回答なしでターンを終了します · 「時間を延長」で5分追加されます",
+      "waitsApproval": "Antonはあと{minutes, plural, other {#分}}待ち、その後は変更なしで続行します · 「時間を延長」で5分追加されます",
+      "moreTime": "時間を延長",
+      "moreTimeFailed": "Coworkは時間を延長できませんでした。",
+      "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
+      "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
     }
   },
   "reader": {
@@ -470,7 +487,7 @@
     },
     "harness": {
       "claude_code": "Claude Code",
-      "codex_tab": "Codex · 自分のサインイン",
+      "codex_tab": "Codex · 自分のアカウント",
       "codex_engine": "Codex · MindsHub",
       "anton": "Anton"
     },
@@ -498,7 +515,7 @@
       "paths": {
         "claude_own_login": "Claude · 自分のサインイン",
         "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 自分のサインイン",
+        "codex_tab": "Codex · 自分のアカウント",
         "codex_engine": "Codex · MindsHub",
         "anton": "Anton"
       },
@@ -527,8 +544,9 @@
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
     "openFailed": "このエージェントを開けませんでした。",
-    "backgroundOff": "Coworkのタブではバックグラウンドセッションはオフです。/forkはサブエージェントを起動します。",
     "messagesUnchecked": "ほかのエージェントからのメッセージは、ここでは確認されずに届きます。",
+    "ownClaudeCode": "{agent}専用のClaude CodeがCoworkで実行されています。チャットには同じセッションがCoworkの言葉で表示されます。Coworkのタブではバックグラウンドセッションはオフです。/forkはサブエージェントを起動します。",
+    "ownCodex": "自分のアカウントで動く{agent}専用のCodexがCoworkで実行されています。チャットには同じセッションがCoworkの言葉で表示されます。",
     "chat": "チャット",
     "terminal": "ターミナル",
     "find": {
@@ -549,8 +567,14 @@
     "ended": "終了しました",
     "resume": "再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
+    "trustHooks": "/hooksでCoworkのフックを信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
+    "startAgain": "もう一度開始",
+    "startAgainFailed": "このエージェントをもう一度開始できませんでした。",
+    "pickHint": "Codexの選択画面では、この行で始まる会話がこのエージェントの会話です。該当する会話がない場合、このエージェントの開始行は実行されていません。Escキーを押してから貼り付けてください。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
+    "codex": "Codex",
+    "codexTopLine": "codex · {path}",
     "defaultModel": "既定のモデル",
     "ultracode": "ultracode",
     "worktree": "ワークツリー{path}（{commit}）",
@@ -573,6 +597,7 @@
   },
   "launch": {
     "before": "{agent}を開始する前に",
+    "codexNoSkills": "Codexのタブでは{agent}のFactoryスキルをまだ読み込めないため、{agent}はスキルなしで開始します。",
     "refused": "開始できません",
     "startAnyway": "このまま開始",
     "retry": "再試行",
@@ -581,6 +606,20 @@
     "checks": {
       "cli_missing": "このコンピューターにClaude Codeがインストールされていません",
       "cliMissingBody": "Claude Codeをインストールしてから再試行してください。CoworkがシェルのPATHでClaude Codeを見つけるまで開始できません。",
+      "codex_missing": "このコンピューターにCodex CLIがインストールされていません",
+      "codexMissingBody": "Codex CLIをインストールしてから再試行してください。CoworkがシェルのPATHでCodex CLIを見つけるまで開始できません。",
+      "codex_below_minimum": "このタブを完全に記録するにはCodexを更新してください",
+      "codex_folder_untrusted": "Codexがこのリポジトリを信頼していません",
+      "codexFolderUntrustedBody": "Codexは信頼していないフォルダーのルールを読み込まないため、git pushとghの書き込みの前にCoworkが送る確認が届きません。Codexでリポジトリを信頼してから再試行してください。",
+      "codex_folder_trust_unknown": "タブが開くときに、Codexがこのリポジトリを信頼するかどうか尋ねます。「Trust and continue」を選んでください。選ばないと、git pushとghの書き込みの前にCoworkが送る確認が届きません。",
+      "codex_project_config_untrusted": "{file}が{name}を追加していますが、Codexはまだこのリポジトリを信頼していません",
+      "codexProjectConfigUntrustedBody": "Codexは信頼しているリポジトリでのみそのサーバーを読み込むため、それまでCoworkはそのサーバーに先に確認させることができません。Codexでリポジトリを開いて「Trust and continue」を選んでから再試行してください。",
+      "codex_project_server_url_private": "{file}が、シークレットを含む可能性のあるURLで{name}を追加しています",
+      "codexProjectServerUrlPrivateBody": "そのサーバーに先に確認させるには、CoworkがそのURLをコマンドラインでCodexに渡す必要がありますが、このMacの他のプログラムはそれを読み取れます。このURLにはユーザー名、クエリ、またはフラグメントがあり、シークレットを含む可能性があるため、Coworkは渡しません。自分のCodexのconfig.tomlでサーバーを定義してから再試行してください。",
+      "codex_server_name_unaddressable": "CoworkはCodexで{name}に先に確認させることができません",
+      "codexServerNameUnaddressableBody": "Codexの起動時の上書きは、英字、数字、_ - : @ / だけでできた名前にしか届きません。Codexのconfig.tomlで名前を変更するか無効にしてから再試行してください。",
+      "codex_server_name_reserved": "Codexのconfig.tomlに{name}という独自のサーバーがあります",
+      "codexServerNameReservedBody": "Codexはそれを同じ名前のCoworkのサーバーに統合してしまいます。config.tomlで自分のサーバーの名前を変更してから再試行してください。",
       "sidecar_waiting": "Coworkのサービスを待っています",
       "shellReadTitle": "Coworkはシェルの設定を読み取れませんでした",
       "shellReadExited": "{file}がコード{exit}で終了したため、{agent}は最小限の環境と起動時のPATHで開始します。",
@@ -588,10 +627,12 @@
       "shellReadEmpty": "{file}から環境を取得できなかったため、{agent}は最小限の環境と起動時のPATHで開始します。",
       "shellReadUnsupported": "Coworkがシェルの設定を読み取るのはmacOSだけなので、{agent}は最小限の環境と起動時のPATHで開始します。",
       "claude_version_unread": "CoworkはClaude Codeのバージョンを読み取れなかったため、{agent}の確認にはそのターミナルで答えます。",
+      "codexVersionUnread": "CoworkはCodexのバージョンを読み取れなかったため、このタブを完全に記録できない場合があります。",
       "claude_below_2_1_310": "サブエージェントとキャッシュ書き込みをすべて記録するには、Claude Codeを更新してください",
       "claude_below_2_1_337": "{agent}の確認に受信トレイから答えるには、Claude Codeの更新が必要です。",
       "effort_env_exported": "シェルがCLAUDE_CODE_EFFORT_LEVELを設定しているため、{agent}に選んだeffortより優先されます。",
-      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。"
+      "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
+      "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
@@ -621,17 +662,19 @@
       "config_unreadable": "Coworkがエージェントの権限設定を読み取れませんでした",
       "go_check_unanswered": "Coworkのサービスが時間内に応答しませんでした",
       "start_line_refused": "開始行がClaude Codeのコマンド名です",
-      "model_refused": "Claude Codeはこのモデル名を受け付けません",
-      "effort_refused": "Claude Codeはこのeffortを受け付けません",
-      "permission_mode_refused": "Claude Codeはこの権限モードを受け付けません",
+      "codexStartLineRefused": "開始行が空か、Codexが受け付けない文字を含んでいます",
+      "model_refused": "{cli}はこのモデル名を受け付けません",
+      "effort_refused": "{cli}はこのeffortを受け付けません",
+      "permission_mode_refused": "{cli}はこの権限モードを受け付けません",
       "agent_writes_code": "Coworkがワークツリーを用意するのは、コードを書かないエージェントだけです",
       "worktree_failed": "Coworkはワークツリーを用意できませんでした",
       "tokens_failed": "Coworkのサービスがセッションを登録しませんでした",
       "files_failed": "Coworkはセッションのファイルを書き込めませんでした",
-      "spawn_failed": "Claude Codeが開始しませんでした",
+      "spawn_failed": "{cli}が開始しませんでした",
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
-      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました"
+      "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます"
     }
   },
   "workspace": {
@@ -688,7 +731,7 @@
   "tray": {
     "button": "トレイ",
     "buttonNotes": "トレイ、{count, plural, other {# 件のメモ}}",
-    "buttonSent": "トレイ、送信済み {count} 件",
+    "buttonSent": "トレイ、{count, plural, other {送信済み # 件}}",
     "title": "トレイ",
     "notesTab": "メモ",
     "sentTab": "送信済み",
@@ -805,7 +848,6 @@
         "resolved": "解決済み"
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
-      "stoppedByHook": "あなたのフックが応答前に {agent} を止めました。{agent} は Cowork のメッセージを持ったままで、メモに対応するかもしれません。メモはトレイに戻りましたが、送り直すと二重に届く可能性があります。",
       "resolve": "解決済みにする",
       "takeBack": "トレイに戻す",
       "resolved": "解決済み"

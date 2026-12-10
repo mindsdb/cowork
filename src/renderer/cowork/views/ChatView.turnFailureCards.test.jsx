@@ -58,7 +58,7 @@ const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
    overrides it, `over` anything else. */
 const hubUsage = (free, over = {}) => ({
   reachable: true,
-  isBillingOwner: false,
+  isBillingOwner: true,
   freeTokens: { limit: 100, used: 20, remaining: 80, resetsAt: inHours(3), ...free },
   balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
   autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },

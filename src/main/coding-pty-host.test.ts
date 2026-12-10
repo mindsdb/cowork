@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 import { screenMessage } from './factory/claude-screen';
-import { OUT_SETTLE_MS, RESTORE_SETTLE_MS, promptHead } from './factory/restore-watch';
+import { OUT_SETTLE_MS, RESTORE_SETTLE_MS } from './factory/restore-watch';
+import { promptHead } from './factory/screen-skeleton';
 
 const spawnMock = vi.hoisted(() => vi.fn());
 vi.mock('node-pty', () => ({ spawn: spawnMock }));
@@ -165,6 +166,147 @@ describe('coding-pty-host', () => {
       expect(second.unread).toBeNull();
       expect(second.screen.cols).toBe(30);
       expect(rowsOf(second.screen)).toEqual(['three', '', '']);
+    });
+
+    /* A lone Enter that reaches a permission dialog approves it, and Claude
+       Code 2.1.337 makes the dialog live before it draws, so the host checks
+       its mirror once it parsed every chunk so far, right before it writes. */
+    describe("Cowork's Enter", () => {
+      const COLS = 40;
+      const rule = '─'.repeat(COLS);
+      const boxChunk = `\x1b[2J\x1b[H${rule}\r\n❯ fix the intro\r\n${rule}`;
+      const dialogChunk = `\x1b[2J\x1b[H${rule}\r\n Bash command\r\n touch q4-ran.txt\r\n Do you want to proceed?\r\n ❯ 1. Yes`;
+      const enter = (receiptId: string, flagged = true) => ({
+        type: 'write', data: '\r', receiptId, expiresAt: Date.now() + 10_000, ...(flagged && { enter: true }),
+      });
+      const receiptOf = (receiptId: string) => parentPort.postMessage.mock.calls.map(([message]) => message)
+        .find((message) => message.type === 'write-receipt' && message.receiptId === receiptId);
+
+      async function started(screen: boolean) {
+        const proc = fakePty();
+        spawnMock.mockReturnValue(proc);
+        parentPort.send({ ...START, cols: COLS, rows: 8, ...(screen && { screen: true }) });
+        await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
+        return proc;
+      }
+
+      it('refuses a flagged Enter while its mirror shows a dialog, writing nothing, and writes an unflagged one', async () => {
+        const proc = await started(true);
+        proc.emitData(dialogChunk);
+        parentPort.send(enter('e1'));
+        await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toBe(false);
+        expect(proc.write).not.toHaveBeenCalled();
+        parentPort.send(enter('e2', false));
+        expect(receiptOf('e2').writtenAt).toEqual(expect.any(String));
+        expect(proc.write.mock.calls).toEqual([['\r']]);
+      });
+
+      it('writes a flagged Enter on a box nothing blocks, reading the chunk that came right before it, and keeps later writes after it', async () => {
+        const proc = await started(true);
+        proc.emitData(dialogChunk);
+        proc.emitData(boxChunk);
+        parentPort.send(enter('e1'));
+        parentPort.send({ type: 'write', data: 'a' });
+        parentPort.send({ type: 'write', data: 'b', receiptId: 'w1', expiresAt: Date.now() + 10_000 });
+        await vi.waitFor(() => expect(receiptOf('w1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toEqual(expect.any(String));
+        expect(proc.write.mock.calls).toEqual([['\r'], ['a'], ['b']]);
+      });
+
+      it('writes a flagged Enter with no mirror, where the screen check before it held the send', async () => {
+        const proc = await started(false);
+        proc.emitData(dialogChunk);
+        parentPort.send(enter('e1'));
+        await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toEqual(expect.any(String));
+        expect(proc.write.mock.calls).toEqual([['\r']]);
+      });
+
+      describe('while its check waits', () => {
+        afterEach(() => {
+          vi.doUnmock('@xterm/headless');
+        });
+
+        /* A host whose mirror holds each check's parse until the test lets
+           it go, and throws on the chunk 'too much', as a mirror past its
+           limit does. */
+        async function startedHeld() {
+          const held: Array<() => void> = [];
+          vi.doMock('@xterm/headless', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('@xterm/headless')>();
+            class HeldTerminal extends actual.Terminal {
+              override write(data: string | Uint8Array, parsed?: () => void): void {
+                if (data === 'too much') throw new Error('write data discarded');
+                if (data === '' && parsed) held.push(() => super.write(data, parsed));
+                else super.write(data, parsed);
+              }
+            }
+            return { ...actual, Terminal: HeldTerminal };
+          });
+          vi.resetModules();
+          parentPort = new FakeParentPort();
+          Object.assign(process, { parentPort });
+          await import('./coding-pty-host');
+          const proc = await started(true);
+          proc.emitData(boxChunk);
+          return { proc, held };
+        }
+
+        /* The relay answers a PreToolUse that waits for the Enter's receipt
+           after a bound, and the launcher gives the Enter a deadline inside
+           it, so the host never writes the Enter after the relay let the
+           tool's permission check start. */
+        it('refuses the Enter at its deadline, with nothing written, writes the keys behind it in order, and writes nothing when the check answers late', async () => {
+          const { proc, held } = await startedHeld();
+          parentPort.send({ ...enter('e1'), expiresAt: Date.now() + 30 });
+          parentPort.send({ type: 'write', data: 'a' });
+          parentPort.send({ type: 'write', data: 'b', receiptId: 'w1', expiresAt: Date.now() + 10_000 });
+          expect(held).toHaveLength(1);
+          expect(proc.write).not.toHaveBeenCalled();
+          await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+          expect(receiptOf('e1').writtenAt).toBe(false);
+          expect(receiptOf('w1').writtenAt).toEqual(expect.any(String));
+          expect(proc.write.mock.calls).toEqual([['a'], ['b']]);
+          held[0]();
+          await new Promise((resolve) => { setTimeout(resolve, 20); });
+          expect(proc.write.mock.calls).toEqual([['a'], ['b']]);
+        });
+
+        it('refuses the Enter at once when its mirror goes, writes the keys that came meanwhile in order, and refuses a later Enter with no mirror to check', async () => {
+          const { proc, held } = await startedHeld();
+          parentPort.send(enter('e1'));
+          parentPort.send({ type: 'write', data: 'a' });
+          parentPort.send({ type: 'write', data: 'b', receiptId: 'w1', expiresAt: Date.now() + 10_000 });
+          expect(held).toHaveLength(1);
+          proc.emitData('too much');
+          expect(receiptOf('e1')?.writtenAt).toBe(false);
+          expect(receiptOf('w1')?.writtenAt).toEqual(expect.any(String));
+          expect(proc.write.mock.calls).toEqual([['a'], ['b']]);
+          expect(parentPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', where: 'screen' }));
+          parentPort.send(enter('e2'));
+          expect(receiptOf('e2')?.writtenAt).toBe(false);
+          expect(proc.write.mock.calls).toEqual([['a'], ['b']]);
+        });
+
+        it('keeps a second Enter behind the first, checks it once the keys before it went, and writes the keys after it last', async () => {
+          const { proc, held } = await startedHeld();
+          parentPort.send(enter('e1'));
+          parentPort.send({ type: 'write', data: 'a' });
+          parentPort.send(enter('e2'));
+          parentPort.send({ type: 'write', data: 'b' });
+          expect(held).toHaveLength(1);
+          held[0]();
+          await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+          expect(proc.write.mock.calls).toEqual([['\r'], ['a']]);
+          expect(held).toHaveLength(2);
+          expect(receiptOf('e2')).toBeUndefined();
+          held[1]();
+          await vi.waitFor(() => expect(receiptOf('e2')).toBeDefined());
+          expect(receiptOf('e2').writtenAt).toEqual(expect.any(String));
+          expect(proc.write.mock.calls).toEqual([['\r'], ['a'], ['\r'], ['b']]);
+        });
+      });
     });
 
     it('answers null, named no_mirror, when the start did not ask for it', async () => {

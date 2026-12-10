@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Check } from 'lucide-react';
-import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkKind } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
@@ -14,14 +13,15 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isPageQuestion } from '../asks/types';
+import { isAntonAsk, isPageQuestion } from '../asks/types';
 import { flowFor } from '../flow';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { StartCatalog } from '../start/StartPicks';
-import { HostedAgentTerminal } from './HostedAgentTerminal';
+import { HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { useKeptTerminal } from './keptTerminals';
+import { useRelaunch } from './useRelaunch';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 
 type Section = 'chat' | 'terminal' | 'messages';
@@ -72,32 +72,6 @@ function showSession(id: string) {
       void factoryLaunch.setVisible?.(id, false);
     }
   };
-}
-
-/*
- * Resume relaunches an agent whose process exited without Cowork asking, in
- * the same Terminal. A click keeps it off until desktop main's new launch
- * reaches the tab with its own launch sequence, so a second click can't ask
- * again; a refusal leaves a short line beside it.
- */
-function useResume(sessionId: string, launchSeq: number | undefined) {
-  const [attempt, setAttempt] = useState<{ launchSeq: number | undefined; state: 'pending' | 'failed' } | null>(null);
-  const sending = useRef(false);
-  const state = attempt && attempt.launchSeq === launchSeq ? attempt.state : null;
-  async function resume() {
-    if (sending.current || state === 'pending') return;
-    sending.current = true;
-    setAttempt({ launchSeq, state: 'pending' });
-    let ok = false;
-    try {
-      ok = (await factoryLaunch.resumeAgent?.(sessionId))?.ok === true;
-    } catch (error) {
-      diagnostic('renderer.factory', 'WARNING', 'resume_agent_failed', error);
-    }
-    sending.current = false;
-    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed' });
-  }
-  return { pending: state === 'pending', failed: state === 'failed', resume };
 }
 
 export function FactoryAgentTab(props: Props) {
@@ -212,7 +186,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
   }, [hostedVisible, sessionId]);
-  const resume = useResume(sessionId, hosted?.launchSeq);
+  /* A Codex tab whose newest launch still owes its start line, a trust step
+     or a Start again that failed to start, and whose process ended before
+     Cowork restarted: this run holds no tab of it, and its row stays in the
+     stopped group, so the Terminal offers Start again on the launch the row
+     names. */
+  const stoppedTrustStep = !hosted && registry === 'loaded' && row?.harness === 'codex_tab' && row.owes_start_line
+    && row.group === 'stopped' && row.launch_seq !== null ? row.launch_seq : undefined;
+  const resume = useRelaunch(sessionId, hosted?.launchSeq, 'resumeAgent');
+  const startAgain = useRelaunch(sessionId, hosted?.launchSeq, 'startAgain', stoppedTrustStep);
   const terminalKept = useKeptTerminal(terminalVisible && Boolean(hosted), Boolean(hosted));
 
   const retry = () => {
@@ -234,17 +216,20 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
     ?? (flowAgent === item?.flow_step ? item?.agent_step : null);
   const currentStepIndex = currentStep ? agentSteps.indexOf(currentStep) : -1;
   const ends = hosted && !hosted.running;
+  /* A Codex tab's trust step opened Codex with no start line, so its
+     Terminal offers Start again, running or exited, and never Resume. */
+  const trustStep = hosted?.trustStep === true && row?.group !== 'ended';
   /* End agent shows while the agent runs, and also after its process exited
-     without Cowork asking, since the agent still holds its worktree. Resume
-     shows beside it unless a records delete took the closed launch a Resume
-     relaunches. That delete drops the row's `resume` action
-     (`delete_session_records` in cowork-server's
-     cowork/factory/records_delete.py), and the sidecar answers every Resume
-     with 409 `not_resumable`. A delete while the process still ran keeps its
-     launch and the row's `resume`, so a Resume after its exit relaunches
-     the kept conversation. */
-  const exitedAlone = Boolean(ends && hosted.resumable) && row?.group !== 'ended';
-  const resumable = exitedAlone && !(row?.records_deleted && row.action_code !== 'resume');
+     without Cowork asking, or after its trust step's process exited, since
+     the agent still holds its worktree. Resume shows beside it unless a
+     records delete took the closed launch a Resume relaunches. That delete
+     drops the row's `resume` action (`delete_session_records` in
+     cowork-server's cowork/factory/records_delete.py), and the sidecar
+     answers every Resume with 409 `not_resumable`. A delete while the
+     process still ran keeps its launch and the row's `resume`, so a Resume
+     after its exit relaunches the kept conversation. */
+  const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
+  const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
   const state = ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
@@ -252,6 +237,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   /* This agent's open hand-offs, and the questions on the pages it wrote. */
   const cards = !engine && hasTerminal && inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask))
     && ask.project_id === item?.project_id && ask.work_item_id === workId && ask.session_id === sessionId);
+  /* An Anton agent's questions and write approvals, open and closed, whose
+     session is its chat. The tab's answers send no source, so the sidecar
+     records them as answered in the agent's tab. */
+  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId) : [];
   const openTerminal = () => setSelected('terminal');
   /* The Terminal stays mounted once it showed, so a switch away and back
      draws nothing again. A records delete clears an ended agent's output in
@@ -265,7 +254,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{t('agent.resumeFailed')}</span>}
-        {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.resume()}>
+        {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
@@ -289,7 +278,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         <Tab value="messages">{t('agent.messages')}</Tab>
       </TabList>
       {cards && <div className="mx-4 max-h-[45%] overflow-y-auto">
-        <FactoryAskCards retainStarts asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards retainStarts inAgentView asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
@@ -298,12 +287,19 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         {engine && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-            : <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
+          : <>
+            {antonCards.length > 0 && <div className="mx-4 mb-3">
+              <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
+                agentName={() => title} workItemTitle={() => item?.title} announce={focused && view === 'chat'} />
+            </div>}
+            <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>
+          </>}
       </TabPanel>
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="flex min-h-0 flex-1 flex-col [&[hidden]]:hidden">
-        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} focused={focused && terminalVisible} />}
+        {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
         {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
-        {!hosted && registry === 'loaded' && <p role="status">{t('agent.terminalUnavailable')}</p>}
+        {stoppedTrustStep !== undefined && <TrustStep startAgain={startAgain} />}
+        {!hosted && registry === 'loaded' && stoppedTrustStep === undefined && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
       </TabPanel>}

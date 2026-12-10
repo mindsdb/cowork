@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+  // Before the app loads: a signed-in owner of a personal organization (the
+  // token Home's plan offer reads), the chosen language, and a fresh sign-up
+  // from Desktop, which shows Home's welcome notice.
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    const sub = 'user-1';
+    const token = b64({ alg: 'none' }) + '.' + b64({
+      sub, name: 'Test Owner', email: 'owner@example.com',
+      activate_organization: JSON.stringify({ name: 'personal_' + sub, id: 'org-1' }),
+    }) + '.x';
+    window.antontron = { getAccessToken: async () => token };
+    localStorage.setItem('cowork.language', q.get('lang') || 'en');
+    if (q.get('welcome') !== '0') {
+      sessionStorage.setItem('anton.signupWelcome', JSON.stringify({ from: 'desktop', at: Date.now() }));
+    }
+  })();
+</script>
+</head>
+<body><div id="root"></div><script type="module" src="/main.tsx"></script></body></html>

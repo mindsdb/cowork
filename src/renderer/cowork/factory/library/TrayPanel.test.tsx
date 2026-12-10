@@ -147,6 +147,11 @@ const REFUSED: WorktreeCall<WorktreeAuthority> = { kind: 'refused', status: 409,
 const FAILED = 'Cowork couldn’t send your notes. If they left the tray, they come back about 2 minutes after the send, '
   + 'or once Cowork reconnects if that takes longer.';
 
+/* The returns cowork-server's sends list keeps for the Sent tab while their
+   notes are back in the tray: the ones whose message Cowork typed and
+   entered, and the ones the user took back with Back to tray. */
+const SENT_ROW_REASONS: readonly TrayReason[] = ['taken_back', 'stopped_by_hook', 'not_delivered', 'taken_back_by_user'];
+
 interface Sidecar {
   pages: Record<string, PageDetail>;
   notes: TrayNote[];
@@ -239,12 +244,19 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
       state.sendQueries.push(url.searchParams);
       const pageId = url.searchParams.get('page_id');
       sweep(pageId);
-      /* The sidecar's default lists open sends only, and `open=false` adds
-         the resolved ones and the ones the user took back. No other
-         returned send is listed. */
+      /* The sidecar's default lists open sends only. `open=false` adds the
+         resolved ones, and each returned send of SENT_ROW_REASONS while a
+         note it carried is in the tray and no newer send carried any of its
+         notes. No other returned send is listed. */
       const openOnly = url.searchParams.get('open') !== 'false';
+      const newerCarried = (row: TraySendRow, noteId: string) => state.sends.some(other => other.page_id === row.page_id
+        && Date.parse(other.created_at) > Date.parse(row.created_at)
+        && (state.carried[other.send_id] ?? []).some(carried => carried.note_id === noteId));
+      const carriedBy = (row: TraySendRow) => state.carried[row.send_id] ?? [];
+      const backInTray = (row: TraySendRow) => !carriedBy(row).some(carried => newerCarried(row, carried.note_id))
+        && carriedBy(row).some(carried => state.notes.some(inTray => inTray.note_id === carried.note_id));
       const closedListed = (row: TraySendRow) => row.state === 'resolved'
-        || (row.state === 'returned' && row.reason === 'taken_back_by_user');
+        || (row.state === 'returned' && row.reason !== null && SENT_ROW_REASONS.includes(row.reason) && backInTray(row));
       const rows = state.sends.filter(row => row.page_id === pageId
         && ((TRAY_OPEN_STATES as readonly TraySendState[]).includes(row.state) || (!openOnly && closedListed(row))));
       await state.sendsWait;
@@ -336,6 +348,14 @@ async function openTray() {
   return tray();
 }
 
+/* Opens the Send menu, the canonical Select beside "Send to" (`label` in
+   the tray's locale), and answers the writer's option, which is always the
+   picked one. */
+async function sendMenuOption(panel: ReturnType<typeof tray>, label = 'Send to') {
+  await userEvent.setup().click(panel.getByRole('combobox', { name: label }));
+  return screen.getByRole('option', { selected: true });
+}
+
 function readerPane(container: HTMLElement): HTMLElement {
   return container.querySelector('.library-reader') as HTMLElement;
 }
@@ -405,6 +425,52 @@ describe('the Tray button', () => {
     expect(screen.queryByRole('complementary', { name: 'Tray' })).toBeNull();
     expect(trayButton()).toHaveFocus();
   });
+
+  /* German, Italian and Spanish Mac layouts type ] with Option, and French
+     with Option and Shift, so Chromium reports key ']' with altKey set. */
+  it('closes with ] typed with Option inside the tray, but not with Cmd or Ctrl', async () => {
+    sidecar({ notes: [RUNS] });
+    await show();
+    const panel = await openTray();
+    const tab = panel.getByRole('tab', { name: 'Notes 1' });
+    tab.focus();
+    fireEvent.keyDown(tab, { key: ']', metaKey: true });
+    fireEvent.keyDown(tab, { key: ']', ctrlKey: true, altKey: true });
+    expect(screen.getByRole('complementary', { name: 'Tray' })).toBeInTheDocument();
+    fireEvent.keyDown(tab, { key: ']', altKey: true, shiftKey: true });
+    expect(screen.queryByRole('complementary', { name: 'Tray' })).toBeNull();
+    expect(trayButton()).toHaveFocus();
+  });
+
+  /* The Tray button sits in the page's header, which scrolls inside the
+     reader, so a plain focus() would scroll the reader back to the top. */
+  it('gives focus back to the Tray button without scrolling when ] closes the tray', async () => {
+    sidecar({ notes: [RUNS] });
+    await show();
+    const panel = await openTray();
+    const focus = vi.spyOn(trayButton(), 'focus');
+    const tab = panel.getByRole('tab', { name: 'Notes 1' });
+    tab.focus();
+    fireEvent.keyDown(tab, { key: ']' });
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(trayButton()).toHaveFocus();
+  });
+});
+
+describe('the Tray button’s sent count', () => {
+  afterEach(async () => { await changeLocale('en'); });
+
+  it.each([
+    ['es', 1, 'Bandeja, 1 enviado'], ['es', 2, 'Bandeja, 2 enviados'],
+    ['fr', 1, 'Panier, 1 envoyé'], ['fr', 2, 'Panier, 2 envoyés'],
+    ['it', 1, 'Vassoio, 1 inviato'], ['it', 2, 'Vassoio, 2 inviati'],
+    ['pt-BR', 1, 'Bandeja, 1 enviado'], ['pt-BR', 2, 'Bandeja, 2 enviados'],
+  ] as const)('agrees with the count in %s for %i open sends', async (locale, count, name) => {
+    sidecar({ sends: [sendRow('s1', 'typed', 1), sendRow('s2', 'answered', 2)].slice(0, count) });
+    await show();
+    await act(async () => { await changeLocale(locale); });
+    expect(screen.getByRole('button', { name })).toBeInTheDocument();
+  });
 });
 
 describe('the Notes tab', () => {
@@ -440,6 +506,14 @@ describe('the Notes tab', () => {
     await settle();
     expect(panel.queryByRole('alert')).toBeNull();
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
+  });
+
+  it('shows the load error for a notes row the contract doesn’t allow, as one without an anchor', async () => {
+    const unanchored = Object.fromEntries(Object.entries(RUNS).filter(([key]) => key !== 'anchor'));
+    sidecar({ notes: [unanchored as unknown as TrayNote, PART] });
+    await show();
+    const panel = await openTray();
+    expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t load your notes.');
   });
 
   it('numbers each row and shows its quote in its words, its file:line, its note and Remove', async () => {
@@ -895,8 +969,7 @@ describe('the Send menu', () => {
     sidecar({ notes: [RUNS] });
     await show({ inbox, summary });
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('button', { name: 'Start work' }));
-    return { panel, option: within(panel.getByRole('listbox', { name: 'Send to' })).getByRole('option', { selected: true }) };
+    return { panel, option: await sendMenuOption(panel) };
   }
 
   const WHO = 'The agent on Fix the flaky login test that wrote this page';
@@ -1012,6 +1085,64 @@ describe('the Send menu', () => {
     expect(option).toHaveTextContent(line);
   });
 
+  /* The picker beside "Send to", and the writer's option while the menu shows. */
+  const sendPicker = () => screen.getByRole('complementary', { name: 'Tray' }).querySelector<HTMLElement>('.library-tray-picker')!;
+  const shownOption = () => screen.queryByRole('option');
+
+  it('closes on Escape, with focus back on the picker', async () => {
+    const user = userEvent.setup();
+    sidecar({ notes: [RUNS] });
+    await show();
+    await openTray();
+    await user.click(sendPicker());
+    expect(sendPicker()).toHaveAttribute('aria-expanded', 'true');
+    expect(shownOption()).toHaveTextContent('Start work');
+    await user.keyboard('{Escape}');
+    expect(sendPicker()).toHaveAttribute('aria-expanded', 'false');
+    expect(shownOption()).toBeNull();
+    expect(sendPicker()).toHaveFocus();
+    expect(screen.getByRole('complementary', { name: 'Tray' })).toBeInTheDocument();
+  });
+
+  /* Base UI gives focus back after an outside press only where focus()
+     reads its preventScroll option, as Chromium does and happy-dom doesn't,
+     so the test's focus() reads it. */
+  it('closes on a click outside it, with focus back on the picker', async () => {
+    const focus = HTMLElement.prototype.focus;
+    const readsPreventScroll = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement,
+      options?: FocusOptions) {
+      void options?.preventScroll;
+      focus.call(this, options);
+    });
+    try {
+      const user = userEvent.setup();
+      sidecar({ notes: [RUNS] });
+      await show();
+      const panel = await openTray();
+      await user.click(sendPicker());
+      expect(shownOption()).not.toBeNull();
+      await user.click(panel.getByRole('heading', { name: 'Tray' }));
+      await settle();
+      expect(sendPicker()).toHaveAttribute('aria-expanded', 'false');
+      expect(shownOption()).toBeNull();
+      expect(sendPicker()).toHaveFocus();
+    } finally {
+      readsPreventScroll.mockRestore();
+    }
+  });
+
+  it('closes once the user picks the writer, with focus back on the picker', async () => {
+    const user = userEvent.setup();
+    sidecar({ notes: [RUNS] });
+    await show();
+    await openTray();
+    await user.click(sendPicker());
+    await user.click(shownOption()!);
+    expect(sendPicker()).toHaveAttribute('aria-expanded', 'false');
+    expect(shownOption()).toBeNull();
+    expect(sendPicker()).toHaveFocus();
+  });
+
   it('reads no folder while the tray is closed', async () => {
     worktreeAuthority.mockResolvedValue(FROZEN);
     sidecar({ notes: [RUNS] });
@@ -1032,8 +1163,8 @@ describe('the Send menu', () => {
     sidecar({ notes: [RUNS], writer: { session_id: 'build-1', agent_name: 'Review', harness: 'claude_code' } });
     await show({ summary: { ...SUMMARY, writer_flow_agent: null, writer_name: 'Byline name' } });
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('button', { name: 'Review' }));
-    expect(within(panel.getByRole('listbox', { name: 'Send to' })).getByRole('option')).toHaveTextContent('Review');
+    expect(panel.getByRole('combobox', { name: 'Send to' })).toHaveTextContent('Review');
+    expect(await sendMenuOption(panel)).toHaveTextContent('Review');
   });
 
   it('turns Send and Cmd+Enter off for a page with no writer', async () => {
@@ -1061,7 +1192,8 @@ describe('the Send menu', () => {
       sidecar({ notes: [RUNS], writer: { ...START_WORK, harness } });
       const view = await show({ inbox: snapshot('idle') });
       const panel = await openTray();
-      expect(panel.getByRole('button', { name: 'Start work' })).toBeDisabled();
+      expect(panel.getByRole('combobox', { name: 'Send to' })).toBeDisabled();
+      expect(panel.getByRole('combobox', { name: 'Send to' })).toHaveTextContent('Start work');
       expect(panel.getByText('Tray sends to this harness arrive in a later build')).toBeInTheDocument();
       expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
       readerPane(view.container).focus();
@@ -1146,6 +1278,55 @@ describe('Send', () => {
     expect(tray().getByText(FAILED)).toBeInTheDocument();
   });
 
+  it('opens the tray on Sent when Cmd+Enter from the reader types the notes, and leaves focus in the reader', async () => {
+    const state = sidecar({ notes: [RUNS] });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      state.sends = [sendRow('s1', 'typed', 0, { note_count: 1 })];
+      return { kind: 'typed', sendId: 's1', agentName: 'Start work', state: 'typed' };
+    });
+    const view = await show();
+    readerPane(view.container).focus();
+    fireEvent.keyDown(readerPane(view.container), { key: 'Enter', metaKey: true });
+    await settle();
+    expect(tray().getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(tray().getByText('Typed into Start work')).toBeInTheDocument();
+    expect(readerPane(view.container)).toHaveFocus();
+  });
+
+  /* A Remove of a note the send carries would fail the send, or fail with
+     the note on its way to the writer. A note the send held back stays
+     removable. */
+  it('turns Remove off for the notes a send carries while it goes out, and keeps it on for a note it held back', async () => {
+    sidecar({ notes: [RUNS, CHANGED] });
+    const typing = later<TraySendOutcome>();
+    traySend.mockReturnValue(typing.promise);
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(panel.getByRole('button', { name: 'Remove note 1' })).toBeDisabled();
+    expect(panel.getByRole('button', { name: 'Remove note 2' })).toBeEnabled();
+    await act(async () => { typing.settle({ kind: 'returned', sendId: 's1', agentName: 'Start work', reason: 'needs_you', staleNoteIds: [] }); });
+    await settle();
+    expect(panel.getByRole('button', { name: 'Remove note 1' })).toBeEnabled();
+  });
+
+  it.each([
+    ['a Mac', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/537.36', 'Send⌘↵'],
+    ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 'SendCtrl+↵'],
+  ])('shows Send’s key as %s names it', async (_, agent, text) => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
+    try {
+      sidecar({ notes: [RUNS] });
+      await show();
+      const panel = await openTray();
+      expect(panel.getByRole('button', { name: /^Send/ }).textContent).toBe(text);
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
   /* needs_you and no_input_state also come from desktop main, when the
      agent list's fresh read finds the writer waiting on the user, or busy
      while the sidecar answered it idle. */
@@ -1214,16 +1395,14 @@ describe('Send', () => {
     traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Start work', state: 'typed' });
     await show();
     const panel = await openTray();
-    fireEvent.click(panel.getByRole('button', { name: 'Start work' }));
-    const menu = () => within(panel.getByRole('listbox', { name: 'Send to' })).getByRole('option', { selected: true });
-    expect(menu()).toHaveTextContent('paused without its branch’s folder');
+    expect(await sendMenuOption(panel)).toHaveTextContent('paused without its branch’s folder');
+    await userEvent.setup().keyboard('{Escape}');
     worktreeAuthority.mockResolvedValue(HOLDS);
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     expect(traySend).toHaveBeenCalledTimes(1);
     fireEvent.click(panel.getByRole('tab', { name: /^Notes/ }));
-    fireEvent.click(panel.getByRole('button', { name: 'Start work' }));
-    expect(menu()).toHaveTextContent('It’s idle, so your notes go into its input.');
+    expect(await sendMenuOption(panel)).toHaveTextContent('It’s idle, so your notes go into its input.');
   });
 
   it.each([
@@ -1869,8 +2048,8 @@ describe('Send', () => {
 
 interface FactoryCatalog {
   tray: {
-    reasons: Record<string, string>; screen: Record<ScreenWords, string>; sendAnyway: string;
-    sent: { notDelivered: string; stoppedByHook: string; takeBack: string; resolve: string };
+    reasons: Record<string, string>; screen: Record<ScreenWords, string>; sendAnyway: string; sendTo: string;
+    sent: { notDelivered: string; takeBack: string; resolve: string };
     watch: Record<WatchWords, string>; stopped: Record<StoppedWords, string>; title: string; notesTab: string; sentTab: string;
     writer: Record<string, string>; failures: Record<string, string>;
   };
@@ -2727,11 +2906,11 @@ describe('the tray’s newer reasons', () => {
   /* Claude Code keeps a prompt a UserPromptSubmit hook stopped in the
      writer's conversation, so the writer may act on the notes, and Cowork
      typed and entered the message, so the words never say "not sent". */
-  it.each(SUPPORTED_LOCALES)('says in %s that a hook stopped the writer before it answered, the same on the Sent row', async locale => {
+  it.each(SUPPORTED_LOCALES)('says in %s that a hook stopped the writer before it answered, in the one key the Notes tab and the Sent row share', async locale => {
     const catalog = await factoryCatalog(locale);
     const phrases = PHRASES[locale];
     const words = catalog.tray.reasons.stopped_by_hook;
-    expect(catalog.tray.sent.stoppedByHook).toBe(words);
+    expect(catalog.tray.sent).not.toHaveProperty('stoppedByHook');
     for (const phrase of ['{agent}', ...phrases.stoppedByHook]) expect(words).toContain(phrase);
     expect(words.toLocaleLowerCase(locale)).not.toContain(phrases.notSent.toLocaleLowerCase(locale));
     expect(words).not.toMatch(UNSAFE_CLEAR_KEYS);
@@ -2883,9 +3062,8 @@ describe('the tray’s newer reasons', () => {
     await settle();
     expect(traySend).not.toHaveBeenCalled();
     expect(panel.getByRole('status').textContent).toBe(catalog.tray.reasons.writer_paused.replaceAll('{agent}', 'Start work'));
-    fireEvent.click(panel.getByRole('button', { name: 'Start work' }));
     const line = (catalog.tray as unknown as { writer: Record<string, string> }).writer.paused.replace('{item}', 'Fix the flaky login test');
-    expect(within(panel.getByRole('listbox')).getByRole('option', { selected: true })).toHaveTextContent(asRead(line));
+    expect(await sendMenuOption(panel, catalog.tray.sendTo)).toHaveTextContent(asRead(line));
   });
 
   it.each(SUPPORTED_LOCALES)('reads taken_back in %s in the Notes tab and on the send’s row in the Sent tab', async locale => {
@@ -2917,7 +3095,7 @@ describe('a send the user takes back', () => {
      and the sidecar returns the send with taken_back and its tray_send.changed
      reaches the page. `sendsStatus` answers the sends read after the return. */
   async function takeBack(sendsStatus = 200) {
-    const state = sidecar({ notes: [RUNS] });
+    const state = sidecar({ notes: [RUNS], carried: { s1: [RUNS] } });
     traySend.mockImplementation(async () => {
       state.notes = [];
       state.sends = [sendRow('s1', 'next_step', 0, { note_count: 1 })];
@@ -2943,7 +3121,8 @@ describe('a send the user takes back', () => {
     expect(panel.queryByText(NEXT_STEP)).toBeNull();
     const row = panel.getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
-    expect(row).toHaveTextContent(/^To Start workjust now/);
+    expect(row).toHaveAttribute('data-returned', 'taken_back');
+    expect(row).toHaveTextContent(/^To Start work· 1 notejust now/);
     expect(row).toHaveTextContent(TAKEN_BACK);
     expect(within(row).queryByRole('button', { name: 'Resolve' })).toBeNull();
     expect(trayButton()).toHaveAccessibleName('Tray, 1 note');
@@ -2963,8 +3142,8 @@ describe('a send the user takes back', () => {
     expect(panel.queryByRole('button', { name: 'Resolve' })).toBeNull();
   });
 
-  it('hides the row of a send taken back while the next send from the page is in flight, and shows it once that send is typed', async () => {
-    const state = sidecar({ notes: [RUNS], sends: [sendRow('s0', 'next_step', 1, { note_count: 1 })] });
+  it('lists a send taken back while the next send from the page is in flight below that send, as the sends list holds it', async () => {
+    const state = sidecar({ notes: [RUNS], sends: [sendRow('s0', 'next_step', 1, { note_count: 1 })], carried: { s0: [PART] } });
     const typing = later<TraySendOutcome>();
     traySend.mockReturnValue(typing.promise);
     const view = await show({ inbox: snapshot('working') });
@@ -2972,19 +3151,48 @@ describe('a send the user takes back', () => {
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     await settle();
     /* While Cowork types the next send, the user's Up takes the earlier one
-       back, and the sidecar returns its note to the tray. */
+       back, and the sidecar returns its note to the tray. The next send
+       carries a different note, so the sends list holds the earlier one. */
     state.notes = [PART];
     state.sends = [sendRow('s0', 'returned', 1, { note_count: 1, reason: 'taken_back' }), sendRow('s1', 'sending', 0, { note_count: 1 })];
     state.returned = { send_id: 's0', agent_name: 'Start work', reason: 'taken_back', returned_at: new Date().toISOString() };
     view.again({ changed: 1 });
     await settle();
     fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
-    expect(panel.getByRole('listitem')).toHaveAttribute('data-send-id', 's1');
-    expect(panel.queryByText(TAKEN_BACK)).toBeNull();
+    const ids = () => panel.getAllByRole('listitem').map(row => row.dataset.sendId);
+    expect(ids()).toEqual(['s1', 's0']);
+    expect(panel.getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
+    expect(panel.getAllByText(TAKEN_BACK)).toHaveLength(1);
     state.sends = [state.sends[0], sendRow('s1', 'typed', 0, { note_count: 1 })];
     await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'Start work', state: 'typed' }); });
     await settle();
-    expect(panel.getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s0', 's1']);
+    expect(ids()).toEqual(['s1', 's0']);
+    expect(panel.getAllByRole('listitem')[1]).toHaveTextContent(TAKEN_BACK);
+  });
+
+  it('hides the return the notes list names while the next send from the page is in flight, when the sends list lacks its send', async () => {
+    const state = sidecar({ notes: [RUNS] });
+    const typing = later<TraySendOutcome>();
+    traySend.mockReturnValue(typing.promise);
+    const view = await show({ inbox: snapshot('working') });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    /* Another window's send s0 comes back to the tray while every sends
+       read here fails, so the sends list from before s0 lacks it while the
+       notes list names its return. */
+    state.notes = [PART];
+    state.carried = { s0: [PART] };
+    state.sends = [sendRow('s0', 'returned', 1, { note_count: 1, reason: 'taken_back' })];
+    state.returned = { send_id: 's0', agent_name: 'Start work', reason: 'taken_back', returned_at: new Date().toISOString() };
+    state.sendsStatus = 503;
+    view.again({ changed: 1 });
+    await settle();
+    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    expect(panel.queryByText(TAKEN_BACK)).toBeNull();
+    await act(async () => { typing.settle({ kind: 'typed', sendId: 's1', agentName: 'Start work', state: 'typed' }); });
+    await settle();
+    expect(panel.getAllByRole('listitem')[0]).toHaveAttribute('data-send-id', 's0');
     expect(panel.getAllByRole('listitem')[0]).toHaveTextContent(TAKEN_BACK);
   });
 
@@ -3125,6 +3333,103 @@ describe('a send the user takes back', () => {
     });
 });
 
+describe('the Sent tab’s returned sends', () => {
+  const words = async (key: (catalog: FactoryCatalog) => string) => key(await factoryCatalog('en')).replaceAll('{agent}', 'Start work');
+  const ids = (panel: ReturnType<typeof tray>) => panel.getAllByRole('listitem').map(row => row.dataset.sendId);
+  const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
+    panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
+
+  /* Four sends of one page, three of which came back for different reasons
+     before the user read the tray, each with its note back in the tray, and
+     one the writer still works on. The notes list names only the newest
+     return. */
+  function fourSends() {
+    const at = new Date().toISOString();
+    return sidecar({
+      notes: [RUNS, PART, CHANGED],
+      sends: [
+        sendRow('s1', 'returned', 4, { reason: 'stopped_by_hook', note_count: 1, closed: true }),
+        sendRow('s2', 'returned', 3, { reason: 'not_delivered', note_count: 1, closed: true }),
+        sendRow('s3', 'read', 2, { note_count: 1, read_at: at }),
+        sendRow('s4', 'returned', 1, { reason: 'taken_back', note_count: 1 }),
+      ],
+      carried: { s1: [RUNS], s2: [PART], s4: [CHANGED] },
+      returned: { send_id: 's4', agent_name: 'Start work', reason: 'taken_back', returned_at: at },
+    });
+  }
+
+  it('draws each send that came back with its own words and no buttons, among the open sends, newest first', async () => {
+    fourSends();
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
+    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
+    expect(rowOf(panel, 's4')).toHaveTextContent(await words(catalog => catalog.tray.reasons.taken_back));
+    expect(rowOf(panel, 's2')).toHaveTextContent(LOST_ROW);
+    expect(rowOf(panel, 's1')).toHaveTextContent(STOPPED_BY_HOOK);
+    for (const id of ['s1', 's2', 's4']) {
+      expect(rowOf(panel, id)).toHaveTextContent(/^To Start work· 1 note\d+ min ago/);
+      expect(rowOf(panel, id)).toHaveAttribute('data-attention', '');
+      expect(within(rowOf(panel, id)).queryByRole('button')).toBeNull();
+    }
+    expect(within(rowOf(panel, 's3')).getByRole('button', { name: 'Resolve' })).toBeEnabled();
+    expect(trayButton()).toHaveAccessibleName('Tray, 3 notes');
+  });
+
+  it('drops a returned send’s row once the user removes its notes from the tray', async () => {
+    fourSends();
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
+    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
+    fireEvent.click(panel.getByRole('tab', { name: 'Notes 3' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Remove note 1' }));
+    await settle();
+    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
+    expect(ids(panel)).toEqual(['s4', 's3', 's2']);
+  });
+
+  it('drops a returned send’s row once a newer send carries its notes, and keeps one whose notes stay', async () => {
+    const state = fourSends();
+    traySend.mockImplementation(async request => {
+      const sent = state.notes.filter(row => request.notes.some(note => note.note_id === row.note_id));
+      state.notes = state.notes.filter(row => !sent.includes(row));
+      state.carried = { ...state.carried, s5: sent };
+      state.sends = [...state.sends, sendRow('s5', 'typed', 0, { note_count: sent.length })];
+      return { kind: 'typed', sendId: 's5', agentName: 'Start work', state: 'typed' };
+    });
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: 'Sent 1' }));
+    expect(ids(panel)).toEqual(['s4', 's3', 's2', 's1']);
+    fireEvent.click(panel.getByRole('tab', { name: 'Notes 3' }));
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    /* The page changed under s4's note, so the send held it back. */
+    expect(traySend.mock.calls[0][0].notes.map(note => note.note_id)).toEqual(['n1', 'n2']);
+    expect(panel.getByRole('tab', { name: 'Sent 2' })).toHaveAttribute('aria-selected', 'true');
+    expect(ids(panel)).toEqual(['s5', 's4', 's3']);
+  });
+
+  it('keeps its own answer’s words when the sends list names the same return', async () => {
+    const state = sidecar({ notes: [RUNS] });
+    traySend.mockImplementation(async () => {
+      const at = new Date().toISOString();
+      state.sends = [sendRow('s1', 'returned', 0, { reason: 'not_delivered', note_count: 1, closed: true })];
+      state.carried = { s1: [RUNS] };
+      state.returned = { send_id: 's1', agent_name: 'Start work', reason: 'not_delivered', returned_at: at };
+      return { kind: 'returned', sendId: 's1', agentName: 'Start work', reason: 'not_delivered', staleNoteIds: [], detail: 'stopped' };
+    });
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(panel.getByRole('status').textContent).toBe(await words(catalog => catalog.tray.stopped.cleared));
+    fireEvent.click(panel.getByRole('tab', { name: 'Sent 0' }));
+    expect(panel.getByRole('listitem')).toHaveTextContent(LOST_ROW);
+  });
+});
+
 describe('Back to tray', () => {
   afterEach(async () => { await changeLocale('en'); });
 
@@ -3194,7 +3499,7 @@ describe('Back to tray', () => {
     await settle();
     fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
     expect(panel.getAllByRole('listitem').map(row => row.dataset.sendId)).toEqual(['s0', 's1', 's2']);
-    expect(rowOf(panel, 's1')).toHaveAttribute('data-taken-back');
+    expect(rowOf(panel, 's1')).toHaveAttribute('data-returned', 'taken_back_by_user');
     expect(rowOf(panel, 's1')).toHaveAttribute('data-attention', '');
     expect(rowOf(panel, 's1')).toHaveTextContent(TOOK_BACK);
     for (const id of ['s0', 's2']) expect(rowOf(panel, id)).not.toHaveAttribute('data-attention');
@@ -3371,6 +3676,12 @@ describe('the Sent tab', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(panel.getByText('Typed into Start work')).toBeInTheDocument();
+  });
+
+  it('shows the load error for a sends row the contract doesn’t allow, as one without its note count', async () => {
+    const uncounted = Object.fromEntries(Object.entries(sendRow('s1', 'typed', 1)).filter(([key]) => key !== 'note_count'));
+    const { panel } = await sentTab({ sends: [uncounted as unknown as TraySendRow] });
+    expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t load your sends.');
   });
 
   it('reads each send’s state, with the writer’s minutes while it works on the notes, newest first', async () => {

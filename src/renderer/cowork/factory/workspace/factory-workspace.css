@@ -154,6 +154,24 @@ body[data-theme="dark"] .factory-workspace__tab {
   white-space: nowrap;
 }
 
+/* A tab that holds a page edit with unsaved text draws a dot after its label. */
+.factory-workspace__tab-mark {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+/* Forced colors replace a background with the tab's own Canvas, so the dot
+   keeps the text color there. */
+@media (forced-colors: active) {
+  .factory-workspace__tab-mark {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+
 /* The page, with the coordinator's panel beside it while it is open. The strip
    above already cleared the title bar, so neither skips it again. */
 .factory-workspace__body {
