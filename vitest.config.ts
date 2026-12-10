@@ -208,6 +208,8 @@ export default defineConfig({
             'src/renderer/cowork/code/CodeView.test.tsx',
             'src/renderer/cowork/code/NewTaskPanel.test.tsx',
             'src/renderer/cowork/code/ProjectSettingsModal.test.tsx',
+            // The Inbox's new-ask count: its update in render must settle compiled.
+            'src/renderer/cowork/factory/inbox/useBelowFoldAsks.test.tsx',
             // The artifact viewer's Stats panel, its hook and the side-panel
             // switching that the panel added to the viewer.
             'src/renderer/cowork/components/artifact/stats/useArtifactStats.test.jsx',
