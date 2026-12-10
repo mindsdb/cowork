@@ -1511,11 +1511,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useGoogleDrivePicker.js": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/hooks/useHubUsage.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
