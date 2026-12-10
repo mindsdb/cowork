@@ -103,17 +103,30 @@ describe('DocPane delete', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('offers no menu to someone who may not edit the doc', async () => {
-    load({ canEdit: false });
-    render(<DocPane projectRef="p1" artifactId="a1" />);
-    await screen.findByRole('button', { name: 'Export' });
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  it('deletes the doc in org mode for its owner, through the org flow', async () => {
+    state.orgMode = true;
+    load({ role: 'owner', canEdit: true });
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<DocPane projectRef="p1" artifactId="a1" onClose={onClose} />);
+    await confirmDelete(user);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(deleteArtifactWithPage).toHaveBeenCalledWith(CARD, expect.objectContaining({ orgMode: true }));
   });
 
-  it('offers no menu in org mode, as the artifact viewer does', async () => {
-    state.orgMode = true;
+  it.each([
+    ['on desktop', false],
+    ['in org mode', true],
+  ])('shows Delete disabled to someone who may not edit the doc %s', async (_where, orgMode) => {
+    state.orgMode = orgMode;
+    load({ role: 'reviewer', canEdit: false });
+    const user = userEvent.setup();
     render(<DocPane projectRef="p1" artifactId="a1" />);
-    await screen.findByRole('button', { name: 'Export' });
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    const del = within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Delete/ });
+    expect(del).toHaveAttribute('aria-disabled', 'true');
+    await user.click(del);
+    expect(screen.queryByRole('dialog', { name: 'Delete artifact?' })).toBeNull();
+    expect(deleteArtifactWithPage).not.toHaveBeenCalled();
   });
 });

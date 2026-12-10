@@ -461,6 +461,7 @@
     "moreWaysToOpen": "更多打开方式",
     "artifactActions": "产物操作",
     "moreActions": "更多操作",
+    "deleteOwnerOnlyHint": "仅所有者",
     "reloadPreview": "重新加载预览",
     "close": "关闭",
     "unsharedChangesHint": "分享链接显示的是较早的版本。请在“分享”中使用“更新”来发布这些更改。",

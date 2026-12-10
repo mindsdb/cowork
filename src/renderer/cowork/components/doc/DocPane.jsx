@@ -615,8 +615,8 @@ export default function DocPane({
             ]}
           />
         )}
-        {/* The artifact viewer's ⋯ menu, hidden in org mode as the viewer's is. */}
-        {doc && card && !orgMode && (
+        {/* The artifact viewer's ⋯ menu, in every mode. */}
+        {doc && card && (
           <MoreActionsMenu
             canManage={editable}
             deleteDisabled={deletion.busy || !!pub.busy}

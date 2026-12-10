@@ -136,9 +136,8 @@ export function ArtifactViewerHeader({
       </div>
 
       {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
-          here rather than in the ⋯ menu, which org mode hides, and is offered
-          by the same rule as before: never a button that opens nothing, nor a
-          tab that would save a file instead of showing it. */}
+          offered by the same rule as before: never a button that opens
+          nothing, nor a tab that would save a file instead of showing it. */}
       <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         {shownAddress && (
           <ArtifactAddressPill
@@ -208,9 +207,9 @@ export function ArtifactViewerHeader({
         {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
           <SharedWithMenu artifact={artifact} />
         )}
-        {/* Download is a visible control on every web host, org mode included,
-            where the ⋯ menu is hidden. Desktop opens the file in its default
-            app instead, and keeps Download in the Open button's menu. */}
+        {/* Download is a visible control on every web host, org mode included.
+            Desktop opens the file in its default app instead, and keeps
+            Download in the Open button's menu. */}
         {host.isWeb && canDownload && (
           <Tooltip content={t('documentPreview.download')}>
             <IconButton aria-label={t('documentPreview.download')} onClick={onDownload}>
@@ -266,21 +265,21 @@ export function ArtifactViewerHeader({
             visible controls, so nothing appears twice. "Open in browser" and
             "Open shared link" left too: they opened the published or serve
             URL, and ArtifactViewer's onOpenInBrowserTab opens that same URL
-            from the browser-tab arrow, which shows whenever either exists. */}
-        {!orgMode && (
-          <MoreActionsMenu
-            items={[{
-              key: 'reload',
-              label: t('header.reloadPreview'),
-              icon: Ico.reload(14),
-              disabled: !hasActionPath,
-              onClick: onReload,
-            }]}
-            canManage={canManage}
-            deleteDisabled={deleteBusy || !hasActionPath}
-            onDelete={onTrash}
-          />
-        )}
+            from the browser-tab arrow, which shows whenever either exists.
+            The same menu in every mode: Reload reloads through whatever the
+            preview loads from, and Delete is disabled for a non-owner. */}
+        <MoreActionsMenu
+          items={[{
+            key: 'reload',
+            label: t('header.reloadPreview'),
+            icon: Ico.reload(14),
+            disabled: !hasActionPath,
+            onClick: onReload,
+          }]}
+          canManage={canManage}
+          deleteDisabled={deleteBusy || !hasActionPath}
+          onDelete={onTrash}
+        />
         {/* Maximize, then close. One group that never wraps apart, so close
             stays at the end of the line in every state. */}
         <div className="artifact-viewer-window-controls">
