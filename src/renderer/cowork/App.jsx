@@ -123,6 +123,7 @@ import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
 import { InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
 import { CoordinatorPanel } from './factory/coordinator/CoordinatorPanel';
 import { skillScopeKey } from './lib/accountUser';
@@ -720,7 +721,7 @@ export function makeProjectDetailToken() {
 export default function App() {
   return (
     <ToastProvider>
-      <AppCore />
+      <FactoryWorkItemActions><AppCore /></FactoryWorkItemActions>
     </ToastProvider>
   );
 }

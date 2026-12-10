@@ -150755,6 +150755,74 @@
       "text": "b984262a4699"
     }
   },
+  "factoryInbox:page.renameHint": {
+    "de": {
+      "from": "301611b35f02",
+      "text": "f6d789df5bcd"
+    },
+    "es": {
+      "from": "301611b35f02",
+      "text": "7f453c7ac5f6"
+    },
+    "fr": {
+      "from": "301611b35f02",
+      "text": "b8bfe2504aff"
+    },
+    "it": {
+      "from": "301611b35f02",
+      "text": "cbe9d162de17"
+    },
+    "ja": {
+      "from": "301611b35f02",
+      "text": "2d2f90b38b60"
+    },
+    "ko": {
+      "from": "301611b35f02",
+      "text": "83a6b019f02c"
+    },
+    "pt-BR": {
+      "from": "301611b35f02",
+      "text": "a8b612a40225"
+    },
+    "zh-CN": {
+      "from": "301611b35f02",
+      "text": "a1bf38213f3a"
+    }
+  },
+  "factoryInbox:page.title": {
+    "de": {
+      "from": "1f40864e8174",
+      "text": "74cdc4ec8037"
+    },
+    "es": {
+      "from": "1f40864e8174",
+      "text": "e99d052e6214"
+    },
+    "fr": {
+      "from": "1f40864e8174",
+      "text": "7e95a634628a"
+    },
+    "it": {
+      "from": "1f40864e8174",
+      "text": "dc95e56b93d2"
+    },
+    "ja": {
+      "from": "1f40864e8174",
+      "text": "7b2b0766341a"
+    },
+    "ko": {
+      "from": "1f40864e8174",
+      "text": "1cfc86673f9f"
+    },
+    "pt-BR": {
+      "from": "1f40864e8174",
+      "text": "e2e841420d20"
+    },
+    "zh-CN": {
+      "from": "1f40864e8174",
+      "text": "e7c315210a39"
+    }
+  },
   "factoryInbox:partStates.done": {
     "de": {
       "from": "11a6767d5674",
@@ -157315,6 +157383,142 @@
     "zh-CN": {
       "from": "526e0087cc3f",
       "text": "dc2ba467fc7a"
+    }
+  },
+  "factoryLibrary:descriptionEdit.done": {
+    "de": {
+      "from": "11a6767d5674",
+      "text": "25d52d7e8665"
+    },
+    "es": {
+      "from": "11a6767d5674",
+      "text": "b5fa51d564a9"
+    },
+    "fr": {
+      "from": "11a6767d5674",
+      "text": "f28acc85bfcb"
+    },
+    "it": {
+      "from": "11a6767d5674",
+      "text": "fa67303aecda"
+    },
+    "ja": {
+      "from": "11a6767d5674",
+      "text": "103163945403"
+    },
+    "ko": {
+      "from": "11a6767d5674",
+      "text": "727333ab0740"
+    },
+    "pt-BR": {
+      "from": "11a6767d5674",
+      "text": "2801cb53f1fa"
+    },
+    "zh-CN": {
+      "from": "11a6767d5674",
+      "text": "c0b3fbff51cc"
+    }
+  },
+  "factoryLibrary:descriptionEdit.edit": {
+    "de": {
+      "from": "9e2643f8f3ef",
+      "text": "87cde7f442fc"
+    },
+    "es": {
+      "from": "9e2643f8f3ef",
+      "text": "589173fa5f73"
+    },
+    "fr": {
+      "from": "9e2643f8f3ef",
+      "text": "86896cb9c80b"
+    },
+    "it": {
+      "from": "9e2643f8f3ef",
+      "text": "67c6ce3913f3"
+    },
+    "ja": {
+      "from": "9e2643f8f3ef",
+      "text": "cabc6f3ae6d4"
+    },
+    "ko": {
+      "from": "9e2643f8f3ef",
+      "text": "5144b4ec7423"
+    },
+    "pt-BR": {
+      "from": "9e2643f8f3ef",
+      "text": "0c9827906875"
+    },
+    "zh-CN": {
+      "from": "9e2643f8f3ef",
+      "text": "74a439cbff94"
+    }
+  },
+  "factoryLibrary:descriptionEdit.history": {
+    "de": {
+      "from": "0e7696009337",
+      "text": "5fd70311d1c0"
+    },
+    "es": {
+      "from": "0e7696009337",
+      "text": "995c071dfaee"
+    },
+    "fr": {
+      "from": "0e7696009337",
+      "text": "865df3324ad9"
+    },
+    "it": {
+      "from": "0e7696009337",
+      "text": "cc91da834ddf"
+    },
+    "ja": {
+      "from": "0e7696009337",
+      "text": "94b842360f3f"
+    },
+    "ko": {
+      "from": "0e7696009337",
+      "text": "6e8b375a38c1"
+    },
+    "pt-BR": {
+      "from": "0e7696009337",
+      "text": "a80de96d9716"
+    },
+    "zh-CN": {
+      "from": "0e7696009337",
+      "text": "5467922dce50"
+    }
+  },
+  "factoryLibrary:descriptionEdit.shared": {
+    "de": {
+      "from": "732f8cb1464f",
+      "text": "7c855c950f5f"
+    },
+    "es": {
+      "from": "732f8cb1464f",
+      "text": "df61dd5c5140"
+    },
+    "fr": {
+      "from": "732f8cb1464f",
+      "text": "80af03f274b7"
+    },
+    "it": {
+      "from": "732f8cb1464f",
+      "text": "4bb5470bd90d"
+    },
+    "ja": {
+      "from": "732f8cb1464f",
+      "text": "2ec1029ce188"
+    },
+    "ko": {
+      "from": "732f8cb1464f",
+      "text": "3580cc1c7de7"
+    },
+    "pt-BR": {
+      "from": "732f8cb1464f",
+      "text": "af7ea93ecf31"
+    },
+    "zh-CN": {
+      "from": "732f8cb1464f",
+      "text": "40f306a9c2ef"
     }
   },
   "factoryLibrary:diff.close": {
