@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import Ico from '../Icons';
 import { ReportContentButton } from '../chat/ReportContentButton';
 import { artifactIdentity } from '../../lib/artifactIdentity';
@@ -14,7 +15,9 @@ import { IconButton } from './ArtifactViewerIconButton';
 import { maximizeKeyShortcuts } from './useViewerLayout';
 import { PreviewErrorsButton } from './PreviewErrorsButton';
 import { ArtifactExportMenu } from './export/ArtifactExportMenu';
-import { reportDownloaded } from '../../lib/artifactShareAnalytics';
+import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSnapshot } from '../../lib/artifactShareAnalytics';
+import { copyNeedsWarning } from './publish/sharePanel';
+import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
 import { useTranslation } from '../../../lib/i18n';
 
 export function ArtifactViewerHeader({
@@ -52,6 +55,12 @@ export function ArtifactViewerHeader({
   // A caller with no address to give still gets the pill, named by the
   // title, so ↗ keeps its place.
   const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
+  // "Choose who" at the copy warning opens the Share panel on its choices.
+  const [chooseSignal, setChooseSignal] = useState(0);
+  const owns = !!canManage && !!publishable && !!pub;
+  // Only the published page's own address warns: a live app or a draft link is another address.
+  const warnBeforeCopy = owns && shownAddress.kind === 'published' && copyNeedsWarning(pub);
+  const shareEntry = pub?.entry || 'viewer';
   const {
     canOpenInBrowserTab,
     canOpenLocalFile,
@@ -137,6 +146,14 @@ export function ArtifactViewerHeader({
             fallback={shownAddress.fallback}
             canOpen={!!canOpenInBrowserTab && canOpenAsTab}
             onOpen={onOpenInBrowserTab}
+            warnBeforeCopy={warnBeforeCopy}
+            onWarningAnswered={(choice) => {
+              reportCopyWarningAnswered(pub?.artifact || artifact, { entry: shareEntry, choice, copiedFrom: 'viewer_header' });
+              if (choice === COPY_WARNING_CHOICE.CHOOSE_WHO) setChooseSignal((n) => n + 1);
+            }}
+            onCopied={owns && shownAddress.kind === 'published' ? () => reportLinkCopied(pub.artifact || artifact, {
+              entry: shareEntry, access: shareSnapshot(pub).audience, copiedFrom: 'viewer_header',
+            }) : undefined}
           />
         )}
       </div>
@@ -180,6 +197,7 @@ export function ArtifactViewerHeader({
             disabledReason={disabledReason}
             openRequest={shareRequest}
             onRequestClosed={onShareRequestClosed}
+            chooseSignal={chooseSignal}
           />
         )}
         {/* Someone else's shared artifact (ENG-4455): the same "Shared"

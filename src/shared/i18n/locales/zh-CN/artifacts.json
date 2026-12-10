@@ -398,7 +398,21 @@
       "listWithheld": "仅限分享给的团队和人员"
     },
     "websiteAddress": "网站地址",
-    "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。"
+    "websiteEmailGateNotice": "公开网站不会要求访客提供邮箱，任何人都能打开。",
+    "whoShouldSee": "要给谁看？",
+    "tryAgain": "重试",
+    "emailPeople": "{count, plural, other {通过电子邮件将链接发给这 # 人}}",
+    "result": {
+      "shared": "已共享。",
+      "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}",
+      "sharedNotEmailed": "{more, plural, =0 {已共享，但发给{names}的电子邮件未能发出。请自行将链接发给对方。} other {已共享，但发给{names}等另外#人的电子邮件未能发出。请自行将链接发给对方。}}"
+    },
+    "copyWarning": {
+      "title": "只有你能打开此链接",
+      "body": "你发送给的任何人都会被要求登录，然后被告知无权访问。请先选择要给谁看。",
+      "chooseWho": "选择对象",
+      "copyForMyself": "仅为自己复制"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, other {预览报告了 # 个错误}}",
