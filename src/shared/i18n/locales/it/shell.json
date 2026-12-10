@@ -334,6 +334,8 @@
     "changingOrg": "Cambio organizzazione",
     "organization": "Organizzazione",
     "account": "Account",
+    "plan": "{tier, select, free {Piano gratuito} plus {Piano Plus} pro {Piano Pro} other {Il tuo piano}}",
+    "upgradeTo": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
     "settings": "Impostazioni",
     "billing": "Fatturazione e utilizzo",
     "members": "Membri",
@@ -362,7 +364,8 @@
     "nav": {
       "projects": "Progetti",
       "scheduled": "Attività pianificate",
-      "artifacts": "Artefatti live",
+      "artifacts": "Artefatti",
+      "artifactsHint": "Documenti e artefatti",
       "connectedApps": "App e dati connessi",
       "connectApps": "Connetti app e dati",
       "allTasks": "Tutte le attività",
@@ -418,7 +421,7 @@
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
     "noScheduled": "Nessuna attività pianificata.",
     "schedule": "Pianificazione",
-    "noArtifacts": "Nessun artefatto live.",
+    "noArtifacts": "Nessun artefatto.",
     "viewAllArtifacts": "Visualizza tutti gli artefatti",
     "total": "{count} in totale",
     "noTasks": "Ancora nessuna attività.",
@@ -468,7 +471,7 @@
     },
     "handoffHint": "Modifica questo prompt, poi invialo quando sei pronto.",
     "signupWelcome": {
-      "fromDesktop": "Il tuo account è pronto. Puoi iniziare subito qui, oppure tornare all’app {product} e accedere.",
+      "fromDesktop": "Il tuo account è pronto. Inizia qui nel browser, oppure apri l’app desktop di {product} e accedi lì.",
       "dismiss": "Chiudi"
     },
     "ownWorkHeading": "Su cosa deve lavorare {product}?",
@@ -586,7 +589,7 @@
       "orgBalance": "Il saldo della tua organizzazione"
     },
     "balance": "Saldo",
-    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "askOwner": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
     "askOwnerBalanceUse": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
     "askOwnerBalanceUseFunds": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
     "manage": "Gestisci",

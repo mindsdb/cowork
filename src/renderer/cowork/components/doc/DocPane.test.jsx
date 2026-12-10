@@ -112,6 +112,28 @@ describe('DocPane', () => {
     expect(screen.queryByRole('button', { name: /^Add a block below / })).toBeNull();
   });
 
+  it('lets a viewer copy selected words as Markdown, and nothing else from the bar', async () => {
+    const user = userEvent.setup();
+    api.fetchDoc.mockResolvedValue({ doc: doc(), capabilities: { canEdit: false } });
+    // Only an agent's placeholder was picked: nothing to copy, and nothing said.
+    api.fetchDocClipboard.mockResolvedValue({ markdown: '', html: '' });
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    await settled(screen.findByLabelText('Title'));
+    const text = document.querySelector('[data-block-id="b_lead"] [data-doc-leaf="text"]').firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 4);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+    await user.click(await screen.findByRole('button', { name: 'Copy as Markdown' }));
+    expect(screen.queryByRole('button', { name: /^Bold/ })).toBeNull();
+    await waitFor(() => expect(api.fetchDocClipboard).toHaveBeenCalledWith('p1', 'a1', {
+      tab: 't_1', blocks: [expect.objectContaining({ id: 'b_lead', text: 'Acme' })], rev: undefined,
+    }));
+    expect(screen.queryByText(/Copied|Copy failed/)).toBeNull();
+  });
+
   it('claims nothing at rest, and says Saving… from the first keystroke until it is saved', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -16,21 +16,30 @@
         "withTime": "你的免费额度已用完，余额也已用完。请充值以继续工作，或等到 {time} 有更多可用。",
         "noTime": "你的免费额度已用完，余额也已用完。请充值以继续工作。",
         "noTimeMobile": "你的免费额度已用完，余额也已用完。",
+        "noTimeMember": "你的免费额度已用完，余额也已用完。请让你所在组织的管理员充值。",
         "noGrantMobile": "{noGrant} 你的余额已用完。",
-        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。"
+        "noGrantMember": "{noGrant} 你的余额已用完。请让你所在组织的管理员充值。",
+        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。",
+        "withTimeMember": "你的免费额度已用完，余额也已用完。{time} 有更多可用。请让你所在组织的管理员充值。"
       },
       "freeServingPaused": {
         "until": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
         "dailyReset": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
         "untilMobile": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。",
-        "dailyResetMobile": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。"
+        "untilMember": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。请让你所在组织的管理员充值。",
+        "dailyResetMobile": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。",
+        "dailyResetMember": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。请让你所在组织的管理员充值。"
       },
       "balanceEmptySentence": "你的余额已用完。",
+      "balanceEmptySentenceMember": "你的余额已用完。请让你所在组织的管理员充值。",
+      "autoTopUpYouCan": "你也可以设置自动充值。",
       "percentLeft": "免费额度剩余 {percent}",
       "autoTopUpFailed": {
         "title": "自动充值失败",
         "body": "无法从你的银行卡扣款。请充值或更新付款方式。",
-        "bodyMobile": "无法从你的银行卡扣款。"
+        "bodyFundsOnly": "无法从你的银行卡扣款。请充值以继续。",
+        "bodyMobile": "无法从你的银行卡扣款。",
+        "bodyMember": "无法从你的银行卡扣款。请让你所在组织的管理员充值或更新付款方式。"
       },
       "balanceEmpty": {
         "title": "余额已用完",
@@ -38,16 +47,22 @@
         "freeUsedToo": "你的免费额度也已用完。请充值，或等到有更多可用。",
         "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等到 {time} 有更多可用。",
         "freeUsedTooMobile": "你的免费额度也已用完。",
+        "freeUsedTooMember": "你的免费额度也已用完。请让你所在组织的管理员充值。",
         "freeUsedTooWithTimeMobile": "你的免费额度也已用完。{time} 有更多可用。",
-        "bodyMobile": "你的余额已用完。付费模型不可用。"
+        "freeUsedTooWithTimeMember": "你的免费额度也已用完。{time} 有更多可用。请让你所在组织的管理员充值。",
+        "bodyMobile": "你的余额已用完。付费模型不可用。",
+        "bodyMember": "你的余额已用完。付费模型不可用。请让你所在组织的管理员充值。"
       },
       "balanceLow": {
         "title": "余额不足",
         "autoPending": "剩余 {usd}。自动充值正在等待银行处理。",
         "autoCapReached": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请充值以继续。",
         "body": "剩余 {usd}。请充值或开启自动充值。",
+        "bodyFundsOnly": "剩余 {usd}。请充值以继续。",
         "bodyMobile": "剩余 {usd}。",
-        "autoCapReachedMobile": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。"
+        "bodyMember": "剩余 {usd}。请让你所在组织的管理员充值。",
+        "autoCapReachedMobile": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。",
+        "autoCapReachedMember": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请让你所在组织的管理员充值。"
       },
       "freeUsed": {
         "title": "免费额度已用完",
@@ -57,7 +72,8 @@
       "freeLow": {
         "body": "之后，在有更多可用之前，免费模型将使用你的余额。",
         "bodyWithTime": "之后，在 {time} 有更多可用之前，免费模型将使用你的余额。",
-        "balanceLowToo": "你的余额也不多了（{usd}）。"
+        "balanceLowToo": "你的余额也不多了（{usd}）。",
+        "balanceLowTooMember": "你的余额也不多了（{usd}）。请让你所在组织的管理员充值。"
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。}}}}",
@@ -73,11 +89,17 @@
         "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
         "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
+        "pausedMember": "在有更多可用之前，你套餐中的任务已暂停。请让你所在组织的管理员充值。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
+        "pausedWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你所在组织的管理员充值。",
         "pausedBalanceOff": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffMember": "在有更多可用之前，你套餐中的任务已暂停。请让你组织的所有者开启余额使用。",
         "pausedBalanceOffWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你组织的所有者开启余额使用。",
         "pausedBalanceOffFunds": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用并充值即可按 API 价格继续。",
+        "pausedBalanceOffFundsMember": "在有更多可用之前，你套餐中的任务已暂停。请让你组织的所有者开启余额使用并充值。",
         "pausedBalanceOffFundsWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用并充值即可按 API 价格继续。",
+        "pausedBalanceOffFundsWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
         "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenWalletIfOn": "之后，如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
@@ -91,7 +113,9 @@
       "notInPlan": {
         "title": "此模型不在你的套餐内",
         "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
-        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。"
+        "balanceOffMember": "请让你组织的所有者开启余额使用。",
+        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。",
+        "balanceOffFundsMember": "请让你组织的所有者开启余额使用并充值。"
       }
     },
     "scheduleWhen": {
@@ -141,8 +165,11 @@
         "freeAirPaused": "免费模型目前已暂停。",
         "budgetExceeded": "预算已用完。",
         "planLimit": "已达套餐上限。在账单中开启余额使用即可继续。",
+        "planLimitMember": "已达套餐上限。请让你组织的所有者开启余额使用。",
         "planLimitFunds": "已达套餐上限，且余额已用完。在账单中开启余额使用并充值即可继续。",
-        "walletEmptyMobile": "没有可用积分。"
+        "planLimitFundsMember": "已达套餐上限，且余额已用完。请让你组织的所有者开启余额使用并充值。",
+        "walletEmptyMobile": "没有可用积分。",
+        "walletEmptyMember": "没有可用积分。请让你所在组织的管理员充值。"
       },
       "missingApiKey": "请在右侧添加 API 密钥。",
       "missingBaseUrl": "请在右侧添加基础 URL。",
@@ -270,16 +297,22 @@
         "outOfCreditsBoth": "余额已用完，两个模型均已停止。请充值以继续对比。",
         "outOfCreditsOne": "余额已用完，{name} 已停止。请充值以继续对比。",
         "balanceOffBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffBothMember": "两个模型都已在套餐上限处停止。请让你组织的所有者开启余额使用。",
         "balanceOffOne": "{name} 已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffOneMember": "{name} 已在套餐上限处停止。请让你组织的所有者开启余额使用。",
         "balanceOffFundsBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
+        "balanceOffFundsBothMember": "两个模型都已在套餐上限处停止。请让你组织的所有者开启余额使用并充值。",
         "balanceOffFundsOne": "{name} 已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
+        "balanceOffFundsOneMember": "{name} 已在套餐上限处停止。请让你组织的所有者开启余额使用并充值。",
         "bothWorking": "两个模型都完成后，即可继续发送。",
         "oneWorking": "{name} 完成后，即可继续发送。",
         "bothContinued": "两侧都已作为任务继续，此对比无法再发送消息。",
         "sideContinued": "{name} 已作为任务继续。只能发送给 {other}。",
         "sideWorking": "{name} 仍在处理。只能发送给 {other}，或请等待。",
         "outOfCreditsBothMobile": "余额已用完，两个模型均已停止。",
-        "outOfCreditsOneMobile": "余额已用完，{name} 已停止。"
+        "outOfCreditsBothMember": "余额已用完，两个模型均已停止。请让你所在组织的管理员充值。",
+        "outOfCreditsOneMobile": "余额已用完，{name} 已停止。",
+        "outOfCreditsOneMember": "余额已用完，{name} 已停止。请让你所在组织的管理员充值。"
       },
       "twiceTheCredits": "对比会运行两个模型，因此消耗的积分约为单个任务的两倍。",
       "turnsTitle": "{nameA}：{countA, plural, other {# 轮}} · {nameB}：{countB, plural, other {# 轮}}",
@@ -515,12 +548,17 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "自动路由到此账户配置的模型"
+        "desc": "自动路由到此账户配置的模型",
+        "fallback": "{running} · {model} {reason, select, restricted {已受限} budget {已超出预算} unavailable {不可用} other {需要积分}}"
       },
       "operatorDefault": "运营方默认",
       "restricted": {
         "title": "你所在组织的管理员限制了此模型。",
         "tag": "受限"
+      },
+      "zdrRestricted": {
+        "title": "零数据保留（ZDR）已开启，只能使用符合 ZDR 要求的提供商的模型。",
+        "tag": "零数据保留"
       },
       "needsCredits": "需要积分",
       "budgetReached": {
@@ -751,7 +789,10 @@
     "saveAndRunOnce": "保存并运行一次",
     "saving": "正在保存…",
     "saveChanges": "保存更改",
-    "schedule": "创建定时"
+    "schedule": "创建定时",
+    "sendToTeams": "将结果发送到我的 Teams 聊天",
+    "sendToTeamsHint": "每次完成运行的回答都会发送到你在 Teams 中与 {agent} 的个人聊天。",
+    "sendToTeamsNotConnected": "Teams 未连接，因此不会发送结果。请在“连接应用和数据”中连接 Microsoft Teams (Bot)。"
   },
   "scheduledView": {
     "sort": {
@@ -817,7 +858,13 @@
     "statusWithReason": "{status}：{reason}",
     "openFailedRun": "打开 {when} 失败的运行：{reason}",
     "openRun": "打开 {when} 的运行",
-    "showOlder": "显示更早的运行"
+    "showOlder": "显示更早的运行",
+    "teamsDelivery": {
+      "sending": "正在发送到 Teams…",
+      "delivered": "已发送到 Teams",
+      "failed": "未发送到 Teams",
+      "unknown": "可能未送达 Teams"
+    }
   },
   "contextFileModal": {
     "download": "下载",

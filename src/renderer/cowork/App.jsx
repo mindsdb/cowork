@@ -70,6 +70,7 @@ import ConnectorPicker from './components/connector/ConnectorPicker';
 import ServerOfflineHelpModal from './components/ServerOfflineHelpModal';
 import ComingSoonModal from './components/ComingSoonModal';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from './components/sharepoint/SharePointSetupModal';
+import TeamsBotModal, { TEAMS_BOT_ENGINE } from './components/teams/TeamsBotModal';
 import CustomMcpConnectModal from './components/connector/CustomMcpConnectModal';
 import { disconnectCustomMcp, isCustomMcp } from './lib/customMcp';
 import { useSharePointImport } from './components/sharepoint/useSharePointImport';
@@ -112,6 +113,7 @@ import { useBootDecisions } from './hooks/useBootDecisions';
 import { usePendingDatasourceRefresh } from './hooks/usePendingDatasourceRefresh';
 import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
+import { useFirstRun } from './lib/firstRun';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useOnAnyFinished } from './hooks/useOnAnyFinished';
@@ -173,7 +175,7 @@ import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels } from './lib/settingsTransform';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider } from './lib/settingsTransform';
 import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
@@ -1079,6 +1081,7 @@ function AppCore() {
   const [settingsSection, setSettingsSection] = useState(null);
   const [connectorPickerOpen, setConnectorPickerOpen] = useState(false);
   const [sharePointSetupOpen, setSharePointSetupOpen] = useState(false);
+  const [teamsBotOpen, setTeamsBotOpen] = useState(false);
   const [customMcpOpen, setCustomMcpOpen] = useState(false);
   const [serverHelpOpen, setServerHelpOpen] = useState(false);
   // Pending delete confirm — task id whose delete is awaiting user
@@ -2245,13 +2248,17 @@ function AppCore() {
   const codeFixtureActive = import.meta.env.DEV
     && new URLSearchParams(window.location.search).has('codeFixture');
   const codeModeEnabled = codeFixtureActive || codeModeAccess.enabled;
+  // A new person's first visit, until their first task (ENG-5349): the
+  // sidebar starts as the rail and shows only what starting a task needs,
+  // the gallery opens, and New task drops the project picker and mode switch.
+  const firstRun = useFirstRun({ tasks, tasksStatus });
   // Nav-shell layout state (collapsed rail, off-canvas popout, collapsible
   // routes, and the derived popout flag) lives in useSidebarNav.
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
     sidebarPopout,
-  } = useSidebarNav({ isNarrow });
+  } = useSidebarNav({ isNarrow, firstRun });
   const orgMode = useOrgMode();
   // The org's branding: hosted org mode only. Read at startup, on
   // an org switch or sign-in, and each time Settings opens; never polled.
@@ -2560,6 +2567,7 @@ function AppCore() {
     offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
+    firstRun,
   });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
@@ -3737,6 +3745,12 @@ function AppCore() {
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
+    // Microsoft Teams (Bot) saves no credential: its own panel takes the
+    // person's opt-in instead of a connect chat.
+    if (connector.id === TEAMS_BOT_ENGINE) {
+      setTeamsBotOpen(true);
+      return;
+    }
     // SharePoint saves only through its own routes, which check the key with
     // Microsoft first, so it opens its own form instead of a connect chat.
     if (connector.id === SHAREPOINT_ENGINE) {
@@ -4107,6 +4121,10 @@ function AppCore() {
     refresh: refreshMindsModels,
   });
 
+  // What a send on Model Router runs, named under its pill.
+  const planningModelId = routerPlanningModel(settings);
+  const planningProviderType = effectiveRoleProvider(settings, 'planning');
+  const planningModelStored = !!effectiveRoleModel(settings, 'planning');
   // Picker metadata for the composer's model menu, passed as one bag so the
   // components in between don't grow a prop each. The composer groups rather than
   // App because ChatView builds its own single-item list, which stays ungrouped.
@@ -4114,9 +4132,9 @@ function AppCore() {
     modelProviders: settings.modelProviders,
     modelFamilies: settings.modelFamilies,
     modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
@@ -4129,6 +4147,9 @@ function AppCore() {
     // the server falls back to this one (providers.build_llm_client), so the
     // composer's effort pill reads it to show the level that will run.
     planningReasoningEffort: settings.planningReasoningEffort,
+    planningModel: planningModelId,
+    planningProvider: planningProviderType,
+    planningModelStored,
     onRefresh: refreshModelAvailability,
     /* While the MindsHub list is empty and App retries it (above), the
        composer's empty-catalog pill reads as loading, then as unavailable
@@ -4137,7 +4158,7 @@ function AppCore() {
     modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
     modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
     onRetryModels: refreshMindsModels,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
@@ -7717,6 +7738,7 @@ function AppCore() {
         } : { display: 'contents' }}
       >
         <Sidebar
+          firstRun={firstRun}
           tasks={tasks}
           notices={notices}
           showCompare={showCompare}
@@ -7875,6 +7897,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            firstRun={firstRun}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -8509,6 +8532,8 @@ function AppCore() {
       />
 
       {sharePointModals}
+
+      <TeamsBotModal open={teamsBotOpen} onClose={() => setTeamsBotOpen(false)} />
 
       <SharePointSetupModal
         open={sharePointSetupOpen}

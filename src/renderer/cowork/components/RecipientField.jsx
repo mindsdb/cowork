@@ -65,6 +65,10 @@ const SEPARATORS = /[\s,;]+/;
 // above instead.
 const MENU_MAX_HEIGHT = 320;
 const MENU_MIN_BELOW = 200;
+// With a boundary (a panel's footer) the list stays under the field and
+// shrinks to fit above it: flipping up at 200px moved it from above to below
+// as the panel grew. It goes above only when about two rows don't fit.
+const MENU_MIN_BELOW_BOUNDED = 96;
 const MENU_GAP = 4;
 
 const EMPTY_VALUE = Object.freeze({ teamIds: [], userIds: [], emails: [] });
@@ -108,8 +112,10 @@ function SkeletonRow({ width }) {
   );
 }
 
-/** Where the dropdown goes: under the input, or above when there's no room. */
-function useMenuPosition(anchorRef, open) {
+/** Where the dropdown goes: under the input, or above when there's no room.
+    `boundaryRef`, when given, is an element the dropdown must stop above
+    (a panel's footer, so its buttons stay in view). */
+function useMenuPosition(anchorRef, open, boundaryRef = null) {
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
     if (!open) { setPosition(null); return undefined; }
@@ -118,14 +124,18 @@ function useMenuPosition(anchorRef, open) {
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
-      const below = viewport - rect.bottom - MENU_GAP - 12;
+      const boundaryTop = boundaryRef?.current?.getBoundingClientRect().top;
+      const floor = typeof boundaryTop === 'number' && boundaryTop > rect.bottom ? Math.min(viewport, boundaryTop) : viewport;
+      const below = floor - rect.bottom - MENU_GAP - 12;
       const above = rect.top - MENU_GAP - 12;
-      const flip = below < MENU_MIN_BELOW && above > below;
+      const flip = below < (boundaryRef?.current ? MENU_MIN_BELOW_BOUNDED : MENU_MIN_BELOW) && above > below;
       setPosition({
         left: rect.left,
         width: rect.width,
         ...(flip ? { bottom: viewport - rect.top + MENU_GAP } : { top: rect.bottom + MENU_GAP }),
-        maxHeight: Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
+        maxHeight: boundaryRef?.current
+          ? Math.max(0, Math.min(MENU_MAX_HEIGHT, flip ? above : below))
+          : Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
       });
     };
     place();
@@ -139,7 +149,7 @@ function useMenuPosition(anchorRef, open) {
       window.removeEventListener('scroll', place, true);
       observer?.disconnect();
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, boundaryRef]);
   return position;
 }
 
@@ -153,6 +163,7 @@ function useMenuPosition(anchorRef, open) {
  *   teamsState?: { status: string, reachable: boolean, failure?: import('../lib/sharingContract').MindsHubFailure | null, teams: Array<{ id: string, display_name: string, is_default?: boolean }> } | null,
  *   label?: string,
  *   autoFocus?: boolean,
+ *   menuBoundaryRef?: import('react').RefObject<HTMLElement | null> | null,
  * }} props
  */
 export function RecipientField({
@@ -164,6 +175,7 @@ export function RecipientField({
   teamsState: teamsProp = null,
   label,
   autoFocus = false,
+  menuBoundaryRef = null,
 }) {
   const { t } = useTranslation('library');
   const consoleLink = useConsoleLink();
@@ -261,10 +273,20 @@ export function RecipientField({
   const teamsLoading = !emailsOnly && !teamsProp && teamsState.status !== LOAD_STATUS.READY;
   const nothingFound = !emailsOnly && !!query && options.length === 0 && !directoryLoading
     && directory.status !== LOAD_STATUS.ERROR && !(typedIsEmail && !allowExternal);
-  const menuOpen = open && !emailsOnly ? true : open && options.length > 0;
+  const teamsUnreachable = !emailsOnly && teamsState.status === LOAD_STATUS.READY && !teamsState.reachable;
+  // The directory answered but offers nobody: say so under its title rather
+  // than drop the group, which reads as "people aren't supported here".
+  const peopleEmpty = !emailsOnly && !query && directoryReady && peopleOptions.length === 0;
+  const anyAdded = teamIds.length > 0 || userIds.length > 0 || emails.length > 0;
+  // Nobody else in the org at all: once someone is added the note only covers them.
+  const nobodyElseHidden = peopleEmpty && directoryPeople.length === 0 && anyAdded;
+  // Nothing left to suggest after an add: the menu stays shut rather than
+  // cover the people just added with a note. Typing opens it again.
+  const menuIdle = peopleEmpty && anyAdded && options.length === 0 && !teamsLoading && !teamsUnreachable;
+  const menuOpen = open && !emailsOnly ? !menuIdle : open && options.length > 0;
   // A typed email nobody in the org has, where only the org may be named.
   const showOrgOnlyHint = !emailsOnly && !allowExternal && typedIsEmail && emailAnswered && !matchedPerson && !typedIsOwn;
-  const position = useMenuPosition(anchorRef, menuOpen);
+  const position = useMenuPosition(anchorRef, menuOpen, menuBoundaryRef);
 
   // Keep the highlighted row in view as the arrows move it.
   useEffect(() => {
@@ -443,14 +465,27 @@ export function RecipientField({
         </li>
       );
     }
-    // Known to be outside the org: Invite. Not checked yet: Add, no claim.
+    // Known to be outside the org: the address, and that picking it shares
+    // rather than adds them to the org. Not checked yet: Add, no claim.
     const outside = !emailsOnly && emailAnswered;
+    if (outside) {
+      const note = t('recipients.outsideAccess', { org });
+      return (
+        <li key={option.key} {...rowProps} aria-label={`${option.email}, ${note}`}>
+          <RecipientTile item={{ kind: 'outside' }} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[13px] font-medium leading-[18px] text-ink" title={option.email}>{option.email}</span>
+            {/* Wraps rather than truncates: the point of the row is in this line. */}
+            <span className="break-words text-[11.5px] leading-[16px] text-ink-3">{note}</span>
+          </span>
+        </li>
+      );
+    }
     return (
       <li key={option.key} {...rowProps}>
-        <RecipientTile item={{ kind: outside ? 'outside' : 'email' }} />
+        <RecipientTile item={{ kind: 'email' }} />
         <span className="min-w-0 flex-1 truncate text-[13px] text-ink" title={option.email}>
-          {outside ? t('recipients.invite', { email: option.email }) : t('recipients.add', { email: option.email })}
-          {outside && <span className="text-ink-3">{t('recipients.outside', { org })}</span>}
+          {t('recipients.add', { email: option.email })}
         </span>
       </li>
     );
@@ -472,10 +507,7 @@ export function RecipientField({
   ];
   if (teamsLoading && !query) listChildren.unshift(...skeletons('st', t('recipients.teams'), ['38%']));
   if (directoryLoading) listChildren.push(...skeletons('sp', t('recipients.peopleIn', { org }), ['42%', '30%', '36%']));
-  // The directory answered but offers nobody: say so under its title rather
-  // than drop the group, which reads as "people aren't supported here".
-  const peopleEmpty = !emailsOnly && !query && directoryReady && peopleOptions.length === 0;
-  if (peopleEmpty) {
+  if (peopleEmpty && !nobodyElseHidden) {
     listChildren.push(groupHeader('h-person-empty', t('recipients.peopleIn', { org })));
     listChildren.push(
       <li key="person-empty" role="presentation" className="px-2 py-1.5 font-body text-xs text-ink-3">
@@ -503,7 +535,6 @@ export function RecipientField({
       </div>
     );
   }
-  const teamsUnreachable = !emailsOnly && teamsState.status === LOAD_STATUS.READY && !teamsState.reachable;
   const statusLine = typedIsOwn ? t('recipients.thatsYou')
     : showOrgOnlyHint ? t('recipients.onlyPeopleIn', { org })
     : nothingFound ? t('recipients.noMatches')

@@ -103,7 +103,7 @@ import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
 import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
 import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL } from '../../lib/mindsUrls';
-import { billingActions, billingCopyKey, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
@@ -1573,6 +1573,19 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 // viewer's timezone, and parsing it on the server shifts the day for some
 // users.
 
+/* Whether this viewer is a member who can't add funds, from the card's own
+   usage read or the provider's. Their cards ask an admin to add funds and
+   offer none of the buttons that pay. */
+function useAsksAdmin(usage = null) {
+  return asksAdminForFunds(useCardUsage(usage));
+}
+
+/* The usage read a card judges by: its own, or the provider's. */
+function useCardUsage(usage = null) {
+  const hubUsage = useHubUsageContext();
+  return usage ?? hubUsage?.usage ?? null;
+}
+
 export function AllowanceExhaustedCard({
   time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, latest = true, deleting = false,
 }) {
@@ -1584,6 +1597,8 @@ export function AllowanceExhaustedCard({
   const upgrade = useUpgradeOffer();
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
   const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
+  const cardUsage = useCardUsage(usage);
+  const asksAdmin = asksAdminForFunds(cardUsage);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   if (latest && subscribed && offersBilling()) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
@@ -1601,14 +1616,17 @@ export function AllowanceExhaustedCard({
       // balance to fall onto, so the turn ended.
       kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
-      body={allowanceStopCopy({ resetAt, usage })}
+      // Asked to get an admin to add funds but free to set up auto top up: said so beside its button.
+      body={offersBilling() && asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
+        ? `${allowanceStopCopy({ resetAt, usage })} ${t('chatView.cards.autoTopUpYouCan')}`
+        : allowanceStopCopy({ resetAt, usage })}
       buttons={billingActions([
         ...(getPlus ? [{
           label: upgradeAction('plus').label,
           onClick: () => upgrade.open('plus', 'allowance_card'),
           primary: true,
         }] : []),
-        {
+        ...(asksAdmin ? [] : [{
           label: t('chatView.cards.addFunds'),
           // The click, not an impression — same rule as
           // the drained-wallet card. token_cap_hit already
@@ -1620,9 +1638,9 @@ export function AllowanceExhaustedCard({
             host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
           primary: !getPlus,
-        },
+        }]),
         // Only offer auto top up when it isn't already on.
-        ...(usage?.autoTopUp?.enabled ? [] : [{
+        ...(!mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') || usage?.autoTopUp?.enabled ? [] : [{
           label: USAGE_ACTIONS.setUpAutoTopUp.label,
           onClick: () => {
             trackBillingOpened('included_allowance_exhausted');
@@ -1668,14 +1686,16 @@ export function WindowAllowanceExhaustedCard({
   const { t } = useTranslation('chat');
   const upgrade = useUpgradeOffer();
   const consoleLink = useConsoleLink();
-  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
+  const asksAdmin = useAsksAdmin();
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   const until = formatResetTime(resetAt);
   const windowKey = allowanceWindow === '7d' || allowanceWindow === '5h' ? allowanceWindow : 'other';
   // The mobile copy names the window and when it frees up, and nothing about the balance.
   const body = until
-    ? t(billingCopyKey('chatView.cards.windowPausedUntil'), { window: windowKey, time: until })
-    : t(billingCopyKey('chatView.cards.windowPaused'), { window: windowKey });
+    ? t(billingCopyKey('chatView.cards.windowPausedUntil', { asksAdmin }), { window: windowKey, time: until })
+    : t(billingCopyKey('chatView.cards.windowPaused', { asksAdmin }), { window: windowKey });
   const offerPro = upgrade.plan?.tier === 'plus' && upgrade.canOffer('pro');
   const proButton = offerPro ? [{
     label: upgradeAction('pro').label,
@@ -1683,7 +1703,11 @@ export function WindowAllowanceExhaustedCard({
   }] : [];
   // Balance use is off (ENG-4707): money in the balance doesn't help until it's turned on.
   if (balanceUse === 'off' && offersBilling()) {
-    const funds = walletEmpty ? 'Funds' : '';
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    // One who may add funds themselves keeps Add funds, so the ask leaves funds out.
+    const asksOwner = asksOwnerForPlan(hubUsageForCard);
+    const funds = walletEmpty && (!asksOwner || asksAdmin) ? 'Funds' : '';
+    const ownerAsk = asksOwner ? 'Member' : '';
     return (
       <ActionCard
         deleting={deleting}
@@ -1692,11 +1716,11 @@ export function WindowAllowanceExhaustedCard({
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.windowUsedUpBalanceOffTitle', { window: windowKey })}
         body={until
-          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}`, { time: until })
-          : t(`chatView.cards.windowPausedBalanceOff${funds}`)}
+          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}${ownerAsk}`, { time: until })
+          : t(`chatView.cards.windowPausedBalanceOff${funds}${ownerAsk}`)}
         buttons={[
-          balanceUseButton(consoleLink, true),
-          ...(walletEmpty ? [addFundsButton(consoleLink, isBillingOwner, 'window_allowance_exhausted')] : []),
+          ...(asksOwner ? [] : [balanceUseButton(consoleLink, true)]),
+          ...(walletEmpty && !asksAdmin ? [addFundsButton(consoleLink, isBillingOwner, 'window_allowance_exhausted')] : []),
           ...proButton,
         ]}
       />
@@ -1711,7 +1735,7 @@ export function WindowAllowanceExhaustedCard({
       title={t('chatView.cards.windowUsedUpTitle')}
       body={body}
       buttons={billingActions([
-        {
+        ...(asksAdmin ? [] : [{
           label: t('chatView.cards.addFunds'),
           // The click only; token_cap_hit counted the impression on receipt.
           onClick: () => {
@@ -1719,7 +1743,7 @@ export function WindowAllowanceExhaustedCard({
             host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
           primary: true,
-        },
+        }]),
         ...proButton,
       ])}
     />
@@ -1799,6 +1823,7 @@ export function BalanceEmptyCard({
   /* `token_limit` also carries an own-key provider's out-of-quota refusal,
      which no MindsHub plan lifts: only a MindsHub turn is offered one. */
   const onMindsHub = (useHubUsageContext()?.providerType ?? 'minds-cloud') === 'minds-cloud';
+  const asksAdmin = useAsksAdmin(usage);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   if (latest && subscribed && onMindsHub && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
@@ -1836,13 +1861,15 @@ export function BalanceEmptyCard({
     onClick: () => upgrade.open(offerTier, 'balance_card'),
     primary: true,
   } : null;
-  const ways = plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
+  const ways = asksAdmin ? (plan ? [plan] : []) : plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
   // Fixed copy, not the server string: the
   // gateway's wording predates pay as you go.
-  let body = t(billingCopyKey('chatView.cards.balanceRanOut'));
+  let body = t(billingCopyKey('chatView.cards.balanceRanOut', { asksAdmin }));
   let buttons = billingActions(ways);
   if (!walletPaysNow && room && onSwitchToAir) {
     body = t(room === 'plan' ? 'chatView.cards.balanceEmptyAirOnPlan' : 'chatView.cards.balanceEmptyAirLeft');
+    // A member keeps the way back to this model: an admin adding funds.
+    if (asksAdmin) body = `${body} ${t('chatView.cards.askAdmin')}`;
     buttons = [...billingActions(ways), ...switchToAirButtons(onSwitchToAir)];
   } else if (!walletPaysNow && free.status === 'spent' && refill) {
     body = allowanceStopCopy({ usage });
@@ -1879,6 +1906,8 @@ export function FreeServingPausedCard({
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const hubUsage = useHubUsageContext();
+  const asksAdmin = asksAdminForFunds(hubUsage?.usage);
   if (!PLATFORM_UI) {
     return (
       <ActionCard
@@ -1900,8 +1929,8 @@ export function FreeServingPausedCard({
       agentLabel={agentLabel}
       kind={t('chatView.kinds.usage')}
       title={t('chatView.cards.freeAirPausedTitle')}
-      body={freeServingPausedCopy(resetAt)}
-      buttons={billingActions([
+      body={freeServingPausedCopy(resetAt, hubUsage?.usage)}
+      buttons={billingActions(asksAdmin ? [] : [
         {
           label: t('chatView.cards.addFunds'),
           /* The click only, like the other stopped-task cards. Its own
@@ -2019,6 +2048,8 @@ function UsageAlertCard({
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const cardUsage = useCardUsage();
+  const asksAdmin = asksAdminForFunds(cardUsage);
   // Inside the mobile app only the lines that name no wallet show: the free
   // allowance or a plan window running low, and a plan window used up that
   // paused the task. A window that put the task on the wallet stays hidden.
@@ -2036,10 +2067,15 @@ function UsageAlertCard({
         agentLabel={agentLabel}
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.autoTopUpFailedTitle')}
-        body={t(billingCopyKey('chatView.cards.autoTopUpFailedBody'))}
+        // Someone who may buy credits but not change the card is told only about Add funds.
+        body={t(billingAccessOf(cardUsage)?.topUp && !billingAccessOf(cardUsage)?.managePaymentMethods
+          ? 'chatView.cards.autoTopUpFailedBodyFundsOnly'
+          : billingCopyKey('chatView.cards.autoTopUpFailedBody', { asksAdmin }))}
         buttons={billingActions([
-          { label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true },
-          { label: USAGE_ACTIONS.updatePaymentMethod.label, onClick: open(USAGE_ACTIONS.updatePaymentMethod) },
+          ...(mayTakeBillingAction(cardUsage, 'addFunds')
+            ? [{ label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true }] : []),
+          ...(mayTakeBillingAction(cardUsage, 'updatePaymentMethod')
+            ? [{ label: USAGE_ACTIONS.updatePaymentMethod.label, onClick: open(USAGE_ACTIONS.updatePaymentMethod) }] : []),
         ])}
       />
     );
@@ -2300,6 +2336,7 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
  * unlock it, so the card offers Open Settings only: no Top up, no Air switch.
  * A hosted turn cannot name the model, so the title falls back to
  * "This model is restricted".
+ * `zdr_restricted` (zero data retention rules the model out) takes the same card with ZDR copy.
  */
 export function ModelUnavailableCard({
   time, agentLabel, onOpenSettings, code, failedModel, onSwitchToAir, modelLabels,
@@ -2308,7 +2345,9 @@ export function ModelUnavailableCard({
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
-  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
+  const asksAdmin = useAsksAdmin();
   // Same naming rule as the picker (ENG-1638): MindsHub's catalog label when we
   // hold one, else the id-derived form. This card used to call the bare
   // prettifier, so the row the user had just picked as "MindsHub Air" came back
@@ -2320,17 +2359,20 @@ export function ModelUnavailableCard({
   // only, leaving anything already spaced/cased untouched.
   const raw = displayModelLabel(failedModel, modelLabels) || failedModel || t('chatView.model.thisModel');
   const label = /\s/.test(raw) ? raw : raw.charAt(0).toUpperCase() + raw.slice(1);
-  if (code === 'model_restricted' || !PLATFORM_UI) {
+  if (code === 'model_restricted' || code === 'zdr_restricted' || !PLATFORM_UI) {
+    const zdr = code === 'zdr_restricted';
     return (
       <ActionCard
         deleting={deleting}
         time={time}
         agentLabel={agentLabel}
         kind={t('chatView.kinds.model')}
-        title={code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
+        title={zdr
+          ? t('chatView.model.zdrRestrictedTitle', { model: label })
+          : code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
         body={!PLATFORM_UI
           ? t('chatView.model.askOperatorBody')
-          : t('chatView.model.restrictedBody')}
+          : zdr ? t('chatView.model.zdrRestrictedBody') : t('chatView.model.restrictedBody')}
         buttons={PLATFORM_UI ? [
           { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: true },
         ] : []}
@@ -2351,6 +2393,8 @@ export function ModelUnavailableCard({
     // Balance use is off (ENG-4707): funds alone won't run it, so offer the setting instead.
     const balanceOff = billing && balanceUse === 'off';
     const offFunds = balanceOff && walletEmpty;
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    const ownerAsk = balanceOff && asksOwnerForPlan(hubUsageForCard) ? 'Member' : '';
     return (
       <ActionCard
         deleting={deleting}
@@ -2361,18 +2405,20 @@ export function ModelUnavailableCard({
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
         body={billing
-          ? t(offFunds ? 'chatView.model.notInTierBalanceOffFundsBody' : balanceOff ? 'chatView.model.notInTierBalanceOffBody' : 'chatView.model.notInTierBody', { model: label, tier: tier || 'other' })
+          ? t(offFunds && (!ownerAsk || asksAdmin) ? `chatView.model.notInTierBalanceOffFundsBody${ownerAsk}`
+            : balanceOff ? `chatView.model.notInTierBalanceOffBody${ownerAsk}`
+              : billingCopyKey('chatView.model.notInTierBody', { asksAdmin }), { model: label, tier: tier || 'other' })
           : t('chatView.model.askOperatorBody')}
         buttons={[
           ...billingActions([
             // Balance use off: the setting leads, as everywhere else (ENG-4707).
-            ...(balanceOff ? [balanceUseButton(consoleLink, true)] : []),
+            ...(balanceOff && !ownerAsk ? [balanceUseButton(consoleLink, true)] : []),
             ...(canUpgrade ? [{
               label: upgradeAction(offerTier).label,
               onClick: () => upgrade.open(offerTier, 'model_card'),
               primary: !balanceOff,
             }] : []),
-            ...(balanceOff ? [] : [{
+            ...(balanceOff || asksAdmin ? [] : [{
               label: t('chatView.cards.addFunds'),
               onClick: () => {
                 trackBillingOpened('model_not_in_tier');
@@ -2380,7 +2426,7 @@ export function ModelUnavailableCard({
               },
               primary: !canUpgrade,
             }]),
-            ...(offFunds ? [addFundsButton(consoleLink, isBillingOwner, 'model_not_in_tier')] : []),
+            ...(offFunds && !asksAdmin ? [addFundsButton(consoleLink, isBillingOwner, 'model_not_in_tier')] : []),
           ]),
           ...switchToAirButtons(onSwitchToAir),
         ]}
@@ -2415,11 +2461,11 @@ export function ModelUnavailableCard({
       kind={t('chatView.kinds.model')}
       title={title}
       body={denied
-        ? t(offersBilling() ? 'chatView.model.needsCreditsBody' : 'chatView.model.askOperatorBody')
+        ? t(offersBilling() ? billingCopyKey('chatView.model.needsCreditsBody', { asksAdmin }) : 'chatView.model.askOperatorBody')
         : t('chatView.model.disabledBody')}
       buttons={denied
         ? [
-            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true }]),
+            ...billingActions(asksAdmin ? [] : [{ label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true }]),
             // Only while Air can still run (free allowance or a payable
             // wallet) — a switch offer into another locked model is the same
             // dead end this card exists to close.
@@ -2427,7 +2473,7 @@ export function ModelUnavailableCard({
           ]
         : [
             { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: true },
-            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling }]),
+            ...billingActions(asksAdmin ? [] : [{ label: t('chatView.model.topUpBalance'), onClick: openBilling }]),
           ]}
     />
   );
@@ -4072,7 +4118,7 @@ export default function ChatView({
                  * `model_restricted` shares the card: an org admin's model
                  * rule, which the card answers with Open Settings only. */
                 if (m.code === 'model_access_denied' || m.code === 'model_disabled' || m.code === 'model_restricted'
-                  || m.code === 'model_not_in_tier') {
+                  || m.code === 'zdr_restricted' || m.code === 'model_not_in_tier') {
                   const deniedResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <ModelUnavailableCard

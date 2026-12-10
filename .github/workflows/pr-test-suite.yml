@@ -56,8 +56,20 @@ jobs:
             --group 'run-unit-tests / windows-signing-contract' \
             --runner 'run-unit-tests / windows-signing-contract=windows-latest' \
             --group 'run-unit-tests / locked-server-install' \
+            --group 'run-unit-tests / typecheck' \
+            --group 'run-unit-tests / unit-shard (1)' \
+            --group 'run-unit-tests / unit-shard (2)' \
+            --group 'run-unit-tests / unit-shard (3)' \
+            --group 'run-unit-tests / unit-shard (4)' \
+            --group 'run-unit-tests / unit-shard (5)' \
             --group 'run-unit-tests / test' \
             --pr-workflow dev-build-deploy.yml --pr-group 'PR tests' \
+            --pr-fresh-group 'test-suite / run-unit-tests / typecheck' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (1)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (2)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (3)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (4)' \
+            --pr-fresh-group 'test-suite / run-unit-tests / unit-shard (5)' \
             --pr-fresh-group 'test-suite / run-unit-tests / test' --ordinary-wait-seconds 1500
 
   run-unit-tests:

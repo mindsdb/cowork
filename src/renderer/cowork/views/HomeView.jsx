@@ -14,6 +14,7 @@ import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { useConsoleLink } from '../hooks/useConsoleLink';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
 import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
@@ -313,11 +314,27 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
    not the featured examples or own-work modes, which keep their own lists. */
 const isUseCase = (mode) => Boolean(mode && TASK_MODES.some((m) => m.id === mode.id));
 
+/* The next plan up, beside the gallery: Free → Get Plus, Plus → Upgrade to Pro.
+   Only the owner of a personal organization sees it (useUpgradeOffer). */
+export function HomeUpgradeButton() {
+  const { t } = useTranslation('shell');
+  const upgrade = useUpgradeOffer();
+  if (!upgrade.tier) return null;
+  return (
+    <Button variant="default" size="sm" onClick={() => upgrade.open(upgrade.tier, 'home')}>
+      <span className="inline-flex text-accent">{Ico.sparkle(14)}</span> {t('userMenu.upgradeTo', { tier: upgrade.tier })}
+    </Button>
+  );
+}
+
 export default function HomeView({
   greeting, showDots, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
+  // A new person's first visit, before their first task (ENG-5349): the box
+  // drops the project picker and the mode switch beneath it.
+  firstRun = false,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
   onAddGoogleDriveFiles,
@@ -844,10 +861,12 @@ export default function HomeView({
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
-        // when the notice appears or is dismissed.
+        // when the notice appears or is dismissed. It sits below the buttons at
+        // the top right: on one line with them, they cover its close button at
+        // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
+          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
           <button
@@ -860,16 +879,15 @@ export default function HomeView({
           </button>
         </div>
       )}
-      {(topShortcuts || onOpenGallery) && (
-        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-          {onOpenGallery && (
-            <Button variant="default" size="sm" onClick={onOpenGallery}>
-              {Ico.grid(14)} {t('gallery.open')}
-            </Button>
-          )}
-          {topShortcuts}
-        </div>
-      )}
+      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+        <HomeUpgradeButton />
+        {onOpenGallery && (
+          <Button variant="default" size="sm" onClick={onOpenGallery}>
+            {Ico.grid(14)} {t('gallery.open')}
+          </Button>
+        )}
+        {topShortcuts}
+      </div>
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
           is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
@@ -1007,6 +1025,7 @@ export default function HomeView({
             </div>
           ) : (
             <Composer
+              hideMeta={firstRun}
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}

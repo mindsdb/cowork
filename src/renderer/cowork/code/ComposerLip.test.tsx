@@ -112,6 +112,17 @@ describe('ComposerLip', () => {
     expect(onChooseModel).toHaveBeenCalledOnce();
   });
 
+  it('says zero data retention rules the model out and offers a model change, not a sign-in', () => {
+    const { onChooseModel } = renderFailure('zdr_restricted', 'server returned 403');
+    expect(screen.getByText("GPT 5.6 Sol isn't available under zero data retention.")).toBeInTheDocument();
+    expect(screen.queryByText('GPT 5.6 Sol is not available.')).not.toBeInTheDocument();
+    expect(screen.getByText(/Zero data retention is on for your organization/)).toBeInTheDocument();
+    expect(screen.queryByText('Your sign-in does not match this server.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose model' }));
+    expect(onChooseModel).toHaveBeenCalledOnce();
+  });
+
   it('shows a rate limit as a wait, not a failure, without offering a model change or credits', () => {
     const { container } = renderFailure('rate_limited', 'exceeded retry limit, last status: 429 Too Many Requests');
     expect(screen.getByText('MindsHub is receiving requests too quickly.')).toBeInTheDocument();
@@ -178,6 +189,32 @@ describe('ComposerLip', () => {
       renderOff('window_allowance_exhausted', { window: '7d', reset_at: resetAt });
       expect(screen.getByText("You've used your weekly allowance.")).toBeInTheDocument();
       expect(screen.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`)).toBeInTheDocument();
+    });
+
+    it('with an empty wallet, offers a member no Add credits and records no funds trigger', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, offFailure('window_allowance_exhausted', { window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksAdmin: true });
+      if (!notice) throw new Error('no notice');
+      expect(notice.addCredits).toBe(false);
+      expect(notice.fundsTrigger).toBeUndefined();
+      render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onTurnOnBalanceUse={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    });
+
+    it.each([['window_allowance_exhausted', { window: '5h' }, 'Paused until it resets.'], ['model_not_in_tier', {}, '']])(
+      '%s asks someone who cannot change the plan to get an owner to turn on balance use, with no button for it', (code, extra, lead) => {
+        const notice = failureNotice(accountFailure(session(), undefined, offFailure(code, extra)), 'GPT 5.6 Sol', undefined, false, { asksOwner: true });
+        if (!notice) throw new Error('no notice');
+        expect(notice.turnOnBalanceUse).toBeUndefined();
+        render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onTurnOnBalanceUse={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+        expect(screen.getByText(`${lead ? `${lead} ` : ''}Ask an owner of your organization to turn on balance use.`)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
+      });
+
+    it('asks a role that may add funds itself only for the setting, and keeps Add credits', () => {
+      const notice = failureNotice(accountFailure(session(), undefined, offFailure('window_allowance_exhausted', { window: '5h' })), 'GPT 5.6 Sol', undefined, true, { asksOwner: true });
+      if (!notice) throw new Error('no notice');
+      expect(notice.body).toBe('Paused until it resets. Ask an owner of your organization to turn on balance use.');
+      expect(notice.addCredits).toBe(true);
     });
 
     it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
@@ -460,5 +497,22 @@ describe('ComposerLip with a usage warning', () => {
     render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} onDismiss={onDismiss} />);
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledWith('usage:balance_low:2');
+  });
+});
+
+describe('ComposerLip for a member who cannot add funds', () => {
+  it.each([
+    ['insufficient_credits', /Ask an admin of your organization to add funds, or choose another model/],
+    ['model_not_in_tier', /Ask an admin of your organization to add funds, or choose another model/],
+    ['included_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
+    ['window_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
+    ['free_air_daily_spend_fuse_exceeded', /Ask an admin of your organization to add funds, or choose another model/],
+  ])('asks an admin on %s and offers no Add credits', (code, body) => {
+    const notice = failureNotice(accountFailure(session(), undefined, failure(code, '402')), 'GPT 5.6 Sol', undefined, false, { asksAdmin: true });
+    if (!notice) throw new Error(`no notice for ${code}`);
+    render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+    expect(screen.getByText(body)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose model' })).toBeInTheDocument();
   });
 });

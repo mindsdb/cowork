@@ -3,15 +3,15 @@ import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
-import { isModelLocked, isModelRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
-import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
+import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
+import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, zdrUnknown, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
 import { trackBillingOpened } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, formatResetTime, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
-import { offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../../lib/billingLinks';
 import { isPaidPlan, planOf, windowState } from '../../lib/subscriptionPlan';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
@@ -111,6 +111,8 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
     return <div className="text-[12px] text-ink-3">{t('providers.unavailable')}</div>;
   }
   const byok = <div className="text-ink-3">{t('probe.byok')}</div>;
+  // A member can't add funds: the notice asks an admin to, with no link.
+  const asksAdmin = asksAdminForFunds(usage);
   if (notice.kind === 'plan_limit') {
     // An empty wallet needs funds as well as the setting (ENG-4707).
     const walletEmpty = balanceKnownEmpty(usage);
@@ -118,15 +120,19 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       <div className="text-[12px] leading-[1.6] grid gap-px">
         <div>
           <span className="text-danger font-semibold">{t(walletEmpty ? 'probe.planLimitFunds' : 'probe.planLimit')}{' '}</span>
-          <button
+          {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
+          {asksOwnerForPlan(usage) && (
+            <span className="text-danger">{t(walletEmpty && asksAdmin ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
+          )}
+          {!asksOwnerForPlan(usage) && <button
             type="button"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
             className={LINK_BTN}
-          >{t('probe.turnOnBalanceUse')}</button>
-          {walletEmpty && (
+          >{t('probe.turnOnBalanceUse')}</button>}
+          {walletEmpty && !asksAdmin && (
             <>
               {' '}
               <button
@@ -148,7 +154,8 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       <div className="text-[12px] leading-[1.6] grid gap-px">
         <div>
           <span className="text-danger font-semibold">{t('probe.noCredits')}{' '}</span>
-          {offersBilling() && <button
+          {asksAdmin && <span className="text-danger">{t('probe.askAdmin')}</span>}
+          {offersBilling() && !asksAdmin && <button
             type="button"
             // Recorded before the navigation, so web and
             // desktop count identically. `host.openExternal` is
@@ -174,12 +181,12 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
        Settings test and a stopped task as different moments. */
     const body = allowance
       ? allowanceStopCopy({ resetAt: notice.resetAt, usage })
-      : freeServingPausedCopy(notice.resetAt);
+      : freeServingPausedCopy(notice.resetAt, usage);
     return (
       <div className="text-[12px] leading-[1.6] grid gap-px">
         <div>
           <span className="text-danger">{body} </span>
-          {offersBilling() && <button
+          {offersBilling() && !asksAdmin && <button
             type="button"
             onClick={() => {
               // Literal triggers inline, so the analytics vocabulary sweep sees them.
@@ -246,13 +253,20 @@ function ViewBudgetsLink({ children, fromDenial = false }) {
    names it and gives the way out. A restricted model has no billing way out,
    so its line has no link; a budget-stopped one links to Budgets. Exported
    for the visual fixture. */
-export function UnavailableModelHint({ label, restricted, budgetReached = false, windowLocked = false, tierLocked = false, isBillingOwner = false }) {
+export function UnavailableModelHint({ label, restricted, zdr = false, budgetReached = false, windowLocked = false, tierLocked = false, isBillingOwner = false, asksAdmin = false }) {
   const { t } = useTranslation('settings');
   const consoleLink = useConsoleLink();
   const usage = useHubUsageContext()?.usage || null;
   const plan = planOf(usage);
   if (!PLATFORM_UI) {
     return <div className="text-[11.5px] text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
+  }
+  if (zdr) {
+    return (
+      <div className="text-[11.5px] text-ink-3">
+        {t('agent.modelZdrRestricted', { model: label })}
+      </div>
+    );
   }
   if (restricted) {
     return (
@@ -279,6 +293,28 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
     const funds = balanceKnownEmpty(usage) ? 'Funds' : '';
     const key = tierLocked ? 'agent.modelNotInPlanBalanceOff'
       : time ? 'agent.modelPausedBalanceOff' : 'agent.modelPausedBalanceOffNoTime';
+    // Only the plan's owner can turn balance use on; anyone else is asked to get them to, with no links.
+    // One who may add funds themselves keeps that link, so the ask leaves funds out.
+    if (asksOwnerForPlan(usage)) {
+      return (
+        <div className="text-[11.5px] text-ink-3">
+          {t(`${key}${funds && asksAdmin ? 'Funds' : ''}Member`, { model: label, time })}
+          {funds && !asksAdmin && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={() => {
+                  trackBillingOpened('locked_model_hint');
+                  return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+                }}
+                className={LINK_BTN}
+              >{t('probe.addFunds')}</button>
+            </>
+          )}
+        </div>
+      );
+    }
     const [head, tail = ''] = t(`${key}${funds}`, { model: label, time, link: LINK_TOKEN, funds: FUNDS_TOKEN }).split(FUNDS_TOKEN);
     return (
       <div className="text-[11.5px] text-ink-3">
@@ -292,7 +328,9 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
             className={LINK_BTN}
           >{t('agent.turnOnBalanceUse')}</button>
         ))}
-        {funds && (
+        {/* A member can't add funds, so the words stay but the link goes. */}
+        {funds && asksAdmin && t('agent.addFundsInline')}
+        {funds && !asksAdmin && (
           <button
             type="button"
             onClick={() => {
@@ -305,6 +343,9 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
         {tail}
       </div>
     );
+  }
+  if (asksAdmin) {
+    return <div className="text-[11.5px] text-ink-3">{t('agent.modelNeedsCreditsMember', { model: label })}</div>;
   }
   return (
     <div className="text-[11.5px] text-ink-3">
@@ -865,7 +906,7 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
     <nav
       role="navigation"
       aria-label={t('nav.ariaLabel')}
-      className="w-[180px] shrink-0 border-r border-y-0 border-l-0 border-solid border-line py-5 px-2.5 flex flex-col gap-0.5"
+      className="scroll-clean w-[180px] shrink-0 min-h-0 overflow-y-auto border-r border-y-0 border-l-0 border-solid border-line py-5 px-2.5 flex flex-col gap-0.5"
     >
       <div className="section-label pt-0 px-2.5 pb-1.5">{t('nav.title')}</div>
       {items.map((item, index) => {
@@ -986,6 +1027,7 @@ export default function SettingsView({
   // Balance use beyond the plan turned off (ENG-4707); unknown counts as not off.
   const balanceOff = planOf(hubUsage)?.useBalanceBeyondPlan === false;
   const walletEmpty = balanceKnownEmpty(hubUsage);
+  const asksAdmin = asksAdminForFunds(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [validation, setValidation] = useState(null);
@@ -1092,8 +1134,14 @@ export default function SettingsView({
   // on Save settings. The save handler routes through the providers path
   // when `providers` is included on the patch.
   const configuredProviders = Array.isArray(settings.providers) ? settings.providers : [];
-  const providers = !PLATFORM_UI || configuredProviders.some((p) => p.type === 'minds-cloud')
-    ? configuredProviders : [makeEmptyProvider('minds-cloud'), ...configuredProviders];
+  // A hosted organization runs every turn on MindsHub, with a key minted for
+  // the turn, so MindsHub is its only provider. A card for any other provider
+  // can only have been written through the settings API; it is ignored here,
+  // and a save moves a role still pointing at it back to MindsHub.
+  const providers = orgMode
+    ? [configuredProviders.find((p) => p.type === 'minds-cloud') || makeEmptyProvider('minds-cloud')]
+    : !PLATFORM_UI || configuredProviders.some((p) => p.type === 'minds-cloud')
+      ? configuredProviders : [makeEmptyProvider('minds-cloud'), ...configuredProviders];
   const visibleProviders = visibleProviderCards(settings, providers, PLATFORM_UI);
   const modelMode = settings.modelMode === 'custom' ? 'custom' : 'default';
   const overrides = settings.modelOverrides || {};
@@ -1124,7 +1172,9 @@ export default function SettingsView({
   const roleModelValue = (role, fallback = '') => canonicalModelForRole(role) || fallback || '';
   // effectiveRoleProvider already falls back to MindsHub, as the server does.
   const jevSwitchShown = showJevSwitch(settings?.routing, roleProviderType('coding'));
-  const jevClassify = jevClassifySwitch(settings, roleProviderType('coding'));
+  const jevZdrOff = jevOffForZdr(settings?.routing);
+  const zdrStateUnknown = zdrUnknown(settings?.routing);
+  const jevClassify = jevClassifySwitch(settings, roleProviderType('coding'), jevZdrOff);
   const setRoleDriver = (role, providerType, model) => {
     const normalizedType = providerValueToType(providerType) || 'minds-cloud';
     // null is a tombstone ("clear the stored row so the server's enabled-aware
@@ -1356,7 +1406,9 @@ export default function SettingsView({
   };
 
   const withResolvedRoles = (s) => {
-    if (modelMode === 'custom') return s;
+    // Custom mode keeps the roles the user picked, except in a hosted
+    // organization, where only MindsHub can run.
+    if (modelMode === 'custom' && !orgMode) return s;
     const type = defaultModeProviderType;
     const next = { ...s };
     // Default mode means "the server decides the models" — so a repoint writes
@@ -1386,6 +1438,15 @@ export default function SettingsView({
         && (providerValueToType(s.routerProvider) || 'minds-cloud') !== type) {
       next.routerProvider = type;
       next.routerModel = null;
+    }
+    // The server refuses an override naming another provider in a hosted
+    // organization, and every model pick sends the whole map back, so a
+    // stale entry would fail every later save. Drop such entries.
+    if (orgMode && s.modelOverrides && typeof s.modelOverrides === 'object') {
+      const entries = Object.entries(s.modelOverrides);
+      const kept = entries.filter(([, o]) => !o || typeof o !== 'object'
+        || (providerValueToType(o.providerType) || 'minds-cloud') === 'minds-cloud');
+      if (kept.length !== entries.length) next.modelOverrides = Object.fromEntries(kept);
     }
     return next;
   };
@@ -1553,7 +1614,7 @@ export default function SettingsView({
                 const neutralProbeError = (!PLATFORM_UI || !providerTestsAvailable) && p.type === 'minds-cloud'
                   && mindsProbeNotice({ detail, reason: configured ? st.reason : null })
                   ? t('providers.unavailable') : '';
-                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null, { balanceOff, walletEmpty });
+                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null, { balanceOff, walletEmpty, asksAdmin, asksOwner: asksOwnerForPlan(hubUsage) });
                 const statusBadge = providerStatusBadge(status, configured);
                 const statusPillTitle = status === 'ok'
                   ? (!providerTestsAvailable && st.raw !== 'ok'
@@ -1870,7 +1931,9 @@ export default function SettingsView({
                     testInProgress: providerTestsAvailable && testing,
                     initialTestDone: initialProviderTestDone,
                   });
-                  const providerUnconfigured = !!curType && st.unconfigured;
+                  // A hosted organization's MindsHub always has its credential
+                  // (minted per turn), including before sign-in state loads.
+                  const providerUnconfigured = !!curType && st.unconfigured && !orgMode;
                   const providerFailed = st.failed;
                   // Which MindsHub refusal the last probe hit, from the
                   // sidecar's reason, or the legacy detail check when an older
@@ -2040,10 +2103,12 @@ export default function SettingsView({
                                 <UnavailableModelHint
                                   label={displayModelLabel(curModel, settings.modelLabels || {})}
                                   restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
+                                  zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
                                   budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, curModel)}
                                   windowLocked={(settings.modelDisabledReasons || {})[curModel] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
                                   tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, curModel)}
                                   isBillingOwner={isBillingOwner}
+                                  asksAdmin={asksAdmin}
                                 />
                               )}
                             </>);
@@ -2071,7 +2136,7 @@ export default function SettingsView({
                               ? (provider
                                 ? t('agent.notConfigured', { provider: providerDisplayName(provider) })
                                 : t('agent.unknownNotConfigured'))
-                              : t('agent.failed', { provider: providerDisplayName(provider) })}
+                              : t(orgMode ? 'agent.failedHosted' : 'agent.failed', { provider: providerDisplayName(provider) })}
                           </div>
                         )}
                       </div>
@@ -2136,10 +2201,12 @@ export default function SettingsView({
                           <UnavailableModelHint
                             label={displayModelLabel(curModel, settings.modelLabels || {})}
                             restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
                             budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, curModel)}
                             windowLocked={(settings.modelDisabledReasons || {})[curModel] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
                             tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, curModel)}
                             isBillingOwner={isBillingOwner}
+                            asksAdmin={asksAdmin}
                           />
                         )}
                       </div>
@@ -2219,12 +2286,20 @@ export default function SettingsView({
               aria-label={t('memory.inlineVisuals.title')}
             />
           </Section>
+          {/* ENG-5349: on in Cowork, off in standalone anton. */}
+          <Section title={t('memory.proactiveMode.title')} subtitle={t('memory.proactiveMode.subtitle')}>
+            <Switch
+              checked={settings.proactiveMode ?? true}
+              onCheckedChange={(v) => setSetting('proactiveMode', v)}
+              aria-label={t('memory.proactiveMode.title')}
+            />
+          </Section>
         </SettingsGroup>
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
 
         {/* Voice calls run on MindsHub: only when it is the LLM provider. */}
-        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} />}
+        {llmViaMindsHub(settings) && <VoiceSettingsSection agentLabel={agentLabel || 'Anton'} zdr={jevZdrOff} zdrUnknown={zdrStateUnknown} />}
 
         {(hasBudgetSettings || jevSwitchShown || jevClassify.shown) && (
           <SettingsGroup title={t('advanced.title')} collapsible defaultCollapsed>
@@ -2300,10 +2375,15 @@ export default function SettingsView({
             {jevSwitchShown && (
               <Section
                 title={t('advanced.jev.title')}
-                subtitle={t('advanced.jev.subtitle', { agent: agentLabel || 'Anton' })}
+                subtitle={zdrStateUnknown
+                  ? t('zdrUnknownSubtitle')
+                  : jevZdrOff
+                    ? t('advanced.jev.zdrSubtitle', { agent: agentLabel || 'Anton' })
+                    : t('advanced.jev.subtitle', { agent: agentLabel || 'Anton' })}
               >
                 <Switch
-                  checked={settings.jevDecisionsEnabled ?? true}
+                  checked={jevZdrOff ? false : (settings.jevDecisionsEnabled ?? true)}
+                  disabled={jevZdrOff}
                   onCheckedChange={(v) => setSetting('jevDecisionsEnabled', v)}
                   aria-label={t('advanced.jev.title')}
                 />
@@ -2312,9 +2392,11 @@ export default function SettingsView({
             {jevClassify.shown && (
               <Section
                 title={t('advanced.jevClassify.title')}
-                subtitle={jevClassify.available
-                  ? t('advanced.jevClassify.subtitle', { agent: agentLabel || 'Anton' })
-                  : t('advanced.jevClassify.unavailable')}
+                subtitle={jevClassify.zdr
+                  ? t(zdrStateUnknown ? 'zdrUnknownSubtitle' : 'advanced.jevClassify.zdrUnavailable')
+                  : jevClassify.available
+                    ? t('advanced.jevClassify.subtitle', { agent: agentLabel || 'Anton' })
+                    : t('advanced.jevClassify.unavailable')}
               >
                 <Switch
                   checked={jevClassify.checked}
