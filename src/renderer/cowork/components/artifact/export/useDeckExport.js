@@ -15,14 +15,14 @@
 import { useEffect, useState } from 'react';
 import { useConversationTranscript } from '../../../lib/chatTranscriptContext';
 import i18n from '../../../../lib/i18n';
-import { fetchDatasources } from '../../../api';
+import { fetchDatasources, fetchOAuthCatalogue } from '../../../api';
 import { host } from '../../../../platform/host';
 import { saveArtifactFile } from '../../../lib/artifactDownload';
 import { trackDataSourceConnected } from '../../../lib/analytics';
 import { connectViaWebRedirect } from '../../../lib/connectViaWebRedirect';
 import { reportDownloaded } from '../../../lib/artifactShareAnalytics';
 import {
-  artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
+  artifactDeckExports, deckCopyOutcome, deckCopyPrompt, driveCannotConnect, isAgentDeckExport,
 } from '../../../lib/deckExport';
 import { postPreviewPrint } from '../usePreviewView';
 
@@ -55,9 +55,15 @@ export function useDeckExport({
   artifact, workspace, iframeRef, chatLive, chatMessages, chatConversationId, canStartCopy, startCopy, countInChat,
 }) {
   const deckId = String(artifact?.id || '');
+  // Where Google Drive can't be connected (no Google sign-in set up, as on a
+  // self-hosted install), Google Slides would end on a dead Connect button.
+  const [noDrive, setNoDrive] = useState(false);
+  const offered = artifactDeckExports(workspace, artifact);
+  const listsSlides = offered.includes('google-slides');
   // A viewer with no agent to ask (a shared artifact's preview) can only print.
-  const formats = artifactDeckExports(workspace, artifact)
-    .filter((format) => canStartCopy || !isAgentDeckExport(format));
+  const formats = offered
+    .filter((format) => canStartCopy || !isAgentDeckExport(format))
+    .filter((format) => !(noDrive && format === 'google-slides'));
   const [copyState, setCopy] = useState(/** @type {DeckCopy | null} */ (null));
   const [noticeState, setNotice] = useState(/** @type {DeckNotice | null} */ (null));
   const copy = copyState?.deckId === deckId ? copyState : null;
@@ -191,6 +197,17 @@ export function useDeckExport({
       setNotice(finished(copyState, outcome));
     }
   }
+
+  useEffect(() => {
+    if (!listsSlides) return undefined;
+    let live = true;
+    // Until it answers, or if it can't, Google Slides stays listed.
+    Promise.resolve()
+      .then(() => fetchOAuthCatalogue())
+      .then((catalogue) => { if (live) setNoDrive(driveCannotConnect(catalogue)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [listsSlides]);
 
   useEffect(() => {
     if (!noticeState || noticeState.download || noticeState.slidesUrl || noticeState.retry || noticeState.connectDrive) return undefined;

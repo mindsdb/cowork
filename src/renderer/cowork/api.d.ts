@@ -760,6 +760,7 @@ export interface SavedConnectorResult {
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.
  */
 export function fetchConnectors(options?: { includeUnavailable?: boolean }): Promise<any[]>;
+export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 export function fetchConnector(id: string): Promise<ConnectorSpec>;
 /** Never rejects. A server without the route reads as yes; any other failure as no. */
 export function fetchCanBuildCustomConnector(): Promise<boolean>;

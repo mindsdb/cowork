@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   artifactDeckExports, deckCopyOutcome, deckCopyPrompt, isAgentDeckExport,
+  driveCannotConnect,
 } from './deckExport';
 
 const user = (content) => ({ role: 'user', content });
@@ -88,5 +89,15 @@ describe('deckCopyOutcome', () => {
 
   it('is done when the turn ended without a file (Google Slides, or an answer)', () => {
     expect(deckCopyOutcome([user(prompt), reply()], prompt, 0)).toEqual({ status: 'done' });
+  });
+});
+
+describe('driveCannotConnect', () => {
+  it('is true only when Drive has no sign-in set up and nothing connected', () => {
+    expect(driveCannotConnect([{ engine: 'google_drive', status: 'needs_config' }])).toBe(true);
+    expect(driveCannotConnect([{ engine: 'google_drive', status: 'connected' }])).toBe(false);
+    expect(driveCannotConnect([{ engine: 'google_drive', status: 'available' }])).toBe(false);
+    expect(driveCannotConnect([{ engine: 'slack', status: 'needs_config' }])).toBe(false);
+    expect(driveCannotConnect(null)).toBe(false);
   });
 });
