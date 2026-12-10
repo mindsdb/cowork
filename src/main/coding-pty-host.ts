@@ -154,7 +154,7 @@ parentPort.on('message', async (e) => {
         if (killed) return;
         await screen.start(msg.screen, msg.cols, msg.rows);
         if (killed) return;
-        proc = pty.spawn(msg.claudePath, msg.args, {
+        proc = pty.spawn(msg.cliPath, msg.args, {
           name: 'xterm-256color',
           cols: msg.cols,
           rows: msg.rows,

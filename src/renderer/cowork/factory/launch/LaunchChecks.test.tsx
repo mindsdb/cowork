@@ -117,8 +117,10 @@ describe('LaunchChecks', () => {
       { code: 'codex_server_name_reserved', level: 'refusal', detail: { name: 'cowork_hooks' } },
       { code: 'codex_project_config_untrusted', level: 'refusal', detail: { file: '/Users/me/src/repo/.codex/config.toml', name: 'github' } },
       { code: 'codex_project_server_url_private', level: 'refusal', detail: { file: 'refs/heads/wi-12:.codex/config.toml', name: 'linear' } },
+      { code: 'codex_managed_config_skips_asks', level: 'refusal',
+        detail: { file: '/etc/codex/managed_config.toml', setting: 'apps._default.default_tools_approval_mode' } },
     ]} />);
-    const [untrusted, unaddressable, reserved, project, privateUrl] = screen.getAllByRole('alert');
+    const [untrusted, unaddressable, reserved, project, privateUrl, managed] = screen.getAllByRole('alert');
     expect(untrusted).toHaveTextContent(/^RefusedCodex doesn’t trust this repository.*Trust the repository in Codex, then retry\.$/);
     expect(unaddressable).toHaveTextContent(/^RefusedCowork can’t make linear\.app ask first in Codex.*config\.toml, then retry\.$/);
     expect(reserved).toHaveTextContent(/^RefusedCodex’s config\.toml has its own server named cowork_hooks.*then retry\.$/);
@@ -130,13 +132,34 @@ describe('LaunchChecks', () => {
     expect(privateUrl).toHaveTextContent(
       'refs/heads/wi-12:.codex/config.toml adds linear at a URL that may hold a secret'
       + 'To make that server ask first, Cowork would have to pass its URL to Codex on the command line, where other programs on this Mac can read it. '
-      + 'The URL has a user name, a query or a fragment, which can hold a secret, so Cowork won’t pass it. '
-      + 'Define the server in your own Codex config.toml, then retry.Retry',
+      + 'The URL has a user name, a query, a fragment or a path part that looks like a key. '
+      + 'Any of these can hold a secret, so Cowork won’t pass it. '
+      + 'Define the server in your own Codex config.toml, then retry.',
+    );
+    expect(managed).toHaveTextContent(
+      '/etc/codex/managed_config.toml sets apps._default.default_tools_approval_mode, which outranks Cowork’s asks'
+      + 'An administrator sets that file, and Codex takes it over the settings Cowork passes when it starts Build. '
+      + 'With it, a Linear, GitHub or ChatGPT app tool could run, or an ask could go to Codex’s reviewer agent, with no ask to you. '
+      + 'Ask your administrator to change it, then retry.Retry',
     );
     expect(screen.queryAllByRole('listitem')).toEqual([]);
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
-    await userEvent.click(within(privateUrl).getByRole('button', { name: 'Retry' }));
+    await userEvent.click(within(managed).getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['remove', '~/.codex/config.toml', 'profile', 'Codex won’t start with it. Remove that line from the file, then retry.'],
+    ['outrank', '/etc/codex/config.toml', 'approval_policy = "untrusted"',
+      'Codex won’t start with it. Set approval_policy in your own Codex config.toml, which outranks that file, then retry.'],
+    ['administrator', '/etc/codex/managed_config.toml', 'profile',
+      'Codex won’t start with it. An administrator sets that file, so ask them to remove the line, then retry.'],
+  ] as const)('shows a setting Codex no longer supports as a card whose fix is to %s', (fix, file, setting, body) => {
+    render(<LaunchChecks agent="Build" checks={[{ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } }]} />);
+    const card = screen.getByRole('alert');
+    expect(card.querySelector('.factory-launch-checks__title')?.textContent).toBe(`${file} sets ${setting}, which Codex no longer supports`);
+    expect(bodyOf(card)).toBe(body);
+    expect(launchGate([{ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } }])).toBe('refused');
   });
 
   it('shows a repository with no Codex trust entry as a warning line about “Trust and continue”, which leaves Start on', () => {

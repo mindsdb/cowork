@@ -3,14 +3,16 @@
  * 0.175.0 merges table by table, lowest first: the system file
  * /etc/codex/config.toml, the user's config.toml in $CODEX_HOME when the
  * tab's environment sets it to an absolute path, else in ~/.codex
- * (codexLocations() in permission-reading.ts), and the .codex/config.toml of
- * the tab's folder when Codex trusts it. It reads these tables and nothing
- * else, and never opens auth.json:
+ * (codexLocations() in permission-reading.ts), the .codex/config.toml of
+ * the tab's folder when Codex trusts it, and an administrator's
+ * /etc/codex/managed_config.toml (CODEX_ADMIN_FILES in
+ * permission-reading.ts). It reads these tables and nothing else, and never
+ * opens auth.json:
  *
- * - `[otel]`, of the system and user files: an `exporter`, `trace_exporter`
- *   or `metrics_exporter` other than "none" is the user's own exporter. Codex
- *   sends the headers helper's headers to every exporter of the table, so the
- *   launch then adds no telemetry overrides.
+ * - `[otel]`, of the system, user and managed files: an `exporter`,
+ *   `trace_exporter` or `metrics_exporter` other than "none" is the user's
+ *   own exporter. Codex sends the headers helper's headers to every exporter
+ *   of the table, so the launch then adds no telemetry overrides.
  * - `[mcp_servers]`: each Linear or GitHub server, by isLinearOrGitHubServer()
  *   in permission-keys.ts, the rule Claude Code's servers get, with the tools
  *   every layer's `tools` table names for it. A server any layer makes a
@@ -31,14 +33,29 @@
  *   .claude-plugin and .cursor-plugin (versionServers()). Codex runs one
  *   version of a plugin, and no file names which, so every version folder
  *   counts.
- * - `[projects."<path>"].trust_level`, of the system and user files, the
- *   user's entry for a path outranking the system file's: Codex's trust for
- *   the tab's folder. Codex 0.175.0 looks up the folder's resolved path, then
- *   the main checkout's root, and no parent folder, and never reads trust
- *   from a project file. Only a trusted folder loads its `.codex/config.toml`
- *   and `.codex/rules`. Codex also loads the file of each folder between the
+ * - `[projects."<path>"].trust_level`, of the system, user and managed
+ *   files, a later file's entry for a path outranking an earlier one's:
+ *   Codex's trust for the tab's folder. Codex 0.175.0 looks up the folder's
+ *   resolved path, then the main checkout's root, and no parent folder, and
+ *   never reads trust from a project file. Only a trusted folder loads its
+ *   `.codex/config.toml` and `.codex/rules`. Codex also loads the file of each folder between the
  *   repository's root and the tab's folder; a tab starts at its worktree's
  *   root, so the tab's own file is the one there.
+ *
+ * Codex 0.175.0 takes the managed file over the launch's own `-c` values,
+ * so an approval mode other than "prompt" that it sets for an app or for a
+ * Linear or GitHub server, or a reviewer other than "user", would let a tool
+ * run, or an ask go to a reviewer agent, with no ask to the user. The launch
+ * refuses such a file (codex_managed_config_skips_asks, managedSkipsAsks()),
+ * except for a top-level app or a server the managed file itself turns off
+ * with `enabled = false`, which Codex then never loads.
+ *
+ * Codex 0.175.0 won't start on some settings at all: a top-level `profile`
+ * in the system, user or managed file, and approval_policy = "untrusted" as
+ * the merged value. The launch refuses these before the go, by the file
+ * that sets them (codex_config_retired_setting, retiredSetting()). It reads
+ * an ask-first key of a type Codex refuses, such as approval_policy = 5, as
+ * a config it can't read.
  *
  * Codex also loads its config with no folder, as for the account read it
  * makes as it starts, and that load has no project layer but still checks
@@ -50,11 +67,12 @@
  * prompt overrides (CodexAskServer.transport): `command` for a stdio server,
  * else `url`. A `-c` value outranks the project layer, so the value is the
  * file's own, and a relative command resolves from the tab's folder as the
- * file's does. A url with a user name, a query or a fragment may hold a
- * secret, which never goes into Codex's arguments, so that server refuses
- * the launch instead (codex_project_server_url_private). A server the file
- * turns off gets no override, and so does one with neither key, since Codex
- * refuses the file itself.
+ * file's does. A url with a user name, a query, a fragment or a path part
+ * that looks like a key may hold a secret (codexUrlMayHoldSecret() in
+ * codex-args.ts), which never goes into Codex's arguments, so that server
+ * refuses the launch instead (codex_project_server_url_private). A server
+ * the file turns off gets no override, and so does one with neither key,
+ * since Codex refuses the file itself.
  *
  * A folder with no trust entry opens Codex's own "Trust this folder?", and
  * its "Trust and continue" loads the folder's .codex/config.toml in the same
@@ -73,7 +91,11 @@
  * gets the checkout's own ignored .codex/config.toml if the checkout's
  * .worktreeinclude copy takes it, so the read takes that file instead. A
  * ref that names no commit yet, as a base branch nobody fetched, gives no
- * project file: the go fetches it, and the spawn reads the worktree.
+ * project file: the go fetches it, and the spawn reads the worktree. A Git
+ * call of the include rule that exits with Git's own failure gives none
+ * either, since the sidecar's copy then skips every file with a note, and
+ * the spawn reads the worktree. A git that times out or doesn't start can't
+ * be read: the sidecar's own git may still copy the file.
  *
  * A file that isn't there reads as an empty one. A config file that can't be
  * read, isn't UTF-8 or doesn't parse stops the launch, since Cowork then
@@ -88,12 +110,14 @@ import { dirname, join } from 'node:path';
 import { parse as parseToml, TomlDate } from 'smol-toml';
 import { diagnostic } from '../../shared/diagnostics';
 import { COWORK_MCP_SERVER } from '../../shared/factory-contract';
-import type { LaunchCheck } from '../../shared/factory-launch-checks';
+import type { CodexRetiredSettingFix, LaunchCheck } from '../../shared/factory-launch-checks';
 import type { CodexPermissionReading } from '../../shared/factory-permission';
 import { codexUrlMayHoldSecret, COWORK_HOOKS_SERVER, isCodexKeyPart } from './codex-args';
-import { argsNameLinearOrGitHub, diskConfigFiles, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
+import type { IncludedFile } from './git-read';
+import { argsNameLinearOrGitHub, diskConfigFiles, errorCode, isLinearOrGitHubServer, isMissingConfig, type ConfigFiles } from './permission-keys';
 import {
-  CODEX_CONFIG_MAX_BYTES, codexLocations, codexPermissionKeys, codexPermissionReading, NO_CODEX_KEYS, validBaseRef, type GitBlobReader,
+  CODEX_ADMIN_FILES, CODEX_CONFIG_MAX_BYTES, CodexConfigUnreadable, codexLocations, codexPermissionKeys, codexPermissionReading,
+  readCodexConfigText, validBaseRef, type CodexAdminFiles, type CodexKeyLayer, type CodexKeysRead, type CodexLayerKind, type GitBlobReader,
 } from './permission-reading';
 
 /* Where Codex defines a server, which names the `-c` path that reaches it. */
@@ -161,11 +185,11 @@ export interface CodexRefFolder {
   readonly includeCopy: boolean;
 }
 
-/* includedByCheckout() in git-read.ts: the path of `file` when the
-   sidecar's .worktreeinclude copy takes it from the repository of
-   `checkout` into a work item's new worktree, else null. Throws when Git
-   can't answer. */
-export type IncludedFileReader = (checkout: string, file: string, env: Readonly<Record<string, string>>) => Promise<string | null>;
+/* includedByCheckout() in git-read.ts: what the sidecar's .worktreeinclude
+   copy does with `file` of the repository of `checkout` when it makes a work
+   item's new worktree. Throws when the include file's stat fails for any
+   reason but a missing path, which fails the sidecar's copy too. */
+export type IncludedFileReader = (checkout: string, file: string, env: Readonly<Record<string, string>>) => Promise<IncludedFile>;
 
 /* A Linear or GitHub server of a folder's .codex/config.toml that the
    launch refuses. */
@@ -191,8 +215,32 @@ export interface CodexLaunchConfig {
   readonly privateUrlServer: CodexProjectServer | null;
   /* The [mcp_servers] names Cowork's own entries take. */
   readonly reservedServers: readonly string[];
-  /* The ask-first keys of the user's config.toml (permission-reading.ts). */
+  /* The managed file's first approval key that outranks one of the
+     launch's asks (managedSkipsAsks()), or null. */
+  readonly managedSkipsAsks: CodexManagedSetting | null;
+  /* A setting Codex 0.175.0 no longer supports and won't start on, by the
+     file that sets it (retiredSetting()), or null. */
+  readonly retiredSetting: CodexRetiredSetting | null;
+  /* The ask-first keys of the system file, the user's config.toml, the
+     project file of a folder Codex trusts and the managed file, merged as
+     Codex merges them (codexPermissionKeys() in permission-reading.ts). */
   readonly reading: CodexPermissionReading;
+}
+
+/* A key of the managed file, as a dotted path, and the file. */
+export interface CodexManagedSetting {
+  readonly file: string;
+  readonly setting: string;
+}
+
+/* A config file's setting that Codex 0.175.0 no longer supports and won't
+   start on, and how the user gets past it. */
+export interface CodexRetiredSetting {
+  readonly file: string;
+  /* The line as the refusal shows it: `profile`, or
+     `approval_policy = "untrusted"`. */
+  readonly setting: string;
+  readonly fix: CodexRetiredSettingFix;
 }
 
 /* One file's entry for a plugin, with the tools tables it names for the
@@ -224,9 +272,6 @@ export interface CodexConfigFile {
   readonly trust: ReadonlyMap<string, 'trusted' | 'untrusted'>;
   readonly reservedServers: readonly string[];
 }
-
-/* The system layer Codex 0.175.0 reads beneath the user's config.toml. */
-export const CODEX_SYSTEM_CONFIG_FILE = '/etc/codex/config.toml';
 
 const LOGGER = 'main.factory.codex-config';
 const USER_EXPORTER_KEYS = ['exporter', 'trace_exporter', 'metrics_exporter'];
@@ -440,7 +485,8 @@ function enabledPlugins(layers: readonly CodexConfigFile[]): CodexPluginEntry[] 
 }
 
 /* projects."<path>".trust_level of the layers Codex reads trust from, the
-   system file then the user's: a later layer's entry for a path wins. */
+   system file, the user's, then the managed file: a later layer's entry
+   for a path wins. */
 function trustOf(layers: readonly CodexConfigFile[]): Map<string, 'trusted' | 'untrusted'> {
   return new Map(layers.flatMap((layer) => [...layer.trust]));
 }
@@ -459,25 +505,10 @@ function mergeServers(servers: readonly CodexAskServer[], layers: readonly Codex
   return [...merged.values()].sort((a, b) => byName(key(a), key(b)));
 }
 
-class Unreadable extends Error {}
-
-function errorCode(error: unknown): string | undefined {
-  return (error as NodeJS.ErrnoException | undefined)?.code;
-}
-
 /* A missing file, or a path through something that isn't a folder, as a
    plugin cache's stray file gives. */
 function isMissing(error: unknown): boolean {
   return isMissingConfig(error) || errorCode(error) === 'ENOTDIR';
-}
-
-async function readOptional(files: ConfigFiles, path: string, followLinks: boolean): Promise<string | null> {
-  try {
-    return await files.readText(path, CODEX_CONFIG_MAX_BYTES, { followLinks, strictUtf8: true });
-  } catch (error) {
-    if (isMissing(error)) return null;
-    throw new Unreadable();
-  }
 }
 
 /* A plugin's JSON file, from the user's own Codex folder: missing, a link
@@ -501,7 +532,7 @@ async function readPluginJson(files: ConfigFiles, path: string, followLinks = tr
   } catch (error) {
     if (isMissing(error)) return { kind: 'missing' };
     if (!followLinks && errorCode(error) === 'ELOOP') return { kind: 'link' };
-    if (!(error instanceof SyntaxError) && errorCode(error) !== 'EILSEQ') throw new Unreadable();
+    if (!(error instanceof SyntaxError) && errorCode(error) !== 'EILSEQ') throw new CodexConfigUnreadable();
   }
   return isTable(value) ? { kind: 'object', value } : { kind: 'unparsed' };
 }
@@ -544,7 +575,7 @@ async function listOptional(files: ConfigFiles, folder: string): Promise<string[
     return (await files.listDirectory(folder)).filter((name) => !name.startsWith('.'));
   } catch (error) {
     if (isMissing(error)) return [];
-    throw new Unreadable();
+    throw new CodexConfigUnreadable();
   }
 }
 
@@ -614,16 +645,96 @@ async function pluginServers(files: ConfigFiles, codexHome: string, plugins: rea
   return found;
 }
 
-/* The system file and the user's config.toml, with the user file's text. A
-   missing file reads as empty; null when one doesn't parse or holds a table
-   Codex refuses to start on. Throws Unreadable for a file it can't read. */
-async function readBaseLayers(files: ConfigFiles, userFile: string, systemFile: string): Promise<{
-  readonly system: CodexConfigFile; readonly user: CodexConfigFile; readonly userSource: string | null;
+/* One of the files every load of Codex reads: what it says, and its text,
+   which is null for a file that isn't there. */
+interface CodexBaseLayer {
+  readonly file: CodexConfigFile;
+  readonly source: string | null;
+}
+
+/* The system file, the user's config.toml and the managed file, which every
+   load of Codex reads. A missing file reads as empty. The answer is null
+   when a file doesn't parse or holds a table Codex refuses to start on.
+   Throws CodexConfigUnreadable for a file it can't read. */
+async function readBaseLayers(files: ConfigFiles, userFile: string, admin: CodexAdminFiles): Promise<{
+  readonly system: CodexBaseLayer; readonly user: CodexBaseLayer; readonly managed: CodexBaseLayer;
 } | null> {
-  const system = codexLaunchConfig(await readOptional(files, systemFile, true) ?? '');
-  const userSource = await readOptional(files, userFile, true);
-  const user = codexLaunchConfig(userSource ?? '');
-  return system === null || user === null ? null : { system, user, userSource };
+  const read = async (path: string, kind: 'system' | 'user' | 'managed'): Promise<CodexBaseLayer | null> => {
+    const source = await readCodexConfigText(files, path, kind);
+    const file = codexLaunchConfig(source ?? '');
+    return file === null ? null : { file, source };
+  };
+  const system = await read(admin.system, 'system');
+  const user = await read(userFile, 'user');
+  const managed = await read(admin.managed, 'managed');
+  return system === null || user === null || managed === null ? null : { system, user, managed };
+}
+
+/* The approval keys that `-c` values of the launch set, with the value
+   that asks: an approval mode that asks, and the reviewer that is the user. */
+const ASKING_MODES: Readonly<Record<string, string>> = {
+  default_tools_approval_mode: 'prompt',
+  approval_mode: 'prompt',
+  approvals_reviewer: 'user',
+};
+
+/* The first of `keys` that `table`, at `path`, sets to a value other than
+   the one that asks, as a dotted path. By default the keys of an app, a
+   link, a server or a tool. */
+function nonAskingKey(table: unknown, path: readonly string[], keys: readonly string[] = Object.keys(ASKING_MODES)): string | null {
+  if (!isTable(table)) return null;
+  for (const key of keys) {
+    const value = own(table, key);
+    if (value !== undefined && value !== ASKING_MODES[key]) return [...path, key].join('.');
+  }
+  return null;
+}
+
+/* Each entry of a table's `name` table, such as an app's links or tools. */
+function entriesOf(table: Record<string, unknown>, name: string): [string, unknown][] {
+  const entries = own(table, name);
+  return isTable(entries) ? Object.entries(entries) : [];
+}
+
+/* Whether the managed file's entry turns its app or server off. Only the
+   managed file's own `enabled = false` counts: it outranks every other
+   layer and every `-c` value, so no change to the user's files during the
+   session turns the entry back on. */
+function managedTurnsOff(entry: Record<string, unknown>): boolean {
+  return own(entry, 'enabled') === false;
+}
+
+/* The first approval key of the managed file that outranks one of the
+   launch's asks: `approvals_reviewer` other than "user", at the top or for
+   an app, a link or a tool, and an approval mode other than "prompt" for an
+   app, its links or tools, including a plugin's apps, or for a Linear or
+   GitHub server the launch makes ask first, or its tools. A top-level app
+   other than `_default`, or a server of `[mcp_servers]`, that the managed
+   file turns off runs no tool, so its keys skip no ask (managedTurnsOff()).
+   null when there is none. */
+function managedSkipsAsks(table: Record<string, unknown>, askServers: readonly CodexAskServer[]): string | null {
+  const found: (string | null)[] = [nonAskingKey(table, [], ['approvals_reviewer'])];
+  const apps = (owner: Record<string, unknown>, path: readonly string[]) => {
+    for (const [id, app] of entriesOf(owner, 'apps')) {
+      if (!isTable(app) || (path.length === 0 && id !== DEFAULT_APP && managedTurnsOff(app))) continue;
+      found.push(nonAskingKey(app, [...path, 'apps', id]));
+      for (const [link, entry] of entriesOf(app, 'links')) found.push(nonAskingKey(entry, [...path, 'apps', id, 'links', link]));
+      for (const [tool, entry] of entriesOf(app, 'tools')) found.push(nonAskingKey(entry, [...path, 'apps', id, 'tools', tool]));
+    }
+  };
+  apps(table, []);
+  for (const [id, plugin] of entriesOf(table, 'plugins')) {
+    if (isTable(plugin)) apps(plugin, ['plugins', id]);
+  }
+  for (const server of askServers) {
+    const path = server.scope.kind === 'plugin' ? ['plugins', server.scope.plugin, 'mcp_servers', server.name] : ['mcp_servers', server.name];
+    let entry: unknown = table;
+    for (const key of path) entry = isTable(entry) ? own(entry, key) : undefined;
+    if (!isTable(entry) || (server.scope.kind === 'config' && managedTurnsOff(entry))) continue;
+    found.push(nonAskingKey(entry, path));
+    for (const [tool, settings] of entriesOf(entry, 'tools')) found.push(nonAskingKey(settings, [...path, 'tools', tool]));
+  }
+  return found.find((key) => key !== null) ?? null;
 }
 
 /* Git readers for a launch that reads no folder at a ref: any read fails,
@@ -646,8 +757,12 @@ interface CheckoutGitReads {
    the go copies from the checkout, by the sidecar's .worktreeinclude rule
    (IncludedFileReader), opened in the checkout with no link followed, or
    none. A ref that names no commit (ENOREF) has none, and the spawn reads
-   the worktree after the go. Any other failure, a ref git wouldn't take as
-   a ref name included, can't be read. */
+   the worktree after the go. So does a Git call of the include rule that
+   exits with Git's own failure, since the sidecar's copy then skips every
+   file with a note. Any other failure can't be read: a ref git wouldn't
+   take as a ref name, an include file whose stat fails, and a git that
+   times out or doesn't start, which the sidecar's own git may outlast
+   (includedByCheckout() in git-read.ts). */
 async function readProjectFile(
   env: Readonly<Record<string, string>>, files: ConfigFiles, git: CheckoutGitReads,
   trust: ReadonlyMap<string, 'trusted' | 'untrusted'>, folder: CodexTabFolder | CodexRefFolder,
@@ -656,61 +771,88 @@ async function readProjectFile(
     const folderTrust = codexFolderTrust(trust, { cwd: await resolved(files, folder.mainCheckoutRoot), mainCheckoutRoot: null });
     const file = `${folder.ref}:${PROJECT_CONFIG_PATH}`;
     if (folderTrust === 'untrusted') return { folderTrust, file, source: null };
-    if (!validBaseRef(folder.ref)) throw new Unreadable();
+    if (!validBaseRef(folder.ref)) throw new CodexConfigUnreadable();
     try {
       return { folderTrust, file, source: await git.blob(folder.checkout, folder.ref, PROJECT_CONFIG_PATH, CODEX_CONFIG_MAX_BYTES, env) };
     } catch (error) {
       if (errorCode(error) === 'ENOREF') return { folderTrust, file, source: null };
-      if (errorCode(error) !== 'ENOENT') throw new Unreadable();
+      if (errorCode(error) !== 'ENOENT') throw new CodexConfigUnreadable();
     }
     if (!folder.includeCopy) return { folderTrust, file, source: null };
     const checkout = await resolved(files, folder.checkout);
-    let copied: string | null;
+    let copied: IncludedFile;
     try {
       copied = await git.included(checkout, PROJECT_CONFIG_PATH, env);
     } catch {
-      throw new Unreadable();
+      throw new CodexConfigUnreadable();
     }
-    if (copied === null) return { folderTrust, file, source: null };
-    return { folderTrust, file: copied, source: await readOptional(files, copied, false) };
+    if (copied.kind !== 'copied') return { folderTrust, file, source: null };
+    return { folderTrust, file: copied.path, source: await readCodexConfigText(files, copied.path, 'project') };
   }
   const cwd = await resolved(files, folder.cwd);
   const root = folder.mainCheckoutRoot === null ? null : await resolved(files, folder.mainCheckoutRoot);
   const folderTrust = codexFolderTrust(trust, { cwd, mainCheckoutRoot: root });
   const file = join(cwd, PROJECT_CONFIG_PATH);
-  return { folderTrust, file, source: folderTrust === 'untrusted' ? null : await readOptional(files, file, false) };
+  return { folderTrust, file, source: folderTrust === 'untrusted' ? null : await readCodexConfigText(files, file, 'project') };
 }
 
-/* The launch's read: the system file and the user's config.toml once each,
-   the enabled plugins' servers, and, when `folder` names the tab's folder or
-   the worktree the go will make, its trust and its .codex/config.toml unless
-   Codex doesn't trust it. null when a file it needs can't be read or doesn't
-   parse. */
+/* A setting Codex 0.175.0 no longer supports and won't start on, from the
+   permission keys' read, or null: a top-level `profile` in the system, user
+   or managed file, or approval_policy "untrusted" as the files merge.
+   Codex checks the merge, so a higher file's approval_policy over a lower
+   file's "untrusted" starts. `fileOf` names a layer's file. The user removes
+   the line from their own file or a project file, sets approval_policy in
+   their own file over the system file's, and leaves anything else in the
+   system or managed file to an administrator. */
+function retiredSetting(read: CodexKeysRead, fileOf: (layer: CodexLayerKind) => string): CodexRetiredSetting | null {
+  const found = read.kind === 'unknown'
+    ? read.cause === 'legacy_profile' ? { layer: read.layer, setting: 'profile' } : null
+    : read.keys.approvalPolicy === 'untrusted' && read.keys.approvalLayer !== null
+      ? { layer: read.keys.approvalLayer, setting: 'approval_policy = "untrusted"' } : null;
+  if (found === null) return null;
+  const { layer, setting } = found;
+  const fix: CodexRetiredSettingFix = layer === 'user' || layer === 'project' ? 'remove'
+    : layer === 'system' && setting !== 'profile' ? 'outrank' : 'administrator';
+  return { file: fileOf(layer), setting, fix };
+}
+
+/* The launch's read: the system file, the user's config.toml and the
+   managed file once each, the enabled plugins' servers, and, when `folder`
+   names the tab's folder or the worktree the go will make, its trust and its
+   .codex/config.toml unless Codex doesn't trust it. null when a file it
+   needs can't be read or doesn't parse, or when the files merge to an
+   ask-first key of a type Codex refuses, which Codex won't start on
+   either. */
 export async function readCodexLaunchConfig(
   env: Readonly<Record<string, string>>, homeDir: string, folder: CodexTabFolder | CodexRefFolder | null,
-  files: ConfigFiles = diskConfigFiles, systemFile: string = CODEX_SYSTEM_CONFIG_FILE, readGitBlob: GitBlobReader = NO_GIT,
+  files: ConfigFiles = diskConfigFiles, admin: CodexAdminFiles = CODEX_ADMIN_FILES, readGitBlob: GitBlobReader = NO_GIT,
   readIncluded: IncludedFileReader = NO_INCLUDE_READER,
 ): Promise<CodexLaunchConfig | null> {
   const where = codexLocations(env, homeDir);
   try {
-    const base = await readBaseLayers(files, where.configFile, systemFile);
+    const base = await readBaseLayers(files, where.configFile, admin);
     if (base === null) return null;
-    const { system, user, userSource } = base;
-    /* Keys Codex refuses read as unknown, as the Start box reads them. */
-    const keys = userSource === null ? NO_CODEX_KEYS : codexPermissionKeys(userSource);
-    const layers: CodexConfigFile[] = [system, user];
+    const { system, user, managed } = base;
+    /* The permission keys' layers, as Codex merges them. Keys Codex refuses
+       read as unknown, as the Start box reads them. */
+    const keyLayers: CodexKeyLayer[] = [{ kind: 'system', text: system.source }, { kind: 'user', text: user.source }];
+    /* The layers lowest first: the managed file goes on top, after a project file. */
+    const layers: CodexConfigFile[] = [system.file, user.file];
     let folderTrust: CodexFolderTrust | null = null;
     let unloadedServer: CodexProjectServer | null = null;
     let privateUrlServer: CodexProjectServer | null = null;
+    /* The project file whose keys the merge takes, or null. */
+    let keyProjectFile: string | null = null;
     if (folder !== null) {
-      const read = await readProjectFile(env, files, { blob: readGitBlob, included: readIncluded }, trustOf(layers), folder);
+      const trust = trustOf([...layers, managed.file]);
+      const read = await readProjectFile(env, files, { blob: readGitBlob, included: readIncluded }, trust, folder);
       const { file, source } = read;
       folderTrust = read.folderTrust;
       const project = source === null ? null : codexLaunchConfig(source);
       if (source !== null && project === null) return null;
-      /* The server names the system and user layers define, which every
-         load of Codex holds. */
-      const lower = new Set(layers.flatMap((layer) => [...layer.serverTools.keys()]));
+      /* The server names the system, user and managed layers define, which
+         every load of Codex holds. */
+      const lower = new Set([...layers, managed.file].flatMap((layer) => [...layer.serverTools.keys()]));
       if (project !== null && folderTrust === 'trusted') {
         /* A server only this file defines passes the file's transport key
            ahead of its prompts, unless its url may hold a secret, which
@@ -724,6 +866,8 @@ export async function readCodexLaunchConfig(
           else if (transport !== undefined) askServers.push({ ...server, transport });
         }
         layers.push({ ...project, askServers });
+        keyLayers.push({ kind: 'project', text: source });
+        keyProjectFile = file;
       }
       if (project !== null && folderTrust === 'unknown') {
         /* "Trust and continue" loads this file with the launch's overrides.
@@ -735,21 +879,34 @@ export async function readCodexLaunchConfig(
         layers.push({ ...project, askServers: project.askServers.filter((server) => lower.has(server.name)) });
       }
     }
+    layers.push(managed.file);
+    keyLayers.push({ kind: 'managed', text: managed.source });
+    const keys = codexPermissionKeys(keyLayers);
+    if (keys.kind === 'unknown' && keys.cause === 'unreadable') return null;
+    const fileOf = (layer: CodexLayerKind): string => {
+      if (layer === 'system' || layer === 'managed') return admin[layer];
+      return layer === 'project' && keyProjectFile !== null ? keyProjectFile : where.configFile;
+    };
     const plugins = enabledPlugins(layers);
     const codexHome = await resolved(files, dirname(where.configFile));
     const servers = [...layers.flatMap((layer) => layer.askServers), ...await pluginServers(files, codexHome, plugins)];
+    const askServers = mergeServers(servers, layers);
+    const managedTable = managed.source === null ? null : parsed(managed.source);
+    const skipped = managedTable === null ? null : managedSkipsAsks(managedTable, askServers);
     return {
-      userExporter: system.userExporter || user.userExporter,
-      askServers: mergeServers(servers, layers),
+      userExporter: system.file.userExporter || user.file.userExporter || managed.file.userExporter,
+      askServers,
       apps: mergeApps([...layers.flatMap((layer) => layer.apps), ...plugins.flatMap((plugin) => plugin.apps)]),
       folderTrust,
       unloadedServer,
       privateUrlServer,
       reservedServers: union(...layers.map((layer) => layer.reservedServers)),
-      reading: codexPermissionReading(keys, where),
+      managedSkipsAsks: skipped === null ? null : { file: admin.managed, setting: skipped },
+      retiredSetting: retiredSetting(keys, fileOf),
+      reading: codexPermissionReading(keys, where, admin),
     };
   } catch (error) {
-    if (error instanceof Unreadable) return null;
+    if (error instanceof CodexConfigUnreadable) return null;
     throw error;
   }
 }
@@ -757,23 +914,23 @@ export async function readCodexLaunchConfig(
 /* Codex's trust for each repository main checkout root a first launch makes
    its worktrees from, read before the go. A new worktree has no entry of its
    own, so Codex reads its main checkout root's (codexFolderTrust()). Each
-   root is resolved, as Codex resolves it. null when the system file or the
-   user's config.toml can't be read, isn't UTF-8 or holds a table Codex
-   refuses to start on. */
+   root is resolved, as Codex resolves it. null when the system file, the
+   user's config.toml or the managed file can't be read, isn't UTF-8 or
+   holds a table Codex refuses to start on. */
 export async function readCodexCheckoutTrust(
   env: Readonly<Record<string, string>>, homeDir: string, roots: readonly string[], files: ConfigFiles = diskConfigFiles,
-  systemFile: string = CODEX_SYSTEM_CONFIG_FILE,
+  admin: CodexAdminFiles = CODEX_ADMIN_FILES,
 ): Promise<CodexFolderTrust[] | null> {
   const where = codexLocations(env, homeDir);
   try {
-    const base = await readBaseLayers(files, where.configFile, systemFile);
+    const base = await readBaseLayers(files, where.configFile, admin);
     if (base === null) return null;
-    const trust = trustOf([base.system, base.user]);
+    const trust = trustOf([base.system.file, base.user.file, base.managed.file]);
     const found: CodexFolderTrust[] = [];
     for (const root of roots) found.push(codexFolderTrust(trust, { cwd: await resolved(files, root), mainCheckoutRoot: null }));
     return found;
   } catch (error) {
-    if (error instanceof Unreadable) return null;
+    if (error instanceof CodexConfigUnreadable) return null;
     throw error;
   }
 }
@@ -804,10 +961,16 @@ function unaddressable(config: CodexLaunchConfig): string | null {
    Codex doesn't trust, whose rules never load, a Linear or GitHub server
    that only the project file of a folder with no trust entry defines, one
    that only a trusted folder's project file defines at a url that may hold
-   a secret, a name the launch can't make ask first, or a server that would
-   merge into Cowork's own. Each is a refusal. */
+   a secret, a name the launch can't make ask first, a server that would
+   merge into Cowork's own, a managed file that outranks an ask, or a
+   setting Codex no longer supports, which it won't start on. Each is a
+   refusal. */
 export function codexConfigChecks(config: CodexLaunchConfig): LaunchCheck[] {
   const checks: LaunchCheck[] = [];
+  if (config.retiredSetting !== null) {
+    const { file, setting, fix } = config.retiredSetting;
+    checks.push({ code: 'codex_config_retired_setting', level: 'refusal', detail: { file, setting, fix } });
+  }
   if (config.folderTrust === 'untrusted') checks.push({ code: 'codex_folder_untrusted', level: 'refusal' });
   if (config.unloadedServer !== null) {
     checks.push({ code: 'codex_project_config_untrusted', level: 'refusal', detail: { file: config.unloadedServer.file, name: config.unloadedServer.name } });
@@ -819,6 +982,9 @@ export function codexConfigChecks(config: CodexLaunchConfig): LaunchCheck[] {
   if (name !== null) checks.push({ code: 'codex_server_name_unaddressable', level: 'refusal', detail: { name } });
   const reserved = config.reservedServers[0];
   if (reserved !== undefined) checks.push({ code: 'codex_server_name_reserved', level: 'refusal', detail: { name: reserved } });
+  if (config.managedSkipsAsks !== null) {
+    checks.push({ code: 'codex_managed_config_skips_asks', level: 'refusal', detail: { file: config.managedSkipsAsks.file, setting: config.managedSkipsAsks.setting } });
+  }
   return checks;
 }
 

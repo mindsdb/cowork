@@ -632,7 +632,7 @@ async function relaunch(
 
     child.postMessage({
       type: 'start',
-      claudePath: detection.path,
+      cliPath: detection.path,
       args,
       cwd: launch.cwd,
       cols,

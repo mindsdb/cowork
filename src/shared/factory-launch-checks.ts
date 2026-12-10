@@ -31,6 +31,8 @@ export const LAUNCH_CHECK_CODES = [
   'codex_server_name_unaddressable',
   'codex_server_name_reserved',
   'sideload_no_worktree',
+  'codex_managed_config_skips_asks',
+  'codex_config_retired_setting',
 ] as const;
 
 export type LaunchCheckCode = (typeof LAUNCH_CHECK_CODES)[number];
@@ -43,6 +45,12 @@ export type ShimHelper = 'cowork-hook' | 'cowork-mcp';
 /* Why the login shell read failed, as readLoginShellEnv() in
    src/main/factory/login-shell-env.ts reports it. */
 export type ShellReadFailureReason = 'unsupported_platform' | 'timed_out' | 'shell_failed' | 'no_output';
+
+/* How the user gets past a Codex setting Codex no longer supports: remove
+   the line from their own config.toml or a project file, set
+   approval_policy in their own config.toml, which outranks the system
+   file's, or ask the administrator who sets the system or managed file. */
+export type CodexRetiredSettingFix = 'remove' | 'outrank' | 'administrator';
 
 /* Why `claude --version` gave no version. */
 export type ClaudeVersionFailureReason = 'timed_out' | 'failed' | 'unrecognized';
@@ -106,8 +114,9 @@ export type LaunchCheck =
      repository in Codex, then starts again. */
   | { readonly code: 'codex_project_config_untrusted'; readonly level: 'refusal'; readonly detail: { readonly file: string; readonly name: string } }
   /* The folder is trusted, and its .codex/config.toml (`file`) alone defines
-     a Linear or GitHub server (`name`) at a url with a user name, a query
-     or a fragment. Codex's loads with no folder need the server's url from
+     a Linear or GitHub server (`name`) at a url with a user name, a query,
+     a fragment or a path part that looks like a key (codexUrlMayHoldSecret()
+     in codex-args.ts). Codex's loads with no folder need the server's url from
      a `-c` override, and a url that may hold a secret never goes into
      Codex's arguments, which other processes can read. The user defines the
      server in their own config.toml, then starts again. */
@@ -116,10 +125,27 @@ export type LaunchCheck =
      app, one of its links or tools has a name no `-c` override can reach,
      such as one with a dot, so it can't be made to ask first. */
   | { readonly code: 'codex_server_name_unaddressable'; readonly level: 'refusal'; readonly detail: { readonly name: string } }
-  /* The system file, the user's config.toml or the folder's
-     .codex/config.toml names a server `cowork` or `cowork_hooks`, which
-     Codex would merge into Cowork's server of that name. */
+  /* The system file, the user's config.toml, the folder's
+     .codex/config.toml or the managed file names a server `cowork` or
+     `cowork_hooks`, which Codex would merge into Cowork's server of that
+     name. */
   | { readonly code: 'codex_server_name_reserved'; readonly level: 'refusal'; readonly detail: { readonly name: string } }
+  /* The administrator's managed file (`file`, /etc/codex/managed_config.toml),
+     which Codex 0.175.0 takes over the launch's own `-c` values, sets
+     `setting`, a dotted key: an approval mode other than "prompt" for an app
+     or a Linear or GitHub server, or a reviewer other than "user"
+     (managedSkipsAsks() in src/main/factory/codex-config.ts). A tool would
+     run, or an ask go to a reviewer agent, with no ask to the user. */
+  | { readonly code: 'codex_managed_config_skips_asks'; readonly level: 'refusal'; readonly detail: { readonly file: string; readonly setting: string } }
+  /* A Codex config file (`file`) sets `setting`, which Codex 0.175.0 no
+     longer supports and won't start on: a top-level `profile`, or
+     approval_policy "untrusted" as the files merge (retiredSetting() in
+     src/main/factory/codex-config.ts). The go would make the branch and the
+     worktree before Codex exits. */
+  | {
+    readonly code: 'codex_config_retired_setting'; readonly level: 'refusal';
+    readonly detail: { readonly file: string; readonly setting: string; readonly fix: CodexRetiredSettingFix };
+  }
   /* Managed settings set disableSideloadFlags, and the agent runs in its
      Project's own folder, which Cowork doesn't own, so it starts without
      Cowork's skills and MCP entry. */

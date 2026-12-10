@@ -81,7 +81,7 @@ const AGENT: HostedAgentInfo = {
   name: 'build-12',
   flowAgent: 'build',
   workItemId: 'wi_12',
-  claudeVersion: '2.1.322',
+  cliVersion: '2.1.322',
   model: 'claude-opus-5-5',
   effort: 'xhigh',
   ultracode: true,
@@ -126,6 +126,9 @@ beforeEach(() => {
   launch.relaunched.clear();
 });
 
+const TRUST_BAND = 'Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. '
+  + 'Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.';
+
 describe('the agent lines', () => {
   it('name the version, model, effort, ultracode and permission mode', () => {
     expect(agentTopLine(AGENT, t)).toBe(
@@ -134,14 +137,14 @@ describe('the agent lines', () => {
   });
 
   it("fall back to the harness's defaults, and name no mode Claude Code picks itself", () => {
-    const plain = { ...AGENT, claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null };
+    const plain = { ...AGENT, cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null };
     expect(agentTopLine(plain, t)).toBe('agent.claudeCode · agent.defaultModel');
     expect(agentTopLine({ ...plain, permissionMode: 'yolo' }, t)).toBe('agent.claudeCode · agent.defaultModel');
     expect(agentTopLine({ ...plain, permissionMode: 'default' }, t)).toBe('agent.claudeCode · agent.defaultModel · agent.permissionModes.default');
   });
 
   it("name the user's own Codex by its command and folder, with no version, model or effort", () => {
-    const codex = { ...AGENT, harness: 'codex_tab', claudeVersion: '0.173.0', model: 'gpt-5.5', effort: 'high', ultracode: false, permissionMode: null } as const;
+    const codex = { ...AGENT, harness: 'codex_tab', cliVersion: '0.173.0', model: 'gpt-5.5', effort: 'high', ultracode: false, permissionMode: null } as const;
     expect(agentTopLine(codex, t)).toBe('agent.codexTopLine{"path":"/Users/me/.cowork/worktrees/wt_1"}');
   });
 
@@ -732,7 +735,7 @@ describe('a restored agent tab', () => {
 });
 
 describe("the Terminal's lines", () => {
-  const CODEX: HostedAgentInfo = { ...AGENT, harness: 'codex_tab', claudeVersion: '0.173.0', model: null, effort: 'high', ultracode: false,
+  const CODEX: HostedAgentInfo = { ...AGENT, harness: 'codex_tab', cliVersion: '0.173.0', model: null, effort: 'high', ultracode: false,
     permissionMode: null, launchSeq: 3 };
   const open = (next: HostedAgentInfo) => act(() => { for (const listener of launch.opened) listener(next); });
   const exit = (sessionId: string, code: number | null, resumable: boolean) => act(() => {
@@ -746,7 +749,7 @@ describe("the Terminal's lines", () => {
   }
 
   /* The header holds an unnamed status too, so the band is found by its name. */
-  const band = () => screen.queryByRole('status', { name: /^Trust Cowork’s hooks/ });
+  const band = () => screen.queryByRole('status', { name: TRUST_BAND });
 
   it("say whose own Claude Code runs above its Terminal in one sans note, then Claude Code's own lines", async () => {
     await shown(AGENT);
@@ -778,7 +781,7 @@ describe("the Terminal's lines", () => {
     launch.startAgain.mockImplementationOnce(() => new Promise(done => { answer = done; }));
     await shown({ ...CODEX, trustStep: true });
     const trust = band()!;
-    expect(trust).toHaveTextContent('Trust Cowork’s hooks in /hooks, then start it again. Codex opened with no start line.');
+    expect(trust).toHaveTextContent(TRUST_BAND);
     expect(trust.previousElementSibling).toBeNull();
     expect(trust.nextElementSibling).toHaveTextContent(/^Build’s own Codex/);
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
@@ -845,6 +848,28 @@ describe("the Terminal's lines", () => {
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
+  it.each([
+    ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.'],
+    ['hooks_not_listed', 'Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.'],
+    ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.'],
+  ] as const)('say why Start again waits when main refuses it with %s, and keep it on', async (reason, line) => {
+    launch.startAgain.mockResolvedValueOnce({ ok: false, reason });
+    await shown({ ...CODEX, trustStep: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+    expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it('say to turn Codex’s hooks on, not to trust them, when Codex listed none of Cowork’s hooks', async () => {
+    await shown({ ...CODEX, trustStep: true, hooksNotListed: true });
+    const line = 'Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push '
+      + 'or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Codex opened with no start line.';
+    expect(screen.getByRole('status', { name: line })).toBeVisible();
+    expect(band()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+  });
+
   it('drop the trust step once the agent was ended', async () => {
     const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done' }] }));
     await shown({ ...CODEX, trustStep: true, running: false, exitCode: null }, ended);
@@ -882,7 +907,7 @@ describe("the Terminal's lines", () => {
 describe("a Codex tab's trust step that stopped before Cowork restarted", () => {
   /* This run holds no tab of the agent, so the Terminal reads its row. */
   const stopped = { harness: 'codex_tab', trust_step: true, owes_start_line: true, state: 'stopped', group: 'stopped', launch_seq: 41 } as const;
-  const band = () => screen.queryByRole('status', { name: /^Trust Cowork’s hooks/ });
+  const band = () => screen.queryByRole('status', { name: TRUST_BAND });
   const unavailable = () => screen.queryByText('This agent’s Terminal is unavailable.');
   async function shown(row: Partial<typeof agentRow>) {
     launch.agents.mockResolvedValue([]);
@@ -895,7 +920,7 @@ describe("a Codex tab's trust step that stopped before Cowork restarted", () => 
     launch.startAgain.mockImplementationOnce(() => new Promise(() => {}));
     await shown(stopped);
     const trust = band()!;
-    expect(trust).toHaveTextContent('Trust Cowork’s hooks in /hooks, then start it again. Codex opened with no start line.');
+    expect(trust).toHaveTextContent(TRUST_BAND);
     expect(unavailable()).toBeNull();
     expect(screen.getByRole('button', { name: 'End agent' })).toBeVisible();
     await userEvent.click(within(trust).getByRole('button', { name: 'Start again' }));

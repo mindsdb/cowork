@@ -9,8 +9,10 @@ import {
   claudeRecommendation,
   classifyPermission,
   codexConfigCopy,
+  codexManagedSandbox,
   codexRecommendation,
   codexRulesCopy,
+  codexSandboxUnderManaged,
   effectiveClaudeMode,
   permissionCopies,
   permissionRecommendation,
@@ -37,8 +39,8 @@ function claude(fields: Partial<ClaudePermissionReading> = {}): ClaudePermission
 
 function codex(fields: Partial<CodexPermissionReading> = {}): CodexPermissionReading {
   return {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: CONFIG_FILE, rulesFile: RULES_FILE, codexHomeFromEnv: false, ...fields,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: CONFIG_FILE, rulesFile: RULES_FILE, codexHomeFromEnv: false, ...fields,
   };
 }
 
@@ -223,7 +225,8 @@ describe('classifyPermission', () => {
       ['a granular table', { approvalPolicy: 'granular' }, 'unclear', false],
       ['a custom profile with on-request', { approvalPolicy: 'on-request', defaultPermissions: 'wide' }, 'unclear', false],
       ['nothing set', {}, 'setting', false],
-      ['an unreadable file', { unknown: true }, 'unknown', false],
+      ['an unreadable file', { unknown: 'unreadable' }, 'unknown', false],
+      ['a top-level profile', { unknown: 'legacy_profile' }, 'unknown', false],
     ] as const)('classifies %s', (_case, fields, kind, retiredPolicy) => {
       expect(classifyPermission(codex(fields))).toEqual({ harness: 'codex_tab', setting: { kind }, retiredPolicy });
     });
@@ -239,7 +242,7 @@ describe('classifyPermission', () => {
         codex({ approvalPolicy: 'granular' }),
         codex({ defaultPermissions: 'wide' }),
         codex({ approvalPolicy: 'untrusted' }),
-        codex({ unknown: true }),
+        codex({ unknown: 'unreadable' }),
       ].map(readingSkipsAsks)).toEqual([false, false, false, false]);
     });
   });
@@ -289,13 +292,112 @@ describe('the recommendation', () => {
     expect(codexRecommendation('build_part', reading)?.start).toEqual({ kind: 'profile', defaultPermissions: ':workspace', approvalPolicy: 'on-request' });
   });
 
-  it('recommends and copies nothing on approval_policy = "untrusted" or on a config.toml it couldn’t read', () => {
+  /* Codex 0.175.0 takes a managed default_permissions over the launch's
+     `-c default_permissions` and takes --sandbox over it: under a managed
+     :danger-full-access it ran workspace-write given --sandbox
+     workspace-write, and full access given `-c default_permissions=":workspace"`.
+     So --sandbox goes only where it tightens the managed profile: a built-in
+     profile that writes more than the sandbox. */
+  it.each([
+    ['read-only over a managed :workspace', ':workspace', 'build', { kind: 'sandbox', sandboxMode: 'read-only' }, { kind: 'profile', defaultPermissions: ':workspace' }],
+    ['read-only over a managed :danger-full-access', ':danger-full-access', 'answer', { kind: 'sandbox', sandboxMode: 'read-only' }, null],
+    ['read-only, then workspace-write, over a managed :danger-full-access', ':danger-full-access', 'build',
+      { kind: 'sandbox', sandboxMode: 'read-only' }, { kind: 'sandbox', sandboxMode: 'workspace-write' }],
+    ['workspace-write for a Build part over a managed :danger-full-access', ':danger-full-access', 'build_part',
+      { kind: 'sandbox', sandboxMode: 'workspace-write' }, null],
+    ['the profile under a managed :read-only, which read-only doesn’t tighten', ':read-only', 'answer', { kind: 'profile', defaultPermissions: ':read-only' }, null],
+    ['the profile for a Build part under a managed :read-only, never --sandbox workspace-write', ':read-only', 'build_part',
+      { kind: 'profile', defaultPermissions: ':workspace' }, null],
+    ['the profile for a Build part under a managed :workspace', ':workspace', 'build_part', { kind: 'profile', defaultPermissions: ':workspace' }, null],
+    ['the profile under a managed custom profile, which can limit reads', 'corp', 'answer', { kind: 'profile', defaultPermissions: ':read-only' }, null],
+  ] as const)('names %s', (_case, profile, agent, start, afterPlanGo) => {
+    const reading = codex({ defaultPermissions: profile, managed: { path: '/etc/codex/managed_config.toml', keys: ['default_permissions'] } });
+    const setting = (form: typeof start | typeof afterPlanGo) => form && { ...form, approvalPolicy: 'on-request' };
+    expect(codexRecommendation(agent, reading)).toEqual({ harness: 'codex_tab', start: setting(start), afterPlanGo: setting(afterPlanGo) });
+  });
+
+  it('names the profile when a managed file sets other keys, beneath a user’s default_permissions', () => {
+    expect(codexRecommendation('build', codex({ defaultPermissions: ':workspace', managed: { path: '/etc/codex/managed_config.toml', keys: ['approval_policy'] } }))
+      ?.start).toEqual({ kind: 'profile', defaultPermissions: ':read-only', approvalPolicy: 'on-request' });
+  });
+
+  it('recommends and copies nothing on approval_policy = "untrusted" from config.toml or the managed file, or on a reading it couldn’t make', () => {
+    const managed = { layer: 'managed', path: '/etc/codex/managed_config.toml' } as const;
     for (const agent of AGENTS) {
-      for (const reading of [codex({ approvalPolicy: 'untrusted' }), codex({ unknown: true })]) {
+      for (const reading of [
+        codex({ approvalPolicy: 'untrusted' }), codex({ approvalPolicy: 'untrusted', adminFile: managed }),
+        codex({ unknown: 'unreadable' }), codex({ unknown: 'legacy_profile' }),
+      ]) {
         expect(codexRecommendation(agent, reading)).toBeNull();
         expect(permissionCopies(agent, reading)).toEqual([]);
       }
     }
+  });
+
+  it('recommends and copies to the top of config.toml on approval_policy = "untrusted" from the system file, which config.toml outranks', () => {
+    const reading = codex({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
+    expect(codexRecommendation('answer', reading)?.start).toEqual({ kind: 'sandbox', sandboxMode: 'read-only', approvalPolicy: 'on-request' });
+    expect(codexConfigCopy('answer', reading)).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
+  });
+});
+
+describe('the managed file and Ask in the Inbox’s sandbox', () => {
+  const MANAGED_FILE = '/etc/codex/managed_config.toml';
+
+  /* The sandbox Codex 0.175.0 ran with a managed sandbox_mode and the
+     launch's --sandbox, each pair run once. */
+  it.each([
+    ['a managed full access, with --sandbox workspace-write', 'danger-full-access', 'workspace-write', 'read-only'],
+    ['a managed read-only, with --sandbox workspace-write', 'read-only', 'workspace-write', 'read-only'],
+    ['a managed workspace-write, with --sandbox danger-full-access', 'workspace-write', 'danger-full-access', 'read-only'],
+    ['a managed workspace-write, with the same --sandbox', 'workspace-write', 'workspace-write', 'workspace-write'],
+    ['a managed full access, with the same --sandbox', 'danger-full-access', 'danger-full-access', 'danger-full-access'],
+    ['a managed full access, with --sandbox read-only', 'danger-full-access', 'read-only', 'read-only'],
+    ['a managed workspace-write, with --sandbox read-only', 'workspace-write', 'read-only', 'read-only'],
+  ])('runs the sandbox Codex ran under %s', (_case, managed, flag, ran) => {
+    expect(codexSandboxUnderManaged(managed, flag)).toBe(ran);
+  });
+
+  it.each([
+    ['a Build part under a managed sandbox_mode = "danger-full-access"', 'build_part', codex({
+      sandboxMode: 'danger-full-access', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] },
+    }), { kind: 'read_only', sandboxMode: 'danger-full-access' }],
+    ['a Build part under a managed sandbox_mode = "read-only"', 'build_part', codex({
+      sandboxMode: 'read-only', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] },
+    }), { kind: 'read_only', sandboxMode: 'read-only' }],
+    ['a Build part under a managed :read-only profile', 'build_part', codex({
+      defaultPermissions: ':read-only', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
+    }), { kind: 'profile', profile: ':read-only' }],
+    ['an Answer under a managed custom profile', 'answer', codex({
+      defaultPermissions: 'corp', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
+    }), { kind: 'profile', profile: 'corp' }],
+  ] as const)('notes what the managed file does to %s', (_case, agent, reading, note) => {
+    expect(codexManagedSandbox(agent, reading)).toEqual(note);
+  });
+
+  it.each([
+    ['a Build part under a managed sandbox_mode = "workspace-write"', 'build_part', codex({
+      sandboxMode: 'workspace-write', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] },
+    })],
+    ['an Answer under a managed sandbox_mode = "danger-full-access", as read-only holds', 'answer', codex({
+      sandboxMode: 'danger-full-access', managed: { path: MANAGED_FILE, keys: ['sandbox_mode'] },
+    })],
+    ['an Answer under a managed :workspace, which --sandbox read-only outranks', 'answer', codex({
+      defaultPermissions: ':workspace', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
+    })],
+    ['an Answer under a managed :read-only, the profile it asks for', 'answer', codex({
+      defaultPermissions: ':read-only', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
+    })],
+    ['a Build part under a managed :danger-full-access, which --sandbox workspace-write outranks', 'build_part', codex({
+      defaultPermissions: ':danger-full-access', managed: { path: MANAGED_FILE, keys: ['default_permissions'] },
+    })],
+    ['a Build part beneath a managed file that sets approval_policy alone', 'build_part', codex({
+      approvalPolicy: 'never', sandboxMode: 'danger-full-access', managed: { path: MANAGED_FILE, keys: ['approval_policy'] },
+    })],
+    ['a Build part with no managed file', 'build_part', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' })],
+    ['a reading it couldn’t make', 'build_part', codex({ unknown: 'unreadable', managed: null })],
+  ] as const)('notes nothing for %s', (_case, agent, reading) => {
+    expect(codexManagedSandbox(agent, reading)).toBeNull();
   });
 });
 
@@ -414,24 +516,25 @@ describe('Copy setting', () => {
 
   it('names the keys a file sets, so the copy replaces them and the file still parses', () => {
     const file = 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\nmodel = "o5"\n';
-    const copy = codexConfigCopy('build', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }));
+    const copy = codexConfigCopy('build', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy', 'sandbox_mode'] }));
     expect(copy).toMatchObject({ kind: 'codex_replace', keys: ['approval_policy', 'sandbox_mode'] });
     if (copy?.kind !== 'codex_replace') throw new Error('expected a replace copy');
     expect(() => parseToml(copy.text + file)).toThrow();
     const kept = file.split('\n').filter((line) => !copy.keys.some((key) => line.startsWith(`${key} =`)));
     expect(parseToml(copy.text + kept.join('\n'))).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only', model: 'o5' });
-    expect(codexConfigCopy('build', codex({ defaultPermissions: ':workspace' }))).toMatchObject({ kind: 'codex_replace', keys: ['default_permissions'] });
+    expect(codexConfigCopy('build', codex({ defaultPermissions: ':workspace', fileKeys: ['default_permissions'] })))
+      .toMatchObject({ kind: 'codex_replace', keys: ['default_permissions'] });
   });
 
-  it('copies the lines for the active profile’s table with no table header, which then sets the profile', () => {
-    const reading = codex({ profile: 'yolo', approvalPolicy: 'never', sandboxMode: 'danger-full-access' });
-    const copy = codexConfigCopy('build', reading);
-    expect(copy).toMatchObject({ kind: 'codex_profile', profile: 'yolo', file: CONFIG_FILE });
-    expect(copy?.text).not.toContain('[');
-    const file = `profile = "yolo"\nmodel = "o5"\n[profiles.yolo]\n${copy?.text}`;
-    expect(parseToml(file)).toEqual({
-      profile: 'yolo', model: 'o5', profiles: { yolo: { approval_policy: 'on-request', sandbox_mode: 'read-only' } },
-    });
+  it('replaces only the keys the user’s file sets, and puts the rest at its top, which outranks the system file', () => {
+    const system = codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } });
+    expect(codexConfigCopy('build', system)).toMatchObject({ kind: 'codex_top', file: CONFIG_FILE });
+    const file = 'sandbox_mode = "danger-full-access"\nmodel = "o5"\n';
+    const copy = codexConfigCopy('build', codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['sandbox_mode'] }));
+    expect(copy).toMatchObject({ kind: 'codex_replace', file: CONFIG_FILE, keys: ['sandbox_mode'] });
+    if (copy?.kind !== 'codex_replace') throw new Error('expected a replace copy');
+    const kept = file.split('\n').filter((line) => !copy.keys.some((key) => line.startsWith(`${key} =`)));
+    expect(parseToml(copy.text + kept.join('\n'))).toEqual({ approval_policy: 'on-request', sandbox_mode: 'read-only', model: 'o5' });
   });
 
   it('copies one prefix rule per Git command for an agent that commits, into the rules file', () => {
@@ -469,8 +572,8 @@ describe('Copy setting', () => {
       codex({ approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
       codex({ approvalPolicy: 'never', defaultPermissions: ':danger-full-access' }),
       codex({ defaultPermissions: ':workspace' }),
-      codex({ profile: 'yolo', approvalPolicy: 'never', sandboxMode: 'danger-full-access' }),
-      codex({ unknown: true }),
+      codex({ approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: '/etc/codex/config.toml' } }),
+      codex({ unknown: 'unreadable' }),
     ];
     let scanned = 0;
     for (const agent of AGENTS) {

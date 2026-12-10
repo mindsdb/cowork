@@ -237,7 +237,7 @@ describe('AgentTerminal', () => {
   it('replays a replacement process from its first chunk in the same mounted agent page', async () => {
     const agent: HostedAgentInfo = {
       sessionId: SESSION, launchSeq: 41, name: 'work', flowAgent: 'start_work', workItemId: 'wi_1',
-      claudeVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
+      cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
       cwd: '/work', commit: null, running: true, exitCode: null,
     };
     launch.page.mockResolvedValueOnce(page([{ seq: 100, data: 'prior output' }], 100))

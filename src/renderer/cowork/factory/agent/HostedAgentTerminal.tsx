@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import type { HostedAgentInfo } from '../../../../shared/factory-launch';
+import type { HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
@@ -12,18 +12,29 @@ import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
+/* Start again's refusal line: the hook trust it waits for, or a plain no. */
+const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
+  hooks_untrusted: 'agent.startAgainUntrusted',
+  hooks_not_listed: 'agent.startAgainNotListed',
+  hooks_unread: 'agent.startAgainUnread',
+};
+
 /* A Codex tab's trust step: Codex opened with Cowork's hook definitions and
-   no start line, for the user to trust the hooks in /hooks. Start again
-   stops it and starts the agent with its start line. The agent's tab also
-   shows it alone, with no Terminal, for a trust step whose process exited
-   before Cowork restarted. */
-export function TrustStep({ startAgain }: { startAgain: Relaunch }) {
+   no start line, for the user to trust the hooks in Codex's prompt or in
+   /hooks. Codex runs the shell check only once it trusts them, so Start
+   again waits for that trust, then stops it and starts the agent. The
+   agent's tab also shows it alone, with no Terminal, for a trust step whose
+   process exited before Cowork restarted. `hooksNotListed`: Codex listed
+   none of Cowork's hooks when the step opened, so its line says to turn
+   Codex's hooks on, since Codex offers no trust to pick. */
+export function TrustStep({ startAgain, hooksNotListed = false }: { startAgain: Relaunch; hooksNotListed?: boolean }) {
   const { t } = useTranslation('factory');
   const line = useId();
+  const refusal = (startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed';
   return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
     <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
-    <p id={line}>{t('agent.trustHooks')}</p>
-    {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t('agent.startAgainFailed')}</span>}
+    <p id={line}>{t(hooksNotListed ? 'agent.trustHooksNotListed' : 'agent.trustHooks')}</p>
+    {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t(refusal)}</span>}
     <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
       {t('agent.startAgain')}
     </Button>
@@ -53,7 +64,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
-    {codex && startAgain && <TrustStep startAgain={startAgain} />}
+    {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true} />}
     {/* Claude Code's line also says background sessions are off and what /fork does. */}
     <p className="factory-agent__note">{t(codex ? 'agent.ownCodex' : 'agent.ownClaudeCode', { agent: name })}</p>
     {/* The picker shows only while Codex runs. */}

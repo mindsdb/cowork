@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const diagnosticMock = vi.hoisted(() => vi.fn());
@@ -13,7 +13,7 @@ import {
 } from '../../../tests/helpers/permissionBothWays';
 import { hostedAgentsRun } from '../../shared/factory-launch';
 import {
-  classifyPermission, readingSkipsAsks, settingsStopStart, type PermissionReading, type PermissionReadRequest,
+  classifyPermission, codexConfigCopy, readingSkipsAsks, settingsStopStart, type CodexPermissionReading, type PermissionReading, type PermissionReadRequest,
 } from '../../shared/factory-permission';
 import { diskConfigFiles, type ConfigFiles } from './permission-keys';
 import {
@@ -55,6 +55,9 @@ const USER_SETTINGS = `${HOME}/.claude/settings.json`;
 const PROJECT_SETTINGS = `${WORKTREE}/.claude/settings.json`;
 const LOCAL_SETTINGS = `${MAIN}/.claude/settings.local.json`;
 const CODEX_CONFIG = `${HOME}/.codex/config.toml`;
+/* Codex's system and managed files for these tests, which never read the machine's own. */
+const CODEX_SYSTEM = '/nonexistent-etc/codex/config.toml';
+const CODEX_MANAGED = '/nonexistent-etc/codex/managed_config.toml';
 const SENTINEL = 'Bash(echo cowork-sentinel-4417)';
 
 /* No repository holds a file at any ref unless a test says so. */
@@ -71,6 +74,7 @@ function sources(files: ConfigFiles, overrides: Partial<PermissionReadingSources
     readGitBlob: vi.fn(noBlob),
     claudeVersion: vi.fn(async () => '2.1.337'),
     files,
+    codexAdminFiles: { system: CODEX_SYSTEM, managed: CODEX_MANAGED },
     ...overrides,
   };
 }
@@ -370,22 +374,24 @@ describe('the Claude Code reading', () => {
 
 describe('the Codex reading', () => {
   const codexReading = (fields: object) => ({
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: CODEX_CONFIG, rulesFile: `${HOME}/.codex/rules/default.rules`, codexHomeFromEnv: false, ...fields,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: CODEX_CONFIG, rulesFile: `${HOME}/.codex/rules/default.rules`, codexHomeFromEnv: false, ...fields,
   });
 
   it.each([
-    ['untrusted', 'approval_policy = "untrusted"\n', { approvalPolicy: 'untrusted' }, 'setting', true],
+    ['untrusted', 'approval_policy = "untrusted"\n', { approvalPolicy: 'untrusted', fileKeys: ['approval_policy'] }, 'setting', true],
     ['untrusted with danger-full-access', 'approval_policy = "untrusted"\nsandbox_mode = "danger-full-access"\n',
-      { approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access' }, 'skips_asks', true],
-    ['danger-full-access', 'sandbox_mode = "danger-full-access"\n', { sandboxMode: 'danger-full-access' }, 'skips_asks', false],
-    ['never', 'approval_policy = "never"\n', { approvalPolicy: 'never' }, 'skips_asks_refuses', false],
+      { approvalPolicy: 'untrusted', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy', 'sandbox_mode'] }, 'skips_asks', true],
+    ['danger-full-access', 'sandbox_mode = "danger-full-access"\n', { sandboxMode: 'danger-full-access', fileKeys: ['sandbox_mode'] }, 'skips_asks', false],
+    ['never', 'approval_policy = "never"\n', { approvalPolicy: 'never', fileKeys: ['approval_policy'] }, 'skips_asks_refuses', false],
     ['never with danger-full-access', 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n',
-      { approvalPolicy: 'never', sandboxMode: 'danger-full-access' }, 'skips_asks_full_access', false],
+      { approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy', 'sandbox_mode'] }, 'skips_asks_full_access', false],
     ['default_permissions = ":workspace"', 'approval_policy = "on-request"\ndefault_permissions = ":workspace"\n',
-      { approvalPolicy: 'on-request', defaultPermissions: ':workspace' }, 'setting', false],
-    ['a custom default_permissions profile', 'default_permissions = "wide"\n', { defaultPermissions: 'wide' }, 'unclear', false],
-    ['a granular approval table', '[approval_policy.granular]\nsandbox_approval = true\n', { approvalPolicy: 'granular' }, 'unclear', false],
+      { approvalPolicy: 'on-request', defaultPermissions: ':workspace', fileKeys: ['approval_policy', 'default_permissions'] }, 'setting', false],
+    ['a custom default_permissions profile', 'default_permissions = "wide"\n', { defaultPermissions: 'wide', fileKeys: ['default_permissions'] },
+      'unclear', false],
+    ['a granular approval table', '[approval_policy.granular]\nsandbox_approval = true\n',
+      { approvalPolicy: 'granular', fileKeys: ['approval_policy'] }, 'unclear', false],
   ])('reads %s', async (_case, text, fields, kind, retiredPolicy) => {
     const reading = await readCodex({ [CODEX_CONFIG]: text });
     expect(reading).toEqual(codexReading(fields));
@@ -402,48 +408,173 @@ describe('the Codex reading', () => {
       [CODEX_CONFIG]: 'approval_policy = "never"\n',
     }, { env: { HOME, CODEX_HOME: '/codex-home' } });
     expect(reading).toEqual(codexReading({
-      approvalPolicy: 'on-request', configFile: '/codex-home/config.toml', rulesFile: '/codex-home/rules/default.rules', codexHomeFromEnv: true,
+      approvalPolicy: 'on-request', fileKeys: ['approval_policy'], configFile: '/codex-home/config.toml', rulesFile: '/codex-home/rules/default.rules',
+      codexHomeFromEnv: true,
     }));
   });
 
-  it('lets the active profile’s keys override the top-level ones', async () => {
-    const text = [
-      'profile = "fast"',
-      'approval_policy = "on-request"',
-      'sandbox_mode = "read-only"',
-      '[profiles.fast]',
-      'approval_policy = "never"',
-      '[profiles.other]',
-      'sandbox_mode = "danger-full-access"',
-    ].join('\n');
+  it.each([
+    ['a top-level profile', 'profile = "fast"\napproval_policy = "on-request"\n[profiles.fast]\napproval_policy = "never"\n'],
+    ['a profile the file does not define', 'profile = "missing"\napproval_policy = "on-request"\n'],
+    ['a profile name that is not text', 'profile = 7\n'],
+  ])('reads %s, which Codex 0.175.0 no longer supports and won’t start on, as unknown', async (_case, text) => {
     const reading = await readCodex({ [CODEX_CONFIG]: text });
-    expect(reading).toEqual(codexReading({ approvalPolicy: 'never', sandboxMode: 'read-only', profile: 'fast' }));
+    expect(reading).toEqual(codexReading({ unknown: 'legacy_profile' }));
+    expect(classifyPermission(reading)).toEqual({ harness: 'codex_tab', setting: { kind: 'unknown' }, retiredPolicy: false });
+  });
+
+  it('reads a [profiles] table that no profile key picks as no keys set, as Codex does', async () => {
+    expect(await readCodex({ [CODEX_CONFIG]: '[profiles.fast]\napproval_policy = "never"\n' })).toEqual(codexReading({}));
   });
 
   it.each([
     ['an unparseable file', 'approval_policy = '],
-    ['a profile the file does not define', 'profile = "missing"\napproval_policy = "on-request"\n'],
-    ['a profile name that is not text', 'profile = 7\n'],
     ['a sandbox_mode that is not text', 'sandbox_mode = ["read-only"]\n'],
     ['a default_permissions that is not text', 'default_permissions = true\n'],
     ['an approval_policy that is a number', 'approval_policy = 1\n'],
   ])('reads %s as unknown', async (_case, text) => {
     const reading = await readCodex({ [CODEX_CONFIG]: text });
-    expect(reading).toEqual(codexReading({ unknown: true }));
+    expect(reading).toEqual(codexReading({ unknown: 'unreadable' }));
     expect(classifyPermission(reading)).toEqual({ harness: 'codex_tab', setting: { kind: 'unknown' }, retiredPolicy: false });
   });
 
   it.each(['EACCES', 'EFBIG', 'EIO', 'ENOTDIR', 'EILSEQ'])('reads a config.toml whose read fails with %s as unknown, never as empty', async (code) => {
-    expect(await readCodex({ [CODEX_CONFIG]: { code } })).toEqual(codexReading({ unknown: true }));
+    expect(await readCodex({ [CODEX_CONFIG]: { code } })).toEqual(codexReading({ unknown: 'unreadable' }));
   });
 
-  it('opens only config.toml, never auth.json or anything else in the Codex folder', async () => {
+  it('opens only the system file, config.toml and the managed file, never auth.json or anything else in the Codex folder', async () => {
     const files = fakeFiles({
       [CODEX_CONFIG]: 'approval_policy = "on-request"\n',
       [`${HOME}/.codex/auth.json`]: json({ OPENAI_API_KEY: 'sk-planted' }),
     });
     await readPermissionReading({ harness: 'codex_tab', workingFolder: WORKTREE }, sources(files));
-    expect(files.opened).toEqual([CODEX_CONFIG]);
+    expect(files.opened).toEqual([CODEX_SYSTEM, CODEX_CONFIG, CODEX_MANAGED]);
+  });
+
+  it('reads /etc/codex/config.toml and /etc/codex/managed_config.toml when no test names other files', async () => {
+    const files = fakeFiles({ '/etc/codex/config.toml': 'sandbox_mode = "danger-full-access"\n' });
+    const reading = await readPermissionReading({ harness: 'codex_tab', workingFolder: WORKTREE }, sources(files, { codexAdminFiles: undefined }));
+    expect(reading).toEqual(codexReading({ sandboxMode: 'danger-full-access' }));
+    expect(files.opened).toEqual(['/etc/codex/config.toml', CODEX_CONFIG, '/etc/codex/managed_config.toml']);
+  });
+
+  describe('with the system file beneath config.toml', () => {
+    it('takes a key only the system file sets, which config.toml’s copy then sets at its top', async () => {
+      const reading = await readCodex({ [CODEX_SYSTEM]: 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n' });
+      expect(reading).toEqual(codexReading({
+        approvalPolicy: 'never', sandboxMode: 'danger-full-access', adminFile: { layer: 'system', path: CODEX_SYSTEM },
+      }));
+      expect(classifyPermission(reading)).toEqual({ harness: 'codex_tab', setting: { kind: 'skips_asks_full_access' }, retiredPolicy: false });
+      expect(codexConfigCopy('answer', reading as CodexPermissionReading)).toMatchObject({ kind: 'codex_top', file: CODEX_CONFIG });
+    });
+
+    it('lets config.toml’s approval_policy outrank the system file’s, and keeps the sandbox config.toml leaves alone', async () => {
+      const reading = await readCodex({
+        [CODEX_SYSTEM]: 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n',
+        [CODEX_CONFIG]: 'approval_policy = "on-request"\n',
+      });
+      expect(reading).toEqual(codexReading({ approvalPolicy: 'on-request', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy'] }));
+      expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks' });
+      expect(codexConfigCopy('answer', reading as CodexPermissionReading)).toMatchObject({ kind: 'codex_replace', keys: ['approval_policy'] });
+    });
+
+    it('lets a good config.toml value replace a system value of a type Codex refuses, as Codex checks the merge', async () => {
+      const reading = await readCodex({ [CODEX_SYSTEM]: 'sandbox_mode = 7\n', [CODEX_CONFIG]: 'sandbox_mode = "read-only"\n' });
+      expect(reading).toEqual(codexReading({ sandboxMode: 'read-only', fileKeys: ['sandbox_mode'] }));
+    });
+
+    it('reads a system file that sets a top-level profile, which Codex 0.175.0 won’t start on, as unknown, and names it', async () => {
+      const reading = await readCodex({
+        [CODEX_SYSTEM]: 'profile = "team"\n[profiles.team]\napproval_policy = "never"\nsandbox_mode = "workspace-write"\n',
+        [CODEX_CONFIG]: '[profiles.team]\nsandbox_mode = "read-only"\n',
+      });
+      expect(reading).toEqual(codexReading({ unknown: 'legacy_profile', adminFile: { layer: 'system', path: CODEX_SYSTEM } }));
+    });
+
+    it.each([
+      ['the system file’s sandbox_mode', 'sandbox_mode = "danger-full-access"\n', 'default_permissions = ":read-only"\n',
+        { defaultPermissions: ':read-only', fileKeys: ['default_permissions'] }],
+      ['the system file’s default_permissions', 'default_permissions = ":danger-full-access"\n', 'sandbox_mode = "read-only"\n',
+        { sandboxMode: 'read-only', fileKeys: ['sandbox_mode'] }],
+    ])('takes the sandbox from config.toml’s one key over %s, as Codex takes it from the highest file that sets either', async (_case, system, user, fields) => {
+      expect(await readCodex({ [CODEX_SYSTEM]: system, [CODEX_CONFIG]: user })).toEqual(codexReading(fields));
+    });
+
+    it('takes default_permissions over sandbox_mode where one file sets both', async () => {
+      expect(await readCodex({ [CODEX_CONFIG]: 'sandbox_mode = "danger-full-access"\ndefault_permissions = ":read-only"\n' }))
+        .toEqual(codexReading({ defaultPermissions: ':read-only', fileKeys: ['sandbox_mode', 'default_permissions'] }));
+    });
+
+    it('names the system file when the retired approval policy comes from it, and config.toml when that outranks it', async () => {
+      expect(await readCodex({ [CODEX_SYSTEM]: 'approval_policy = "untrusted"\n' }))
+        .toEqual(codexReading({ approvalPolicy: 'untrusted', adminFile: { layer: 'system', path: CODEX_SYSTEM } }));
+      expect(await readCodex({ [CODEX_SYSTEM]: 'approval_policy = "never"\n', [CODEX_CONFIG]: 'approval_policy = "untrusted"\n' }))
+        .toEqual(codexReading({ approvalPolicy: 'untrusted', fileKeys: ['approval_policy'] }));
+    });
+
+    it.each([
+      ['doesn’t parse', 'approval_policy = ', 'unreadable'],
+      ['sets a key of a type Codex refuses', 'default_permissions = true\n', 'unreadable'],
+      ['names a profile nothing defines', 'profile = "missing"\n', 'legacy_profile'],
+    ])('reads a system file that %s as unknown, and names it', async (_case, text, unknown) => {
+      expect(await readCodex({ [CODEX_SYSTEM]: text, [CODEX_CONFIG]: 'approval_policy = "on-request"\n' }))
+        .toEqual(codexReading({ unknown, adminFile: { layer: 'system', path: CODEX_SYSTEM } }));
+    });
+
+    it.each(['EACCES', 'EIO', 'ENOTDIR', 'EILSEQ'])('reads a system file whose read fails with %s as unknown, and names it', async (code) => {
+      expect(await readCodex({ [CODEX_SYSTEM]: { code }, [CODEX_CONFIG]: 'approval_policy = "on-request"\n' }))
+        .toEqual(codexReading({ unknown: 'unreadable', adminFile: { layer: 'system', path: CODEX_SYSTEM } }));
+    });
+
+    it('names config.toml, not the system file, when config.toml is the file Codex won’t start on', async () => {
+      expect(await readCodex({ [CODEX_SYSTEM]: 'approval_policy = "never"\n', [CODEX_CONFIG]: 'sandbox_mode = 7\n' }))
+        .toEqual(codexReading({ unknown: 'unreadable' }));
+    });
+  });
+
+  describe('with the managed file over config.toml', () => {
+    const MANAGED_FILE = { layer: 'managed', path: CODEX_MANAGED };
+
+    it('takes the managed file’s keys over config.toml’s, names the keys it sets, and names it for its approval_policy', async () => {
+      const reading = await readCodex({
+        [CODEX_CONFIG]: 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n',
+        [CODEX_MANAGED]: 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n',
+      });
+      expect(reading).toEqual(codexReading({
+        approvalPolicy: 'never', sandboxMode: 'danger-full-access', fileKeys: ['approval_policy', 'sandbox_mode'], adminFile: MANAGED_FILE,
+        managed: { path: CODEX_MANAGED, keys: ['approval_policy', 'sandbox_mode'] },
+      }));
+      expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks_full_access' });
+    });
+
+    it('takes the sandbox from a managed default_permissions over config.toml’s sandbox_mode, and names no file for an approval_policy it leaves alone', async () => {
+      expect(await readCodex({
+        [CODEX_CONFIG]: 'approval_policy = "on-request"\nsandbox_mode = "read-only"\n',
+        [CODEX_MANAGED]: 'default_permissions = ":workspace"\n',
+      })).toEqual(codexReading({
+        approvalPolicy: 'on-request', defaultPermissions: ':workspace', fileKeys: ['approval_policy', 'sandbox_mode'],
+        managed: { path: CODEX_MANAGED, keys: ['default_permissions'] },
+      }));
+    });
+
+    it('reads the retired approval policy from the managed file over config.toml’s, and names the managed file', async () => {
+      expect(await readCodex({ [CODEX_CONFIG]: 'approval_policy = "on-request"\n', [CODEX_MANAGED]: 'approval_policy = "untrusted"\n' }))
+        .toEqual(codexReading({
+          approvalPolicy: 'untrusted', fileKeys: ['approval_policy'], adminFile: MANAGED_FILE, managed: { path: CODEX_MANAGED, keys: ['approval_policy'] },
+        }));
+    });
+
+    it.each([
+      ['sets a top-level profile', 'profile = "team"\n', 'legacy_profile'],
+      ['doesn’t parse', 'approval_policy = ', 'unreadable'],
+    ])('reads a managed file that %s as unknown, and names it', async (_case, text, unknown) => {
+      expect(await readCodex({ [CODEX_CONFIG]: 'approval_policy = "on-request"\n', [CODEX_MANAGED]: text }))
+        .toEqual(codexReading({ unknown, adminFile: MANAGED_FILE }));
+    });
+
+    it('reads a managed file whose read fails as unknown, and names it', async () => {
+      expect(await readCodex({ [CODEX_MANAGED]: { code: 'EACCES' } })).toEqual(codexReading({ unknown: 'unreadable', adminFile: MANAGED_FILE }));
+    });
   });
 
   describe('on disk', () => {
@@ -457,7 +588,7 @@ describe('the Codex reading', () => {
       await rm(dir, { recursive: true, force: true });
     });
 
-    it('reads a real Codex folder that holds auth.json, and opens only config.toml', async () => {
+    it('reads a real Codex folder that holds auth.json, and opens only the system file, config.toml and the managed file', async () => {
       const codexHome = join(dir, 'codex');
       await mkdir(join(codexHome, 'rules'), { recursive: true });
       await writeFile(join(codexHome, 'config.toml'), 'approval_policy = "on-request"\nsandbox_mode = "workspace-write"\n');
@@ -468,12 +599,18 @@ describe('the Codex reading', () => {
         readText: (path, maxBytes) => { opened.push(path); return diskConfigFiles.readText(path, maxBytes); },
         listDirectory: async (path) => { opened.push(path); return []; },
       };
+      const systemFile = join(dir, 'etc', 'codex', 'config.toml');
+      const managedFile = join(dir, 'etc', 'codex', 'managed_config.toml');
+      await mkdir(dirname(systemFile), { recursive: true });
+      await writeFile(systemFile, 'approval_policy = "never"\ndefault_permissions = ":workspace"\n');
       const reading = await readPermissionReading(
         { harness: 'codex_tab', workingFolder: WORKTREE },
-        sources(counting, { env: { HOME, CODEX_HOME: codexHome } }),
+        sources(counting, { env: { HOME, CODEX_HOME: codexHome }, codexAdminFiles: { system: systemFile, managed: managedFile } }),
       );
-      expect(reading).toMatchObject({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write', unknown: false });
-      expect(opened).toEqual([join(codexHome, 'config.toml')]);
+      expect(reading).toMatchObject({
+        approvalPolicy: 'on-request', sandboxMode: 'workspace-write', defaultPermissions: null, adminFile: null, unknown: null,
+      });
+      expect(opened).toEqual([systemFile, join(codexHome, 'config.toml'), managedFile]);
       expect(JSON.stringify(reading)).not.toContain('sk-planted');
     });
 
@@ -484,7 +621,7 @@ describe('the Codex reading', () => {
       await symlink(join(dir, 'dotfiles', 'config.toml'), join(dir, 'codex', 'config.toml'));
       const reading = await readPermissionReading({ harness: 'codex_tab', workingFolder: null },
         sources(diskConfigFiles, { env: { HOME, CODEX_HOME: join(dir, 'codex') } }));
-      expect(reading).toMatchObject({ approvalPolicy: 'never', unknown: false });
+      expect(reading).toMatchObject({ approvalPolicy: 'never', unknown: null });
       expect(classifyPermission(reading).setting).toEqual({ kind: 'skips_asks_refuses' });
     });
 
@@ -492,7 +629,7 @@ describe('the Codex reading', () => {
       await writeFile(join(dir, 'config.toml'), Buffer.concat([Buffer.from('# caf'), Buffer.from([0xe9]), Buffer.from('\napproval_policy = "on-request"\n')]));
       const reading = await readPermissionReading({ harness: 'codex_tab', workingFolder: null },
         sources(diskConfigFiles, { env: { HOME, CODEX_HOME: dir } }));
-      expect(reading).toMatchObject({ approvalPolicy: null, unknown: true });
+      expect(reading).toMatchObject({ approvalPolicy: null, unknown: 'unreadable' });
     });
   });
 });
@@ -536,9 +673,60 @@ describe('what the reading leaves out', () => {
 });
 
 describe('codexPermissionKeys', () => {
+  const read = (keys: object) => ({
+    kind: 'read', keys: { approvalPolicy: null, sandboxMode: null, defaultPermissions: null, approvalLayer: null, userKeys: [], managedKeys: [], ...keys },
+  });
+
   it('keeps only the three keys', () => {
-    expect(codexPermissionKeys('model = "o5"\napproval_policy = "on-request"\n[mcp_servers.linear]\ncommand = "linear"\n'))
-      .toEqual({ approvalPolicy: 'on-request', sandboxMode: null, defaultPermissions: null, profile: null });
+    expect(codexPermissionKeys([{ kind: 'user', text: 'model = "o5"\napproval_policy = "on-request"\n[mcp_servers.linear]\ncommand = "linear"\n' }]))
+      .toEqual(read({ approvalPolicy: 'on-request', approvalLayer: 'user', userKeys: ['approval_policy'] }));
+  });
+
+  it('reads no file as no keys', () => {
+    expect(codexPermissionKeys([{ kind: 'system', text: null }, { kind: 'user', text: null }])).toEqual(read({}));
+  });
+
+  it('lets a trusted project file’s approval_policy outrank the user’s and the system file’s, and takes the sandbox from the highest file that sets one', () => {
+    expect(codexPermissionKeys([
+      { kind: 'system', text: 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\ndefault_permissions = ":workspace"\n' },
+      { kind: 'user', text: 'sandbox_mode = "workspace-write"\n' },
+      { kind: 'project', text: 'approval_policy = "on-request"\n' },
+    ])).toEqual(read({ approvalPolicy: 'on-request', sandboxMode: 'workspace-write', approvalLayer: 'project', userKeys: ['sandbox_mode'] }));
+  });
+
+  it('takes the sandbox from the managed file over a project file, and names the keys the managed file sets', () => {
+    expect(codexPermissionKeys([
+      { kind: 'user', text: 'approval_policy = "on-request"\n' },
+      { kind: 'project', text: 'default_permissions = ":workspace"\n' },
+      { kind: 'managed', text: 'sandbox_mode = "read-only"\n' },
+    ])).toEqual(read({ approvalPolicy: 'on-request', sandboxMode: 'read-only', approvalLayer: 'user', userKeys: ['approval_policy'], managedKeys: ['sandbox_mode'] }));
+  });
+
+  it('leaves a project file’s profile out, as Codex ignores it', () => {
+    expect(codexPermissionKeys([
+      { kind: 'user', text: 'approval_policy = "on-request"\n' },
+      { kind: 'project', text: 'profile = "wide"\n[profiles.wide]\napproval_policy = "never"\n' },
+    ])).toEqual(read({ approvalPolicy: 'on-request', approvalLayer: 'user', userKeys: ['approval_policy'] }));
+    expect(codexPermissionKeys([{ kind: 'project', text: 'profile = "missing"\n' }])).toEqual(read({}));
+  });
+
+  it('names the layer Codex won’t start on, and why', () => {
+    expect(codexPermissionKeys([{ kind: 'user', text: 'approval_policy = "never"\n' }, { kind: 'project', text: 'sandbox_mode = 1\n' }]))
+      .toEqual({ kind: 'unknown', layer: 'project', cause: 'unreadable' });
+    expect(codexPermissionKeys([{ kind: 'system', text: '[profiles\n' }, { kind: 'user', text: 'approval_policy = "never"\n' }]))
+      .toEqual({ kind: 'unknown', layer: 'system', cause: 'unreadable' });
+    expect(codexPermissionKeys([{ kind: 'system', text: 'profile = "a"\n[profiles.a]\nsandbox_mode = 1\n' }, { kind: 'user', text: '[profiles.a]\nmodel = "o5"\n' }]))
+      .toEqual({ kind: 'unknown', layer: 'system', cause: 'legacy_profile' });
+    expect(codexPermissionKeys([{ kind: 'user', text: 'approval_policy = "never"\n' }, { kind: 'managed', text: 'profile = "a"\n' }]))
+      .toEqual({ kind: 'unknown', layer: 'managed', cause: 'legacy_profile' });
+  });
+
+  it('gives a file’s keys no prototype to reach', () => {
+    expect(codexPermissionKeys([
+      { kind: 'system', text: '[__proto__]\napproval_policy = "never"\n' },
+      { kind: 'user', text: '[__proto__]\nsandbox_mode = "read-only"\n' },
+    ])).toEqual(read({}));
+    expect(({} as Record<string, unknown>).approval_policy).toBeUndefined();
   });
 });
 

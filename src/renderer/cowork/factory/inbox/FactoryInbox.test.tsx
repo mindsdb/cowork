@@ -130,7 +130,7 @@ describe('the side bar', () => {
       }
       return prior(url, init);
     });
-    const current = { sessionId: 'a1', name: 'start-work-1', workItemId: 'wi_1', flowAgent: 'start_work', claudeVersion: '2.1.322',
+    const current = { sessionId: 'a1', name: 'start-work-1', workItemId: 'wi_1', flowAgent: 'start_work', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([current]);
     vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
@@ -1026,7 +1026,7 @@ describe('Work items and the work item page', () => {
   it('opens the requesting agent’s Terminal and keeps its tab answer on the work-item card', async () => {
     state.open_asks = [commandAsk()];
     const agent = {
-      sessionId: 'b1', name: 'build-2', workItemId: 'wi_2', flowAgent: 'build', claudeVersion: '2.1.322',
+      sessionId: 'b1', name: 'build-2', workItemId: 'wi_2', flowAgent: 'build', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null,
       running: true, exitCode: null,
     };
