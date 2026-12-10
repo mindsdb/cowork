@@ -8,7 +8,11 @@
  * when it finishes drawing, and a ResizeObserver places the numbers again
  * when the page's lines wrap anew, or when the header above the page in the
  * reader's column grows or shrinks and moves the page. The selection toolbar
- * and an open note box follow such a move too.
+ * and an open note box follow such a move too. The marks carry nothing a
+ * screen reader reads: a CSS highlight has no semantics, and the numbers'
+ * layer is aria-hidden. The tray panel is the accessible route to each
+ * note's passage and words, since its rows list the quote, the file:line and
+ * the note.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TrayAnchor, type TrayNote } from '../../../../shared/factory-contract';
@@ -276,6 +280,11 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     scrollRef.current?.focus({ preventScroll: true });
   }
 
+  /* ] takes Option, since German, Italian, Spanish and French Mac layouts
+     type it with Option, and Chromium reports it as ']' with altKey set.
+     h and n read their letter as Factory's other letter keys do
+     (FactoryKeysHost): Caps Lock still counts, and Shift or Option leaves
+     the key alone. */
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const current = latest.current;
     if (!current || !acceptsFactoryShortcut(event.nativeEvent)) return;
@@ -285,13 +294,15 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       current.onSend();
       return;
     }
-    if (command || event.altKey) return;
-    if ((event.key === 'h' && highlight()) || (event.key === 'n' && openNote())) {
-      event.preventDefault();
-    } else if (event.key === ']') {
+    if (command) return;
+    if (event.key === ']') {
       event.preventDefault();
       current.onToggle();
+      return;
     }
+    if (event.altKey || event.shiftKey) return;
+    const letter = event.key.toLowerCase();
+    if ((letter === 'h' && highlight()) || (letter === 'n' && openNote())) event.preventDefault();
   }
 
   const containerProps = attached ? { tabIndex: 0, 'data-reader-tray': '', onKeyDown } : {};

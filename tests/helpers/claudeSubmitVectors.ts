@@ -10,7 +10,9 @@ export interface SubmitVector {
   readonly digest: string;
 }
 
-const VECTORS_FILE = join(__dirname, '..', '..', 'src', 'shared', '__fixtures__', 'claude-submit-vectors.json');
+/* The vectors' file, a copy of cowork-server's, which the paired contract
+   test (factory-contract.test.ts) compares with it byte for byte. */
+export const SUBMIT_VECTORS_FILE = join(__dirname, '..', '..', 'src', 'shared', '__fixtures__', 'claude-submit-vectors.json');
 
 function isVector(value: unknown): value is SubmitVector {
   if (typeof value !== 'object' || value === null) return false;
@@ -22,7 +24,7 @@ function isVector(value: unknown): value is SubmitVector {
    surrogate, which Vite's JSON import refuses. Throws on a file whose entries
    are not vectors, so a bad copy fails instead of testing less. */
 export function readSubmitVectors(): readonly SubmitVector[] {
-  const parsed: unknown = JSON.parse(readFileSync(VECTORS_FILE, 'utf8'));
-  if (!Array.isArray(parsed) || !parsed.every(isVector)) throw new Error(`${VECTORS_FILE} needs a list of submit vectors`);
+  const parsed: unknown = JSON.parse(readFileSync(SUBMIT_VECTORS_FILE, 'utf8'));
+  if (!Array.isArray(parsed) || !parsed.every(isVector)) throw new Error(`${SUBMIT_VECTORS_FILE} needs a list of submit vectors`);
   return parsed;
 }

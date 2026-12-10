@@ -149,8 +149,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_memory_layout.py tests/test_memory_migration.py \
 	  tests/factory/test_library_source_pages.py tests/factory/test_source_text.py \
 	  tests/factory/test_factory_checkout.py tests/factory/test_factory_coverage_contract.py \
-	  tests/factory/test_tray_routes.py tests/factory/test_tray_joins.py \
-	  tests/factory/test_tray_message.py tests/factory/test_tray_read.py \
+	  tests/factory/test_tray_*.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
-import { readSubmitVectors } from '../../tests/helpers/claudeSubmitVectors';
+import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
@@ -145,10 +145,11 @@ import {
   FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS, TRAY_NOTE_MAX_CHARS,
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
+  TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
   type TrayWriter, type TraySendRequest, type TrayScreenRead,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
+  type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type SideloadAnswer,
@@ -1142,7 +1143,7 @@ describe('the tray contract with the sidecar', () => {
     FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, TRAY_TYPED_MAX_CHARS,
     TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
-    TRAY_DRAIN_MARGIN_SECONDS,
+    TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS,
   };
 
   it('pins the tray routes and limits', () => {
@@ -1162,6 +1163,7 @@ describe('the tray contract with the sidecar', () => {
       TRAY_RECENT_PROMPTS: 20,
       DIALOG_PROMPT_GRACE_SECONDS: 2,
       TRAY_DRAIN_MARGIN_SECONDS: 2,
+      TRAY_SENDING_TIMEOUT_SECONDS: 120,
     });
   });
 
@@ -1188,15 +1190,31 @@ describe('the tray contract with the sidecar', () => {
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
+    expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
+    expectTypeOf<keyof TrayStaleNotes>().toEqualTypeOf<'notes'>();
+    expectTypeOf<keyof TraySendList>().toEqualTypeOf<'sends'>();
+    expectTypeOf<keyof TrayAnchor>().toEqualTypeOf<
+      'page_id' | 'version' | 'block_line' | 'quote' | 'end_quote' | 'prefix' | 'suffix' | 'block_id'>();
+    expectTypeOf<keyof TrayNote>().toEqualTypeOf<'note_id' | 'page_id' | 'project_id' | 'anchor' | 'note' | 'created_at'>();
+    expectTypeOf<keyof TrayNoteCreate>().toEqualTypeOf<'page_id' | 'anchor' | 'note' | 'request_id'>();
+    expectTypeOf<keyof TraySendNote>().toEqualTypeOf<'note_id' | 'resolved_version' | 'line'>();
+    expectTypeOf<TraySendAnswer['harness']>().toEqualTypeOf<'claude_code' | 'codex_tab'>();
+    expectTypeOf<TraySendAnswer['writer_state']>().toEqualTypeOf<'idle' | 'working' | null>();
+    expectTypeOf<TraySendRequest['to']>().toEqualTypeOf<'writer'>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)('matches the paired sidecar tray routes, limits, literals and body fields', () => {
     const source = [
       'import json, sys',
-      'from typing import get_args',
+      'from typing import Literal, get_args, get_origin',
       'from cowork.factory import contract, hook_inputs, tray_contracts as tray',
       'from cowork.factory.events import TraySendChangedData',
+      'from cowork.factory.library_contracts import Anchor',
+      'def literals(annotation):',
+      '  if get_origin(annotation) is Literal:',
+      '    return list(get_args(annotation))',
+      '  return [value for arg in get_args(annotation) for value in literals(arg)]',
       'print(json.dumps({',
       '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
       '  "states": list(get_args(tray.TraySendState)),',
@@ -1226,6 +1244,13 @@ describe('the tray contract with the sidecar', () => {
       '  "request": sorted(tray.TraySendRequest.model_fields),',
       '  "delivery": sorted(tray.TrayDelivery.model_fields),',
       '  "changed": sorted(TraySendChangedData.model_fields),',
+      '  "part": sorted(tray.TrayPart.model_fields),',
+      '  "stale": sorted(tray.TrayStaleNotes.model_fields),',
+      '  "send_list": sorted(tray.TraySendList.model_fields),',
+      '  "anchor": sorted(Anchor.model_fields),',
+      '  "answer_harness": sorted(literals(tray.TraySendAnswer.model_fields["harness"].annotation)),',
+      '  "writer_state": sorted(literals(tray.TraySendAnswer.model_fields["writer_state"].annotation)),',
+      '  "request_to": literals(tray.TraySendRequest.model_fields["to"].annotation),',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
@@ -1267,6 +1292,13 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.request).toEqual(['notes', 'page_id', 'screen', 'to']);
     expect(contract.delivery).toEqual(['at', 'entered_at', 'evidence', 'reason', 'result']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
+    expect(contract.part).toEqual(['kind', 'text']);
+    expect(contract.stale).toEqual(['notes']);
+    expect(contract.send_list).toEqual(['sends']);
+    expect(contract.anchor).toEqual(['block_id', 'block_line', 'end_quote', 'page_id', 'prefix', 'quote', 'suffix', 'version']);
+    expect(contract.answer_harness).toEqual(['claude_code', 'codex_tab']);
+    expect(contract.writer_state).toEqual(['idle', 'working']);
+    expect(contract.request_to).toEqual(['writer']);
   }, 30_000);
 
   /* recent_prompts carries the sidecar's prompt_digest, which a line main
@@ -1287,6 +1319,11 @@ describe('the tray contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual(expected);
     expect(expected).toEqual(submitVectors.map(({ submitted, digest }) => ({ submitted, digest })));
   }, 30_000);
+
+  it.skipIf(!sidecar)("keeps the shared vectors byte for byte as the paired sidecar's copy holds them", () => {
+    const theirs = fs.readFileSync(path.join(sidecar!, 'tests', 'factory', 'claude_submit_vectors.json'));
+    expect(fs.readFileSync(SUBMIT_VECTORS_FILE)).toEqual(theirs);
+  });
 });
 
 /* The fields of the Agents list's sidecar models, as the window's types

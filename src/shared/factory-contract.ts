@@ -873,6 +873,12 @@ export const DIALOG_PROMPT_GRACE_SECONDS = 2;
    the turn end's Stop hook, or received any other turn end, and Claude Code
    drains its queue only after its Stop hooks return, which is after that. */
 export const TRAY_DRAIN_MARGIN_SECONDS = 2;
+/* How long a tray send may stay `sending`, and a `typed` send that no prompt
+   holds may go without a `written` report, before the sidecar takes it for
+   lost and returns it with `not_delivered`. Desktop main repeats `written`
+   well inside it while a dialog that fires no hook holds the message, and
+   the window reloads the tray once it passes. */
+export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
 
 /* Where a send stands. `read` is recorded when a prompt the writer submitted
    holds the send's whole message: its send id and every typed part, in order

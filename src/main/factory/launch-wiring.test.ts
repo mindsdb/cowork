@@ -51,6 +51,7 @@ vi.mock('../coding-resume', async (importOriginal) => ({
 import * as home from '../cowork-home';
 import { WorkspaceStore } from './workspace';
 import type { AgentStops } from './agent-stop';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import { IPC } from '../../shared/ipc-channels';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
@@ -923,6 +924,21 @@ describe('forkFactoryPtyHost', () => {
     expect(sent[0]).toMatchObject({ type: 'write', data: 'ts_1', restore });
     expect(sent[1]).not.toHaveProperty('restore');
     expect(sent.slice(2)).toEqual([{ type: 'restore-hook', startedAt: 900, head: 'ts1' }, { type: 'restore-unwatch', id: 'ts_1' }]);
+  });
+
+  /* The relay answers a PreToolUse that waits for the Enter's receipt after
+     ENTER_RECEIPT_WAIT_MS at most, so the host must not write the Enter
+     past the time the launcher gave it. */
+  it("marks Cowork's Enter for the host, which refuses it while a dialog shows and from its own deadline on, and no other write", () => {
+    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+    vi.mocked(utilityProcess.fork).mockReturnValueOnce(child as unknown as Electron.UtilityProcess);
+    const host = forkFactoryPtyHost();
+    const enterBy = Date.now() + ENTER_WRITE_WINDOW_MS;
+    void host.writeWithReceipt('fix the intro');
+    void host.writeWithReceipt('\r', undefined, enterBy);
+    const sent = child.postMessage.mock.calls.map(([message]) => message);
+    expect(sent[0]).not.toHaveProperty('enter');
+    expect(sent[1]).toMatchObject({ type: 'write', data: '\r', enter: true, expiresAt: enterBy });
   });
 });
 

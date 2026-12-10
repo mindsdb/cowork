@@ -260,9 +260,12 @@ static void run_cold(char **argv, int64_t wall_start, NSData *body) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--check-peer") == 0) {
-        // Older clients silently exit 0 for unknown commands. Only this
-        // distinct status positively authenticates Electron's accepted socket.
-        return same_user_peer(STDIN_FILENO) ? 42 : 1;
+        // Older clients silently exit 0 for unknown commands, and clients
+        // built before this answer exit 42 whatever frame they write.
+        // Only 42 plus this client's frame version positively authenticates
+        // Electron's accepted socket and names the frame the client writes
+        // (src/main/factory/hook-relay.ts's CHECK_PEER_ANSWER).
+        return same_user_peer(STDIN_FILENO) ? 42 + FrameMarker[3] : 1;
     }
     int64_t started = now_ms(CLOCK_MONOTONIC);
     int64_t wall_start = now_ms(CLOCK_REALTIME);

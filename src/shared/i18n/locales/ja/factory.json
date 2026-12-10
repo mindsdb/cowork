@@ -691,7 +691,7 @@
   "tray": {
     "button": "トレイ",
     "buttonNotes": "トレイ、{count, plural, other {# 件のメモ}}",
-    "buttonSent": "トレイ、送信済み {count} 件",
+    "buttonSent": "トレイ、{count, plural, other {送信済み # 件}}",
     "title": "トレイ",
     "notesTab": "メモ",
     "sentTab": "送信済み",
@@ -808,7 +808,6 @@
         "resolved": "解決済み"
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
-      "stoppedByHook": "あなたのフックが応答前に {agent} を止めました。{agent} は Cowork のメッセージを持ったままで、メモに対応するかもしれません。メモはトレイに戻りましたが、送り直すと二重に届く可能性があります。",
       "resolve": "解決済みにする",
       "takeBack": "トレイに戻す",
       "resolved": "解決済み"

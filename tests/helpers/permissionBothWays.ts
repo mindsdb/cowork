@@ -390,7 +390,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
     redirects: {
       input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), inputMark: () => 0,
       keysSince: () => false, stopKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
-      resize: () => {}, submitHeld: () => false,
+      resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {},
     },
     readEditorMode: async () => 'normal',
     forkPtyHost: () => {

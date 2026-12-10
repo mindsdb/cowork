@@ -651,7 +651,7 @@
   "tray": {
     "button": "Tray",
     "buttonNotes": "Tray, {count, plural, one {# note} other {# notes}}",
-    "buttonSent": "Tray, {count} sent",
+    "buttonSent": "Tray, {count, plural, other {# sent}}",
     "title": "Tray",
     "notesTab": "Notes",
     "sentTab": "Sent",
@@ -768,7 +768,6 @@
         "resolved": "Resolved"
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
-      "stoppedByHook": "A hook of yours stopped {agent} before it answered. It still has Cowork’s message and may act on these notes, now back in the tray. If you send them again, it may get them twice.",
       "resolve": "Resolve",
       "takeBack": "Back to tray",
       "resolved": "Resolved"

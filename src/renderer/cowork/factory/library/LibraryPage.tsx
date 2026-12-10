@@ -779,10 +779,12 @@ export function LibraryPage({
       editBase={edit?.baseVersion}
       onCompare={(before, after) => setDiff({ pageId: summary.page_id, before, after })}
       onRestored={retry} onFileRefused={retry} />}
+    {/* The Tray button sits in the header, which scrolls with the reader, so
+        focus goes back to it without scrolling the reader to the top. */}
     {!edit && tray.open && <TrayPanel tray={tray} path={summary.path}
       onClose={() => {
         tray.close();
-        trayButton.current?.focus();
+        trayButton.current?.focus({ preventScroll: true });
       }} />}
     </div>;
   }

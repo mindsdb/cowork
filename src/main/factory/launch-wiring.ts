@@ -388,10 +388,12 @@ export function forkFactoryPtyHost(): PtyHost {
     write: pty.write,
     /* The host writes only while its process runs and the receipt hasn't
        expired, and answers when it wrote, false, or null for a write that
-       threw and may have reached the pty. */
-    writeWithReceipt: (data, restore) => askPtyHost<TerminalWriteReceipt>(pty, {
+       threw and may have reached the pty. It refuses Cowork's Enter while
+       its mirror shows a dialog, and from the Enter's own `enterBy` on. */
+    writeWithReceipt: (data, restore, enterBy) => askPtyHost<TerminalWriteReceipt>(pty, {
       message: (receiptId) => ({
-        type: 'write', data, receiptId, expiresAt: Date.now() + WRITE_RECEIPT_TIMEOUT_MS, ...(restore && { restore }),
+        type: 'write', data, receiptId, expiresAt: enterBy ?? Date.now() + WRITE_RECEIPT_TIMEOUT_MS, ...(restore && { restore }),
+        ...(enterBy !== undefined && { enter: true as const }),
       }),
       read: (message, receiptId) => {
         if (message.type !== 'write-receipt' || message.receiptId !== receiptId) return undefined;

@@ -651,7 +651,7 @@
   "tray": {
     "button": "Ablage",
     "buttonNotes": "Ablage, {count, plural, one {# Notiz} other {# Notizen}}",
-    "buttonSent": "Ablage, {count} gesendet",
+    "buttonSent": "Ablage, {count, plural, other {# gesendet}}",
     "title": "Ablage",
     "notesTab": "Notizen",
     "sentTab": "Gesendet",
@@ -768,7 +768,6 @@
         "resolved": "Erledigt"
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
-      "stoppedByHook": "Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt. Er hat Coworks Nachricht noch und reagiert vielleicht auf diese Notizen, die wieder in der Ablage sind. Neu gesendet erhält er sie vielleicht doppelt.",
       "resolve": "Erledigen",
       "takeBack": "Zurück in die Ablage",
       "resolved": "Erledigt"

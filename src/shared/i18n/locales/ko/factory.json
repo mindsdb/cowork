@@ -691,7 +691,7 @@
   "tray": {
     "button": "트레이",
     "buttonNotes": "트레이, {count, plural, other {메모 #개}}",
-    "buttonSent": "트레이, 보냄 {count}개",
+    "buttonSent": "트레이, {count, plural, other {보냄 #개}}",
     "title": "트레이",
     "notesTab": "메모",
     "sentTab": "보냄",
@@ -808,7 +808,6 @@
         "resolved": "해결됨"
       },
       "notDelivered": "{agent}이(가) Cowork의 메시지를 읽지 않았을 수 있습니다. 그 전에 세션이 끝났거나 다시 시작되었거나, Cowork가 이 전송을 놓쳤습니다. 메모가 트레이로 돌아왔습니다.",
-      "stoppedByHook": "설정한 훅 중 하나가 응답 전에 {agent}을(를) 멈췄습니다. {agent}은(는) Cowork의 메시지를 아직 갖고 있어 이 메모대로 작업할 수 있습니다. 메모는 트레이로 돌아왔지만, 다시 보내면 두 번 받을 수 있습니다.",
       "resolve": "해결",
       "takeBack": "트레이로 되돌리기",
       "resolved": "해결됨"
