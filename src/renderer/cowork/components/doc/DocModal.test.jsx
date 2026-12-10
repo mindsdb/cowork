@@ -275,15 +275,32 @@ describe('DocModal panel rail', () => {
     };
     const rail = () => screen.getByRole('toolbar', { name: 'Viewer panels' });
 
-    it('closes the doc and opens the chat it was made in', async () => {
+    it('closes the doc and opens the chat it was made in, the doc docked beside it on the tab it showed', async () => {
+      api.fetchDoc.mockResolvedValue({
+        doc: { ...doc, tabs: [...doc.tabs, { id: 't_2', title: 'Risks', blocks: [] }] },
+        capabilities: { canEdit: true },
+      });
       const { chats, onClose } = await renderWithChats();
+      fireEvent.click(screen.getByRole('tab', { name: 'Risks' }));
       const button = within(rail()).getByRole('button', { name: 'Open chat' });
       await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
 
       fireEvent.click(button);
 
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      expect(chats.open).toHaveBeenCalledWith(ORIGIN, { dock: { artifact: fromChat, tabId: 't_2' } });
+    });
+
+    it('only opens the chat on a narrow window, where a docked doc would cover it', async () => {
+      const width = window.innerWidth;
+      window.innerWidth = 800;
+      try {
+        const { chats } = await renderWithChats();
+        const button = within(rail()).getByRole('button', { name: 'Open chat' });
+        await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+        fireEvent.click(button);
+        expect(chats.open).toHaveBeenCalledWith(ORIGIN);
+      } finally { window.innerWidth = width; }
     });
 
     it('is absent inside the chat the doc was made in', async () => {

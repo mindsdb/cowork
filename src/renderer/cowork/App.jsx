@@ -3236,16 +3236,28 @@ function AppCore() {
   // path.
   const selectTask = (id) => {
     if (sidebarPopout) setNavPopoutOpen(false);
+    // A doc waiting to dock beside another chat (one that never showed) is
+    // not brought up later, when that chat is opened for something else.
+    setDocToDock((d) => (d && ![d.taskId, d.placeholderId].includes(id) ? null : d));
     setWorkspaceMode('cowork');
     setActiveTaskId(id);
     setRoute('task');
   };
+  // Nor once the person leaves the chat page before that chat showed.
+  const lastRoute = useRef(route);
+  useEffect(() => {
+    if (lastRoute.current === 'task' && route !== 'task') setDocToDock(null);
+    lastRoute.current = route;
+  }, [route]);
   const selectTaskRef = useRef(selectTask);
   selectTaskRef.current = selectTask;
-  // A preview's Open chat (lib/originChat): shows a chat, and says
-  // beforehand whether it can be opened.
+  // A preview's Open chat (lib/originChat): shows a chat, a doc's preview
+  // docked beside it, and says beforehand whether it can be opened.
   const originChat = useMemo(() => ({
-    open: (id) => selectTaskRef.current(id),
+    open: (id, { dock } = {}) => {
+      if (dock) setDocToDock({ taskId: id, ...dock });
+      selectTaskRef.current(id);
+    },
     check: (id) => checkOriginChat(id, {
       tasks: tasksRef.current,
       deletedIds: deletedTaskIdsRef.current,
@@ -6182,7 +6194,7 @@ function AppCore() {
   // with no chat to go back to (made before provenance, its chat deleted,
   // moved to another project or unreadable now) starts a new chat, the doc
   // docked beside that.
-  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact }, until that chat shows it
+  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact, tabId? }, until that chat shows it
   const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [], onTurnEnd }) => {
     const target = await resolveRepairConversation({
       artifact,
@@ -8018,7 +8030,7 @@ function AppCore() {
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
-            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock.artifact : null}
+            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock : null}
             onDocDocked={() => setDocToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select

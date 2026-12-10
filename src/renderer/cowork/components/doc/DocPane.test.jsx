@@ -258,6 +258,17 @@ describe('DocPane and the passage the chat sends', () => {
     await waitFor(() => expect(lastView(onViewChange).tab).toBe('t_1'));
     expect(lastView(onViewChange)).not.toHaveProperty('selection');
   });
+
+  it('opens on the tab it is given, and on the first when that tab is gone', async () => {
+    api.fetchDoc.mockResolvedValue({ doc: twoTabs(), capabilities: { canEdit: true } });
+    const first = render(<DocPane projectRef="p1" artifactId="a1" initialTab="t_2" />);
+    expect(await screen.findByRole('tab', { name: 'Risks' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Lock-in')).toBeInTheDocument();
+    first.unmount();
+
+    render(<DocPane projectRef="p1" artifactId="a1" initialTab="t_gone" />);
+    expect(await screen.findByRole('tab', { name: 'Vendor shortlist' })).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('DocPane when the app\'s server is unreachable', () => {

@@ -132,6 +132,8 @@ export default function DocPane({
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
   railActions = [],
+  // The tab to open on (a doc docked from its preview keeps the tab it showed).
+  initialTab = null,
 }) {
   // An undo or redo may not change a block the agent is editing (agentLocks).
   const refuseStep = useCallback((ops) => touchesLocked(ops, lockedBlocks(artifactId)), [artifactId]);
@@ -162,7 +164,7 @@ export default function DocPane({
   }, [artifactId, docTitle]);
   const pub = usePublish(shareTarget, { enabled: !!shareTarget });
   const canShare = !!shareTarget && capabilities?.canEdit !== false;
-  const [activeTab, setActiveTab] = useState(null);
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [unseen, setUnseen] = useState(new Set());
   const [notice, setNotice] = useState(null);
   const [narrow, setNarrow] = useState(false);
