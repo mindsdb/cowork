@@ -27,6 +27,8 @@
 .factory-send-queue__line { margin: 0; color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
 .factory-send-queue__notice { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .factory-send-queue__notice:empty { display: none; }
+/* Why Send now stays off while a dialog shows, after the item's buttons. */
+.factory-send-queue__off { color: var(--ink-3); font-size: 11.5px; overflow-wrap: anywhere; }
 
 /* Edit's boxes, in the tray note box's style. */
 .factory-send-queue__editor { display: grid; gap: 6px; }

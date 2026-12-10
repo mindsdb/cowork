@@ -4,7 +4,7 @@ import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
-  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES,
+  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES,
 } from './queueModel';
 
 describe('what a queued item offers', () => {
@@ -47,8 +47,40 @@ describe('the queue’s words', () => {
 
   it.each([
     ['reason', REASON_LINES], ['refusal', REFUSAL_LINES], ['failure', FAILURE_LINES], ['return', RETURN_LINES],
+    ['screen blocker with a line', SCREEN_LINES],
   ] as const)('names a string for each %s', (_kind, lines) => {
-    for (const key of Object.values(lines)) expect(typeof lookUp(key), key).toBe('string');
+    for (const key of Object.values(lines)) if (key !== null) expect(typeof lookUp(key), key).toBe('string');
+  });
+
+  /* A blocker that lasts until the agent restarts, or that waits on a step
+     in the tab, names it; one that clears on its own keeps the line that
+     says it types once the input clears. */
+  it.each([
+    ['no_mirror', 'sendQueue.screen.no_mirror'],
+    ['mirror_dropped', 'sendQueue.screen.mirror_dropped'],
+    ['host_gone', 'sendQueue.screen.host_gone'],
+    ['insert_unseen', 'sendQueue.screen.insert_unseen'],
+    ['mode', 'sendQueue.screen.mode'],
+    ['unrecognized', 'sendQueue.screen.unrecognized'],
+    ['dialog', 'sendQueue.screen.dialog'],
+    ['menu', REASON_LINES.input_not_clear],
+    ['esc_hint', REASON_LINES.input_not_clear],
+    ['prompt_hooks', REASON_LINES.input_not_clear],
+    ['unread', REASON_LINES.input_not_clear],
+    [null, REASON_LINES.input_not_clear],
+  ] as const)('reads an input_not_clear item the screen check held for %s with its line', (screen, key) => {
+    expect(reasonLine('input_not_clear', null, screen)).toBe(key);
+  });
+
+  it('keeps every other reason’s line whatever the screen check saw', () => {
+    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear')) {
+      expect(reasonLine(reason, null, 'no_mirror')).toBe(REASON_LINES[reason]);
+    }
+  });
+
+  it.each(SUPPORTED_LOCALES)('names the agent in each screen line in %s', async locale => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    for (const words of Object.values(catalog.sendQueue.screen)) expect(words).toContain('{agent}');
   });
 
   it('says the same line for words that came back and a send that failed after Cowork’s first key', () => {
@@ -79,6 +111,18 @@ describe('the queue’s words', () => {
       expect(words).toContain('{cause}');
     }
     expect(catalog.sendQueue.watch.hooks).toContain(catalog.sendQueue.actions.sendNow);
+  });
+
+  /* The refusal names one command and then refers to it, as English
+     does, so its pronoun agrees. */
+  it.each([
+    ['de', 'Cowork gibt keinen Befehl ein. Geben Sie ihn im Terminal von {agent} ein.'],
+    ['es', 'Cowork no escribe un comando. Escríbelo en el Terminal de {agent}.'],
+    ['it', 'Cowork non digita un comando. Digitalo nel Terminale di {agent}.'],
+    ['pt-BR', 'O Cowork não digita um comando. Digite-o no Terminal de {agent}.'],
+  ] as const)('says the command refusal in the singular in %s', async (locale, words) => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    expect(catalog.sendQueue.refusals.command).toBe(words);
   });
 
   it('says the dialog line for a dialog_open refusal', () => {

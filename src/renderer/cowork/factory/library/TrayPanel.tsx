@@ -17,7 +17,7 @@ import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, ReasonLine, type QueueAct } from '../queue/QueuedItem';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, ReasonLine, useEditButton, type QueueAct } from '../queue/QueuedItem';
 import { isHoldReason } from '../queue/queueModel';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
@@ -554,7 +554,10 @@ interface SentRowProps {
    did with it. An open send desktop main is done with offers Resolve, then
    Back to tray, which wrap onto a second line when the row is too narrow.
    A queued send says why it waits and offers the queue's actions instead
-   (QueuedSend).
+   (QueuedSend). So does a `sending` send that desktop main's queue still
+   holds, as while a release check runs, so its line, its buttons and an
+   open editor stay through the check. One the queue marks as typing reads
+   "Sending…" and offers no action, though an editor already open stays.
    A send that came back says why with its return's words (returnWords), as
    the Notes tab does, offers neither, and draws the board's amber attention
    border (.sdi.att). */
@@ -563,14 +566,19 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
   const { t: tInbox } = useTranslation('factoryInbox');
   const now = useNow();
   const snapshot = useInboxSnapshot();
+  const { state: queue } = useSendQueue();
   const agent = send.agent_name;
   const session = writerSession(snapshot, send.session_id);
   const returned = returnWords(tray, send);
+  const item = findItem(queue.snapshot, send.send_id);
+  const typing = !returned && item?.typing === true;
+  const waits = !returned && !typing && (send.state === 'queued' || (send.state === 'sending' && item !== null));
+  const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
   const state = returned ? t(returned, { agent })
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
-      : t('tray.sent.states.' + send.state, { agent });
-  const tone = returned ? 'text-warning-text' : STATE_TONE[send.state] ?? 'text-ink-2';
+      : t('tray.sent.states.' + shownState, { agent });
+  const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
     data-returned={returned ? tray.returnOf(send) ?? undefined : undefined} data-attention={returned ? '' : undefined}>
@@ -580,7 +588,7 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
       <time dateTime={send.created_at} className="ml-auto shrink-0">{sentAge(t, send.created_at, now)}</time>
     </p>
     <p className={`${STATE_LINE} ${tone}`}>{state}</p>
-    {!returned && send.state === 'queued' && onQueueAct && <QueuedSend send={send} act={onQueueAct} />}
+    {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
     {!returned && resolvable(send) && tray.connected && (onResolve || onTakeBack) && <div className="flex flex-wrap gap-1.5">
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
@@ -594,30 +602,37 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
    the Inbox snapshot, then the actions its reason offers. Copy as
    Markdown copies its notes with their quotes and line links, and Edit
    opens a box for each note's own words under its quote. The sends list
-   holds a queued send's notes. */
-function QueuedSend({ send, act }: { send: TraySendRow; act: QueueAct }) {
+   holds a queued send's notes, and none while a release check has it
+   `sending`, so the row keeps the notes it last read queued meanwhile.
+   While the queue types the send (`typing`), the row's state line reads
+   "Sending…", and only an editor already open stays. */
+function QueuedSend({ send, act, typing }: { send: TraySendRow; act: QueueAct; typing: boolean }) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const snapshot = useInboxSnapshot();
   const watchCause = writerWatchCause(writerSession(snapshot, send.session_id));
   const [editing, setEditing] = useState(false);
+  const editButton = useEditButton(editing);
+  const [notes, setNotes] = useState(send.notes);
+  if (send.state === 'queued' && send.notes !== notes) setNotes(send.notes);
   const item = findItem(state.snapshot, send.send_id);
   const reason = item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
   const agent = send.agent_name;
-  const hasNotes = send.notes.length > 0;
+  const hasNotes = notes.length > 0;
   async function markdown(): Promise<string | null> {
-    return hasNotes ? trayMarkdown(send.page_id, send.notes, line => t('sendQueue.lineLink', { line })) : null;
+    return hasNotes ? trayMarkdown(send.page_id, notes, line => t('sendQueue.lineLink', { line })) : null;
   }
   function edit() {
     if (hasNotes) setEditing(true);
     else store.notice(send.send_id, { kind: 'notes_unread' });
   }
   return <>
-    {reason && <ReasonLine reason={reason} agent={agent} watchCause={watchCause} />}
+    {reason && !typing && <ReasonLine reason={reason} agent={agent} watchCause={watchCause} screen={item?.screen} />}
     {editing
-      ? <QueuedNotesEditor id={send.send_id} notes={send.notes} onDone={() => setEditing(false)} act={act} />
-      : <div className="flex flex-wrap gap-1.5">
-        <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} markdown={markdown} onEdit={edit} act={act} />
+      ? <QueuedNotesEditor id={send.send_id} notes={notes} onDone={() => setEditing(false)} act={act} />
+      : !typing && <div className="flex flex-wrap gap-1.5">
+        <QueuedActions id={send.send_id} reason={reason} screen={item?.screen} markdown={markdown} onEdit={edit}
+          editButton={editButton} act={act} />
       </div>}
     <NoticeLine id={send.send_id} agent={agent} />
   </>;

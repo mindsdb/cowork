@@ -41,7 +41,7 @@ import {
 } from './launcher';
 import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
 import { createRedirectCounter } from './redirects';
-import { createSendQueue, type SendQueue } from './send-queue';
+import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
@@ -2579,24 +2579,27 @@ describe('the send queue over the launcher', () => {
     const released: string[] = [];
     const typed: string[] = [];
     let timers: Array<() => void> = [];
-    queue = createSendQueue({
-      sidecar: {
-        release: async (sendId) => {
-          released.push(sendId);
-          const gone = h.client.hostedTabExit.mock.calls.length > 0;
-          return { kind: 'answered', target, value: {
-            send_id: sendId, session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: gone ? 'held' : 'to_type',
-            reason: gone ? 'tab_gone' : null, writer_state: gone ? null : 'idle', parts: gone ? [] : [{ kind: 'typed', text: 'Notes' }],
-            inline: true, asked_since_prompt: false, recent_prompts: [],
-          } };
-        },
-        deliver: async () => ({ kind: 'answered', target, value: 'returned' }),
-        editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
-        writeRecord: async () => ({ kind: 'unavailable' }),
-        queuedSends: async () => ({ kind: 'unavailable' }),
+    const sidecar: SendQueueSidecar = {
+      release: async (sendId) => {
+        released.push(sendId);
+        const gone = h.client.hostedTabExit.mock.calls.length > 0;
+        return { kind: 'answered', target, value: {
+          send_id: sendId, session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: gone ? 'held' : 'to_type',
+          reason: gone ? 'tab_gone' : null, writer_state: gone ? null : 'idle', parts: gone ? [] : [{ kind: 'typed', text: 'Notes' }],
+          inline: true, asked_since_prompt: false, recent_prompts: [],
+        } };
       },
+      deliver: async () => ({ kind: 'answered', target, value: 'returned' }),
+      editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
+      writeRecord: async () => ({ kind: 'unavailable' }),
+      takeRecord: async () => ({ kind: 'unavailable' }),
+      queuedSends: async () => ({ kind: 'unavailable' }),
+    };
+    queue = createSendQueue({
+      sidecar,
+      storeSidecar: () => sidecar,
       typing: {
-        screen: async () => ({ turn: null, dialog: false }),
+        screen: async () => ({ turn: null, dialog: false, clear: true, blocker: null, unread: null }),
         typeTray: async ({ answer }) => {
           typed.push(answer.send_id);
           return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };
@@ -2604,6 +2607,7 @@ describe('the send queue over the launcher', () => {
         typeText: async () => ({ kind: 'not_typed' }),
       },
       terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      resumable: (sessionId) => launcher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
       agentLastPoll: async () => null,
       clock: {
         now: () => 0,
@@ -2615,12 +2619,13 @@ describe('the send queue over the launcher', () => {
       },
       scope: () => 'account:org',
       newRecordId: () => `rec_${'1'.padStart(32, '0')}`,
+      newAttemptId: () => `ra_${'1'.padStart(32, '0')}`,
       push: () => {},
     });
     const join = (sendId: string) => queue!.join({
       sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, parts: [{ kind: 'typed', text: 'Notes' }],
       reason: 'no_input_state',
-    });
+    }, queue!.fence());
     /* Runs the queue's next release check and lets it finish. */
     async function poll(): Promise<void> {
       const due = timers;

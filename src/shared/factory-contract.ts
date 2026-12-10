@@ -1004,9 +1004,10 @@ export type TraySendState = (typeof TRAY_SEND_STATES)[number];
 /* The states the Sent tab lists and counts as open. */
 export const TRAY_OPEN_STATES = ['sending', 'queued', 'typed', 'next_step', 'read', 'answered'] as const satisfies readonly TraySendState[];
 
-/* Why a send typed nothing. `stale_passage`, `no_writer` and
-   `harness_not_supported` are the send's 422 refusals; the others return the
-   notes to the tray. `input_not_clear` means the writer's input, by desktop
+/* Why a send typed nothing, or waits in desktop main's send queue.
+   `stale_passage`, `no_writer` and `harness_not_supported` are the send's 422
+   refusals; a reason in TRAY_HOLD_REASONS holds a `queued` send; the others
+   return the notes to the tray. `input_not_clear` means the writer's input, by desktop
    main's key counter or its screen check, holds what Cowork must not type
    after, so Send anyway is not offered. The window turns each into its own
    words.
@@ -1424,11 +1425,25 @@ export interface TraySendList {
    check. `screen` is the writer's screen read, as TraySendRequest.screen
    carries it, or null when the screen can't tell. `send_now` is the user's
    Send now: the sidecar answers `to_type` whatever the writer's state, except
-   while the writer waits on the user (`needs_you`) or its terminal is gone. */
+   while the writer waits on the user (`needs_you`), waits for Resume
+   (`stopped`), or its terminal is gone. `attempt_id` names the release
+   attempt (TRAY_RELEASE_ATTEMPT_ID_PATTERN): desktop main makes one for each
+   release and posts it again while it doesn't know how the release came
+   out (no answer, or one it couldn't read). The sidecar answers a repeat of
+   the attempt that moved the send to `sending`, while nothing typed it yet
+   (no delivery result, no `entered_at`, no reading turn), with `to_type` and
+   the stored parts again and starts no new clock. Any other release of a
+   send that isn't `queued` answers `send_not_queued`. Absent reads as null,
+   the sidecar's default. */
 export interface TrayRelease {
   readonly screen: TrayScreenRead | null;
   readonly send_now: boolean;
+  readonly attempt_id?: string | null;
 }
+
+/* A release attempt's id (TrayRelease.attempt_id), which desktop main makes:
+   `ra_` and 32 lowercase hex digits. */
+export const TRAY_RELEASE_ATTEMPT_ID_PATTERN = /^ra_[0-9a-f]{32}$/;
 
 /* Mirrored as TrayNoteEdit and TrayNotesEdit: the user's Edit of a queued
    send's notes. Each `note_id` names one of the send's notes, and `note` is
@@ -1457,28 +1472,54 @@ export interface TraySendChangedData {
  * Send records. A text send is the user's text that desktop main types into
  * a hosted tab from Chat or the coordinator's panel. Desktop main makes each
  * record's id and writes the record, with the window's proof, as the text
- * waits in its send queue, types, or leaves the queue; the sidecar keeps the
- * text only while the record is `queued`. The literals and bodies are
+ * waits in its send queue, types, or leaves the queue. The sidecar keeps the
+ * text while the record is `queued`, and after it left the queue unsent
+ * (`tab_gone` or `removed`) until a box takes the words back (the taken
+ * route). Only `written` drops the text. The literals and bodies are
  * mirrored under the same names in cowork-server's
  * cowork/factory/send_record_contracts.py, and the paths under the same
  * names in its cowork/factory package; factory-contract.test.ts pins both
  * against the paired sidecar.
  */
 export const FACTORY_SEND_RECORDS_PATH = '/api/v1/factory/send-records';
-/* The one route that writes a record: a PUT of a SendRecordWrite, answered
-   with a SendRecordAnswer. Without the window's proof it answers 403 and
-   records nothing. */
+/* The route that writes a record: a PUT of a SendRecordWrite, answered with
+   a SendRecordAnswer. Without the window's proof it answers 403 and records
+   nothing. */
 export const FACTORY_SEND_RECORD_PATH = FACTORY_SEND_RECORDS_PATH + '/{record_id}';
-/* The start read: the owner's `queued` tray sends, with their notes, and
-   `queued` send records, with their text (QueuedSends). Desktop main reads
-   it at the first sidecar ready of an app run, and never after a
-   sidecar-only restart. */
+/* A box took a closed record's words back: a POST with no body, behind the
+   window's proof and scoped to the owner as the PUT is. The sidecar sets
+   the record's `taken_at` the first time and drops its text, and answers
+   the SendRecordRow. A record still `queued` answers 409
+   `send_record_queued`, an unknown or malformed id 404 `not_found`, and a
+   record already taken answers as it stands. */
+export const FACTORY_SEND_RECORD_TAKEN_PATH = FACTORY_SEND_RECORD_PATH + '/taken';
+/* The start read: the owner's `queued` tray sends, with their notes, the
+   `queued` send records nothing typed, with their text, and the closed
+   records whose words no box took (QueuedSends). The sidecar first closes,
+   as `written`, each `queued` record whose prompt its hook already matched
+   (`typed_at`). Desktop main reads it at the first sidecar ready of each
+   store in an app run, and never after a sidecar-only restart. */
 export const FACTORY_QUEUED_SENDS_PATH = '/api/v1/factory/queued-sends';
 
 /* The send record route with its `{record_id}` filled, encoded as one path segment. */
 export function sendRecordPath(recordId: string): string {
   return FACTORY_SEND_RECORD_PATH.replace('{record_id}', () => encodeURIComponent(recordId));
 }
+export function sendRecordTakenPath(recordId: string): string {
+  return FACTORY_SEND_RECORD_TAKEN_PATH.replace('{record_id}', () => encodeURIComponent(recordId));
+}
+
+/* The method of each sidecar route desktop main's send queue calls
+   (send-queue.ts), by the queue's name for the call. The paired contract
+   test reads each route's method from the sidecar. */
+export const SEND_QUEUE_ROUTES = {
+  release: { method: 'POST', path: FACTORY_TRAY_RELEASE_PATH },
+  deliver: { method: 'POST', path: FACTORY_TRAY_DELIVERY_PATH },
+  editNotes: { method: 'POST', path: FACTORY_TRAY_SEND_NOTES_PATH },
+  writeRecord: { method: 'PUT', path: FACTORY_SEND_RECORD_PATH },
+  takeRecord: { method: 'POST', path: FACTORY_SEND_RECORD_TAKEN_PATH },
+  queuedSends: { method: 'GET', path: FACTORY_QUEUED_SENDS_PATH },
+} as const;
 
 /* A send record's id, which desktop main makes: `rec_` and 32 lowercase hex
    digits. */
@@ -1496,8 +1537,8 @@ export type SendBox = (typeof SEND_BOXES)[number];
 /* Where a send record stands. `queued` waits in desktop main's send queue
    and keeps its text. `written` is typed, and keeps only its text's SHA-256
    and length, which mark the turn whose prompt holds it as the user's typed
-   words. `tab_gone` and `removed` left the queue unsent and dropped the
-   text. */
+   words. `tab_gone` and `removed` left the queue unsent, and keep the text
+   until a box takes the words back (FACTORY_SEND_RECORD_TAKEN_PATH). */
 export const SEND_RECORD_STATES = ['queued', 'written', 'tab_gone', 'removed'] as const;
 export type SendRecordState = (typeof SEND_RECORD_STATES)[number];
 /* A record's reason: why a `queued` record waits, the same hold reasons as
@@ -1514,9 +1555,12 @@ export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
    or one the owner doesn't hold, `send_record_closed` (409) for a write on a
    record no longer `queued` that doesn't repeat its final state,
    `invalid_argument` (422) for a body that breaks SendRecordWrite's rules,
-   and `harness_not_supported` (422) for a session that runs neither
-   `claude_code` nor `codex_tab`. */
-export const SEND_RECORD_REFUSALS = ['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported'] as const;
+   `harness_not_supported` (422) for a session that runs neither
+   `claude_code` nor `codex_tab`, and `send_record_queued` (409) for a take
+   of a record still `queued`. */
+export const SEND_RECORD_REFUSALS = [
+  'not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported', 'send_record_queued',
+] as const;
 export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
 
 /* Mirrored as SendRecordWrite: desktop main's body for a record write. The
@@ -1524,7 +1568,8 @@ export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
    repeat them. A `queued` write creates the record or updates a queued one
    (the first write, a release check, or an Edit with new text) and answers
    the writer's fresh state for the session. `written` drops the text, and
-   `tab_gone` and `removed` close the record and drop it. A write on a record
+   `tab_gone` and `removed` close the record and keep the text until a box
+   takes it. A write on a record
    that is no longer `queued` answers the record as it stands when it repeats
    the record's final state. */
 export interface SendRecordWrite {
@@ -1558,11 +1603,14 @@ export interface SendRecordRow {
   readonly box: SendBox;
   readonly state: SendRecordState;
   readonly reason: SendRecordReason | null;
-  /* The text, only while the record is `queued`. */
+  /* The text, while the record is `queued`, and while a `tab_gone` or
+     `removed` record waits for a box to take it. */
   readonly text: string | null;
   readonly created_at: string;
   readonly updated_at: string;
   readonly written_at: string | null;
+  /* When a box took the words of a closed record back, or null. */
+  readonly taken_at: string | null;
 }
 export interface SendRecordList {
   readonly records: readonly SendRecordRow[];
@@ -1584,10 +1632,14 @@ export interface SendRecordAnswer {
   readonly recent_prompts: readonly TrayPrompt[];
 }
 
-/* Mirrored as QueuedSends: the start read's answer. */
+/* Mirrored as QueuedSends: the start read's answer. `records` are the
+   `queued` records nothing typed (`typed_at` unset). `returned` are the
+   owner's `tab_gone` and `removed` records that still keep their text, which
+   no box took, oldest first. */
 export interface QueuedSends {
   readonly tray: readonly TraySendRow[];
   readonly records: readonly SendRecordRow[];
+  readonly returned: readonly SendRecordRow[];
 }
 
 /* Desktop main and cowork/factory/contract.py share the stop command routes.

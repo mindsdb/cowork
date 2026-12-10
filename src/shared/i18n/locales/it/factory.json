@@ -843,7 +843,17 @@
       "hooks": "Attende finché Cowork non sa quando {agent} riceve input: {cause}. Riavvia {agent} quando è risolto, oppure usa Invia ora.",
       "restarted": "Attende finché {agent} non è inattivo nella sua scheda, senza dialoghi: {cause}."
     },
+    "screen": {
+      "no_mirror": "Attende finché {agent} non si riavvia: Cowork non riesce a leggere la sua scheda. Riavvia {agent}, oppure Copia come Markdown.",
+      "mirror_dropped": "Attende finché {agent} non si riavvia: Cowork ha perso la sua copia dello schermo di {agent}. Riavvia {agent}, oppure Copia come Markdown.",
+      "host_gone": "Attende finché {agent} non si riavvia: il processo dietro la sua scheda si è fermato. Riavvia {agent}, oppure Copia come Markdown.",
+      "insert_unseen": "Attende finché sotto l’input di {agent} non compare -- INSERT -- di vim. Premi lì G poi A, oppure Copia come Markdown. Se non compare mai, Cowork non può scriverci.",
+      "mode": "Attende finché l’input di {agent} è in modalità shell. Premi lì Ctrl+U finché è vuoto, poi Backspace una volta, oppure Copia come Markdown.",
+      "unrecognized": "Attende finché Cowork non trova la casella di input nella scheda di {agent}. Rispondi o chiudi ciò che appare al suo posto, oppure Copia come Markdown.",
+      "dialog": "Attende finché il dialogo nella scheda di {agent} non si chiude. Rispondi o chiudilo lì, oppure Copia come Markdown."
+    },
     "sendNowOff": "Invia ora resta disattivato finché è aperta una finestra di autorizzazione o di attendibilità.",
+    "sending": "Invio in corso…",
     "actions": {
       "sendNow": "Invia ora",
       "sendAnyway": "Invia comunque",
@@ -861,7 +871,7 @@
       "not_delivered": "Non inviato: {agent} è stato fermato mentre Cowork scriveva, e alcune di queste parole potrebbero essere nel suo input. Lì premi Ctrl+U finché è vuoto, poi invia di nuovo questo testo."
     },
     "refusals": {
-      "command": "Cowork non digita comandi. Digitalo nel Terminale di {agent}.",
+      "command": "Cowork non digita un comando. Digitalo nel Terminale di {agent}.",
       "empty": "Non c’è niente da inviare.",
       "too_long": "È troppo lungo perché Cowork lo digiti in {agent}. Accorcialo, poi invialo di nuovo.",
       "no_agent": "{agent} non è in esecuzione in una scheda di Cowork, quindi Cowork non può digitare lì.",

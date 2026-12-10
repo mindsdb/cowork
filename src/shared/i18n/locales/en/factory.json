@@ -843,7 +843,17 @@
       "hooks": "Waits until Cowork can tell when {agent} takes input: {cause}. Restart {agent} once that’s fixed, or Send now.",
       "restarted": "Waits until {agent} is idle in its tab with no dialog: {cause}."
     },
+    "screen": {
+      "no_mirror": "Waits until {agent} restarts: Cowork can’t read its tab. Restart {agent}, or Copy as Markdown.",
+      "mirror_dropped": "Waits until {agent} restarts: Cowork lost its copy of {agent}’s screen. Restart {agent}, or Copy as Markdown.",
+      "host_gone": "Waits until {agent} restarts: the process behind its tab stopped. Restart {agent}, or Copy as Markdown.",
+      "insert_unseen": "Waits until vim’s -- INSERT -- shows under {agent}’s input. Press G then A there, or Copy as Markdown. If it never shows, Cowork can’t type there.",
+      "mode": "Waits while {agent}’s input is in shell mode. Press Ctrl+U there until the input is empty, then Backspace once, or Copy as Markdown.",
+      "unrecognized": "Waits until Cowork finds the input box in {agent}’s tab. Answer or close what shows in its place, or Copy as Markdown.",
+      "dialog": "Waits until the dialog in {agent}’s tab closes. Answer or close it there, or Copy as Markdown."
+    },
     "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
+    "sending": "Sending…",
     "actions": {
       "sendNow": "Send now",
       "sendAnyway": "Send anyway",

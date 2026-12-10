@@ -843,7 +843,17 @@
       "hooks": "等待 Cowork 能判断 {agent} 何时接收输入：{cause}。解决后请重启 {agent}，或选择“立即发送”。",
       "restarted": "等待 {agent} 在其标签页中空闲且没有打开的对话框：{cause}。"
     },
+    "screen": {
+      "no_mirror": "等待 {agent} 重启：Cowork 无法读取它的标签页。请重启 {agent}，或“复制为 Markdown”。",
+      "mirror_dropped": "等待 {agent} 重启：Cowork 丢失了 {agent} 屏幕的副本。请重启 {agent}，或“复制为 Markdown”。",
+      "host_gone": "等待 {agent} 重启：运行它标签页的进程已停止。请重启 {agent}，或“复制为 Markdown”。",
+      "insert_unseen": "等待 {agent} 的输入下方出现 vim 的 -- INSERT --。请在那里先按 G 再按 A，或“复制为 Markdown”。如果它始终不出现，Cowork 就无法在那里输入。",
+      "mode": "{agent} 的输入处于 shell 模式时等待。请在那里按 Ctrl+U 直到输入为空，再按一次 Backspace 键，或“复制为 Markdown”。",
+      "unrecognized": "等待 Cowork 在 {agent} 的标签页中找到输入框。请回答或关闭显示在它位置上的内容，或“复制为 Markdown”。",
+      "dialog": "等待 {agent} 标签页中的对话框关闭。请在那里回答或关闭它，或“复制为 Markdown”。"
+    },
     "sendNowOff": "权限或信任对话框打开期间，“立即发送”保持关闭。",
+    "sending": "正在发送…",
     "actions": {
       "sendNow": "立即发送",
       "sendAnyway": "仍然发送",

@@ -1,12 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   FACTORY_QUEUED_SENDS_PATH,
+  TRAY_RELEASE_ATTEMPT_ID_PATTERN,
   SEND_RECORD_ID_PATTERN,
   SEND_RECORD_TEXT_MAX_CHARS,
   sendRecordPath,
+  sendRecordTakenPath,
   trayDeliveryPath,
   trayReleasePath,
   traySendNotesPath,
+  type SendRecordRefusal,
+  type SendRecordState,
   type SendRecordWrite,
   type TrayDelivery,
   type TrayNotesEdit,
@@ -15,16 +19,19 @@ import {
   type TrayScreenRead,
   type TraySendAnswer,
   type TraySendState,
+  type TrayRefusal,
+  type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import type { SendHoldReason, SendQueueSnapshot } from '../../shared/factory-send-queue';
+import { SEND_QUEUE_EDIT_HOLD_MS, type SendHoldReason, type SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { TraySendOutcome } from '../../shared/factory-tray';
-import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
 import type { SidecarTarget } from './launch-client';
-import type { TypingTerminal } from './launcher';
+import type { InputHold, TypingTerminal } from './launcher';
+import type { PromptInput } from './redirects';
 import {
-  createSendQueue, createSendQueueSidecar, newSendRecordId, SEND_QUEUE_POLL_MS, type QueuedAtStart, type RecordAnswer, type SendQueueClock,
-  type SendQueueSidecar, type SidecarAnswer, type TrayJoin,
+  createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, parseQueuedSends, returnCauseOf, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS,
+  type QueuedAtStart, type RecordAnswer, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer, type TrayJoin,
 } from './send-queue';
 import type { TabScreen, TextTyping, TextTypingResult, TrayReleaseTyping } from './tray-send';
 
@@ -55,13 +62,13 @@ function answered<T>(value: T): SidecarAnswer<T> {
   return { kind: 'answered', value, target: TARGET };
 }
 
-function refused(status: number, refusal: string | null): SidecarAnswer<never> {
+function refused(status: number, refusal: TrayRefusal | SendRecordRefusal | null): SidecarAnswer<never> {
   return { kind: 'refused', status, refusal };
 }
 
 const UNAVAILABLE: SidecarAnswer<never> = { kind: 'unavailable' };
 
-type Route = 'release' | 'deliver' | 'editNotes' | 'writeRecord' | 'queuedSends';
+type Route = 'release' | 'deliver' | 'editNotes' | 'writeRecord' | 'takeRecord' | 'queuedSends';
 
 /* The sidecar's queue routes, answered as each test sets them. A record
    write that closes the record answers it closed, as the sidecar does. */
@@ -73,7 +80,8 @@ class FakeSidecar implements SendQueueSidecar {
   recordWith: (recordId: string, body: SendRecordWrite) => SidecarAnswer<RecordAnswer> = (_id, body) => answered(
     body.state === 'queued' ? recordAnswer() : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }),
   );
-  queuedWith: () => SidecarAnswer<QueuedAtStart> = () => answered({ traySendIds: [], records: [] });
+  takeWith: (recordId: string) => SidecarAnswer<SendRecordState> = () => answered('removed');
+  queuedWith: () => SidecarAnswer<QueuedAtStart> = () => answered({ traySendIds: [], records: [], returned: [] });
   /* Each release waits for this first, to hold a check mid-call. */
   gate: Promise<void> = Promise.resolve();
 
@@ -94,6 +102,10 @@ class FakeSidecar implements SendQueueSidecar {
     this.calls.push({ route: 'writeRecord', id: recordId, body });
     return this.recordWith(recordId, body);
   }
+  async takeRecord(recordId: string) {
+    this.calls.push({ route: 'takeRecord', id: recordId, body: null });
+    return this.takeWith(recordId);
+  }
   async queuedSends() {
     this.calls.push({ route: 'queuedSends', id: null, body: null });
     return this.queuedWith();
@@ -105,7 +117,7 @@ class FakeSidecar implements SendQueueSidecar {
 
 /* tray-send.ts's typing, answered as each test sets it. */
 class FakeTyping {
-  screenWith: (sessionId: string) => TabScreen = () => ({ turn: TURN, dialog: false });
+  screenWith: (sessionId: string) => TabScreen = () => CLEAR_SCREEN;
   trayWith: (release: TrayReleaseTyping) => TraySendOutcome | Promise<TraySendOutcome> = ({ answer }) => ({
     kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: answer.writer_state === 'working' ? 'next_step' : 'typed',
   });
@@ -123,6 +135,24 @@ class FakeTyping {
     this.texts.push(typing);
     return this.textWith(typing);
   };
+}
+
+/* A clear screen whose turn reads idle. */
+const CLEAR_SCREEN: TabScreen = { turn: TURN, dialog: false, clear: true, blocker: null, unread: null };
+
+/* The terminal a release check's own checks read: factory-m0's hold on the
+   input, the prompt, the editor mode, and the harness. */
+class FakeTerminal {
+  harness: TypingTerminal['harness'] = 'claude_code';
+  held: InputHold | null = null;
+  prompt: PromptInput = { kind: 'clear' };
+  /* The user's keys in the tab so far. */
+  keys = 0;
+  async inputHold(): Promise<InputHold | null> { return this.held; }
+  inputMark(): number { return this.keys; }
+  typedSince(mark: number): boolean { return this.keys > mark; }
+  promptInput(): PromptInput { return this.prompt; }
+  async editorMode(): Promise<'normal'> { return 'normal'; }
 }
 
 /* Lets the queue's promise chains run. */
@@ -168,18 +198,29 @@ function harness() {
   const clock = new ManualClock();
   const pushes: SendQueueSnapshot[] = [];
   const terminals = new Set([SESSION, OTHER]);
-  const state = { scope: SCOPE as string | null, lastPoll: null as ClaudeAgentRead | null, ids: 0 };
+  const terminal = new FakeTerminal();
+  /* The sidecars of other stores, by scope; every other store's calls go to
+     `sidecar`. */
+  const stores = new Map<string | null, FakeSidecar>();
+  const state = {
+    scope: SCOPE as string | null, lastPoll: null as ClaudeAgentRead | null, ids: 0, attempts: 0, resumable: new Set<string>(),
+  };
   const queue = createSendQueue({
     sidecar,
+    storeSidecar: (scope) => stores.get(scope) ?? sidecar,
     typing,
-    terminal: (sessionId) => (terminals.has(sessionId) ? ({ harness: 'claude_code' } as TypingTerminal) : null),
+    terminal: (sessionId) => (terminals.has(sessionId) ? (terminal as unknown as TypingTerminal) : null),
+    resumable: (sessionId) => state.resumable.has(sessionId),
     agentLastPoll: async () => state.lastPoll,
     clock,
     scope: () => state.scope,
     newRecordId: () => `rec_${(state.ids += 1).toString(16).padStart(32, '0')}`,
+    newAttemptId: () => `ra_${(state.attempts += 1).toString(16).padStart(32, '0')}`,
     push: (snapshot) => { pushes.push(snapshot); },
   });
-  return { sidecar, typing, clock, pushes, terminals, state, queue };
+  /* A tray send that joins as it starts now. */
+  const join = (send: TrayJoin) => queue.join(send, queue.fence());
+  return { sidecar, stores, typing, clock, pushes, terminals, terminal, state, queue, join };
 }
 
 type Harness = ReturnType<typeof harness>;
@@ -206,7 +247,7 @@ async function queueText(h: Harness, reason: SendHoldReason = 'no_input_state', 
 /* Queues one item of the kind, held for `reason`, and answers its id. */
 async function queueItem(h: Harness, kind: 'tray' | 'text', reason: SendHoldReason = 'no_input_state'): Promise<string> {
   if (kind === 'text') return queueText(h, reason);
-  h.queue.join(trayJoin({ reason }));
+  h.join(trayJoin({ reason }));
   return 'ts_1';
 }
 
@@ -257,7 +298,7 @@ describe('the type IPC', () => {
     expect(h.typing.texts).toEqual([expect.objectContaining({
       recordId: RECORD_1, sessionId: SESSION, text: 'run the tests again', harness: 'claude_code', writerState: 'idle', sendAnyway: false, target: TARGET,
     })]);
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
   it('answers next_step for a working writer, with the answer the typing reads', async () => {
@@ -280,8 +321,8 @@ describe('the type IPC', () => {
       }] }],
       returned: [],
     };
-    expect(h.queue.snapshot()).toEqual(snapshot);
-    expect(h.pushes.at(-1)).toEqual(snapshot);
+    expect(h.queue.snapshot()).toMatchObject(snapshot);
+    expect(h.pushes.at(-1)).toMatchObject(snapshot);
   });
 
   it.each<[string, TextTypingResult, SendHoldReason, Record<string, unknown>]>([
@@ -297,12 +338,17 @@ describe('the type IPC', () => {
     expect(h.sidecar.of('writeRecord')).toHaveLength(1);
   });
 
-  it('refuses as no_agent, and closes the record, when the terminal is gone at the typing', async () => {
+  /* The box keeps the text, so the closed record's words are taken, and no
+     start read gives them back. */
+  it('refuses as no_agent, closes the record and marks its words taken, when the terminal is gone at the typing', async () => {
     const h = harness();
     h.typing.textWith = () => ({ kind: 'tab_gone' });
     expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'hello' })).toEqual({ kind: 'refused', refusal: 'no_agent' });
+    expect(h.sidecar.calls.slice(1).map((call) => [call.route, call.id, (call.body as SendRecordWrite | null)?.state ?? null])).toEqual([
+      ['writeRecord', RECORD_1, 'tab_gone'], ['takeRecord', RECORD_1, null],
+    ]);
     expect(h.sidecar.of('writeRecord').at(-1)).toMatchObject({ state: 'tab_gone', text: null, reason: null });
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
   it.each<[string, SidecarAnswer<RecordAnswer>, unknown]>([
@@ -330,13 +376,14 @@ describe('the type IPC', () => {
       expect.objectContaining({ state: 'queued', text: 'hello' }),
       { state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null },
     ]);
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.sidecar.calls.at(-1)).toEqual({ route: 'takeRecord', id: RECORD_1, body: null });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
     expect(h.pushes.every((pushed) => pushed.returned.length === 0)).toBe(true);
   });
 
   it('puts a new text behind the older items of its tab, though the sidecar answers to_type', async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'unsent_text' }));
+    h.join(trayJoin({ reason: 'unsent_text' }));
     expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'after it' }))
       .toEqual({ kind: 'queued', id: RECORD_1, agentName: 'build-7', reason: 'unsent_text' });
     expect(h.typing.texts).toEqual([]);
@@ -345,23 +392,40 @@ describe('the type IPC', () => {
     expect(await h.queue.type({ sessionId: OTHER, box: 'dock', text: 'elsewhere' })).toMatchObject({ kind: 'typed' });
   });
 
-  it('writes a typed record written again while no sidecar answers, three times at most', async () => {
+  /* A record that stays `queued` would give its typed words back at the
+     store's next start read, so the written write goes on across a
+     sidecar's restart, and the window's answer waits for none of it. */
+  it('answers typed at once, and writes the record written again with a doubling wait until a sidecar answers', async () => {
     const h = harness();
     let written = 0;
     h.sidecar.recordWith = (_id, body) => {
       if (body.state === 'queued') return answered(recordAnswer());
       written += 1;
-      return written < 3 ? UNAVAILABLE : answered(recordAnswer({ state: 'written', delivered: null }));
+      return written < 4 ? UNAVAILABLE : answered(recordAnswer({ state: 'written', delivered: null }));
     };
-    const typed = h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' });
-    await h.clock.advance(5_000);
-    expect(await typed).toMatchObject({ kind: 'typed' });
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' })).toMatchObject({ kind: 'typed' });
+    expect(written).toBe(1);
+    await h.clock.advance(499);
+    expect(written).toBe(1);
+    await h.clock.advance(1);
+    expect(written).toBe(2);
+    await h.clock.advance(1_000);
     expect(written).toBe(3);
-    written = -10;
-    const again = h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' });
-    await h.clock.advance(5_000);
-    expect(await again).toMatchObject({ kind: 'typed' });
-    expect(written).toBe(-7);
+    await h.clock.advance(2_000);
+    expect(written).toBe(4);
+    await h.clock.advance(60_000);
+    expect(written).toBe(4);
+    expect(h.clock.pending).toBe(0);
+  });
+
+  it('stops writing a record written again at quit', async () => {
+    const h = harness();
+    h.sidecar.recordWith = (_id, body) => (body.state === 'queued' ? answered(recordAnswer()) : UNAVAILABLE);
+    await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' });
+    h.queue.stop();
+    await h.clock.advance(60_000);
+    expect(h.sidecar.of('writeRecord').filter((body) => (body as SendRecordWrite).state === 'written')).toHaveLength(1);
+    expect(h.clock.pending).toBe(0);
   });
 });
 
@@ -401,7 +465,9 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     answerWith(h, 'to_type', { writerState });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h)).toEqual([]);
-    expect(released(h)).toEqual([kind === 'tray' ? { screen: TURN, send_now: false } : expect.objectContaining({ screen: TURN, send_now: false })]);
+    expect(released(h)).toEqual([kind === 'tray'
+      ? { screen: TURN, send_now: false, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }
+      : expect.objectContaining({ screen: TURN, send_now: false })]);
     if (kind === 'tray') {
       expect(h.typing.trays).toEqual([expect.objectContaining({ pageId: 'pg_1', sendNow: false, sendAnyway: false, target: TARGET })]);
       expect(h.typing.trays[0].answer.writer_state).toBe(writerState);
@@ -443,7 +509,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     answerWith(h, 'held');
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h)).toEqual([]);
-    expect(h.queue.snapshot().returned).toEqual(kind === 'tray' ? [] : [{
+    expect(h.queue.snapshot().returned).toMatchObject(kind === 'tray' ? [] : [{
       id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'agent_ended', returnedAt: WALL,
     }]);
   });
@@ -507,7 +573,7 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
         state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'not_delivered', screen: null, send_now: false, entered_at: null,
       });
       /* The words come back once, with the cause their line names. */
-      expect(h.queue.snapshot().returned).toEqual([{
+      expect(h.queue.snapshot().returned).toMatchObject([{
         id: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'not_delivered', returnedAt: WALL,
       }]);
       await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
@@ -519,13 +585,17 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
     ['not_found', refused(404, 'not_found')],
     ['send_not_queued', refused(409, 'send_not_queued')],
     ['send_record_closed', refused(409, 'send_record_closed')],
-  ])('drops the item, with nothing returned, when the check is answered %s', async (_name, answer) => {
-    const { h } = await queued();
+  ])('drops the item when the check is answered %s, and gives a text its words back with not_delivered', async (_name, answer) => {
+    const { h, id } = await queued();
     h.sidecar.releaseWith = () => answer;
     h.sidecar.recordWith = () => answer;
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(items(h)).toEqual([]);
-    expect(h.queue.snapshot().returned).toEqual([]);
+    /* A records delete closes a live agent's record; desktop main may hold
+       the only copy of the words. */
+    expect(h.queue.snapshot().returned).toMatchObject(kind === 'tray' ? [] : [{
+      id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'not_delivered', returnedAt: WALL,
+    }]);
     expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
   });
 
@@ -556,8 +626,8 @@ describe.each(['tray', 'text'] as const)('the release check of a queued %s send'
 describe('the release checks', () => {
   it('check only the head item, every second, and stop once the queues are empty', async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
-    h.queue.join(trayJoin({ sendId: 'ts_2', reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ sendId: 'ts_2', reason: 'needs_you' }));
     h.sidecar.releaseWith = (sendId) => answered(trayAnswer({ send_id: sendId, delivered: 'queued', reason: 'needs_you', writer_state: null }));
     expect(h.sidecar.calls).toEqual([]);
     await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
@@ -574,7 +644,7 @@ describe('the release checks', () => {
 
   it('keep the order: a tray send and a text send type oldest first', async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
     const id = await queueText(h, 'needs_you');
     const order: string[] = [];
     h.typing.trayWith = ({ answer }) => {
@@ -591,8 +661,8 @@ describe('the release checks', () => {
 
   it("check each tab's head, one call per tab", async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
-    h.queue.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER, reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER, reason: 'needs_you' }));
     h.sidecar.releaseWith = (sendId) => answered(trayAnswer({
       send_id: sendId, session_id: sendId === 'ts_9' ? OTHER : SESSION, delivered: 'queued', reason: 'needs_you', writer_state: null,
     }));
@@ -602,7 +672,7 @@ describe('the release checks', () => {
 
   it('run one at a time per tab: a check still typing gets no second check', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     let finish!: () => void;
     h.typing.trayWith = ({ answer }) => new Promise((resolve) => {
       finish = () => resolve({ kind: 'typed', sendId: answer.send_id, agentName: 'build-7', state: 'typed' });
@@ -616,7 +686,7 @@ describe('the release checks', () => {
 
   it('type nothing for an answer that names another session', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.sidecar.releaseWith = () => answered(trayAnswer({ session_id: OTHER }));
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(h.typing.trays).toEqual([]);
@@ -637,7 +707,7 @@ describe('Send now', () => {
     expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'typed', state: 'next_step' });
     expect(items(h)).toEqual([]);
     if (kind === 'tray') {
-      expect(h.sidecar.of('release')).toEqual([{ screen: TURN, send_now: true }]);
+      expect(h.sidecar.of('release')).toEqual([{ screen: TURN, send_now: true, attempt_id: expect.stringMatching(TRAY_RELEASE_ATTEMPT_ID_PATTERN) }]);
       expect(h.typing.trays[0]).toMatchObject({ sendNow: true });
     } else {
       expect(h.sidecar.of('writeRecord')).toEqual([
@@ -658,10 +728,10 @@ describe('Send now', () => {
     ["the agent list's last poll shows the writer waiting on the user", (h) => {
       h.state.lastPoll = { seq: 1, at: WALL, turnIndex: 1, harnessSessionId: 'h-1', status: 'busy', waitingFor: 'permission prompt' };
     }],
-    ['the screen shows a dialog', (h) => { h.typing.screenWith = () => ({ turn: null, dialog: true }); }],
+    ['the screen shows a dialog', (h) => { h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, dialog: true, clear: false, blocker: 'unrecognized' }); }],
   ])('answers dialog_open, and asks the sidecar nothing, while %s', async (_name, arrange) => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     arrange(h);
     expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
     expect(h.sidecar.of('release').filter((body) => (body as TrayRelease).send_now)).toEqual([]);
@@ -679,7 +749,7 @@ describe('Send now', () => {
 
   it("answers dialog_open when desktop main's screen check holds the typing at a dialog", async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.typing.trayWith = ({ answer }) => ({
       kind: 'queued', sendId: answer.send_id, agentName: 'build-7', reason: 'input_not_clear', detail: 'screen', screen: 'dialog',
     });
@@ -689,7 +759,7 @@ describe('Send now', () => {
 
   it('still lets a draft hold the item', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.typing.trayWith = ({ answer }) => ({ kind: 'queued', sendId: answer.send_id, agentName: 'build-7', reason: 'unsent_text' });
     expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'queued', reason: 'unsent_text' });
   });
@@ -698,7 +768,7 @@ describe('Send now', () => {
     'is off for %s: it answers the item as it waits and asks the sidecar nothing',
     async (reason) => {
       const h = harness();
-      h.queue.join(trayJoin({ reason }));
+      h.join(trayJoin({ reason }));
       expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'queued', reason });
       expect(h.sidecar.of('release').filter((body) => (body as TrayRelease).send_now)).toEqual([]);
     },
@@ -706,7 +776,7 @@ describe('Send now', () => {
 
   it('types nothing into a tab whose terminal is gone', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.terminals.clear();
     expect(await h.queue.act({ action: 'send_now', id: 'ts_1' })).toEqual({ kind: 'queued', reason: 'no_input_state' });
     expect(h.typing.trays).toEqual([]);
@@ -727,7 +797,7 @@ describe('Send anyway', () => {
     'is not offered for %s, and types nothing',
     async (reason) => {
       const h = harness();
-      h.queue.join(trayJoin({ reason }));
+      h.join(trayJoin({ reason }));
       expect(await h.queue.act({ action: 'send_anyway', id: 'ts_1' })).toEqual({ kind: 'queued', reason });
       expect(h.typing.trays).toEqual([]);
     },
@@ -774,7 +844,7 @@ describe('Edit', () => {
 
   it("posts a tray send's edited notes and keeps it queued", async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
     expect(await h.queue.act({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: 'tighter' }, { noteId: 'tn_2', note: null }] }))
       .toEqual({ kind: 'edited' });
     expect(h.sidecar.calls[0]).toEqual({ route: 'editNotes', id: 'ts_1', body: { notes: [{ note_id: 'tn_1', note: 'tighter' }, { note_id: 'tn_2', note: null }] } });
@@ -787,7 +857,7 @@ describe('Edit', () => {
     ['no answer', UNAVAILABLE, { kind: 'failed', failure: 'unavailable' }, 1],
   ])('answers an Edit of notes for %s', async (_name, answer, outcome, left) => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
     h.sidecar.notesWith = () => answer;
     expect(await h.queue.act({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: 'x' }] })).toEqual(outcome);
     expect(items(h)).toHaveLength(left);
@@ -795,7 +865,7 @@ describe('Edit', () => {
 
   it('answers not_queued for an Edit of the wrong kind', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     const id = await queueText(h);
     expect(await h.queue.act({ action: 'edit_text', id: 'ts_1', text: 'x' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
     expect(await h.queue.act({ action: 'edit_notes', id, notes: [{ noteId: 'tn_1', note: 'x' }] })).toEqual({ kind: 'refused', refusal: 'not_queued' });
@@ -805,12 +875,12 @@ describe('Edit', () => {
 describe('Remove', () => {
   it('returns a tray send to the tray with removed_by_user', async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'stopped' }));
+    h.join(trayJoin({ reason: 'stopped' }));
     expect(await h.queue.act({ action: 'remove', id: 'ts_1' })).toEqual({ kind: 'removed', text: null });
     expect(h.sidecar.calls).toEqual([{ route: 'deliver', id: 'ts_1', body: {
       result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null,
     } }]);
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [] });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
   it('gives a text send its words back, closes its record removed, and lists the words for the box', async () => {
@@ -820,7 +890,7 @@ describe('Remove', () => {
     expect(h.sidecar.of('writeRecord').at(-1)).toEqual({
       state: 'removed', session_id: SESSION, box: 'chat_view', text: null, reason: 'removed_by_user', screen: null, send_now: false, entered_at: null,
     });
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [{
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [{
       id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'removed_by_user', returnedAt: WALL,
     }] });
   });
@@ -829,7 +899,7 @@ describe('Remove', () => {
     ['not_found', refused(404, 'not_found')], ['send_not_queued', refused(409, 'send_not_queued')], ['delivery_conflict', refused(409, 'delivery_conflict')],
   ])('takes out a tray send the sidecar answers %s, and answers not_queued', async (_name, answer) => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.sidecar.deliverWith = () => answer;
     expect(await h.queue.act({ action: 'remove', id: 'ts_1' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
     expect(items(h)).toEqual([]);
@@ -837,7 +907,7 @@ describe('Remove', () => {
 
   it('keeps the item when no sidecar answers', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     const id = await queueText(h);
     h.sidecar.deliverWith = () => UNAVAILABLE;
     h.sidecar.recordWith = () => UNAVAILABLE;
@@ -892,10 +962,10 @@ describe('returned words', () => {
 describe('the snapshot', () => {
   it("lists each tab's items oldest first, with a tray send's summary and a held item's blocker", async () => {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'input_not_clear', screen: 'menu' }));
+    h.join(trayJoin({ reason: 'input_not_clear', screen: 'menu' }));
     const id = await queueText(h, 'input_not_clear');
-    h.queue.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER, agentName: 'review-2', noteCount: 1 }));
-    expect(h.queue.snapshot()).toEqual({
+    h.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER, agentName: 'review-2', noteCount: 1 }));
+    expect(h.queue.snapshot()).toMatchObject({
       queues: [
         { sessionId: SESSION, agentName: 'build-7', items: [
           {
@@ -917,16 +987,16 @@ describe('the snapshot', () => {
 
   it("takes a tray send that joins again as the same item with its new reason", async () => {
     const h = harness();
-    h.queue.join(trayJoin());
-    h.queue.join(trayJoin({ reason: 'unsent_text' }));
+    h.join(trayJoin());
+    h.join(trayJoin({ reason: 'unsent_text' }));
     expect(items(h)).toEqual([expect.objectContaining({ id: 'ts_1', reason: 'unsent_text' })]);
   });
 
   it('answers the reason the head waits for, or null for an empty queue', async () => {
     const h = harness();
     expect(h.queue.waiting(SESSION)).toBeNull();
-    h.queue.join(trayJoin({ reason: 'stopped' }));
-    h.queue.join(trayJoin({ sendId: 'ts_2', reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'stopped' }));
+    h.join(trayJoin({ sendId: 'ts_2', reason: 'needs_you' }));
     expect(h.queue.waiting(SESSION)).toBe('stopped');
     expect(h.queue.waiting(OTHER)).toBeNull();
   });
@@ -935,9 +1005,9 @@ describe('the snapshot', () => {
 describe('the drains', () => {
   async function filled() {
     const h = harness();
-    h.queue.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ reason: 'needs_you' }));
     const id = await queueText(h, 'needs_you');
-    h.queue.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER }));
+    h.join(trayJoin({ sendId: 'ts_9', sessionId: OTHER }));
     h.sidecar.calls.length = 0;
     return { h, id };
   }
@@ -958,7 +1028,7 @@ describe('the drains', () => {
       { route: 'writeRecord', id, body: expect.objectContaining({ state: 'tab_gone', reason: null, text: null }) },
     ]));
     expect(h.sidecar.calls).toHaveLength(2);
-    expect(h.queue.snapshot()).toEqual({
+    expect(h.queue.snapshot()).toMatchObject({
       queues: [expect.objectContaining({ sessionId: OTHER })],
       returned: [expect.objectContaining({ id, cause: 'agent_ended', text: 'run the tests again', box: 'chat_view' })],
     });
@@ -969,8 +1039,8 @@ describe('the drains', () => {
 
   it('drain after the typing a check started, never under it', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
-    h.queue.join(trayJoin({ sendId: 'ts_2' }));
+    h.join(trayJoin());
+    h.join(trayJoin({ sendId: 'ts_2' }));
     let finish!: () => void;
     h.typing.trayWith = ({ answer }) => new Promise((resolve) => {
       finish = () => resolve({ kind: 'typed', sendId: answer.send_id, agentName: 'build-7', state: 'typed' });
@@ -996,14 +1066,14 @@ describe('the drains', () => {
       { route: 'deliver', id: 'ts_9', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null } },
       { route: 'writeRecord', id, body: expect.objectContaining({ state: 'removed', reason: 'switched_accounts' }) },
     ]));
-    expect(h.queue.snapshot()).toEqual({
-      queues: [], returned: [expect.objectContaining({ id, cause: 'switched_accounts' })],
-    });
+    /* The switch replaces the window, so the record keeps the words for
+       the store's next start read. */
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
   });
 
   it('type nothing for a check the sidecar answers after the drain, and return a send it released', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     let answer!: () => void;
     h.sidecar.gate = new Promise((resolve) => { answer = resolve; });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
@@ -1019,7 +1089,7 @@ describe('the drains', () => {
 
   it('type nothing for a check the sidecar answers after the quit, and report nothing', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     let answer!: () => void;
     h.sidecar.gate = new Promise((resolve) => { answer = resolve; });
     await h.clock.advance(SEND_QUEUE_POLL_MS);
@@ -1039,18 +1109,30 @@ describe('the drains', () => {
     expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hi' })).toEqual({ kind: 'failed', failure: 'unavailable' });
     await h.queue.agentEnded(SESSION, false);
     await h.queue.drainForSwitch();
-    h.queue.join(trayJoin({ sendId: 'ts_3' }));
+    h.join(trayJoin({ sendId: 'ts_3' }));
     expect(h.sidecar.calls).toEqual([]);
     expect(h.clock.pending).toBe(0);
   });
 
-  it('report a drain no sidecar answers once, and still empty the queue', async () => {
-    const { h } = await filled();
+  it('empty the queue at once, and report a drain no sidecar answers again with a doubling wait until one does', async () => {
+    const { h, id } = await filled();
     h.sidecar.deliverWith = () => UNAVAILABLE;
     h.sidecar.recordWith = () => UNAVAILABLE;
     await h.queue.agentEnded(SESSION, false);
     expect(h.sidecar.calls).toHaveLength(2);
     expect(h.queue.snapshot().queues.map((queue) => queue.sessionId)).toEqual([OTHER]);
+    /* The words come back once the record closed, which keeps them. */
+    expect(h.queue.snapshot().returned).toEqual([]);
+    h.sidecar.deliverWith = () => answered('returned');
+    h.sidecar.recordWith = (_id, body) => answered(recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
+    h.terminals.delete(OTHER);
+    await h.clock.advance(500);
+    expect(h.sidecar.calls.map((call) => [call.route, call.id])).toEqual([
+      ['deliver', 'ts_1'], ['writeRecord', id], ['deliver', 'ts_1'], ['writeRecord', id],
+    ]);
+    expect(h.queue.snapshot().returned).toEqual([expect.objectContaining({ id, cause: 'agent_ended' })]);
+    await h.clock.advance(60_000);
+    expect(h.sidecar.calls.filter((call) => call.route !== 'release')).toHaveLength(4);
   });
 });
 
@@ -1059,6 +1141,7 @@ describe('the restart return', () => {
     return {
       traySendIds: ['ts_old'],
       records: [{ recordId: RECORD_2, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'left from the last run' }],
+      returned: [],
     };
   }
 
@@ -1073,25 +1156,32 @@ describe('the restart return', () => {
         state: 'removed', session_id: SESSION, box: 'dock', text: null, reason: 'restarted', screen: null, send_now: false, entered_at: null,
       } },
     ]);
-    expect(h.queue.snapshot()).toEqual({ queues: [], returned: [{
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [{
       id: RECORD_2, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'left from the last run', cause: 'restarted', returnedAt: WALL,
     }] });
     expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
   });
 
-  it('reads once per app run, and again only when no answer came', async () => {
+  it('reads once per store in an app run, and again only when no answer came', async () => {
     const h = harness();
     h.sidecar.queuedWith = () => UNAVAILABLE;
     await h.queue.startRead();
-    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [] });
+    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [] });
     await h.queue.startRead();
     await h.queue.startRead();
     expect(h.sidecar.of('queuedSends')).toHaveLength(2);
+    /* A run that started in one account reads the next one's store at its
+       first ready, and the first store's not again. */
+    h.state.scope = 'account:other';
+    await h.queue.startRead();
+    h.state.scope = SCOPE;
+    await h.queue.startRead();
+    expect(h.sidecar.of('queuedSends')).toHaveLength(3);
   });
 
   it('leaves the items this run already queues, and keeps words whose record no sidecar closed out of the list', async () => {
     const h = harness();
-    h.queue.join(trayJoin());
+    h.join(trayJoin());
     h.sidecar.queuedWith = () => answered({ ...startAnswer(), traySendIds: ['ts_1', 'ts_old'] });
     h.sidecar.recordWith = () => UNAVAILABLE;
     await h.queue.startRead();
@@ -1103,7 +1193,7 @@ describe('the restart return', () => {
 });
 
 describe("the queue's sidecar calls", () => {
-  function fetched(answer: (path: string, init: RequestInit) => Response) {
+  function fetched(answer: (path: string, init: RequestInit) => Response, proven: SidecarTarget = TARGET) {
     const calls: Array<{ readonly url: string; readonly method: string; readonly headers: Record<string, string>; readonly body: unknown }> = [];
     const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -1113,14 +1203,14 @@ describe("the queue's sidecar calls", () => {
       });
       return answer(new URL(url).pathname, init ?? {});
     });
-    let target: SidecarTarget | null = TARGET;
+    let target: SidecarTarget | null = proven;
     const sidecar = createSendQueueSidecar({ fetch: fetch as unknown as typeof globalThis.fetch, sidecar: () => target });
     return { calls, sidecar, gone: () => { target = null; } };
   }
 
   const ROW = {
     record_id: RECORD_1, session_id: SESSION, agent_name: 'build-7', box: 'dock', state: 'queued', reason: 'needs_you', text: 'hi',
-    created_at: WALL, updated_at: WALL, written_at: null,
+    created_at: WALL, updated_at: WALL, written_at: null, taken_at: null,
   };
 
   it('posts a release with the proof headers and the signed-in assertion, and reads the answer', async () => {
@@ -1156,12 +1246,69 @@ describe("the queue's sidecar calls", () => {
     ]);
   });
 
-  it('reads the queued sends at start', async () => {
-    const f = fetched(() => Response.json({ tray: [{ send_id: 'ts_old', state: 'queued' }], records: [ROW] }));
+  it('reads the queued sends at start, with the closed records whose words no box took and the cause each comes back with', async () => {
+    const back = { ...ROW, record_id: RECORD_2, state: 'tab_gone', reason: null, text: 'ended' };
+    const f = fetched(() => Response.json({ tray: [{ send_id: 'ts_old', state: 'queued' }], records: [ROW], returned: [back] }));
     expect(await f.sidecar.queuedSends()).toEqual(answered({
       traySendIds: ['ts_old'], records: [{ recordId: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'hi' }],
+      returned: [{ recordId: RECORD_2, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'ended', cause: 'agent_ended' }],
     }));
     expect(f.calls[0]).toMatchObject({ url: `${TARGET.origin}${FACTORY_QUEUED_SENDS_PATH}`, method: 'GET', body: null });
+  });
+
+  /* The start read closes typed records, so the sidecar guards it as it
+     guards desktop main's writes: the window proof, the launch's app secret
+     and the signed-in assertion. */
+  it("reads the queued sends at start with the same headers as a record write", async () => {
+    const proven: SidecarTarget = {
+      ...TARGET, headers: { Authorization: 'Bearer b-1', [WINDOW_PROOF_HEADER]: 'proof-1', 'X-Cowork-App-Secret': 'secret-1' },
+    };
+    const f = fetched((pathname) => (pathname === FACTORY_QUEUED_SENDS_PATH
+      ? Response.json({ tray: [], records: [], returned: [] })
+      : Response.json({ record: ROW, delivered: 'queued', harness: 'claude_code', writer_state: null, asked_since_prompt: false, recent_prompts: [] })), proven);
+    await f.sidecar.writeRecord(RECORD_1, {
+      state: 'queued', session_id: SESSION, box: 'dock', text: 'hi', reason: null, screen: null, send_now: false, entered_at: null,
+    });
+    await f.sidecar.queuedSends();
+    const written = Object.fromEntries(Object.entries(f.calls[0].headers).filter(([name]) => name !== 'content-type'));
+    expect(f.calls[1].headers).toEqual(written);
+    expect(written).toEqual({
+      authorization: 'Bearer b-1', [WINDOW_PROOF_HEADER.toLowerCase()]: 'proof-1', 'x-cowork-app-secret': 'secret-1',
+      [FACTORY_SIGNED_IN_HEADER.toLowerCase()]: '1',
+    });
+  });
+
+  it.each<[SendRecordState, string | null, string | null]>([
+    ['tab_gone', null, 'agent_ended'],
+    ['removed', 'restarted', 'restarted'],
+    ['removed', 'switched_accounts', 'switched_accounts'],
+    ['removed', 'not_delivered', 'not_delivered'],
+    ['removed', 'removed_by_user', 'removed_by_user'],
+    ['removed', 'needs_you', null],
+    ['written', null, null],
+    ['queued', 'needs_you', null],
+  ])('gives a %s record with reason %s back with %s', (state, reason, cause) => {
+    expect(returnCauseOf(state, reason as Parameters<typeof returnCauseOf>[1])).toBe(cause);
+    const row = { ...ROW, state, reason, text: 'words' };
+    expect(parseQueuedSends({ tray: [], records: [], returned: [row] })?.returned).toEqual(
+      cause === null ? [] : [{ recordId: RECORD_1, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'words', cause }],
+    );
+  });
+
+  it('refuses a start read with no returned list, or a returned record with no text', () => {
+    expect(parseQueuedSends({ tray: [], records: [] })).toBeNull();
+    expect(parseQueuedSends({ tray: [], records: [], returned: [{ ...ROW, state: 'tab_gone', reason: null, text: null }] })).toBeNull();
+  });
+
+  it("posts a box's take of a record's words with no body, and reads the record's state", async () => {
+    const f = fetched(() => Response.json({ ...ROW, state: 'tab_gone', reason: null, text: null, taken_at: WALL }));
+    expect(await f.sidecar.takeRecord(RECORD_1)).toEqual(answered('tab_gone'));
+    expect(f.calls).toEqual([{
+      url: `${TARGET.origin}${sendRecordTakenPath(RECORD_1)}`, method: 'POST',
+      headers: expect.objectContaining({ authorization: 'Bearer b-1' }), body: null,
+    }]);
+    const queued = fetched(() => Response.json({ detail: 'send_record_queued' }, { status: 409 }));
+    expect(await queued.sidecar.takeRecord(RECORD_1)).toEqual(refused(409, 'send_record_queued'));
   });
 
   it.each<[string, () => Response, SidecarAnswer<unknown>]>([
@@ -1183,13 +1330,679 @@ describe("the queue's sidecar calls", () => {
   });
 
   it('refuses a start read whose record carries no text', async () => {
-    const f = fetched(() => Response.json({ tray: [], records: [{ ...ROW, text: null }] }));
+    const f = fetched(() => Response.json({ tray: [], records: [{ ...ROW, text: null }], returned: [] }));
     expect(await f.sidecar.queuedSends()).toEqual(UNAVAILABLE);
   });
 
-  it('makes record ids the sidecar takes', () => {
+  it('makes record ids and release attempt ids the sidecar takes', () => {
     const ids = new Set(Array.from({ length: 20 }, () => newSendRecordId()));
     expect(ids.size).toBe(20);
     for (const id of ids) expect(id).toMatch(SEND_RECORD_ID_PATTERN);
+    const attempts = new Set(Array.from({ length: 20 }, () => newReleaseAttemptId()));
+    expect(attempts.size).toBe(20);
+    for (const id of attempts) expect(id).toMatch(TRAY_RELEASE_ATTEMPT_ID_PATTERN);
+  });
+});
+
+/* A head that desktop main's own checks held gets those checks again with no
+   sidecar call, so a draft the user leaves in the input never moves the send
+   between `queued` and `sending` each second. */
+describe("a head held by desktop main's own checks", () => {
+  function released(h: Harness, kind: 'tray' | 'text'): unknown[] {
+    return kind === 'tray' ? h.sidecar.of('release') : h.sidecar.of('writeRecord').filter((body) => (body as SendRecordWrite).state === 'queued');
+  }
+
+  it.each(['tray', 'text'] as const)('runs five checks of an unsent_text %s send, with the draft still on the screen, and asks the sidecar nothing', async (kind) => {
+    const h = harness();
+    await queueItem(h, kind, 'unsent_text');
+    h.sidecar.calls.length = 0;
+    h.terminal.prompt = { kind: 'draft' };
+    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, clear: false });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(released(h, kind)).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'unsent_text' })]);
+    /* The user clears the draft: the next check asks the sidecar, which
+       releases it. */
+    h.terminal.prompt = { kind: 'clear' };
+    h.typing.screenWith = () => CLEAR_SCREEN;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(released(h, kind)).toHaveLength(1);
+    expect(items(h)).toEqual([]);
+  });
+
+  it.each<[string, (h: Harness) => void, SendHoldReason, Record<string, unknown>]>([
+    ['factory-m0 still pauses the writer', (h) => { h.terminal.held = 'writer_paused'; }, 'writer_paused', {}],
+    ["the user's keys still wait for the folder's authority", (h) => { h.terminal.held = 'keys_waiting'; }, 'input_not_clear', {}],
+    ['a menu still shows', (h) => { h.typing.screenWith = () => ({ ...CLEAR_SCREEN, clear: false, blocker: 'menu' }); }, 'input_not_clear', { screen: 'menu' }],
+    ['the screen still has no mirror', (h) => {
+      h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, clear: false, blocker: 'no_mirror', unread: 'no_mirror' });
+    }, 'input_not_clear', { screen: 'no_mirror' }],
+  ])('holds a writer_paused item, with no sidecar call, while %s', async (_name, arrange, reason, screen) => {
+    const h = harness();
+    await queueItem(h, 'tray', 'writer_paused');
+    arrange(h);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.sidecar.of('release')).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ reason, ...screen })]);
+  });
+
+  it('holds a draft only the prompt log shows with no release while no key goes in, and asks again after a key or the recheck time', async () => {
+    const h = harness();
+    await queueItem(h, 'tray', 'unsent_text');
+    /* The screen reads clear, so only the typing's prompt check finds the
+       draft, after the sidecar released the send. */
+    h.typing.trayWith = ({ answer }) => ({ kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: 'unsent_text' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(1);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.sidecar.of('release')).toHaveLength(1);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'unsent_text' })]);
+    /* A key in the tab may have cleared the draft, so the next check asks. */
+    h.terminal.keys += 1;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(2);
+    /* With no key since, the check trusts the input until the recheck time. */
+    await h.clock.advance(SEND_QUEUE_INPUT_RECHECK_MS - SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(2);
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(3);
+  });
+
+  it('still asks the sidecar first for a head the sidecar held', async () => {
+    const h = harness();
+    await queueItem(h, 'tray', 'needs_you');
+    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, clear: false, blocker: 'menu' });
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
+    expect(h.sidecar.of('release')).toHaveLength(2);
+  });
+
+  it('logs a screen it could not read once per item and reason', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const h = harness();
+      await queueItem(h, 'tray', 'input_not_clear');
+      h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, clear: false, blocker: 'mirror_dropped', unread: 'mirror_dropped' });
+      await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      const events = log.mock.calls.map(([line]) => (JSON.parse(String(line)) as { event: string }).event);
+      expect(events.filter((event) => event.startsWith('factory_send_queue_screen_unread'))).toEqual(['factory_send_queue_screen_unread_mirror_dropped']);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe('the items behind a held head', () => {
+  it("take the head's reason and blocker at each check that holds it", async () => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'no_input_state' }));
+    h.join(trayJoin({ sendId: 'ts_2', reason: 'no_input_state' }));
+    const id = await queueText(h, 'no_input_state');
+    h.typing.trayWith = ({ answer }) => ({ kind: 'queued', sendId: answer.send_id, agentName: 'build-7', reason: 'input_not_clear', screen: 'dialog' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h).map((item) => [item.id, item.reason, item.screen])).toEqual([
+      ['ts_1', 'input_not_clear', 'dialog'], ['ts_2', 'input_not_clear', 'dialog'], [id, 'input_not_clear', 'dialog'],
+    ]);
+    /* So Send now on an item behind the head answers dialog_open too. */
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h).map((item) => item.reason)).toEqual(['needs_you', 'needs_you', 'needs_you']);
+    expect(await h.queue.act({ action: 'send_now', id: 'ts_2' })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+  });
+});
+
+/* An Interrupted or Failed agent keeps its queue for Resume: a new send
+   joins it, Edit keeps the reason, and a check whose answer says a text's
+   terminal is gone leaves the item for agentEnded to decide. A tray send the
+   sidecar returned to the tray leaves at once. */
+describe('a tab that exited and offers Resume', () => {
+  it('takes a new text into its queue as stopped, and a tab that ended for good refuses it', async () => {
+    const h = harness();
+    h.terminals.delete(SESSION);
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'after the crash' })).toEqual({ kind: 'refused', refusal: 'no_agent' });
+    expect(h.sidecar.calls).toEqual([]);
+    h.state.resumable.add(SESSION);
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'stopped', writerState: null }));
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'after the crash' }))
+      .toEqual({ kind: 'queued', id: RECORD_1, agentName: 'build-7', reason: 'stopped' });
+    expect(h.sidecar.of('writeRecord')).toEqual([expect.objectContaining({ state: 'queued', text: 'after the crash', screen: TURN })]);
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.sidecar.of('writeRecord')).toHaveLength(1);
+    expect(items(h)).toEqual([expect.objectContaining({ id: RECORD_1, reason: 'stopped' })]);
+  });
+
+  it('keeps a text whose typing finds the terminal gone as stopped', async () => {
+    const h = harness();
+    h.typing.textWith = () => {
+      h.terminals.delete(SESSION);
+      h.state.resumable.add(SESSION);
+      return { kind: 'tab_gone' };
+    };
+    expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' })).toMatchObject({ kind: 'queued', reason: 'stopped' });
+    expect(h.sidecar.of('writeRecord')).toHaveLength(1);
+  });
+
+  it('keeps a stopped item and its reason through an Edit the sidecar keeps queued, and gives the words back once the sidecar closes the record tab_gone', async () => {
+    const h = harness();
+    const id = await queueText(h, 'no_input_state');
+    h.terminals.delete(SESSION);
+    await h.queue.agentEnded(SESSION, true);
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'stopped', writerState: null }));
+    expect(await h.queue.act({ action: 'edit_text', id, text: 'new words' })).toEqual({ kind: 'edited' });
+    expect(items(h)).toEqual([expect.objectContaining({ id, text: 'new words', reason: 'stopped' })]);
+    expect(h.queue.snapshot().returned).toEqual([]);
+    /* A tab_gone close means the writer offers no Resume: the words go back
+       to their box. */
+    h.sidecar.recordWith = () => answered(recordAnswer({ state: 'tab_gone', delivered: null, writerState: null }));
+    expect(await h.queue.act({ action: 'edit_text', id, text: 'newer words' })).toMatchObject({ kind: 'refused' });
+    expect(items(h)).toEqual([]);
+    expect(h.queue.snapshot().returned).toMatchObject([{ id, text: 'newer words', cause: 'agent_ended' }]);
+  });
+
+  it('keeps a text item as stopped when a check meets an exit that offers Resume, and gives the words back for one that does not', async () => {
+    for (const resumable of [true, false]) {
+      const h = harness();
+      const id = await queueText(h, 'no_input_state');
+      h.sidecar.calls.length = 0;
+      /* The exit lands while the check's call runs. The sidecar keeps the
+         record queued as stopped for a writer that offers Resume, and closes
+         it tab_gone for one that doesn't. */
+      h.sidecar.recordWith = (_id, body) => {
+        h.terminals.delete(SESSION);
+        if (body.state !== 'queued') return answered(recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
+        return answered(recordAnswer(resumable
+          ? { delivered: 'queued', reason: 'stopped', writerState: null } : { state: 'tab_gone', delivered: null, writerState: null }));
+      };
+      await h.clock.advance(SEND_QUEUE_POLL_MS);
+      if (resumable) {
+        expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'stopped' })]);
+        expect(h.queue.snapshot().returned).toEqual([]);
+        await h.queue.agentEnded(SESSION, true);
+        expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'stopped' })]);
+      } else {
+        expect(items(h)).toEqual([]);
+        expect(h.queue.snapshot().returned).toMatchObject([{ id, cause: 'agent_ended' }]);
+      }
+    }
+  });
+
+  /* The sidecar returned the notes to the tray for good, so a copy kept for
+     Resume would show the send queued and in the tray at once, and drop
+     with no word at Resume. */
+  it.each<[string, (h: Harness) => void]>([
+    ['the release answers held', (h) => {
+      h.sidecar.releaseWith = () => {
+        h.terminals.delete(SESSION);
+        return answered(trayAnswer({ delivered: 'held', reason: 'tab_gone', writer_state: null, parts: [] }));
+      };
+    }],
+    ["the typing's report comes back returned", (h) => {
+      h.typing.trayWith = ({ answer }) => {
+        h.terminals.delete(SESSION);
+        return { kind: 'returned', sendId: answer.send_id, agentName: answer.agent_name, reason: 'tab_gone', staleNoteIds: [] };
+      };
+    }],
+  ])('takes a tray item out when the exit lands and %s, though the tab offers Resume', async (_name, arrange) => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'needs_you' }));
+    arrange(h);
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([]);
+    h.state.resumable.add(SESSION);
+    await h.queue.agentEnded(SESSION, true);
+    expect(items(h)).toEqual([]);
+    /* Resume runs the terminal again, and nothing more is asked or typed. */
+    h.terminals.add(SESSION);
+    const asked = h.sidecar.calls.length;
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.sidecar.calls).toHaveLength(asked);
+    expect(h.sidecar.of('deliver')).toEqual([]);
+  });
+});
+
+/* The words of a text send live in the sidecar's record until a box takes
+   them, and each item belongs to the store it joined in. */
+describe("the store an item belongs to", () => {
+  const STORE_A = '["owner-a",null,"/stores/a"]';
+  const STORE_B = '["owner-b",null,"/stores/b"]';
+
+  it("drains at a switch in the item's own store, after the account record named the next one, and gives nothing back in memory", async () => {
+    const h = harness();
+    const storeA = new FakeSidecar();
+    h.stores.set(STORE_A, storeA);
+    h.state.scope = STORE_A;
+    h.join(trayJoin({ reason: 'needs_you' }));
+    const id = await queueText(h, 'needs_you');
+    /* A's session lapsed, and the user signed in as B. */
+    h.state.scope = STORE_B;
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+    await h.queue.drainForSwitch();
+    expect(storeA.calls).toEqual([
+      { route: 'deliver', id: 'ts_1', body: { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null } },
+      { route: 'writeRecord', id, body: expect.objectContaining({ state: 'removed', reason: 'switched_accounts', text: null }) },
+    ]);
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+    h.state.scope = STORE_A;
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  it("gives a switch's words back at the store's next start read in the same run, with switched_accounts", async () => {
+    const h = harness();
+    h.state.scope = STORE_A;
+    await h.queue.startRead();
+    const id = await queueText(h, 'needs_you');
+    await h.queue.drainForSwitch();
+    h.state.scope = STORE_B;
+    await h.queue.startRead();
+    h.state.scope = STORE_A;
+    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+      { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
+    ] });
+    await h.queue.startRead();
+    expect(h.sidecar.of('queuedSends')).toHaveLength(3);
+    expect(h.queue.snapshot().returned).toMatchObject([{
+      id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts', returnedAt: WALL,
+    }]);
+    expect(await h.queue.act({ action: 'take_returned', id })).toEqual({ kind: 'taken' });
+    expect(h.sidecar.calls.at(-1)).toEqual({ route: 'takeRecord', id, body: null });
+  });
+
+  it("seeds the returned list from the start read's queued and closed records, and leaves this run's own", async () => {
+    const h = harness();
+    const own = await queueText(h, 'needs_you');
+    await h.queue.act({ action: 'remove', id: own });
+    const RECORD_3 = `rec_${'3'.padStart(32, '0')}`;
+    const RECORD_4 = `rec_${'4'.padStart(32, '0')}`;
+    h.sidecar.queuedWith = () => answered({
+      traySendIds: [],
+      records: [
+        { recordId: RECORD_3, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'queued at the quit' },
+        { recordId: own, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again' },
+      ],
+      returned: [
+        { recordId: RECORD_4, sessionId: SESSION, agentName: 'build-7', box: 'dock', text: 'ended before the quit', cause: 'agent_ended' },
+        { recordId: own, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'removed_by_user' },
+      ],
+    });
+    h.sidecar.calls.length = 0;
+    await h.queue.startRead();
+    expect(h.sidecar.calls.map((call) => [call.route, call.id])).toEqual([['queuedSends', null], ['writeRecord', RECORD_3]]);
+    expect(h.queue.snapshot().returned.map((back) => [back.id, back.cause])).toEqual([
+      [own, 'removed_by_user'], [RECORD_4, 'agent_ended'], [RECORD_3, 'restarted'],
+    ]);
+  });
+
+  /* A switch that drained the queues and then didn't happen leaves the same
+     store, whose sidecar never starts again: the failure step's start read
+     gives the words back in this run. */
+  it("gives a switch's words back in the same run when the switch fails and the store stays", async () => {
+    const h = harness();
+    await h.queue.startRead();
+    const id = await queueText(h, 'needs_you');
+    await h.queue.drainForSwitch();
+    expect(h.queue.snapshot().returned).toEqual([]);
+    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+      { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
+    ] });
+    await h.queue.startRead();
+    expect(h.sidecar.of('queuedSends')).toHaveLength(2);
+    expect(h.queue.snapshot().returned).toMatchObject([{ id, text: 'run the tests again', cause: 'switched_accounts' }]);
+  });
+
+  it("reads after a text the switch drain found typing settles, so its words come back too", async () => {
+    const h = harness();
+    await h.queue.startRead();
+    const id = await queueText(h, 'no_input_state');
+    let finish!: (result: TextTypingResult) => void;
+    h.typing.textWith = () => new Promise((resolve) => { finish = resolve; });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    await h.queue.drainForSwitch();
+    h.sidecar.queuedWith = () => answered({ traySendIds: [], records: [], returned: [
+      { recordId: id, sessionId: SESSION, agentName: 'build-7', box: 'chat_view', text: 'run the tests again', cause: 'switched_accounts' },
+    ] });
+    const reading = h.queue.startRead();
+    await settle();
+    expect(h.sidecar.of('queuedSends')).toHaveLength(1);
+    finish({ kind: 'held', reason: 'input_not_clear' });
+    await reading;
+    expect(h.sidecar.of('writeRecord').at(-1)).toMatchObject({ state: 'removed', reason: 'switched_accounts' });
+    expect(h.sidecar.of('queuedSends')).toHaveLength(2);
+    expect(h.queue.snapshot().returned).toMatchObject([{ id, cause: 'switched_accounts' }]);
+  });
+
+  it("marks words taken in their own store, again with a doubling wait until the sidecar answers", async () => {
+    const h = harness();
+    const id = await queueText(h);
+    await h.queue.act({ action: 'remove', id });
+    let takes = 0;
+    h.sidecar.takeWith = () => {
+      takes += 1;
+      return takes < 3 ? UNAVAILABLE : refused(404, 'not_found');
+    };
+    expect(await h.queue.act({ action: 'take_returned', id })).toEqual({ kind: 'taken' });
+    await h.clock.advance(500);
+    await h.clock.advance(1_000);
+    await h.clock.advance(60_000);
+    expect(takes).toBe(3);
+    expect(h.sidecar.of('takeRecord')).toHaveLength(3);
+  });
+});
+
+describe('a quit while a check types', () => {
+  it('leaves a text record queued for the restart return, and gives nothing back', async () => {
+    const h = harness();
+    const id = await queueText(h, 'no_input_state');
+    let finish!: (result: TextTypingResult) => void;
+    h.typing.textWith = () => new Promise((resolve) => { finish = resolve; });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.typing.texts).toHaveLength(1);
+    h.queue.stop();
+    finish({ kind: 'tab_gone' });
+    await settle();
+    expect(h.sidecar.of('writeRecord').every((body) => (body as SendRecordWrite).state === 'queued')).toBe(true);
+    expect(h.queue.snapshot().returned).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ id })]);
+  });
+
+  it("leaves a window's text record queued when the quit cuts its typing short", async () => {
+    const h = harness();
+    let finish!: (result: TextTypingResult) => void;
+    h.typing.textWith = () => new Promise((resolve) => { finish = resolve; });
+    const typed = h.queue.type({ sessionId: SESSION, box: 'dock', text: 'hello' });
+    await settle();
+    h.queue.stop();
+    finish({ kind: 'stopped', leftover: false });
+    expect(await typed).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(h.sidecar.of('writeRecord')).toEqual([expect.objectContaining({ state: 'queued' })]);
+  });
+});
+
+/* A drain marks the item a release types and cancels its Enter, and the
+   release settles the item once, by its outcome. */
+describe('a drain that meets a typing or a join in flight', () => {
+  it.each<[string, TextTypingResult, string[]]>([
+    ['typed', { kind: 'typed', state: 'typed', enteredAt: ENTERED }, ['written']],
+    ['held before its Enter', { kind: 'held', reason: 'input_not_clear' }, ['removed']],
+  ])('settles a text the switch drain found typing once: %s', async (_name, result, closes) => {
+    const h = harness();
+    const id = await queueText(h, 'no_input_state');
+    let finish!: (result: TextTypingResult) => void;
+    let cancelled = () => false;
+    h.typing.textWith = (typing) => {
+      cancelled = typing.cancelled;
+      return new Promise((resolve) => { finish = resolve; });
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    h.sidecar.calls.length = 0;
+    await h.queue.drainForSwitch();
+    expect(cancelled()).toBe(true);
+    expect(h.sidecar.calls).toEqual([]);
+    finish(result);
+    await settle();
+    expect(h.sidecar.of('writeRecord').map((body) => (body as SendRecordWrite).state)).toEqual(closes);
+    if (closes[0] === 'removed') expect(h.sidecar.of('writeRecord')[0]).toMatchObject({ reason: 'switched_accounts' });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+    expect(id).toBe(RECORD_1);
+  });
+
+  it('settles a tray send the switch drain found typing once, by its outcome', async () => {
+    const h = harness();
+    h.join(trayJoin());
+    let finish!: (outcome: TraySendOutcome) => void;
+    let cancelled = () => false;
+    h.typing.trayWith = (release) => {
+      cancelled = release.cancelled;
+      return new Promise((resolve) => { finish = resolve; });
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    h.sidecar.calls.length = 0;
+    await h.queue.drainForSwitch();
+    expect(cancelled()).toBe(true);
+    expect(h.sidecar.calls).toEqual([]);
+    finish({ kind: 'queued', sendId: 'ts_1', agentName: 'build-7', reason: 'no_input_state' });
+    await settle();
+    expect(h.sidecar.calls).toEqual([{ route: 'deliver', id: 'ts_1', body: {
+      result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null,
+    } }]);
+  });
+
+  it('cancels the Enter of a typing in flight at End agent, and drains after it', async () => {
+    const h = harness();
+    h.join(trayJoin());
+    let finish!: (outcome: TraySendOutcome) => void;
+    let cancelled = () => false;
+    h.typing.trayWith = (release) => {
+      cancelled = release.cancelled;
+      return new Promise((resolve) => { finish = resolve; });
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    const draining = h.queue.agentEnded(SESSION, false);
+    expect(cancelled()).toBe(true);
+    finish({ kind: 'queued', sendId: 'ts_1', agentName: 'build-7', reason: 'no_input_state' });
+    await draining;
+    expect(h.sidecar.of('deliver')).toEqual([{ result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }]);
+    expect(items(h)).toEqual([]);
+  });
+
+  it('drains a text that joins while End agent waits on the type IPC, with no early return for an empty queue', async () => {
+    const h = harness();
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    h.sidecar.recordWith = (_id, body) => answered(body.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
+    const writeRecord = h.sidecar.writeRecord.bind(h.sidecar);
+    h.sidecar.writeRecord = async (id, body) => {
+      if (body.state === 'queued') await gate;
+      return writeRecord(id, body);
+    };
+    const typed = h.queue.type({ sessionId: SESSION, box: 'dock', text: 'just as it ends' });
+    await settle();
+    const ended = h.queue.agentEnded(SESSION, false);
+    answer();
+    /* The end came while the sidecar answered: the box keeps the words, and
+       the record closes with them taken. */
+    expect(await typed).toEqual({ kind: 'refused', refusal: 'no_agent' });
+    await ended;
+    expect(items(h)).toEqual([]);
+    expect(h.sidecar.calls.map((call) => call.route)).toEqual(['writeRecord', 'writeRecord', 'takeRecord']);
+    expect(h.sidecar.of('writeRecord')[1]).toMatchObject({ state: 'tab_gone' });
+    expect(h.queue.snapshot().returned).toEqual([]);
+  });
+
+  it.each<[string, (h: Harness) => Promise<void>, TrayDelivery]>([
+    ['a switch drain', (h) => h.queue.drainForSwitch(), { result: 'removed', reason: 'switched_accounts', at: null, entered_at: null, evidence: null }],
+    ['End agent', (h) => h.queue.agentEnded(SESSION, false), { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
+  ])('returns a tray send that started before %s and joins after it, and never queues it', async (_name, end, delivery) => {
+    const h = harness();
+    const fence = h.queue.fence();
+    await end(h);
+    h.queue.join(trayJoin(), fence);
+    await settle();
+    expect(items(h)).toEqual([]);
+    expect(h.sidecar.of('deliver')).toEqual([delivery]);
+    /* A send that starts after the end joins as before. */
+    h.join(trayJoin({ sendId: 'ts_2' }));
+    expect(items(h)).toEqual([expect.objectContaining({ id: 'ts_2' })]);
+  });
+
+  it("closes a window's text that a switch drain met before it joined, and leaves its words to the store's next start read", async () => {
+    const h = harness();
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => { answer = resolve; });
+    const writeRecord = h.sidecar.writeRecord.bind(h.sidecar);
+    h.sidecar.recordWith = (_id, body) => answered(body.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null })
+      : recordAnswer({ state: body.state, reason: body.reason, delivered: null, writerState: null }));
+    h.sidecar.writeRecord = async (id, body) => {
+      if (body.state === 'queued') await gate;
+      return writeRecord(id, body);
+    };
+    const typed = h.queue.type({ sessionId: SESSION, box: 'dock', text: 'just as it switches' });
+    await settle();
+    await h.queue.drainForSwitch();
+    answer();
+    expect(await typed).toEqual({ kind: 'failed', failure: 'unavailable' });
+    expect(items(h)).toEqual([]);
+    expect(h.sidecar.of('writeRecord')[1]).toMatchObject({ state: 'removed', reason: 'switched_accounts' });
+    expect(h.sidecar.of('takeRecord')).toEqual([]);
+  });
+});
+
+describe('an Edit box', () => {
+  it('holds the release checks of its tab while it is open, and the check comes at once when it closes', async () => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'needs_you' }));
+    const id = await queueText(h, 'no_input_state');
+    h.sidecar.calls.length = 0;
+    expect(await h.queue.act({ action: 'edit_begin', id })).toEqual({ kind: 'edit_held' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.sidecar.of('release')).toEqual([]);
+    expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason: 'no_input_state', writerState: null }));
+    expect(await h.queue.act({ action: 'edit_text', id, text: 'edited' })).toEqual({ kind: 'edited' });
+    await settle();
+    expect(h.sidecar.of('release')).toEqual([]);
+    expect(await h.queue.act({ action: 'edit_end', id })).toEqual({ kind: 'edit_held' });
+    await settle();
+    expect(h.sidecar.of('release')).toHaveLength(1);
+  });
+
+  it(`lets the hold lapse ${SEND_QUEUE_EDIT_HOLD_MS} ms after it opened`, async () => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'needs_you' }));
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    await h.queue.act({ action: 'edit_begin', id: 'ts_1' });
+    await h.clock.advance(SEND_QUEUE_EDIT_HOLD_MS - SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toEqual([]);
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(1);
+  });
+
+  it('answers not_queued for an item that left the queue', async () => {
+    const h = harness();
+    expect(await h.queue.act({ action: 'edit_begin', id: 'ts_404' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    expect(await h.queue.act({ action: 'edit_end', id: 'ts_404' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+  });
+});
+
+describe("a release's attempt", () => {
+  it('names the same attempt again after no answer came, and a new one after an answer', async () => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'needs_you' }));
+    h.sidecar.releaseWith = () => UNAVAILABLE;
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
+    const attempts = h.sidecar.of('release').map((body) => (body as TrayRelease).attempt_id);
+    expect(attempts).toEqual([`ra_${'1'.padStart(32, '0')}`, `ra_${'1'.padStart(32, '0')}`, `ra_${'1'.padStart(32, '0')}`, `ra_${'2'.padStart(32, '0')}`]);
+  });
+});
+
+describe('Remove of a tray send the queue does not hold', () => {
+  it('posts removed with removed_by_user, so a send whose join never landed leaves the sidecar queue', async () => {
+    const h = harness();
+    expect(await h.queue.act({ action: 'remove', id: 'ts_lost' })).toEqual({ kind: 'removed', text: null });
+    expect(h.sidecar.calls).toEqual([{ route: 'deliver', id: 'ts_lost', body: {
+      result: 'removed', reason: 'removed_by_user', at: null, entered_at: null, evidence: null,
+    } }]);
+    h.sidecar.deliverWith = () => refused(409, 'delivery_conflict');
+    expect(await h.queue.act({ action: 'remove', id: 'ts_lost' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    h.sidecar.deliverWith = () => UNAVAILABLE;
+    expect(await h.queue.act({ action: 'remove', id: 'ts_lost' })).toEqual({ kind: 'failed', failure: 'unavailable' });
+  });
+});
+
+describe('an Edit the sidecar refuses as closed', () => {
+  it("gives a text send's words back with not_delivered", async () => {
+    const h = harness();
+    const id = await queueText(h);
+    h.sidecar.recordWith = () => refused(409, 'send_record_closed');
+    expect(await h.queue.act({ action: 'edit_text', id, text: 'new' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    expect(h.queue.snapshot().returned).toEqual([expect.objectContaining({ id, text: 'run the tests again', cause: 'not_delivered' })]);
+  });
+});
+
+describe('Send now on a tab of another harness', () => {
+  it('answers dialog_open and asks the sidecar nothing, since nothing watches its dialogs', async () => {
+    const h = harness();
+    h.terminal.harness = 'codex_tab';
+    const id = await queueText(h, 'no_input_state');
+    h.sidecar.calls.length = 0;
+    expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'refused', refusal: 'dialog_open' });
+    expect(h.sidecar.calls.filter((call) => (call.body as { send_now?: boolean } | null)?.send_now)).toEqual([]);
+    expect(h.typing.texts).toEqual([]);
+  });
+});
+
+/* While a release types an item, the window shows it sending with no
+   action, in every view. */
+describe('an item a release types', () => {
+  it.each(['tray', 'text'] as const)('shows a %s item as typing until its typing settles, and as held again after', async (kind) => {
+    const h = harness();
+    const id = await queueItem(h, kind, 'needs_you');
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    h.typing.trayWith = async ({ answer, writing }) => {
+      writing?.();
+      await gate;
+      return { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: 'needs_you' };
+    };
+    h.typing.textWith = async ({ writing }) => {
+      writing?.();
+      await gate;
+      return { kind: 'held', reason: 'needs_you' };
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([expect.objectContaining({ id, typing: true })]);
+    expect(h.pushes.at(-1)?.queues[0].items[0]).toMatchObject({ id, typing: true });
+    finish();
+    await settle();
+    expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'needs_you' })]);
+    expect(items(h)[0]).not.toHaveProperty('typing');
+    expect(h.pushes.at(-1)?.queues[0].items[0]).not.toHaveProperty('typing');
+  });
+
+  it('marks only the item that types, not the items behind it', async () => {
+    const h = harness();
+    h.join(trayJoin({ reason: 'needs_you' }));
+    h.join(trayJoin({ sendId: 'ts_2', reason: 'needs_you' }));
+    h.typing.trayWith = ({ writing }) => {
+      writing?.();
+      return new Promise(() => {});
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h).map((item) => [item.id, item.typing ?? false])).toEqual([['ts_1', true], ['ts_2', false]]);
+  });
+
+  /* The typing's own checks run before its first write, and an item they
+     hold never reads as typing, so its actions stay. */
+  it.each(['tray', 'text'] as const)('never shows a %s item as typing while the typing only runs its checks', async (kind) => {
+    const h = harness();
+    const id = await queueItem(h, kind, 'needs_you');
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => { finish = resolve; });
+    h.typing.trayWith = async ({ answer }) => {
+      await gate;
+      return { kind: 'queued', sendId: answer.send_id, agentName: answer.agent_name, reason: 'unsent_text' };
+    };
+    h.typing.textWith = async () => {
+      await gate;
+      return { kind: 'held', reason: 'unsent_text' };
+    };
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)[0]).not.toHaveProperty('typing');
+    expect(h.pushes.every((pushed) => pushed.queues.every((view) => view.items.every((item) => !('typing' in item))))).toBe(true);
+    finish();
+    await settle();
+    expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'unsent_text' })]);
+  });
+});
+
+/* Checked by `npm run typecheck:test`; the assertion does nothing at run
+   time. */
+describe("a send record write's answer", () => {
+  it("names the writer's harness as the contract's harnesses do", () => {
+    expectTypeOf<RecordAnswer['harness']>().toEqualTypeOf<TrayWriterHarness>();
   });
 });

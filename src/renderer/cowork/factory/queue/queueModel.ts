@@ -63,6 +63,28 @@ export const REASON_LINES: Readonly<Record<SendHoldReason, string>> = {
   input_not_clear: 'sendQueue.reasons.input_not_clear',
 };
 
+/* The key of the line an input_not_clear item shows for what desktop main's
+   screen check saw, with the agent's name, or null where the reason's own
+   line fits: a menu, an Esc hint, a prompt's hooks, a screen read that
+   timed out, or Enter that would stop a turn all clear without a restart.
+   A tab with no screen copy, a dropped copy or a gone terminal host waits
+   until the agent restarts, and the others wait on a step in the tab that
+   the line names. */
+export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
+  no_mirror: 'sendQueue.screen.no_mirror',
+  mirror_dropped: 'sendQueue.screen.mirror_dropped',
+  host_gone: 'sendQueue.screen.host_gone',
+  insert_unseen: 'sendQueue.screen.insert_unseen',
+  mode: 'sendQueue.screen.mode',
+  unrecognized: 'sendQueue.screen.unrecognized',
+  dialog: 'sendQueue.screen.dialog',
+  menu: null,
+  esc_hint: null,
+  prompt_hooks: null,
+  unread: null,
+  interrupting_enter: null,
+};
+
 /* The key of an item's line, with the agent's name and, for a watch line,
    `cause`, the words the agent's Agents row shows for `watchCause`. An item
    held with no_input_state while Cowork watches its agent below full for a
@@ -70,9 +92,12 @@ export const REASON_LINES: Readonly<Record<SendHoldReason, string>> = {
    says why, as the tray's words for a returned send did. After a sidecar
    restart it types once the agent's tab reads idle with no dialog. Any
    other cause keeps Cowork from telling when the agent takes input until
-   the user fixes it and restarts the agent, or presses Send now. Every
-   other item takes its reason's own line. */
-export function reasonLine(reason: SendHoldReason, watchCause: WatchCause | null): string {
+   the user fixes it and restarts the agent, or presses Send now. An item
+   desktop main's screen check held with input_not_clear takes the line of
+   what the check saw (SCREEN_LINES), when it has one. Every other item
+   takes its reason's own line. */
+export function reasonLine(reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null): string {
+  if (reason === 'input_not_clear') return (screen && SCREEN_LINES[screen]) ?? REASON_LINES.input_not_clear;
   if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
   return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';
 }

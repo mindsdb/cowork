@@ -7,7 +7,11 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
-const server = vi.hoisted(() => ({ owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' as string | null }));
+const server = vi.hoisted(() => ({
+  owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' as string | null,
+  /* The owner and store the running sidecar serves. */
+  runningOwner: 'a1', runningStoreRoot: '/org1',
+}));
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, on: vi.fn(), getPath: vi.fn(() => '/tmp') },
@@ -19,6 +23,7 @@ vi.mock('../server-process', () => ({
   factoryEditScope: () => server.owner ? { owner: server.owner, orgId: server.orgId, storeRoot: server.storeRoot } : null,
   canEditFactoryStore: () => server.running,
   isServerRunning: () => server.running,
+  runningFactoryStore: () => (server.running ? { owner: server.runningOwner, storeRoot: server.runningStoreRoot } : null),
   getServerOrigin: () => 'http://127.0.0.1:47311',
   activeAccountDataRoot: () => server.running ? '/Users/me/accounts/a1' : null,
   runningServerPort: () => 47311,
@@ -62,6 +67,7 @@ import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/f
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
+  storeSidecarTarget,
   quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryTrayHandler, rememberPreflight,
   type RestoreCards,
 } from './launch-wiring';
@@ -96,7 +102,9 @@ const PERMISSION_SENTINEL = 'Bash(echo cowork-sentinel-4417)';
 beforeEach(() => {
   electron.handlers.clear();
   vi.mocked(readFactoryMemory).mockClear();
-  Object.assign(server, { owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1' });
+  Object.assign(server, {
+    owner: 'a1', orgId: 'org1', storeRoot: '/org1', running: true, trust: 'protected', generation: 'secret-1', runningOwner: 'a1', runningStoreRoot: '/org1',
+  });
 });
 
 describe('Factory terminal write receipts', () => {
@@ -187,6 +195,36 @@ describe('launchSidecarTarget', () => {
   ])('is null for a sidecar %s', (_case, state) => {
     Object.assign(server, state);
     expect(launchSidecarTarget()).toBeNull();
+  });
+});
+
+/* A drain at a sign-in after a lapsed session runs once the account record
+   names the next account: it reaches the store its items belong to through
+   the sidecar that still serves it. */
+describe('storeSidecarTarget', () => {
+  const STORE_A = JSON.stringify(['a1', 'org1', '/org1']);
+
+  it('names the running sidecar for the store it serves, though the account record names another', () => {
+    Object.assign(server, { owner: 'b1', orgId: 'org2', storeRoot: '/org2' });
+    expect(storeSidecarTarget(STORE_A)).toEqual({
+      origin: 'http://127.0.0.1:47311',
+      headers: { Authorization: 'Bearer bearer-1', 'X-Cowork-App-Secret': 'secret-1' },
+      generation: 'secret-1',
+    });
+    expect(storeSidecarTarget(JSON.stringify(['b1', 'org2', '/org2']))).toBeNull();
+  });
+
+  it.each<[string, string | null, Partial<typeof server>]>([
+    ['another owner', JSON.stringify(['b1', 'org1', '/org1']), {}],
+    ['another store', JSON.stringify(['a1', 'org2', '/org2']), {}],
+    ['no store', null, {}],
+    ['a key that does not read', 'a1:/org1', {}],
+    ['a sidecar that is not protected', STORE_A, { trust: 'unverified' }],
+    ['no running sidecar', STORE_A, { running: false }],
+    ['a sidecar without a secret', STORE_A, { generation: null }],
+  ])('is null for %s', (_case, scope, state) => {
+    Object.assign(server, state);
+    expect(storeSidecarTarget(scope)).toBeNull();
   });
 });
 
@@ -343,11 +381,12 @@ describe('the send queue IPC', () => {
   /* The queue's own refusal: the IPC passes a command on, and the queue
      answers it before it records anything. */
   it("refuses a command through the real queue, and records and types nothing", async () => {
-    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), queuedSends: vi.fn() };
+    const sidecar = { release: vi.fn(), deliver: vi.fn(), editNotes: vi.fn(), writeRecord: vi.fn(), takeRecord: vi.fn(), queuedSends: vi.fn() };
     const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
     const queue = createSendQueue({
-      sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, agentLastPoll: async () => null,
-      clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope', newRecordId: () => RECORD, push: () => {},
+      sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, resumable: () => false,
+      agentLastPoll: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
+      newRecordId: () => RECORD, newAttemptId: () => `ra_${'0'.repeat(32)}`, push: () => {},
     });
     registerFactorySendQueueHandlers(queue, () => window, () => true);
     for (const text of ['/clear', '!rm -rf build', '  /compact']) {
@@ -399,6 +438,61 @@ describe('the send queue IPC', () => {
     expect(wiring.match(/\.type\(/g)).toHaveLength(1);
     expect(wiring.indexOf('.type(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_TYPE'));
     expect(wiring.indexOf('.type(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
+  });
+
+  /* The other ways into the queue's typing, each from the exact files that
+     call it: Send now and the other actions through the window's act IPC,
+     a tray send's join through the window's tray IPC, and the release's
+     typing from the queue alone. A new caller in a stream, hook or sidecar
+     route handler fails here. */
+  it("reaches the queue's actions, joins and typing only from the window's IPC and the queue itself", () => {
+    const main = path.join(__dirname, '..');
+    const sources = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) return sources(full);
+      return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [full] : [];
+    });
+    const naming = (pattern: RegExp) => sources(main).filter((file) => pattern.test(fs.readFileSync(file, 'utf8'))).map((file) => path.relative(main, file)).sort();
+    /* Any queue handle's act or join call, the module's `sendQueue?.` one
+       included. */
+    const ACT = /queue\??\.act\(/gi;
+    const JOIN = /queue\??\.join\(/gi;
+    for (const call of ['queue.act(', 'sendQueue?.act(', 'sendQueue.act(']) expect(call).toMatch(new RegExp(ACT.source, 'i'));
+    for (const call of ['queue.join(', 'deps.queue.join(', 'sendQueue?.join(']) expect(call).toMatch(new RegExp(JOIN.source, 'i'));
+    expect(naming(/FACTORY_SEND_QUEUE_ACT\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(/FACTORY_TRAY_SEND\b/)).toEqual(['factory/launch-wiring.ts', 'factory/preload-bridge.ts']);
+    expect(naming(new RegExp(ACT.source, 'i'))).toEqual(['factory/launch-wiring.ts']);
+    expect(naming(new RegExp(JOIN.source, 'i'))).toEqual(['factory/launch-wiring.ts', 'factory/tray-send.ts']);
+    expect(naming(/typing\.(typeTray|typeText)\(/)).toEqual(['factory/send-queue.ts']);
+    expect(naming(/createTrayTyping\(/)).toEqual(['factory/launch-wiring.ts', 'factory/tray-send.ts']);
+    expect(naming(/\bsendQueue\b/)).toEqual(['factory/launch-wiring.ts']);
+    const wiring = fs.readFileSync(path.join(main, 'factory', 'launch-wiring.ts'), 'utf8');
+    /* The act call sits in the act IPC's handler, and the join only in the
+       tray typing's queue the tray IPC's sender uses. */
+    expect([...wiring.matchAll(ACT)].map((match) => match[0])).toEqual(['queue.act(']);
+    expect(wiring.indexOf('queue.act(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
+    expect(wiring.indexOf('queue.act(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT'));
+    expect([...wiring.matchAll(JOIN)].map((match) => match[0])).toEqual(['queue.join(']);
+    expect(wiring.match(/registerFactoryTrayHandler\(typing\.send,/g)).toHaveLength(1);
+    /* tray-send.ts joins only a send the window's tray IPC made. */
+    const tray = fs.readFileSync(path.join(main, 'factory', 'tray-send.ts'), 'utf8');
+    const joins = [...tray.matchAll(JOIN)].map((match) => match.index);
+    expect(joins).toHaveLength(2);
+    for (const at of joins) {
+      expect(at).toBeGreaterThan(tray.indexOf('async function joinInTurn('));
+      expect(at).toBeLessThan(tray.indexOf('const send: TraySender'));
+    }
+  });
+
+  /* A switch that drained the queues and then didn't happen keeps the same
+     sidecar, whose ready hook never runs again: its failure step runs the
+     start read, so the drained words come back in this run. */
+  it("runs the send queue's start read when a switch fails after its drain", () => {
+    const wiring = fs.readFileSync(path.join(__dirname, 'launch-wiring.ts'), 'utf8');
+    const from = wiring.indexOf('export function restoreFactoryAgentsAgain(');
+    const step = wiring.slice(from, wiring.indexOf('\n}\n', from));
+    expect(from).toBeGreaterThan(0);
+    expect(step).toContain('sendQueue?.startRead()');
   });
 });
 

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRow, type TraySendRowNote } from '../../../../shared/factory-contract';
@@ -37,9 +37,9 @@ const NOTES: TraySendRowNote[] = [
     note: null, line: 5 },
 ];
 
-function sendsRow(notes: readonly TraySendRowNote[] = NOTES): TraySendRow {
+function sendsRow(notes: readonly TraySendRowNote[] = NOTES, state: TraySendRow['state'] = 'queued'): TraySendRow {
   return {
-    send_id: 'send-1', page_id: 'pg', project_id: 'auth', session_id: SESSION, agent_name: 'Build', state: 'queued',
+    send_id: 'send-1', page_id: 'pg', project_id: 'auth', session_id: SESSION, agent_name: 'Build', state,
     reason: 'input_not_clear', note_count: notes.length, created_at: '2026-12-09T10:01:00Z', updated_at: '2026-12-09T10:01:00Z',
     read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false, notes,
   };
@@ -67,6 +67,8 @@ function fakeQueue(initial: SendQueueSnapshot) {
 }
 
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is open.';
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
    otherwise. */
@@ -124,9 +126,48 @@ describe('a hosted tab’s queue', () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(offered);
     if (sendNowOn !== null) expect(within(row).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!sendNowOn);
     /* Only the user's answer, or a dialog the screen check saw, says why
-       Send now is off on its button. */
-    const titled = row.querySelector('[title="Send now stays off while a permission or trust dialog is open."]');
-    expect(titled !== null).toBe(reason === 'needs_you');
+       Send now is off, in a line beside the buttons that the button names
+       as its description. */
+    const off = within(row).queryByText(DIALOG_OFF);
+    expect(off !== null).toBe(reason === 'needs_you');
+    if (off) {
+      expect(off).toBeVisible();
+      expect(within(row).getByRole('button', { name: 'Send now' })).toHaveAccessibleDescription(DIALOG_OFF);
+    }
+  });
+
+  it('says why Send now is off beside it while the screen check saw a dialog', async () => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', { screen: 'dialog' })));
+    await showList(store);
+    const row = rowOf(OLDER);
+    expect(within(row).getByText('Waits until the dialog in Build’s tab closes. Answer or close it there, or Copy as Markdown.'))
+      .toBeInTheDocument();
+    expect(within(row).getByText(DIALOG_OFF)).toBeVisible();
+    const sendNow = within(row).getByRole('button', { name: 'Send now' });
+    expect(sendNow).toBeDisabled();
+    expect(sendNow).toHaveAccessibleDescription(DIALOG_OFF);
+    expect(row.querySelector(`[title="${DIALOG_OFF}"]`)).toBeNull();
+  });
+
+  /* A screen check's hold that lasts until the agent restarts, or that
+     waits on a step in the tab, says so; one that clears on its own keeps
+     the line that says the text types once it clears. */
+  it.each([
+    ['no_mirror', 'Waits until Build restarts: Cowork can’t read its tab. Restart Build, or Copy as Markdown.'],
+    ['mirror_dropped', 'Waits until Build restarts: Cowork lost its copy of Build’s screen. Restart Build, or Copy as Markdown.'],
+    ['host_gone', 'Waits until Build restarts: the process behind its tab stopped. Restart Build, or Copy as Markdown.'],
+    ['insert_unseen', 'Waits until vim’s -- INSERT -- shows under Build’s input. Press G then A there, or Copy as Markdown. '
+      + 'If it never shows, Cowork can’t type there.'],
+    ['mode', 'Waits while Build’s input is in shell mode. Press Ctrl+U there until the input is empty, then Backspace once, '
+      + 'or Copy as Markdown.'],
+    ['unrecognized', 'Waits until Cowork finds the input box in Build’s tab. Answer or close what shows in its place, or Copy as Markdown.'],
+    ['menu', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.'],
+  ] as const)('reads a %s hold with its line', async (screenBlocker, line) => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', { screen: screenBlocker })));
+    await showList(store);
+    expect(within(rowOf(OLDER)).getByText(line)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).getAllByRole('button').map(button => button.textContent))
+      .toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
   });
 
   /* Below full watch, Cowork may not tell when the agent takes input until
@@ -214,6 +255,33 @@ describe('a hosted tab’s queue', () => {
     expect(bridge.act).not.toHaveBeenCalled();
   });
 
+  /* A release check moves the send to `sending`, whose row lists no notes,
+     until desktop main holds it again, so the read waits the check out. */
+  it('copies a tray send’s notes read once a release check holds it again', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    listTraySends.mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
+    const { store } = fakeQueue(snapshotOf(traySend));
+    await showList(store);
+    await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Copy as Markdown' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    expect(writeText).toHaveBeenCalledWith(
+      '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b…done\n\n[Line 5](library:pg#L5)');
+    expect(listTraySends).toHaveBeenCalledTimes(2);
+    expect(within(rowOf('send-1')).getByRole('status')).toHaveTextContent('Copied as Markdown.');
+  });
+
+  it('opens Edit on a tray send’s notes read once a release check holds it again', async () => {
+    const user = userEvent.setup();
+    listTraySends.mockResolvedValueOnce([sendsRow([], 'sending')]).mockResolvedValue([sendsRow()]);
+    const { store } = fakeQueue(snapshotOf(traySend));
+    await showList(store);
+    await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Edit' }));
+    expect(await within(rowOf('send-1')).findByRole('textbox', { name: 'Words of note 1' })).toHaveValue('Is this only on staging?');
+    expect(within(rowOf('send-1')).getByRole('status')).toHaveTextContent('');
+  });
+
   it('says so when a tray send’s notes can’t be read for Copy or Edit', async () => {
     const user = userEvent.setup();
     listTraySends.mockRejectedValue(new Error('offline'));
@@ -225,34 +293,108 @@ describe('a hosted tab’s queue', () => {
     expect(within(rowOf('send-1')).queryByRole('textbox')).toBeNull();
   });
 
-  it('edits a tray send’s notes in place, under their quotes', async () => {
+  /* The editor holds the item while it is open, so a release check can't
+     type the old words, and the edit goes before the hold ends. Focus goes
+     back to Edit once the editor closes. */
+  it('edits a tray send’s notes in place, under their quotes, held while the editor is open', async () => {
     const user = userEvent.setup();
     listTraySends.mockResolvedValue([sendsRow()]);
     const { bridge, store } = fakeQueue(snapshotOf(traySend));
-    bridge.act.mockResolvedValueOnce({ kind: 'edited' });
+    bridge.act.mockImplementation(async action => (action.action === 'edit_notes' ? { kind: 'edited' } : { kind: 'edit_held' }));
     await showList(store);
     await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Edit' }));
     await settle();
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: 'send-1' }]]);
     const second = within(rowOf('send-1')).getByRole('textbox', { name: 'Words of note 2' });
     await user.type(second, 'Keep it open.');
     await user.click(within(rowOf('send-1')).getByRole('button', { name: 'Save' }));
     await settle();
-    expect(bridge.act).toHaveBeenCalledWith({ action: 'edit_notes', id: 'send-1', notes: [{ noteId: 'n2', note: 'Keep it open.' }] });
+    expect(bridge.act.mock.calls).toEqual([
+      [{ action: 'edit_begin', id: 'send-1' }],
+      [{ action: 'edit_notes', id: 'send-1', notes: [{ noteId: 'n2', note: 'Keep it open.' }] }],
+      [{ action: 'edit_end', id: 'send-1' }],
+    ]);
     expect(within(rowOf('send-1')).queryByRole('textbox')).toBeNull();
+    expect(within(rowOf('send-1')).getByRole('button', { name: 'Edit' })).toHaveFocus();
   });
 
-  it('edits a text send’s words, and closes once desktop main took them', async () => {
+  it('edits a text send’s words, held while the editor is open, and closes once desktop main took them', async () => {
     const user = userEvent.setup();
     const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait')));
-    bridge.act.mockResolvedValueOnce({ kind: 'edited' });
+    bridge.act.mockImplementation(async action => (action.action === 'edit_text' ? { kind: 'edited' } : { kind: 'edit_held' }));
     await showList(store);
     await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' }));
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: OLDER }]]);
     const box = within(rowOf(OLDER)).getByRole('textbox', { name: 'Queued text for Build' });
     expect(box).toHaveFocus();
     await user.type(box, ' on each retry');
     await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Save' }));
-    expect(bridge.act).toHaveBeenCalledWith({ action: 'edit_text', id: OLDER, text: 'also log the wait on each retry' });
+    expect(bridge.act.mock.calls).toEqual([
+      [{ action: 'edit_begin', id: OLDER }],
+      [{ action: 'edit_text', id: OLDER, text: 'also log the wait on each retry' }],
+      [{ action: 'edit_end', id: OLDER }],
+    ]);
     expect(within(rowOf(OLDER)).queryByRole('textbox')).toBeNull();
+    expect(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' })).toHaveFocus();
+  });
+
+  it('ends the hold on Cancel, keeps the words, and gives focus back to Edit', async () => {
+    const user = userEvent.setup();
+    const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait')));
+    bridge.act.mockResolvedValue({ kind: 'edit_held' });
+    await showList(store);
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' }));
+    await user.type(within(rowOf(OLDER)).getByRole('textbox'), ' on each retry');
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Cancel' }));
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: OLDER }], [{ action: 'edit_end', id: OLDER }]]);
+    expect(within(rowOf(OLDER)).queryByRole('textbox')).toBeNull();
+    expect(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' })).toHaveFocus();
+  });
+
+  it('ends the hold when the item leaves the queue while its editor is open', async () => {
+    const user = userEvent.setup();
+    const { bridge, store, push } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait'), text(NEWER, 'and the backoff')));
+    bridge.act.mockResolvedValue({ kind: 'edit_held' });
+    await showList(store);
+    await user.click(within(rowOf(NEWER)).getByRole('button', { name: 'Edit' }));
+    await push(snapshotOf(text(OLDER, 'also log the wait')));
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: NEWER }], [{ action: 'edit_end', id: NEWER }]]);
+  });
+
+  /* A release types the item now, in Agents, at the Terminal's foot and in
+     the coordinator's panel alike. */
+  it.each([
+    ['a text send', text(OLDER, 'also log the wait', 'no_input_state', { typing: true })],
+    ['a tray send', { ...traySend, typing: true }],
+  ])('reads Sending… with no action for %s a release types', async (_name, item) => {
+    const { store, push } = fakeQueue(snapshotOf(item));
+    await showList(store, 2);
+    const rows = screen.getAllByRole('listitem').filter(row => row.dataset.queuedId === item.id);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(within(row).getByText('Sending…')).toBeInTheDocument();
+      expect(within(row).queryByRole('button')).toBeNull();
+      expect(row.querySelector('.factory-send-queue__line')).toHaveTextContent(/^Sending…$/);
+    }
+    await push(snapshotOf({ ...item, typing: false }));
+    for (const row of screen.getAllByRole('listitem').filter(listed => listed.dataset.queuedId === item.id)) {
+      expect(within(row).queryByText('Sending…')).toBeNull();
+      expect(within(row).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    }
+  });
+
+  it('keeps an editor open before the typing, with no other action, while a release types the item', async () => {
+    const user = userEvent.setup();
+    const { bridge, store, push } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait')));
+    bridge.act.mockResolvedValue({ kind: 'edit_held' });
+    await showList(store);
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Edit' }));
+    await user.type(within(rowOf(OLDER)).getByRole('textbox'), ' on each retry');
+    await push(snapshotOf(text(OLDER, 'also log the wait', 'needs_you', { typing: true })));
+    expect(within(rowOf(OLDER)).getByRole('textbox')).toHaveValue('also log the wait on each retry');
+    expect(within(rowOf(OLDER)).getAllByRole('button').map(button => button.textContent)).toEqual(['Save', 'Cancel']);
+    expect(within(rowOf(OLDER)).getByText('Sending…')).toBeInTheDocument();
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: OLDER }]]);
   });
 
   it('removes an item, whose words the store holds for their box', async () => {
@@ -298,7 +440,7 @@ describe('a text send’s editor', () => {
     </SendQueueStoreProvider>);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(onDone).toHaveBeenCalledOnce();
-    expect(bridge.act).not.toHaveBeenCalled();
+    expect(bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: OLDER }]]);
     await user.clear(screen.getByRole('textbox'));
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });

@@ -4087,7 +4087,8 @@ describe('a queued send in the Sent tab', () => {
     expect(buttons(row())).toEqual(['Send now', 'Edit', 'Remove']);
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow).toBeDisabled();
-    expect(sendNow.parentElement).toHaveAttribute('title', 'Send now stays off while a permission or trust dialog is open.');
+    expect(within(row()).getByText('Send now stays off while a permission or trust dialog is open.')).toBeVisible();
+    expect(sendNow).toHaveAccessibleDescription('Send now stays off while a permission or trust dialog is open.');
   });
 
   it.each([
@@ -4122,8 +4123,114 @@ describe('a queued send in the Sent tab', () => {
 
   it('keeps Send now off with its line while the screen check saw a dialog', async () => {
     const { row } = await sentWith('input_not_clear', {}, 'dialog');
-    expect(within(row()).getByRole('button', { name: 'Send now' }).parentElement)
-      .toHaveAttribute('title', 'Send now stays off while a permission or trust dialog is open.');
+    const sendNow = within(row()).getByRole('button', { name: 'Send now' });
+    expect(sendNow).toBeDisabled();
+    expect(within(row()).getByText('Send now stays off while a permission or trust dialog is open.')).toBeVisible();
+    expect(sendNow).toHaveAccessibleDescription('Send now stays off while a permission or trust dialog is open.');
+    expect(within(row()).getByText('Waits until the dialog in Start work’s tab closes. Answer or close it there, or Copy as Markdown.'))
+      .toBeInTheDocument();
+  });
+
+  it('says a hold that lasts until the writer restarts, from the screen check', async () => {
+    const { row } = await sentWith('input_not_clear', {}, 'no_mirror');
+    expect(within(row()).getByText('Waits until Start work restarts: Cowork can’t read its tab. Restart Start work, or Copy as Markdown.'))
+      .toBeInTheDocument();
+    expect(within(row()).queryByText(/This types once it clears/)).toBeNull();
+  });
+
+  /* A release check moves the send to `sending` until desktop main holds it
+     again. While the queue's snapshot holds it, the row stays Queued with
+     its line and buttons, and an open editor keeps the user's words. */
+  it('keeps a send the queue holds Queued, with its open editor, while the sends list says sending', async () => {
+    const user = userEvent.setup();
+    const { state, queue, row, view } = await sentWith('needs_you');
+    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await user.type(within(row()).getByRole('textbox', { name: 'Words of note 2' }), 'Check part b');
+    state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
+    view.again({ changed: 1 });
+    await settle();
+    expect(state.reads.sends).toBeGreaterThan(1);
+    expect(within(row()).getByText('Queued')).toBeInTheDocument();
+    expect(within(row()).queryByText('Sending…')).toBeNull();
+    expect(within(row()).getByText('Waits for your answer in Start work.')).toBeInTheDocument();
+    expect(within(row()).getByRole('textbox', { name: 'Words of note 1' })).toHaveValue('Is this only on staging?');
+    expect(within(row()).getByRole('textbox', { name: 'Words of note 2' })).toHaveValue('Check part b');
+    state.sends = [queued('needs_you')];
+    view.again({ changed: 2 });
+    await settle();
+    queue.bridge.act.mockImplementation(async action => (action.action === 'edit_notes' ? { kind: 'edited' } : { kind: 'edit_held' }));
+    await user.click(within(row()).getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(queue.bridge.act.mock.calls.map(([action]) => action.action)).toEqual(['edit_begin', 'edit_notes', 'edit_end']);
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'edit_notes', id: 's1', notes: [{ noteId: 'n2', note: 'Check part b' }] });
+  });
+
+  it('copies the notes it read queued while the sends list says sending', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const { state, row, view } = await sentWith('unsent_text');
+      state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
+      view.again({ changed: 1 });
+      await settle();
+      await user.click(within(row()).getByRole('button', { name: 'Copy as Markdown' }));
+      await settle();
+      expect(writeText).toHaveBeenCalledWith(
+        '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b\n\n[Line 5](library:pg#L5)');
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  /* A release types the send now: the row reads Sending… with no action,
+     and an editor the user opened before keeps the user's words. */
+  it('reads Sending… with no action while the queue types the send', async () => {
+    const { state, queue, row, view } = await sentWith('needs_you');
+    const typingNow = queueOf('needs_you');
+    state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
+    view.again({ changed: 1 });
+    await queue.push({ ...typingNow, queues: [{ ...typingNow.queues[0], items: [{ ...typingNow.queues[0].items[0], typing: true }] }] });
+    await settle();
+    expect(within(row()).getByText('Sending…')).toBeInTheDocument();
+    expect(within(row()).queryByText('Queued')).toBeNull();
+    expect(within(row()).queryByText('Waits for your answer in Start work.')).toBeNull();
+    expect(within(row()).queryByRole('button')).toBeNull();
+  });
+
+  it('keeps an editor open before the typing, with no other action, while the queue types the send', async () => {
+    const user = userEvent.setup();
+    const { state, queue, row, view } = await sentWith('needs_you');
+    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await user.type(within(row()).getByRole('textbox', { name: 'Words of note 2' }), 'Check part b');
+    const typingNow = queueOf('needs_you');
+    state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
+    view.again({ changed: 1 });
+    await queue.push({ ...typingNow, queues: [{ ...typingNow.queues[0], items: [{ ...typingNow.queues[0].items[0], typing: true }] }] });
+    await settle();
+    expect(within(row()).getByText('Sending…')).toBeInTheDocument();
+    expect(within(row()).getByRole('textbox', { name: 'Words of note 2' })).toHaveValue('Check part b');
+    expect(buttons(row())).toEqual(['Save', 'Cancel']);
+  });
+
+  it('reads Sending… for a sending send the queue doesn’t hold', async () => {
+    const { state, queue, row, view } = await sentWith('needs_you');
+    await queue.push({ queues: [], returned: [] });
+    state.sends = [sendRow('s1', 'sending', 1, { notes: [] })];
+    view.again({ changed: 1 });
+    await settle();
+    expect(within(row()).getByText('Sending…')).toBeInTheDocument();
+    expect(within(row()).queryByRole('button')).toBeNull();
+  });
+
+  it('gives focus back to Edit when its editor closes on Cancel', async () => {
+    const user = userEvent.setup();
+    const { queue, row } = await sentWith('needs_you');
+    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row()).getByRole('button', { name: 'Cancel' }));
+    expect(within(row()).queryByRole('textbox')).toBeNull();
+    expect(within(row()).getByRole('button', { name: 'Edit' })).toHaveFocus();
+    expect(queue.bridge.act.mock.calls).toEqual([[{ action: 'edit_begin', id: 's1' }], [{ action: 'edit_end', id: 's1' }]]);
   });
 
   it('sends now through the queue and shows a dialog’s refusal under the row', async () => {

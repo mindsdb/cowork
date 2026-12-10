@@ -62,6 +62,11 @@ export interface SendQueueStore {
   /* A box took returned text: no box takes it again, and desktop main drops
      it from its returned list. */
   take: (id: string) => Promise<SendQueueActionOutcome>;
+  /* The user's editor for an item opened (`open` true) or closed. Desktop
+     main types nothing of the item's session while the editor is open, so
+     the words the user is changing don't go first. Its answer changes no
+     view: Save answers for itself. */
+  editing: (id: string, open: boolean) => void;
 }
 
 const EMPTY_SNAPSHOT: SendQueueSnapshot = { queues: [], returned: [] };
@@ -192,6 +197,15 @@ export function createSendQueueStore(bridge: FactorySendQueueBridge): SendQueueS
     }
   }
 
+  async function editing(id: string, open: boolean): Promise<void> {
+    try {
+      await bridge.act({ action: open ? 'edit_begin' : 'edit_end', id });
+    } catch {
+      /* An unanswered hold leaves the item to desktop main's own bound on
+         holds, and Save still answers for the edit. */
+    }
+  }
+
   return {
     subscribe,
     getState: () => state,
@@ -199,6 +213,7 @@ export function createSendQueueStore(bridge: FactorySendQueueBridge): SendQueueS
     act,
     notice: (id, notice) => set({ notices: notice ? new Map(state.notices).set(id, notice) : noticesWithout(state.notices, id) }),
     take,
+    editing: (id, open) => { void editing(id, open); },
   };
 }
 

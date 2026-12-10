@@ -12,7 +12,7 @@ import { agent, ask, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
-import { __resetDraftsForTests } from '../../lib/draftStore';
+import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
 import { StartRequestError } from '../start/startRequest';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
@@ -663,6 +663,26 @@ describe('with a running coordinator', () => {
     expect(queue.bridge.act).toHaveBeenCalledOnce();
   });
 
+  /* A quit while a send typed leaves its words both in the box's saved draft
+     and in the restart return: they show once. */
+  it.each([
+    ['the whole draft', 'also log the wait', 'also log the wait'],
+    ['a line of the draft', 'Draft\nalso log the wait \n', 'Draft\nalso log the wait \n'],
+    ['only inside a longer line, so it is added', 'also log the wait twice', 'also log the wait twice\nalso log the wait'],
+  ])('takes text that came back with words that are %s, and adds them only once', async (_name, draft, after) => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    setDraft(JSON.stringify(['factory-coordinator', props.storeKey, props.projectId]), draft);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    expect(box()).toHaveValue(draft);
+    await queue.push({ queues: [], returned: [returned({ cause: 'restarted' })] });
+    expect(box()).toHaveValue(after);
+    expect(footLine()).toHaveTextContent('Cowork restarted before this was sent.');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
   it('takes text that waited while the panel was closed when it opens', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue({ queues: [], returned: [returned({ cause: 'switched_accounts' })] });
@@ -686,6 +706,78 @@ describe('with a running coordinator', () => {
     ] });
     expect(box()).toHaveValue('also log the wait');
     expect(footLine()).toHaveTextContent('alpha coordinator ended before this was sent.');
+  });
+
+  /* Text for a coordinator this store's Inbox doesn't list comes here only
+     when desktop main names it as this store's, so another account's or
+     organization's words never land in this box. */
+  it('leaves text for a coordinator the Inbox doesn’t list unless desktop main names it this store’s', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [] }));
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    renderWith(queue);
+    await screen.findByText('No messages yet.');
+    const elsewhere = { sessionId: 'gone-coord', agentName: 'beta coordinator', cause: 'switched_accounts' } as const;
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key' })], scope: 'store-b' });
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key', scope: 'store-a' })], scope: 'store-b' });
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, text: 'rotate the staging key', scope: null })], scope: null });
+    expect(box()).toHaveValue('');
+    expect(queue.bridge.act).not.toHaveBeenCalled();
+    await queue.push({ queues: [], returned: [returned({ ...elsewhere, cause: 'not_delivered', scope: 'store-b' })], scope: 'store-b' });
+    expect(box()).toHaveValue('also log the wait');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+  });
+
+  /* Only the sent words leave the box once the send went through: what the
+     user typed meanwhile stays. */
+  it('keeps what the user typed while the send was on its way', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    let answer: (outcome: Awaited<ReturnType<FactorySendQueueBridge['type']>>) => void = () => {};
+    queue.bridge.type.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await userEvent.type(box(), ' And the backoff?');
+    await act(async () => { answer({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'typed' }); });
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue(' And the backoff?');
+  });
+
+  it('keeps text that came back to the box while the send was on its way', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    queue.bridge.act.mockResolvedValue({ kind: 'taken' });
+    let answer: (outcome: Awaited<ReturnType<FactorySendQueueBridge['type']>>) => void = () => {};
+    queue.bridge.type.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await queue.push({ queues: [], returned: [returned({ cause: 'switched_accounts' })] });
+    expect(box()).toHaveValue('What is blocked?\nalso log the wait');
+    expect(queue.bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'take_returned', id: REC });
+    await act(async () => { answer({ kind: 'queued', id: 'rec_' + 'b'.repeat(32), agentName: 'Coordinator', reason: 'needs_you' }); });
+    await settle();
+    expect(box()).toHaveValue('also log the wait');
+  });
+
+  it('types once on a second Enter while the send is on its way', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const queue = fakeQueue();
+    let answer: (outcome: Awaited<ReturnType<FactorySendQueueBridge['type']>>) => void = () => {};
+    queue.bridge.type.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    await userEvent.type(box(), '{Enter}');
+    expect(queue.bridge.type).toHaveBeenCalledOnce();
+    await act(async () => { answer({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'typed' }); });
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue('');
   });
 
   it('puts a removed queued text back in the box with its line', async () => {

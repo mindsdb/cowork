@@ -883,7 +883,17 @@
       "hooks": "{agent} がいつ入力を受け付けられるか Cowork が分かるまで待ちます: {cause}。解決したら {agent} を再起動するか、「今すぐ送信」してください。",
       "restarted": "{agent} がタブで待機中になり、ダイアログがなくなるまで待ちます: {cause}。"
     },
+    "screen": {
+      "no_mirror": "{agent} が再起動するまで待ちます: Cowork はそのタブを読み取れません。{agent} を再起動するか、「Markdownとしてコピー」してください。",
+      "mirror_dropped": "{agent} が再起動するまで待ちます: Cowork は {agent} の画面のコピーを失いました。{agent} を再起動するか、「Markdownとしてコピー」してください。",
+      "host_gone": "{agent} が再起動するまで待ちます: タブを動かすプロセスが止まりました。{agent} を再起動するか、「Markdownとしてコピー」してください。",
+      "insert_unseen": "{agent} の入力の下に vim の -- INSERT -- が表示されるまで待ちます。そこで G、A を押すか、「Markdownとしてコピー」してください。表示されないままなら、Cowork は入力できません。",
+      "mode": "{agent} の入力がシェルモードの間は待ちます。そこで入力が空になるまで Ctrl+U を押してから Backspace を 1 回押すか、「Markdownとしてコピー」してください。",
+      "unrecognized": "Cowork が {agent} のタブで入力欄を見つけるまで待ちます。代わりに表示されているものに答えるか閉じるか、「Markdownとしてコピー」してください。",
+      "dialog": "{agent} のタブのダイアログが閉じるまで待ちます。そこで答えるか閉じるか、「Markdownとしてコピー」してください。"
+    },
     "sendNowOff": "権限または信頼のダイアログが開いている間、「今すぐ送信」はオフのままです。",
+    "sending": "送信中…",
     "actions": {
       "sendNow": "今すぐ送信",
       "sendAnyway": "このまま送信",

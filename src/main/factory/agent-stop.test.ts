@@ -523,7 +523,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       readAgent: async () => null,
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },
       wallClock: () => ENTERED_AT,
-      queue: { waiting: () => null, join: () => {} },
+      queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
     }).send;
     expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false }))
       .toEqual({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' });

@@ -883,7 +883,17 @@
       "hooks": "Cowork가 {agent}이(가) 언제 입력을 받을 수 있는지 알 수 있을 때까지 기다립니다: {cause}. 해결되면 {agent}을(를) 다시 시작하거나 지금 보내기를 사용하세요.",
       "restarted": "{agent}이(가) 탭에서 유휴 상태가 되고 열린 대화 상자가 없을 때까지 기다립니다: {cause}."
     },
+    "screen": {
+      "no_mirror": "{agent}이(가) 다시 시작될 때까지 기다립니다: Cowork가 탭을 읽을 수 없습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "mirror_dropped": "{agent}이(가) 다시 시작될 때까지 기다립니다: Cowork가 {agent} 화면의 사본을 잃었습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "host_gone": "{agent}이(가) 다시 시작될 때까지 기다립니다: 탭을 실행하는 프로세스가 멈췄습니다. {agent}을(를) 다시 시작하거나 Markdown으로 복사하세요.",
+      "insert_unseen": "{agent}의 입력 아래에 vim의 -- INSERT --가 보일 때까지 기다립니다. 그곳에서 G, A를 누르거나 Markdown으로 복사하세요. 끝내 보이지 않으면 Cowork는 입력할 수 없습니다.",
+      "mode": "{agent}의 입력이 셸 모드인 동안 기다립니다. 그곳에서 입력이 빌 때까지 Ctrl+U를 누른 뒤 Backspace를 한 번 누르거나 Markdown으로 복사하세요.",
+      "unrecognized": "Cowork가 {agent} 탭에서 입력 상자를 찾을 때까지 기다립니다. 그 자리에 표시된 것에 답하거나 닫거나 Markdown으로 복사하세요.",
+      "dialog": "{agent} 탭의 대화 상자가 닫힐 때까지 기다립니다. 그곳에서 답하거나 닫거나 Markdown으로 복사하세요."
+    },
     "sendNowOff": "권한 또는 신뢰 대화 상자가 열려 있는 동안에는 지금 보내기가 꺼져 있습니다.",
+    "sending": "보내는 중…",
     "actions": {
       "sendNow": "지금 보내기",
       "sendAnyway": "그래도 보내기",

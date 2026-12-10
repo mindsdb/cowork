@@ -843,7 +843,17 @@
       "hooks": "Aguarda até o Cowork saber quando {agent} recebe entradas: {cause}. Reinicie {agent} quando isso for resolvido, ou use Enviar agora.",
       "restarted": "Aguarda até {agent} ficar ocioso na aba dele, sem diálogos: {cause}."
     },
+    "screen": {
+      "no_mirror": "Aguarda até {agent} reiniciar: o Cowork não consegue ler a aba dele. Reinicie {agent}, ou Copiar como Markdown.",
+      "mirror_dropped": "Aguarda até {agent} reiniciar: o Cowork perdeu sua cópia da tela de {agent}. Reinicie {agent}, ou Copiar como Markdown.",
+      "host_gone": "Aguarda até {agent} reiniciar: o processo por trás da aba dele parou. Reinicie {agent}, ou Copiar como Markdown.",
+      "insert_unseen": "Aguarda até o -- INSERT -- do vim aparecer em {agent}. Aperte G e A ali, ou Copiar como Markdown. Se nunca aparecer, o Cowork não digita ali.",
+      "mode": "Aguarda enquanto a entrada de {agent} está no modo shell. Aperte Ctrl+U ali até esvaziá-la, e depois Backspace uma vez, ou Copiar como Markdown.",
+      "unrecognized": "Aguarda até o Cowork encontrar a caixa de entrada na aba de {agent}. Responda ou feche o que aparece no lugar dela, ou Copiar como Markdown.",
+      "dialog": "Aguarda até o diálogo na aba de {agent} fechar. Responda ou feche-o ali, ou Copiar como Markdown."
+    },
     "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
+    "sending": "Enviando…",
     "actions": {
       "sendNow": "Enviar agora",
       "sendAnyway": "Enviar mesmo assim",
@@ -861,7 +871,7 @@
       "not_delivered": "Não enviado: {agent} foi parado enquanto o Cowork digitava, e algumas destas palavras podem estar na entrada dele. Lá, pressione Ctrl+U até esvaziá-la e depois envie isto de novo."
     },
     "refusals": {
-      "command": "O Cowork não digita comandos. Digite-o no Terminal de {agent}.",
+      "command": "O Cowork não digita um comando. Digite-o no Terminal de {agent}.",
       "empty": "Não há nada para enviar.",
       "too_long": "É longo demais para o Cowork digitar em {agent}. Encurte e envie de novo.",
       "no_agent": "{agent} não está rodando em uma aba do Cowork, então o Cowork não pode digitar lá.",

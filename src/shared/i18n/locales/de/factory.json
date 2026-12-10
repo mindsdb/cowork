@@ -843,7 +843,17 @@
       "hooks": "Wartet, bis Cowork erkennt, wann {agent} Eingaben annimmt: {cause}. Starten Sie {agent} neu, sobald das behoben ist, oder wählen Sie Jetzt senden.",
       "restarted": "Wartet, bis {agent} in seinem Tab inaktiv ist und kein Dialog offen ist: {cause}."
     },
+    "screen": {
+      "no_mirror": "Wartet, bis {agent} neu startet: Cowork kann den Tab nicht lesen. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "mirror_dropped": "Wartet, bis {agent} neu startet: Cowork hat seine Kopie des Bildschirms von {agent} verloren. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "host_gone": "Wartet, bis {agent} neu startet: Der Prozess hinter dem Tab wurde beendet. Starten Sie {agent} neu, oder Als Markdown kopieren.",
+      "insert_unseen": "Wartet, bis unter der Eingabe von {agent} -- INSERT -- von vim steht. Drücken Sie dort G und A, oder Als Markdown kopieren. Erscheint es nie, kann Cowork dort nicht tippen.",
+      "mode": "Wartet, solange die Eingabe von {agent} im Shell-Modus ist. Leeren Sie sie dort mit Ctrl+U, dann einmal die Rücktaste, oder Als Markdown kopieren.",
+      "unrecognized": "Wartet, bis Cowork das Eingabefeld im Tab von {agent} findet. Beantworten oder schließen Sie, was an seiner Stelle steht, oder Als Markdown kopieren.",
+      "dialog": "Wartet, bis der Dialog im Tab von {agent} geschlossen ist. Beantworten oder schließen Sie ihn dort, oder Als Markdown kopieren."
+    },
     "sendNowOff": "„Jetzt senden“ bleibt aus, solange ein Berechtigungs- oder Vertrauensdialog offen ist.",
+    "sending": "Wird gesendet…",
     "actions": {
       "sendNow": "Jetzt senden",
       "sendAnyway": "Trotzdem senden",
@@ -861,7 +871,7 @@
       "not_delivered": "Nicht gesendet: {agent} wurde gestoppt, als Cowork tippte, und einige dieser Worte sind vielleicht in seiner Eingabe. Drücken Sie dort Ctrl+U, bis sie leer ist, und senden Sie dies dann erneut."
     },
     "refusals": {
-      "command": "Cowork gibt keine Befehle ein. Geben Sie ihn im Terminal von {agent} ein.",
+      "command": "Cowork gibt keinen Befehl ein. Geben Sie ihn im Terminal von {agent} ein.",
       "empty": "Es gibt nichts zu senden.",
       "too_long": "Das ist zu lang, als dass Cowork es in {agent} eingeben könnte. Kürzen Sie es und senden Sie es dann erneut.",
       "no_agent": "{agent} läuft in keinem Cowork-Tab, daher kann Cowork dort nichts eingeben.",

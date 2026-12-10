@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome,
+  SEND_QUEUE_EDIT_HOLD_MS, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
+  type SendTypeOutcome,
 } from './factory-send-queue';
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -52,12 +53,12 @@ describe('readSendTypeRequest', () => {
 });
 
 describe('readSendQueueAction', () => {
-  it.each(['send_now', 'send_anyway', 'remove'] as const)('reads %s on a tray send or a text send, and drops other fields', (action) => {
+  it.each(['send_now', 'send_anyway', 'edit_begin', 'edit_end', 'remove'] as const)('reads %s on a tray send or a text send, and drops other fields', (action) => {
     expect(readSendQueueAction({ action, id: 'ts_1', text: 'ignored' })).toEqual({ action, id: 'ts_1' });
     expect(readSendQueueAction({ action, id: RECORD })).toEqual({ action, id: RECORD });
   });
 
-  it.each(['send_now', 'send_anyway', 'remove'] as const)('refuses %s with no id, an empty id or an id that is not a string', (action) => {
+  it.each(['send_now', 'send_anyway', 'edit_begin', 'edit_end', 'remove'] as const)('refuses %s with no id, an empty id or an id that is not a string', (action) => {
     expect(readSendQueueAction({ action })).toBeNull();
     expect(readSendQueueAction({ action, id: '' })).toBeNull();
     expect(readSendQueueAction({ action, id: 7 })).toBeNull();
@@ -156,5 +157,14 @@ describe('the outcomes the window words', () => {
     expectTypeOf<SendReturnCause>().toEqualTypeOf<'removed_by_user' | 'restarted' | 'switched_accounts' | 'agent_ended' | 'not_delivered'>();
     expectTypeOf<Extract<SendTypeOutcome, { kind: 'failed' }>['failure']>().toEqualTypeOf<'not_main_frame' | 'unavailable' | 'not_delivered'>();
     expectTypeOf<Extract<SendQueueActionOutcome, { kind: 'failed' }>['failure']>().toEqualTypeOf<'not_main_frame' | 'unavailable'>();
+  });
+
+  it('marks an item a release types now, of either kind', () => {
+    expectTypeOf<QueuedItem['typing']>().toEqualTypeOf<boolean | undefined>();
+  });
+
+  it('answers an Edit box opening or closing with edit_held, and holds the checks ten minutes at most', () => {
+    expectTypeOf<Extract<SendQueueActionOutcome, { kind: 'edit_held' }>>().toEqualTypeOf<{ readonly kind: 'edit_held' }>();
+    expect(SEND_QUEUE_EDIT_HOLD_MS).toBe(600_000);
   });
 });

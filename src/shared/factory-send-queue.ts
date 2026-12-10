@@ -47,6 +47,9 @@ export interface QueuedTraySend {
   readonly queuedAt: string;
   /* What blocked it, when desktop main's screen check held it. */
   readonly screen?: ScreenBlocker;
+  /* True while a release types the item, until the typing's outcome
+     settles it; absent otherwise. The window offers no action on it then. */
+  readonly typing?: boolean;
 }
 /* A queued text send: the user's text waiting for a hosted tab. */
 export interface QueuedText {
@@ -60,6 +63,7 @@ export interface QueuedText {
   readonly reason: SendHoldReason;
   readonly queuedAt: string;
   readonly screen?: ScreenBlocker;
+  readonly typing?: boolean;
 }
 export type QueuedItem = QueuedTraySend | QueuedText;
 
@@ -80,11 +84,18 @@ export interface ReturnedText {
   readonly text: string;
   readonly cause: SendReturnCause;
   readonly returnedAt: string;
+  /* The Factory store whose queue the words left, as desktop main keys its
+     stores. Absent or null when desktop main doesn't say. */
+  readonly scope?: string | null;
 }
 /* Every hosted tab's queue and every text not yet back in its box. */
 export interface SendQueueSnapshot {
   readonly queues: readonly SendQueueView[];
   readonly returned: readonly ReturnedText[];
+  /* The Factory store the window shows, whose returned texts the snapshot
+     lists, keyed as ReturnedText's `scope`. Absent or null when desktop
+     main doesn't say. */
+  readonly scope?: string | null;
 }
 
 /* The window's text send to the hosted tab of `sessionId`. */
@@ -122,21 +133,31 @@ export type SendTypeOutcome =
 /* The user's action on a queued item, or the box taking returned text.
    `send_anyway` is offered only for `unsent_text`, `edit_text` only for a
    text send, and `edit_notes` only for a tray send, where each note's words
-   change and its quote stays. */
+   change and its quote stays. `edit_begin` says an Edit box opened on the
+   item, and `edit_end` that it saved, cancelled or closed: while any item of
+   a tab's queue is held for editing, desktop main runs no release check for
+   the tab, so the original words never type under an open editor. A hold
+   lapses SEND_QUEUE_EDIT_HOLD_MS after its `edit_begin`. The window sends a
+   save's `edit_text` or `edit_notes` before its `edit_end`. */
 export type SendQueueAction =
   | { readonly action: 'send_now'; readonly id: string }
   | { readonly action: 'send_anyway'; readonly id: string }
   | { readonly action: 'edit_text'; readonly id: string; readonly text: string }
   | { readonly action: 'edit_notes'; readonly id: string; readonly notes: readonly { readonly noteId: string; readonly note: string | null }[] }
+  | { readonly action: 'edit_begin'; readonly id: string }
+  | { readonly action: 'edit_end'; readonly id: string }
   | { readonly action: 'remove'; readonly id: string }
   | { readonly action: 'take_returned'; readonly id: string };
+/* How long an Edit box's hold on its tab's release checks lasts at most. */
+export const SEND_QUEUE_EDIT_HOLD_MS = 10 * 60_000;
 /* What an action came to. `removed` carries the text for a text send, which
    goes back to its box, and null for a tray send, whose notes go back to the
-   tray. */
+   tray. `edit_held` answers `edit_begin` and `edit_end` on a queued item. */
 export type SendQueueActionOutcome =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
   | { readonly kind: 'queued'; readonly reason: SendHoldReason; readonly screen?: ScreenBlocker }
   | { readonly kind: 'edited' }
+  | { readonly kind: 'edit_held' }
   | { readonly kind: 'removed'; readonly text: string | null }
   | { readonly kind: 'taken' }
   | { readonly kind: 'refused'; readonly refusal: SendRefusal }
@@ -213,6 +234,8 @@ export function readSendQueueAction(value: unknown): SendQueueAction | null {
   switch (action) {
     case 'send_now':
     case 'send_anyway':
+    case 'edit_begin':
+    case 'edit_end':
     case 'remove':
       return nonEmptyString(id) ? { action, id } : null;
     case 'take_returned':

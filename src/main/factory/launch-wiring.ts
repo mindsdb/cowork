@@ -50,7 +50,10 @@ import { managedSettingsDir } from '../coding-resume';
 import { accountDataRoot, coworkHome } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
-import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
+import {
+  activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
+  type FactoryEditScope,
+} from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
@@ -81,7 +84,7 @@ import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt, TypingClock } from './terminal-typing';
 import { createTrayTyping, readTraySendRequest, type TraySender } from './tray-send';
-import { createSendQueue, createSendQueueSidecar, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
+import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
@@ -90,6 +93,25 @@ export function launchSidecarTarget(): SidecarTarget | null {
   const generation = appSecretGeneration();
   const scope = factoryEditScope();
   if (!scope || !canEditFactoryStore(scope) || serverTrust() !== 'protected' || !isServerRunning() || generation === null) return null;
+  return { origin: getServerOrigin(), headers: { ...authHeader(), ...appSecretHeader() }, generation };
+}
+
+/* The sidecar this app started and handed its app secret, while it serves
+   the store a launcher scope (factoryLauncherScope) names, whatever the
+   account record names now, or null. A drain at a sign-out or a switch runs
+   after the record names the next account, and reaches the store its items
+   belong to through it. */
+export function storeSidecarTarget(scope: string | null): SidecarTarget | null {
+  const generation = appSecretGeneration();
+  const running = runningFactoryStore();
+  if (scope === null || !running || serverTrust() !== 'protected' || generation === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(scope);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed[0] !== running.owner || parsed[2] !== running.storeRoot) return null;
   return { origin: getServerOrigin(), headers: { ...authHeader(), ...appSecretHeader() }, generation };
 }
 
@@ -1123,16 +1145,24 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
     readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
     clock: TYPING_CLOCK,
-    queue: { waiting: (sessionId) => queue.waiting(sessionId), join: (send) => { queue.join(send); } },
+    queue: {
+      waiting: (sessionId) => queue.waiting(sessionId),
+      fence: () => queue.fence(),
+      join: (send, fence) => { queue.join(send, fence); },
+    },
+    quitting: factoryQuitting,
   });
   const queue = createSendQueue({
     sidecar: createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: launchSidecarTarget }),
+    storeSidecar: (scope) => createSendQueueSidecar({ fetch: (url, init) => fetch(url, init), sidecar: () => storeSidecarTarget(scope) }),
     typing,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
+    resumable: (sessionId) => currentLauncher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
     agentLastPoll: (sessionId) => wired.list.read(sessionId, false),
     clock: SEND_QUEUE_CLOCK,
     scope: factoryScopeKey,
     newRecordId: newSendRecordId,
+    newAttemptId: newReleaseAttemptId,
     push: pushSendQueue(mainWindow),
   });
   sendQueue = queue;
@@ -1158,8 +1188,8 @@ export async function reregisterFactoryAgentTokens(): Promise<void> {
    waits on and so waits on nothing here: the restore brings back the agents
    a quit, a crash or a sign-out stopped, the agent list posts to the new
    sidecar at once rather than at its next tick, and the send queue returns
-   the sends a quit or a crash left queued, at the first ready of this app
-   run only (send-queue.ts's startRead). The hook waits for none of them:
+   the sends a quit, a crash or a switch left queued, at the first ready of
+   each store in this app run (send-queue.ts's startRead). The hook waits for none of them:
    run() and kick() log their own failures and never reject. */
 export async function restoreFactoryAgents(): Promise<void> {
   void restore?.run();
@@ -1197,15 +1227,20 @@ export async function stopFactoryAgents(): Promise<void> {
    start brings it back. */
 export async function stopFactoryAgentsKeepingRows(): Promise<void> {
   /* Each queue drains first, while the sidecar still serves the account
-     whose sends they are. */
+     whose sends they are: the drain reaches that store through the running
+     sidecar, even when the account record already names the next account. */
   await sendQueue?.drainForSwitch();
   await launcher?.stopAll({ keepRows: true });
 }
 
 /* The organization switch's step when the switch fails after its agents
    stopped: the sidecar kept running, so a new restore pass brings them back.
-   It leaves alone every agent still running, and never rejects. */
+   It leaves alone every agent still running, and never rejects. The drain
+   before the stop left each queued text's words to its store's next start
+   read, which no sidecar ready runs now, so the send queue runs it here and
+   the words come back to their box in this run. */
 export function restoreFactoryAgentsAgain(): Promise<void> {
+  void sendQueue?.startRead().catch(() => diagnostic('main.factory.send-queue', 'WARNING', 'factory_send_queue_start_read_failed'));
   return restore?.again() ?? Promise.resolve();
 }
 

@@ -843,7 +843,17 @@
       "hooks": "Attend que Cowork sache quand {agent} reçoit une saisie : {cause}. Redémarrez {agent} une fois ce point réglé, ou choisissez Envoyer maintenant.",
       "restarted": "Attend que {agent} soit inactif dans son onglet, sans dialogue : {cause}."
     },
+    "screen": {
+      "no_mirror": "Attend que {agent} redémarre : Cowork ne peut pas lire son onglet. Redémarrez {agent}, ou Copier en Markdown.",
+      "mirror_dropped": "Attend que {agent} redémarre : Cowork a perdu sa copie de l’écran de {agent}. Redémarrez {agent}, ou Copier en Markdown.",
+      "host_gone": "Attend que {agent} redémarre : le processus derrière son onglet s’est arrêté. Redémarrez {agent}, ou Copier en Markdown.",
+      "insert_unseen": "Attend que le -- INSERT -- de vim s’affiche sous la saisie de {agent}. Tapez-y G puis A, ou Copier en Markdown. S’il n’apparaît jamais, Cowork ne peut pas y taper.",
+      "mode": "Attend tant que la saisie de {agent} est en mode shell. Videz-la avec Ctrl+U, puis faites un Retour arrière, ou Copier en Markdown.",
+      "unrecognized": "Attend que Cowork trouve la zone de saisie dans l’onglet de {agent}. Répondez à ce qui s’affiche à sa place ou fermez-le, ou Copier en Markdown.",
+      "dialog": "Attend la fermeture de la boîte de dialogue dans l’onglet de {agent}. Répondez-y ou fermez-la, ou Copier en Markdown."
+    },
     "sendNowOff": "Envoyer maintenant reste désactivé tant qu’une boîte de dialogue d’autorisation ou de confiance est ouverte.",
+    "sending": "Envoi…",
     "actions": {
       "sendNow": "Envoyer maintenant",
       "sendAnyway": "Envoyer quand même",

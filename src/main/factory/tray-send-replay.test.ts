@@ -1274,7 +1274,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     readAgent: async () => null,
     clock,
     wallClock: () => new Date(clock.now()),
-    queue: { waiting: () => null, join: () => {} },
+    queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
   }).send;
   const outcome = await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: replay.send_anyway ?? false });
   if (after?.key_screens) terminal.recordedKey(after.key_screens);

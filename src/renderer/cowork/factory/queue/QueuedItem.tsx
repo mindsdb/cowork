@@ -6,7 +6,7 @@
  * store, so the buttons wait, and the outcome shows, in every view of the
  * item at once.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import type { SendHoldReason, SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker } from '../../../../shared/factory-tray';
@@ -16,7 +16,7 @@ import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import type { WatchCause } from '../inbox/inboxModel';
 import { dialogHolds, FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES } from './queueModel';
-import { useSendQueue, type QueueNotice } from './sendQueueStore';
+import { useSendQueue, useSendQueueStore, type QueueNotice } from './sendQueueStore';
 import './send-queue.css';
 
 type Translate = (key: string, vars?: Record<string, unknown>) => string;
@@ -32,17 +32,20 @@ interface ReasonLineProps {
      snapshot (writerWatchCause): null at full watch, with no cause, and for
      an agent the snapshot doesn't list. */
   watchCause: WatchCause | null;
+  /* What desktop main's screen check saw when it held the item, if it did. */
+  screen?: ScreenBlocker | null;
   className?: string;
 }
 
 /* The line under a queued item that says why it waits (reasonLine). A watch
-   line names the cause in the words the agent's Agents row shows. */
-export function ReasonLine({ reason, agent, watchCause, className }: ReasonLineProps) {
+   line names the cause in the words the agent's Agents row shows, and a
+   screen check's hold names what the check saw. */
+export function ReasonLine({ reason, agent, watchCause, screen = null, className }: ReasonLineProps) {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
   const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
   return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>
-    {t(reasonLine(reason, watchCause), { agent, cause })}
+    {t(reasonLine(reason, watchCause, screen), { agent, cause })}
   </p>;
 }
 
@@ -74,6 +77,9 @@ interface QueuedActionsProps {
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
   onEdit: () => void;
+  /* The Edit button, which takes focus back when the item's editor closes
+     (useEditButton). */
+  editButton?: Ref<HTMLButtonElement>;
   /* The view's own runner, as the tray's Sent tab reads its lists again
      after an action. Without it the action goes to the store alone. */
   act?: QueueAct;
@@ -81,15 +87,16 @@ interface QueuedActionsProps {
 
 /* The item's buttons, in the boards' order: Send now or Send anyway, Copy
    as Markdown, Edit and Remove. Send now that a dialog holds off says why
-   on its button, which the wrapper shows on hover, since a disabled button
-   takes no pointer. */
-export function QueuedActions({ id, reason, screen, markdown, onEdit, act }: QueuedActionsProps) {
+   in a line after the buttons, which the button names as its description,
+   since a disabled button takes no focus or pointer. */
+export function QueuedActions({ id, reason, screen, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
+  const offLine = useId();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
   const offered = queueActions(reason);
-  const dialog = dialogHolds(reason, screen);
+  const dialog = Boolean(offered.sendNow) && dialogHolds(reason, screen);
   async function copy() {
     store.notice(id, null);
     const words = await markdown();
@@ -97,9 +104,7 @@ export function QueuedActions({ id, reason, screen, markdown, onEdit, act }: Que
     else store.notice(id, await copyText(words) ? { kind: 'copied' } : { kind: 'copy_failed' });
   }
   const sendNow = offered.sendNow && (dialog
-    ? <span className="inline-flex" title={t('sendQueue.sendNowOff')}>
-      <Button size="sm" disabled title={t('sendQueue.sendNowOff')}>{t('sendQueue.actions.sendNow')}</Button>
-    </span>
+    ? <Button size="sm" disabled aria-describedby={offLine}>{t('sendQueue.actions.sendNow')}</Button>
     : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => { void run({ action: 'send_now', id }); }}>
       {t('sendQueue.actions.sendNow')}
     </Button>);
@@ -109,9 +114,26 @@ export function QueuedActions({ id, reason, screen, markdown, onEdit, act }: Que
       {t('sendQueue.actions.sendAnyway')}
     </Button>}
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
-    <Button size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>
+    <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
+    {dialog && <span id={offLine} className="factory-send-queue__off">{t('sendQueue.sendNowOff')}</span>}
   </>;
+}
+
+/* The row's Edit button, which takes focus back when the item's editor
+   closes on Save or Cancel, as those buttons unmount with the editor and
+   focus would fall to the page. Focus the user moved elsewhere stays. */
+export function useEditButton(editing: boolean) {
+  const button = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(editing);
+  useLayoutEffect(() => {
+    const closed = wasEditing.current && !editing;
+    wasEditing.current = editing;
+    if (!closed) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || !active.isConnected) button.current?.focus();
+  }, [editing]);
+  return button;
 }
 
 /* Puts focus in the editor's first box when it opens. */
@@ -119,6 +141,18 @@ function useFocusOnOpen() {
   const first = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => { first.current?.focus(); }, []);
   return first;
+}
+
+/* Holds the item in desktop main's queue while its editor is open, so a
+   release check can't type the words the user is changing. The hold ends
+   when the editor closes, on Save, on Cancel, or when it unmounts. Save's
+   edit goes before the hold ends. */
+function useEditHold(id: string) {
+  const store = useSendQueueStore();
+  useEffect(() => {
+    store.editing(id, true);
+    return () => store.editing(id, false);
+  }, [store, id]);
 }
 
 function EditorButtons({ busy, canSave, onSave, onCancel }: { busy: boolean; canSave: boolean; onSave: () => void; onCancel: () => void }) {
@@ -147,6 +181,7 @@ export function QueuedTextEditor({ id, text, agent, onDone, act }: TextEditorPro
   const { store, state } = useSendQueue();
   const [draft, setDraft] = useState<string | null>(null);
   const field = useFocusOnOpen();
+  useEditHold(id);
   const value = draft ?? text;
   const busy = state.busy.has(id);
   async function save() {
@@ -187,6 +222,7 @@ export function QueuedNotesEditor({ id, notes, onDone, act }: NotesEditorProps) 
   const { store, state } = useSendQueue();
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
   const first = useFocusOnOpen();
+  useEditHold(id);
   const busy = state.busy.has(id);
   const changed = notes.flatMap(note => {
     const draft = drafts.get(note.note_id);

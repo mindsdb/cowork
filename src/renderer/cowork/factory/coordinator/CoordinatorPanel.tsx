@@ -22,6 +22,7 @@ import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
+import { getDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -65,13 +66,24 @@ type FootLine =
 
 /* Whether text that came back to a coordinator's box belongs in this
    panel's: it went to this coordinator, or to another of this project's,
-   as one that ended, or to one the Inbox no longer lists, whose text no
-   other panel would take. */
-function returnsHere(text: ReturnedText, sessionId: string | null, projectId: string, snapshot: InboxSnapshot | null): boolean {
+   as one that ended. Text for a coordinator the Inbox doesn't list, whose
+   text no other panel would take, comes here only when desktop main names
+   it as this store's (`storeScope`), so text that left another account's
+   or organization's queue never lands in this box. */
+function returnsHere(text: ReturnedText, sessionId: string | null, projectId: string, snapshot: InboxSnapshot | null,
+  storeScope: string | null | undefined): boolean {
   if (text.sessionId === sessionId) return true;
   if (snapshot === null) return false;
   const session = snapshot.sessions.find(candidate => candidate.session_id === text.sessionId);
-  return session ? session.project_id === projectId : true;
+  if (session) return session.project_id === projectId;
+  return storeScope != null && text.scope === storeScope;
+}
+
+/* Whether the box's draft already holds `words` on lines of their own, as
+   when the box kept the text of a send a quit cut short and the restart
+   gives the same words back. */
+function draftHolds(draft: string, words: string): boolean {
+  return `\n${draft.trim()}\n`.includes(`\n${words.trim()}\n`);
 }
 
 /* The messages area's lines, oldest first. */
@@ -139,19 +151,21 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
   const lines = loaded ? panelLines(loaded.started, loaded.replies) : [];
   const agent = writer('writers.coordinator');
   const failureMessage = t('coordinator.startFailed');
+  const draftKey = JSON.stringify(['factory-coordinator', storeKey, projectId]);
 
   /* Text that came back to a coordinator's box goes into this one's draft,
      after what the user typed, with the line of the last to come: what the
-     store holds when the panel opens, and what comes later. The store's
-     record that a box took it keeps any box from taking it twice, and the
-     take itself changes the store, so the check skips the changes it
-     makes. */
+     store holds when the panel opens, and what comes later. Words the draft
+     already holds are taken and not added again. The store's record that a
+     box took it keeps any box from taking it twice, and the take itself
+     changes the store, so the check skips the changes it makes. */
   useEffect(() => {
     let live = true;
     let checking = false;
     const check = () => {
       if (!live || checking) return;
-      const back = returnedTo(queue.getState(), 'dock').filter(text => returnsHere(text, sessionId, projectId, snapshot));
+      const state = queue.getState();
+      const back = returnedTo(state, 'dock').filter(text => returnsHere(text, sessionId, projectId, snapshot, state.snapshot.scope));
       if (back.length === 0) return;
       checking = true;
       try {
@@ -159,7 +173,11 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       } finally {
         checking = false;
       }
-      setPrefill(current => ({ text: back.map(text => text.text).join('\n'), bump: (current?.bump ?? 0) + 1, append: true }));
+      const draft = getDraft(draftKey);
+      const added = back.filter(text => !draftHolds(draft, text.text));
+      if (added.length > 0) {
+        setPrefill(current => ({ text: added.map(text => text.text).join('\n'), bump: (current?.bump ?? 0) + 1, append: true }));
+      }
       const last = back[back.length - 1];
       setFootLine({ kind: 'returned', cause: last.cause, agent: last.agentName });
     };
@@ -169,7 +187,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       live = false;
       stop();
     };
-  }, [queue, sessionId, projectId, snapshot]);
+  }, [queue, sessionId, projectId, snapshot, draftKey]);
 
   /* Send: the box empties once desktop main typed or queued the text. A
      refusal or failure keeps the text in the box, with its line here, since
@@ -326,7 +344,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
       <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta
-        draftKey={JSON.stringify(['factory-coordinator', storeKey, projectId])}
+        draftKey={draftKey}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
           <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={flexibleUltracode}

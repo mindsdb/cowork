@@ -843,7 +843,17 @@
       "hooks": "Espera hasta que Cowork sepa cuándo {agent} recibe entradas: {cause}. Reinicia {agent} cuando eso se resuelva, o pulsa Enviar ahora.",
       "restarted": "Espera hasta que {agent} esté inactivo en su pestaña, sin diálogos: {cause}."
     },
+    "screen": {
+      "no_mirror": "Espera hasta que {agent} se reinicie: Cowork no puede leer su pestaña. Reinicia {agent}, o Copiar como Markdown.",
+      "mirror_dropped": "Espera hasta que {agent} se reinicie: Cowork perdió su copia de la pantalla de {agent}. Reinicia {agent}, o Copiar como Markdown.",
+      "host_gone": "Espera hasta que {agent} se reinicie: el proceso detrás de su pestaña se detuvo. Reinicia {agent}, o Copiar como Markdown.",
+      "insert_unseen": "Espera hasta que se vea el -- INSERT -- de vim bajo la entrada de {agent}. Pulsa ahí G y luego A, o Copiar como Markdown. Si nunca aparece, Cowork no puede escribir ahí.",
+      "mode": "Espera mientras la entrada de {agent} esté en modo shell. Pulsa ahí Ctrl+U hasta vaciarla y luego un Retroceso, o Copiar como Markdown.",
+      "unrecognized": "Espera hasta que Cowork encuentre el cuadro de entrada en la pestaña de {agent}. Responde o cierra lo que aparece en su lugar, o Copiar como Markdown.",
+      "dialog": "Espera hasta que se cierre el diálogo en la pestaña de {agent}. Respóndelo o ciérralo ahí, o Copiar como Markdown."
+    },
     "sendNowOff": "Enviar ahora sigue desactivado mientras haya abierto un diálogo de permiso o de confianza.",
+    "sending": "Enviando…",
     "actions": {
       "sendNow": "Enviar ahora",
       "sendAnyway": "Enviar de todos modos",
@@ -861,7 +871,7 @@
       "not_delivered": "No enviado: {agent} se detuvo mientras Cowork escribía, y puede que algunas de estas palabras estén en su entrada. Allí, pulsa Ctrl+U hasta vaciarla y luego vuelve a enviar esto."
     },
     "refusals": {
-      "command": "Cowork no escribe comandos. Escríbelo en el Terminal de {agent}.",
+      "command": "Cowork no escribe un comando. Escríbelo en el Terminal de {agent}.",
       "empty": "No hay nada que enviar.",
       "too_long": "Es demasiado largo para que Cowork lo escriba en {agent}. Acórtalo y vuelve a enviarlo.",
       "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork, así que Cowork no puede escribir ahí.",

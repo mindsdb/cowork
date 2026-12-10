@@ -1,7 +1,9 @@
 /*
  * A hosted tab's queue: "Queued for {agent}:" and each waiting item, oldest
  * first, under the agent's row in Agents, at the foot of its Terminal, and
- * in the coordinator's panel. It shows nothing while the queue is empty.
+ * in the coordinator's panel. It shows nothing while the queue is empty. An
+ * item a release types now reads "Sending…" and offers no action, and an
+ * editor already open on it stays.
  */
 import { useId, useState } from 'react';
 import type { TraySendRowNote } from '../../../../shared/factory-contract';
@@ -11,20 +13,32 @@ import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
 import { trayMarkdown } from '../library/trayMarkdown';
 import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine } from './QueuedItem';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton } from './QueuedItem';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
 import './send-queue.css';
 
 const NOTES_TIMEOUT_MS = 10_000;
+/* How long a read that finds the send `sending` waits before it reads the
+   sends list again. */
+const NOTES_RETRY_MS = 500;
 
 /* A queued tray send's notes, read from the sidecar's sends list, which
-   holds them while the send waits. Null when the read fails or the send
-   left the queue. */
+   holds them while the send waits. A release check moves the send to
+   `sending`, which lists no notes, until desktop main holds it again or
+   types it, so a read that finds it `sending` reads again. Null when a read
+   fails, the send left the queue, or it stays `sending` past the read's
+   time. */
 async function queuedNotes(pageId: string, sendId: string): Promise<readonly TraySendRowNote[] | null> {
+  const signal = AbortSignal.timeout(NOTES_TIMEOUT_MS);
   try {
-    const sends = await listTraySends(pageId, AbortSignal.timeout(NOTES_TIMEOUT_MS));
-    const send = sends.find(candidate => candidate.send_id === sendId);
-    return send && send.state === 'queued' ? send.notes : null;
+    for (;;) {
+      const sends = await listTraySends(pageId, signal);
+      const send = sends.find(candidate => candidate.send_id === sendId);
+      if (send?.state === 'queued') return send.notes;
+      if (send?.state !== 'sending') return null;
+      await new Promise(resolve => { setTimeout(resolve, NOTES_RETRY_MS); });
+      signal.throwIfAborted();
+    }
   } catch {
     return null;
   }
@@ -35,6 +49,8 @@ function QueueRow({ item, store, watchCause }: { item: QueuedItemRecord; store: 
   /* Edit's state: closed, a text send's editor, or a tray send's editor
      over the notes read when Edit was pressed. */
   const [editing, setEditing] = useState<'text' | readonly TraySendRowNote[] | null>(null);
+  const editButton = useEditButton(editing !== null);
+  const typing = item.typing === true;
   const agent = item.agentName;
   const words = item.kind === 'text' ? item.text : item.summary;
   const lineLabel = (line: number) => t('sendQueue.lineLink', { line });
@@ -56,15 +72,18 @@ function QueueRow({ item, store, watchCause }: { item: QueuedItemRecord; store: 
     else store.notice(item.id, { kind: 'notes_unread' });
   }
 
-  return <li data-queued-id={item.id} data-reason={item.reason}>
+  return <li data-queued-id={item.id} data-reason={item.reason} data-typing={typing ? '' : undefined}>
     <div className="code-prompt-queue__item">
       <p title={words}><q>{words}</q></p>
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
-      {editing === null && <div className="code-prompt-queue__actions">
-        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown} onEdit={() => { void edit(); }} />
+      {editing === null && !typing && <div className="code-prompt-queue__actions">
+        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown} onEdit={() => { void edit(); }}
+          editButton={editButton} />
       </div>}
     </div>
-    <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} />
+    {typing
+      ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
+      : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} />}
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'
