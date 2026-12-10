@@ -3936,6 +3936,12 @@ describe('a Codex tab', () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, permission_pick: null }), 41);
   });
 
+  it("keeps a Codex tab's settings empty when the sidecar names a memory folder, which only Claude Code reads", async () => {
+    const { h, launcher } = codexHarness({ answer: { auto_memory_directory: '/Users/me/notes/claude-memory' } });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings).toEqual({});
+  });
+
   it('passes the ask-first pick and the Linear and GitHub prompts in the trust step too', async () => {
     const { h, launcher } = codexHarness({ codex: codexDeps({ trusted: false }), answer: { ask_first: true } });
     expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
