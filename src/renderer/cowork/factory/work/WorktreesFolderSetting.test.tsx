@@ -47,22 +47,22 @@ it('refreshes both project rows when the default changes, preserves a project ov
   const a = within(screen.getByRole('region', { name: 'A' }));
   const b = within(screen.getByRole('region', { name: 'B' }));
   expect(await all.findByText('Cowork’s data folder')).toBeVisible();
-  expect(await a.findByText('Folder: Cowork’s data folder (the default)')).toBeVisible();
+  expect(await a.findByText(/^Folder: Cowork’s data folder/)).toHaveTextContent('Folder: Cowork’s data folder (the default)');
   pick.mockResolvedValueOnce({ ok: true, path: '/alias' });
   fireEvent.click(all.getByRole('button', { name: 'Change folder…' }));
-  expect(await b.findByText('Folder: /worktrees (the default)')).toBeVisible();
-  expect(await a.findByText('Folder: /worktrees (the default)')).toBeVisible();
+  expect((await b.findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
+  expect((await a.findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
   pick.mockResolvedValueOnce({ ok: true, path: '/alpha' });
   fireEvent.click(a.getByRole('button', { name: 'Change folder…' }));
-  expect(await a.findByText('Folder: /alpha')).toBeVisible();
+  expect((await a.findByText('/alpha')).parentElement).toHaveTextContent('Folder: /alpha');
   fireEvent.click(all.getByRole('button', { name: 'Use Cowork’s data folder' }));
-  expect(await b.findByText('Folder: Cowork’s data folder (the default)')).toBeVisible();
-  expect(a.getByText('Folder: /alpha')).toBeVisible();
+  expect(await b.findByText(/^Folder: Cowork’s data folder/)).toHaveTextContent('Folder: Cowork’s data folder (the default)');
+  expect((a.getByText('/alpha')).parentElement).toHaveTextContent('Folder: /alpha');
   view.unmount();
   render(<WorktreesFolderSetting projectId="alpha" />);
-  expect(await screen.findByText('Folder: /alpha')).toBeVisible();
+  expect((await screen.findByText('/alpha')).parentElement).toHaveTextContent('Folder: /alpha');
   fireEvent.click(screen.getByRole('button', { name: 'Use the default' }));
-  expect(await screen.findByText('Folder: Cowork’s data folder (the default)')).toBeVisible();
+  expect(await screen.findByText(/^Folder: Cowork’s data folder/)).toHaveTextContent('Folder: Cowork’s data folder (the default)');
   expect(writes).toEqual([
     { url: globalRoute, folder: '/alias' }, { url: projectRoute, folder: '/alpha' },
     { url: globalRoute, folder: null }, { url: projectRoute, folder: null },
@@ -84,7 +84,7 @@ it.each([
   view.rerender(<WorktreesFolderSetting projectId="alpha" />);
   fireEvent.click(await screen.findByRole('button', { name: 'Change folder…' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(message);
-  expect(screen.getByText('Folder: /previous (the default)')).toBeVisible();
+  expect((screen.getByText('/previous')).parentElement).toHaveTextContent('Folder: /previous (the default)');
 });
 
 it('sends nothing for a canceled pick or a picker opened for a project the user has since left', async () => {

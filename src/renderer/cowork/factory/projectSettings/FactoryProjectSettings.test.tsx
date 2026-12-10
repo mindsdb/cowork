@@ -141,7 +141,7 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     const factory = within(dialog).getByRole('group', { name: 'Factory' });
     expect(within(factory).getByText('Worktrees')).toBeVisible();
     expect(within(factory).getByText('Always on')).toBeVisible();
-    expect(await within(factory).findByText('Folder: /worktrees (the default)')).toBeVisible();
+    expect((await within(factory).findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
     expect(within(factory).getByText('Each agent that edits code works in its own worktree and branch. Cowork removes them when the work item closes.')).toBeVisible();
     expect(within(factory).queryByRole('switch')).toBeNull();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);

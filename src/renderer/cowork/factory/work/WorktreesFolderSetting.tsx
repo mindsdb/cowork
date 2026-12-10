@@ -85,13 +85,17 @@ function FolderRow({ projectId, disabled }: Props) {
   const title = t('projectSettings.worktrees');
   const path = stored?.folder ?? stored?.default_folder;
   const value = path ?? t('worktreesFolder.cowork');
+  // Keep translator-defined word order while setting filesystem paths in monospace.
+  const slot = '\uFFFC';
+  const [before, after] = global ? [] : t(stored?.folder == null ? 'worktreesFolder.inherited' : 'worktreesFolder.own', { folder: slot }).split(slot);
   const readError = readFailed && !stored && <div className="flex items-center gap-2">
-    <span role="alert" className="text-xs text-danger">{t('worktreesFolder.readFailed')}</span>
+    <span role="alert" className="text-xs text-danger-text">{t('worktreesFolder.readFailed')}</span>
     <Button size="sm" variant="subtle" onClick={() => setRevision(current => current + 1)}>{t('startBox.retry')}</Button>
   </div>;
-  const controls = stored && <div className="flex min-w-0 flex-col items-start gap-2">
-    <p className={'m-0 break-all text-sm ' + (path ? 'font-mono text-ink' : 'text-ink')}>
-      {global ? value : t(stored.folder === null ? 'worktreesFolder.inherited' : 'worktreesFolder.own', { folder: value })}
+  const controls = stored && <div className={'flex min-w-0 flex-col items-start ' + (global ? 'gap-2' : 'gap-1.5')}>
+    <p className={'m-0 [overflow-wrap:anywhere] ' + (global ? 'text-sm text-ink' : 'text-xs text-ink-2')}>
+      {before}{path ? <code className={global ? 'font-mono text-[12px]' : 'font-mono text-[11.5px]'}>{path}</code> : value}
+      {after && <span className="text-ink-3">{after}</span>}
     </p>
     <div className="flex flex-wrap items-center gap-1.5">
       <Button size="sm" disabled={disabled || busy} onClick={() => void change(false)}>{t('worktreesFolder.change')}</Button>
@@ -99,7 +103,7 @@ function FolderRow({ projectId, disabled }: Props) {
         {t(global ? 'worktreesFolder.resetGlobal' : 'worktreesFolder.resetProject')}
       </Button>}
     </div>
-    {issue && <p className="m-0 text-xs text-danger" role="alert">{t(issue)}</p>}
+    {issue && <p className={'m-0 text-danger-text ' + (global ? 'text-sm' : 'text-xs')} role="alert">{t(issue)}</p>}
   </div>;
 
   if (global) {
@@ -117,6 +121,6 @@ function FolderRow({ projectId, disabled }: Props) {
       <span className="shrink-0 text-xs text-ink-3">{t('projectSettings.worktreesAlwaysOn')}</span>
     </div>
     <p className="m-0 mt-1 text-xs text-ink-3">{t('projectSettings.worktreesDetail')}</p>
-    {(controls || readError) && <div className="mt-2">{controls || readError}</div>}
+    {(controls || readError) && <div className="mt-1.5">{controls || readError}</div>}
   </div>;
 }

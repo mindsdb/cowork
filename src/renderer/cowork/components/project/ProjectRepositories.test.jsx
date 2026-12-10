@@ -137,7 +137,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     const { rerender } = render(pane(false));
     const dialog = await openDialog(user);
     expect(await within(dialog).findByText('1 kind differs from your own.')).toBeVisible();
-    expect(await within(dialog).findByText('Folder: /worktrees (the default)')).toBeVisible();
+    expect((await within(dialog).findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
     await setBranch(user, dialog, 'api', 'staging');
     await user.click(within(dialog).getByRole('button', { name: 'Edit for this project' }));
     expect(onOpenProjectKinds).toHaveBeenCalledExactlyOnceWith(project.id);
