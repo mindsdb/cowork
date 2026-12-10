@@ -1455,14 +1455,21 @@
       "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort.",
       "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
     },
+    "windowExhausted": {
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntil": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort.",
+      "bodyUntilMember": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen, oder warten Sie bis {time}, und fahren Sie dann in dieser Aufgabe fort."
+    },
     "windowBalanceOff": {
-      "title": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
-      "body": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
-      "bodyMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "title": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht",
+      "body": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
       "bodyUntilMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
-      "bodyFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
-      "bodyFundsMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "bodyFunds": "Pausiert, bis wieder mehr verfügbar ist. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyFundsMember": "Pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
       "bodyUntilFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },

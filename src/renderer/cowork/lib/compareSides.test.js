@@ -385,8 +385,8 @@ describe('compareCreditNotice', () => {
   });
 
   it('blocks on a used-up plan window with an empty wallet, not on one the wallet carries', () => {
-    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Paused.' };
-    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: '5-hour allowance used up', body: 'Continuing.' };
+    const windowOut = { kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Paused.' };
+    const onWallet = { kind: 'window_on_wallet', tone: 'info', title: 'Session limit used up', body: 'Continuing.' };
     expect(compareCreditNotice([windowOut, null])).toMatchObject({ kind: 'window_exhausted', blocks: true });
     expect(compareCreditNotice([onWallet, null])).toMatchObject({ kind: 'window_on_wallet', blocks: false });
   });

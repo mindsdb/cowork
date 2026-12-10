@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} non può essere usato finché un proprietario o un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.} other {{model} non può essere usato finché un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.}}} other {{scope, select, org {I modelli a pagamento non possono essere usati finché un proprietario o un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.} other {I modelli a pagamento non possono essere usati finché un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
+        "usedUpTitle": "{window, select, 7d {Limite settimanale esaurito} other {Limite di sessione esaurito}}",
         "onWallet": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "onWalletIfOn": "Le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "onWalletWithTime": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "pausedBalanceOffFundsWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
         "pausedBalanceOffFundsWithTimeMember": "Le attività del tuo piano sono in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
-        "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+        "lowTitle": "Resta il {percent} del limite {window, select, 7d {settimanale} other {di sessione}}",
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "lowThenWalletIfOn": "Dopo, le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
         "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",

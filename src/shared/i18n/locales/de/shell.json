@@ -581,7 +581,9 @@
       "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
       "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
       "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
-      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
+      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}",
+      "planLimitSpent": "Ihr Planlimit ist vorerst aufgebraucht",
+      "planLimitSpentAt": "Ihr Planlimit: mehr verfügbar um {time}"
     },
     "pausedUntil": "Aufgaben pausieren bis {time}.",
     "paused": "Aufgaben sind vorerst pausiert.",

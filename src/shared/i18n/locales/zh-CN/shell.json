@@ -581,7 +581,9 @@
       "outsidePlan": "此模型不在你的套餐中",
       "outsideFree": "此模型不在免费额度中",
       "limitSpent": "你的额度暂时已用完",
-      "limitSpentAt": "你的额度：{time} 有更多可用"
+      "limitSpentAt": "你的额度：{time} 有更多可用",
+      "planLimitSpent": "你的套餐限额暂时已用完",
+      "planLimitSpentAt": "套餐限额：{time} 有更多可用"
     },
     "pausedUntil": "任务将暂停到 {time}。",
     "paused": "任务暂时已暂停。",

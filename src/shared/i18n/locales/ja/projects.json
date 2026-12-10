@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
+        "usedUpTitle": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
         "onWallet": "さらに利用可能になるまで、API 料金で残高から続行します。",
         "onWalletIfOn": "請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "onWalletWithTime": "{time}にさらに利用可能になるまで、API 料金で残高から続行します。",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "さらに利用可能になるまで、プランのタスクは一時停止しています。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
         "pausedBalanceOffFundsWithTime": "{time} まで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにして残高を追加してください。",
         "pausedBalanceOffFundsWithTimeMember": "{time}まで、プランでのタスクは一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
-        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+        "lowTitle": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
         "lowThenWallet": "その後は、さらに利用可能になるまでタスクは API 料金で残高から続行します。",
         "lowThenWalletIfOn": "その後は、請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "lowThenWalletWithTime": "その後は、{time}にさらに利用可能になるまでタスクは API 料金で残高から続行します。",

@@ -581,7 +581,9 @@
       "outsidePlan": "このモデルはプランに含まれていません",
       "outsideFree": "このモデルは無料枠に含まれていません",
       "limitSpent": "現在、利用枠を使い切っています",
-      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+      "limitSpentAt": "利用枠: {time}にさらに利用可能",
+      "planLimitSpent": "現在、プランの上限に達しています",
+      "planLimitSpentAt": "プランの上限: {time}にさらに利用可能"
     },
     "pausedUntil": "{time}までタスクは一時停止します。",
     "paused": "現在、タスクは一時停止しています。",

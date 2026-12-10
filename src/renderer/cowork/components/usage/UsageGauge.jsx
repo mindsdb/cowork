@@ -80,7 +80,10 @@ function useGaugeCopy() {
     if (gauge.reason === 'no_allowance') return t('usageGauge.reason.noAllowance');
     if (gauge.reason === 'outside_plan') return t(gauge.tier === 'free' ? 'usageGauge.reason.outsideFree' : 'usageGauge.reason.outsidePlan');
     if (gauge.reason === 'limit_spent') {
-      return gauge.time ? t('usageGauge.reason.limitSpentAt', { time: gauge.time }) : t('usageGauge.reason.limitSpent');
+      // Free keeps the allowance's name even when auth sends it windows.
+      const plan = gauge.tier !== 'free';
+      if (gauge.time) return t(plan ? 'usageGauge.reason.planLimitSpentAt' : 'usageGauge.reason.limitSpentAt', { time: gauge.time });
+      return t(plan ? 'usageGauge.reason.planLimitSpent' : 'usageGauge.reason.limitSpent');
     }
     return '';
   }

@@ -581,7 +581,9 @@
       "outsidePlan": "This model isn't in your plan",
       "outsideFree": "This model isn't in the free allowance",
       "limitSpent": "Your allowance is used up for now",
-      "limitSpentAt": "Your allowance: more available at {time}"
+      "limitSpentAt": "Your allowance: more available at {time}",
+      "planLimitSpent": "Your plan limit is used up for now",
+      "planLimitSpentAt": "Your plan limit: more available at {time}"
     },
     "pausedUntil": "Tasks pause until {time}.",
     "paused": "Tasks are paused for now.",
