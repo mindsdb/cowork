@@ -615,11 +615,12 @@ export default function DocPane({
             ]}
           />
         )}
-        {/* The artifact viewer's ⋯ menu, hidden in org mode as the viewer's is. */}
-        {doc && card && !orgMode && (
+        {/* The artifact viewer's ⋯ menu, in every mode. The server sends the
+            card to the doc's owner only, and a delete needs it. */}
+        {doc && (
           <MoreActionsMenu
             canManage={editable}
-            deleteDisabled={deletion.busy || !!pub.busy}
+            deleteDisabled={!card || deletion.busy || !!pub.busy}
             onDelete={deletion.request}
             triggerClassName="doc-iconbtn"
           />

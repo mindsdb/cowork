@@ -461,6 +461,7 @@
     "moreWaysToOpen": "その他の開き方",
     "artifactActions": "アーティファクトの操作",
     "moreActions": "その他の操作",
+    "deleteOwnerOnlyHint": "オーナーのみ",
     "reloadPreview": "プレビューを再読み込み",
     "close": "閉じる",
     "unsharedChangesHint": "共有リンクには以前のバージョンが表示されています。変更を公開するには、［共有］の［更新］を使ってください。",

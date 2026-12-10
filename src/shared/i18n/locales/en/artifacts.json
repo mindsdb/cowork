@@ -461,6 +461,7 @@
     "moreWaysToOpen": "More ways to open",
     "artifactActions": "Artifact actions",
     "moreActions": "More actions",
+    "deleteOwnerOnlyHint": "Owner only",
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",

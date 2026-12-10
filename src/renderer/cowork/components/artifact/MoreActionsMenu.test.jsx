@@ -31,8 +31,26 @@ describe('MoreActionsMenu', () => {
     expect(within(menu).queryByRole('separator')).toBeNull();
   });
 
-  it('draws no button with nothing to offer', () => {
-    render(<MoreActionsMenu canManage={false} onDelete={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
+  it('shows Delete disabled, saying why, to someone who may not manage the artifact', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    render(<MoreActionsMenu items={[reload]} canManage={false} onDelete={onDelete} />);
+    const menu = await openMenu(user);
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Reload preview', 'DeleteOwner only']);
+    const del = within(menu).getByRole('menuitem', { name: 'Delete' });
+    expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).toHaveTextContent('Owner only');
+    expect(del).toHaveAttribute('title', 'Only the artifact owner can delete it.');
+    await user.click(del);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('gives no reason when Delete is only busy', async () => {
+    const user = userEvent.setup();
+    render(<MoreActionsMenu canManage deleteDisabled onDelete={vi.fn()} />);
+    const del = within(await openMenu(user)).getByRole('menuitem', { name: 'Delete' });
+    expect(del).toHaveAttribute('aria-disabled', 'true');
+    expect(del).toHaveTextContent(/^Delete$/);
+    expect(del).not.toHaveAttribute('title');
   });
 });

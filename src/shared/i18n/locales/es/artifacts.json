@@ -461,6 +461,7 @@
     "moreWaysToOpen": "Más formas de abrir",
     "artifactActions": "Acciones del artefacto",
     "moreActions": "Más acciones",
+    "deleteOwnerOnlyHint": "Solo el dueño",
     "reloadPreview": "Recargar vista previa",
     "close": "Cerrar",
     "unsharedChangesHint": "El enlace compartido muestra una versión anterior. Usa Actualizar en Compartir para publicar los cambios.",
