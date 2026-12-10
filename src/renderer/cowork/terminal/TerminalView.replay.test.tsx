@@ -10,7 +10,9 @@ import type { TerminalChunk, TerminalPage } from '../../../shared/factory-launch
  * the way a Terminal that mounts again draws it: the agent counted n=1..300
  * while its pty went from 120 columns to 60 and back, then m=1..100 while it
  * went to 20 rows and back. A replay at another size than the one claude drew
- * at loses lines and draws two lines on one row (ENG-5311).
+ * at loses lines and draws two lines on one row (ENG-5311). Claude Code's
+ * own redraw on a resize repeats a few lines at the screen's top edge in any
+ * terminal, so the replay must match a terminal that took the output live.
  */
 
 const view = vi.hoisted(() => ({ cols: 120, rows: 32, terminal: null as HeadlessTerminal | null }));
@@ -91,10 +93,31 @@ function damage(text: string[]) {
   return result;
 }
 
+/* A terminal that took the run live, resized as the pty was before each
+   chunk, then fitted to the view's size. */
+async function live(cols: number, rows: number): Promise<string[]> {
+  const headless = await import('@xterm/headless');
+  const Base = (headless.Terminal ?? (headless as unknown as { default: typeof headless }).default.Terminal);
+  const first = fixture.chunks[0];
+  const terminal = new Base({ cols: first.cols, rows: first.rows, scrollback: 100_000, allowProposedApi: true });
+  for (const chunk of fixture.chunks) {
+    if (chunk.cols !== terminal.cols || chunk.rows !== terminal.rows) terminal.resize(chunk.cols, chunk.rows);
+    await new Promise<void>(resolve => terminal.write(chunk.data, resolve));
+  }
+  terminal.resize(cols, rows);
+  return trimmed(lines(terminal));
+}
+
+function trimmed(text: string[]): string[] {
+  const out = text.map(line => line.trimEnd());
+  while (out.length > 0 && out[out.length - 1] === '') out.pop();
+  return out;
+}
+
 beforeEach(() => { view.terminal = null; });
 
 describe('TerminalView replay of a Claude Code run', () => {
-  it.each([[60, 32], [120, 32], [100, 24]])('keeps every line, one to a row, when it mounts again at %ix%i', async (cols, rows) => {
+  it.each([[60, 32], [120, 32], [100, 24]])('keeps every line, one to a row, as the live terminal shows it, when it mounts again at %ix%i', async (cols, rows) => {
     view.cols = cols;
     view.rows = rows;
     const items = fixture.chunks.map((chunk, index) => ({ seq: index + 1, data: chunk.data, size: { cols: chunk.cols, rows: chunk.rows } }));
@@ -103,5 +126,6 @@ describe('TerminalView replay of a Claude Code run', () => {
     await waitFor(() => expect(terminal.resize).toHaveBeenCalled());
     expect(terminal.resize).toHaveBeenLastCalledWith(cols, rows);
     expect(damage(lines(view.terminal!))).toEqual({ n: { missing: [], doubled: [] }, m: { missing: [], doubled: [] } });
+    expect(trimmed(lines(view.terminal!))).toEqual(await live(cols, rows));
   });
 });
