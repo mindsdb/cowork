@@ -26,6 +26,7 @@ import Button from '../../components/ui/Button';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
@@ -319,7 +320,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       </>}
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
-      <SendQueueList sessionId={sessionId} />
+      <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} />
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta
         draftKey={JSON.stringify(['factory-coordinator', storeKey, projectId])}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">

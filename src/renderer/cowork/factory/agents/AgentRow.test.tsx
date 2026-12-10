@@ -428,6 +428,22 @@ describe("an agent's queue under its row", () => {
     expect(within(list).getByRole('textbox', { name: 'Queued text for Build' })).toHaveValue('also log the wait');
   });
 
+  /* Below full watch the item may wait until the user acts, so its line
+     names the row's watch cause in the row's own words. */
+  it.each([
+    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'trust_declined' },
+      'Waits until Cowork can tell when Build takes input: its folder isn’t trusted. Restart Build once that’s fixed, or Send now.'],
+    ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
+      'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
+    ['full watch', { watch_level: 'full', watch_cause: null }, 'Waits until Build can take text.'],
+  ] as const)('says why a no_input_state item waits under a row at %s', async (_label, fields, line) => {
+    const store = storeWith({ queues: [{ sessionId: 'n1', agentName: 'Build', items: [queued(OLDER, 'n1', 'also log the wait')] }], returned: [] });
+    render(<SendQueueStoreProvider value={store}>{rowOf({ ...build, ...fields })}</SendQueueStoreProvider>);
+    await settle();
+    const list = screen.getByRole('region', { name: 'Queued for Build:' });
+    expect(within(list).getByText(line)).toBeVisible();
+  });
+
   it("shows no queue under a row whose tab holds none, and the coordinator's own under its row", async () => {
     const store = storeWith({
       queues: [{ sessionId: 'coord', agentName: 'Coordinator', items: [queued(OLDER, 'coord', 'check the release notes')] }],

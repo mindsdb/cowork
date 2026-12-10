@@ -180,7 +180,7 @@ export function AgentRow({
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className={cn(LINE, 'text-ink-3')} />
-    <SendQueueList sessionId={agent.session_id} className={QUEUE} />
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }
 
@@ -232,6 +232,6 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, onOpen }: Coor
     actions={onOpen && <Button size="sm" aria-label={t('coordinator.openLabel', { details: picks || agent.name })}
       onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}>
     {records && <div className={RECORDS_LINE}>{records}</div>}
-    <SendQueueList sessionId={agent.session_id} className={QUEUE} />
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }

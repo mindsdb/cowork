@@ -11,6 +11,8 @@ vi.mock('../library/trayRequests', async importOriginal => ({
   ...await importOriginal<typeof import('../library/trayRequests')>(), listTraySends,
 }));
 
+import { agent } from '../inbox/inboxFixtures';
+import type { InboxAgent } from '../inbox/inboxModel';
 import { QueuedNotesEditor, QueuedTextEditor } from './QueuedItem';
 import { SendQueueList } from './SendQueueList';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from './sendQueueStore';
@@ -66,9 +68,13 @@ function fakeQueue(initial: SendQueueSnapshot) {
 
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 
-async function showList(store: SendQueueStore, copies = 1) {
+/* The agent's row in the Inbox snapshot, at full watch unless a test says
+   otherwise. */
+const ROW = agent(SESSION, 'wi_1');
+
+async function showList(store: SendQueueStore, copies = 1, session: InboxAgent | null = ROW) {
   const view = render(<SendQueueStoreProvider value={store}>
-    {Array.from({ length: copies }, (_, index) => <SendQueueList key={index} sessionId={SESSION} />)}
+    {Array.from({ length: copies }, (_, index) => <SendQueueList key={index} sessionId={SESSION} session={session} />)}
   </SendQueueStoreProvider>);
   await settle();
   return view;
@@ -121,6 +127,34 @@ describe('a hosted tab’s queue', () => {
        Send now is off on its button. */
     const titled = row.querySelector('[title="Send now stays off while a permission or trust dialog is open."]');
     expect(titled !== null).toBe(reason === 'needs_you');
+  });
+
+  /* Below full watch, Cowork may not tell when the agent takes input until
+     the user acts, so a no_input_state line says why, in the cause words
+     the agent's Agents row shows. */
+  it.each([
+    ['a watch cause', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'no_hooks' }),
+      'Waits until Cowork can tell when Build takes input: Cowork’s hooks don’t reach it. Restart Build once that’s fixed, or Send now.'],
+    ['managed settings', agent(SESSION, 'wi_1', { watch_level: 'none', watch_cause: 'managed_hooks_only' }),
+      'Waits until Cowork can tell when Build takes input: managed settings block Cowork’s hooks. Restart Build once that’s fixed, or Send now.'],
+    ['a sidecar restart', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
+      'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
+    ['no cause below full', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: null }), 'Waits until Build can take text.'],
+    ['a cause the agent left at full watch', agent(SESSION, 'wi_1', { watch_cause: 'no_hooks' }), 'Waits until Build can take text.'],
+    ['an agent the snapshot doesn’t list', null, 'Waits until Build can take text.'],
+  ] as const)('says why a no_input_state item waits, with %s', async (_label, session, line) => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'no_input_state')));
+    await showList(store, 1, session);
+    const row = rowOf(OLDER);
+    expect(within(row).getByText(line)).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Send now' })).toBeEnabled();
+  });
+
+  it('keeps every other reason’s own line below full watch', async () => {
+    const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'needs_you'), text(NEWER, 'and the backoff', 'stopped')));
+    await showList(store, 1, agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }));
+    expect(within(rowOf(OLDER)).getByText('Waits for your answer in Build.')).toBeInTheDocument();
+    expect(within(rowOf(NEWER)).getByText('Waits until Build resumes.')).toBeInTheDocument();
   });
 
   it('runs an action once for every copy of the item, and shows its outcome in each', async () => {

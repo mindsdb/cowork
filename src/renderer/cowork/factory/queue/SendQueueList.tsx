@@ -7,7 +7,9 @@ import { useId, useState } from 'react';
 import type { TraySendRowNote } from '../../../../shared/factory-contract';
 import type { QueuedItem as QueuedItemRecord } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
+import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
 import { trayMarkdown } from '../library/trayMarkdown';
+import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
 import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine } from './QueuedItem';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
@@ -28,7 +30,7 @@ async function queuedNotes(pageId: string, sendId: string): Promise<readonly Tra
   }
 }
 
-function QueueRow({ item, store }: { item: QueuedItemRecord; store: SendQueueStore }) {
+function QueueRow({ item, store, watchCause }: { item: QueuedItemRecord; store: SendQueueStore; watchCause: WatchCause | null }) {
   const { t } = useTranslation('factory');
   /* Edit's state: closed, a text send's editor, or a tray send's editor
      over the notes read when Edit was pressed. */
@@ -62,7 +64,7 @@ function QueueRow({ item, store }: { item: QueuedItemRecord; store: SendQueueSto
         <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown} onEdit={() => { void edit(); }} />
       </div>}
     </div>
-    <ReasonLine reason={item.reason} agent={agent} />
+    <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} />
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'
@@ -71,17 +73,26 @@ function QueueRow({ item, store }: { item: QueuedItemRecord; store: SendQueueSto
   </li>;
 }
 
-export function SendQueueList({ sessionId, className }: { sessionId: string | null | undefined; className?: string }) {
+interface SendQueueListProps {
+  sessionId: string | null | undefined;
+  /* The agent's row in the Inbox snapshot, whose watch cause an item's line
+     names. Null or undefined while the snapshot doesn't list the agent. */
+  session: InboxAgent | null | undefined;
+  className?: string;
+}
+
+export function SendQueueList({ sessionId, session, className }: SendQueueListProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const headingId = useId();
   const queue = sessionId ? queueOf(state, sessionId) : null;
   if (!queue) return null;
+  const watchCause = writerWatchCause(session ?? null);
   return <section className={className ? `factory-send-queue ${className}` : 'factory-send-queue'} aria-labelledby={headingId}
     data-send-queue={queue.sessionId}>
     <h3 id={headingId} className="factory-send-queue__heading">{t('sendQueue.heading', { agent: queue.agentName })}</h3>
     <ol className="factory-send-queue__items">
-      {queue.items.map(item => <QueueRow key={item.id} item={item} store={store} />)}
+      {queue.items.map(item => <QueueRow key={item.id} item={item} store={store} watchCause={watchCause} />)}
     </ol>
   </section>;
 }

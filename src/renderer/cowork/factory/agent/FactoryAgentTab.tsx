@@ -302,7 +302,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
         {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
-        <SendQueueList sessionId={sessionId} className="mx-[22px] mb-2 mt-2 shrink-0" />
+        <SendQueueList sessionId={sessionId} session={row} className="mx-[22px] mb-2 mt-2 shrink-0" />
       </TabPanel>}
       <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>
     </Tabs>

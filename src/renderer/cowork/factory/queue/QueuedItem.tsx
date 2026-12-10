@@ -14,7 +14,8 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
-import { dialogHolds, FAILURE_LINES, queueActions, REASON_LINES, REFUSAL_LINES } from './queueModel';
+import type { WatchCause } from '../inbox/inboxModel';
+import { dialogHolds, FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES } from './queueModel';
 import { useSendQueue, type QueueNotice } from './sendQueueStore';
 import './send-queue.css';
 
@@ -24,9 +25,25 @@ type Translate = (key: string, vars?: Record<string, unknown>) => string;
    rejects. */
 export type QueueAct = (action: SendQueueAction) => Promise<SendQueueActionOutcome>;
 
-export function ReasonLine({ reason, agent, className }: { reason: SendHoldReason; agent: string; className?: string }) {
+interface ReasonLineProps {
+  reason: SendHoldReason;
+  agent: string;
+  /* Why Cowork watches the agent below full, from its row in the Inbox
+     snapshot (writerWatchCause): null at full watch, with no cause, and for
+     an agent the snapshot doesn't list. */
+  watchCause: WatchCause | null;
+  className?: string;
+}
+
+/* The line under a queued item that says why it waits (reasonLine). A watch
+   line names the cause in the words the agent's Agents row shows. */
+export function ReasonLine({ reason, agent, watchCause, className }: ReasonLineProps) {
   const { t } = useTranslation('factory');
-  return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>{t(REASON_LINES[reason], { agent })}</p>;
+  const { t: tAgents } = useTranslation('factoryAgents');
+  const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
+  return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>
+    {t(reasonLine(reason, watchCause), { agent, cause })}
+  </p>;
 }
 
 function noticeText(t: Translate, notice: QueueNotice, agent: string): string {

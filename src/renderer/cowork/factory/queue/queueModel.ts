@@ -7,6 +7,7 @@
 import { TRAY_HOLD_REASONS, type TrayReason } from '../../../../shared/factory-contract';
 import type { ScreenBlocker } from '../../../../shared/factory-tray';
 import type { SendHoldReason, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { WatchCause } from '../inbox/inboxModel';
 
 /* Send now's state on an item: offered, offered but off, or not offered. */
 export type SendNowState = 'on' | 'off' | null;
@@ -61,6 +62,20 @@ export const REASON_LINES: Readonly<Record<SendHoldReason, string>> = {
   unsent_text: 'sendQueue.reasons.unsent_text',
   input_not_clear: 'sendQueue.reasons.input_not_clear',
 };
+
+/* The key of an item's line, with the agent's name and, for a watch line,
+   `cause`, the words the agent's Agents row shows for `watchCause`. An item
+   held with no_input_state while Cowork watches its agent below full for a
+   named cause (writerWatchCause) may wait until the user acts, so its line
+   says why, as the tray's words for a returned send did. After a sidecar
+   restart it types once the agent's tab reads idle with no dialog. Any
+   other cause keeps Cowork from telling when the agent takes input until
+   the user fixes it and restarts the agent, or presses Send now. Every
+   other item takes its reason's own line. */
+export function reasonLine(reason: SendHoldReason, watchCause: WatchCause | null): string {
+  if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
+  return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';
+}
 
 /* The key of each refusal's line, with the agent's name. */
 export const REFUSAL_LINES: Readonly<Record<SendRefusal, string>> = {

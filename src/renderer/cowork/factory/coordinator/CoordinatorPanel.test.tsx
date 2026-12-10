@@ -3,12 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryCoordinator, FactoryCoordinatorStart } from '../../../../shared/factory-contract';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
-import type { FactorySendQueueBridge, ReturnedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
+import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { readCloseCheck } from '../agents/agentsRequests';
 import type { FactoryAsk } from '../asks/types';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import { agent, ask, snapshot } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
 import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { __resetDraftsForTests } from '../../lib/draftStore';
@@ -87,14 +88,23 @@ function renderWith(queue: ReturnType<typeof fakeQueue>) {
   return render(<SendQueueStoreProvider value={queue.store}><CoordinatorPanel {...props} /></SendQueueStoreProvider>);
 }
 
-function queuedSnapshot(): SendQueueSnapshot {
+function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot {
   return {
     queues: [{ sessionId: 'coord-1', agentName: 'Coordinator', items: [{
-      kind: 'text', id: REC, sessionId: 'coord-1', agentName: 'Coordinator', box: 'dock', text: 'also log the wait', reason: 'needs_you',
+      kind: 'text', id: REC, sessionId: 'coord-1', agentName: 'Coordinator', box: 'dock', text: 'also log the wait', reason,
       queuedAt: '2026-12-09T10:00:00Z',
     }] }],
     returned: [],
   };
+}
+
+/* The asks' stream, with `inbox` as the Inbox snapshot it holds. */
+function withInbox(inbox: InboxSnapshot) {
+  vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
+    storeMoved = options?.onStoreMoved;
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
+      retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
+  });
 }
 
 function returned(more: Partial<ReturnedText> = {}): ReturnedText {
@@ -474,6 +484,44 @@ describe('with a running coordinator', () => {
     expect(within(list).getByRole('button', { name: 'Send now' })).toBeDisabled();
   });
 
+  /* Desktop main types a send to a Codex tab mid-turn with no ask open at
+     once, as to a Claude Code one: the agent reads it at its next step, and
+     nothing waits in its queue. */
+  it('says a Codex tab coordinator mid-turn with no ask open reads the text at its next step, and lists nothing queued', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, {
+      name: 'alpha coordinator', flow_agent: 'coordinator', harness: 'codex_tab', state: 'working', group: 'working',
+    })] }));
+    const queue = fakeQueue();
+    queue.bridge.type.mockResolvedValue({ kind: 'typed', id: REC, agentName: 'alpha coordinator', state: 'next_step' });
+    renderWith(queue);
+    await userEvent.type(await screen.findByPlaceholderText('Ask the coordinator'), 'What is blocked?');
+    await userEvent.click(send());
+    await settle();
+    expect(queue.bridge.type).toHaveBeenCalledExactlyOnceWith({ sessionId: 'coord-1', box: 'dock', text: 'What is blocked?' });
+    expect(box()).toHaveValue('');
+    expect(footLine()).toHaveTextContent('alpha coordinator reads it at its next step');
+    expect(footLine()).not.toHaveTextContent(/queue/i);
+    expect(screen.queryByRole('region', { name: /^Queued for/ })).toBeNull();
+    expect(screen.queryByText('What is blocked?')).toBeNull();
+  });
+
+  /* Below full watch the text may wait until the user acts, so its line
+     names the coordinator row's watch cause. */
+  it.each([
+    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'no_hooks' }, 'Waits until Cowork can tell when Coordinator takes '
+      + 'input: Cowork’s hooks don’t reach it. Restart Coordinator once that’s fixed, or Send now.'],
+    ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
+      'Waits until Coordinator is idle in its tab with no dialog: Cowork restarted while it ran.'],
+  ] as const)('says why a queued text waits for its coordinator, with %s', async (_label, fields, line) => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', ...fields })] }));
+    renderWith(fakeQueue(queuedSnapshot('no_input_state')));
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText(line)).toBeVisible();
+    expect(within(list).getByRole('button', { name: 'Send now' })).toBeEnabled();
+  });
+
   it('keeps a command in the box, with the line that says where to type it', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     const queue = fakeQueue();
@@ -560,15 +608,10 @@ describe('with a running coordinator', () => {
 
   it("takes an ended coordinator's text of this project, and leaves another project's", async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
-    const inbox = snapshot({ sessions: [
+    withInbox(snapshot({ sessions: [
       agent('old-coord', null, { flow_agent: 'coordinator', project_id: 'p1' }),
       agent('far-coord', null, { flow_agent: 'coordinator', project_id: 'p2' }),
-    ] });
-    vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
-      storeMoved = options?.onStoreMoved;
-      return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0,
-        retry: vi.fn(), followUsage: vi.fn(() => () => {}) };
-    });
+    ] }));
     const queue = fakeQueue();
     renderWith(queue);
     await screen.findByText('No messages yet.');

@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { TRAY_HOLD_REASONS } from '../../../../shared/factory-contract';
+import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
-import { dialogHolds, FAILURE_LINES, isHoldReason, queueActions, REASON_LINES, REFUSAL_LINES, RETURN_LINES } from './queueModel';
+import { WATCH_CAUSES } from '../inbox/inboxModel';
+import {
+  dialogHolds, FAILURE_LINES, isHoldReason, queueActions, REASON_LINES, reasonLine, REFUSAL_LINES, RETURN_LINES,
+} from './queueModel';
 
 describe('what a queued item offers', () => {
   it.each([
@@ -51,6 +55,30 @@ describe('the queue’s words', () => {
     const line = 'Not sent: {agent} was stopped while Cowork typed, and some of these words may be in its input. There, press Ctrl+U until it’s empty, then send this again.';
     expect(lookUp(RETURN_LINES.not_delivered)).toBe(line);
     expect(lookUp(FAILURE_LINES.not_delivered)).toBe(line);
+  });
+
+  it('names why a no_input_state item waits below full watch, and keeps every other reason’s line', () => {
+    expect(reasonLine('no_input_state', null)).toBe(REASON_LINES.no_input_state);
+    expect(reasonLine('no_input_state', 'sidecar_restarted')).toBe('sendQueue.watch.restarted');
+    for (const cause of WATCH_CAUSES.filter(candidate => candidate !== 'sidecar_restarted')) {
+      expect(reasonLine('no_input_state', cause)).toBe('sendQueue.watch.hooks');
+    }
+    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'no_input_state')) {
+      expect(reasonLine(reason, 'sidecar_restarted')).toBe(REASON_LINES[reason]);
+      expect(reasonLine(reason, 'no_hooks')).toBe(REASON_LINES[reason]);
+    }
+    for (const key of ['sendQueue.watch.restarted', 'sendQueue.watch.hooks']) expect(typeof lookUp(key), key).toBe('string');
+  });
+
+  /* Each watch line puts the agent's name and the Agents row's cause words
+     into the locale's own frame. */
+  it.each(SUPPORTED_LOCALES)('names the agent and the cause in each watch line in %s', async locale => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    for (const words of Object.values(catalog.sendQueue.watch)) {
+      expect(words).toContain('{agent}');
+      expect(words).toContain('{cause}');
+    }
+    expect(catalog.sendQueue.watch.hooks).toContain(catalog.sendQueue.actions.sendNow);
   });
 
   it('says the dialog line for a dialog_open refusal', () => {

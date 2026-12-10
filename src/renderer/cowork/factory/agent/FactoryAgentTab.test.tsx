@@ -214,6 +214,29 @@ describe('an agent in the workspace', () => {
     expect(screen.queryByText('not this one')).toBeNull();
   });
 
+  it.each([
+    ['a watch cause', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'agent_view_disabled' }),
+      'Waits until Cowork can tell when Build takes input: Claude Code’s agent view is off. Restart Build once that’s fixed, or Send now.'],
+    ['a sidecar restart', agent(AGENT.sessionId, item.id, { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
+      'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
+  ] as const)('says at the foot of its Terminal why a no_input_state item waits, with %s', async (_label, row, line) => {
+    const queue: SendQueueSnapshot = {
+      queues: [{ sessionId: AGENT.sessionId, agentName: 'Build', items: [{
+        kind: 'text', id: 'rec_' + 'a'.repeat(32), sessionId: AGENT.sessionId, agentName: 'Build', box: 'dock', text: 'also log the wait',
+        reason: 'no_input_state', queuedAt: '2026-12-09T10:00:00Z',
+      }] }],
+      returned: [],
+    };
+    const store = createSendQueueStore({
+      type: vi.fn(), act: vi.fn(), snapshot: vi.fn(async () => queue), onChanged: () => () => {},
+    });
+    render(<SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={AGENT} section="terminal" />
+    </SendQueueStoreProvider>);
+    const list = await screen.findByRole('region', { name: 'Queued for Build:' });
+    expect(within(list).getByText(line)).toBeVisible();
+  });
+
   it.each([false, true])('retries an unavailable registry from Terminal when a cached receipt is present: %s', async cached => {
     launch.agents.mockRejectedValueOnce(new Error('offline')).mockResolvedValue([AGENT]);
     render(<FactoryAgentTab {...props} receipt={cached ? AGENT : null} section="terminal" />);

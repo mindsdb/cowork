@@ -20,7 +20,9 @@ import { StaleBar } from '../StaleBar';
 import { NoticeLine, QueuedActions, QueuedNotesEditor, ReasonLine, type QueueAct } from '../queue/QueuedItem';
 import { isHoldReason } from '../queue/queueModel';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
-import { fileName, isOpenSend, quoteContext, writerSession, type TrayCount, type TrayRecipient, type TrayRowAnswer } from './trayModel';
+import {
+  fileName, isOpenSend, quoteContext, writerSession, writerWatchCause, type TrayCount, type TrayRecipient, type TrayRowAnswer,
+} from './trayModel';
 import type { LibraryTray, TrayNotice, TrayTab } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
@@ -588,13 +590,16 @@ function SentRow({ send, tray, onResolve, onTakeBack, onQueueAct }: SentRowProps
 
 /* A queued send's line and actions under its "Queued": why it waits, as
    desktop main's queue says it, or the sends list while the queue's
-   snapshot doesn't hold it, then the actions its reason offers. Copy as
+   snapshot doesn't hold it, with the watch cause of the writer's row in
+   the Inbox snapshot, then the actions its reason offers. Copy as
    Markdown copies its notes with their quotes and line links, and Edit
    opens a box for each note's own words under its quote. The sends list
    holds a queued send's notes. */
 function QueuedSend({ send, act }: { send: TraySendRow; act: QueueAct }) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
+  const snapshot = useInboxSnapshot();
+  const watchCause = writerWatchCause(writerSession(snapshot, send.session_id));
   const [editing, setEditing] = useState(false);
   const item = findItem(state.snapshot, send.send_id);
   const reason = item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
@@ -608,7 +613,7 @@ function QueuedSend({ send, act }: { send: TraySendRow; act: QueueAct }) {
     else store.notice(send.send_id, { kind: 'notes_unread' });
   }
   return <>
-    {reason && <ReasonLine reason={reason} agent={agent} />}
+    {reason && <ReasonLine reason={reason} agent={agent} watchCause={watchCause} />}
     {editing
       ? <QueuedNotesEditor id={send.send_id} notes={send.notes} onDone={() => setEditing(false)} act={act} />
       : <div className="flex flex-wrap gap-1.5">
