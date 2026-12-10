@@ -1457,7 +1457,7 @@ function AppCore() {
       releaseLiveStepsWithAliases(streaming);
       // The aborted stream's own terminal never runs: whatever waits on this
       // turn's end (a voice call, a doc's locked blocks) hears it here.
-      reportTurnEnd([streaming], { error: 'The turn was lost.' });
+      reportTurnEnd([streaming, tasksRef.current.find((t) => t.id === streaming)?.renamedFrom], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
       // task idle, so no explicit markInFlightDone. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
@@ -5007,7 +5007,7 @@ function AppCore() {
       const { onTurnEnd, ...rest } = opts;
       return sendUntilTurnEnd({
         taskId: targetTask?.id, onTurnEnd, queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, queuedAttachments, { ...rest, onQueued, onStarting }),
       });
     }
     if (!targetTask) return false;
@@ -5195,6 +5195,8 @@ function AppCore() {
     activeStreamingTaskIdRef.current = id;
     settingUpRef.current.add(id);
     activeStreamProducedRef.current = false; // fresh stream: no events yet
+    // The next turn to end here is this message's own (sendForOwnTurn).
+    opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
     // mid-stream. Marking immediately (rather than waiting for the
     // /in-flight-list poll to discover it) means reconcileTaskMessages
@@ -5542,7 +5544,7 @@ function AppCore() {
       const { sent, finished } = await askInTask({
         taskId: id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(request, [], { targetTask: existing, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(request, [], { targetTask: existing, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       return { taskId: id, finished };
@@ -5697,7 +5699,7 @@ function AppCore() {
       const { sent, turn } = await sendForOwnTurn({
         taskId: task.id,
         queueWatch: callQueueWatchRef.current,
-        send: (onQueued) => handleSendInTask(text, [], { targetTask: task, onQueued }),
+        send: (onQueued, onStarting) => handleSendInTask(text, [], { targetTask: task, onQueued, onStarting }),
       });
       if (!sent) throw new Error(`${agentLabel} couldn't take the request.`);
       const work = callWorkRef.current.add({ request: text, taskId: task.id });

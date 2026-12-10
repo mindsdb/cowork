@@ -116,6 +116,21 @@ describe('a request sent for its own turn', () => {
     await expect(turn).resolves.toEqual({ timedOut: true });
   });
 
+  it('sent at once behind a turn that ends while it is checked, waits for its own turn', async () => {
+    const watch = createQueueWatch();
+    // The turn still running ends while the send checks the provider; then the send reserves its own.
+    const send = async (_onQueued, onStarting) => {
+      reportTurnEnd(['t1'], { content: 'earlier' });
+      await Promise.resolve();
+      onStarting();
+      return true;
+    };
+    const { turn } = await sendForOwnTurn({ taskId: 't1', queueWatch: watch, send });
+    expect(await settled(turn)).toBe('pending');
+    reportTurnEnd(['t1'], { content: 'own' });
+    await expect(turn).resolves.toEqual({ content: 'own', error: '' });
+  });
+
   it("says when the task couldn't take it", async () => {
     const watch = createQueueWatch();
     const { sent } = await sendForOwnTurn({ taskId: 't1', queueWatch: watch, send: async () => false });

@@ -84,8 +84,10 @@ export default function DocCanvas({
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
+  // An edit of a locked block answers false: a field's commit is then refused
+  // (EditableText keeps it while the caret is there and puts it back after).
   const run = useCallback(
-    (ops) => (touchesLocked(ops, locked) ? Promise.resolve(null) : apply(ops, { tab: tab.id })),
+    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab.id })),
     [apply, tab?.id, locked],
   );
   const handle = (id) => handles.current.get(id);
