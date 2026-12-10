@@ -115,7 +115,9 @@ const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-
  * last .pptx the turn produced or changed (an update to an earlier copy shows
  * as a card too), `failed` is a turn that ended on an error, and `done` a turn
  * that ended with no .pptx: an answer instead of a file, or a copy the agent
- * judged already up to date.
+ * judged already up to date. A `done` turn that isn't waiting on a question
+ * carries `earlier`, the file an earlier request for this deck made, for the
+ * caller to offer only if it is still current (currentEarlierCopy).
  * `slidesUrl` is the Google Slides file the turn's replies link to, rebuilt
  * from its id, so only a docs.google.com presentation is ever offered.
  * `running` marks a pending copy whose prompt is in the chat and whose turn
@@ -128,7 +130,7 @@ const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-
  * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, data?: { ext?: string } }> }> | null | undefined} messages
  * @param {string} prompt
  * @param {number} before
- * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', running?: boolean, card?: object, slidesUrl?: string }}
+ * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', running?: boolean, card?: object, earlier?: object, slidesUrl?: string }}
  */
 export function deckCopyOutcome(messages, prompt, before) {
   const list = Array.isArray(messages) ? messages : [];
@@ -141,6 +143,17 @@ export function deckCopyOutcome(messages, prompt, before) {
     }
   });
   if (start < 0) return { status: 'pending' };
+  // The file an earlier request for this deck made, in any wording. Asked
+  // again, the agent may find that copy up to date and change nothing; the
+  // caller offers it only once the server says it is newer than the deck.
+  const deck = copyRequestDeck(prompt);
+  let earlier = null;
+  let inRequest = false;
+  for (const message of list.slice(0, start)) {
+    if (message?.role === 'user') inRequest = !!deck && copyRequestDeck(textOf(message)) === deck;
+    else if (inRequest) earlier = lastPptxCard(message) || earlier;
+  }
+  let asking = false;
   let card = null;
   let failed = false;
   let replied = false;
@@ -156,11 +169,47 @@ export function deckCopyOutcome(messages, prompt, before) {
       if (id) slidesUrl = `https://docs.google.com/presentation/d/${id}/edit`;
     }
     card = lastPptxCard(message) || card;
+    asking = asking || (message?.steps || []).some((step) => step?.badge === 'AskUser' && step.data?.answer == null && step.status !== 'completed');
   }
   if (!replied && !failed) return { status: 'pending', running: true };
   const link = slidesUrl ? { slidesUrl } : {};
   if (card) return { status: 'ready', card, ...link };
-  return { status: failed ? 'failed' : 'done', ...link };
+  if (failed) return { status: 'failed', ...link };
+  return { status: 'done', ...link, ...(earlier && !asking ? { earlier } : {}) };
+}
+
+/**
+ * `<format>:<slug>` for a message that opens as Export's copy request, whatever
+ * follows; used only to find the file an earlier request made.
+ *
+ * @param {unknown} text
+ */
+function copyRequestDeck(text) {
+  if (typeof text !== 'string') return null;
+  for (const [format, pattern] of COPY_REQUEST) {
+    const slug = text.match(pattern)?.[1];
+    if (slug) return `${format}:${slug}`;
+  }
+  return null;
+}
+
+/**
+ * The earlier copy as the server lists it now, when it was written at or
+ * after the deck's last change; else null (the deck changed since, or either
+ * is missing or has no time). Both times are the server's file times.
+ *
+ * @param {Array<{ slug?: string, mtime?: unknown }> | null | undefined} artifacts
+ * @param {string} deckSlug
+ * @param {string} copySlug
+ */
+export function currentEarlierCopy(artifacts, deckSlug, copySlug) {
+  const list = Array.isArray(artifacts) ? artifacts : [];
+  const deck = list.find((item) => item?.slug === deckSlug);
+  const copy = list.find((item) => item?.slug === copySlug);
+  const deckAt = Number(deck?.mtime);
+  const copyAt = Number(copy?.mtime);
+  if (!Number.isFinite(deckAt) || !Number.isFinite(copyAt) || deckAt <= 0 || copyAt < deckAt) return null;
+  return copy;
 }
 
 /** The last .pptx file card a message's steps show, else null. */
