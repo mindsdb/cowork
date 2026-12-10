@@ -240,7 +240,7 @@ describe('the reader runs nothing a page holds', () => {
 });
 
 describe('library: links', () => {
-  const LINKS = '[at 45](library:pg_abc#L45) [bare](library:pg_abc) [web](https://example.com) [bad](library:pg_abc#Lx)';
+  const LINKS = '[at 45](library:pg_abc#L45) [bare](library:pg_abc) [web](https://example.com) [bad](library:pg_abc#two%20words)';
 
   it('in the reader, hands each link to the handler and never to the OS', () => {
     const onLibraryLink = vi.fn();
@@ -392,15 +392,33 @@ describe('Library passage addresses', () => {
     expect(screen.getByText('file').closest('button')).toBeNull();
     expect(open.mock.calls).toEqual([['#doc-'], ['#L4'], [page], [note]]);
     expect(openExternal.mock.calls).toEqual([['https://example.com']]);
-    expect(parseLibraryHref('#doc-', 'pg_a')).toEqual({ pageId: 'pg_a', line: null, heading: 'doc-' });
+    expect(parseLibraryHref('#doc-', 'pg_a')).toEqual({ pageId: 'pg_a', line: null, heading: 'doc-doc-', fallbackHeading: 'doc-' });
     expect(parseRelativeLibraryHref('../plans/My%20plan.md#doc-r%C3%A9sum%C3%A9')).toEqual({
-      path: '../plans/My%20plan.md', line: null, heading: 'doc-résumé',
+      path: '../plans/My%20plan.md', line: null, heading: 'doc-doc-résumé', fallbackHeading: 'doc-résumé',
     });
     expect(parseLibraryHref('library:pg_a#doc-%FF')).toBeNull();
     for (const href of ['javascript:bad', '//example.com', '/outside.md', '#bad', 'library:x']) {
       expect(parseRelativeLibraryHref(href)).toBeNull();
     }
     expect(libraryMarkdownAddress('pg_a', 'Page title')).toBe('[Page title](library:pg_a)');
+  });
+
+  it('opens a heading link to its own page or a relative file, and keeps a footnote\'s links inert', () => {
+    const open = vi.fn();
+    const { container } = render(<MarkdownContent reader readerPageId="pg_a" onLibraryLink={open}
+      text={'# Install\n\nSee [here](#install), [setup](setup.md#install) and a note[^1].\n\n[^1]: Source.'} />);
+    fireEvent.click(screen.getByText('here'));
+    fireEvent.click(screen.getByText('setup'));
+    expect(open.mock.calls).toEqual([['#install'], ['setup.md#install']]);
+    /* A footnote's links name GFM's generated ids, which no heading has. */
+    const reference = container.querySelector('sup');
+    const back = screen.getByText('↩');
+    expect(reference).toHaveTextContent('1');
+    for (const link of [reference.firstElementChild, back]) {
+      expect(link.closest('button, a')).toBeNull();
+      fireEvent.click(link);
+    }
+    expect(open).toHaveBeenCalledTimes(2);
   });
 
   it('keeps literal math delimiters from a code passage as the pasted link label', () => {

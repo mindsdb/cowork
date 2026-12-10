@@ -5,6 +5,8 @@ export interface WorkspaceLocation {
   projectId?: string;
   workItemId?: string;
   heading?: string;
+  /* The heading id a page opens at when it has no `heading`. */
+  fallbackHeading?: string;
   line?: number;
   section?: 'chat' | 'terminal' | 'messages';
 }
@@ -65,7 +67,7 @@ function location(value: unknown): WorkspaceLocation {
       break;
     default: return invalid();
   }
-  for (const field of ['projectId', 'workItemId', 'heading'] as const) {
+  for (const field of ['projectId', 'workItemId', 'heading', 'fallbackHeading'] as const) {
     if (value[field] !== undefined) {
       if (!text(value[field])) return invalid();
       route[field] = value[field];

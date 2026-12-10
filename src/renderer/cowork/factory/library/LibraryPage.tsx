@@ -254,6 +254,8 @@ export interface LibraryTabTarget {
   projectId: string;
   line?: number;
   heading?: string;
+  /* The heading id to open when the page has no `heading`. */
+  fallbackHeading?: string;
 }
 
 export type OpenLibraryTab = (page: LibraryTabTarget, otherPane: boolean, detail?: PageDetail) => void;
@@ -302,7 +304,7 @@ function Description({
       if (controller.signal.aborted) return;
       if (detail) {
         onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
-          line: fragment.line ?? undefined, heading: fragment.heading ?? undefined }, otherPane, detail);
+          line: fragment.line ?? undefined, heading: fragment.heading, fallbackHeading: fragment.fallbackHeading }, otherPane, detail);
       } else setLinkError('pageNotFound');
     } catch { if (!controller.signal.aborted) setLinkError('pageLoadFailed'); }
   }
@@ -409,6 +411,7 @@ function Byline({ text, item, onOpen }: { text: string; item: string; onOpen: ((
 interface LibraryPageProps {
   line?: number;
   heading?: string;
+  fallbackHeading?: string;
   onOpenPage?: OpenLibraryTab;
   navigationActive?: boolean;
   navigation?: object;
@@ -448,7 +451,7 @@ interface LibraryPageProps {
 }
 
 export function LibraryPage({
-  summary: initial, line, heading, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written, trayChanged = 0,
+  summary: initial, line, heading, fallbackHeading, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written, trayChanged = 0,
   openedVersion, opened, refreshRead, initialScrollTop,
   onList, onBack, onLinkedPage, onDisplayed, onMarkUnread, markDisabled, markError, onMoveToTrash, trashDisabled = false,
   onFileRestored, watcherStopped, onRemind, remindDisabled = false, onScrollPosition, onMissing,
@@ -763,7 +766,8 @@ export function LibraryPage({
                 const target = relativePageTarget(page.path, path);
                 return target ? loadTarget(target) : null;
               }}
-              line={returned ? null : line} heading={returned ? null : heading} navigation={navigation}
+              line={returned ? null : line} heading={returned ? null : heading} fallbackHeading={returned ? null : fallbackHeading}
+              navigation={navigation}
               navigationActive={navigationActive} visible={visible}
               onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,

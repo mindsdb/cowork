@@ -1,7 +1,10 @@
 /** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top. */
 interface Passage {
   line: number | null;
+  /** The reader's id of the heading to open. */
   heading?: string;
+  /** The reader's id to open when the page has no `heading`. */
+  fallbackHeading?: string;
 }
 
 export interface LibraryHref extends Passage {
@@ -17,31 +20,51 @@ export function isLibraryHref(href: unknown): href is string {
   return typeof href === 'string' && href.startsWith('library:');
 }
 
-function passage(fragment: string | undefined): Passage | null {
+/* Where a fragment comes from: a `library:` address, which the app writes,
+   or a Markdown file's own heading link, in the page (`#install`) or to a
+   relative file (`setup.md#install`). */
+type FragmentSource = 'address' | 'markdown';
+
+/* A fragment, decoded once, since Markdown encodes non-ASCII URL characters.
+   `L<n>` is a line. Any other fragment names a heading, whose id in the
+   reader's DOM is "doc-" and the heading's slug. A fragment that doesn't
+   start with "doc-" is a slug. A `library:` address's `doc-…` fragment is
+   the reader's id as the app wrote it, including "doc-" for a heading that
+   holds only punctuation. A Markdown link's `doc-…` fragment is a slug
+   first, as GitHub reads it: `#doc-tools` opens "Doc tools", whose id is
+   "doc-doc-tools". When the page has no such heading, the reader opens the
+   heading whose id is the fragment itself, so a link written with the
+   reader's id still opens. An empty fragment, a malformed escape, or one
+   that holds whitespace or "#", which no heading id holds, names nothing.
+   Every other character only fails to match: the reader opens the page and
+   says the section isn't there. */
+function passage(fragment: string | undefined, source: FragmentSource): Passage | null {
   if (fragment === undefined) return { line: null };
-  // Markdown encodes non-ASCII URL characters. Match the actual heading id in
-  // the DOM, including "doc-" when the heading contains only punctuation.
   let id: string;
   try {
     id = decodeURIComponent(fragment);
   } catch {
     return null;
   }
-  if (/^doc-[^\s#]*$/u.test(id)) return { line: null, heading: id };
-  if (!/^L\d+$/.test(id)) return null;
-  const line = Number(id.slice(1));
-  return Number.isSafeInteger(line) ? { line: line || null } : null;
+  if (!/^[^\s#]+$/u.test(id)) return null;
+  if (/^L\d+$/.test(id)) {
+    const line = Number(id.slice(1));
+    return Number.isSafeInteger(line) ? { line: line || null } : null;
+  }
+  if (!id.startsWith('doc-')) return { line: null, heading: 'doc-' + id };
+  if (source === 'address') return { line: null, heading: id };
+  return { line: null, heading: 'doc-' + id, fallbackHeading: id };
 }
 
 export function parseLibraryHref(href: unknown, currentPageId?: string): LibraryHref | null {
   if (typeof href !== 'string') return null;
   if (href.startsWith('#') && currentPageId) {
-    const target = passage(href.slice(1));
+    const target = passage(href.slice(1), 'markdown');
     return target && { pageId: currentPageId, ...target };
   }
   const match = /^library:([A-Za-z0-9_-]+)(?:#([^#]*))?$/.exec(href);
   if (!match) return null;
-  const target = passage(match[2]);
+  const target = passage(match[2], 'address');
   return target && { pageId: match[1], ...target };
 }
 
@@ -49,7 +72,7 @@ export function parseRelativeLibraryHref(href: unknown): RelativeLibraryHref | n
   if (typeof href !== 'string' || !href || /^[/?#]|^[a-z][\w+.-]*:/i.test(href)) return null;
   const match = /^([^?#\\]+)(?:#([^#]*))?$/.exec(href);
   if (!match) return null;
-  const target = passage(match[2]);
+  const target = passage(match[2], 'markdown');
   return target && { path: match[1], ...target };
 }
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryLibrary, FactoryLibraryWindow } from './FactoryLibrary';
-import { LibraryPage, WorkItemDescription } from './LibraryPage';
+import { LibraryPage, WorkItemDescription, type LibraryTabTarget } from './LibraryPage';
 import { FactoryLibraryTab } from './FactoryLibraryTab';
 import { LibraryRequests, useLibraryRequests } from './libraryRequests';
 import { DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX } from './LibraryRows';
@@ -1283,6 +1283,28 @@ it.each([...Object.values(libraryKinds).flat(), 'note', 'resume'] as PageKind[])
     expect(screen.getByRole('button', { name: summary.title })).toHaveFocus();
   },
 );
+
+/* A workspace opens a relative link in a tab of its own. The tab carries both
+   readings of a Markdown link's `doc-…` fragment, so a page without the
+   heading its slug names opens at the heading whose id is the fragment. */
+it('opens a relative link\'s doc- fragment in a workspace tab at the heading with that id when the page lacks its slug', async () => {
+  const linked = linkedPage('plan');
+  const state = fixture([summary, linked]);
+  state.bodies.set(summary.page_id, '[Follow tools](../' + linked.path + '#doc-tools)');
+  state.bodies.set(linked.page_id, '## Tools\n\nTool passage');
+  const props = workspacePageProps();
+  const opened: LibraryTabTarget[] = [];
+  function Workspace() {
+    const [target, setTarget] = useState<LibraryTabTarget | null>(null);
+    return <FactoryLibraryTab {...props} key={target?.id} pageId={target?.id ?? summary.page_id} heading={target?.heading}
+      fallbackHeading={target?.fallbackHeading} onOpenPage={next => { opened.push(next); setTarget(next); }} />;
+  }
+  render(<Workspace />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Follow tools' }));
+  expect(await screen.findByText('Tool passage')).toBeInTheDocument();
+  expect(opened).toEqual([expect.objectContaining({ id: linked.page_id, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' })]);
+  expect(screen.queryByText('Section not found')).toBeNull();
+});
 
 it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a relative link with a %s on the source page', async reason => {
   const linked = linkedPage('plan');
