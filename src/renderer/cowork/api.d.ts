@@ -323,6 +323,10 @@ export const cloudApi: Readonly<{
   deleteDatasourceConnection(connectionId: string | number): Promise<unknown>;
   retryDatasourceValidation(connectionId: string | number): Promise<Record<string, unknown>>;
   fetchProjects(): Promise<Array<{ id: string; name?: string; path?: string } & Record<string, unknown>>>;
+  /** Creates a project in the cloud: the cloud allocates its folder. */
+  createProject(name: string): Promise<{ id?: string; name?: string } & Record<string, unknown>>;
+  writeProjectFile(projectName: string, path: string, content: string): Promise<unknown>;
+  uploadProjectFiles(projectName: string, files: Iterable<File>): Promise<unknown>;
   fetchArtifactsStrict(options?: { projectId?: string; projectPath?: string }): Promise<Array<Record<string, unknown>>>;
   fetchConnector(id: string): Promise<Record<string, unknown>>;
   fetchDatasourceCapabilities(): Promise<DatasourceCapabilities>;

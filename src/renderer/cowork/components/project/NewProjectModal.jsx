@@ -22,6 +22,7 @@ import { useToastManager } from '../ui/Toast';
 import { projectLabel } from '../../lib/projectLabel';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import {
+  cloudApi,
   createProject,
   uploadProjectFiles,
   writeProjectFile,
@@ -30,8 +31,9 @@ import {
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useTranslation } from '../../../lib/i18n';
-import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
-import { desktopOfferAvailable } from '../../lib/desktopOffer';
+import { useCloud, showsCloud } from '../../lib/cloudAvailability';
+import { CLOUD_STATE } from '../../lib/cloudErrors';
+import LocationChoice, { LOCATION } from '../cloud/LocationChoice';
 
 // Kept for the Input/Textarea `style` props below: those carry the
 // `.field-input` globals class (which itself declares padding/border/bg), so
@@ -82,12 +84,21 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
 
   // A chosen folder is a desktop capability: the server has to be on the same
   // machine as the folder, and it refuses the path in org mode anyway. Hidden
-  // rather than offered and refused.
+  // rather than offered and refused. Cowork Cloud has no location to pick, so
+  // the web build asks nothing.
   const orgMode = useOrgMode();
   const canChooseFolder = host.isElectron && !orgMode;
-  // The web build keeps the field, and its button offers the desktop app.
-  const offersFolder = !canChooseFolder && desktopOfferAvailable();
-  const [folderOfferOpen, setFolderOfferOpen] = useState(false);
+  // On the desktop, with the person's cloud there (ENG-4938), the project can
+  // live in a local folder or in the cloud. The folder button is then part of
+  // the local choice.
+  const cloud = useCloud();
+  const askLocation = canChooseFolder && showsCloud(cloud.state);
+  const [location, setLocation] = useState(LOCATION.LOCAL);
+  const cloudUnavailableReason = cloud.state === CLOUD_STATE.SIGNED_OUT
+    ? t('newProjectModal.where.signInFirst')
+    : cloud.state === CLOUD_STATE.UNREACHABLE ? t('newProjectModal.where.unreachable') : '';
+  // Signing out with Cloud picked falls back to a local folder.
+  const inCloud = askLocation && !cloudUnavailableReason && location === LOCATION.CLOUD;
 
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
@@ -100,7 +111,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
     setError('');
     setDragActive(false);
     setFolderPath('');
-    setFolderOfferOpen(false);
+    setLocation(LOCATION.LOCAL);
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
   }, [open]);
@@ -138,6 +149,10 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
     }
     setBusy(true);
     setError('');
+    if (inCloud) {
+      await createInCloud(trimmed);
+      return;
+    }
     try {
       // 1) Create the folder. Server sanitises + dedupes — `result.name`
       //    is the canonical name the rest of the steps must use.
@@ -208,6 +223,56 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
       }
 
       onCreated?.(result);
+      onClose?.();
+    } catch (e) {
+      setError(e?.message || t('newProjectModal.couldNotCreate'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The same three steps against the cloud. The callers' onCreated selects a
+  // local project by name, so it is not called: the dialog says where the
+  // project went instead.
+  const createInCloud = async (trimmed) => {
+    try {
+      const result = await cloudApi.createProject(trimmed);
+      const finalName = result?.name || trimmed;
+      const label = projectLabel(result) || finalName;
+      const trimmedInstr = (instructions || '').trim();
+      if (trimmedInstr) {
+        try {
+          await cloudApi.writeProjectFile(finalName, ANTON_PROJECT_INSTRUCTIONS_PATH, trimmedInstr);
+        } catch (e) {
+          diagnostic("renderer.cowork.components.project.NewProjectModal", "WARNING", "new_cloud_project_writing_anton_md_failed", '[new-project] cloud anton.md failed', e);
+        }
+      }
+      let filesFailed = false;
+      if (files.length) {
+        try {
+          const uploaded = await cloudApi.uploadProjectFiles(finalName, files);
+          const notUploaded = notUploadedSentence(uploaded);
+          if (notUploaded) {
+            toastManager.add({
+              type: 'danger',
+              timeout: 0,
+              title: t('newProjectModal.someFilesNotUploaded', { name: label }),
+              description: notUploaded,
+            });
+          }
+        } catch (e) {
+          diagnostic("renderer.cowork.components.project.NewProjectModal", "WARNING", "new_cloud_project_uploads_failed", '[new-project] cloud uploads failed', e);
+          filesFailed = true;
+          toastManager.add({
+            type: 'danger',
+            timeout: 0,
+            title: t('newProjectModal.filesUploadUnconfirmed', { name: label }),
+          });
+        }
+      }
+      if (!filesFailed) {
+        toastManager.add({ type: 'success', title: t('newProjectModal.createdInCloud', { name: label }) });
+      }
       onClose?.();
     } catch (e) {
       setError(e?.message || t('newProjectModal.couldNotCreate'));
@@ -307,9 +372,23 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
             />
           </Field>
 
-          {canChooseFolder && (
+          {askLocation && (
+            <LocationChoice
+              value={inCloud ? LOCATION.CLOUD : LOCATION.LOCAL}
+              onChange={setLocation}
+              disabled={busy}
+              label={t('newProjectModal.where.label')}
+              localLabel={t('newProjectModal.where.local')}
+              localDescription={t('newProjectModal.where.localDescription')}
+              cloudLabel={t('newProjectModal.where.cloud')}
+              cloudDescription={t('newProjectModal.where.cloudDescription')}
+              cloudDisabledReason={cloudUnavailableReason}
+            />
+          )}
+
+          {canChooseFolder && !inCloud && (
             <Field
-              label={t('newProjectModal.locationLabel')}
+              label={askLocation ? t('newProjectModal.folderLabel') : t('newProjectModal.locationLabel')}
               optional
               help={
                 folderPath
@@ -340,28 +419,6 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
                 )}
               </div>
             </Field>
-          )}
-
-          {offersFolder && (
-            <Field
-              label={t('newProjectModal.locationLabel')}
-              optional
-              help={t('newProjectModal.locationHelpDefault')}
-            >
-              <div className="flex items-center gap-2">
-                <Button variant="tinted" disabled={busy} onClick={() => setFolderOfferOpen(true)}>
-                  {t('newProjectModal.useExistingFolder')}
-                  <DesktopTag />
-                </Button>
-              </div>
-            </Field>
-          )}
-          {offersFolder && (
-            <DesktopOfferModal
-              feature={folderOfferOpen ? 'local_folder' : null}
-              entry="new_project"
-              onClose={() => setFolderOfferOpen(false)}
-            />
           )}
 
           <div className="flex flex-col gap-[6px]">

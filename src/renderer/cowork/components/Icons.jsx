@@ -107,6 +107,7 @@ import {
   Users,
   Wifi,
   X,
+  Cloud,
 } from 'lucide-react';
 import { Icon } from './ui/Icon';
 
@@ -148,6 +149,8 @@ const Ico = {
   code:     ico(CodeXml),
   plus:     ico(Plus),
   folder:   ico(Folder),
+  // A project, task or artifact in the person's Cowork Cloud (ENG-4938).
+  cloud:    ico(Cloud),
   computer: ico(Monitor),
   info:     ico(Info),
   phone:    ico(Smartphone),

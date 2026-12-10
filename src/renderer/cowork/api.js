@@ -1704,30 +1704,37 @@ export function projectFileDownloadUrl(projectName, path) {
   return `${BASE}/projects/${enc(projectName)}/files-raw/${safe}`;
 }
 
-export async function writeProjectFile(projectName, path, content) {
-  const safe = path.split('/').map(enc).join('/');
-  const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/${safe}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: content || '' }),
-  });
-  if (!res.ok) throw await responseError(res, `Write failed (${res.status})`);
-  return res.json();
-}
+// Writing and uploading a project's files, against this server (`BASE`) or the
+// desktop's cloud pass-through (`CLOUD_BASE`, ENG-4938).
+function projectFileCalls(base) {
+  return {
+    async writeProjectFile(projectName, path, content) {
+      const safe = path.split('/').map(enc).join('/');
+      const res = await authFetch(base + `/projects/${enc(projectName)}/files/${safe}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: content || '' }),
+      });
+      if (!res.ok) throw await responseError(res, `Write failed (${res.status})`);
+      return res.json();
+    },
 
-export async function uploadProjectFiles(projectName, files) {
-  // `files` is an iterable of File objects (drag&drop or input).
-  // Endpoint accepts a multipart payload with a repeated `files`
-  // field — same shape FastAPI's `list[UploadFile]` consumes.
-  const form = new FormData();
-  for (const f of files) form.append('files', f, f.name);
-  const res = await authFetch(BASE + `/projects/${enc(projectName)}/files/upload`, {
-    method: 'POST',
-    body: form,
-  });
-  if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
-  return res.json();
+    async uploadProjectFiles(projectName, files) {
+      // `files` is an iterable of File objects (drag&drop or input).
+      // Endpoint accepts a multipart payload with a repeated `files`
+      // field — same shape FastAPI's `list[UploadFile]` consumes.
+      const form = new FormData();
+      for (const f of files) form.append('files', f, f.name);
+      const res = await authFetch(base + `/projects/${enc(projectName)}/files/upload`, {
+        method: 'POST',
+        body: form,
+      });
+      if (!res.ok) throw await responseError(res, `Upload failed (${res.status})`, { fileUpload: true });
+      return res.json();
+    },
+  };
 }
+export const { writeProjectFile, uploadProjectFiles } = projectFileCalls(BASE);
 
 export async function deleteProjectFile(projectName, path) {
   const safe = path.split('/').map(enc).join('/');
@@ -4555,10 +4562,17 @@ async function cloudReq(path, options = {}) {
 // The same calls the local screens make, against the cloud. Reads throw
 // rather than answer softly, so a cloud section shows why it is empty.
 const cloudNoGuard = () => {};
+const cloudProjectFiles = projectFileCalls(CLOUD_BASE);
 export const cloudApi = Object.freeze({
   ...scheduleCalls(cloudReq, { strict: true }),
   ...datasourceCalls(cloudReq, cloudNoGuard),
   ...projectListCalls(cloudReq, { strict: true }),
+  // A new project made from the desktop's dialog with "Cloud" picked: the
+  // cloud allocates its folder (never a local path), then takes the
+  // instructions and files the same way.
+  createProject: (name) => cloudReq('/projects/', { method: 'POST', body: JSON.stringify({ name }) }),
+  writeProjectFile: (...args) => cloudAware(() => cloudProjectFiles.writeProjectFile(...args)),
+  uploadProjectFiles: (...args) => cloudAware(() => cloudProjectFiles.uploadProjectFiles(...args)),
   ...artifactListCalls(cloudReq),
   ...connectorSpecCalls(cloudReq),
   // The cloud task form's model picker: the cloud's own catalog.

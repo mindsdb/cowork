@@ -303,6 +303,7 @@
       "loading": "클라우드에서 불러오는 중…",
       "loadFailed": "클라우드에서 이 대화를 불러오지 못했습니다.",
       "running": "작업 중…"
-    }
+    },
+    "projectInCloud": "MindsHub 클라우드의 프로젝트"
   }
 }

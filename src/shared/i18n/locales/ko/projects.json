@@ -935,7 +935,18 @@
     "dropHint": "참고 문서, 스키마, 예시 등 에이전트가 알아야 할 모든 자료.",
     "cancel": "취소",
     "creating": "만드는 중…",
-    "create": "만들기"
+    "create": "만들기",
+    "folderLabel": "폴더",
+    "createdInCloud": "MindsHub 클라우드에 \"{name}\"을(를) 만들었습니다.",
+    "where": {
+      "label": "이 프로젝트를 어디에 둘까요?",
+      "local": "로컬 폴더",
+      "localDescription": "이 컴퓨터에 둡니다. 여기 있는 파일과 커넥터를 사용할 수 있습니다.",
+      "cloud": "클라우드",
+      "cloudDescription": "MindsHub 클라우드에 둡니다. 어떤 기기에서든 열 수 있고, 클라우드 작업에서도 사용할 수 있습니다.",
+      "signInFirst": "클라우드에 프로젝트를 만들려면 MindsHub에 로그인하세요.",
+      "unreachable": "지금은 MindsHub 클라우드에 연결할 수 없습니다."
+    }
   },
   "projectCard": {
     "untitledTask": "제목 없는 작업",

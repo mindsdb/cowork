@@ -935,7 +935,18 @@
     "dropHint": "参考資料、スキーマ、サンプルなど、エージェントに知っておいてほしいもの。",
     "cancel": "キャンセル",
     "creating": "作成中…",
-    "create": "作成"
+    "create": "作成",
+    "folderLabel": "フォルダー",
+    "createdInCloud": "MindsHub クラウドに「{name}」を作成しました。",
+    "where": {
+      "label": "このプロジェクトの保存先は？",
+      "local": "ローカルフォルダー",
+      "localDescription": "このコンピューター上。ここにあるファイルやコネクタを使えます。",
+      "cloud": "クラウド",
+      "cloudDescription": "MindsHub クラウド上。どのデバイスからでも開け、クラウドのタスクでも使えます。",
+      "signInFirst": "クラウドにプロジェクトを作成するには MindsHub にサインインしてください。",
+      "unreachable": "現在 MindsHub クラウドに接続できません。"
+    }
   },
   "projectCard": {
     "untitledTask": "無題のタスク",

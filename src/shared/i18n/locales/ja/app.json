@@ -303,6 +303,7 @@
       "loading": "クラウドから読み込んでいます…",
       "loadFailed": "この会話をクラウドから読み込めませんでした。",
       "running": "作業中…"
-    }
+    },
+    "projectInCloud": "MindsHub クラウドのプロジェクト"
   }
 }

@@ -303,6 +303,7 @@
       "loading": "正在从你的云端加载…",
       "loadFailed": "无法从你的云端加载此对话。",
       "running": "正在处理…"
-    }
+    },
+    "projectInCloud": "MindsHub 云端项目"
   }
 }

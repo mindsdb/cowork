@@ -42,6 +42,26 @@ describe('Scheduled page with a cloud', () => {
     expect(screen.getAllByText('Cloud')).toHaveLength(1);
   });
 
+  it('marks the cloud project so it never reads as the local one of the same name', () => {
+    const local = { ...localTask, projectId: 'local-general' };
+    const remote = { ...cloudTask, projectId: 'cloud-general' };
+    render(
+      <ScheduledView
+        scheduled={[local]}
+        projects={[{ id: 'local-general', name: 'general', display_label: 'General' }]}
+        agentLabel="Anton"
+        onOpenSchedule={vi.fn()}
+        cloud={{ state: 'ready', scheduled: [remote], projects: [{ id: 'cloud-general', name: '_general-1', display_label: 'General' }], connectors: [], refresh: vi.fn() }}
+      />,
+      { wrapper: ToastProvider },
+    );
+    expect(screen.getAllByText('General')).toHaveLength(2);
+    // One cloud mark, on the cloud task's project.
+    const marks = screen.getAllByRole('img', { name: 'Project in MindsHub cloud' });
+    expect(marks).toHaveLength(1);
+    expect(marks[0].parentElement).toHaveTextContent('General');
+  });
+
   it('runs a cloud task in the cloud and a local one here', async () => {
     const { local, cloud } = setup();
     const runButtons = screen.getAllByRole('button', { name: /^Run$/ });

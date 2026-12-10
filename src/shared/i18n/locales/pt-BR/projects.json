@@ -935,7 +935,18 @@
     "dropHint": "Documentos de referência, esquemas, exemplos — tudo o que o agente deve saber.",
     "cancel": "Cancelar",
     "creating": "Criando…",
-    "create": "Criar"
+    "create": "Criar",
+    "folderLabel": "Pasta",
+    "createdInCloud": "\"{name}\" foi criado na nuvem do MindsHub.",
+    "where": {
+      "label": "Onde este projeto deve ficar?",
+      "local": "Pasta local",
+      "localDescription": "Neste computador. Pode usar seus arquivos e conectores daqui.",
+      "cloud": "Nuvem",
+      "cloudDescription": "Na nuvem do MindsHub. Abra de qualquer dispositivo, e as tarefas na nuvem podem usá-lo.",
+      "signInFirst": "Entre no MindsHub para criar projetos na nuvem.",
+      "unreachable": "Não é possível acessar a nuvem do MindsHub agora."
+    }
   },
   "projectCard": {
     "untitledTask": "Tarefa sem título",

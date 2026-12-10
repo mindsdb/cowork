@@ -935,7 +935,18 @@
     "dropHint": "参考文档、架构、示例等，任何智能体需要了解的内容。",
     "cancel": "取消",
     "creating": "正在创建…",
-    "create": "创建"
+    "create": "创建",
+    "folderLabel": "文件夹",
+    "createdInCloud": "已在 MindsHub 云端创建“{name}”。",
+    "where": {
+      "label": "这个项目要放在哪里？",
+      "local": "本地文件夹",
+      "localDescription": "在这台电脑上。可以使用这里的文件和连接器。",
+      "cloud": "云端",
+      "cloudDescription": "在 MindsHub 云端。可从任何设备打开，云端任务也能使用它。",
+      "signInFirst": "登录 MindsHub 才能在云端创建项目。",
+      "unreachable": "暂时无法连接 MindsHub 云端。"
+    }
   },
   "projectCard": {
     "untitledTask": "未命名任务",

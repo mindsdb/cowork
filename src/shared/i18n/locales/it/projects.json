@@ -935,7 +935,18 @@
     "dropHint": "Documenti di riferimento, schemi, esempi: tutto ciò che l’agente dovrebbe sapere.",
     "cancel": "Annulla",
     "creating": "Creazione…",
-    "create": "Crea"
+    "create": "Crea",
+    "folderLabel": "Cartella",
+    "createdInCloud": "\"{name}\" creato nel cloud MindsHub.",
+    "where": {
+      "label": "Dove deve stare questo progetto?",
+      "local": "Cartella locale",
+      "localDescription": "Su questo computer. Può usare i tuoi file e connettori qui.",
+      "cloud": "Cloud",
+      "cloudDescription": "Nel cloud MindsHub. Aprilo da qualsiasi dispositivo, e le attività nel cloud possono usarlo.",
+      "signInFirst": "Accedi a MindsHub per creare progetti nel cloud.",
+      "unreachable": "Impossibile raggiungere il cloud MindsHub in questo momento."
+    }
   },
   "projectCard": {
     "untitledTask": "Attività senza titolo",

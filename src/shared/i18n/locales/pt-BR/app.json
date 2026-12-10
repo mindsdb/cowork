@@ -303,6 +303,7 @@
       "loading": "Carregando da sua nuvem…",
       "loadFailed": "Não foi possível carregar esta conversa da sua nuvem.",
       "running": "Trabalhando…"
-    }
+    },
+    "projectInCloud": "Projeto na nuvem do MindsHub"
   }
 }

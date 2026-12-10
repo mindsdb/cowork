@@ -33,6 +33,7 @@ import { productName } from '../../../lib/deploymentBrand';
 import { host } from '../../../platform/host';
 import { askToNotify } from '../../hooks/useAutoPauseNotifications';
 import { useTranslation } from '../../../lib/i18n';
+import ProjectPlaceIcon from '../cloud/ProjectPlaceIcon';
 import LocationChoice, { LOCATION } from '../cloud/LocationChoice';
 import { CLOUD_STATE } from '../../lib/cloudErrors';
 import { showsCloud } from '../../lib/cloudAvailability';
@@ -448,7 +449,13 @@ export default function ScheduleTaskModal({
                   // it from the real projects (which map 1:1 to the projects page).
                   { value: NO_PROJECT, label: t('scheduleCommon.noProject') },
                   { separator: true },
-                  ...projects.map((p) => ({ value: projectValue(p), label: projectLabel(p) })),
+                  // A cloud task's projects are the cloud's: marked, since each side
+                  // can have a project of the same name (each has its own General).
+                  ...projects.map((p) => ({
+                    value: projectValue(p),
+                    label: projectLabel(p),
+                    ...(inCloud ? { icon: <ProjectPlaceIcon cloud size={13} /> } : {}),
+                  })),
                 ]}
               />
             </Field>

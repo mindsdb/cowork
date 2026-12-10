@@ -935,7 +935,18 @@
     "dropHint": "Reference docs, schemas, examples — anything the agent should know about.",
     "cancel": "Cancel",
     "creating": "Creating…",
-    "create": "Create"
+    "create": "Create",
+    "folderLabel": "Folder",
+    "createdInCloud": "Created \"{name}\" in MindsHub cloud.",
+    "where": {
+      "label": "Where should this project live?",
+      "local": "Local folder",
+      "localDescription": "On this computer. Can use your files and connectors here.",
+      "cloud": "Cloud",
+      "cloudDescription": "In MindsHub cloud. Open it from any device, and cloud tasks can use it.",
+      "signInFirst": "Sign in to MindsHub to create projects in the cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now."
+    }
   },
   "projectCard": {
     "untitledTask": "Untitled task",

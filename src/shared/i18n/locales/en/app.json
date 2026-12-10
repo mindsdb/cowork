@@ -303,6 +303,7 @@
       "loading": "Loading from your cloud…",
       "loadFailed": "Couldn't load this conversation from your cloud.",
       "running": "Working…"
-    }
+    },
+    "projectInCloud": "Project in MindsHub cloud"
   }
 }

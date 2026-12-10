@@ -935,7 +935,18 @@
     "dropHint": "Referenzdokumente, Schemas, Beispiele – alles, was der Agent wissen sollte.",
     "cancel": "Abbrechen",
     "creating": "Wird erstellt…",
-    "create": "Erstellen"
+    "create": "Erstellen",
+    "folderLabel": "Ordner",
+    "createdInCloud": "„{name}“ wurde in der MindsHub-Cloud erstellt.",
+    "where": {
+      "label": "Wo soll dieses Projekt liegen?",
+      "local": "Lokaler Ordner",
+      "localDescription": "Auf diesem Computer. Kann deine Dateien und Connectors hier nutzen.",
+      "cloud": "Cloud",
+      "cloudDescription": "In der MindsHub-Cloud. Von jedem Gerät aus öffnen, und Cloud-Aufgaben können es nutzen.",
+      "signInFirst": "Melde dich bei MindsHub an, um Projekte in der Cloud zu erstellen.",
+      "unreachable": "Die MindsHub-Cloud ist gerade nicht erreichbar."
+    }
   },
   "projectCard": {
     "untitledTask": "Unbenannte Aufgabe",

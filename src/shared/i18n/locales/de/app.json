@@ -303,6 +303,7 @@
       "loading": "Wird aus Ihrer Cloud geladen…",
       "loadFailed": "Diese Unterhaltung konnte nicht aus Ihrer Cloud geladen werden.",
       "running": "Wird bearbeitet…"
-    }
+    },
+    "projectInCloud": "Projekt in der MindsHub-Cloud"
   }
 }

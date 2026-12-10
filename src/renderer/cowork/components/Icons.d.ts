@@ -28,6 +28,7 @@ declare const Ico: {
   edit: IconRenderer;
   externalLink: IconRenderer;
   folder: IconRenderer;
+  cloud: IconRenderer;
   globe: IconRenderer;
   grid: IconRenderer;
   image: IconRenderer;

@@ -104,6 +104,7 @@ import { OriginChatContext } from '../lib/originChat';
 import { cloudMenuAllows, deleteCloudArtifact, stopSharingCloudArtifact } from '../lib/cloudArtifactActions';
 import { useCloudArtifacts } from '../hooks/useCloudArtifacts';
 import CloudBadge from '../components/cloud/CloudBadge';
+import ProjectPlaceIcon from '../components/cloud/ProjectPlaceIcon';
 import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
 import MoveToCloudBanner from '../components/artifacts/MoveToCloudBanner';
 
@@ -430,7 +431,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
 
       {/* Footer — project origin + last-updated, divided from the body. */}
       <div className="card__rail flex items-center gap-2 py-[9px] px-4">
-        <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
+        <ProjectPlaceIcon cloud={isCloudItem(artifact)} />
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
             <button
@@ -571,7 +572,7 @@ function ArtifactProject({ artifact, projects, onOpenProject }) {
   const canOpenProject = !!(projectMatch && typeof onOpenProject === 'function');
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
+      <ProjectPlaceIcon cloud={isCloudItem(artifact)} />
       {canOpenProject ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>

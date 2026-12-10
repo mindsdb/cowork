@@ -6,6 +6,7 @@
 
 import Ico from '../Icons';
 import { projectLabel } from '../../lib/projectLabel';
+import ProjectPlaceIcon from '../cloud/ProjectPlaceIcon';
 import { Button, Spinner, Tooltip } from '../ui';
 import { ItemActions, ListItem, StatusDot } from '../collection';
 import OverflowMenu from '../OverflowMenu';
@@ -63,7 +64,7 @@ export default function ScheduleRow({
   // width limits that; a percentage would not. 11rem fits a 320px phone row.
   const project = projectDisplay && (
     <span className="flex min-w-0 max-w-[11rem] items-center gap-1.5 sm:max-w-[16rem]">
-      <span className="inline-flex shrink-0">{Ico.folder(12)}</span>
+      <ProjectPlaceIcon cloud={cloud} size={12} className="inline-flex shrink-0" />
       {projectMatch && typeof onOpenProject === 'function' ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('scheduleRow.openProject', { project: projectDisplay })}>

@@ -65,6 +65,8 @@ describe('cloud artifacts on the Artifacts page', () => {
     render(<ArtifactsView artifacts={[]} />);
     expect(await screen.findByText('Cloud Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Cloud')).toBeInTheDocument();
+    // Its project is marked as the cloud's, beside the name.
+    expect(screen.getByRole('img', { name: 'Project in MindsHub cloud' })).toBeInTheDocument();
   });
 
   it('stops sharing in the cloud, not on the local server', async () => {
