@@ -154563,6 +154563,40 @@
       "text": "e88a647704cc"
     }
   },
+  "factoryInbox:rules.contextWithFacts": {
+    "de": {
+      "from": "462db9586bf8",
+      "text": "2722764d9ee4"
+    },
+    "es": {
+      "from": "462db9586bf8",
+      "text": "399ceadacb9a"
+    },
+    "fr": {
+      "from": "462db9586bf8",
+      "text": "df86a35b0593"
+    },
+    "it": {
+      "from": "462db9586bf8",
+      "text": "d007c7e87c45"
+    },
+    "ja": {
+      "from": "462db9586bf8",
+      "text": "e2bf6eae13ad"
+    },
+    "ko": {
+      "from": "462db9586bf8",
+      "text": "1a5a7321bacc"
+    },
+    "pt-BR": {
+      "from": "462db9586bf8",
+      "text": "f1cb8440a88e"
+    },
+    "zh-CN": {
+      "from": "462db9586bf8",
+      "text": "5e727dc623c3"
+    }
+  },
   "factoryInbox:rules.count": {
     "de": {
       "from": "639fdcedd4b4",
@@ -154867,6 +154901,74 @@
     "zh-CN": {
       "from": "d79d489d1e36",
       "text": "aa878154e723"
+    }
+  },
+  "factoryInbox:rules.headingFacts": {
+    "de": {
+      "from": "b6dd6ddd3924",
+      "text": "f61d5b33c701"
+    },
+    "es": {
+      "from": "b6dd6ddd3924",
+      "text": "ea0b715e2e27"
+    },
+    "fr": {
+      "from": "b6dd6ddd3924",
+      "text": "f7246099f308"
+    },
+    "it": {
+      "from": "b6dd6ddd3924",
+      "text": "2a5f2cef3ce2"
+    },
+    "ja": {
+      "from": "b6dd6ddd3924",
+      "text": "1278618e67a4"
+    },
+    "ko": {
+      "from": "b6dd6ddd3924",
+      "text": "e8cd67d643e8"
+    },
+    "pt-BR": {
+      "from": "b6dd6ddd3924",
+      "text": "7569a044ee26"
+    },
+    "zh-CN": {
+      "from": "b6dd6ddd3924",
+      "text": "dae89fbadc74"
+    }
+  },
+  "factoryInbox:rules.headingWithFacts": {
+    "de": {
+      "from": "68a58e394029",
+      "text": "ae5ffa098f2d"
+    },
+    "es": {
+      "from": "68a58e394029",
+      "text": "91076ac77e65"
+    },
+    "fr": {
+      "from": "68a58e394029",
+      "text": "3aced3dd8ab4"
+    },
+    "it": {
+      "from": "68a58e394029",
+      "text": "975b4280e6b4"
+    },
+    "ja": {
+      "from": "68a58e394029",
+      "text": "d206cacb8cda"
+    },
+    "ko": {
+      "from": "68a58e394029",
+      "text": "84000db365f1"
+    },
+    "pt-BR": {
+      "from": "68a58e394029",
+      "text": "1a0f519009d8"
+    },
+    "zh-CN": {
+      "from": "68a58e394029",
+      "text": "e9c558307a87"
     }
   },
   "factoryInbox:rules.kind": {
