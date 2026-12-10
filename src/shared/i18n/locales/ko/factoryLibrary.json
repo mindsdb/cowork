@@ -123,7 +123,8 @@
     "cancel": "취소",
     "confirm": "복원",
     "restoring": "복원하는 중…",
-    "restoreFailed": "버전 {version}을(를) 복원할 수 없습니다. 다시 시도하세요."
+    "restoreFailed": "버전 {version}을(를) 복원할 수 없습니다. 다시 시도하세요.",
+    "restoreRefused": "버전 {version}을(를) 복원할 수 없습니다: {reason}."
   },
   "diff": {
     "title": "버전 {before}과(와) 버전 {after}",
@@ -131,6 +132,83 @@
     "loading": "비교를 불러오는 중…",
     "loadError": "비교를 불러올 수 없습니다.",
     "unchangedLines": "{count, plural, other {변경되지 않은 줄 #개}}"
+  },
+  "edit": {
+    "view": "보기",
+    "read": "읽기",
+    "edit": "편집",
+    "loadingEditor": "편집기를 불러오는 중…",
+    "editorLabel": "Markdown",
+    "hint": "‘{title}’을(를) 편집하고 있습니다. 편집기에서 나가려면 Esc 키를 누른 다음 Tab 키를 누르세요.",
+    "saved": "저장됨, 버전 {version}",
+    "notSaved": "저장되지 않음: {reason}",
+    "restored": "{time}의 저장되지 않은 초안을 복원했습니다.",
+    "discard": "삭제",
+    "draftFull": "이 창의 저장 공간이 가득 차서 초안이 이 컴퓨터에 보관되지 않습니다. 변경 사항을 유지하려면 저장하세요.",
+    "draftUnavailable": "이 창에서 저장 공간을 사용할 수 없어 초안이 이 컴퓨터에 보관되지 않습니다. 변경 사항을 유지하려면 저장하세요.",
+    "closingNotSaved": "‘{title}’의 변경 사항을 저장할 수 없습니다. Cowork가 초안을 보관하며, 페이지를 다시 열면 복원합니다.",
+    "baseByline": "나 · 여기서 편집 시작",
+    "baseSide": "버전 {version} · 나",
+    "phrases": {
+      "controlCharacter": "제어 문자",
+      "selectionDeleted": "선택 영역 삭제됨",
+      "names": {
+        "null": "널",
+        "bell": "벨",
+        "backspace": "백스페이스",
+        "newline": "줄 바꿈",
+        "verticalTab": "세로 탭",
+        "carriageReturn": "캐리지 리턴",
+        "escape": "이스케이프",
+        "zeroWidthSpace": "폭 없는 공백",
+        "leftToRightMark": "왼쪽에서 오른쪽 표시",
+        "rightToLeftMark": "오른쪽에서 왼쪽 표시",
+        "lineSeparator": "줄 구분 기호",
+        "paragraphSeparator": "단락 구분 기호",
+        "leftToRightOverride": "왼쪽에서 오른쪽 재정의",
+        "rightToLeftOverride": "오른쪽에서 왼쪽 재정의",
+        "leftToRightIsolate": "왼쪽에서 오른쪽 격리",
+        "rightToLeftIsolate": "오른쪽에서 왼쪽 격리",
+        "popDirectionalIsolate": "방향 격리 끝",
+        "zeroWidthNoBreakSpace": "폭 없는 줄 바꿈 없는 공백",
+        "objectReplacement": "개체 대체"
+      }
+    },
+    "reasons": {
+      "unreachable": "Cowork가 라이브러리에 연결할 수 없습니다",
+      "timeout": "라이브러리가 제때 응답하지 않았습니다",
+      "too_large": "페이지가 {limit}MB를 초과합니다",
+      "window_proof_required": "이 창에 쓰기 권한이 있는지 확인할 수 없습니다",
+      "page_file_read_only": "페이지 파일이 읽기 전용입니다",
+      "disk_full": "디스크가 가득 찼습니다",
+      "store_busy": "라이브러리가 사용 중입니다. 잠시 후 다시 시도하세요",
+      "page_file_not_text": "페이지 파일이 올바른 UTF-8 텍스트가 아닙니다",
+      "page_file_unreadable": "Cowork가 페이지 파일을 읽을 수 없습니다",
+      "page_file_too_large": "페이지 파일이 너무 큽니다",
+      "page_file_link": "페이지 파일이 심볼릭 링크입니다",
+      "not_found": "페이지가 더 이상 존재하지 않습니다",
+      "invalid": "라이브러리가 텍스트를 거부했습니다",
+      "outdated": "라이브러리가 이 창보다 오래된 버전이라 변경 내용을 저장할 수 없습니다",
+      "unknown": "문제가 발생했습니다"
+    },
+    "newer": {
+      "session": "편집하는 동안 {writer}에서 버전 {version}을(를) 저장했습니다.",
+      "external": "편집하는 동안 Cowork 외부 편집으로 버전 {version}이(가) 저장되었습니다.",
+      "externalSuspected": "편집하는 동안 Cowork 외부 편집({writer} 에이전트가 변경했을 수 있음)으로 버전 {version}이(가) 저장되었습니다.",
+      "user": "편집하는 동안 버전 {version}을(를) 저장했습니다.",
+      "showDiff": "차이 보기",
+      "merge": "병합",
+      "mergeFailed": "병합할 버전을 불러올 수 없습니다. 다시 시도하세요.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "병합이 중지되었습니다. 내 초안과 {writer}의 버전에서 같은 줄이 변경되었습니다. 충돌마다 표시되어 있습니다.",
+      "external": "병합이 중지되었습니다. 내 초안과 Cowork 외부 편집에서 같은 줄이 변경되었습니다. 충돌마다 표시되어 있습니다.",
+      "user": "병합이 중지되었습니다. 내 초안과 내가 저장한 다른 버전에서 같은 줄이 변경되었습니다. 충돌마다 표시되어 있습니다.",
+      "back": "초안으로 돌아가기",
+      "yourDraft": "내 초안",
+      "mark": "충돌:"
+    }
   },
   "add": {
     "button": "라이브러리에 추가",

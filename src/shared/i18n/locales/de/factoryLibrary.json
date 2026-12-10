@@ -123,7 +123,8 @@
     "cancel": "Abbrechen",
     "confirm": "Wiederherstellen",
     "restoring": "Wird wiederhergestellt…",
-    "restoreFailed": "Version {version} konnte nicht wiederhergestellt werden. Versuchen Sie es erneut."
+    "restoreFailed": "Version {version} konnte nicht wiederhergestellt werden. Versuchen Sie es erneut.",
+    "restoreRefused": "Version {version} konnte nicht wiederhergestellt werden: {reason}."
   },
   "diff": {
     "title": "Version {before} und Version {after}",
@@ -131,6 +132,83 @@
     "loading": "Vergleich wird geladen…",
     "loadError": "Der Vergleich konnte nicht geladen werden.",
     "unchangedLines": "{count, plural, one {# unveränderte Zeile} other {# unveränderte Zeilen}}"
+  },
+  "edit": {
+    "view": "Ansicht",
+    "read": "Lesen",
+    "edit": "Bearbeiten",
+    "loadingEditor": "Editor wird geladen…",
+    "editorLabel": "Markdown",
+    "hint": "Sie bearbeiten „{title}“. Drücken Sie Esc und dann Tab, um den Editor zu verlassen.",
+    "saved": "Gespeichert, Version {version}",
+    "notSaved": "Nicht gespeichert: {reason}",
+    "restored": "Nicht gespeicherter Entwurf wiederhergestellt ({time}).",
+    "discard": "Verwerfen",
+    "draftFull": "Ihr Entwurf wird auf diesem Computer nicht aufbewahrt, weil der Speicher dieses Fensters voll ist. Speichern Sie, um Ihre Änderungen zu behalten.",
+    "draftUnavailable": "Ihr Entwurf wird auf diesem Computer nicht aufbewahrt, weil dieses Fenster seinen Speicher nicht nutzen kann. Speichern Sie, um Ihre Änderungen zu behalten.",
+    "closingNotSaved": "Ihre Änderungen an „{title}“ konnten nicht gespeichert werden. Cowork behält den Entwurf und stellt ihn wieder her, wenn Sie die Seite erneut öffnen.",
+    "baseByline": "Sie · Ihre Bearbeitung beginnt hier",
+    "baseSide": "Version {version} · Sie",
+    "phrases": {
+      "controlCharacter": "Steuerzeichen",
+      "selectionDeleted": "Auswahl gelöscht",
+      "names": {
+        "null": "Nullzeichen",
+        "bell": "Klingelzeichen",
+        "backspace": "Rückschritt",
+        "newline": "Zeilenvorschub",
+        "verticalTab": "vertikaler Tabulator",
+        "carriageReturn": "Wagenrücklauf",
+        "escape": "Escape",
+        "zeroWidthSpace": "breitenloses Leerzeichen",
+        "leftToRightMark": "Links-nach-rechts-Markierung",
+        "rightToLeftMark": "Rechts-nach-links-Markierung",
+        "lineSeparator": "Zeilentrennzeichen",
+        "paragraphSeparator": "Absatztrennzeichen",
+        "leftToRightOverride": "Links-nach-rechts-Überschreibung",
+        "rightToLeftOverride": "Rechts-nach-links-Überschreibung",
+        "leftToRightIsolate": "Links-nach-rechts-Isolierung",
+        "rightToLeftIsolate": "Rechts-nach-links-Isolierung",
+        "popDirectionalIsolate": "Ende der Richtungsisolierung",
+        "zeroWidthNoBreakSpace": "breitenloses geschütztes Leerzeichen",
+        "objectReplacement": "Objektersetzung"
+      }
+    },
+    "reasons": {
+      "unreachable": "Cowork erreicht die Bibliothek nicht",
+      "timeout": "die Bibliothek hat nicht rechtzeitig geantwortet",
+      "too_large": "die Seite ist größer als {limit} MB",
+      "window_proof_required": "dieses Fenster kann nicht nachweisen, dass es schreiben darf",
+      "page_file_read_only": "die Datei der Seite ist schreibgeschützt",
+      "disk_full": "der Datenträger ist voll",
+      "store_busy": "die Bibliothek ist gerade belegt; versuchen Sie es gleich noch einmal",
+      "page_file_not_text": "die Datei der Seite ist kein gültiger UTF-8-Text",
+      "page_file_unreadable": "Cowork kann die Datei der Seite nicht lesen",
+      "page_file_too_large": "die Datei der Seite ist zu groß",
+      "page_file_link": "die Datei der Seite ist ein symbolischer Link",
+      "not_found": "die Seite existiert nicht mehr",
+      "invalid": "die Bibliothek hat den Text abgelehnt",
+      "outdated": "die Bibliothek ist älter als dieses Fenster und kann keine Änderungen speichern",
+      "unknown": "etwas ist schiefgelaufen"
+    },
+    "newer": {
+      "session": "{writer} hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
+      "external": "Eine Bearbeitung außerhalb von Cowork hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
+      "externalSuspected": "Eine Bearbeitung außerhalb von Cowork, möglicherweise von {writer}, hat Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
+      "user": "Sie haben Version {version} gespeichert, während Sie die Seite bearbeitet haben.",
+      "showDiff": "Unterschiede anzeigen",
+      "merge": "Zusammenführen",
+      "mergeFailed": "Die Versionen zum Zusammenführen konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "Zusammenführen angehalten: Sie und {writer} haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "external": "Zusammenführen angehalten: Sie und eine Bearbeitung außerhalb von Cowork haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "user": "Zusammenführen angehalten: Ihr Entwurf und eine andere Speicherung von Ihnen haben dieselben Zeilen geändert. Jeder Konflikt ist markiert.",
+      "back": "Zurück zum Entwurf",
+      "yourDraft": "Ihr Entwurf",
+      "mark": "Konflikt:"
+    }
   },
   "add": {
     "button": "Zur Bibliothek hinzufügen",

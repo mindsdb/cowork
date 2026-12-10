@@ -217,6 +217,11 @@ body[data-theme="dark"] .doc-root {
 }
 .doc-byline__add:hover, .doc-byline__add:focus-visible { background: var(--doc-hover); color: var(--ink-2); }
 
+/* The editable root over the blocks: the caret shows, not a focus ring. */
+.doc-blocks { outline: none; }
+/* A block that is not text, where the root's editing stops; no box of its own. */
+.doc-island { display: contents; }
+
 /* A block: the gutter (handle + add) floats in the page's left padding. */
 .doc-block {
   position: relative;

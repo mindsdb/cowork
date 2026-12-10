@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MalformedBody } from '../health/parseHelpers';
-import { agentProposal, coordinatorRoute, parseAskProposal, type AskProposal, type FactoryAsk } from './types';
+import {
+  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, type AskProposal, type FactoryAsk,
+} from './types';
+import { ask } from '../inbox/inboxFixtures';
 
 /* A copy of a coordinator's proposal as cowork-server's Proposal model
    dumps it into the snapshot, with the fields the card doesn't read. The
@@ -140,5 +143,34 @@ describe("a coordinator's later-agent proposal's route", () => {
     expect(coordinatorRoute(first, [first, { ...handoff, proposal: { ...handoff.proposal!, flow_agent: 'start_work' } } as FactoryAsk]))
       .toBeNull();
     expect(coordinatorRoute(handoff, [coordinator, handoff])).toBeNull();
+  });
+});
+
+describe('an Anton ask', () => {
+  /* As cowork-server's anton_stream adapter opens a question or a write
+     approval: a question that names the chat and the question it answers. */
+  const anton = ask('anton-1', { kind: 'question', source: 'anton_stream', harness: 'anton', session_id: 'conv-1',
+    work_item_id: 'wi_12', conversation_id: 'conv-1', question_id: 'ask:1' });
+
+  it('is a question from the anton_stream producer that names its chat and question, and shows on its work item', () => {
+    expect(isAntonAsk(anton)).toBe(true);
+    expect(isWorkItemCard(anton)).toBe(true);
+  });
+
+  it.each([
+    ['another producer', { source: 'engine' as const }],
+    ['another harness', { harness: 'codex_engine' as const }],
+    ['a permission', { kind: 'permission' as const }],
+    ['no chat', { conversation_id: null }],
+    ['no question', { question_id: undefined }],
+    ['an empty question id', { question_id: '' }],
+  ])('is not one with %s', (_label, fields) => {
+    expect(isAntonAsk({ ...anton, ...fields })).toBe(false);
+  });
+
+  it("answers an option by Anton's value, and by its label where it carries none", () => {
+    expect(optionValue({ label: 'Postgres', description: 'primary', value: 'pg' })).toBe('pg');
+    expect(optionValue({ label: 'peg', description: null })).toBe('peg');
+    expect(optionValue({ label: 'peg', description: null, value: null })).toBe('peg');
   });
 });

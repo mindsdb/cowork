@@ -144,6 +144,7 @@
   },
   "handoff": {
     "approvePlan": "계획 승인",
+    "approvePlanQuestion": "{agent}의 계획을 승인할까요?",
     "estimate": "{low}~{high}시간",
     "noteLimit": "4,000자 이내로 입력하세요.",
     "openWorkItem": "작업 항목 열기",
@@ -327,6 +328,7 @@
       "answered": "답변 완료",
       "allowed": "사용자가 한 번 허용함",
       "answered_in_tab": "에이전트가 다음 단계로 진행했다고 보고했습니다",
+      "answeredInChat": "에이전트 채팅에서 답변 완료",
       "withdrawn": "철회됨",
       "answerUnconfirmed": "어느 응답이 적용되었는지 확인할 수 없습니다",
       "restarted": "Cowork가 다시 시작됨",
@@ -346,6 +348,7 @@
       "engineWithdrew": "엔진이 요청을 철회했습니다",
       "engineFailed": "Cowork에서 승인을 시작하지 못했습니다",
       "questionCanceled": "엔진이 질문을 취소했습니다",
+      "planRevised": "계획 수정됨",
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
@@ -391,6 +394,16 @@
       "answeredSentence": "나: {answer} 조사 결과에 다시 기록했습니다.",
       "closed": "이 질문은 이미 닫혔습니다.",
       "fileRefused": "Cowork가 이 조사 결과의 파일에 쓸 수 없습니다. 조사 결과를 열어 확인하세요."
+    },
+    "anton": {
+      "asks": "Anton의 질문: {question}",
+      "asked": "Anton이 질문했습니다: {question}",
+      "waitsQuestion": "Anton이 {minutes, plural, other {#분}} 더 기다린 후 답변 없이 턴을 종료합니다 · \"시간 연장\"을 누르면 5분이 추가됩니다",
+      "waitsApproval": "Anton이 {minutes, plural, other {#분}} 더 기다린 후 변경 없이 계속 진행합니다 · \"시간 연장\"을 누르면 5분이 추가됩니다",
+      "moreTime": "시간 연장",
+      "moreTimeFailed": "Cowork가 시간을 연장하지 못했습니다.",
+      "expiredQuestion": "{time}에 만료됨 · Anton에게 답변이 없었다고 알렸습니다",
+      "expiredApproval": "{time}에 만료됨 · Anton이 변경 없이 계속 진행했습니다"
     }
   },
   "reader": {
@@ -579,7 +592,8 @@
       "claude_below_2_1_310": "하위 에이전트와 캐시 쓰기를 모두 기록하려면 Claude Code를 업데이트하세요",
       "claude_below_2_1_337": "받은 편지함에서 {agent}의 요청에 답하려면 Claude Code를 업데이트해야 합니다.",
       "effort_env_exported": "셸이 CLAUDE_CODE_EFFORT_LEVEL을 설정하므로 {agent}에 고른 effort보다 우선합니다.",
-      "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다."
+      "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다.",
+      "sideload_no_worktree": "조직에서 Claude Code의 sideload 플래그를 꺼 두었고 이 프로젝트에는 불러올 저장소가 없어서 스킬과 Cowork의 도구를 불러올 수 없습니다. {agent}은(는) 이것들 없이 시작합니다."
     },
     "refusals": {
       "row_pending": "에이전트가 시작되었습니다. Cowork에서 탭을 저장하고 있습니다.",
@@ -619,7 +633,8 @@
       "spawn_failed": "Claude Code가 시작되지 않았습니다",
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
-      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다"
+      "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
+      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요"
     }
   },
   "workspace": {

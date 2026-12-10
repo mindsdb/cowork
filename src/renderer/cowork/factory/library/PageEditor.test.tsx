@@ -1,0 +1,2260 @@
+import { Fragment, StrictMode } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { EditorView } from '@codemirror/view';
+import { afterEach, expect, it, vi } from 'vitest';
+import { authFetch } from '../../api';
+/* The session loads the editor as its own chunk. Loading it here first keeps
+   that load out of each test's wait for the editor. */
+import '../../components/markdown/MarkdownEditor';
+import { changeLocale, currentLocale } from '../../../lib/i18n';
+import { ToastProvider } from '../../components/ui/Toast';
+import { blurButtonsAfterMouseClick } from '../../lib/clickFocus';
+import { dayLabel } from '../inbox/inboxLabels';
+import { acceptsFactoryShortcut } from '../keys/factoryKeys';
+import { FactoryWorkspace } from '../workspace/FactoryWorkspace';
+import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { onClosingSaveFailure, type ClosingSaveFailure } from './closingSaveFailures';
+import { LibraryPage } from './LibraryPage';
+import { PageEditSession } from './PageEditor';
+import { clearPageDraft, flushPageDrafts } from './pageDraft';
+import type { StatusLine } from './StatusRegion';
+import type {
+  PageActor, PageDetail, PageFileState, PageSave, PageSummary, PageVersion, PageVersionDetail, WrittenVersion,
+} from './pages';
+
+vi.mock('../../api', async importOriginal => ({
+  ...await importOriginal<typeof import('../../api')>(),
+  authFetch: vi.fn(),
+  BASE: 'http://localhost/api/v1',
+}));
+
+const IDLE_MS = 120_000;
+/* CodeMirror reads Mod as Cmd on macOS and as Ctrl elsewhere, from the platform it runs on. */
+const MAC = /Mac/.test(navigator.platform);
+const CREATED = '2026-12-06T20:00:00Z';
+const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
+/* Work item 12's Start work, which writes the work item's note. */
+const START: PageActor = { kind: 'session', id: 'start-12' };
+const YOU: PageActor = { kind: 'user', id: 'owner' };
+
+/* A work item's note page, which most tests open in the editor. */
+const note: PageSummary = {
+  page_id: 'note-1', project_id: 'auth', project_name: 'Auth', kind: 'note', title: 'Fix login',
+  path: 'note/2026-12-06-fix-login-note-1.md', work_item_id: 'wi_12', work_item_title: 'Fix login', work_item_number: 12,
+  writer_session_id: null, writer_flow_agent: null, read_at: null, asked: null, head_version: 5,
+  updated_at: CREATED, trashed_at: null, purge_at: null, file_missing: false,
+};
+/* A findings page Build wrote, for the page's own switch. */
+const findings: PageSummary = {
+  ...note, page_id: 'p1', kind: 'findings', title: 'Clock test', path: 'findings/2026-12-06-clock-test-p1.md',
+  work_item_id: null, work_item_title: null, work_item_number: null, writer_session_id: 'build-12a',
+  writer_flow_agent: 'build', head_version: 1,
+};
+/* A second findings page, for a test that needs a page no earlier test in
+   this file saved: the window remembers the versions it saved of each page. */
+const compared: PageSummary = {
+  ...findings, page_id: 'p2', title: 'Clock test, compared', path: 'findings/2026-12-06-clock-test-compared-p2.md',
+};
+/* Findings pages that two panes show at once. A test that saves takes one no
+   earlier test saved. */
+const shownTwice = (pageId: string): PageSummary => ({
+  ...findings, page_id: pageId, title: 'Clock test, ' + pageId, path: `findings/2026-12-06-clock-test-${pageId}.md`,
+});
+const twice = shownTwice('p3');
+const twiceUnsaved = shownTwice('p4');
+const twiceRestored = shownTwice('p5');
+const twiceWaiting = shownTwice('p6');
+const twiceClaimed = shownTwice('p7');
+/* Findings pages for the tests of a page in a hidden tab, in a pane without
+   focus, in a workspace tab and with a scrolled reader. */
+const hiddenRestored = shownTwice('p8');
+const unfocused = shownTwice('p9');
+const inTab = shownTwice('p10');
+const scrolled = shownTwice('p11');
+const diffOverDiff = shownTwice('p12');
+/* Findings pages for the tests of a draft under StrictMode, a draft that
+   holds the page's text, Cmd-S in a dialog, two waits for one draft, a split
+   workspace's tab marks and a page visited again. */
+const strictRestored = shownTwice('p13');
+const savedDraft = shownTwice('p14');
+const inDialog = shownTwice('p15');
+const twiceLost = shownTwice('p16');
+const splitMarks = shownTwice('p17');
+const revisited = shownTwice('p18');
+/* A findings page with an image in its text, for the test of the image
+   across an edit and its save. */
+const imaged = shownTwice('p19');
+/* A findings page whose tab hides while its draft waits for the idle save. */
+const hiddenTyped = shownTwice('p20');
+/* Findings pages for the tests of Move to Trash in Edit, Cmd-S with focus
+   outside the page, a click on the save text, the page showing again, Edit
+   at the reader's place, a closing save that fails, the bar's order, and
+   leaving the page by its tab's close button or by Back. */
+const trashed = shownTwice('p21');
+const reshownByMouse = shownTwice('p22');
+const savedFromBody = shownTwice('p23');
+const clickedText = shownTwice('p24');
+const reshown = shownTwice('p25');
+const placed = shownTwice('p26');
+const closedFailing = shownTwice('p27');
+const handedOver = shownTwice('p28');
+const ordered = shownTwice('p29');
+const closedTab = shownTwice('p30');
+const backedOut = shownTwice('p31');
+/* A findings page whose tab holds keyboard focus while the window loses
+   focus or a click lands on text. */
+const tabKept = shownTwice('p32');
+/* A note whose line breaks are mixed, for a merge no earlier test saved. */
+const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
+
+const NOTE_5 = '# Fix login\n\nThe cookie parser throws.\n\nRetry once.\n';
+const NOTE_6 = '# Fix login\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
+const PAGE_1 = 'Version 1 of the page.\n';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+/* Lets the answers the test released render. */
+const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+afterEach(async () => {
+  vi.useRealTimers();
+  /* Closing an editor can save, so it meets this test's sidecar. The check
+     for a restored draft on leaving runs a task after the unmount. */
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  for (const page of [
+    note, findings, compared, twice, twiceUnsaved, twiceRestored, twiceWaiting, twiceClaimed, hiddenRestored, unfocused,
+    inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
+    imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
+    ordered, closedTab, backedOut, tabKept,
+  ]) clearPageDraft(page.page_id);
+  flushPageDrafts();
+  localStorage.clear();
+  vi.resetAllMocks();
+});
+
+interface StoredVersion {
+  version: number;
+  body: string;
+  actor: PageActor;
+  /* The version it was saved from, when not the one before it. */
+  base?: number | null;
+  /* The launch name and the flow agent of a session other than the page's writer. */
+  actorName?: string;
+  flowAgent?: PageVersion['actor_flow_agent'];
+}
+
+function listed(page: PageSummary, stored: StoredVersion): PageVersion {
+  return {
+    page_id: page.page_id, version: stored.version, sha256: 'sha-' + stored.version,
+    base_version: stored.base !== undefined ? stored.base : stored.version > 1 ? stored.version - 1 : null,
+    actor: stored.actor, summary: null,
+    restored_from: null, created_at: CREATED,
+    ...stored.actorName !== undefined && { actor_name: stored.actorName },
+    ...stored.flowAgent !== undefined && { actor_flow_agent: stored.flowAgent },
+  };
+}
+
+function detail(page: PageSummary, stored: StoredVersion): PageVersionDetail {
+  return { ...listed(page, stored), body_markdown: stored.body };
+}
+
+/* The test's sidecar for one page. */
+interface Sidecar {
+  versions: StoredVersion[];
+  fileState: PageFileState;
+  /* Every save the window posted, as the sidecar read it, without its id. */
+  saves: Omit<PageSave, 'save_id'>[];
+  /* How the next saves fail, in order: a status, or `network` for no answer. */
+  failures: (number | 'network')[];
+  /* While set, a save waits for it before it answers. */
+  saveWait: Promise<void> | null;
+  /* While set, a read of the page waits for it before it answers. */
+  readWait: Promise<void> | null;
+  /* While set, a read of one version waits for it before it answers. */
+  versionWait: Promise<void> | null;
+  /* The versions whose read answers 500. */
+  failedReads: number[];
+}
+
+/* The sidecar's page, version list, version and save routes for one page,
+   whose versions hold `bodies` in order. A save answers 201 with the version
+   it made, which lists the save's base as the version it was saved from, and
+   names the head it raced when its base was older. */
+function sidecar(page: PageSummary, bodies: string[]): Sidecar {
+  const state: Sidecar = {
+    versions: bodies.map((body, index) => ({ version: index + 1, body, actor: BUILD })),
+    fileState: 'ok',
+    saves: [],
+    failures: [],
+    saveWait: null,
+    readWait: null,
+    versionWait: null,
+    failedReads: [],
+  };
+  const head = () => state.versions[state.versions.length - 1];
+  /* The version each save id made, which a save sent again answers. */
+  const madeBy = new Map<string, number>();
+  vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
+    const [, id, versions, number] = new URL(url).pathname.match(/\/pages\/([^/]+)(\/versions(?:\/(\d+))?)?$/) ?? [];
+    if (id !== page.page_id) return json({ detail: 'not_found' }, 404);
+    if (versions && options.method === 'POST') {
+      const { save_id: saveId, ...save }: PageSave = JSON.parse(String(options.body));
+      expect(saveId).toMatch(/^[0-9a-f-]{36}$/);
+      state.saves.push(save);
+      if (state.saveWait) await state.saveWait;
+      const failure = state.failures.shift();
+      if (failure === 'network') throw new TypeError('Failed to fetch');
+      if (failure !== undefined) return json({}, failure);
+      const made = madeBy.get(saveId);
+      if (made !== undefined) {
+        return json({ page_id: id, version: made, concurrent_with: save.base_version < made - 1 ? made - 1 : null }, 201);
+      }
+      const raced = save.base_version < head().version ? head().version : null;
+      state.versions.push({ version: head().version + 1, body: save.body_markdown, actor: YOU, base: save.base_version });
+      madeBy.set(saveId, head().version);
+      return json({ page_id: id, version: head().version, concurrent_with: raced }, 201);
+    }
+    if (number) {
+      if (state.versionWait) await state.versionWait;
+      if (state.failedReads.includes(Number(number))) return json({}, 500);
+      const stored = state.versions.find(row => row.version === Number(number));
+      return stored ? json(detail(page, stored)) : json({}, 404);
+    }
+    if (versions) return json({ versions: state.versions.map(stored => listed(page, stored)).reverse() });
+    if (state.readWait) await state.readWait;
+    return json({
+      ...page, head_version: head().version, version: head().version, body_markdown: head().body, file_state: state.fileState,
+    });
+  });
+  return state;
+}
+
+/* Adds a version the page's agent, or another session, saved, from the head
+   or from the version `by.base` names. */
+function agentSaves(state: Sidecar, body: string, by: Omit<StoredVersion, 'version' | 'body'> = { actor: BUILD }) {
+  state.versions.push({ version: state.versions.length + 1, body, ...by });
+}
+
+function pageDetail(page: PageSummary, version: number, body: string): PageDetail {
+  return { ...page, head_version: version, version, body_markdown: body, file_state: 'ok' };
+}
+
+/* A draft as an earlier window stored it. */
+function storedDraft(page: PageSummary, baseVersion: number, text: string, savedAt: number) {
+  localStorage.setItem(`cowork:library-page-draft:${page.page_id}:${baseVersion}`,
+    JSON.stringify({ v: 1, text, separator: '\n', bom: false, savedAt }));
+}
+
+/* A session's status lines, shown at once: the page's StatusRegion holds a
+   new line back for two frames, which its own tests cover. */
+function lines(given: StatusLine[]) {
+  return given.map(({ key, line }) => <Fragment key={key}>{line}</Fragment>);
+}
+
+/* The session as a page hosts it: the bar's save text, the status region
+   with the notices, the body, and the status region after it with the lines
+   about the last save. */
+function session(page: PageDetail, headVersion: number, agent: string | null = 'Build') {
+  return <PageEditSession page={page} headVersion={headVersion} agent={agent} writerSessionId={BUILD.id} connected
+    onFinished={() => {}}>
+    {edit => <div>
+      <div data-testid="bar">{edit.statusText}</div>
+      <div role="status">{lines(edit.notices)}</div>
+      <span data-testid="base">{edit.baseVersion}</span>
+      {edit.body}
+      <div role="status">{lines(edit.afterBody)}</div>
+    </div>}
+  </PageEditSession>;
+}
+
+/* In Edit, the page's status region over the body comes first, and the one
+   after the body second. */
+const noticeRegion = () => screen.getAllByRole('status')[0];
+const afterBodyRegion = () => screen.getAllByRole('status')[1];
+
+const pageProps = {
+  listed: true, connected: true, onList: () => {}, onLinkedPage: () => {}, onDisplayed: () => {},
+  onMarkUnread: () => {}, markDisabled: false, markError: null,
+};
+
+function editorView(): EditorView {
+  const dom = document.querySelector<HTMLElement>('.cm-editor');
+  const view = dom ? EditorView.findFromDOM(dom) : null;
+  if (!view) throw new Error('No editor view is mounted.');
+  return view;
+}
+
+async function openEditor(): Promise<EditorView> {
+  await screen.findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+  return editorView();
+}
+
+function append(view: EditorView, text: string) {
+  act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: text }, userEvent: 'input.type' }));
+}
+
+function replace(view: EditorView, find: string, insert: string) {
+  const from = view.state.sliceDoc().indexOf(find);
+  expect(from).toBeGreaterThanOrEqual(0);
+  act(() => view.dispatch({ changes: { from, to: from + find.length, insert }, userEvent: 'input.type' }));
+}
+
+/* Cmd-S, or Ctrl-S off macOS, as a browser builds the key, sent to the
+   editor or, by default, to the element that has focus, as a person's key is.
+   `otherModifier` holds the other platform's modifier instead. */
+function pressSave(target: Element = screen.getByRole('textbox', { name: 'Markdown' }), otherModifier = false) {
+  const mac = MAC !== otherModifier;
+  const event = new KeyboardEvent('keydown', {
+    key: 's', code: 'KeyS', keyCode: 83, ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true, view: window,
+  });
+  act(() => { target.dispatchEvent(event); });
+}
+
+function pressSaveWhereFocused() {
+  pressSave(document.activeElement ?? document.body);
+}
+
+/* A promise the test settles, for a held save or page read. */
+function hold(): { wait: Promise<void>; release: () => Promise<void> } {
+  let resolve = () => {};
+  const wait = new Promise<void>(done => { resolve = done; });
+  return { wait, release: () => act(async () => { resolve(); }) };
+}
+
+/* Records each node that a line was added into, as a live region's change
+   is, from the time it starts. A region that mounts with its line already in
+   it records nothing, and a screen reader reads nothing of it. */
+function watchAdditions() {
+  const targets = new Set<Node>();
+  const take = (records: MutationRecord[]) => {
+    for (const record of records) if (record.addedNodes.length > 0) targets.add(record.target);
+  };
+  const observer = new MutationObserver(take);
+  observer.observe(document.body, { childList: true, subtree: true });
+  return {
+    addedInto(node: Node | null): boolean {
+      take(observer.takeRecords());
+      return node !== null && targets.has(node);
+    },
+    stop: () => observer.disconnect(),
+  };
+}
+
+/* The status region that holds a line. */
+const regionOf = (line: HTMLElement) => line.closest('[role="status"]');
+
+const option = (name: 'Read' | 'Edit') => within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name });
+
+const bar = () => screen.getByTestId('bar');
+
+it('offers Read and Edit, with Edit held back until the page loads and while its file is read-only', async () => {
+  const state = sidecar(findings, [PAGE_1]);
+  state.fileState = 'not_text';
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  const view = screen.getByRole('group', { name: 'View' });
+  expect(within(view).getByRole('button', { name: 'Read' })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(view).getByRole('button', { name: 'Edit' })).toBeDisabled();
+  expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
+  expect(within(view).getByRole('button', { name: 'Edit' })).toBeDisabled();
+});
+
+it('swaps the reader and its header for the editor on the page\'s text, under a bar with the edit\'s two status regions', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
+  const written: WrittenVersion = { version: 2, concurrent_with: null, concurrent_actor: null, actor_name: null };
+  render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} written={written} openedVersion={1} />);
+  expect(await screen.findByText('Version 2 of the page.')).toBeInTheDocument();
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Build saved version 2'));
+
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe('Version 2 of the page.\n');
+  expect(document.querySelector('.library-reader')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+  /* The saved line belongs to Read. Edit's regions over and after the body start empty. */
+  expect(screen.getAllByRole('status')).toHaveLength(2);
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  expect(afterBodyRegion()).toBeEmptyDOMElement();
+  /* Nothing changed yet, so the bar has no save text. */
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  /* Edit draws no page header and no Mark unread. The bar keeps Versions and More. */
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mark unread' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Versions' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+});
+
+it('keeps the watcher-stopped notice in Edit, among the page\'s lines between the bar and the edit\'s status region', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={findings} watcherStopped={{ entries: 10_001, largest_folder: 'findings' }} />);
+  const warning = /the most in findings\/, so Cowork stopped watching them for outside edits\./;
+  await screen.findByText('Version 1 of the page.');
+  expect(screen.getByText(warning)).toBeInTheDocument();
+
+  await user.click(option('Edit'));
+  const textbox = (await openEditor()).contentDOM;
+  const notice = screen.getByText(warning);
+  /* The notice is a status line of its own, ahead of the edit's two regions,
+     which it stays out of. */
+  const [own, notices, afterBody] = screen.getAllByRole('status');
+  expect(own).toBe(notice.closest('[role="status"]'));
+  expect(notices).toBeEmptyDOMElement();
+  expect(afterBody).toBeEmptyDOMElement();
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(follows(screen.getByRole('group', { name: 'View' }), notice)).toBe(true);
+  expect(follows(notice, notices)).toBe(true);
+  expect(follows(notices, textbox)).toBe(true);
+});
+
+it('marks a change unsaved, and says Saved only after the save returns', async () => {
+  const state = sidecar(note, [NOTE_5]);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  expect(bar()).toHaveTextContent('Unsaved changes');
+
+  let release = () => {};
+  state.saveWait = new Promise(resolve => { release = resolve; });
+  pressSave();
+  expect(await within(bar()).findByText('Saving…')).toBeInTheDocument();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Check the logs.\n' }]));
+  expect(bar()).not.toHaveTextContent('Saved');
+  await act(async () => { release(); });
+  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  pressSave();
+  await settle();
+  expect(state.saves).toHaveLength(1);
+});
+
+it('saves once on Read and shows the reader again, on the text it saved', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  append(await openEditor(), 'A second line.\n');
+  await user.click(screen.getByRole('button', { name: 'Read' }));
+  expect(await screen.findByText('Version 1 of the page. A second line.')).toBeInTheDocument();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Read' })).toHaveFocus();
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }]);
+  expect(screen.getAllByRole('status')).toHaveLength(1);
+});
+
+it('shows an image\'s Markdown as text in Edit, and draws the image in Read again after the save, from a read at the saved version', async () => {
+  const user = userEvent.setup();
+  const image = '![CI trace](../images/ci-trace.png)';
+  const state = sidecar(imaged, ['Before the trace.\n\n' + image + '\n']);
+  /* The page-file route answers every image with a PNG's bytes, and records
+     the path each read asks for. */
+  const pageRoutes = vi.mocked(authFetch).getMockImplementation()!;
+  const files: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async (url, options) => {
+    const file = new URL(url).pathname.match(/\/pages\/[^/]+\/files\/(.+)$/);
+    if (!file) return pageRoutes(url, options);
+    files.push(file[1]);
+    return new Response(new Blob([new Uint8Array([1])], { type: 'image/png' }));
+  });
+  render(<LibraryPage {...pageProps} summary={imaged} />);
+  const first = await screen.findByRole('img', { name: 'CI trace' });
+  expect(first.getAttribute('src')).toMatch(/^blob:/);
+  expect(files).toEqual(['images/ci-trace.png']);
+
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe('Before the trace.\n\n' + image + '\n');
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveTextContent(image);
+  expect(screen.queryByRole('img', { name: 'CI trace' })).toBeNull();
+  replace(view, 'Before the trace.', 'Before the new trace.');
+  await user.click(option('Read'));
+  expect(await screen.findByText('Before the new trace.')).toBeInTheDocument();
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: 'Before the new trace.\n\n' + image + '\n' }]);
+  /* The reader mounts again on version 1, then the page reads version 2,
+     which asks for the image again, since a save can rewrite its file in place. */
+  await waitFor(() => expect(files).toEqual(['images/ci-trace.png', 'images/ci-trace.png', 'images/ci-trace.png']));
+  await waitFor(() => {
+    const src = screen.getByRole('img', { name: 'CI trace' }).getAttribute('src');
+    expect(src).toMatch(/^blob:/);
+    expect(src).not.toBe(first.getAttribute('src'));
+  });
+  expect(screen.queryByText('(image not found)')).toBeNull();
+});
+
+/* A 409 and a 507 are refusals: the sidecar saved nothing. A save with no
+   answer may have landed, so Retry lists the versions before it posts again. */
+it.each<[string, number | 'network', string]>([
+  ['a 409', 409, 'Not saved: something went wrong'],
+  ['a 507', 507, 'Not saved: the disk is full'],
+  ['no answer', 'network', 'Not saved: Cowork can’t reach the Library'],
+])('stays in Edit when the save on Read meets %s, names the failure with Retry, and posts it once', async (_, failure, line) => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  state.failures = [failure];
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  append(view, 'A second line.\n');
+  await user.click(option('Read'));
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + 'A second line.\n');
+  await settle();
+  expect(state.saves).toHaveLength(1);
+
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('Saved, version 2')).toBeInTheDocument();
+  await user.click(option('Read'));
+  expect(await screen.findByText('Version 1 of the page. A second line.')).toBeInTheDocument();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' }, { base_version: 1, body_markdown: PAGE_1 + 'A second line.\n' },
+  ]);
+});
+
+it('goes back to Read after a save on Read that raced an agent\'s version, and names both versions there', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), '\nMine.\n');
+  agentSaves(state, 'Version 2 of the page.\n');
+  const additions = watchAdditions();
+  await user.click(option('Read'));
+  const line = await screen.findByText('2 versions were saved at once, 2 and 3. Both are kept.');
+  /* The line arrives in Read's status region after the region is in the
+     page, so a screen reader reads it. */
+  expect(additions.addedInto(regionOf(line))).toBe(true);
+  additions.stop();
+  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(await screen.findByText('Mine.')).toBeInTheDocument();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nMine.\n' }]);
+  await user.click(screen.getByRole('button', { name: 'Show the diff' }));
+  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+});
+
+it('shows Read\'s status line in place, with nothing new to read, when the page\'s diff opens and closes and moves the line', async () => {
+  const user = userEvent.setup();
+  sidecar(compared, [PAGE_1, 'Version 2 of the page.\n']);
+  const written: WrittenVersion = { version: 2, concurrent_with: 1, concurrent_actor: null, actor_name: null };
+  render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} written={written} openedVersion={1} />);
+  const text = '2 versions were saved at once, 1 and 2. Both are kept.';
+  await screen.findByText(text);
+  const additions = watchAdditions();
+  const frames = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 50); }));
+  await user.click(screen.getByRole('button', { name: 'Show the diff' }));
+  expect(await screen.findByRole('region', { name: 'Version 1 and version 2' })).toBeInTheDocument();
+  await frames();
+  expect(additions.addedInto(regionOf(screen.getByText(text)))).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Version 1 and version 2' })).toBeNull());
+  await frames();
+  expect(additions.addedInto(regionOf(screen.getByText(text)))).toBe(false);
+  additions.stop();
+});
+
+it('opens Edit after Read on the version Read saved, even before the page reads it again', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), '\nSaved on Read.\n');
+  const save = hold();
+  state.saveWait = save.wait;
+  await user.click(option('Read'));
+  /* Read waits for its save, so the page is still in Edit, and Edit is the option already pressed. */
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  await user.click(option('Edit'));
+  /* The page's read after the save stays on its way, so the page the window holds is still version 1. */
+  const read = hold();
+  state.readWait = read.wait;
+  await save.release();
+  await waitFor(() => expect(option('Read')).toHaveAttribute('aria-pressed', 'true'));
+  await user.click(option('Edit'));
+  await settle();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  await read.release();
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + '\nSaved on Read.\n');
+  await settle();
+  expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
+  expect(screen.queryByText(/while you were editing/)).toBeNull();
+  expect(state.saves).toHaveLength(1);
+});
+
+it('waits for a save sent as the page closed before a reopened page opens, and opens it in Read on the saved text', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const save = hold();
+  state.saveWait = save.wait;
+  const first = render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), '\nLeft the page.\n');
+  first.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+
+  /* The draft is still in the window while its save is on its way, which
+     alone would open the page in Edit with the draft restored. */
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await settle();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  await save.release();
+  expect(await screen.findByText('Left the page.')).toBeInTheDocument();
+  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
+
+  await user.click(option('Edit'));
+  expect((await openEditor()).state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
+  await settle();
+  expect(state.saves).toHaveLength(1);
+});
+
+it('waits for the save of a restored draft left untouched as the page closed before a reopened page opens', async () => {
+  const state = sidecar(findings, [PAGE_1]);
+  storedDraft(findings, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
+  const save = hold();
+  state.saveWait = save.wait;
+  const first = render(<LibraryPage {...pageProps} summary={findings} />);
+  await openEditor();
+  first.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await settle();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  await save.release();
+  expect(await screen.findByText('Restored.')).toBeInTheDocument();
+  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]);
+});
+
+/* The page in two panes at once, as the workspace's split shows a page in a
+   work item's tab and in its own tab. */
+function twoPanes(page: PageSummary): { left: HTMLElement; right: HTMLElement } {
+  render(<>
+    <section aria-label="Left pane"><LibraryPage {...pageProps} summary={page} /></section>
+    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={page} /></section>
+  </>);
+  return { left: screen.getByRole('region', { name: 'Left pane' }), right: screen.getByRole('region', { name: 'Right pane' }) };
+}
+
+const paneOption = (pane: HTMLElement, name: 'Read' | 'Edit') =>
+  within(within(pane).getByRole('group', { name: 'View' })).getByRole('button', { name });
+
+async function paneEditor(pane: HTMLElement): Promise<EditorView> {
+  await within(pane).findByRole('textbox', { name: 'Markdown' }, { timeout: 3000 });
+  const view = EditorView.findFromDOM(pane.querySelector<HTMLElement>('.cm-editor')!);
+  if (!view) throw new Error('No editor view is mounted in the pane.');
+  return view;
+}
+
+it('opens the page in Read in a second pane while the first edits it, and leaves that edit and its draft alone', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twice, [PAGE_1]);
+  render(<section aria-label="Left pane"><LibraryPage {...pageProps} summary={twice} /></section>);
+  const left = screen.getByRole('region', { name: 'Left pane' });
+  await within(left).findByText('Version 1 of the page.');
+  await user.click(paneOption(left, 'Edit'));
+  const view = await paneEditor(left);
+  append(view, 'From the left.\n');
+
+  render(<section aria-label="Right pane"><LibraryPage {...pageProps} summary={twice} /></section>);
+  const right = screen.getByRole('region', { name: 'Right pane' });
+  await within(right).findByText('Version 1 of the page.');
+  await settle();
+  expect(paneOption(right, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(paneOption(left, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
+  expect(within(left).getByText('Unsaved changes')).toBeInTheDocument();
+  expect(state.saves).toEqual([]);
+});
+
+it('finishes the page\'s edit in one pane when the other opens it in Edit, and opens that one on the version the first saved', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twice, [PAGE_1]);
+  const { left, right } = twoPanes(twice);
+  await within(left).findByText('Version 1 of the page.');
+  await within(right).findByText('Version 1 of the page.');
+  await user.click(paneOption(left, 'Edit'));
+  append(await paneEditor(left), 'From the left.\n');
+
+  const save = hold();
+  state.saveWait = save.wait;
+  await user.click(paneOption(right, 'Edit'));
+  /* The left edit saves as Read would, and stays until its save returns. The
+     right waits for that save before it opens. */
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' }]));
+  expect(await within(left).findByText('Saving…')).toBeInTheDocument();
+  expect(paneOption(left, 'Edit')).toHaveAttribute('aria-pressed', 'true');
+  expect(paneOption(right, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+
+  await save.release();
+  const view = await paneEditor(right);
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
+  expect(within(right).queryByText(/Unsaved draft restored/)).toBeNull();
+  expect(await within(left).findByText('Version 1 of the page. From the left.')).toBeInTheDocument();
+  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  /* Focus stays with the edit the user opened. */
+  expect(left).not.toContainElement(document.activeElement as HTMLElement | null);
+
+  /* The right edit is the page's one editor now, on the version the left saved. */
+  append(view, 'From the right.\n');
+  await user.click(paneOption(right, 'Read'));
+  expect(await within(right).findByText('Version 1 of the page. From the left. From the right.')).toBeInTheDocument();
+  await settle();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' },
+    { base_version: 2, body_markdown: PAGE_1 + 'From the left.\nFrom the right.\n' },
+  ]);
+});
+
+it('sends the finished edit\'s save once when it gets no answer, and the other pane opens with its draft restored', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twiceUnsaved, [PAGE_1]);
+  state.failures = ['network'];
+  const { left, right } = twoPanes(twiceUnsaved);
+  await within(left).findByText('Version 1 of the page.');
+  await within(right).findByText('Version 1 of the page.');
+  await user.click(paneOption(left, 'Edit'));
+  append(await paneEditor(left), 'From the left.\n');
+
+  await user.click(paneOption(right, 'Edit'));
+  const view = await paneEditor(right);
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + 'From the left.\n');
+  expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
+  await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'From the left.\n' }]);
+});
+
+it('carries a restored draft the user left untouched in the finished edit\'s save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twiceRestored, [PAGE_1]);
+  storedDraft(twiceRestored, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
+  const additions = watchAdditions();
+  render(<section aria-label="Left pane"><LibraryPage {...pageProps} summary={twiceRestored} /></section>);
+  const left = screen.getByRole('region', { name: 'Left pane' });
+  await paneEditor(left);
+  /* The status region over the body is in the page before the restored
+     line arrives in it, so a screen reader reads the line. */
+  const restored = await within(left).findByText(/Unsaved draft restored/);
+  expect(additions.addedInto(regionOf(restored))).toBe(true);
+  additions.stop();
+  render(<section aria-label="Right pane"><LibraryPage {...pageProps} summary={twiceRestored} /></section>);
+  const right = screen.getByRole('region', { name: 'Right pane' });
+  await within(right).findByText('Version 1 of the page.');
+
+  await user.click(paneOption(right, 'Edit'));
+  const view = await paneEditor(right);
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + '\nRestored.\n');
+  expect(within(right).queryByText(/Unsaved draft restored/)).toBeNull();
+  await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]);
+});
+
+it('keeps one editor when both panes open Edit while a save sent as the page closed holds them both', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twiceWaiting, [PAGE_1]);
+  const save = hold();
+  state.saveWait = save.wait;
+  const first = render(<LibraryPage {...pageProps} summary={twiceWaiting} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), '\nLeft the page.\n');
+  first.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+
+  const { left, right } = twoPanes(twiceWaiting);
+  await within(left).findByText('Version 1 of the page.');
+  await within(right).findByText('Version 1 of the page.');
+  await user.click(paneOption(left, 'Edit'));
+  await user.click(paneOption(right, 'Edit'));
+  await save.release();
+  /* Both waits end together. The later press holds the page's claim, so
+     only the right pane opens, and the left stays in Read. */
+  await paneEditor(right);
+  await settle();
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
+  expect(state.saves).toHaveLength(1);
+});
+
+it('opens one edit on the draft a failed closing save left when both panes press Edit during that save, and its Discard leaves the page as it was', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(twiceLost, [PAGE_1]);
+  const save = hold();
+  state.saveWait = save.wait;
+  state.failures = ['network'];
+  const first = render(<LibraryPage {...pageProps} summary={twiceLost} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), '\nLeft the page.\n');
+  first.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+
+  const { left, right } = twoPanes(twiceLost);
+  await within(left).findByText('Version 1 of the page.');
+  await within(right).findByText('Version 1 of the page.');
+  await user.click(paneOption(left, 'Edit'));
+  await user.click(paneOption(right, 'Edit'));
+  state.saveWait = null;
+  await save.release();
+  /* The save got no answer, so the draft stays in the window, and only the
+     pane pressed last opens it. No other edit restored it, so none saves it. */
+  expect((await paneEditor(right)).state.sliceDoc()).toBe(PAGE_1 + '\nLeft the page.\n');
+  expect(await within(right).findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  await settle();
+  expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  expect(state.saves).toHaveLength(1);
+
+  await user.click(within(right).getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(PAGE_1));
+  await user.click(paneOption(right, 'Read'));
+  await settle();
+  expect(state.saves).toHaveLength(1);
+  expect(state.versions.map(stored => stored.body)).toEqual([PAGE_1]);
+});
+
+it('saves a changed draft once when the page closes', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const page = render(<LibraryPage {...pageProps} summary={findings} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  append(await openEditor(), 'Left before saving.\n');
+  page.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left before saving.\n' }]);
+});
+
+it('saves a draft after two minutes without a change', async () => {
+  const state = sidecar(note, [NOTE_5]);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  append(view, 'One.\n');
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS - 1));
+  expect(state.saves).toEqual([]);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  /* Runs any timer the save's request starts, then hands the rest of the
+     answer to the real clock the queries below wait on. */
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  vi.useRealTimers();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'One.\n' }]));
+  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+});
+
+it.each<[string, number | 'network', string]>([
+  ['a 500', 500, 'Not saved: something went wrong'],
+  ['no answer', 'network', 'Not saved: Cowork can’t reach the Library'],
+])('names %s with Retry, keeps the draft, and saves on Retry', async (_, failure, line) => {
+  const user = userEvent.setup();
+  const state = sidecar(note, [NOTE_5]);
+  state.failures = [failure];
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  append(view, 'Kept.\n');
+  pressSave();
+  expect(await within(bar()).findByText(line)).toBeInTheDocument();
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Kept.\n');
+  await user.click(within(bar()).getByRole('button', { name: 'Retry' }));
+  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: NOTE_5 + 'Kept.\n' }, { base_version: 1, body_markdown: NOTE_5 + 'Kept.\n' },
+  ]);
+});
+
+it.each<[string, number, string]>([
+  ['a 404', 404, 'Not saved: the page no longer exists'],
+  ['a 422', 422, 'Not saved: the Library refused the text'],
+])('names %s with no Retry, since no later save of the same text can land, and keeps the draft', async (_, failure, line) => {
+  const state = sidecar(note, [NOTE_5]);
+  state.failures = [failure];
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  append(view, 'Kept.\n');
+  pressSave();
+  expect(await within(bar()).findByText(line)).toBeInTheDocument();
+  expect(within(bar()).queryByRole('button', { name: 'Retry' })).toBeNull();
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Kept.\n');
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Kept.\n' }]);
+});
+
+it('restores a draft with its notice as unsaved, and Discard opens the page\'s text with nothing saved', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, [NOTE_5]);
+  const savedAt = Date.now() - 5 * 60_000;
+  storedDraft(note, 1, NOTE_5 + 'Typed before the crash.\n', savedAt);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Typed before the crash.\n');
+  const time = dayLabel(new Date(savedAt).toISOString(), Date.now(), currentLocale());
+  await waitFor(() => expect(noticeRegion()).toHaveTextContent(`Unsaved draft restored from ${time}.`));
+  expect(bar()).toHaveTextContent('Unsaved changes');
+
+  await user.click(within(noticeRegion()).getByRole('button', { name: 'Discard' }));
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(NOTE_5));
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  expect(bar()).toHaveTextContent(/^$/);
+  expect(localStorage.getItem('cowork:library-page-draft:note-1:1')).toBeNull();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([]);
+});
+
+it('saves a restored draft the user leaves untouched when the page closes, and only once under React\'s development remount', async () => {
+  const state = sidecar(note, [NOTE_5]);
+  storedDraft(note, 1, NOTE_5 + 'Typed before the crash.\n', Date.now() - 60_000);
+  const page = render(<StrictMode>{session(pageDetail(note, 1, NOTE_5), 1)}</StrictMode>);
+  await openEditor();
+  await settle();
+  expect(state.saves).toEqual([]);
+  page.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Typed before the crash.\n' }]);
+});
+
+it('keeps a restored draft\'s own time when the page closes and its save fails, so the next restore names that time', async () => {
+  const state = sidecar(note, [NOTE_5]);
+  state.failures = ['network'];
+  /* Two days back, so the line names a weekday, and a time stamped now would read as a time of day. */
+  const savedAt = Date.now() - 2 * 24 * 60 * 60_000;
+  storedDraft(note, 1, NOTE_5 + 'Typed before the crash.\n', savedAt);
+  const first = render(session(pageDetail(note, 1, NOTE_5), 1));
+  await openEditor();
+  first.unmount();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  flushPageDrafts();
+  expect(JSON.parse(localStorage.getItem('cowork:library-page-draft:note-1:1')!)).toMatchObject({ savedAt });
+
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  await openEditor();
+  const time = dayLabel(new Date(savedAt).toISOString(), Date.now(), currentLocale());
+  await waitFor(() => expect(noticeRegion()).toHaveTextContent(`Unsaved draft restored from ${time}.`));
+});
+
+it('saves a restored draft the user leaves untouched on Cmd-S, once, and drops its notice', async () => {
+  const state = sidecar(note, [NOTE_5]);
+  storedDraft(note, 1, NOTE_5 + 'Typed before the crash.\n', Date.now() - 60_000);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  await openEditor();
+  pressSave();
+  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: NOTE_5 + 'Typed before the crash.\n' }]);
+});
+
+it('opens a page that has a draft in Edit with its restored line, and saves the untouched draft once on Read', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(findings, [PAGE_1]);
+  const savedAt = Date.now() - 60_000;
+  storedDraft(findings, 1, PAGE_1 + 'Typed before the crash.\n', savedAt);
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe(PAGE_1 + 'Typed before the crash.\n');
+  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  const time = dayLabel(new Date(savedAt).toISOString(), Date.now(), currentLocale());
+  /* The status region mounts empty, so a screen reader reads the line it takes a render later. */
+  await waitFor(() => expect(noticeRegion()).toHaveTextContent(`Unsaved draft restored from ${time}.`));
+  expect(within(noticeRegion()).getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+  await user.click(option('Read'));
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed before the crash.\n' }]);
+});
+
+it('opens a page that has a draft in Read while its file is read-only, and keeps the draft', async () => {
+  const state = sidecar(findings, [PAGE_1]);
+  state.fileState = 'not_text';
+  storedDraft(findings, 1, PAGE_1 + 'Typed before the crash.\n', Date.now() - 60_000);
+  render(<LibraryPage {...pageProps} summary={findings} />);
+  expect(await screen.findByText('This file isn’t valid UTF-8 text.')).toBeInTheDocument();
+  await settle();
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(localStorage.getItem('cowork:library-page-draft:p1:1')).not.toBeNull();
+});
+
+it('clears a draft that holds its base version\'s text, with no notice', async () => {
+  sidecar(note, [NOTE_5]);
+  storedDraft(note, 1, NOTE_5, Date.now() - 60_000);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe(NOTE_5);
+  expect(noticeRegion()).toBeEmptyDOMElement();
+  expect(bar()).toHaveTextContent(/^$/);
+  await waitFor(() => expect(localStorage.getItem('cowork:library-page-draft:note-1:1')).toBeNull());
+});
+
+it('restores a draft on an older version on that version, and saves it from there', async () => {
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+  render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe('Three, edited.\n');
+  expect(screen.getByTestId('base')).toHaveTextContent('3');
+  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
+  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+});
+
+/* An untouched restored draft on a base behind the head saves itself as the
+   head on every trigger, as any draft does: the save keeps the head it
+   raced one version back, and the page names both. The newer-version line
+   with Merge shows until then. */
+it('saves an untouched restored draft on an older version as the new head after two minutes, and names both versions', async () => {
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+  /* Faked from the start, so the restored draft's timer runs out below. */
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  render(session(pageDetail(note, 5, NOTE_5), 5));
+  await openEditor();
+  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+  expect(state.saves).toEqual([]);
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
+  vi.useRealTimers();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
+  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+});
+
+it('saves an untouched restored draft on an older version as the new head on Read, and Read names both versions', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+  render(<LibraryPage {...pageProps} summary={note} />);
+  expect((await openEditor()).state.sliceDoc()).toBe('Three, edited.\n');
+  /* The work item's note has no writer, so the line names the version's session. */
+  expect(await screen.findByText(/ saved version 5 while you were editing\.$/)).toBeInTheDocument();
+  await user.click(option('Read'));
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
+  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+});
+
+it('saves an untouched restored draft on an older version as the new head when the page closes', async () => {
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  await openEditor();
+  expect(await screen.findByText('Build saved version 5 while you were editing.')).toBeInTheDocument();
+  page.unmount();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
+  await settle();
+  expect(state.versions.map(stored => stored.body).slice(-2)).toEqual([NOTE_5, 'Three, edited.\n']);
+});
+
+it('opens a note page, names the agent\'s new version by its label, and Merge keeps both texts on the new base', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  /* The work item's note as the Library lists it: no writer, so a version
+     names the agent that saved it. */
+  const page = render(<LibraryPage {...pageProps} summary={note} />);
+  expect(await screen.findByText('The cookie parser throws.')).toBeInTheDocument();
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  agentSaves(state, NOTE_6, { actor: START, actorName: 'start-work-12', flowAgent: 'start_work' });
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
+  expect(await screen.findByText('Start work saved version 6 while you were editing.')).toBeInTheDocument();
+  /* The line takes no role of its own: the two regions are the page's. */
+  expect(screen.getAllByRole('status')).toHaveLength(2);
+  expect(noticeRegion()).toHaveTextContent('Start work saved version 6 while you were editing.');
+
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(await screen.findByRole('heading', { name: 'Version 5 · you' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 6 · Start work' })).toBeInTheDocument();
+  /* The board draws the editor's diff with no close button: Show diff closes
+     it again. */
+  expect(screen.queryByRole('button', { name: 'Close the diff' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(screen.queryByRole('heading', { name: 'Version 5 · you' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Show diff' })).toHaveAttribute('aria-pressed', 'false');
+  /* The editor takes focus back, so Cmd-S still saves. */
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+
+  await user.click(screen.getByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
+  await waitFor(() => expect(screen.queryByText('Start work saved version 6 while you were editing.')).toBeNull());
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  /* Merge's button went with the bar, and the editor has focus again, so
+     the person's Cmd-S reaches it. */
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+  pressSaveWhereFocused();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: NOTE_6 + 'Check the logs.\n' }]));
+  expect(await screen.findByText('Saved, version 7')).toBeInTheDocument();
+  expect(screen.queryByText(/saved at once/)).toBeNull();
+});
+
+it('stops Merge on a line both sides changed and opens the clash view in the editor\'s place', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  replace(view, 'The cookie parser throws.', 'The cookie parser throws twice.');
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  expect(await screen.findByText('Merge stopped: you and Build changed the same lines. Each clash is marked.'))
+    .toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Your draft' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 6 · Build' })).toBeInTheDocument();
+  /* The draft stays as the user left it, on its base, in the hidden editor. */
+  const editor = screen.getByRole('textbox', { name: 'Markdown' });
+  expect(editor.closest('.hidden')).not.toBeNull();
+  expect(view.state.sliceDoc()).toBe(NOTE_5.replace('throws.', 'throws twice.'));
+  expect(screen.getByTestId('base')).toHaveTextContent('5');
+  await user.click(screen.getByRole('button', { name: 'Back to the draft' }));
+  expect(screen.queryByRole('heading', { name: 'Your draft' })).toBeNull();
+  expect(editor.closest('.hidden')).toBeNull();
+  await waitFor(() => expect(editor).toHaveFocus());
+  pressSaveWhereFocused();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') },
+  ]));
+});
+
+it('takes in an agent\'s version on Merge with nothing unsaved, and leaves nothing to save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  /* A draft with no change opens the newer version in a new document. */
+  await waitFor(() => expect(editorView()).not.toBe(view));
+  expect(editorView().state.sliceDoc()).toBe(NOTE_6);
+  expect(screen.getByTestId('base')).toHaveTextContent('6');
+  expect(bar()).toHaveTextContent(/^$/);
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+  pressSave();
+  await settle();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([]);
+  expect(localStorage.getItem('cowork:library-page-draft:note-1:6')).toBeNull();
+});
+
+it('closes the Versions panel\'s diff when the newer-version line shows its diff or merges, and gives the editor focus back', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(compared, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...compared, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  /* Build saves version 3 after the page read version 2, so the edit starts on 2. */
+  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  replace(view, 'Version 2', 'Version two');
+  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+
+  async function compareVersionOne() {
+    await user.click(screen.getByRole('button', { name: 'Versions' }));
+    const versions = screen.getByRole('complementary', { name: 'Versions' });
+    await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+    await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+    await user.click(screen.getByRole('button', { name: 'Versions' }));
+    expect(await screen.findByRole('region', { name: 'Version 1 and version 3' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
+  }
+
+  await compareVersionOne();
+  await user.click(screen.getByRole('button', { name: 'Close the diff' }));
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+
+  await compareVersionOne();
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+
+  await compareVersionOne();
+  await user.click(screen.getByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe('Version two of the page.\n\nA second paragraph, by Build.\n'));
+  expect(screen.queryByRole('region', { name: 'Version 1 and version 3' })).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+});
+
+it('keeps both versions when the draft saves before Merge, and says so', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await screen.findByText('Build saved version 6 while you were editing.');
+  pressSave();
+  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
+  /* The raced line reports the last save, so it sits after the body, not over it. */
+  expect(afterBodyRegion()).toHaveTextContent('2 versions were saved at once, 6 and 7. Both are kept.');
+  expect(noticeRegion()).not.toHaveTextContent(/saved at once/);
+  expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5 + 'Check the logs.\n' }]);
+  expect(screen.queryByText('Build saved version 6 while you were editing.')).toBeNull();
+  expect(within(bar()).getByText('Saved, version 7')).toBeInTheDocument();
+  /* Show the diff opens the race's diff in the editor's place and closes it again. */
+  const showRace = screen.getByRole('button', { name: 'Show the diff' });
+  await user.click(showRace);
+  expect(await screen.findByRole('region', { name: 'Version 6 and version 7' })).toBeInTheDocument();
+  expect(showRace).toHaveAttribute('aria-pressed', 'true');
+  await user.click(showRace);
+  expect(screen.queryByRole('region', { name: 'Version 6 and version 7' })).toBeNull();
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+  /* The next change starts new work, so the line about the last save goes. */
+  append(view, 'More.\n');
+  expect(screen.queryByText(/saved at once/)).toBeNull();
+});
+
+/* NOTE_5 with the user's title, the line the user's own save keeps. */
+const SAFARI_5 = NOTE_5.replace('# Fix login', '# Fix login on Safari');
+
+it('keeps the line the user\'s idle save holds on Merge when Build saves from the version before that save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  replace(view, '# Fix login', '# Fix login on Safari');
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  vi.useRealTimers();
+  expect(await within(bar()).findByText('Saved, version 6')).toBeInTheDocument();
+  expect(state.saves).toEqual([{ base_version: 5, body_markdown: SAFARI_5 }]);
+  replace(view, 'Retry once.', 'Retry once, then report.');
+  /* Build read version 5 before the user's save landed, and saves 7 from it. */
+  agentSaves(state, NOTE_6, { actor: BUILD, base: 5 });
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 7));
+  expect(await screen.findByText('Build saved version 7 while you were editing.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Merge' }));
+  const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry once, then report.\n';
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
+  expect(screen.getByTestId('base')).toHaveTextContent('7');
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 5, body_markdown: SAFARI_5 }, { base_version: 7, body_markdown: merged },
+  ]));
+});
+
+it('keeps the user\'s raced save and both of Build\'s versions on Merge when Build saves again from its own raced version', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  replace(await openEditor(), '# Fix login', '# Fix login on Safari');
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await screen.findByText('Build saved version 6 while you were editing.');
+  pressSave();
+  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
+  /* Build goes on from its own version 6, which the draft never took in, and saves 8. */
+  agentSaves(state, NOTE_6.replace('Retry once.', 'Retry twice.'), { actor: BUILD, base: 6 });
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 8));
+  expect(await screen.findByText('Build saved version 8 while you were editing.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Merge' }));
+  const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry twice.\n';
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
+  expect(screen.getByTestId('base')).toHaveTextContent('8');
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 5, body_markdown: SAFARI_5 }, { base_version: 8, body_markdown: merged },
+  ]));
+});
+
+it('merges a draft with nothing typed since its save, rather than taking whole a newer version saved from before that save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  replace(view, '# Fix login', '# Fix login on Safari');
+  pressSave();
+  expect(await within(bar()).findByText('Saved, version 6')).toBeInTheDocument();
+  agentSaves(state, NOTE_6, { actor: BUILD, base: 5 });
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 7));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const merged = '# Fix login on Safari\n\nThe cookie parser throws on an empty header.\n\nRetry once.\n';
+  await waitFor(() => expect(editorView().state.sliceDoc()).toBe(merged));
+  expect(screen.getByTestId('base')).toHaveTextContent('7');
+  expect(within(bar()).getByText('Unsaved changes')).toBeInTheDocument();
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 5, body_markdown: SAFARI_5 }, { base_version: 7, body_markdown: merged },
+  ]));
+});
+
+it('stops Merge with every line marked when the version list links the newer version to no version the draft builds on', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  agentSaves(state, NOTE_6, { actor: BUILD, base: null });
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  expect(await screen.findByText('Merge stopped: you and Build changed the same lines. Each clash is marked.'))
+    .toBeInTheDocument();
+  const clashLines = (side: string) => Array.from(
+    screen.getByRole('textbox', { name: side }).querySelectorAll('.cm-line.cm-clashLine'), line => line.textContent);
+  expect(clashLines('Your draft')).toEqual([
+    'Clash: # Fix login', '', 'The cookie parser throws.', '', 'Retry once.', 'Check the logs.',
+  ]);
+  expect(clashLines('Version 6 · Build')).toEqual([
+    'Clash: # Fix login', '', 'The cookie parser throws on an empty header.', '', 'Retry once.',
+  ]);
+  /* The draft stays as the user left it, on its base. */
+  expect(view.state.sliceDoc()).toBe(NOTE_5 + 'Check the logs.\n');
+  expect(screen.getByTestId('base')).toHaveTextContent('5');
+});
+
+/* Cmd-Z, or Ctrl-Z off macOS, as a browser builds the key, sent to the editor. */
+function pressUndo() {
+  const event = new KeyboardEvent('keydown', {
+    key: 'z', code: 'KeyZ', keyCode: 90, ctrlKey: !MAC, metaKey: MAC, bubbles: true, cancelable: true, view: window,
+  });
+  act(() => { screen.getByRole('textbox', { name: 'Markdown' }).dispatchEvent(event); });
+}
+
+it('keeps the merged text on Cmd-Z after a clean Merge, and saves it on the newer version', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  append(view, 'Check the logs.\n');
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
+  /* Typing after the merge stays a step that Cmd-Z takes back, and the
+     merge itself is where the history starts. */
+  append(view, 'More.\n');
+  pressUndo();
+  expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n');
+  pressUndo();
+  expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n');
+  expect(screen.getByTestId('base')).toHaveTextContent('6');
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: NOTE_6 + 'Check the logs.\n' }]));
+  expect(await screen.findByText('Saved, version 7')).toBeInTheDocument();
+});
+
+it('gives the editor its place and focus back when a save from the clash view moves the base past the version it clashed with', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(<LibraryPage {...pageProps} summary={note} />);
+  await screen.findByText('The cookie parser throws.');
+  await user.click(option('Edit'));
+  replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
+  agentSaves(state, NOTE_6);
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const back = await screen.findByRole('button', { name: 'Back to the draft' });
+  await waitFor(() => expect(back).toHaveFocus());
+  pressSaveWhereFocused();
+  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
+  expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') }]);
+  expect(screen.queryByRole('heading', { name: 'Your draft' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Back to the draft' })).toBeNull();
+  const editor = screen.getByRole('textbox', { name: 'Markdown' });
+  expect(editor.closest('.hidden')).toBeNull();
+  await waitFor(() => expect(editor).toHaveFocus());
+});
+
+it('marks the version the edit starts from in the Versions panel', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1, 'Version 2 of the page.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...findings, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  await openEditor();
+  await user.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  expect(await within(versions).findByText('You · your edit starts here')).toBeInTheDocument();
+  expect(within(versions).getAllByText('You · your edit starts here')).toHaveLength(1);
+});
+
+it('leaves Z to the editor in Edit, and keeps the page\'s menu, Remind me later in it, in the bar', async () => {
+  const user = userEvent.setup();
+  sidecar(findings, [PAGE_1]);
+  const onRemind = vi.fn();
+  render(<LibraryPage {...pageProps} summary={findings} onRemind={onRemind} />);
+  expect(await screen.findByText('Version 1 of the page.')).toBeInTheDocument();
+  await user.click(option('Edit'));
+  await openEditor();
+  const content = screen.getByRole('textbox', { name: 'Markdown' });
+  act(() => { content.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true })); });
+  expect(onRemind).not.toHaveBeenCalled();
+  const more = screen.getByRole('button', { name: 'More actions' });
+  await user.click(more);
+  const menu = await screen.findByRole('menu');
+  expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+    'Update it with an agent', 'Remind me laterZ', 'Copy address',
+  ]);
+  await user.click(within(menu).getByRole('menuitem', { name: /Remind me later/ }));
+  expect(onRemind).toHaveBeenCalledWith(expect.objectContaining({ page_id: findings.page_id }), more);
+});
+
+it('leaves h, n, Shift+C and ] to the editor, so they only type', async () => {
+  const user = userEvent.setup();
+  sidecar(note, [NOTE_5]);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  const content = screen.getByRole('textbox', { name: 'Markdown' });
+  const taken: string[] = [];
+  const listen = (event: KeyboardEvent) => { if (acceptsFactoryShortcut(event)) taken.push(event.key); };
+  const keys: [string, boolean][] = [['h', false], ['n', false], ['C', true], [']', false]];
+  const press = (target: Element) => {
+    for (const [key, shiftKey] of keys) {
+      act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })); });
+    }
+  };
+  window.addEventListener('keydown', listen);
+  try {
+    /* Outside the editor, with focus on the document's body, the same keys
+       reach a Factory shortcut's handler, so the check below can fail. */
+    act(() => { content.blur(); });
+    expect(document.activeElement).toBe(document.body);
+    press(document.body);
+    expect(taken).toEqual(['h', 'n', 'C', ']']);
+    taken.length = 0;
+    act(() => { view.focus(); });
+    press(content);
+    expect(taken).toEqual([]);
+    /* In the editor, each key types its character at the caret. */
+    await user.keyboard('hn{Shift>}C{/Shift}]');
+    expect(taken).toEqual([]);
+  } finally {
+    window.removeEventListener('keydown', listen);
+  }
+  expect(view.state.sliceDoc()).toBe('hnC]' + NOTE_5);
+});
+
+it('restores a draft on an older version on that version when that version fails to load, and saves it from there', async () => {
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  state.failedReads = [3];
+  storedDraft(note, 3, 'Three, edited.\n', Date.now() - 60_000);
+  render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  expect(view.state.sliceDoc()).toBe('Three, edited.\n');
+  expect(screen.getByTestId('base')).toHaveTextContent('3');
+  pressSave();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 3, body_markdown: 'Three, edited.\n' }]));
+  expect(await screen.findByText('2 versions were saved at once, 5 and 6. Both are kept.')).toBeInTheDocument();
+});
+
+it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there saves the draft', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(<LibraryPage {...pageProps} summary={note} />);
+  await screen.findByText('The cookie parser throws.');
+  await user.click(option('Edit'));
+  replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
+  agentSaves(state, NOTE_6);
+  page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  const stopped = /^Merge stopped: you and .+ changed the same lines\. Each clash is marked\.$/;
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^Merge stopped:/);
+  /* Focus moves into the region the stopped line names, onto its one action. */
+  const back = within(screen.getByRole('region', { name: stopped })).getByRole('button', { name: 'Back to the draft' });
+  await waitFor(() => expect(back).toHaveFocus());
+  pressSaveWhereFocused();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 5, body_markdown: NOTE_5.replace('throws.', 'throws twice.') },
+  ]));
+});
+
+for (const [where, target] of [
+  ['another pane', () => screen.getByRole('textbox', { name: 'Other pane' })],
+  ['Versions', () => screen.getByRole('button', { name: 'Versions' })],
+] as const) {
+  it(`leaves focus on ${where}, which the user clicked while Merge loaded its versions, as Merge stops on a clash`, async () => {
+    const user = userEvent.setup();
+    const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+    const shown = (summary: PageSummary) => <>
+      <LibraryPage {...pageProps} summary={summary} />
+      <textarea aria-label="Other pane" />
+    </>;
+    const page = render(shown(note));
+    await screen.findByText('The cookie parser throws.');
+    await user.click(option('Edit'));
+    replace(await openEditor(), 'The cookie parser throws.', 'The cookie parser throws twice.');
+    agentSaves(state, NOTE_6);
+    page.rerender(shown({ ...note, head_version: 6 }));
+    const read = hold();
+    state.versionWait = read.wait;
+    await user.click(await screen.findByRole('button', { name: 'Merge' }));
+    await user.click(target());
+    await read.release();
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Merge stopped:/);
+    await settle();
+    expect(target()).toHaveFocus();
+    /* The next key goes where the user put focus, so a Space presses no
+       Back to the draft, and the clash view stays open. */
+    await user.keyboard(' ');
+    expect(screen.getByRole('alert')).toHaveTextContent(/^Merge stopped:/);
+    expect(screen.getByRole('button', { name: 'Back to the draft' })).toBeInTheDocument();
+  });
+}
+
+it('keeps focus on a button a mouse clicks in Edit, which the shell drops in Read, so Cmd-S still saves', async () => {
+  const stop = blurButtonsAfterMouseClick();
+  try {
+    const user = userEvent.setup();
+    const state = sidecar(findings, [PAGE_1]);
+    render(<LibraryPage {...pageProps} summary={findings} />);
+    await screen.findByText('Version 1 of the page.');
+    const versions = () => screen.getByRole('button', { name: 'Versions' });
+    await user.click(versions());
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(document.activeElement).toBe(document.body);
+    await user.click(versions());
+    await user.click(option('Edit'));
+    append(await openEditor(), 'More.\n');
+    await user.click(versions());
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(versions()).toHaveFocus();
+    pressSaveWhereFocused();
+    await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'More.\n' }]));
+  } finally {
+    stop();
+  }
+});
+
+it('gives the editor focus back when Retry starts its save, so Cmd-S keeps working', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, [NOTE_5]);
+  state.failures = [500, 500];
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  append(view, 'Kept.\n');
+  pressSave();
+  expect(await within(bar()).findByText('Not saved: something went wrong')).toBeInTheDocument();
+  await user.click(within(bar()).getByRole('button', { name: 'Retry' }));
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
+  expect(await within(bar()).findByText('Not saved: something went wrong')).toBeInTheDocument();
+  expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
+  pressSaveWhereFocused();
+  expect(await within(bar()).findByText('Saved, version 2')).toBeInTheDocument();
+  expect(state.saves).toHaveLength(3);
+});
+
+it('gives the editor its place and focus back when a save takes away the line whose diff shows there', async () => {
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', NOTE_5]);
+  const page = render(session(pageDetail(note, 5, NOTE_5), 5));
+  const view = await openEditor();
+  agentSaves(state, NOTE_6);
+  page.rerender(session(pageDetail(note, 5, NOTE_5), 6));
+  const showDiff = await screen.findByRole('button', { name: 'Show diff' });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  append(view, 'Check the logs.\n');
+  act(() => {
+    showDiff.focus();
+    showDiff.click();
+  });
+  expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
+  /* The idle save lands as 7 over Build's 6, which moves the base past the newer line's version. */
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  vi.useRealTimers();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 5, body_markdown: NOTE_5 + 'Check the logs.\n' }]));
+  expect(await screen.findByText('2 versions were saved at once, 6 and 7. Both are kept.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show diff' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Version 5 and version 6' })).toBeNull();
+  const editor = screen.getByRole('textbox', { name: 'Markdown' });
+  expect(editor.closest('.hidden')).toBeNull();
+  await waitFor(() => expect(editor).toHaveFocus());
+});
+
+it('focuses the pressed Show diff when the page\'s own diff closes over a diff in the editor\'s place', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(diffOverDiff, [PAGE_1, 'Version 2 of the page.\n\nA second paragraph.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...diffOverDiff, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  agentSaves(state, 'Version 2 of the page.\n\nA second paragraph, by Build.\n');
+  await user.click(option('Edit'));
+  replace(await openEditor(), 'Version 2', 'Version two');
+  expect(await screen.findByText('Build saved version 3 while you were editing.')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Versions' }));
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Compare with yours' }));
+  await user.click(screen.getByRole('button', { name: 'Versions' }));
+  await user.click(await screen.findByRole('button', { name: 'Close the diff' }));
+  expect(await screen.findByRole('region', { name: 'Version 2 and version 3' })).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Show diff' })).toHaveFocus());
+});
+
+it.each([
+  ['a CRLF page with a byte order mark, and an agent\'s LF version without one',
+    '﻿# Fix login\r\n\r\nBody.\r\n', '# Fix login\n\nBody, by Build.\n'],
+  ['a version that adds a byte order mark and nothing else', 'x\n', '﻿x\n'],
+])('takes in the newer version whole on Merge with nothing unsaved, from %s, and leaves nothing to save', async (_name, before, after) => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', before]);
+  const page = render(session(pageDetail(note, 5, before), 5));
+  await openEditor();
+  agentSaves(state, after);
+  page.rerender(session(pageDetail(note, 5, before), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
+  expect(editorView().state.sliceDoc()).toBe(after.replace('﻿', ''));
+  expect(bar()).toHaveTextContent(/^$/);
+  pressSaveWhereFocused();
+  await settle();
+  cleanup();
+  await new Promise(resolve => { setTimeout(resolve, 0); });
+  expect(state.saves).toEqual([]);
+});
+
+it('takes the newer version\'s byte order mark and line break on Merge where the draft kept its base\'s', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', '﻿Title\r\n\r\nBody.\r\n']);
+  const page = render(session(pageDetail(note, 5, '﻿Title\r\n\r\nBody.\r\n'), 5));
+  replace(await openEditor(), 'Title', 'Title, mine');
+  agentSaves(state, 'Title\n\nBody, by Build.\n');
+  page.rerender(session(pageDetail(note, 5, '﻿Title\r\n\r\nBody.\r\n'), 6));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
+  expect(editorView().state.sliceDoc()).toBe('Title, mine\n\nBody, by Build.\n');
+  pressSave(screen.getByRole('textbox', { name: 'Markdown' }));
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 6, body_markdown: 'Title, mine\n\nBody, by Build.\n' }]));
+});
+
+it('stores the merged text, never the text before the merge, as the draft on the newer version on a Merge that opens a new document', async () => {
+  const user = userEvent.setup();
+  const before = '﻿Title\r\n\r\nBody.\r\n';
+  const merged = 'Title, mine\n\nBody, by Build.\n';
+  const state = sidecar(note, ['One.\n', 'Two.\n', 'Three.\n', 'Four.\n', before]);
+  const page = render(session(pageDetail(note, 5, before), 5));
+  replace(await openEditor(), 'Title', 'Title, mine');
+  agentSaves(state, 'Title\n\nBody, by Build.\n');
+  page.rerender(session(pageDetail(note, 5, before), 6));
+  /* Each text the window stores as the page's draft on version 6. A crash
+     right after any of these writes restores that text on version 6. A spy
+     on Storage.prototype misses happy-dom's storage calls, so a storage that
+     passes every call to the real one takes the window's place. */
+  const storedOn6: string[] = [];
+  const real = localStorage;
+  const storage: Storage = {
+    get length() { return real.length; },
+    key: index => real.key(index),
+    getItem: key => real.getItem(key),
+    setItem: (key, value) => {
+      if (key === 'cowork:library-page-draft:note-1:6') storedOn6.push((JSON.parse(value) as { text: string }).text);
+      real.setItem(key, value);
+    },
+    removeItem: key => real.removeItem(key),
+    clear: () => real.clear(),
+  };
+  vi.stubGlobal('localStorage', storage);
+  try {
+    await user.click(await screen.findByRole('button', { name: 'Merge' }));
+    await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('6'));
+    expect(new Set(storedOn6)).toEqual(new Set([merged]));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps each line\'s own break on Merge when the newer version adds lines with another break and flips the most common one', async () => {
+  const user = userEvent.setup();
+  const base = 'l1\nl2\nl3\nx\r\n';
+  const state = sidecar(mixedBreaks, [base]);
+  const page = render(session(pageDetail(mixedBreaks, 1, base), 1));
+  replace(await openEditor(), 'l1', 'L1');
+  agentSaves(state, base + 't1\r\nt2\r\nt3\r\nt4\r\n');
+  page.rerender(session(pageDetail(mixedBreaks, 1, base), 2));
+  await user.click(await screen.findByRole('button', { name: 'Merge' }));
+  await waitFor(() => expect(screen.getByTestId('base')).toHaveTextContent('2'));
+  pressSave();
+  /* Lines 2 and 3 break with LF in all three texts, so they keep it. */
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 2, body_markdown: 'L1\nl2\nl3\nx\r\nt1\r\nt2\r\nt3\r\nt4\r\n' },
+  ]));
+});
+
+it('describes the editor by its page and by the way out of it, Esc then Tab', async () => {
+  sidecar(note, [NOTE_5]);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  await openEditor();
+  expect(screen.getByRole('textbox', { name: 'Markdown' }))
+    .toHaveAccessibleDescription('Editing “Fix login”. Press Esc, then Tab, to leave the editor.');
+});
+
+it('names each control character\'s placeholder in the user\'s language, and again when the language changes', async () => {
+  /* A stray carriage return, a zero width space and a U+FEFF inside lines of a page that breaks lines with LF. */
+  const text = '# Fix login\n\nThe cookie\rparser throws.​\n\nRetry﻿ once.\n';
+  /* Each placeholder's title and aria-label, in the order of the text. */
+  const placeholderNames = () => Array.from(screen.getByRole('textbox', { name: 'Markdown' }).querySelectorAll('.cm-specialChar'),
+    span => [span.getAttribute('title'), span.getAttribute('aria-label')]);
+  const named = (description: string) => [description, description];
+  await changeLocale('ja');
+  try {
+    sidecar(note, [text]);
+    render(session(pageDetail(note, 1, text), 1));
+    await openEditor();
+    await waitFor(() => expect(placeholderNames()).toEqual([
+      named('制御文字 復帰'), named('制御文字 ゼロ幅スペース'), named('制御文字 ゼロ幅ノーブレークスペース'),
+    ]));
+    await act(() => changeLocale('de'));
+    await waitFor(() => expect(placeholderNames()).toEqual([
+      named('Steuerzeichen Wagenrücklauf'), named('Steuerzeichen breitenloses Leerzeichen'),
+      named('Steuerzeichen breitenloses geschütztes Leerzeichen'),
+    ]));
+    expect(editorView().state.sliceDoc()).toBe(text);
+  } finally {
+    await changeLocale('en');
+  }
+});
+
+it('opens a stored draft in one pane when two panes of the page mount at once, and saves nothing', async () => {
+  const state = sidecar(twiceClaimed, [PAGE_1]);
+  storedDraft(twiceClaimed, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
+  const opened = pageDetail(twiceClaimed, 1, PAGE_1);
+  render(<>
+    <section aria-label="Left pane"><LibraryPage {...pageProps} summary={twiceClaimed} opened={opened} /></section>
+    <section aria-label="Right pane"><LibraryPage {...pageProps} summary={twiceClaimed} opened={opened} /></section>
+  </>);
+  await openEditor();
+  expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  await settle();
+  expect(screen.getAllByRole('textbox', { name: 'Markdown' })).toHaveLength(1);
+  expect(screen.getAllByText(/Unsaved draft restored/)).toHaveLength(1);
+  expect(state.saves).toEqual([]);
+});
+
+it('opens a page that mounts with its detail in Edit on its stored draft under StrictMode, which mounts it twice', async () => {
+  const state = sidecar(strictRestored, [PAGE_1]);
+  storedDraft(strictRestored, 1, PAGE_1 + '\nTyped before the reload.\n', Date.now() - 60_000);
+  render(<StrictMode>
+    <LibraryPage {...pageProps} summary={strictRestored} opened={pageDetail(strictRestored, 1, PAGE_1)} />
+  </StrictMode>);
+  expect((await openEditor()).state.sliceDoc()).toBe(PAGE_1 + '\nTyped before the reload.\n');
+  expect(await screen.findByText(/Unsaved draft restored/)).toBeInTheDocument();
+  expect(option('Edit')).toHaveAttribute('aria-pressed', 'true');
+  await settle();
+  expect(state.saves).toEqual([]);
+});
+
+it('opens in Read with nothing restored when the stored draft holds the page\'s text, as after a save whose answer was lost', async () => {
+  const user = userEvent.setup();
+  const saved = PAGE_1 + '\nSaved before the reload.\n';
+  const state = sidecar(savedDraft, [PAGE_1, saved]);
+  storedDraft(savedDraft, 1, saved, Date.now() - 60_000);
+  render(<LibraryPage {...pageProps} summary={{ ...savedDraft, head_version: 2 }} />);
+  await screen.findByText('Saved before the reload.');
+  await settle();
+  expect(option('Read')).toHaveAttribute('aria-pressed', 'true');
+
+  await user.click(option('Edit'));
+  expect((await openEditor()).state.sliceDoc()).toBe(saved);
+  await settle();
+  expect(screen.queryByText(/Unsaved draft restored/)).toBeNull();
+  expect(screen.queryByText(/while you were editing/)).toBeNull();
+  expect(screen.queryByText('Unsaved changes')).toBeNull();
+  await user.click(option('Read'));
+  await settle();
+  expect(state.saves).toEqual([]);
+});
+
+it('saves nothing on Cmd-S in a dialog or a menu the page opens in Edit, or on the other platform\'s modifier', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(inDialog, [PAGE_1, 'Version 2 of the page.\n']);
+  render(<LibraryPage {...pageProps} summary={{ ...inDialog, head_version: 2 }} />);
+  await screen.findByText('Version 2 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Draft line.\n');
+  await user.click(screen.getByRole('button', { name: 'Versions' }));
+  pressSave(screen.getByRole('button', { name: 'Versions' }), true);
+
+  const versions = screen.getByRole('complementary', { name: 'Versions' });
+  await user.click(await within(versions).findByRole('button', { name: /^Version 1/ }));
+  await user.click(within(versions).getByRole('button', { name: 'Restore version 1' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Restore version 1?' });
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement | null));
+  pressSaveWhereFocused();
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  const menu = await screen.findByRole('menu');
+  await waitFor(() => expect(menu).toContainElement(document.activeElement as HTMLElement | null));
+  pressSaveWhereFocused();
+  await settle();
+  expect(state.saves).toEqual([]);
+});
+
+it('starts a restored draft\'s two minutes once its page shows, so its line and Discard show first', async () => {
+  const state = sidecar(hiddenRestored, [PAGE_1]);
+  storedDraft(hiddenRestored, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
+  const hidden = { ...pageProps, summary: hiddenRestored, navigationActive: false };
+  /* Faked from the start, so a timer the hidden page starts runs out below. */
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  const page = render(<LibraryPage {...hidden} visible={false} />);
+  await openEditor();
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS + 100));
+  expect(state.saves).toEqual([]);
+  expect(screen.getByText(/Unsaved draft restored/)).toBeInTheDocument();
+  page.rerender(<LibraryPage {...hidden} visible />);
+  /* Real time moves the faked clock too, so the check before two minutes
+     keeps a second's margin for a busy machine. */
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS - 1_000));
+  expect(state.saves).toEqual([]);
+  await act(() => vi.advanceTimersByTimeAsync(1_100));
+  vi.useRealTimers();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + '\nRestored.\n' }]));
+});
+
+it('saves typed text two minutes after the last change while the page\'s tab is hidden, as it does in a shown tab', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(hiddenTyped, [PAGE_1]);
+  const shown = { ...pageProps, summary: hiddenTyped };
+  const page = render(<LibraryPage {...shown} visible />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const view = await openEditor();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  append(view, 'Typed before switching tabs.\n');
+  page.rerender(<LibraryPage {...shown} visible={false} />);
+  await act(() => vi.advanceTimersByTimeAsync(IDLE_MS - 1));
+  expect(state.saves).toEqual([]);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  vi.useRealTimers();
+  await waitFor(() => expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1 + 'Typed before switching tabs.\n' },
+  ]));
+});
+
+it('leaves focus where it is when a page restores a draft in a pane without the user\'s focus', async () => {
+  sidecar(unfocused, [PAGE_1]);
+  storedDraft(unfocused, 1, PAGE_1 + '\nRestored.\n', Date.now() - 60_000);
+  render(<>
+    <button type="button">Working here</button>
+    <LibraryPage {...pageProps} summary={unfocused} navigationActive={false} />
+  </>);
+  screen.getByRole('button', { name: 'Working here' }).focus();
+  await openEditor();
+  await settle();
+  expect(screen.getByRole('button', { name: 'Working here' })).toHaveFocus();
+});
+
+it('opens the page where its visit says when it comes back after another page, not where Read last returned to', async () => {
+  const user = userEvent.setup();
+  sidecar(revisited, [PAGE_1]);
+  const page = render(<LibraryPage {...pageProps} summary={revisited} />);
+  await screen.findByText('Version 1 of the page.');
+  const reader = () => document.querySelector<HTMLElement>('.library-reader')!;
+  reader().scrollTop = 300;
+  fireEvent.scroll(reader());
+  await user.click(option('Edit'));
+  await openEditor();
+  await user.click(option('Read'));
+  await screen.findByText('Version 1 of the page.');
+  await waitFor(() => expect(reader().scrollTop).toBe(300));
+
+  /* A link opens another page, and Back opens this one at the place its history saved. */
+  page.rerender(<LibraryPage {...pageProps} summary={compared} />);
+  await settle();
+  page.rerender(<LibraryPage {...pageProps} summary={revisited} initialScrollTop={800} />);
+  await screen.findByText('Version 1 of the page.');
+  await waitFor(() => expect(reader().scrollTop).toBe(800));
+});
+
+it('opens Read again where the reader was before Edit, not at the line the page opened at', async () => {
+  const user = userEvent.setup();
+  sidecar(scrolled, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={scrolled} line={1} />);
+  await screen.findByText('Version 1 of the page.');
+  const reader = document.querySelector<HTMLElement>('.library-reader')!;
+  reader.scrollTop = 300;
+  fireEvent.scroll(reader);
+  await user.click(option('Edit'));
+  await openEditor();
+  await user.click(option('Read'));
+  await screen.findByText('Version 1 of the page.');
+  await waitFor(() => expect(document.querySelector<HTMLElement>('.library-reader')!.scrollTop).toBe(300));
+});
+
+it('opens Edit where the reader was, with the caret at the line of the block at the top of the reader', async () => {
+  const user = userEvent.setup();
+  const text = Array.from({ length: 6 }, (_, at) => `Paragraph ${at + 1}.`).join('\n\n') + '\n';
+  sidecar(placed, [text]);
+  render(<LibraryPage {...pageProps} summary={placed} />);
+  await screen.findByText('Paragraph 1.');
+  /* happy-dom lays nothing out, so each block's top is set here, 20px per
+     source line: the block on line 5, Paragraph 3, starts at the reader's
+     top edge, and the block on line 7 starts under it. */
+  const rects = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const line = this.getAttribute('data-line');
+    return DOMRect.fromRect({ x: 0, y: line === null ? 0 : (Number(line) - 5) * 20, width: 600, height: 20 });
+  });
+  try {
+    const reader = document.querySelector<HTMLElement>('.library-reader')!;
+    reader.scrollTop = 300;
+    fireEvent.scroll(reader);
+    await user.click(option('Edit'));
+    const view = await openEditor();
+    expect(view.state.doc.lineAt(view.state.selection.main.head).number).toBe(5);
+  } finally {
+    rects.mockRestore();
+  }
+});
+
+/* The workspace with a page tab, which shows the Library page, and a work
+   item tab beside it. */
+function WorkspaceWithPage() {
+  const tabs = useWorkspaceTabs('account');
+  return <>
+    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => tabs.open({ kind: 'page', id: inTab.page_id, title: inTab.title })}>Open page</button>
+    <FactoryWorkspace tabs={tabs} renderRoute={(route, context) => route.kind === 'page'
+      ? <LibraryPage {...pageProps} summary={inTab} visible={context.visible} navigationActive={context.active} />
+      : <p>{route.title ?? route.kind}</p>} />
+  </>;
+}
+
+it('marks a page\'s workspace tab while its edit holds unsaved text, and keeps the draft through a tab switch with no save', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(inTab, [PAGE_1]);
+  render(<WorkspaceWithPage />);
+  await user.click(screen.getByRole('button', { name: 'Open item' }));
+  await user.click(screen.getByRole('button', { name: 'Open page' }));
+  await screen.findByText('Version 1 of the page.');
+  const pageTab = () => screen.getByRole('tab', { name: inTab.title });
+  expect(pageTab()).not.toHaveAttribute('aria-describedby');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Typed in the tab.\n');
+  /* The mark's words describe the tab, which keeps its title as its name. */
+  expect(pageTab()).toHaveAccessibleName(inTab.title);
+  expect(pageTab()).toHaveAccessibleDescription('Unsaved changes');
+
+  await user.click(screen.getByRole('tab', { name: 'Fix login' }));
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(pageTab()).toHaveAccessibleDescription('Unsaved changes');
+  await user.click(pageTab());
+  expect(editorView().state.sliceDoc()).toBe(PAGE_1 + 'Typed in the tab.\n');
+  await settle();
+  expect(state.saves).toEqual([]);
+
+  pressSave();
+  await waitFor(() => expect(pageTab()).not.toHaveAttribute('aria-describedby'));
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the tab.\n' }]);
+});
+
+/* The workspace split in two, with the page in a work item's tab, opened in
+   place there, and in the page's own tab in the other pane. */
+function SplitWorkspace() {
+  const tabs = useWorkspaceTabs('account');
+  const pageRoute = { kind: 'page', id: splitMarks.page_id, title: splitMarks.title } as const;
+  return <>
+    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => tabs.open(pageRoute, { inPlace: true })}>Open page in the item</button>
+    <button type="button" onClick={() => tabs.open(pageRoute, { otherPane: true })}>Open page beside</button>
+    <FactoryWorkspace tabs={tabs} renderRoute={(route, context) => route.kind === 'page'
+      ? <LibraryPage {...pageProps} summary={splitMarks} visible={context.visible} navigationActive={context.active} />
+      : <p>{route.title ?? route.kind}</p>} />
+  </>;
+}
+
+it('marks only the tab whose pane edits the page, not the tab beside it that shows the page in Read', async () => {
+  const user = userEvent.setup();
+  sidecar(splitMarks, [PAGE_1]);
+  render(<SplitWorkspace />);
+  await user.click(screen.getByRole('button', { name: 'Open item' }));
+  await user.click(screen.getByRole('button', { name: 'Open page in the item' }));
+  await user.click(screen.getByRole('button', { name: 'Open page beside' }));
+  const itemTab = screen.getByRole('tab', { name: 'Fix login' });
+  const pageTab = screen.getByRole('tab', { name: splitMarks.title });
+  const itemPanel = document.getElementById(itemTab.getAttribute('aria-controls')!)!;
+  const pagePanel = document.getElementById(pageTab.getAttribute('aria-controls')!)!;
+  await within(itemPanel).findByText('Version 1 of the page.');
+  await within(pagePanel).findByText('Version 1 of the page.');
+
+  await user.click(paneOption(itemPanel, 'Edit'));
+  append(await paneEditor(itemPanel), 'Typed in the item.\n');
+  expect(itemTab).toHaveAccessibleDescription('Unsaved changes');
+  expect(paneOption(pagePanel, 'Read')).toHaveAttribute('aria-pressed', 'true');
+  expect(pageTab).not.toHaveAttribute('aria-describedby');
+});
+
+it('keeps the bar\'s live save text in the page from the start, so a screen reader reads its first "Unsaved changes"', async () => {
+  sidecar(note, [NOTE_5]);
+  render(session(pageDetail(note, 1, NOTE_5), 1));
+  const view = await openEditor();
+  const live = bar().querySelector('[aria-live="polite"]');
+  expect(live).not.toBeNull();
+  expect(live).toBeEmptyDOMElement();
+  const changes = watchAdditions();
+  append(view, 'Typed.\n');
+  expect(live).toHaveTextContent('Unsaved changes');
+  expect(changes.addedInto(live)).toBe(true);
+  changes.stop();
+});
+
+it('orders the Edit bar as the eye reads it: the switch, the save text and its Retry, then Versions and More', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(ordered, [PAGE_1]);
+  state.failures = [500];
+  render(<LibraryPage {...pageProps} summary={ordered} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Typed.\n');
+  pressSave();
+  const text = await screen.findByText('Not saved: something went wrong');
+  const shown = [
+    option('Read'), option('Edit'), text, screen.getByRole('button', { name: 'Retry' }),
+    screen.getByRole('button', { name: 'Versions' }), screen.getByRole('button', { name: 'More actions' }),
+  ];
+  for (const [at, element] of shown.entries()) {
+    if (at > 0) expect(shown[at - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  }
+});
+
+it('saves the draft before Move to Trash moves the page in Edit, since the Library refuses a save of a page in the Trash', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(trashed, [PAGE_1]);
+  const onMoveToTrash = vi.fn();
+  render(<LibraryPage {...pageProps} summary={trashed} onMoveToTrash={onMoveToTrash} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Typed before the move.\n');
+  const save = hold();
+  state.saveWait = save.wait;
+  await user.click(screen.getByRole('button', { name: 'More actions' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Move to Trash' }));
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  expect(onMoveToTrash).not.toHaveBeenCalled();
+  await save.release();
+  await waitFor(() => expect(onMoveToTrash).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ page_id: trashed.page_id })));
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed before the move.\n' }]);
+  expect(state.versions.map(stored => stored.body)).toEqual([PAGE_1, PAGE_1 + 'Typed before the move.\n']);
+});
+
+it('keeps focus in the page after a click on its save text, so Cmd-S there saves', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(clickedText, [PAGE_1]);
+  render(<LibraryPage {...pageProps} summary={clickedText} />);
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), 'Typed.\n');
+  await user.click(screen.getByText('Unsaved changes'));
+  expect(document.activeElement).not.toBe(document.body);
+  pressSaveWhereFocused();
+  await waitFor(() => expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed.\n' }]));
+});
+
+it('gives the editor focus back when the page shows again with focus on the document\'s body, and leaves focus the user put elsewhere', async () => {
+  const user = userEvent.setup();
+  sidecar(reshown, [PAGE_1]);
+  const shown = (visible: boolean) => <>
+    <button type="button">Elsewhere</button>
+    <LibraryPage {...pageProps} summary={reshown} visible={visible} />
+  </>;
+  const page = render(shown(true));
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  const editor = (await openEditor()).contentDOM;
+  page.rerender(shown(false));
+  act(() => { editor.blur(); });
+  page.rerender(shown(true));
+  expect(editor).toHaveFocus();
+
+  page.rerender(shown(false));
+  act(() => { screen.getByRole('button', { name: 'Elsewhere' }).focus(); });
+  page.rerender(shown(true));
+  expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+});
+
+/* The workspace with its keys on, as Factory mounts it, with a work item tab
+   and a tab that shows `page`, in its own tab or in the work item's tab. */
+function KeyedWorkspace({ page }: { page: PageSummary }) {
+  const tabs = useWorkspaceTabs('account');
+  const route = { kind: 'page', id: page.page_id, title: page.title } as const;
+  return <>
+    <button type="button" onClick={() => tabs.open({ kind: 'workItem', id: '12', title: 'Fix login' })}>Open item</button>
+    <button type="button" onClick={() => tabs.open(route)}>Open page</button>
+    <button type="button" onClick={() => tabs.open(route, { inPlace: true })}>Open page in the item</button>
+    <FactoryWorkspace tabs={tabs} keysActive renderRoute={(shown, context) => shown.kind === 'page'
+      ? <LibraryPage {...pageProps} summary={page} visible={context.visible} navigationActive={context.active} />
+      : <p>{shown.title ?? shown.kind}</p>} />
+  </>;
+}
+
+/* Opens `page` in Edit in a tab of the keyed workspace, beside a work item
+   tab, and types `text`. */
+async function typeInTab(page: PageSummary, text: string, inItem = false) {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Open item' }));
+  await user.click(screen.getByRole('button', { name: inItem ? 'Open page in the item' : 'Open page' }));
+  await screen.findByText('Version 1 of the page.');
+  await user.click(option('Edit'));
+  append(await openEditor(), text);
+  return user;
+}
+
+it('gives the editor focus back when a mouse click shows the page\'s tab again, so Cmd-S saves once', async () => {
+  const stop = blurButtonsAfterMouseClick();
+  try {
+    const state = sidecar(reshownByMouse, [PAGE_1]);
+    render(<KeyedWorkspace page={reshownByMouse} />);
+    const user = await typeInTab(reshownByMouse, 'Typed in the tab.\n');
+    await user.click(screen.getByRole('tab', { name: 'Fix login' }));
+    await user.click(screen.getByRole('tab', { name: reshownByMouse.title }));
+    /* The shell drops focus from the clicked tab a frame after the click. */
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus();
+    pressSaveWhereFocused();
+    await waitFor(() => expect(state.saves).toHaveLength(1));
+    await settle();
+    expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Typed in the tab.\n' }]);
+  } finally {
+    stop();
+  }
+});
+
+it('leaves keyboard focus on the page\'s tab when the window loses focus, and on the body after a click on text', async () => {
+  const stop = blurButtonsAfterMouseClick();
+  try {
+    sidecar(tabKept, [PAGE_1]);
+    render(<><KeyedWorkspace page={tabKept} /><p>Notes beside the workspace.</p></>);
+    const user = await typeInTab(tabKept, '');
+    const pageTab = screen.getByRole('tab', { name: tabKept.title });
+    const editor = screen.getByRole('textbox', { name: 'Markdown' });
+    act(() => { pageTab.focus(); });
+    /* A switch to another app: the tab loses focus with no target while the
+       window has none, and keeps it in the page for the user's return. */
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    try {
+      fireEvent.focusOut(pageTab, { relatedTarget: null });
+    } finally {
+      hasFocus.mockRestore();
+    }
+    expect(pageTab).toHaveFocus();
+    /* A press on text drops focus to the body while the button is down. */
+    await user.click(screen.getByText('Notes beside the workspace.'));
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(document.activeElement).toBe(document.body);
+    /* A mouse click on the shown page's tab still gives the editor focus back. */
+    await user.click(pageTab);
+    await new Promise(resolve => { requestAnimationFrame(resolve); });
+    expect(editor).toHaveFocus();
+  } finally {
+    stop();
+  }
+});
+
+it('saves once on Cmd-S in the editor, and once through the workspace with focus on the document\'s body or the tab strip', async () => {
+  const state = sidecar(savedFromBody, [PAGE_1]);
+  render(<KeyedWorkspace page={savedFromBody} />);
+  await typeInTab(savedFromBody, 'One.\n');
+  pressSave();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toHaveLength(1);
+
+  append(editorView(), 'Two.\n');
+  act(() => { editorView().contentDOM.blur(); });
+  expect(document.activeElement).toBe(document.body);
+  /* The other platform's modifier saves nothing there, as in the page. */
+  pressSave(document.body, true);
+  await settle();
+  expect(state.saves).toHaveLength(1);
+  pressSave(document.body);
+  await waitFor(() => expect(state.saves).toHaveLength(2));
+
+  append(editorView(), 'Three.\n');
+  const pageTab = screen.getByRole('tab', { name: savedFromBody.title });
+  act(() => { pageTab.focus(); });
+  pressSaveWhereFocused();
+  await waitFor(() => expect(state.saves).toHaveLength(3));
+  await settle();
+  expect(state.saves).toEqual([
+    { base_version: 1, body_markdown: PAGE_1 + 'One.\n' },
+    { base_version: 2, body_markdown: PAGE_1 + 'One.\nTwo.\n' },
+    { base_version: 3, body_markdown: PAGE_1 + 'One.\nTwo.\nThree.\n' },
+  ]);
+});
+
+it('saves a changed draft once when the page\'s tab closes by its close button', async () => {
+  const state = sidecar(closedTab, [PAGE_1]);
+  render(<KeyedWorkspace page={closedTab} />);
+  const user = await typeInTab(closedTab, 'Left by closing the tab.\n');
+  await user.click(screen.getByRole('button', { name: `Close tab · ${closedTab.title}` }));
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left by closing the tab.\n' }]);
+});
+
+it('saves a changed draft once when Back leaves the page a work item\'s tab opened in place', async () => {
+  const state = sidecar(backedOut, [PAGE_1]);
+  render(<KeyedWorkspace page={backedOut} />);
+  const user = await typeInTab(backedOut, 'Left by going back.\n', true);
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(screen.queryByRole('textbox', { name: 'Markdown' })).toBeNull();
+  expect(screen.getByText('Fix login', { selector: 'p' })).toBeVisible();
+  await waitFor(() => expect(state.saves).toHaveLength(1));
+  await settle();
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Left by going back.\n' }]);
+});
+
+it('shows one toast that names the page when the save its closed tab sent fails, and keeps the draft', async () => {
+  const state = sidecar(closedFailing, [PAGE_1]);
+  state.failures = ['network'];
+  render(<KeyedWorkspace page={closedFailing} />, { wrapper: ToastProvider });
+  const user = await typeInTab(closedFailing, 'Kept after the close.\n');
+  await user.click(screen.getByRole('button', { name: `Close tab · ${closedFailing.title}` }));
+  const toast = `Couldn’t save your changes to “${closedFailing.title}”. Cowork keeps the draft, and opening the page again restores it.`;
+  expect(await screen.findByText(toast)).toBeInTheDocument();
+  await settle();
+  expect(screen.getAllByText(toast)).toHaveLength(1);
+  expect(state.saves).toEqual([{ base_version: 1, body_markdown: PAGE_1 + 'Kept after the close.\n' }]);
+  flushPageDrafts();
+  expect(localStorage.getItem(`cowork:library-page-draft:${closedFailing.page_id}:1`)).not.toBeNull();
+});
+
+it('reports no failed closing save while another edit of the page holds the draft that save kept', async () => {
+  const reported: ClosingSaveFailure[] = [];
+  const stop = onClosingSaveFailure(failure => reported.push(failure));
+  try {
+    const user = userEvent.setup();
+    const state = sidecar(handedOver, [PAGE_1]);
+    state.failures = ['network'];
+    const { left, right } = twoPanes(handedOver);
+    await within(left).findByText('Version 1 of the page.');
+    await within(right).findByText('Version 1 of the page.');
+    await user.click(paneOption(left, 'Edit'));
+    append(await paneEditor(left), 'From the left.\n');
+    await user.click(paneOption(right, 'Edit'));
+    await paneEditor(right);
+    await waitFor(() => expect(paneOption(left, 'Read')).toHaveAttribute('aria-pressed', 'true'));
+    await settle();
+    expect(state.saves).toHaveLength(1);
+    expect(within(right).getByText(/Unsaved draft restored/)).toBeInTheDocument();
+    expect(reported).toEqual([]);
+  } finally {
+    stop();
+  }
+});

@@ -9,6 +9,8 @@ vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
 
 const page = '/api/v1/factory/library/pages/page%2F1';
 const signal = new AbortController().signal;
+/* A restore's id, as the window sends it. */
+const RESTORE_ID = '6f1c2a4e-3b5d-4c7e-8f90-1a2b3c4d5e6f';
 
 beforeEach(() => vi.mocked(authFetch).mockReset());
 
@@ -91,7 +93,7 @@ it.each([
   ['page_file_link', 'link'],
 ] as const)('names the file state of a version restore refused with %s', async (code, state) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: { error: code, limit: 2 } }, { status: 409 }));
-  const error = await restoreVersion('page/1', 2, 4).catch((thrown: unknown) => thrown);
+  const error = await restoreVersion('page/1', 2, 4, RESTORE_ID).catch((thrown: unknown) => thrown);
   expect(refusedFileState(error)).toBe(state);
 });
 
@@ -101,7 +103,7 @@ it('names no file state for any other failed version restore', async () => {
     Response.json({ detail: { error: 'page_file_not_text' } }, { status: 403 }),
   ]) {
     vi.mocked(authFetch).mockResolvedValueOnce(answer);
-    expect(refusedFileState(await restoreVersion('page/1', 2, 4).catch((thrown: unknown) => thrown))).toBeNull();
+    expect(refusedFileState(await restoreVersion('page/1', 2, 4, RESTORE_ID).catch((thrown: unknown) => thrown))).toBeNull();
   }
   expect(refusedFileState(new Error('offline'))).toBeNull();
 });

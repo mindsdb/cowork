@@ -14,7 +14,7 @@ import { createTraySender } from './tray-send';
 
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
-  turn_index: 1, harness_session_id: 'conversation', engine_turn_id: null as string | null };
+  turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null };
 
 function harness(commands = [cmd]) {
   const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
@@ -369,6 +369,76 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     await h.stops.stopNow(id, false);
     expect(h.outcomes()).toEqual(['unconfirmed']);
     expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  const anton = { ...cmd, session_id: 'conversation-7', harness: 'anton', turn_index: 3, harness_session_id: 'conversation-7',
+    engine_turn_id: '6f1d2c3b-4a5e-4f60-8a71-9b8c7d6e5f40' };
+
+  it("cancels a claimed Anton run through the responses route, by its conversation and the run's id", async () => {
+    const h = harness([anton]);
+    h.cancel.mockResolvedValueOnce(Response.json({ cancelled: true, conversation_id: 'conversation-7' }));
+    await expect(h.stops.stopNow('conversation-7', false)).resolves.toBe(true);
+    expect(h.calls.map(c => c.path)).toEqual([STOP_NOW_PATH, STOP_OBSERVATION_PATH, '/api/v1/responses/cancel', STOP_OBSERVATION_PATH]);
+    expect(h.calls[2].body).toEqual({ conversation_id: 'conversation-7', expected_run_id: anton.engine_turn_id });
+    expect(h.calls[2].init).toMatchObject({ method: 'POST', redirect: 'error', headers: { Authorization: 'test', 'Content-Type': 'application/json' } });
+    expect(h.outcomes()).toEqual(['authorized', 'awaiting_confirmation']);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a 200 that cancelled the run', 'awaiting_confirmation', () => Response.json({ cancelled: true, conversation_id: 'conversation-7' })],
+    ['a 200 that cancelled nothing', 'unconfirmed', () => Response.json({ cancelled: false, conversation_id: 'conversation-7' })],
+    ['a 404 for a run that is not running', 'unconfirmed', () => Response.json({ status: 'not_found' }, { status: 404 })],
+    ['a 422 for a run id the route refuses', 'unconfirmed', () => Response.json({ detail: [] }, { status: 422 })],
+    ['a 403', 'unconfirmed', () => new Response(null, { status: 403 })],
+    ['a 503 that may follow a cancel', 'awaiting_confirmation', () => new Response(null, { status: 503 })],
+    ['a 500 whose body says it cancelled nothing, which only a 200 is read for', 'awaiting_confirmation',
+      () => Response.json({ cancelled: false }, { status: 500 })],
+    ['a 200 whose body is unreadable', 'awaiting_confirmation', () => new Response('not json', { status: 200 })],
+    ["a 200 whose body isn't cancel_response's answer", 'awaiting_confirmation', () => Response.json({ cancelled: false })],
+  ] as const)('reports %s as %s', async (_name, outcome, answer) => {
+    const h = harness([anton]);
+    h.cancel.mockResolvedValueOnce(answer());
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['authorized', outcome]);
+    expect(h.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('waits for the turn to end after an Anton cancel whose answer was lost', async () => {
+    const h = harness([anton]);
+    h.cancel.mockRejectedValueOnce(new Error('no response'));
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['authorized', 'awaiting_confirmation']);
+  });
+
+  it.each([
+    ['run', { engine_turn_id: null }],
+    ['conversation', { harness_session_id: null }],
+  ] as const)('sends no Anton cancel when the claimed %s is unknown', async (_name, missing) => {
+    const h = harness([{ ...anton, ...missing }]);
+    await h.stops.stopNow('conversation-7', false);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it("takes Stop all's batch with an Anton command beside a Claude Code one, and stops both", async () => {
+    const h = harness([cmd, anton]);
+    h.cancel.mockResolvedValueOnce(Response.json({ cancelled: true, conversation_id: 'conversation-7' }));
+    await expect(h.stops.stopAllNow()).resolves.toBe(true);
+    expect(h.calls.filter(c => c.path === '/api/v1/responses/cancel').map(c => c.body))
+      .toEqual([{ conversation_id: 'conversation-7', expected_run_id: anton.engine_turn_id }]);
+    expect(h.writeKey.mock.calls).toEqual([['escape']]);
+    expect(h.calls.filter(c => c.path === STOP_OBSERVATION_PATH).map(c => [c.body.session_id, c.body.outcome])).toEqual(expect.arrayContaining([
+      [id, 'dispatched'], ['conversation-7', 'awaiting_confirmation'],
+    ]));
+  });
+
+  it('refuses a force command for Anton, which has no Force stop', async () => {
+    const h = harness([{ ...anton, force: true }]);
+    await expect(h.stops.stopNow('conversation-7', true)).resolves.toBe(false);
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
   });
 
   it('never types into a different harness or accepts a force command from a bulk stop', async () => {

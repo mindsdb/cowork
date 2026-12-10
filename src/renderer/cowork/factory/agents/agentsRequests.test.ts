@@ -5,8 +5,8 @@ import { MalformedBody } from '../health/parseHelpers';
 import { RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../../../../shared/factory-contract';
 import { FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
 import {
-  AgentsRequestFailed, closeCheckPath, deleteRecords, endAgent, keepRunning, keepRunningPath, readCloseCheck, recordsPath,
-  RECORDS_DELETE_TIMEOUT_MS,
+  AgentsRequestFailed, closeCheckPath, deleteRecords, endAgent, keepRunning, keepRunningPath, readAgentsPreferences, readCloseCheck,
+  recordsPath, RECORDS_DELETE_TIMEOUT_MS, saveAgentsPreferences,
 } from './agentsRequests';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
@@ -69,6 +69,22 @@ describe("the Agents list's session routes", () => {
     expect(vi.mocked(authFetch).mock.calls[0][1]).toMatchObject({ method: 'POST' });
     answer({ detail: 'close_request_not_found' }, 404);
     await expect(keepRunning('s1')).rejects.toBeInstanceOf(AgentsRequestFailed);
+  });
+});
+
+describe("the Agents list's saved view", () => {
+  it('loads and saves an Anton harness filter', async () => {
+    answer({ work_item_id: null, harness: 'anton', show_cost: false });
+    await expect(readAgentsPreferences(new AbortController().signal))
+      .resolves.toEqual({ work_item_id: null, harness: 'anton', show_cost: false });
+    answer({ work_item_id: 'wi_1', harness: 'anton', show_cost: true });
+    await expect(saveAgentsPreferences({ harness: 'anton' })).resolves.toEqual({ work_item_id: 'wi_1', harness: 'anton', show_cost: true });
+    expect(vi.mocked(authFetch).mock.calls[1][1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ harness: 'anton' }) });
+  });
+
+  it('refuses a saved harness this build has no filter for', async () => {
+    answer({ work_item_id: null, harness: 'gemini_cli', show_cost: false });
+    await expect(readAgentsPreferences(new AbortController().signal)).rejects.toThrow(MalformedBody);
   });
 });
 

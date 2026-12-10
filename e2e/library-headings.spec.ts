@@ -112,8 +112,9 @@ test('the document stays readable below a long original request and the contents
   await link.click();
   const last = article.getByRole('heading', { name: 'Check 100', exact: true });
   await expect.poll(() => offsetFromTop(last)).toBeCloseTo(0, 0);
-  // Top alignment can clip a fraction of a CSS pixel at the pane edge.
-  await expect(last).toBeInViewport({ ratio: 0.99 });
+  // Top alignment rounds the scroll to a whole pixel, so it can clip up to half a CSS pixel.
+  const height = await last.evaluate(element => element.getBoundingClientRect().height);
+  await expect(last).toBeInViewport({ ratio: (height - 0.5) / height });
   const active = currentEntry(article);
   await expect(active).toHaveText('Check 100');
   await expect(active).toBeInViewport({ ratio: 0.99 });

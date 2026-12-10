@@ -26,6 +26,9 @@ vi.mock('./firstStart', async importActual => ({
 }));
 
 const success = { ok: true, agent: { sessionId: 's12', workItemId: 'wi_12' } };
+/* What a Start click with no warnings carries: the project its checks ran with. */
+/* The project and agent the checks ran with; each test's own agent. */
+const shown = { checkContext: { projectId: 'demo', flowAgent: expect.any(String) } };
 const proposal: ClaudeAskProposal = {
   flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
   start_line: 'Review pull request 12.', proposed_by_session_id: null, proposed_by_name: null,
@@ -65,7 +68,7 @@ describe("a next agent's proposal", () => {
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', {
       decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
-    }, undefined, undefined));
+    }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
   });
 
   it.each(['pr_review', 'build'] as const)("answers Not now on a coordinator's %s proposal and launches nothing", async agent => {
@@ -226,7 +229,7 @@ describe("a next agent's proposal", () => {
     expect(await screen.findByText('Repository setup failed.')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', 'retry', {
-      expectedOpenedSeq: 37, acknowledgedWarnings: undefined,
+      expectedOpenedSeq: 37, ...shown,
     }));
     expect(readFirstStart).not.toHaveBeenCalled();
     expect(onAnswer).toHaveBeenCalledOnce();
@@ -257,7 +260,7 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('wi_12', expect.any(AbortSignal)));
     if (launches) {
       await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', 'retry', {
-        expectedOpenedSeq: 37, acknowledgedWarnings: undefined,
+        expectedOpenedSeq: 37, ...shown,
       }));
     } else {
       expect(await screen.findByText('The launch request changed. Check the picks and click Start to try again.')).toBeVisible();
@@ -307,7 +310,7 @@ describe("a next agent's proposal", () => {
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
         decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
-      }, undefined, undefined));
+      }, shown, undefined));
     });
 
     /* A writer's go is the hand-off's, so its folders are the hand-off's
@@ -327,7 +330,7 @@ describe("a next agent's proposal", () => {
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
         decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
-      }, undefined, undefined, { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
+      }, shown, undefined, { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
     });
 
     it.each([

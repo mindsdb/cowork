@@ -38,6 +38,16 @@ export type InboxView =
   | { kind: 'coordinator'; notification: Extract<FactoryNotificationTarget, { kind: 'coordinator' }> };
 const OPEN_LIST: InboxView = { kind: 'list', tab: 'open' };
 
+/* An Anton agent's ask notification, which opens the agent where its Chat
+   shows the ask: in place in its work item's tab, or in its own tab
+   (useFactoryWindow). The Inbox's own view stays as it was. */
+export interface AgentOpening {
+  kind: 'agent';
+  sessionId: string;
+  workItemId: string | null;
+  notification: Extract<FactoryNotificationTarget, { kind: 'agent' | 'coordinator' }>;
+}
+
 /* Handlers a list spreads on its container, so the pointer or the focus
    inside it holds the rows in place. */
 export interface HoldHandlers {
@@ -77,8 +87,8 @@ export interface FactoryInbox {
 interface UseFactoryInboxOptions {
   enabled: boolean;
   storeKey: string;
-  /* Brings the Inbox into the main area. */
-  onOpen: (view: InboxView) => void;
+  /* Brings the Inbox, or an Anton agent's ask, into the main area. */
+  onOpen: (view: InboxView | AgentOpening) => void;
 }
 
 function keyboardFocus(target: EventTarget): boolean {
@@ -163,8 +173,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const showTab = useCallback((tab: WorkItemsTab) => {
     setViewFor({ store, epoch: latestRef.current?.epoch, view: { kind: 'list', tab } });
   }, [store]);
-  const show = useCallback((next: InboxView) => {
-    setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
+  const show = useCallback((next: InboxView | AgentOpening) => {
+    if (next.kind !== 'agent') setViewFor({ store, epoch: latestRef.current?.epoch, view: next });
     openRef.current(next);
   }, [store]);
   const showList = useCallback(() => show(OPEN_LIST), [show]);
@@ -176,7 +186,13 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show(OPEN_LIST);
       return;
     }
-    if (target.kind === 'agent' || target.kind === 'work-item') {
+    /* Desktop main marks an Anton agent's ask from its row (ask-notifier.ts),
+       so the click needs no snapshot: it opens the agent, whose Chat shows
+       the ask, rather than its work item's page or the coordinator's view. */
+    if ((target.kind === 'agent' || target.kind === 'coordinator') && target.anton && target.sessionId) {
+      show({ kind: 'agent', sessionId: target.sessionId, workItemId: target.kind === 'agent' ? target.workItemId : null,
+        notification: target });
+    } else if (target.kind === 'agent' || target.kind === 'work-item') {
       show({ kind: 'item', id: target.workItemId, notification: target });
     } else if (target.kind === 'coordinator') {
       show({ kind: 'coordinator', notification: target });

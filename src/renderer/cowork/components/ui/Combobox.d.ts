@@ -8,6 +8,10 @@ export type ComboboxItem = {
   icon?: ReactNode;
   tag?: string;
   action?: ReactNode;
+  /** Quiet text beside the name: what the row stands for right now. */
+  detail?: string;
+  /** Shows `detail` in the warning colour. */
+  detailWarning?: boolean;
   [key: string]: unknown;
 };
 

@@ -104,6 +104,7 @@
   },
   "handoff": {
     "approvePlan": "Approve plan",
+    "approvePlanQuestion": "Approve {agent}’s plan?",
     "estimate": "{low}–{high} hours",
     "noteLimit": "Use 4,000 characters or fewer.",
     "openWorkItem": "Open work item",
@@ -287,6 +288,7 @@
       "answered": "Answered",
       "allowed": "Allowed once by you",
       "answered_in_tab": "Agent reports it moved on",
+      "answeredInChat": "Answered in the agent’s chat",
       "withdrawn": "Withdrawn",
       "answerUnconfirmed": "Couldn’t confirm which answer took effect",
       "restarted": "Cowork restarted",
@@ -306,6 +308,7 @@
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
+      "planRevised": "Plan revised",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
@@ -351,6 +354,16 @@
       "answeredSentence": "You: {answer} Written back to the finding.",
       "closed": "This question is already closed.",
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
+    },
+    "anton": {
+      "asks": "Anton asks: {question}",
+      "asked": "Anton asked: {question}",
+      "waitsQuestion": "Anton waits {minutes, plural, one {# more min} other {# more min}}, then ends its turn without an answer · More time adds 5 minutes",
+      "waitsApproval": "Anton waits {minutes, plural, one {# more min} other {# more min}}, then goes on without the change · More time adds 5 minutes",
+      "moreTime": "More time",
+      "moreTimeFailed": "Cowork could not add more time.",
+      "expiredQuestion": "Expired at {time} · Anton was told no answer came",
+      "expiredApproval": "Expired at {time} · Anton went on without the change"
     }
   },
   "reader": {
@@ -539,7 +552,8 @@
       "claude_below_2_1_310": "Update Claude Code to record subagents and cache writes in full",
       "claude_below_2_1_337": "Claude Code needs an update before you can answer {agent}’s asks from the Inbox.",
       "effort_env_exported": "Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for {agent}.",
-      "shim_missing": "{helpers} is missing from Cowork's bin folder, so {agent} runs without some of Cowork's hooks and tools."
+      "shim_missing": "{helpers} is missing from Cowork's bin folder, so {agent} runs without some of Cowork's hooks and tools.",
+      "sideload_no_worktree": "Skills and Cowork’s tools can’t load: your organization turns off Claude Code’s sideload flags, and this project has no repository to load them from. {agent} starts without them."
     },
     "refusals": {
       "row_pending": "The agent started. Cowork is saving its tab.",
@@ -579,7 +593,8 @@
       "spawn_failed": "Claude Code didn't start",
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
-      "permission_changed": "the Code Project's permission mode changed after this card showed it"
+      "permission_changed": "the Code Project's permission mode changed after this card showed it",
+      "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Start again to see the warning"
     }
   },
   "workspace": {

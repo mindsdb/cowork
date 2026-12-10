@@ -76,11 +76,13 @@
     "limitReached": "Limite d’utilisation atteinte. Il peut reprendre seul à la réinitialisation.",
     "limitReachedAt": "Limite d’utilisation atteinte. Réessayez à partir de {time}.",
     "interrupted": "Interrompu au milieu d’une étape à la fermeture de Cowork",
+    "turnCut": "Son tour a été interrompu avant la fin. Envoyez un message pour continuer.",
     "failed": "Échec",
     "failedExit": "Échec : il s’est arrêté avec le code {code}",
     "trustNotAccepted": "Échec : confiance non acceptée",
     "managedSettingsRejected": "Claude Code se ferme lorsque les paramètres gérés de votre organisation sont refusés",
     "taskDeleted": "Sa tâche a été supprimée",
+    "chatDeleted": "Son chat a été supprimé",
     "archived": "Sa tâche a été archivée",
     "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent"
   },
@@ -96,6 +98,11 @@
       "sidecar_restarted": "Cowork a redémarré pendant son exécution",
       "agent_view_disabled": "la vue des agents de Claude Code est désactivée",
       "no_hooks": "les hooks de Cowork ne l’atteignent pas"
+    }
+  },
+  "tools": {
+    "causes": {
+      "sideload_flags": "Démarré sans les options de sideload de Cowork, donc Cowork ne voit que son terminal"
     }
   },
   "cost": {

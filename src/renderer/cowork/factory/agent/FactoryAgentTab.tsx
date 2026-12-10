@@ -14,7 +14,7 @@ import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isPageQuestion } from '../asks/types';
+import { isAntonAsk, isPageQuestion } from '../asks/types';
 import { flowFor } from '../flow';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -250,6 +250,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
   /* This agent's open hand-offs, and the questions on the pages it wrote. */
   const cards = !engine && hasTerminal && inbox.asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask))
     && ask.project_id === item?.project_id && ask.work_item_id === workId && ask.session_id === sessionId);
+  /* An Anton agent's questions and write approvals, open and closed, whose
+     session is its chat. The tab's answers send no source, so the sidecar
+     records them as answered in the agent's tab. */
+  const antonCards = row?.harness === 'anton' ? inbox.asks.filter(ask => isAntonAsk(ask) && ask.session_id === sessionId) : [];
   const openTerminal = () => setSelected('terminal');
   return <section className="factory-agent factory-agent-tab" aria-label={title}>
     <header className="factory-agent-tab__header">
@@ -283,7 +287,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         <Tab value="messages">{t('agent.messages')}</Tab>
       </TabList>
       {cards && <div className="mx-4 max-h-[45%] overflow-y-auto">
-        <FactoryAskCards retainStarts asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+        <FactoryAskCards retainStarts inAgentView asks={cards} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
@@ -292,7 +296,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         {engine && row?.records_deleted ? <EngineAgentRecordsDeleted />
           : engine ? <EngineAgentChat agent={engine} active={active && view === 'chat'} models={models} modelMeta={modelMeta} inbox={inbox}
             onOpenTerminal={openTerminal} onOpenPage={onOpenPage} onOutcome={onLaunchOutcome} announce={focused && view === 'chat'} />
-            : <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>}
+          : <>
+            {antonCards.length > 0 && <div className="mx-4 mb-3">
+              <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
+                agentName={() => title} workItemTitle={() => item?.title} announce={focused && view === 'chat'} />
+            </div>}
+            <p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.chat') })}</p>
+          </>}
       </TabPanel>
       {hasTerminal && <TabPanel value="terminal" className="flex min-h-0 flex-1 flex-col">
         {active && hosted && <HostedAgentTerminal agent={hosted} focused={focused} />}

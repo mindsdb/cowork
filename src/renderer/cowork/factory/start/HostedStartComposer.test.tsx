@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { LaunchCheck, LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
 import { HostedStartComposer } from './HostedStartComposer';
 import { DEFAULT_START_PICK } from './StartPicks';
@@ -14,7 +14,8 @@ const openSettings = vi.hoisted(() => vi.fn());
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(() => true),
-  preflight: vi.fn(async (): Promise<readonly LaunchCheck[]> => []),
+  preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(async () => []),
+  projectChecks: vi.fn<(context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>>(async () => []),
   readMemory: vi.fn(async () => null),
   agents: vi.fn(async (): Promise<HostedAgentInfo[]> => []),
   opened: new Set<(agent: HostedAgentInfo) => void>(),
@@ -37,10 +38,12 @@ const agent: HostedAgentInfo = {
   effort: null, ultracode: false, permissionMode: null,
 };
 const props = {
-  projectId: 'project-1', agent: 'Start work', pick: DEFAULT_START_PICK, onPick: vi.fn(),
+  projectId: 'project-1', agent: 'Start work', flowAgent: 'start_work' as const, pick: DEFAULT_START_PICK, onPick: vi.fn(),
   ready: true, failureMessage: 'Start failed.',
 };
 const pending: LaunchResult = { ok: false, refusal: { code: 'row_pending', sessionId: agent.sessionId } };
+/* What a click with no warnings hands onStart: the project and agent the checks ran with. */
+const shownNone = { checkContext: { projectId: 'project-1', flowAgent: 'start_work' } };
 
 async function clickStart() {
   const button = screen.getByRole('button', { name: 'Start' });
@@ -51,6 +54,8 @@ async function clickStart() {
 beforeEach(() => {
   project.mockReset().mockResolvedValue({ resources: [] });
   host.supportsHostedClaude.mockReset().mockReturnValue(true);
+  host.preflight.mockReset().mockResolvedValue([]);
+  host.projectChecks.mockReset().mockResolvedValue([]);
   openSettings.mockReset();
   host.agents.mockReset().mockResolvedValue([]);
   host.opened.clear();
@@ -82,10 +87,10 @@ describe('HostedStartComposer', () => {
     render(<HostedStartComposer {...props} onStart={start} />);
     await clickStart();
     const confirm = await screen.findByRole('button', { name: 'Start anyway' });
-    expect(start).toHaveBeenCalledExactlyOnceWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, undefined);
+    expect(start).toHaveBeenCalledExactlyOnceWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, shownNone);
     fireEvent.click(confirm);
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
-    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, checks);
+    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, { ...shownNone, acknowledgedWarnings: checks });
   });
 
   it('opens only the awaited session once when its row is confirmed', async () => {
@@ -153,12 +158,20 @@ it('reads machine preflight and memory once while several hosted cards are visib
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   host.preflight.mockClear();
   host.readMemory.mockClear();
-  const view = render(<><HostedStartComposer {...props} onStart={vi.fn()} /><HostedStartComposer {...props} onStart={vi.fn()} /></>);
+  const view = render(<>
+    <HostedStartComposer {...props} onStart={vi.fn()} />
+    <HostedStartComposer {...props} onStart={vi.fn()} />
+    <HostedStartComposer {...props} projectId="project-2" onStart={vi.fn()} />
+  </>);
   await waitFor(() => expect(screen.getAllByRole('button', { name: 'Start' }).every(button => !button.hasAttribute('disabled'))).toBe(true));
   expect(host.readMemory).toHaveBeenCalledTimes(1);
+  /* The checks that depend on no project run once for every card, and each
+     project's own once for its cards. */
   expect(host.preflight).toHaveBeenCalledTimes(1);
+  expect(host.projectChecks.mock.calls).toEqual([[{ projectId: 'project-1', flowAgent: 'start_work' }], [{ projectId: 'project-2', flowAgent: 'start_work' }]]);
   await act(async () => window.dispatchEvent(new Event('focus')));
   expect(host.preflight).toHaveBeenCalledTimes(2);
+  expect(host.projectChecks).toHaveBeenCalledTimes(4);
   await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
   expect(host.readMemory).toHaveBeenCalledTimes(2);
   view.unmount();
@@ -173,6 +186,46 @@ it.each([
   render(<HostedStartComposer {...props} handoff={handoff} onStart={vi.fn()} />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
   expect(screen.queryByText(/permission prompts in Terminal|needs an update before/)).toBeNull();
+});
+
+describe('the checks for the project the agent starts in', () => {
+  const sideload: LaunchCheck = { code: 'sideload_no_worktree', level: 'warning' };
+
+  it('warns that the agent starts without skills and tools, and sends the project with Start anyway', async () => {
+    host.projectChecks.mockResolvedValueOnce([sideload]);
+    const start = vi.fn().mockResolvedValue({ ok: true, agent });
+    render(<HostedStartComposer {...props} onStart={start} />);
+    expect(await screen.findByText('Skills and Cowork’s tools can’t load: your organization turns off Claude Code’s sideload flags, '
+      + 'and this project has no repository to load them from. Start work starts without them.')).toBeVisible();
+    expect(host.preflight).toHaveBeenCalledExactlyOnceWith();
+    expect(host.projectChecks).toHaveBeenCalledExactlyOnceWith({ projectId: 'project-1', flowAgent: 'start_work' });
+    const button = screen.getByRole('button', { name: 'Start anyway' });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start).toHaveBeenCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined,
+      { acknowledgedWarnings: [sideload], checkContext: { projectId: 'project-1', flowAgent: 'start_work' } });
+  });
+
+  it('runs no project checks for a card with no project', async () => {
+    render(<HostedStartComposer {...props} projectId={null} onStart={vi.fn()} />);
+    await waitFor(() => expect(host.preflight).toHaveBeenCalledOnce());
+    expect(host.projectChecks).not.toHaveBeenCalled();
+  });
+
+  it('shows each card the checks of its own project', async () => {
+    host.projectChecks.mockImplementation(async context => context.projectId === 'bare' ? [sideload] : []);
+    render(<>
+      <HostedStartComposer {...props} projectId="bare" agent="Build" onStart={vi.fn()} />
+      <HostedStartComposer {...props} projectId="project-1" agent="Answer" onStart={vi.fn()} />
+    </>);
+    expect(await screen.findByText(/Build starts without them\.$/)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled());
+    expect(screen.getAllByRole('button', { name: 'Start anyway' })).toHaveLength(1);
+    expect(screen.queryByText(/Answer starts without them/)).toBeNull();
+    expect(host.preflight).toHaveBeenCalledOnce();
+    expect(host.projectChecks.mock.calls).toEqual([[{ projectId: 'bare', flowAgent: 'start_work' }], [{ projectId: 'project-1', flowAgent: 'start_work' }]]);
+  });
 });
 
 it('still shows the Claude Code version check under the picks', async () => {
@@ -275,7 +328,7 @@ describe('Refused cards under the Start box', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     fireEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
-    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, undefined);
+    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), undefined, shownNone);
   });
 
   it("keeps setup's Retry as the setup retry", async () => {
@@ -285,6 +338,6 @@ describe('Refused cards under the Start box', () => {
     await clickStart();
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
-    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), 'retry', undefined);
+    expect(start).toHaveBeenLastCalledWith(DEFAULT_START_PICK, null, expect.any(AbortSignal), 'retry', shownNone);
   });
 });

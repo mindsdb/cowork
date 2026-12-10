@@ -615,6 +615,25 @@ describe('electron mode (bridge present)', () => {
     await expect(host.pickCodeFolder()).resolves.toMatchObject({ ok: false });
   });
 
+  /* The Library's draft survives a force-quit only when this call reaches
+     desktop main, which writes the window's local storage to disk. */
+  it('flushLibraryDrafts asks the desktop bridge to write the drafts to disk, and a failed write throws nothing', async () => {
+    const flushLibraryDrafts = vi.fn(async () => {});
+    (window as unknown as Record<string, unknown>).antontron = { flushLibraryDrafts };
+    let host = await importHost();
+    host.flushLibraryDrafts();
+    expect(flushLibraryDrafts).toHaveBeenCalledOnce();
+
+    flushLibraryDrafts.mockRejectedValueOnce(new Error('No window'));
+    host.flushLibraryDrafts();
+    await tick();
+    expect(flushLibraryDrafts).toHaveBeenCalledTimes(2);
+
+    (window as unknown as Record<string, unknown>).antontron = {};
+    host = await importHost();
+    expect(() => host.flushLibraryDrafts()).not.toThrow();
+  });
+
   it('a partial bridge (method missing) falls back to the web stub, never throws', async () => {
     // OTA-updated renderers can be newer than the installed main process —
     // a bridge method added in a new UI must degrade, not crash.

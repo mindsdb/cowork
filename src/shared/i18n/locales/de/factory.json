@@ -104,6 +104,7 @@
   },
   "handoff": {
     "approvePlan": "Plan genehmigen",
+    "approvePlanQuestion": "Plan von {agent} genehmigen?",
     "estimate": "{low}–{high} Stunden",
     "noteLimit": "Verwenden Sie höchstens 4.000 Zeichen.",
     "openWorkItem": "Arbeitselement öffnen",
@@ -287,6 +288,7 @@
       "answered": "Beantwortet",
       "allowed": "Von Ihnen einmal erlaubt",
       "answered_in_tab": "Der Agent meldet, dass er fortgefahren ist",
+      "answeredInChat": "Im Chat des Agenten beantwortet",
       "withdrawn": "Zurückgezogen",
       "answerUnconfirmed": "Es ließ sich nicht bestätigen, welche Antwort wirksam wurde",
       "restarted": "Cowork wurde neu gestartet",
@@ -306,6 +308,7 @@
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
+      "planRevised": "Plan überarbeitet",
       "notStarted": "Nicht gestartet",
       "workItemChanged": "Nicht gestartet: Das Arbeitselement hat sich geändert",
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
@@ -351,6 +354,16 @@
       "answeredSentence": "Sie: {answer} In die Erkenntnis zurückgeschrieben.",
       "closed": "Diese Frage ist bereits geschlossen.",
       "fileRefused": "Cowork kann nicht in die Datei dieser Erkenntnis schreiben. Öffnen Sie die Erkenntnis, um sie zu prüfen."
+    },
+    "anton": {
+      "asks": "Anton fragt: {question}",
+      "asked": "Anton fragte: {question}",
+      "waitsQuestion": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und beendet dann seinen Durchlauf ohne Antwort · Mehr Zeit fügt 5 Minuten hinzu",
+      "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
+      "moreTime": "Mehr Zeit",
+      "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
+      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
     }
   },
   "reader": {
@@ -539,7 +552,8 @@
       "claude_below_2_1_310": "Aktualisieren Sie Claude Code, damit Subagenten und Cache-Schreibvorgänge vollständig erfasst werden",
       "claude_below_2_1_337": "Claude Code braucht ein Update, bevor Sie die Fragen von {agent} im Posteingang beantworten können.",
       "effort_env_exported": "Ihre Shell setzt CLAUDE_CODE_EFFORT_LEVEL und überschreibt damit den für {agent} gewählten Aufwand.",
-      "shim_missing": "{helpers} fehlt im bin-Ordner von Cowork, daher läuft {agent} ohne einige Hooks und Werkzeuge von Cowork."
+      "shim_missing": "{helpers} fehlt im bin-Ordner von Cowork, daher läuft {agent} ohne einige Hooks und Werkzeuge von Cowork.",
+      "sideload_no_worktree": "Skills und die Werkzeuge von Cowork können nicht geladen werden: Ihre Organisation schaltet die Sideload-Flags von Claude Code aus, und dieses Projekt hat kein Repository, aus dem sie geladen werden könnten. {agent} startet ohne sie."
     },
     "refusals": {
       "row_pending": "Der Agent wurde gestartet. Cowork speichert seinen Tab.",
@@ -579,7 +593,8 @@
       "spawn_failed": "Claude Code ist nicht gestartet",
       "branch_missing": "Cowork hat den Branch des Arbeitselements vor diesem Start nicht angelegt",
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
-      "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat"
+      "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
+      "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Starten Sie erneut, um die Warnung zu sehen"
     }
   },
   "workspace": {

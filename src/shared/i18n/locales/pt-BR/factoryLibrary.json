@@ -123,7 +123,8 @@
     "cancel": "Cancelar",
     "confirm": "Restaurar",
     "restoring": "Restaurando…",
-    "restoreFailed": "Não foi possível restaurar a versão {version}. Tente novamente."
+    "restoreFailed": "Não foi possível restaurar a versão {version}. Tente novamente.",
+    "restoreRefused": "Não foi possível restaurar a versão {version}: {reason}."
   },
   "diff": {
     "title": "Versão {before} e versão {after}",
@@ -131,6 +132,83 @@
     "loading": "Carregando a comparação…",
     "loadError": "Não foi possível carregar a comparação.",
     "unchangedLines": "{count, plural, one {# linha sem alterações} other {# linhas sem alterações}}"
+  },
+  "edit": {
+    "view": "Visualização",
+    "read": "Ler",
+    "edit": "Editar",
+    "loadingEditor": "Carregando o editor…",
+    "editorLabel": "Markdown",
+    "hint": "Você está editando “{title}”. Pressione Esc e depois Tab para sair do editor.",
+    "saved": "Salvo, versão {version}",
+    "notSaved": "Não salvo: {reason}",
+    "restored": "Rascunho não salvo restaurado ({time}).",
+    "discard": "Descartar",
+    "draftFull": "Seu rascunho não fica guardado neste computador porque o armazenamento desta janela está cheio. Salve para manter suas alterações.",
+    "draftUnavailable": "Seu rascunho não fica guardado neste computador porque esta janela não consegue usar o armazenamento. Salve para manter suas alterações.",
+    "closingNotSaved": "Não foi possível salvar suas alterações em “{title}”. O Cowork mantém o rascunho e o restaura quando você abrir a página de novo.",
+    "baseByline": "Você · sua edição começa aqui",
+    "baseSide": "Versão {version} · você",
+    "phrases": {
+      "controlCharacter": "Caractere de controle",
+      "selectionDeleted": "Seleção excluída",
+      "names": {
+        "null": "nulo",
+        "bell": "campainha",
+        "backspace": "retrocesso",
+        "newline": "quebra de linha",
+        "verticalTab": "tabulação vertical",
+        "carriageReturn": "retorno de carro",
+        "escape": "escape",
+        "zeroWidthSpace": "espaço de largura zero",
+        "leftToRightMark": "marca da esquerda para a direita",
+        "rightToLeftMark": "marca da direita para a esquerda",
+        "lineSeparator": "separador de linha",
+        "paragraphSeparator": "separador de parágrafo",
+        "leftToRightOverride": "substituição da esquerda para a direita",
+        "rightToLeftOverride": "substituição da direita para a esquerda",
+        "leftToRightIsolate": "isolamento da esquerda para a direita",
+        "rightToLeftIsolate": "isolamento da direita para a esquerda",
+        "popDirectionalIsolate": "fim do isolamento direcional",
+        "zeroWidthNoBreakSpace": "espaço sem quebra de largura zero",
+        "objectReplacement": "substituição de objeto"
+      }
+    },
+    "reasons": {
+      "unreachable": "o Cowork não consegue acessar a biblioteca",
+      "timeout": "a biblioteca não respondeu a tempo",
+      "too_large": "a página tem mais de {limit} MB",
+      "window_proof_required": "esta janela não consegue comprovar que pode gravar",
+      "page_file_read_only": "o arquivo da página é somente leitura",
+      "disk_full": "o disco está cheio",
+      "store_busy": "a biblioteca está ocupada; tente novamente em instantes",
+      "page_file_not_text": "o arquivo da página não é um texto UTF-8 válido",
+      "page_file_unreadable": "o Cowork não consegue ler o arquivo da página",
+      "page_file_too_large": "o arquivo da página é grande demais",
+      "page_file_link": "o arquivo da página é um link simbólico",
+      "not_found": "a página não existe mais",
+      "invalid": "a biblioteca recusou o texto",
+      "outdated": "a biblioteca é mais antiga que esta janela e não pode salvar alterações",
+      "unknown": "algo deu errado"
+    },
+    "newer": {
+      "session": "{writer} salvou a versão {version} enquanto você editava.",
+      "external": "Uma edição fora do Cowork salvou a versão {version} enquanto você editava.",
+      "externalSuspected": "Uma edição fora do Cowork, possivelmente feita por {writer}, salvou a versão {version} enquanto você editava.",
+      "user": "Você salvou a versão {version} enquanto editava.",
+      "showDiff": "Mostrar as diferenças",
+      "merge": "Mesclar",
+      "mergeFailed": "Não foi possível carregar as versões para mesclar. Tente novamente.",
+      "withFailure": "{saved} {failure}"
+    },
+    "clash": {
+      "session": "A mesclagem parou: você e {writer} alteraram as mesmas linhas. Cada conflito está marcado.",
+      "external": "A mesclagem parou: você e uma edição fora do Cowork alteraram as mesmas linhas. Cada conflito está marcado.",
+      "user": "A mesclagem parou: seu rascunho e outro salvamento seu alteraram as mesmas linhas. Cada conflito está marcado.",
+      "back": "Voltar ao rascunho",
+      "yourDraft": "Seu rascunho",
+      "mark": "Conflito:"
+    }
   },
   "add": {
     "button": "Adicionar à biblioteca",

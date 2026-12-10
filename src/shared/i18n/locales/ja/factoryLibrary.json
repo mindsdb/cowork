@@ -123,7 +123,8 @@
     "cancel": "キャンセル",
     "confirm": "復元",
     "restoring": "復元中…",
-    "restoreFailed": "バージョン{version}を復元できませんでした。もう一度お試しください。"
+    "restoreFailed": "バージョン{version}を復元できませんでした。もう一度お試しください。",
+    "restoreRefused": "バージョン{version}を復元できませんでした: {reason}。"
   },
   "diff": {
     "title": "バージョン{before}とバージョン{after}",
@@ -131,6 +132,83 @@
     "loading": "差分を読み込み中…",
     "loadError": "差分を読み込めませんでした。",
     "unchangedLines": "{count, plural, other {変更のない # 行}}"
+  },
+  "edit": {
+    "view": "表示",
+    "read": "閲覧",
+    "edit": "編集",
+    "loadingEditor": "エディターを読み込み中…",
+    "editorLabel": "Markdown",
+    "hint": "「{title}」を編集しています。エディターから移動するには、Esc キーを押してから Tab キーを押してください。",
+    "saved": "保存しました（バージョン{version}）",
+    "notSaved": "保存されていません: {reason}",
+    "restored": "{time}の未保存の下書きを復元しました。",
+    "discard": "破棄",
+    "draftFull": "このウィンドウのストレージがいっぱいのため、下書きはこのコンピューターに保持されません。変更を残すには保存してください。",
+    "draftUnavailable": "このウィンドウはストレージを使用できないため、下書きはこのコンピューターに保持されません。変更を残すには保存してください。",
+    "closingNotSaved": "「{title}」の変更を保存できませんでした。Coworkが下書きを保持し、ページをもう一度開くと復元します。",
+    "baseByline": "あなた · ここから編集を開始",
+    "baseSide": "バージョン{version} · あなた",
+    "phrases": {
+      "controlCharacter": "制御文字",
+      "selectionDeleted": "選択範囲を削除しました",
+      "names": {
+        "null": "ヌル",
+        "bell": "ベル",
+        "backspace": "バックスペース",
+        "newline": "改行",
+        "verticalTab": "垂直タブ",
+        "carriageReturn": "復帰",
+        "escape": "エスケープ",
+        "zeroWidthSpace": "ゼロ幅スペース",
+        "leftToRightMark": "左から右マーク",
+        "rightToLeftMark": "右から左マーク",
+        "lineSeparator": "行区切り",
+        "paragraphSeparator": "段落区切り",
+        "leftToRightOverride": "左から右への上書き",
+        "rightToLeftOverride": "右から左への上書き",
+        "leftToRightIsolate": "左から右への分離",
+        "rightToLeftIsolate": "右から左への分離",
+        "popDirectionalIsolate": "方向分離の終了",
+        "zeroWidthNoBreakSpace": "ゼロ幅ノーブレークスペース",
+        "objectReplacement": "オブジェクト置換"
+      }
+    },
+    "reasons": {
+      "unreachable": "Coworkがライブラリに接続できません",
+      "timeout": "ライブラリが時間内に応答しませんでした",
+      "too_large": "ページが{limit} MBを超えています",
+      "window_proof_required": "このウィンドウに書き込み権限があることを確認できません",
+      "page_file_read_only": "ページのファイルが読み取り専用です",
+      "disk_full": "ディスクがいっぱいです",
+      "store_busy": "ライブラリが使用中です。しばらくしてからもう一度お試しください",
+      "page_file_not_text": "ページのファイルが有効なUTF-8テキストではありません",
+      "page_file_unreadable": "Coworkがページのファイルを読み込めません",
+      "page_file_too_large": "ページのファイルが大きすぎます",
+      "page_file_link": "ページのファイルがシンボリックリンクです",
+      "not_found": "ページはもう存在しません",
+      "invalid": "ライブラリがテキストを受け付けませんでした",
+      "outdated": "ライブラリがこのウィンドウより古いため、変更を保存できません",
+      "unknown": "問題が発生しました"
+    },
+    "newer": {
+      "session": "編集中に{writer}がバージョン{version}を保存しました。",
+      "external": "編集中に、Coworkの外部での編集がバージョン{version}を保存しました。",
+      "externalSuspected": "編集中に、Coworkの外部での編集（{writer} が変更した可能性があります）がバージョン{version}を保存しました。",
+      "user": "編集中にバージョン{version}を保存しました。",
+      "showDiff": "差分を表示",
+      "merge": "マージ",
+      "mergeFailed": "マージするバージョンを読み込めませんでした。もう一度お試しください。",
+      "withFailure": "{saved}{failure}"
+    },
+    "clash": {
+      "session": "マージを停止しました: あなたと{writer}が同じ行を変更しました。競合箇所はそれぞれマークされています。",
+      "external": "マージを停止しました: あなたとCoworkの外部での編集が同じ行を変更しました。競合箇所はそれぞれマークされています。",
+      "user": "マージを停止しました: 下書きと、あなたが保存した別のバージョンが同じ行を変更しました。競合箇所はそれぞれマークされています。",
+      "back": "下書きに戻る",
+      "yourDraft": "あなたの下書き",
+      "mark": "競合："
+    }
   },
   "add": {
     "button": "ライブラリに追加",
