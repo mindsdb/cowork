@@ -7774,7 +7774,7 @@ function AppCore() {
   // pinned row directly, so it must not also get merged in here or it'd
   // show up twice (once pinned, once sorted into the "Other" maker group).
   const factoryModels = models === mindsModels ? models : [...models, ...mindsModels];
-  const factorySettingsModelMeta = {
+  const factoryModelMeta = {
     ...modelMeta,
     engineCatalog: {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
@@ -7901,7 +7901,7 @@ function AppCore() {
   const startProps = (projectId, sourceTab, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
-    models: factoryModels, modelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
+    models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceTab, id, agent), pageUpdate,
   });
   const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;
   // New task in Compare starts a comparison and opens it, its local files
@@ -8727,7 +8727,7 @@ function AppCore() {
               startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}
               renderRoute={(location, context) => <FactoryTabContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
-                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={modelMeta}
+                requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}
                 projectName={id => projects.find(project => project.id === id)?.name} startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,
                   location.kind === 'start' ? startFocus : null)}
                 onOpenCoordinator={coordinatorProject ? openFactoryCoordinator : undefined} canOpenCoordinator={canRunProjectId}
@@ -8737,7 +8737,7 @@ function AppCore() {
                 <CoordinatorPanel open storeKey={codeSkillScopeKey} projectId={coordinatorProject.id} projectName={coordinatorProject.name}
                   onClose={() => setCoordinatorEntry(null)} serverOnline={serverOnline}
                   onOpenPage={(page, otherPane) => workspaceTabs.open({ ...page, kind: 'page' }, { otherPane })}
-                  models={factoryModels} modelMeta={modelMeta} />
+                  models={factoryModels} modelMeta={factoryModelMeta} />
               ) : null}
               terminal={terminalInFactory ? <div ref={setTerminalSlot} className="user-terminal-slot" /> : null}
             />
@@ -8790,7 +8790,7 @@ function AppCore() {
               factoryAccountKey={codeSkillScopeKey}
               factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
               factoryModels={factoryModels}
-              factoryModelMeta={factorySettingsModelMeta}
+              factoryModelMeta={factoryModelMeta}
               onOpenFactorySkills={() => openFactorySkills()}
               factoryProjects={projects}
               onOpenFactoryProject={openFactoryProject}
@@ -8860,7 +8860,7 @@ function AppCore() {
                 factoryAccountKey={codeSkillScopeKey}
                 factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
                 factoryModels={factoryModels}
-                factoryModelMeta={factorySettingsModelMeta}
+                factoryModelMeta={factoryModelMeta}
                 onOpenFactorySkills={() => openFactorySkills()}
                 factoryProjects={projects}
                 onOpenFactoryProject={openFactoryProject}

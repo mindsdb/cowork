@@ -453,6 +453,8 @@ In Factory, open Inbox, Agents, Library, or Start work from the side bar. Openin
 
 The Welcome tab and the Start work tab show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
 
+For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
+
 Use **Split right** or drag a tab to the other half of the window to work side by side. Drag the divider to resize the panes. Command-click a Library link to open it in the other pane. If its tab already exists, it moves there with its history. On relaunch, the desktop app returns to the workspace last selected for that account and organization. In Factory, it restores the tabs, split and selected work item. A temporary load failure offers Retry or Close. A confirmed deletion removes the missing item.
 
 On macOS, ⌘1, ⌘2 and ⌘3 open Inbox, Agents and Library. ⌘N opens Start work, ⌘B toggles the side bar and ⌘W closes the focused tab. Use ⌘[ and ⌘] for that tab's history. On Windows and Linux use Ctrl for these shortcuts.
