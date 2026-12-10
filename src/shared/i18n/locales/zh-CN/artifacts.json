@@ -897,6 +897,7 @@
     "addCredits": "添加额度",
     "errors": {
       "creditsRequired": "添加额度后才能收集访客分析。",
+      "creditsRequiredMember": "收集访客分析需要额度。请让你所在组织的管理员充值。",
       "trackingOff": "请先开启访客分析。",
       "saveFailed": "无法保存设置。"
     }
