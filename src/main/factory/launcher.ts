@@ -611,6 +611,8 @@ interface SessionFilesRequest {
   readonly harnessVersion: string | null;
   readonly ultracode: UltracodeCarrier;
   readonly memoryMd: string;
+  /* Claude Code's memory folder for the launch, or null for none. */
+  readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
 }
 
@@ -1211,6 +1213,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       askRules: buildAskRules(linearOrGitHubToolServers(request.keys)),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',
+      autoMemoryDirectory: request.autoMemoryDirectory,
     });
     return {
       telemetry,
@@ -1775,7 +1778,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+          ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+          pluginSkills: answer.plugin_skills,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -2311,7 +2315,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (keys.unreadable.length) throw new LaunchStepFailed('config_unreadable');
       const files = sessionFiles({
         accountHome, folder, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: answer.memory_md, pluginSkills: answer.plugin_skills,
+        ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
+        pluginSkills: answer.plugin_skills,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);

@@ -442,8 +442,14 @@ export interface GoCheckPick {
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
   readonly start_line: string;
-  /* memory.md's text, composed by the sidecar. */
+  /* memory.md's text, composed by the sidecar: the user's memory, then the
+     standards the agent takes. */
   readonly memory_md: string;
+  /* The memory folder Claude Code takes for the launch's project: the
+     project's own, else the user's default, else null. Absolute. A Claude
+     Code launch writes it as autoMemoryDirectory in settings.json; a Codex
+     tab never reads it. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   /* Whether the user's last managed_settings_resolved shows
      disableSideloadFlags, so the launch leaves out --plugin-dir and
@@ -627,6 +633,8 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable

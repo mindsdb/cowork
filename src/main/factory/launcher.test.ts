@@ -157,6 +157,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work item 12.',
     memory_md: '# Rules\n',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     ...overrides,
@@ -207,6 +208,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     permission_mode: null,
     conversation_empty: false,
     memory_md: '# Rules\n',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     tab_open: true,
@@ -462,6 +464,16 @@ describe('a launch on a yes', () => {
     expect(contents.memoryMd).toBe('# Rules\n');
     expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n' }]);
     expect(JSON.stringify(contents.settings)).toContain('t'.repeat(43));
+  });
+
+  it('names the memory folder in settings.json only when one is in effect', async () => {
+    const folder = '/Users/me/notes/claude-memory';
+    const named = harness({ answer: { auto_memory_directory: folder } });
+    await createFactoryLauncher(named.deps).launch('ask_1');
+    expect(vi.mocked(named.deps.writeFolder).mock.calls[0][1].settings).toMatchObject({ autoMemoryDirectory: folder });
+    const none = harness();
+    await createFactoryLauncher(none.deps).launch('ask_1');
+    expect(vi.mocked(none.deps.writeFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
   });
 
   it("keeps Cowork's telemetry out of the settings when the user exports their own", async () => {
@@ -1979,6 +1991,16 @@ describe('a relaunch', () => {
     expect(h.events).toEqual([{ type: 'opened', agent: expect.objectContaining({ sessionId: SESSION, launchSeq: 42, running: true, exitCode: null }) }]);
     expect(launcher.agents()).toMatchObject([{ launchSeq: 42, running: true }]);
     expect(launcher.agents()[0].resumable).toBeUndefined();
+  });
+
+  it.each(['resume', 'restore'] as const)('names the memory folder the %s reads in settings.json only when one is in effect', async (intent) => {
+    const folder = '/Users/me/notes/claude-memory';
+    const named = await exitedAlone({ relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, auto_memory_directory: folder }) }) });
+    expect(await named.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(named.h.deps.rewriteFolder).mock.calls[0][1].settings).toMatchObject({ autoMemoryDirectory: folder });
+    const none = await exitedAlone();
+    expect(await none.launcher.relaunch(SESSION, { intent, announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(none.h.deps.rewriteFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
   });
 
   /* A tray send to a relaunched writer types into its new tab as into a
@@ -4460,6 +4482,18 @@ describe('a Codex tab', () => {
     await launcher.launch('ask_1', undefined, { harness: 'codex_tab' });
     expect(await launcher.startAgain(SESSION)).toEqual({ ok: false, reason: 'not_found' });
     expect(h.client.relaunch).not.toHaveBeenCalled();
+  });
+
+  it('writes no settings, so no memory folder, at a Codex launch or restore', async () => {
+    const folder = '/Users/me/notes/claude-memory';
+    const launched = codexHarness({ answer: { auto_memory_directory: folder } });
+    expect((await launched.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(vi.mocked(launched.h.deps.writeFolder).mock.calls[0][1].settings).toEqual({});
+    const restored = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, auto_memory_directory: folder }) }),
+    });
+    expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(vi.mocked(restored.h.deps.rewriteFolder).mock.calls[0][1].settings).toEqual({});
   });
 
   it('restores with codex resume and no id: no -m, no start line, the overrides kept', async () => {
