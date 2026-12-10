@@ -181,7 +181,7 @@ function useEditOpening(
     if (current && opens) openEditor(current, focus, wait.claim);
     else releasePageEdit(wait.pageId, wait.claim);
   }
-  /* An edit of the page open in another pane or tab finishes first, and
+  /* An edit of the page open in another view finishes first, and
      the wait for its closing save lets this one open on what it saved. The
      page claims the edit while it waits, so another page of it that mounts
      meanwhile leaves the draft to this one. When Edit is pressed in two
@@ -197,7 +197,7 @@ function useEditOpening(
      where the draft's restored line and Discard show. It looks once per page,
      never on a page whose file is read-only, and again after the wait, since
      a save on its way can take the draft. A draft that an edit open in
-     another pane or tab is writing, or about to open on, isn't one to
+     another view is writing, or about to open on, isn't one to
      restore, so the page opens in Read beside that edit. The editor takes
      focus only in the pane that has the user's. A look whose wait was
      abandoned, as React's development remount abandons it, looks again. */
@@ -652,28 +652,27 @@ export function LibraryPage({
      that sits nowhere goes back to what shows in the editor's place, so
      typing and Cmd-S reach the page again: when the page shows again with
      focus on the document's body or still in the panel that hid, and when
-     the shell drops focus from the page's own workspace tab a frame after a
-     mouse click on it. Focus the user moves along the tab strip with the
-     arrow keys moves from tab to tab, never to nowhere, so it stays there.
-     The tab loses focus to nowhere in two other ways, which leave focus
-     where they put it: the window loses focus, as on a switch to another
-     app, and a mouse press on something that takes no focus, such as text,
-     drops focus to the body while the button is down. The shell's drop
-     comes after the button is up. */
+     the shell drops focus from a control in the bar of the page's own pane,
+     such as Forward or the breadcrumb, a frame after a mouse click on it.
+     A bar control loses focus to nowhere in two other ways, which leave
+     focus where they put it: the window loses focus, as on a switch to
+     another app, and a mouse press on something that takes no focus, such
+     as text, drops focus to the body while the button is down. The shell's
+     drop comes after the button is up. */
   const editShown = editing !== null && visible && navigationActive;
   useEffect(() => {
     if (!editShown) return;
     const focused = document.activeElement;
     if (!focused || focused === document.body || focused.closest('[hidden]')) editHandle.current?.focus();
-    const panel = article.current?.closest('[role="tabpanel"]');
-    if (!panel?.id) return;
     let buttonDown = false;
     const pressed = () => { buttonDown = true; };
     const released = () => { buttonDown = false; };
     const dropped = (event: FocusEvent) => {
       if (event.relatedTarget !== null || buttonDown || !document.hasFocus()) return;
-      const tab = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
-      if (tab?.getAttribute('aria-controls') === panel.id) editHandle.current?.focus();
+      /* The page listens only while its pane is active, and a press on the
+         other pane's bar makes that pane active first, so a bar here is the
+         page's own. */
+      if (event.target instanceof Element && event.target.closest('.factory-workspace__bar')) editHandle.current?.focus();
     };
     document.addEventListener('mousedown', pressed, true);
     document.addEventListener('mouseup', released, true);

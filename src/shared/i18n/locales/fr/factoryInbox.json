@@ -6,7 +6,7 @@
     "list": "Dans une liste",
     "item": "Sur un élément de travail",
     "ask": "Sur une demande",
-    "tabs": "Onglets, volets et terminal",
+    "panes": "Historique, volets et terminal",
     "destinations": "Boîte de réception, agents, bibliothèque",
     "searchAll": "Rechercher partout",
     "capture": "Capturer un élément à faire",
@@ -33,7 +33,7 @@
     "dismissAsk": "Fermer sans répondre",
     "back": "Précédent",
     "forward": "Suivant",
-    "closeTab": "Fermer l’onglet",
+    "closePane": "Fermer la vue scindée",
     "split": "Scinder vers la droite",
     "otherPane": "Ouvrir un lien dans l’autre volet",
     "toggleTerminal": "Afficher ou masquer le terminal",
@@ -62,6 +62,13 @@
     "noPriority": "Aucune priorité"
   },
   "inbox": "Boîte de réception",
+  "sidebar": {
+    "agentsOn": "Agents de {title}",
+    "findings": "Constats",
+    "findingsFrom": "Constats de {title}",
+    "showAll": "Tout afficher",
+    "openInSplit": "Ouvrir en vue scindée"
+  },
   "workItems": "Éléments de travail",
   "capture": "Capturer un élément à faire (C)",
   "groups": {
@@ -237,6 +244,21 @@
     "interrupted": "Interrompu",
     "failed": "Échec",
     "done": "Terminé"
+  },
+  "sideBarAgentStates": {
+    "starting": "démarrage",
+    "waiting_on_trust": "en attente de confiance",
+    "waiting_on_approval": "en attente d’approbation",
+    "working": "au travail",
+    "needs_you": "a besoin de vous",
+    "waiting_outside": "en attente externe",
+    "limit_reached": "limite d’utilisation",
+    "idle": "inactif",
+    "stopping": "arrêt en cours",
+    "stopped": "arrêté",
+    "interrupted": "interrompu",
+    "failed": "échec",
+    "done": "terminé"
   },
   "partStates": {
     "proposed": "Proposée",

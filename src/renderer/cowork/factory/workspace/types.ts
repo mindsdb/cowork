@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
+import type { StatusTone } from '../../components/collection/StatusDot';
 
-import type { WorkspaceTabs } from './useWorkspaceTabs';
+import type { WorkspacePanes } from './useWorkspacePanes';
 import type { OpenOptions, WorkspaceRoute } from './workspaceModel';
 
 /** The side bar rows that open something. Coordinator opens a panel beside the page, not a view. */
@@ -9,12 +10,12 @@ export type FactoryRow = 'inbox' | 'agents' | 'library' | 'coordinator';
 /** A view a row opens in the main pane. */
 export type FactoryPage = Exclude<FactoryRow, 'coordinator'>;
 
-/** What the main pane shows: the Welcome tab, or one row's view. */
+/** What the main pane shows: Welcome, or one row's view. */
 export type FactoryView = 'welcome' | FactoryPage;
 
 /**
  * The views on this build. A view's own ticket adds its entry with one line; a row whose
- * entry is missing shows disabled and opens nothing. A true entry advertises a feature whose content comes from the tab host.
+ * entry is missing shows disabled and opens nothing. A true entry advertises a feature whose content comes from the pane's host.
  */
 export type FactoryViews = Partial<Record<FactoryPage, ReactElement | true>>;
 
@@ -50,21 +51,38 @@ export interface FactorySideBarProps {
   groups?: ReactNode;
 }
 
-export interface TabRenderContext {
+export interface ViewRenderContext {
   pane: number;
-  tabKey: string;
+  /** The view's key, which a page edit marks and saves under. */
+  viewKey: string;
   pageOpen?: number;
   visible: boolean;
   active: boolean;
+  /** Opens a view from this one, in this pane, or with `otherPane` in the other. */
   open: (route: WorkspaceRoute, options?: OpenOptions) => void;
-  close: () => void;
+  /** Back in this pane, or the Inbox when the pane has nothing before. */
+  back: () => void;
   removePage: (id: string) => void;
 }
 
+/** What the breadcrumb, the "Back to" menu and the side bar's selection read about a view. */
+export interface ViewDescription {
+  /** The view's own name: a work item's title, an agent's name or a page's title. */
+  title?: string;
+  /** An agent's dot, in the tone the side bar and the work item page give it. */
+  tone?: StatusTone;
+  /** The work item the view belongs to. The breadcrumb names it first and links to its page. */
+  workItem?: { id: string; title?: string };
+  /** The side bar row a view with no work item belongs to, which the breadcrumb names first. */
+  row?: FactoryPage;
+  /** The agent the side bar selects under its work item. */
+  agentId?: string;
+}
+
 export interface FactoryWorkspaceProps {
-  tabs: WorkspaceTabs;
-  renderRoute: (route: WorkspaceRoute, context: TabRenderContext) => ReactNode;
-  describeRoute?: (route: WorkspaceRoute) => { title?: string; state?: string; breadcrumb?: string } | undefined;
+  panes: WorkspacePanes;
+  renderRoute: (route: WorkspaceRoute, context: ViewRenderContext) => ReactNode;
+  describeRoute?: (route: WorkspaceRoute) => ViewDescription | undefined;
   keysActive?: boolean;
   onOpenList?: (list: FactoryPage) => void;
   onToggleSidebar?: () => void;

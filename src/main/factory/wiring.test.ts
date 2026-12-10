@@ -459,34 +459,34 @@ describe("server-process.ts's test for a factory run", () => {
 
 describe('the hosted agent page in the renderer', () => {
   const app = readFileSync(resolve(__dirname, '../../renderer/cowork/App.jsx'), 'utf-8');
-  const content = readFileSync(resolve(__dirname, '../../renderer/cowork/factory/workspace/FactoryTabContent.tsx'), 'utf-8');
+  const content = readFileSync(resolve(__dirname, '../../renderer/cowork/factory/workspace/FactoryViewContent.tsx'), 'utf-8');
 
-  it('opens Factory agents in the tab content mounted by the workspace', () => {
-    expect(app).toContain('<FactoryWorkspace tabs={workspaceTabs}');
-    expect(app).toContain('<FactoryTabContent route={location}');
+  it('opens Factory agents in the view content mounted by the workspace', () => {
+    expect(app).toContain('<FactoryWorkspace panes={workspacePanes}');
+    expect(app).toContain('<FactoryViewContent route={location}');
     expect(content).toContain('<FactoryAgentTab sessionId={route.id}');
   });
 
-  it("opens the Start tab from a Library page's Update it with an agent, with the opening on that tab alone", () => {
+  it("opens Start work from a Library page's Update it with an agent, with the opening on that view alone", () => {
     expect(app).toContain("import { usePageUpdateStart } from './factory/start/pageUpdateStart';");
     expect(app).toContain(`
   usePageUpdateStart(codeSkillScopeKey, (projectId, opening) => {
     setStartUpdate({ store: codeSkillScopeKey, opening });
-    workspaceTabs.open({ kind: 'start', projectId });
+    workspacePanes.open({ kind: 'start', projectId });
   });
 `);
-    expect(app).toContain('const startTabUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
-    expect(app).toContain("startProps={startProps(location.projectId, context.tabKey, location.kind === 'start' ? startTabUpdate : null,\n"
+    expect(app).toContain('const startViewUpdate = startUpdate?.store === codeSkillScopeKey ? startUpdate.opening : null;');
+    expect(app).toContain("startProps={startProps(location.projectId, context.viewKey, location.kind === 'start' ? startViewUpdate : null,\n"
       + "                  location.kind === 'start' ? startFocus : null)}");
     expect(app).toContain("startBox={factoryKeysActive ? <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /> : null}");
-    // Start work and ⌘N give the Start tab's box a new focus request; the Welcome box gets none.
-    expect(app).toContain("    setStartFocus({});\n    workspaceTabs.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
-    // The seed goes to the Start tab's draft, which only a standalone box reads.
+    // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
+    expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
+    // The seed goes to the Start view's draft, which only a standalone box reads.
     expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')} lead={t('workspace.welcomeLead')}>\n"
       + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </FactoryStartColumn>;");
   });
 
-  it("gives the Library list and page tabs the Inbox snapshot, so the tray's Send menu reads its writer's state", () => {
+  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
     expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);

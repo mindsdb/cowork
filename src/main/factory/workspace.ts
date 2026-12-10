@@ -6,6 +6,9 @@ import { IPC } from '../../shared/ipc-channels';
 import { savedWorkspace, type SavedWorkspace } from '../../shared/factory-workspace';
 import { fromMainWindowTopFrame } from './sender-frame';
 
+/* Version 2 saves each pane's history of views. */
+const WORKSPACE_FILE_VERSION = 2;
+
 interface WorkspaceAccount {
   root: string;
   orgId: string | null;
@@ -25,7 +28,10 @@ function readEntries(file: string): WorkspaceEntry[] {
     throw error;
   }
   const document = JSON.parse(data);
-  if (document?.version !== 1 || !Array.isArray(document.workspaces)) throw new Error('Unrecognized Factory workspace file');
+  /* Version 1 saved tab lists, which no build reads now: the window opens as
+     on a first launch, and the next save replaces the file. */
+  if (document?.version === 1) return [];
+  if (document?.version !== WORKSPACE_FILE_VERSION || !Array.isArray(document.workspaces)) throw new Error('Unrecognized Factory workspace file');
   return document.workspaces.map((entry: WorkspaceEntry) => {
     if (!entry || (entry.orgId !== null && typeof entry.orgId !== 'string')) throw new Error('Invalid Factory workspace account');
     return { orgId: entry.orgId, layout: savedWorkspace(entry.layout) };
@@ -61,7 +67,7 @@ export class WorkspaceStore {
     mkdirSync(account.root, { recursive: true, mode: 0o700 });
     const temporary = file + '.' + randomUUID() + '.tmp';
     try {
-      writeFileSync(temporary, JSON.stringify({ version: 1, workspaces }) + '\n', { mode: 0o600, flag: 'wx' });
+      writeFileSync(temporary, JSON.stringify({ version: WORKSPACE_FILE_VERSION, workspaces }) + '\n', { mode: 0o600, flag: 'wx' });
       renameSync(temporary, file);
     } finally {
       rmSync(temporary, { force: true });
@@ -79,7 +85,7 @@ export function bindWorkspaceClose(window: BrowserWindow, platform: NodeJS.Platf
     const close = platform === 'darwin' ? key.meta && !key.control : key.control && !key.meta;
     if (!close) return;
     event.preventDefault();
-    if (key.type === 'keyDown' && !key.isAutoRepeat) window.webContents.send(IPC.FACTORY_WORKSPACE_CLOSE_TAB);
+    if (key.type === 'keyDown' && !key.isAutoRepeat) window.webContents.send(IPC.FACTORY_WORKSPACE_CLOSE_PANE);
   });
   return (enabled: boolean) => { active = enabled; };
 }

@@ -1070,7 +1070,7 @@ describe('Update it with an agent', () => {
   const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
   const savedDraft = () => JSON.parse(sessionStorage.getItem('factory.startTab.' + props.storeKey) || 'null');
 
-  /* The window's part, as App.jsx and FactoryTabContent wire it: the request
+  /* The window's part, as App.jsx and FactoryViewContent wire it: the request
      opens the Start tab on the page's project, whose standalone box is keyed by
      that project, and only that box gets the opening. */
   function FactoryWindow({ startTab = null }: { startTab?: { projectId?: string } | null }) {
