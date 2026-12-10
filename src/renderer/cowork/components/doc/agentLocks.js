@@ -7,6 +7,9 @@
 import { useSyncExternalStore } from 'react';
 
 const NONE = new Set();
+// The longest a lock is held, whatever happens to its request: past the
+// 30 minutes the app waits on a request's turn (sendUntilTurnEnd).
+export const LOCK_MAX_MS = 31 * 60_000;
 const locks = new Map(); // artifactId -> [{ blockIds: Set, at }]
 const snapshots = new Map(); // artifactId -> Set of locked ids, one object per change
 const listeners = new Set();
@@ -25,12 +28,15 @@ export function lockBlocks(artifactId, blockIds) {
   if (!artifactId || !lock.blockIds.size) return () => {};
   locks.set(artifactId, [...(locks.get(artifactId) || []), lock]);
   changed(artifactId);
-  return () => {
+  const release = () => {
+    clearTimeout(timer);
     const list = locks.get(artifactId);
     if (!list?.includes(lock)) return;
     locks.set(artifactId, list.filter((l) => l !== lock));
     changed(artifactId);
   };
+  const timer = setTimeout(release, LOCK_MAX_MS);
+  return release;
 }
 
 /** Release each locked id `gone(id, lock)` names. */

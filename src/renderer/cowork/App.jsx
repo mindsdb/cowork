@@ -1455,6 +1455,9 @@ function AppCore() {
       // message gets redirected into answering a gone run. Alias-aware so a
       // tmp->canonical pre-adoption id is cleared too.
       releaseLiveStepsWithAliases(streaming);
+      // The aborted stream's own terminal never runs: whatever waits on this
+      // turn's end (a voice call, a doc's locked blocks) hears it here.
+      reportTurnEnd([streaming], { error: 'The turn was lost.' });
       // setInFlightSet below drops `streaming` and its finished-diff marks the
       // task idle, so no explicit markInFlightDone. Drain via the ref (this
       // callback is mount-frozen and would close over a stale drain).
@@ -1606,6 +1609,16 @@ function AppCore() {
       const arr = prev[taskId];
       if (!arr || !arr.some((q) => q.id === itemId)) return prev;
       return { ...prev, [taskId]: arr.map((q) => (q.id === itemId ? { ...q, ...patch } : q)) };
+    });
+  };
+  // A deleted chat's queued messages never run: they leave the queue, so
+  // whatever follows them to their turn (queueWatch) stops waiting.
+  const dropQueueOf = (taskId) => {
+    if (!messageQueueRef.current[taskId]) return;
+    updateMessageQueue((prev) => {
+      const next = { ...prev };
+      delete next[taskId];
+      return next;
     });
   };
   const removeFromQueue = (taskId, itemId) => {
@@ -6595,6 +6608,7 @@ function AppCore() {
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       return;
     }
     try {
@@ -6603,6 +6617,7 @@ function AppCore() {
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
       addons.forgetConversation(taskId);
+      dropQueueOf(taskId);
       // Unpin only once the delete has really happened. Run in parallel, a
       // refused delete still committed the unpin server-side, and the
       // restored row came back silently unpinned across reloads.

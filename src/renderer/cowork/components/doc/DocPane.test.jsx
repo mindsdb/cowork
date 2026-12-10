@@ -786,6 +786,11 @@ describe('DocPane blocks the agent was asked to edit', () => {
     expect(lead()).not.toHaveClass('doc-block--locked');
   });
 
+  it('unlocks them when the send fails', async () => {
+    await ask(vi.fn(async () => { throw new Error('no chat'); }), 'a_lock_threw');
+    await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));
+  });
+
   it('unlocks them when the request was not sent', async () => {
     await ask(vi.fn(async () => false), 'a_lock_unsent');
     await waitFor(() => expect(lead()).not.toHaveClass('doc-block--locked'));

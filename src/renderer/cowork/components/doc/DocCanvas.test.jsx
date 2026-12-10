@@ -758,6 +758,16 @@ describe('DocCanvas blocks the agent is editing', () => {
     expect(screen.getByText('Middle')).toBeInTheDocument();
   });
 
+  it('a refused selection that starts in a locked block collapses to its end outside it', () => {
+    render(<Live initial={three()} locked={new Set(['b_2'])} />);
+    select(screen.getByText('Middle'), 2, 4, screen.getByText('Last line'));
+    // An input method starts composing over it: the selection must leave the locked block first.
+    act(() => { root().dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })); });
+    const sel = window.getSelection();
+    expect(sel.isCollapsed).toBe(true);
+    expect(sel.anchorNode.parentElement.closest('[data-block-id]').dataset.blockId).toBe('b_3');
+  });
+
   it('a selection across blocks that are not locked still edits', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} locked={new Set(['b_3'])} />);

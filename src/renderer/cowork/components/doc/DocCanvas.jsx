@@ -107,9 +107,15 @@ export default function DocCanvas({
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
   const onCross = ({ kind, text = '', range, files = [] }) => {
     // A selection that reaches a locked block changes nothing. It collapses to
-    // its start: a composition (which cannot be cancelled) must not run over it.
-    if ([...locked].some((id) => blockEl(id) && range.intersectsNode(blockEl(id)))) {
-      window.getSelection()?.collapseToStart();
+    // an end outside every locked block, or goes: a composition (which cannot
+    // be cancelled) must not run over it or start in it.
+    const reached = [...locked].map(blockEl).filter((el) => el && range.intersectsNode(el));
+    if (reached.length) {
+      const sel = window.getSelection();
+      const inLocked = (node) => reached.some((el) => el.contains(node));
+      if (!inLocked(range.startContainer)) sel?.collapseToStart();
+      else if (!inLocked(range.endContainer)) sel?.collapseToEnd();
+      else sel?.removeAllRanges();
       return;
     }
     const images = kind === 'paste' && canImage ? files.filter((f) => IMAGE_TYPES.test(f.type)) : [];
@@ -372,7 +378,9 @@ export default function DocCanvas({
     if (!target || !request.trim()) return;
     // What was typed in them is saved now: once they lock, a commit is refused.
     target.blockIds.forEach((id) => { handle(id)?.flush(); handle(titleKey(id))?.flush(); });
-    onAskAgent?.({ blockIds: target.blockIds, quote: target.quote, request: request.trim(), tabId: tab.id, mode: target.mode });
+    // A send that fails has nothing more to do here: its blocks unlock (DocPane), the box is gone.
+    Promise.resolve(onAskAgent?.({ blockIds: target.blockIds, quote: target.quote, request: request.trim(), tabId: tab.id, mode: target.mode }))
+      .catch(() => {});
   };
 
   // The draft stays open until the comment is posted (a failure shows in the

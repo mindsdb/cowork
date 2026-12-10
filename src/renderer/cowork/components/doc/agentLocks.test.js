@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
-  lockBlocks, lockedBlocks, opsBlockIds, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks,
+  LOCK_MAX_MS, lockBlocks, lockedBlocks, opsBlockIds, releaseMissing, releaseWritten, touchesLocked, useLockedBlocks,
 } from './agentLocks';
 
 const docOf = (...ids) => ({ tabs: [{ id: 't_1', blocks: ids.map((id) => ({ id, type: 'paragraph' })) }] });
@@ -21,6 +21,20 @@ describe('agentLocks', () => {
     expect(lockedBlocks(doc)).toEqual(new Set(['b_2']));
     other();
     expect(lockedBlocks(doc).size).toBe(0);
+  });
+
+  it('never holds a lock past LOCK_MAX_MS, whatever its request does', () => {
+    vi.useFakeTimers();
+    try {
+      const doc = newDoc();
+      lockBlocks(doc, ['b_1']);
+      vi.advanceTimersByTime(LOCK_MAX_MS - 1);
+      expect(lockedBlocks(doc).size).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(lockedBlocks(doc).size).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('locks nothing for no blocks', () => {
