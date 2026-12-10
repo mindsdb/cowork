@@ -113,6 +113,8 @@
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
     "ended": "{agent} terminou sem repassar o trabalho.",
     "startNext": "Iniciar {agent}?",
+    "startedOn": "{agent} foi iniciado em {harness}.",
+    "openStarted": "Abrir {agent}",
     "runsOn": "{agent} roda com",
     "startLine": "Instrução de início",
     "noReport": "Nenhum relatório escrito",

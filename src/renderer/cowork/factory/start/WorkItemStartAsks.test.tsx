@@ -1,8 +1,13 @@
 import type { HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import userEvent from '@testing-library/user-event';
 import { readFirstStart, readLaunchOpening } from './firstStart';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { writeFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { FactoryLaunchOpening, FactoryStartPick } from '../../../../shared/factory-contract';
+import { openFactoryAgentPage } from '../agent/agentPage';
+import matrixFile from './answeredCardMatrix.json';
+import baseColumn from './answeredCardMatrix.base-34dfd7a4.json';
 import { agent, ask, minutesAgo } from '../inbox/inboxFixtures';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading, CodexPermissionReading } from '../../../../shared/factory-permission';
@@ -28,6 +33,7 @@ vi.mock('../../code/api', () => ({
   codingApi: { project: async () => ({ resources: [] }), models: async () => ({ items: [] }) },
   projectResources: () => [],
 }));
+vi.mock('../agent/agentPage', async actual => ({ ...await actual<typeof import('../agent/agentPage')>(), openFactoryAgentPage: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn(), readLaunchOpening: vi.fn() }));
 /* What a Claude Code Start click with no warnings carries: the project its
    checks ran with. A Codex engine start runs none, so it carries {}. */
@@ -1080,6 +1086,129 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   await user.click(notNow);
   expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
   expect(host.launch).not.toHaveBeenCalled();
+});
+
+/* What an answered hand-off card shows: its picks, Start or Retry, one
+   answered line, or only its heading and summary. */
+type CardView = 'composer' | 'folded' | 'header';
+const CARD_STATES = ['open', 'launching', 'held', 'saved', 'claimed', 'claimed_held', 'used'] as const;
+const CARD_VIEWS: readonly CardView[] = ['composer', 'folded', 'header'];
+
+interface MatrixCell {
+  id: string;
+  harness: 'claude_code' | 'codex_engine';
+  state: typeof CARD_STATES[number];
+  expected: CardView;
+}
+
+function matrixCell(raw: { id: string; harness: string; state: string; expected: string }): MatrixCell {
+  if ((raw.harness !== 'claude_code' && raw.harness !== 'codex_engine') || !CARD_STATES.includes(raw.state as MatrixCell['state'])
+    || !CARD_VIEWS.includes(raw.expected as CardView)) throw new Error('Bad matrix cell ' + raw.id);
+  return raw as MatrixCell;
+}
+
+const matrixCells: readonly MatrixCell[] = matrixFile.cells.map(matrixCell);
+
+function cardView(askId: string): CardView {
+  const card = document.querySelector<HTMLElement>(`[data-factory-ask="${askId}"]`);
+  if (!card) throw new Error('No card for ' + askId);
+  if (card.classList.contains('factory-ask--answered-line')) return 'folded';
+  return within(card).queryAllByRole('button', { name: /^(Start|Retry|Agents )/ }).length > 0 ? 'composer' : 'header';
+}
+
+function startedPick(harness: MatrixCell['harness']): FactoryStartPick {
+  return { ...(harness === 'codex_engine' && { harness }), model: null, effort: null, ultracode: false };
+}
+
+/* The work item's go record for a hand-off, as the sidecar's launch-opening read returns it. */
+function goRecord(flow_agent: 'answer' | 'build', fields: Pick<FactoryLaunchOpening, 'state' | 'session_id' | 'pick'>): FactoryLaunchOpening {
+  return { ask_id: `${flow_agent}-gate`, work_item_id: 'wi_12', opened_seq: 42, original_opening: false, work_kind: 'general', flow_agent,
+    start_line: `Start ${flow_agent} on work item 12.`, ...fields };
+}
+
+const setupFailed = { code: 'setup_failed', output: 'Fix the checkout.', timedOut: false } as const;
+
+async function showCell(cell: MatrixCell): Promise<CardView> {
+  vi.mocked(readLaunchOpening).mockReset().mockResolvedValue(null);
+  host.heldSetup.mockReset().mockResolvedValue(cell.state === 'held' || cell.state === 'claimed_held' ? setupFailed : null);
+  host.readPermission.mockReset().mockResolvedValue(claudeReading());
+  const open = handoffGate('answer', {}, cell.harness);
+  const answered: FactoryAsk = { ...open, state: 'answered', decision: 'start' };
+  const pick = startedPick(cell.harness);
+  const record = cell.state === 'open' ? null
+    : cell.state === 'used' ? goRecord('answer', { state: 'used', session_id: 'answer-12', pick })
+      : goRecord('answer', { state: 'approved', session_id: cell.state === 'claimed' || cell.state === 'claimed_held' ? 'answer-12' : null, pick });
+  const props = { workItemId: 'wi_12', storeKey: 'owner', projectId: 'p1' };
+  if (cell.state === 'launching') {
+    /* The user's own Start, whose launch hasn't come back when the ask's answer arrives. */
+    const answer = vi.fn(() => new Promise<never>(() => undefined));
+    const view = render(<WorkItemStartAsks asks={[open]} answer={answer} {...props} />);
+    const start = screen.getByRole('button', { name: 'Start' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await userEvent.click(start);
+    await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+    vi.mocked(readLaunchOpening).mockResolvedValue(record);
+    view.rerender(<WorkItemStartAsks asks={[answered]} answer={answer} {...props} />);
+  } else {
+    vi.mocked(readLaunchOpening).mockResolvedValue(record);
+    render(<WorkItemStartAsks asks={[cell.state === 'open' ? open : answered]} answer={vi.fn()} {...props} />);
+  }
+  await waitFor(() => expect(readLaunchOpening).toHaveBeenCalled());
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  const view = cardView('answer-gate');
+  cleanup();
+  return view;
+}
+
+/* The both-ways check: the head folds a card only once its go started an
+   agent, and every card the base offered Start or Retry on keeps it. With
+   ANSWERED_MATRIX_OUT set, the test writes what this build shows instead,
+   which is how the base column was captured. */
+it('folds only a started go in the answered-card matrix, and keeps Start wherever the base offered it', async () => {
+  const seen: Record<string, CardView> = {};
+  for (const cell of matrixCells) seen[cell.id] = await showCell(cell);
+  const out = process.env.ANSWERED_MATRIX_OUT;
+  if (out) {
+    writeFileSync(out, JSON.stringify(seen, null, 2) + '\n');
+    return;
+  }
+  expect(seen).toEqual(Object.fromEntries(matrixCells.map(cell => [cell.id, cell.expected])));
+  const base: Record<string, string> = baseColumn;
+  const lostStart = matrixCells.filter(cell => base[cell.id] === 'composer' && seen[cell.id] !== 'composer');
+  expect(lostStart.map(cell => cell.state).filter(state => state !== 'claimed' && state !== 'used')).toEqual([]);
+}, 60_000);
+
+it.each([
+  { harness: 'codex_engine', label: 'Codex · MindsHub' },
+  { harness: 'claude_code', label: 'Claude · your sign-in' },
+] as const)('folds an answered Start Build? to one line naming $label, the harness its go started, with Open Build', async ({ harness, label }) => {
+  vi.mocked(openFactoryAgentPage).mockClear();
+  host.readPermission.mockResolvedValue(claudeReading());
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'used', session_id: 'build-12', pick: startedPick(harness) }));
+  render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  await waitFor(() => expect(cardView('build-gate')).toBe('folded'));
+  const article = document.querySelector<HTMLElement>('[data-factory-ask="build-gate"]')!;
+  const card = within(article);
+  expect(article.querySelector('p')?.textContent).toBe(`Answered · Start Build? Build started on ${label}.`);
+  expect(screen.queryByRole('button', { name: /^Agents / })).toBeNull();
+  expect(screen.queryByText('Before Build starts')).toBeNull();
+  expect(screen.queryByText(/Permissions:/)).toBeNull();
+  await userEvent.click(card.getByRole('button', { name: 'Open Build' }));
+  expect(openFactoryAgentPage).toHaveBeenCalledExactlyOnceWith('build-12', 'p1');
+});
+
+it("names the harness of the go it holds on an answered card's permission line, not the harness its proposal suggested", async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  host.heldSetup.mockResolvedValue(setupFailed);
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick('codex_engine') }));
+  render(<WorkItemStartAsks asks={[handoffGate('build', { state: 'answered', decision: 'start' })]} workItemId="wi_12" storeKey="owner"
+    projectId="p1" answer={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: Read only (plan task mode) until your go on the plan, then Ask for approval, '
+    + 'from the Code Project’s settings.'))).toBeVisible();
+  expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
 });
 
 it("reads Codex's settings and checks after a switch to the user's own Codex, and keeps Start off while its CLI is missing", async () => {

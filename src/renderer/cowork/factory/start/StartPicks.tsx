@@ -30,6 +30,12 @@ function defaultPick(path: StartPath): FactoryStartPick {
   return harness === 'claude_code' ? DEFAULT_START_PICK : { ...DEFAULT_START_PICK, harness };
 }
 
+/* The harness menu's entry for a pick. It also keys the entry's label,
+   `harnessMenu.<entry>` in the factory catalog. */
+export function startHarnessPath(pick: FactoryStartPick): StartPath {
+  return startPath(pick.harness);
+}
+
 export interface StartCatalog {
   models?: ModelPickerSource[];
   modelMeta?: ModelPickerMeta & {
@@ -168,7 +174,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const { t } = useTranslation('factory');
   const engine = pick.harness === 'codex_engine';
   const tab = pick.harness === 'codex_tab';
-  const harnessPath = startPath(pick.harness);
+  const harnessPath = startHarnessPath(pick);
   const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
   const [codexModels, setCodexModels] = useState<readonly CodexBundledModel[] | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);

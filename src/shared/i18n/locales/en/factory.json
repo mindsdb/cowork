@@ -113,6 +113,8 @@
     "invalidStartLine": "Edit the start line before starting this agent.",
     "ended": "{agent} ended without a hand-off.",
     "startNext": "Start {agent}?",
+    "startedOn": "{agent} started on {harness}.",
+    "openStarted": "Open {agent}",
     "runsOn": "{agent} runs on",
     "startLine": "Start line",
     "noReport": "No report written",

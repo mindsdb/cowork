@@ -105,7 +105,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      shows and sends the line the agent gets. */
   const line = approved?.start_line
     ?? startLineForHarness(editedLine ?? proposal.start_line ?? '', proposal.start_line_heads, proposedHarness, pickedHarness);
-  const engine = picked.harness === 'codex_engine';
+  /* A saved go shows the pick it recorded, so its harness, not the
+     proposal's suggestion, decides the permission line. */
+  const engine = (approved?.pick ?? picked).harness === 'codex_engine';
   /* An engine pick carries the Code Project's mode the card showed, so the go
      refuses when the Project's mode changed since. */
   const pick: FactoryStartPick = approved?.pick ?? {

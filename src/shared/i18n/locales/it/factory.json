@@ -113,6 +113,8 @@
     "invalidStartLine": "Modifica la riga di avvio prima di avviare questo agente.",
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "startNext": "Avviare {agent}?",
+    "startedOn": "{agent} è stato avviato su {harness}.",
+    "openStarted": "Apri {agent}",
     "runsOn": "{agent} funziona con",
     "startLine": "Istruzione di avvio",
     "noReport": "Nessun rapporto scritto",
