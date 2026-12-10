@@ -87,7 +87,10 @@ export default function NoticeBell(props) {
   const [open, setOpen] = useState(false);
   const { t } = useTranslation('shell');
   const { label, items } = useNoticeMenuItems(props);
-  if (!available) return null;
+  // Only with something new to show: an empty bell is one more thing to look
+  // at in the sidebar's header. It stays while its list is open, so marking
+  // everything read there does not pull the list out from under the person.
+  if (!available || (unreadCount === 0 && !open)) return null;
 
   return (
     <Menu

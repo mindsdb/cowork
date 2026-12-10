@@ -4,7 +4,9 @@ import { PLATFORM_UI } from '../../../lib/deployment';
 import { MINDS_CONSOLE_URL } from '../../../lib/mindsUrls';
 import { fetchGalleryManifest } from './galleryManifest';
 import { ALL_CATEGORIES } from './galleryFilter';
-import { galleryOffered, forgetGallerySettled, sendsAtOnce } from './galleryRules';
+import {
+  galleryOffered, forgetGallerySettled, sendsAtOnce, opensByItself, readGalleryOpen, writeGalleryOpen,
+} from './galleryRules';
 import {
   trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable,
 } from '../../lib/analytics';
@@ -19,12 +21,14 @@ const START_PLACE = { query: '', category: ALL_CATEGORIES, mode: null, openId: n
  * once Home is first shown), whether the column is open, and the example the
  * person chose, for Home to place in the composer.
  *
- * It starts closed and opens only when asked (ENG-5106): its button, the
- * checklist's Try an example, or a use case picked under Home's box, which
- * opens it on that use case (`showFor`).
+ * It opens when asked (ENG-5106): its button, the checklist's Try an
+ * example, or a use case picked under Home's box, which opens it on that use
+ * case (`showFor`). On Home it also comes back the way the person last left
+ * it, and before any choice of theirs it opens on a first visit (`firstRun`,
+ * ENG-5349), where finished examples are the quickest way to a first task.
  */
 export function useHomeGallery({
-  onHome, tasks, tasksStatus,
+  onHome, tasks, tasksStatus, firstRun = false,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.
   wanted = false,
@@ -35,9 +39,16 @@ export function useHomeGallery({
   // Whether someone opened the column. Every offered user reads the list (the
   // button and the checklist row need to know it is there), but only a failed
   // read that someone was waiting on is recorded.
-  const [needed, setNeeded] = useState(false);
+  const [neededState, setNeeded] = useState(false);
   const reportedAttemptRef = useRef(0);
-  const [open, setOpen] = useState(false);
+  // The person's own open or close this visit; null until they make one, and
+  // the column then opens by itself or not (opensByItself).
+  const [chosen, setOpen] = useState(null);
+  // How they last left it, read once: their choice this visit overrides it.
+  const [saved] = useState(() => readGalleryOpen());
+  const opensItself = offered && tasksStatus !== 'loading' && opensByItself({ saved, firstRun });
+  const open = chosen ?? opensItself;
+  const needed = neededState || open;
   // Counts requests to move focus into the column: a new value each time the
   // person asks for it, so a request while it is already open moves focus too.
   const [focusSearch, setFocusSearch] = useState(0);
@@ -45,6 +56,7 @@ export function useHomeGallery({
   const [place, setPlace] = useState(START_PLACE);
   const requestedRef = useRef(false);
   const openRef = useRef(false);
+  const shownItselfRef = useRef(false);
   openRef.current = offered && open;
 
   const load = useCallback(async () => {
@@ -71,6 +83,7 @@ export function useHomeGallery({
 
   const show = useCallback((how) => {
     if (!offered) return;
+    writeGalleryOpen(true);
     // Already open (the checklist row clicked beside it): nothing new was shown.
     if (openRef.current) {
       setFocusSearch((n) => n + 1);
@@ -86,7 +99,18 @@ export function useHomeGallery({
   const hide = useCallback((how) => {
     setOpen(false);
     trackGalleryClosed(how);
+    // The person closed it: it stays closed next time. A fold Cowork made
+    // (an example or a task of theirs started) is not their choice.
+    if (how === 'button' || how === 'escape') writeGalleryOpen(false);
   }, []);
+
+  // Opened by itself on Home (the person's last choice, or a first visit):
+  // reported once, as how it opened. It doesn't take focus from Home's box.
+  useEffect(() => {
+    if (!onHome || chosen !== null || !opensItself || shownItselfRef.current) return;
+    shownItselfRef.current = true;
+    trackGalleryShown(saved ? 'restored' : 'first_run');
+  }, [onHome, chosen, opensItself, saved]);
 
   // A use case picked under Home's box opens the column on it: its finished
   // examples and its sample prompts (galleryFilter.filterGallery's `mode`).

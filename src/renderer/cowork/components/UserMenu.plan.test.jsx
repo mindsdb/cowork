@@ -1,6 +1,7 @@
-// The account row names the plan of the personal organization its owner is
-// in, with a small button for the next plan; the collapsed rail's menu shows
-// the same in its header. Members and Pro owners get no button.
+// The sidebar names the plan of the personal organization its owner is in,
+// with a small button for the next plan, above the usage bar (it sat under the
+// account row before); the collapsed rail's menu shows the same in its header.
+// Members and Pro owners get no button.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
@@ -30,7 +31,7 @@ vi.mock('../hooks/useMindsOrgs', () => ({
 const account = vi.hoisted(() => ({ user: null }));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => account.user }));
 
-import UserMenu from './UserMenu';
+import UserMenu, { SidebarPlanStatus } from './UserMenu';
 import ToastProvider from './ui/Toast';
 import { HubUsageContext } from '../lib/hubUsageContext';
 
@@ -54,6 +55,15 @@ function renderMenu(usage, props = {}) {
     </ToastProvider>,
   );
 }
+function renderPlan(usage) {
+  return render(
+    <ToastProvider>
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <SidebarPlanStatus />
+      </HubUsageContext.Provider>
+    </ToastProvider>,
+  );
+}
 const lastOpened = () => new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]);
 
 beforeEach(() => {
@@ -62,9 +72,9 @@ beforeEach(() => {
   account.user = OWNER;
 });
 
-describe('UserMenu — plan under the account row', () => {
-  it('shows a Free owner their plan and a Get Plus button tagged as the account row', async () => {
-    renderMenu(usageOn('free'));
+describe('the sidebar plan line, above the usage bar', () => {
+  it('shows a Free owner their plan and a Get Plus button, still tagged as the account row', async () => {
+    renderPlan(usageOn('free'));
 
     expect(await screen.findByText('Free plan')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Get Plus' }));
@@ -72,18 +82,16 @@ describe('UserMenu — plan under the account row', () => {
     expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('account_row', 'plus', 'free');
     expect(lastOpened().searchParams.get('start_surface')).toBe('cowork_account_row');
     expect(lastOpened().searchParams.get('upgrade')).toBe('plus');
-    // The pill is its own control: the row did not open the menu.
-    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('offers a Plus owner Pro', async () => {
-    renderMenu(usageOn('plus'));
+    renderPlan(usageOn('plus'));
     expect(await screen.findByText('Plus plan')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeTruthy();
   });
 
   it('names a Pro owner’s plan with no button', async () => {
-    renderMenu(usageOn('pro'));
+    renderPlan(usageOn('pro'));
     expect(await screen.findByText('Pro plan')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Get Plus|Upgrade/ })).toBeNull();
   });
@@ -91,20 +99,20 @@ describe('UserMenu — plan under the account row', () => {
   it.each([
     ['a member of a team organization', () => usageOn('free'), { orgIsPersonal: false, orgId: 'org-team', sub: 'user-1' }],
     ['someone who is not the billing owner', () => usageOn('free', { isBillingOwner: false }), OWNER],
-  ])('leaves the row as it was for %s', async (_label, usage, who) => {
+  ])('shows nothing for %s', async (_label, usage, who) => {
     account.user = who;
-    renderMenu(usage());
+    renderPlan(usage());
 
-    await screen.findByRole('button', { name: /Hazem Ahmed/ });
     await waitFor(() => expect(screen.queryByText(/plan$/)).toBeNull());
     expect(screen.queryByRole('button', { name: /Get Plus|Upgrade/ })).toBeNull();
   });
 
-  it('still opens the account menu from the row, with no second offer in its header', async () => {
+  it('leaves the account row to the account: no plan under it, and none in its menu header', async () => {
     renderMenu(usageOn('free'));
-    await screen.findByText('Free plan');
+    const row = await screen.findByRole('button', { name: /Hazem Ahmed/ });
+    expect(screen.queryByText('Free plan')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Hazem Ahmed/ }));
+    fireEvent.click(row);
 
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByText('Free plan')).toBeNull();

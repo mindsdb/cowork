@@ -181,9 +181,11 @@
     "model": {
       "thisModel": "此模型",
       "restrictedTitle": "{model} 已受限",
+      "zdrRestrictedTitle": "{model} 在零数据保留模式下不可用",
       "unavailableTitle": "{model} 暂时不可用",
       "askOperatorBody": "请让运营方检查已配置的模型及其访问权限。",
       "restrictedBody": "你所在组织的管理员限制了此模型。请在“设置”中选择其他模型。",
+      "zdrRestrictedBody": "你所在组织已开启零数据保留，因此此模型不可用。请在“设置”中选择其他模型。",
       "needsCreditsTitle": "{model} 需要积分",
       "needsCreditsBody": "你的积分不足以使用此模型。请为余额充值后再使用。",
       "disabledBody": "此模型已在你的工作区中关闭。请在“设置”中选择其他模型。",
@@ -550,7 +552,7 @@
     "popoverTitle": "{figure} 的来源"
   },
   "markdown": {
-    "artifactLocalLinkTitle": "此文件位于“实时产物”面板中，请在那里打开或下载",
+    "artifactLocalLinkTitle": "此文件位于“产物”面板中，请在那里打开或下载",
     "linkBlocked": "链接已拦截：不支持的 URL 协议",
     "opensInNewWindow": "（在新窗口中打开）",
     "copied": "已复制",

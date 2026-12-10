@@ -83,7 +83,7 @@
     "shareFailed": "このアプリの複製を許可できませんでした。",
     "stopped": "{who}はこのアプリを複製できなくなりました。",
     "stopFailed": "停止できませんでした。",
-    "done": "{who}がこのアプリを複製できるようになりました。相手のライブアーティファクトページの「{section}」に、あなたのメールアドレスとともに表示されます。",
+    "done": "{who}がこのアプリを複製できるようになりました。相手のアーティファクトページの「{section}」に、あなたのメールアドレスとともに表示されます。",
     "whoCanDuplicate": "複製できるユーザー",
     "oneColleague": "特定の同僚",
     "colleagueEmail": "同僚のメールアドレス",
@@ -398,7 +398,21 @@
       "listWithheld": "共有されているチームとユーザーのみ"
     },
     "websiteAddress": "Webサイトのアドレス",
-    "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。"
+    "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。",
+    "whoShouldSee": "誰に見せますか？",
+    "tryAgain": "再試行",
+    "emailPeople": "{count, plural, other {この#人にリンクをメールで送る}}",
+    "result": {
+      "shared": "共有しました。",
+      "sharedEmailed": "{more, plural, =0 {共有しました。{names}にリンク付きのメールが届きました。} other {共有しました。{names}ほか#人にリンク付きのメールが届きました。}}",
+      "sharedNotEmailed": "{more, plural, =0 {共有しましたが、{names}へのメールは送信されませんでした。リンクはご自身で送ってください。} other {共有しましたが、{names}ほか#人へのメールは送信されませんでした。リンクはご自身で送ってください。}}"
+    },
+    "copyWarning": {
+      "title": "このリンクを開けるのはあなただけです",
+      "body": "送った相手はサインインを求められ、その後アクセス権がないと表示されます。先に誰に見せるかを選んでください。",
+      "chooseWho": "相手を選ぶ",
+      "copyForMyself": "自分用にコピー"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, other {プレビューで#件のエラーが報告されました}}",
@@ -447,6 +461,7 @@
     "moreWaysToOpen": "その他の開き方",
     "artifactActions": "アーティファクトの操作",
     "moreActions": "その他の操作",
+    "deleteOwnerOnlyHint": "オーナーのみ",
     "reloadPreview": "プレビューを再読み込み",
     "close": "閉じる",
     "unsharedChangesHint": "共有リンクには以前のバージョンが表示されています。変更を公開するには、［共有］の［更新］を使ってください。",
@@ -556,7 +571,7 @@
     "ownerOnlyDelete": "削除できるのはアーティファクトのオーナーのみです。",
     "deleted": "削除しました。",
     "deleteFailed": "削除できませんでした：{message}",
-    "title": "ライブアーティファクト",
+    "title": "アーティファクト",
     "subtitle": "{agent}が作成したドキュメント、ダッシュボード、コードです。ページやドキュメントのWebリンクを取得するには、開いて「共有」を選択してください。",
     "duplicated": "「General」プロジェクトに複製しました。",
     "search": "アーティファクトを検索",
