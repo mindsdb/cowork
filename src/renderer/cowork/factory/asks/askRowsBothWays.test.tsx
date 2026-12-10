@@ -48,7 +48,7 @@ interface Cell {
 const HANDOFF_PROPOSAL = { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
   start_line: 'Answer work item 1.', proposed_by_session_id: null, proposed_by_name: null } as const;
 const RULE: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', quote: 'cap retries at three',
-  quote_turn_id: 'turn-5', repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false };
+  quote_turn_id: 'turn-5', replaces: null, learned_by_anton: false };
 const MEMORY: MemoryChange = { slot: 'rules', scope: 'project', external_version_id: '2', diff: 'short preview', initial_snapshot: false };
 const HANDOFF: Partial<FactoryAsk> = { kind: 'next_agent', summary: 'The parser keeps line breaks.',
   handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, proposal: HANDOFF_PROPOSAL };

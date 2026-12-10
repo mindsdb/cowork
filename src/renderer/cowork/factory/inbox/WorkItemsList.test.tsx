@@ -28,7 +28,7 @@ function inboxData(): InboxSnapshot {
   );
   data.open_asks.push(ask('rule-b', { kind: 'rule_proposal', session_id: 'b1', work_item_id: null,
     rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'q', quote_turn_id: 't1',
-      scope: 'project', repo: null, repo_name: null, command: null, replaces: null, learned_by_anton: false }] }));
+      scope: 'project', replaces: null, learned_by_anton: false }] }));
   return data;
 }
 
