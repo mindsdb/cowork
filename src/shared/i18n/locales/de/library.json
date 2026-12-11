@@ -366,7 +366,7 @@
       "fromCommand": "aus {command}",
       "removeLabel": "Fakt entfernen: {text}",
       "savedAutomatically": "Automatisch gespeichert",
-      "autopilotLessons": "Automatisch gespeicherte Lektionen"
+      "removeLessonLabel": "Diese Lektion entfernen"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",

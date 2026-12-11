@@ -366,7 +366,7 @@
       "fromCommand": "{command}에서",
       "removeLabel": "사실 제거: {text}",
       "savedAutomatically": "자동으로 저장됨",
-      "autopilotLessons": "자동으로 저장된 교훈"
+      "removeLessonLabel": "이 교훈 제거"
     },
     "readOnly": {
       "deployment": "읽기 전용입니다. 운영자가 모든 사용자에게 이 규칙을 설정하며, 모든 답변이 이 규칙을 따릅니다.",

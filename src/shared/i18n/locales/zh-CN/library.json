@@ -366,7 +366,7 @@
       "fromCommand": "来自 {command}",
       "removeLabel": "移除事实：{text}",
       "savedAutomatically": "已自动保存",
-      "autopilotLessons": "已自动保存的经验"
+      "removeLessonLabel": "移除此经验"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",
