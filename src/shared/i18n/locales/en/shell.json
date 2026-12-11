@@ -105,16 +105,12 @@
     "progress": {
       "title": "Progress"
     },
-    "card": {
-      "collapse": "Collapse",
-      "expand": "Expand"
-    },
     "showMore": {
       "less": "Show less",
       "more": "+ {count} more"
     },
     "scheduled": {
-      "title": "Scheduled Tasks",
+      "title": "Scheduled tasks",
       "empty": "Nothing scheduled here yet."
     },
     "artifacts": {
@@ -144,6 +140,10 @@
       "haveCopyTitle": "You have a copy. Delete it to duplicate the app again.",
       "duplicateAriaLabel": "Duplicate {name}",
       "duplicatedToast": "Duplicated into this project."
+    },
+    "toggle": {
+      "collapse": "Collapse panel",
+      "expand": "Expand panel"
     },
     "workingFolders": {
       "title": "Working folders",
@@ -395,6 +395,7 @@
     },
     "settings": "Settings",
     "openSettings": "Open Settings",
+    "close": "Close sidebar",
     "more": "More",
     "viewAll": "View all →"
   },

@@ -105,10 +105,6 @@
     "progress": {
       "title": "Progreso"
     },
-    "card": {
-      "collapse": "Contraer",
-      "expand": "Expandir"
-    },
     "showMore": {
       "less": "Mostrar menos",
       "more": "+ {count} más"
@@ -144,6 +140,10 @@
       "haveCopyTitle": "Ya tienes una copia. Elimínala para volver a duplicar la app.",
       "duplicateAriaLabel": "Duplicar {name}",
       "duplicatedToast": "Duplicada en este proyecto."
+    },
+    "toggle": {
+      "collapse": "Contraer panel",
+      "expand": "Expandir panel"
     },
     "workingFolders": {
       "title": "Carpetas de trabajo",
@@ -395,6 +395,7 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
+    "close": "Cerrar barra lateral",
     "more": "Más",
     "viewAll": "Ver todo →"
   },

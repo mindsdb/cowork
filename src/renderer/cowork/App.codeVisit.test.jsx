@@ -5,7 +5,7 @@
 //
 // Mounting pattern copied from App.deleteTask.test.jsx.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -41,7 +41,11 @@ import { host } from '../platform/host';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FIRST_TASK_KEY } from './lib/firstRun';
 
-const workspace = (name) => screen.findByRole('button', { name });
+// The Cowork/Code switch is the icon toggle beside the titlebar wordmark.
+const switchTo = async (user, name) => {
+  const toggle = await screen.findByRole('group', { name: 'Workspace' });
+  await user.click(within(toggle).getByRole('button', { name }));
+};
 
 beforeEach(() => {
   // The workspace switch only renders off the web.
@@ -58,17 +62,17 @@ describe('counting Code visits', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1));
 
     await user.click(await screen.findByRole('button', { name: /New code task/ }));
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Cowork'));
+    await switchTo(user, 'Cowork');
     expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(1);
 
-    await user.click(await workspace('Code'));
+    await switchTo(user, 'Code');
     await waitFor(() => expect(spies.trackCodeViewOpened).toHaveBeenCalledTimes(2));
   });
 
@@ -77,7 +81,7 @@ describe('counting Code visits', () => {
     render(<App />);
 
     await screen.findByRole('button', { name: /New task/ });
-    expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Workspace' })).toBeNull();
     expect(spies.trackCodeViewOpened).not.toHaveBeenCalled();
   });
 });
