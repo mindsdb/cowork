@@ -258,7 +258,7 @@ describe('the server token listener', () => {
       ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
-      ['PUT', 'projects/p1/extra-folders'],
+      ['GET', 'memory/repositories'], ['POST', 'memory/repositories/remove'], ['PUT', 'projects/p1/extra-folders'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
