@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Chaque utilisation cesse de compter 7 jours après, il n'y a donc pas de jour fixe de réinitialisation.} other {Chaque utilisation cesse de compter 5 heures après.}}"
       },
       "resetsAt": "Plus disponible à {time}.",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "Ce modèle n’est pas inclus dans votre forfait",
         "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",

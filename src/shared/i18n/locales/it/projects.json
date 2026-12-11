@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {Ogni utilizzo smette di contare dopo 7 giorni, quindi non c'è un giorno fisso di azzeramento.} other {Ogni utilizzo smette di contare dopo 5 ore.}}"
       },
       "resetsAt": "Altro disponibile alle {time}.",
+      "resetDateTime": "{time} del {date}",
       "notInPlan": {
         "title": "Questo modello non è incluso nel tuo piano",
         "balanceOff": "Attiva l’uso del saldo in Fatturazione per usarlo alle tariffe API.",

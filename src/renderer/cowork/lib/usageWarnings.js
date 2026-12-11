@@ -189,7 +189,9 @@ export function formatResetTime(iso, now = new Date()) {
     && d.getMonth() === now.getMonth()
     && d.getDate() === now.getDate();
   if (sameLocalDay) return time;
-  return `${d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' })}, ${time}`;
+  // The order is translated: Spanish and Italian messages put the hour's article
+  // right before the value ("hasta las {time}"), so the time has to come first.
+  return tr('resetDateTime', { date: d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' }), time });
 }
 
 // `available`: a free pick can run on the free tokens right now. -1 is auth's
