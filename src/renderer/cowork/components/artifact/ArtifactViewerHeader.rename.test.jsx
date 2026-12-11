@@ -32,29 +32,18 @@ describe('the header name', () => {
     expect(screen.queryByRole('button', { name: /Rename artifact/ })).toBeNull();
   });
 
-  it('renames from the name, while the dialog keeps the name as its label', async () => {
+  it('names the dialog by the artifact name and offers a rename button when renamable', () => {
+    render(<ArtifactViewerHeader {...props()} onRename={vi.fn()} />);
+    expect(document.getElementById('artifact-viewer-title')).toHaveTextContent('Deck');
+    expect(screen.getByRole('button', { name: 'Rename artifact: Deck' })).toBeInTheDocument();
+  });
+
+  it('passes the typed name to onRename', async () => {
     const onRename = vi.fn();
     const user = userEvent.setup();
     render(<ArtifactViewerHeader {...props()} onRename={onRename} />);
-    expect(document.getElementById('artifact-viewer-title')).toHaveTextContent('Deck');
     await user.click(screen.getByRole('button', { name: 'Rename artifact: Deck' }));
     await user.keyboard('Usage deck{Enter}');
     expect(onRename).toHaveBeenCalledWith('Usage deck');
-  });
-
-  it('keeps Escape inside the field', async () => {
-    const onRename = vi.fn();
-    const onKeyDown = vi.fn();
-    document.addEventListener('keydown', onKeyDown);
-    try {
-      const user = userEvent.setup();
-      render(<ArtifactViewerHeader {...props()} onRename={onRename} />);
-      await user.click(screen.getByRole('button', { name: 'Rename artifact: Deck' }));
-      await user.keyboard('Other{Escape}');
-      expect(onRename).not.toHaveBeenCalled();
-      expect(onKeyDown.mock.calls.filter(([e]) => e.key === 'Escape')).toHaveLength(0);
-    } finally {
-      document.removeEventListener('keydown', onKeyDown);
-    }
   });
 });

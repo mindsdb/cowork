@@ -45,6 +45,8 @@ let _index = null;
 // The cards the index was built from, for surfaces that name an artifact by
 // its slug (the chat's quick-edit pill, ENG-4227). Same load, same scope.
 let _cards = [];
+let _cardsById = new Map();
+let _cardsBySlug = new Map();
 let _tombstones = emptyArtifactIndex();
 let _born = emptyArtifactIndex();
 // Born entries the in-flight load has promised to account for. Dropped when it
@@ -66,6 +68,22 @@ const _renamedAtGen = new Map();
 
 function _recomputeBorn() {
   _bornEffective = _bornPending ? mergeArtifactIndex(_born, _bornPending) : _born;
+}
+
+function _setCards(cards) {
+  _cards = cards;
+  _cardsById = new Map();
+  _cardsBySlug = new Map();
+  for (const c of cards) {
+    if (c?.id && !_cardsById.has(c.id)) _cardsById.set(c.id, c);
+    if (c?.slug && !_cardsBySlug.has(c.slug)) _cardsBySlug.set(c.slug, c);
+  }
+}
+
+function _notifyRenamed(id, title) {
+  for (const listener of _renameListeners) {
+    try { listener({ id, title }); } catch { /* a listener's error is its own */ }
+  }
 }
 
 function _emit() {
@@ -105,16 +123,12 @@ async function _load() {
         const stale = c?.id && (_renamedAtGen.get(c.id) ?? -1) >= gen;
         return stale && previous.has(c.id) ? { ...c, title: previous.get(c.id) } : c;
       });
-      _cards = merged;
+      _setCards(merged);
       // A rename made elsewhere (the agent's) reaches open viewers and lists
       // the same way one made here does.
       for (const c of merged) {
         const before = previous.get(c?.id);
-        if (c?.id && before !== undefined && c.title && before !== c.title) {
-          for (const listener of _renameListeners) {
-            try { listener({ id: c.id, title: c.title }); } catch { /* a listener's error is its own */ }
-          }
-        }
+        if (c?.id && before !== undefined && c.title && before !== c.title) _notifyRenamed(c.id, c.title);
       }
       _bornPending = null;
     } catch {
@@ -152,7 +166,7 @@ export function setArtifactsScope(scope) {
   _born = mergeArtifactIndex(_born, _bornPending);
   _bornPending = null;
   _index = null;
-  _cards = [];
+  _setCards([]);
   _recomputeBorn();
   _emit();
   if (_subscribers.size > 0) queueMicrotask(_load);
@@ -219,12 +233,10 @@ export function noteArtifactRenamed(id, title) {
   _renamedAtGen.set(id, _loadGen);
   const cards = withArtifactTitle(_cards, id, title);
   if (cards !== _cards) {
-    _cards = cards;
+    _setCards(cards);
     _emit();
   }
-  for (const listener of _renameListeners) {
-    try { listener({ id, title }); } catch { /* ignored */ }
-  }
+  _notifyRenamed(id, title);
 }
 
 /** Called with { id, title } on every noteArtifactRenamed. Returns the unsubscribe function. */
@@ -268,12 +280,13 @@ export function useArtifactLiveness(card, { live = false } = {}) {
   );
 }
 
+function _liveCard(card) {
+  return card && !artifactDeletedNow(card) ? card : null;
+}
+
 /** The loaded card with this slug, or null (not loaded, not in scope, gone). */
 export function artifactCardBySlug(slug) {
-  if (!slug) return null;
-  const card = _cards.find((c) => c?.slug === slug) || null;
-  if (!card || artifactDeletedNow(card)) return null;
-  return card;
+  return slug ? _liveCard(_cardsBySlug.get(slug)) : null;
 }
 
 /**
@@ -292,10 +305,7 @@ export function useArtifactCardBySlug(slug) {
 
 /** The loaded card with this id, or null (not loaded, not in scope, gone). */
 export function artifactCardById(id) {
-  if (!id) return null;
-  const card = _cards.find((c) => c?.id === id) || null;
-  if (!card || artifactDeletedNow(card)) return null;
-  return card;
+  return id ? _liveCard(_cardsById.get(id)) : null;
 }
 
 /** React hook: the artifact card for an id; see useArtifactCardBySlug. */
@@ -311,7 +321,7 @@ export function __resetForTests() {
   _scope = globalScope();
   _scopeKey = GLOBAL_SCOPE_KEY;
   _index = null;
-  _cards = [];
+  _setCards([]);
   _tombstones = emptyArtifactIndex();
   _born = emptyArtifactIndex();
   _bornPending = null;

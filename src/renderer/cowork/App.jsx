@@ -1023,13 +1023,12 @@ function AppCore() {
     // A failed load ends the skeleton too, rather than loading forever.
     onFailed: () => setArtifactsLoaded(true),
   }));
-  const reloadArtifacts = artifactsLoader.reload;
   // The chat cards, the rail and open viewers read the shared store, not
   // App's list: a turn can rename an artifact without creating one.
-  const reloadArtifactsAfterTurn = useCallback(() => {
-    reloadArtifacts();
+  const reloadArtifacts = useCallback(() => {
+    artifactsLoader.reload();
     revalidateArtifactsStore().catch(() => {});
-  }, [reloadArtifacts]);
+  }, [artifactsLoader]);
   // A delete from any surface (the artifacts page, a chat's viewer or working
   // folder) must reach the sidebar count.
   useEffect(() => onArtifactDeleted((card) => {
@@ -3141,7 +3140,7 @@ function AppCore() {
           // Open the side panel if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
         }
-        reloadArtifactsAfterTurn();
+        reloadArtifacts();
         // A reconnect tail also holds the shared stream slot, so a message
         // queued against any task while it ran must be drained here too —
         // otherwise it strands at "N queued · waiting for Anton" (ENG-1378).
@@ -3175,7 +3174,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion, reloadArtifactsAfterTurn]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -4959,7 +4958,7 @@ function AppCore() {
           openStreamedForm(finalId, finalContent);
         }
         reportTurnDone([finalId, resolvedId, taskId], finalContent, finalId);
-        reloadArtifactsAfterTurn();
+        reloadArtifacts();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(finalId);
@@ -5510,7 +5509,7 @@ function AppCore() {
           openStreamedForm(resolvedId, finalContent);
         }
         reportTurnDone([resolvedId, id], finalContent, resolvedId);
-        reloadArtifactsAfterTurn();
+        reloadArtifacts();
         // Drain the next queued message now that the single stream slot is
         // free. Sweeps every task's queue (preferring this task for FIFO
         // order on its own follow-ups), not just the finishing task's — a
@@ -6487,7 +6486,7 @@ function AppCore() {
         fetchDatasources()
           .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
           .catch(() => {});
-        reloadArtifactsAfterTurn();
+        reloadArtifacts();
         // This turn held the shared stream slot; drain anything queued
         // against any task while it ran (ENG-1378).
         drainNextQueuedMessage(resolvedId);

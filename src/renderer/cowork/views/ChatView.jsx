@@ -953,7 +953,16 @@ function StepConnectorDrafts({ steps, onConnect }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
+// The list's card for an artifact: by its full id, since old slugs are not
+// unique across projects; by slug only for a card without a full id.
+function useListedArtifactCard(artifact) {
+  const fullId = artifactIdentity(artifact);
+  const byId = useArtifactCardById(fullId || '');
+  const bySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
+  return byId || bySlug;
+}
+
+export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
@@ -961,23 +970,18 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
+  // The card is drawn from the turn's stream events, which a rename never
+  // rewrites; the list has the current name. A chat card carries no
+  // capabilities either (only the artifacts list adds them).
+  const listedCard = useListedArtifactCard(streamArtifact);
+  const artifact = listedCard?.title && listedCard.title !== streamArtifact.title
+    ? { ...streamArtifact, title: listedCard.title }
+    : streamArtifact;
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
-  // A chat card carries no capabilities (only the artifacts list adds them),
-  // so the listed card for the same artifact says whether the person may edit it.
-  // The list's card for this artifact: by its full id, since old slugs are not
-  // unique across projects; by slug only for a card without a full id.
-  const fullId = artifactIdentity(artifact);
-  const listedById = useArtifactCardById(fullId || '');
-  const listedBySlug = useArtifactCardBySlug(fullId ? '' : artifact.slug);
-  const listedCard = listedById || listedBySlug;
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
-  // The card is drawn from the turn's stream events, which a rename never
-  // rewrites; the list has the current name.
-  const shownTitle = listedCard?.title || artifact.title;
-  const shown = shownTitle === artifact.title ? artifact : { ...artifact, title: shownTitle };
   const [status, setStatus] = useState(null);
   const statusTimerRef = useRef(null);
   useLayoutEffect(() => () => {
@@ -1100,8 +1104,8 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       // A live inline page hands over where the user is in it (its tab or
       // slide, scroll, hash), for the viewer to open on the same place.
       const view = liveInline ? liveInlineViewRef.current : null;
-      if (view) onOpen(shown, { view });
-      else onOpen(shown);
+      if (view) onOpen(artifact, { view });
+      else onOpen(artifact);
       return;
     }
     if (openTarget === 'published') {
@@ -1260,7 +1264,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
     && !(liveApps && BACKEND_ARTIFACT_TYPES.has(artifact.type) && !published)
     && capabilities?.canEdit !== false
     && (orgMode || canAct)
-    ? { label: t('chatView.artifactCard.share'), onClick: () => onShare(shown), tooltip: t('chatView.artifactCard.shareTooltip') }
+    ? { label: t('chatView.artifactCard.share'), onClick: () => onShare(artifact), tooltip: t('chatView.artifactCard.shareTooltip') }
     : null;
   /*
    * An artifact the agent marked to show inline (ENG-4684) shows its live page
@@ -1334,10 +1338,10 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       onActivate={canActivate && !framed ? handleOpen : undefined}
       role={framed ? 'group' : undefined}
       aria-label={deleted
-        ? t('chatView.artifactCard.deletedAriaLabel', { title: shownTitle })
+        ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
         : framed
-          ? shownTitle
-          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: shownTitle }) : noDestinationReason)}
+          ? artifact.title
+          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
       className={cn('railed chat-artifact-card', framed && 'is-inline')}
       data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
       data-testid={superseded ? 'artifact-inline-superseded' : undefined}
@@ -1349,7 +1353,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
         )}
       >
         {thumbSrc ? (
-          <img src={thumbSrc} alt={shownTitle || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
+          <img src={thumbSrc} alt={artifact.title || t('chatView.artifactCard.thumbnailAlt')} className="block size-full object-cover" />
         ) : (
           isImage ? Ico.image(16) : (artifact.icon === 'doc' ? Ico.doc(16) : Ico.sparkle(16))
         )}
@@ -1362,9 +1366,9 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
           type="button"
           onClick={(e) => { e.stopPropagation(); if (canActivate) handleOpen(); }}
           disabled={!canActivate}
-          title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: shownTitle }) : noDestinationReason)}
+          title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
           className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
-        >{shownTitle}</button>
+        >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
           {superseded ? (
             <button
@@ -1419,7 +1423,7 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
         <div className="chat-artifact-card__frame">
           <ArtifactInlinePreview
             artifact={artifact}
-            title={shownTitle || ''}
+            title={artifact.title || ''}
             revisionId={versionRevisionId || undefined}
             onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
             onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
