@@ -25,6 +25,7 @@ function declarations(css: string, selector: string): Map<string, string> {
 
 const queue = readCss('src/renderer/cowork/factory/queue/send-queue.css');
 const code = readCss('src/renderer/cowork/code/code.css');
+const globals = readCss('src/renderer/cowork/styles/globals.css');
 
 describe('a queued item’s row in a narrow bar', () => {
   it('keeps the items’ one column inside the bar', () => {
@@ -105,8 +106,9 @@ describe('the Terminal’s least height in an agent’s tab', () => {
 
   /* The panel's floor counts its pt-3 top padding, the box's bottom margin,
      and the bar's mt-2 and mb-2 (FactoryAgentTab.test.tsx checks those
-     classes). */
-  it('holds the Terminal’s panel at that height, and at the queue bar’s first row too while a bar shows', () => {
+     classes). Five answered cards once left the bar its first row alone,
+     46 px, and the first item's buttons sat under the bar's foot. */
+  it('holds the Terminal’s panel at that height, and at the first queued item’s words and buttons too while a bar shows', () => {
     /* Only a panel that holds the Terminal keeps a floor. */
     const panel = declarations(agent, '.factory-agent-tab__terminal-panel:has(.factory-agent__terminal)');
     expect(panel.get('min-height'))
@@ -120,9 +122,15 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {')).toBeGreaterThan(floorAt);
     expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)').get('--factory-agent-queue-room'))
       .toBe('calc(1rem + var(--factory-agent-queue-min))');
-    /* The bar's first row: an item's row inside the bar's padding and border. */
-    expect(tab().get('--factory-agent-queue-min')).toBe('calc(28px + 2 * 8px + 2px)');
-    expect(declarations(queue, '.factory-send-queue .code-prompt-queue__item').get('min-height')).toBe('28px');
+    /* The first item's words row and its button row, 28 px each with the
+       item's 10 px gap between them, inside the bar's padding and border.
+       At a Terminal's usual width the buttons wrap under the words. */
+    expect(tab().get('--factory-agent-queue-min')).toBe('calc(2 * 28px + 10px + 2 * 8px + 2px)');
+    const item = declarations(queue, '.factory-send-queue .code-prompt-queue__item');
+    expect(item.get('min-height')).toBe('28px');
+    expect(item.get('gap')).toBe('10px');
+    expect(item.get('flex-wrap')).toBe('wrap');
+    expect(declarations(globals, '.btn.sm').get('height')).toBe('28px');
     expect(declarations(queue, '.factory-send-queue').get('padding')).toBe('8px 12px');
     expect(declarations(queue, '.factory-send-queue').get('border')).toBe('1px dashed var(--line-2)');
   });
@@ -143,8 +151,11 @@ describe('the Terminal’s least height in an agent’s tab', () => {
     expect(cards.get('min-height')).toBe('0');
     expect(cards.get('max-height')).toBe('45%');
     expect(cards.get('overflow-y')).toBe('auto');
+    /* The bar gives way down to that floor, or to its own content where that
+       is shorter, so a bar whose item fits one line in a wide tab keeps no
+       empty room under it. */
     const bar = declarations(queue, '.factory-send-queue--terminal');
-    expect(bar.get('min-height')).toBe('var(--factory-agent-queue-min)');
+    expect(bar.get('min-height')).toBe('calc-size(max-content, min(size, var(--factory-agent-queue-min)))');
     expect(bar.get('max-height')).toBe('40%');
     expect(bar.get('overflow-y')).toBe('auto');
   });

@@ -39,11 +39,18 @@
    height, and the bar's content scrolls inside its border. Each item's
    buttons stay a scroll away, and Tab scrolls a focused one into view.
    Once the Terminal is down to its least height, the bar gives way, down
-   to its first row (agent-page.css). The coordinator panel's footer has no
-   set height, since it follows its content, so its bar takes at most 30%
-   of the window's height instead, and the panel's messages keep their
-   room. */
-.factory-send-queue--terminal { min-height: var(--factory-agent-queue-min); max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
+   to its first item's words and buttons (agent-page.css). A bar whose
+   content is shorter than that, such as one item on one line in a wide
+   tab, keeps its content's height, so no empty room shows under it. The
+   coordinator panel's footer has no set height, since it follows its
+   content, so its bar takes at most 30% of the window's height instead,
+   and the panel's messages keep their room. */
+.factory-send-queue--terminal {
+  min-height: calc-size(max-content, min(size, var(--factory-agent-queue-min)));
+  max-height: 40%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .factory-send-queue--panel { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
 
 /* The line an item's hold reason shows, and the line its latest action left. */

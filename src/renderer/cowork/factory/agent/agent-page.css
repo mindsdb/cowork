@@ -212,13 +212,19 @@
    turn's status row and a blank row over the box: eight rows. With fewer,
    the box's top rule leaves the screen, the screen check (claude-screen.ts)
    finds no input box, and a queued send holds. The floor stops there, so
-   the queue bar under the Terminal keeps the room for its buttons. A row is at most 21 px (terminalFont.ts), and xterm's
-   padding and the box's border add 30 px. The queue bar at the Terminal's
-   foot keeps its first row: an item's 28 px row inside the bar's padding
-   and border (send-queue.css). */
+   the queue bar under the Terminal keeps the room for its buttons. A row
+   is at most 21 px (terminalFont.ts), and xterm's padding and the box's
+   border add 30 px. The queue bar at the Terminal's foot keeps its first
+   item's words and buttons. At a Terminal's usual width the item's
+   buttons wrap under its words, so the bar keeps two of the item's 28 px
+   rows and the 10 px gap between them, inside the bar's padding and
+   border (send-queue.css). A second line of words still fits, since a
+   line of words is shorter than a button. A third line, or a heading that
+   stacks over the items in a narrower bar, pushes the buttons past that
+   floor, and the bar scrolls to them. */
 .factory-agent-tab {
   --factory-agent-terminal-min: calc(8 * 21px + 2 * 14px + 2px);
-  --factory-agent-queue-min: calc(28px + 2 * 8px + 2px);
+  --factory-agent-queue-min: calc(2 * 28px + 10px + 2 * 8px + 2px);
 }
 
 /* The open and answered cards between the line and the Terminal take at
@@ -233,13 +239,14 @@
 
 /* While the Terminal's panel holds the Terminal, the panel never gets
    shorter than its top padding, the Terminal's least height and its box's
-   bottom margin. While a queue bar shows, it also holds the bar's first row
-   and its margins, and while the setup script's output or a Codex tab's own
-   lines show, their padding. As room runs out, the Terminal gives rows
-   first, down to its least height, then those lines and the queue bar, down
-   to their padding and its first row, then the cards. A panel with no
-   Terminal, such as while the registry loads, holds no floor. The rules
-   that set the two rooms come after this one, so they win. */
+   bottom margin. While a queue bar shows, it also holds the bar's first
+   item's words and buttons and the bar's margins, and while the setup
+   script's output or a Codex tab's own lines show, their padding. As room
+   runs out, the Terminal gives rows first, down to its least height, then
+   those lines and the queue bar, down to their padding and the first
+   item's buttons, then the cards. A panel with no Terminal, such as while
+   the registry loads, holds no floor. The rules that set the two rooms
+   come after this one, so they win. */
 .factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {
   --factory-agent-queue-room: 0px;
   --factory-agent-lines-room: 0px;

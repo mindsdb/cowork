@@ -231,9 +231,9 @@ describe('an agent in the workspace', () => {
     expect(panel.lastElementChild).toBe(list);
     /* The Terminal's foot caps the bar at 40% of the panel (send-queue.css). */
     expect(list).toHaveClass('factory-send-queue', 'factory-send-queue--terminal');
-    /* The panel holds the Terminal's least height and the bar's first row,
-       from its top padding and the bar's margins, and the bar gives way down
-       to that row (agent-page.css, sendQueueLayout.test.ts). */
+    /* The panel holds the Terminal's least height and the first item's words
+       and buttons, from its top padding and the bar's margins, and the bar
+       gives way down to them (agent-page.css, sendQueueLayout.test.ts). */
     expect(panel).toHaveClass('factory-agent-tab__terminal-panel', 'pt-3');
     expect(panel).not.toHaveClass('min-h-0');
     expect(list).toHaveClass('mt-2', 'mb-2');
