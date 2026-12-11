@@ -304,6 +304,14 @@
       "loadFailed": "この会話をクラウドから読み込めませんでした。",
       "running": "作業中…"
     },
-    "projectInCloud": "MindsHub クラウドのプロジェクト"
+    "projectInCloud": "MindsHub クラウドのプロジェクト",
+    "filter": {
+      "label": "場所",
+      "all": "すべて",
+      "local": "このコンピューター",
+      "cloud": "クラウド",
+      "noMatch": "条件に一致する項目はありません",
+      "clear": "フィルターをクリア"
+    }
   }
 }

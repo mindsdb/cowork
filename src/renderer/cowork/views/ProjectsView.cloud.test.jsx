@@ -28,6 +28,7 @@ vi.mock('../../platform/host', () => ({ host: platform, getAccessToken: async ()
 vi.mock('../lib/cloudAvailability', () => ({
   useCloud: () => ({ state: cloud.state, capabilities: null }),
   refreshCloud: vi.fn(),
+  showsCloud: (state) => ['ready', 'signedOut', 'unreachable'].includes(state),
 }));
 
 import ProjectsView from './ProjectsView';
@@ -66,6 +67,17 @@ describe('Projects page with a cloud', () => {
     fireEvent.click(within(card).getByText('General'));
     await waitFor(() => expect(platform.openExternal).toHaveBeenCalledWith('https://cowork.example/projects/cloud-general'));
     expect(onSelectProject).not.toHaveBeenCalled();
+  });
+
+  it('filters to the cloud or this computer from the Filter button', async () => {
+    render(<ProjectsView projects={[LOCAL_GENERAL]} tasks={TASKS} />);
+    await waitFor(() => expect(screen.getAllByText('General')).toHaveLength(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Location/ }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'This computer' }));
+    await waitFor(() => expect(screen.getAllByText('General')).toHaveLength(1));
+    expect(screen.queryByRole('img', { name: 'Project in MindsHub cloud' })).toBeNull();
+    expect(localStorage.getItem('anton:location-filter:projects')).toBe('local');
   });
 
   it('shows only local projects when signed out', async () => {

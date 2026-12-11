@@ -304,6 +304,14 @@
       "loadFailed": "클라우드에서 이 대화를 불러오지 못했습니다.",
       "running": "작업 중…"
     },
-    "projectInCloud": "MindsHub 클라우드의 프로젝트"
+    "projectInCloud": "MindsHub 클라우드의 프로젝트",
+    "filter": {
+      "label": "위치",
+      "all": "전체",
+      "local": "이 컴퓨터",
+      "cloud": "클라우드",
+      "noMatch": "이 필터와 일치하는 항목이 없습니다",
+      "clear": "필터 지우기"
+    }
   }
 }

@@ -15,7 +15,7 @@ import { useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
-  PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
+  PageHeader, FilterRow, FilterMenu, FilterChips, SearchInput, SortPill, CollectionState,
   ListGroup, useCollectionShortcut,
 } from '../components/collection';
 import { Alert, Button } from '../components/ui';
@@ -32,6 +32,8 @@ import { host } from '../../platform/host';
 import { isCloudItem } from '../lib/cloudItems';
 import { CLOUD_STATE } from '../lib/cloudErrors';
 import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
+import { showsCloud } from '../lib/cloudAvailability';
+import { LOCATION_FILTER, matchesLocation, useLocationFilter } from '../lib/locationFilter';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
 
@@ -76,6 +78,11 @@ export default function ScheduledView({
   // Which calls an action on `task` makes: the cloud's for a cloud task.
   const callsFor = (task) => (isCloudItem(task) && cloud ? cloud : local);
   const cloudReady = cloud?.state === CLOUD_STATE.READY;
+  // Location (ENG-4938): everything, this computer's tasks, or the cloud's.
+  const where = useLocationFilter('scheduled', !!cloud && showsCloud(cloud.state));
+  const filters = [where.facet].filter(Boolean);
+  const filtered = where.value !== LOCATION_FILTER.ALL;
+  const { t: tApp } = useTranslation('app');
   const cloudScheduled = cloud?.scheduled;
   const scheduled = useMemo(
     () => (cloudScheduled?.length ? [...localScheduled, ...cloudScheduled] : localScheduled),
@@ -114,6 +121,7 @@ export default function ScheduledView({
   const visible = useMemo(() => {
     const q = (search || '').trim().toLowerCase();
     const matches = (item) => {
+      if (!matchesLocation(item, where.value)) return false;
       if (!q) return true;
       // Resolve the project name from the stored id (ENG-1255) so search by
       // project works — `item.project`/`projectName` are never sent by the server.
@@ -135,7 +143,7 @@ export default function ScheduledView({
       created: (a, b) => ts(b.createdAt) - ts(a.createdAt),
     }[sort] || (() => 0);
     return [...filtered].sort(cmp);
-  }, [scheduled, search, sort, projects, cloud?.projects]);
+  }, [scheduled, search, sort, projects, cloud?.projects, where.value]);
 
   const attentionCount = useMemo(() => visible.filter(needsAttention).length, [visible]);
 
@@ -241,10 +249,12 @@ export default function ScheduledView({
               placeholder={t('scheduledView.searchPlaceholder')}
             />
           }
+          filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
+          chips={filters.length > 0 ? <FilterChips filters={filters} onClear={where.reset} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           counts={
             <>
-              {(search || '').trim().length > 0
+              {(search || '').trim().length > 0 || filtered
                 ? t('scheduledView.filteredCount', { shown: visible.length, total: scheduled.length })
                 : t('scheduledView.count', { count: scheduled.length })}
               {totalMissed > 0 && (
@@ -260,7 +270,7 @@ export default function ScheduledView({
         />
       )}
 
-      {cloud && <CloudSectionNotice state={cloud.state} className="mx-8 mb-3" onRetry={cloud.refresh} />}
+      {cloud && where.showsCloud && <CloudSectionNotice state={cloud.state} className="mx-8 mb-3" onRetry={cloud.refresh} />}
 
       {unseenAutoPauses.length > 0 && (
         <Alert
@@ -285,7 +295,9 @@ export default function ScheduledView({
         total={scheduled.length}
         shown={visible.length}
         query={search}
-        onClear={() => setSearch('')}
+        onClear={() => { setSearch(''); where.reset(); }}
+        noMatchTitle={filtered ? tApp('cloud.filter.noMatch') : undefined}
+        clearLabel={filtered ? tApp('cloud.filter.clear') : undefined}
         empty={{
           icon: Ico.schedule ? Ico.schedule(20) : Ico.clock(20),
           title: t('scheduledView.emptyTitle'),

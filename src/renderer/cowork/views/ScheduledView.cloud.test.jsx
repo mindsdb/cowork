@@ -62,6 +62,17 @@ describe('Scheduled page with a cloud', () => {
     expect(marks[0].parentElement).toHaveTextContent('General');
   });
 
+  it('shows only cloud tasks when the Location filter says Cloud', async () => {
+    localStorage.removeItem('anton:location-filter:scheduled');
+    setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Location/ }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Cloud' }));
+    await waitFor(() => expect(screen.queryByText('Local digest')).toBeNull());
+    expect(screen.getByText('Cloud report')).toBeInTheDocument();
+    localStorage.removeItem('anton:location-filter:scheduled');
+  });
+
   it('runs a cloud task in the cloud and a local one here', async () => {
     const { local, cloud } = setup();
     const runButtons = screen.getAllByRole('button', { name: /^Run$/ });

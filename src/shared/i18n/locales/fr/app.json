@@ -304,6 +304,14 @@
       "loadFailed": "Impossible de charger cette conversation depuis votre cloud.",
       "running": "En cours…"
     },
-    "projectInCloud": "Projet dans le cloud MindsHub"
+    "projectInCloud": "Projet dans le cloud MindsHub",
+    "filter": {
+      "label": "Emplacement",
+      "all": "Partout",
+      "local": "Cet ordinateur",
+      "cloud": "Cloud",
+      "noMatch": "Aucun élément ne correspond à ces filtres",
+      "clear": "Effacer les filtres"
+    }
   }
 }

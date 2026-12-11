@@ -18,6 +18,8 @@ import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
   PageHeader,
   FilterRow,
+  FilterMenu,
+  FilterChips,
   SearchInput,
   SortPill,
   ViewToggle,
@@ -37,7 +39,8 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import { useOrgMode } from '../../lib/orgMode';
-import { useCloud } from '../lib/cloudAvailability';
+import { useCloud, showsCloud } from '../lib/cloudAvailability';
+import { LOCATION_FILTER, matchesLocation, useLocationFilter } from '../lib/locationFilter';
 import { isCloudItem } from '../lib/cloudItems';
 import { useCloudProjects, cloudProjectUrl } from '../hooks/useCloudProjects';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
@@ -174,9 +177,9 @@ function sortOptions(t) {
   ];
 }
 
-function ProjectsCounts({ search, total, filtered, pinnedCount }) {
+function ProjectsCounts({ search, total, filtered, pinnedCount, narrowed = false }) {
   const { t } = useTranslation('projects');
-  const filterActive = (search || '').trim().length > 0;
+  const filterActive = narrowed || (search || '').trim().length > 0;
   const countText = filterActive
     ? t('projectsView.counts.filtered', { filtered, total })
     : t('projectsView.counts.total', { count: total });
@@ -706,6 +709,11 @@ export default function ProjectsView({
   const orgMode = useOrgMode();
   const cloud = useCloud();
   const cloudProjects = useCloudProjects(cloud.state, { enabled: host.isElectron && !orgMode });
+  // Location: everything, this computer's projects, or the cloud's.
+  const where = useLocationFilter('projects', host.isElectron && !orgMode && showsCloud(cloud.state));
+  const locationFilters = [where.facet].filter(Boolean);
+  const locationFiltered = where.value !== LOCATION_FILTER.ALL;
+  const { t: tApp } = useTranslation('app');
   const allProjects = useMemo(
     () => (cloudProjects.projects.length ? [...projects, ...cloudProjects.projects] : projects),
     [projects, cloudProjects.projects],
@@ -872,7 +880,7 @@ export default function ProjectsView({
   // Filter + sort, with pinned items always at the top.
   const visibleProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = [...allProjects];
+    let list = allProjects.filter((p) => matchesLocation(p, where.value));
     // Label OR slug: searching only the slug loses the project the user
     // can see in the list (ENG-1676).
     if (q) list = list.filter((p) => projectMatches(p, q));
@@ -898,7 +906,7 @@ export default function ProjectsView({
     const pinnedList   = list.filter((p) => pinned.has(pinKeyOf(p)));
     const unpinnedList = list.filter((p) => !pinned.has(pinKeyOf(p)));
     return [...pinnedList, ...unpinnedList];
-  }, [allProjects, tasks, search, sort, pinned]);
+  }, [allProjects, tasks, search, sort, pinned, where.value]);
 
   // The signed-in person, so their own projects read "Created by you". Read
   // only when a project carries who made it.
@@ -1032,10 +1040,13 @@ export default function ProjectsView({
               placeholder={t('projectsView.searchPlaceholder')}
             />
           }
+          filter={locationFilters.length > 0 ? <FilterMenu filters={locationFilters} /> : undefined}
+          chips={locationFilters.length > 0 ? <FilterChips filters={locationFilters} onClear={where.reset} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions(t)} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
           counts={loading ? null : (
             <ProjectsCounts
+              narrowed={locationFiltered}
               search={search}
               total={allProjects.length}
               filtered={visibleProjects.length}
@@ -1050,7 +1061,9 @@ export default function ProjectsView({
         total={allProjects.length}
         shown={visibleProjects.length}
         query={search}
-        onClear={() => setSearch('')}
+        onClear={() => { setSearch(''); where.reset(); }}
+        noMatchTitle={locationFiltered ? tApp('cloud.filter.noMatch') : undefined}
+        clearLabel={locationFiltered ? tApp('cloud.filter.clear') : undefined}
         // The skeleton takes the loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
         skeletonClassName={effectiveView === 'grid' ? GRID_CLASS : LIST_CLASS}

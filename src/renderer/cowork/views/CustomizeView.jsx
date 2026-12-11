@@ -26,6 +26,7 @@ import {
   cloudApi,
 } from '../api';
 import { refreshCloud, showsCloud, useCloud } from '../lib/cloudAvailability';
+import { LOCATION_FILTER, matchesLocation, useLocationFilter } from '../lib/locationFilter';
 import { CLOUD_STATE } from '../lib/cloudErrors';
 import { isCloudItem, markCloud } from '../lib/cloudItems';
 import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
@@ -40,6 +41,8 @@ import Spinner from '../components/ui/Spinner';
 import {
   PageHeader,
   FilterRow,
+  FilterMenu,
+  FilterChips,
   SearchInput,
   SortPill,
   CollectionState,
@@ -80,9 +83,9 @@ const SORT_OPTIONS = [
   { id: 'engine', labelKey: 'connections.sortEngine' },
 ];
 
-function ConnectionsCounts({ search, total, filtered }) {
+function ConnectionsCounts({ search, total, filtered, narrowed = false }) {
   const { t } = useTranslation('library');
-  const filterActive = (search || '').trim().length > 0;
+  const filterActive = narrowed || (search || '').trim().length > 0;
   const countText = filterActive
     ? t('connections.countFiltered', { shown: filtered, total })
     : t('connections.count', { count: total });
@@ -564,6 +567,11 @@ export default function CustomizeView({
   // already is the cloud.
   const cloud = useCloud();
   const cloudSection = host.isElectron && !orgMode && showsCloud(cloud.state);
+  // Location: everything, this computer's connections, or the cloud's.
+  const where = useLocationFilter('connections', cloudSection);
+  const locationFilters = [where.facet].filter(Boolean);
+  const locationFiltered = where.value !== LOCATION_FILTER.ALL;
+  const { t: tApp } = useTranslation('app');
   const [cloudDatasources, setCloudDatasources] = useState([]);
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('recent');
@@ -837,7 +845,9 @@ export default function CustomizeView({
     // cloud database ones. They are separate state (see above) and joined only
     // for display, search and sort.
     const all = [...(list || []), ...datasources, ...customConnections, ...shownCloudDatasources];
-    let out = all.map((connection) => ({ connection, identity: connectionIdentity(connection) }));
+    let out = all
+      .filter((connection) => matchesLocation(connection, where.value))
+      .map((connection) => ({ connection, identity: connectionIdentity(connection) }));
     if (q) {
       out = out.filter(({ connection, identity }) =>
         [connection.name, connection.engine, identity.title, identity.subtitle]
@@ -858,7 +868,7 @@ export default function CustomizeView({
       }
     });
     return out.map(({ connection }) => connection);
-  }, [list, datasources, customConnections, shownCloudDatasources, search, sort]);
+  }, [list, datasources, customConnections, shownCloudDatasources, search, sort, where.value]);
 
   const total = list.length + datasources.length + customConnections.length + shownCloudDatasources.length;
   const renderConnections = (items, className) => (effectiveView === 'grid' ? (
@@ -909,9 +919,11 @@ export default function CustomizeView({
             />
           }
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map(({ labelKey, ...o }) => ({ ...o, label: t(labelKey) }))} />}
+          filter={locationFilters.length > 0 ? <FilterMenu filters={locationFilters} /> : undefined}
+          chips={locationFilters.length > 0 ? <FilterChips filters={locationFilters} onClear={where.reset} /> : undefined}
           view={<ViewToggle value={view} onValueChange={setView} />}
           counts={
-            <ConnectionsCounts search={search} total={total} filtered={visible.length} />
+            <ConnectionsCounts search={search} total={total} filtered={visible.length} narrowed={locationFiltered} />
           }
         />
       )}
@@ -920,7 +932,9 @@ export default function CustomizeView({
         total={total}
         shown={visible.length}
         query={search}
-        onClear={() => setSearch('')}
+        onClear={() => { setSearch(''); where.reset(); }}
+        noMatchTitle={locationFiltered ? tApp('cloud.filter.noMatch') : undefined}
+        clearLabel={locationFiltered ? tApp('cloud.filter.clear') : undefined}
         empty={{
           icon: Ico.link(20),
           title: t('connections.empty.title'),
@@ -947,7 +961,7 @@ export default function CustomizeView({
         ) : renderConnections(visible, effectiveView === 'grid' ? 'px-8 pb-[60px]' : 'mx-8 mb-[60px]')}
       </CollectionState>
 
-      {cloudSection && cloud.state !== CLOUD_STATE.READY && (
+      {cloudSection && where.showsCloud && cloud.state !== CLOUD_STATE.READY && (
         <section aria-label={t('connections.inTheCloud')} className="mx-8 mb-8 flex flex-col gap-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-ink-2">
           <CloudSectionTitle title={t('connections.inTheCloud')} />
           <CloudSectionNotice state={cloud.state} />

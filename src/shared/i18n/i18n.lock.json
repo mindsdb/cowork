@@ -441,6 +441,210 @@
       "text": "afd31ed574f5"
     }
   },
+  "app:cloud.filter.all": {
+    "de": {
+      "from": "dcc10bfd55ac",
+      "text": "e1cfb6e42751"
+    },
+    "es": {
+      "from": "dcc10bfd55ac",
+      "text": "b8d32c12a4a2"
+    },
+    "fr": {
+      "from": "dcc10bfd55ac",
+      "text": "c73885ecb5ed"
+    },
+    "it": {
+      "from": "dcc10bfd55ac",
+      "text": "9789e09bf09b"
+    },
+    "ja": {
+      "from": "dcc10bfd55ac",
+      "text": "b55eb06d25e1"
+    },
+    "ko": {
+      "from": "dcc10bfd55ac",
+      "text": "a4b69faf0c11"
+    },
+    "pt-BR": {
+      "from": "dcc10bfd55ac",
+      "text": "2db7b0731f56"
+    },
+    "zh-CN": {
+      "from": "dcc10bfd55ac",
+      "text": "5c55a67935af"
+    }
+  },
+  "app:cloud.filter.clear": {
+    "de": {
+      "from": "7179ea0035fc",
+      "text": "5b59510b692f"
+    },
+    "es": {
+      "from": "7179ea0035fc",
+      "text": "5dc9cdbfeb3d"
+    },
+    "fr": {
+      "from": "7179ea0035fc",
+      "text": "694bae507217"
+    },
+    "it": {
+      "from": "7179ea0035fc",
+      "text": "6a428745a34d"
+    },
+    "ja": {
+      "from": "7179ea0035fc",
+      "text": "3258e3f0cc79"
+    },
+    "ko": {
+      "from": "7179ea0035fc",
+      "text": "ac59eacff1e3"
+    },
+    "pt-BR": {
+      "from": "7179ea0035fc",
+      "text": "fade927f9c61"
+    },
+    "zh-CN": {
+      "from": "7179ea0035fc",
+      "text": "657d9cbf45ec"
+    }
+  },
+  "app:cloud.filter.cloud": {
+    "de": {
+      "from": "b977b950c1ae",
+      "text": "b977b950c1ae"
+    },
+    "es": {
+      "from": "b977b950c1ae",
+      "text": "272e9135bc53"
+    },
+    "fr": {
+      "from": "b977b950c1ae",
+      "text": "b977b950c1ae"
+    },
+    "it": {
+      "from": "b977b950c1ae",
+      "text": "b977b950c1ae"
+    },
+    "ja": {
+      "from": "b977b950c1ae",
+      "text": "5182203c130f"
+    },
+    "ko": {
+      "from": "b977b950c1ae",
+      "text": "f5deb01f4f50"
+    },
+    "pt-BR": {
+      "from": "b977b950c1ae",
+      "text": "2eaba15d731d"
+    },
+    "zh-CN": {
+      "from": "b977b950c1ae",
+      "text": "45a38d424be7"
+    }
+  },
+  "app:cloud.filter.label": {
+    "de": {
+      "from": "15b61974b270",
+      "text": "f834717aa61a"
+    },
+    "es": {
+      "from": "15b61974b270",
+      "text": "73b9189b6c6e"
+    },
+    "fr": {
+      "from": "15b61974b270",
+      "text": "bd92a6db9ba8"
+    },
+    "it": {
+      "from": "15b61974b270",
+      "text": "d7effa1c65a8"
+    },
+    "ja": {
+      "from": "15b61974b270",
+      "text": "828d4cec1f3c"
+    },
+    "ko": {
+      "from": "15b61974b270",
+      "text": "6c0b9dd710ab"
+    },
+    "pt-BR": {
+      "from": "15b61974b270",
+      "text": "8c31e6e72230"
+    },
+    "zh-CN": {
+      "from": "15b61974b270",
+      "text": "1fb4d574da92"
+    }
+  },
+  "app:cloud.filter.local": {
+    "de": {
+      "from": "26f9f95a152f",
+      "text": "e18408f7e727"
+    },
+    "es": {
+      "from": "26f9f95a152f",
+      "text": "a73580f90fd5"
+    },
+    "fr": {
+      "from": "26f9f95a152f",
+      "text": "c0f0975cc32b"
+    },
+    "it": {
+      "from": "26f9f95a152f",
+      "text": "fbb875341a2b"
+    },
+    "ja": {
+      "from": "26f9f95a152f",
+      "text": "52b32cf08210"
+    },
+    "ko": {
+      "from": "26f9f95a152f",
+      "text": "a0d14b266712"
+    },
+    "pt-BR": {
+      "from": "26f9f95a152f",
+      "text": "db6ba745f05a"
+    },
+    "zh-CN": {
+      "from": "26f9f95a152f",
+      "text": "b7c226935d16"
+    }
+  },
+  "app:cloud.filter.noMatch": {
+    "de": {
+      "from": "2999c7129a98",
+      "text": "3cbad56e8196"
+    },
+    "es": {
+      "from": "2999c7129a98",
+      "text": "664d1708ef39"
+    },
+    "fr": {
+      "from": "2999c7129a98",
+      "text": "3e293123f289"
+    },
+    "it": {
+      "from": "2999c7129a98",
+      "text": "205b3b549061"
+    },
+    "ja": {
+      "from": "2999c7129a98",
+      "text": "8bf0b2d29eb7"
+    },
+    "ko": {
+      "from": "2999c7129a98",
+      "text": "ff1c4b8ff283"
+    },
+    "pt-BR": {
+      "from": "2999c7129a98",
+      "text": "94262d82b6bf"
+    },
+    "zh-CN": {
+      "from": "2999c7129a98",
+      "text": "d4f27aa3d853"
+    }
+  },
   "app:cloud.inTheCloud": {
     "de": {
       "from": "b3f7f4016185",

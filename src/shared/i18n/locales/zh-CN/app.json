@@ -304,6 +304,14 @@
       "loadFailed": "无法从你的云端加载此对话。",
       "running": "正在处理…"
     },
-    "projectInCloud": "MindsHub 云端项目"
+    "projectInCloud": "MindsHub 云端项目",
+    "filter": {
+      "label": "位置",
+      "all": "全部",
+      "local": "这台电脑",
+      "cloud": "云端",
+      "noMatch": "没有符合这些筛选条件的内容",
+      "clear": "清除筛选"
+    }
   }
 }

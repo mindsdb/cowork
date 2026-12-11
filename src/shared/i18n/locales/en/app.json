@@ -304,6 +304,14 @@
       "loadFailed": "Couldn't load this conversation from your cloud.",
       "running": "Working…"
     },
-    "projectInCloud": "Project in MindsHub cloud"
+    "projectInCloud": "Project in MindsHub cloud",
+    "filter": {
+      "label": "Location",
+      "all": "Everywhere",
+      "local": "This computer",
+      "cloud": "Cloud",
+      "noMatch": "Nothing matches these filters",
+      "clear": "Clear filters"
+    }
   }
 }

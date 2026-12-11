@@ -304,6 +304,14 @@
       "loadFailed": "No se pudo cargar esta conversación desde tu nube.",
       "running": "Trabajando…"
     },
-    "projectInCloud": "Proyecto en la nube de MindsHub"
+    "projectInCloud": "Proyecto en la nube de MindsHub",
+    "filter": {
+      "label": "Ubicación",
+      "all": "En todas partes",
+      "local": "Este equipo",
+      "cloud": "Nube",
+      "noMatch": "Nada coincide con estos filtros",
+      "clear": "Borrar filtros"
+    }
   }
 }

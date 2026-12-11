@@ -99,7 +99,8 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { forgetOpenCommentCount, useOpenCommentCounts } from '../hooks/useOpenCommentCounts';
 import i18n, { useTranslation } from '../../lib/i18n';
-import { useCloud } from '../lib/cloudAvailability';
+import { useCloud, showsCloud } from '../lib/cloudAvailability';
+import { matchesLocation, useLocationFilter } from '../lib/locationFilter';
 import { isCloudItem } from '../lib/cloudItems';
 import { OriginChatContext } from '../lib/originChat';
 import { cloudMenuAllows, deleteCloudArtifact, stopSharingCloudArtifact } from '../lib/cloudArtifactActions';
@@ -1161,7 +1162,10 @@ export default function ArtifactsView({
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
   };
+  // Location (ENG-4938): everything, this computer's, or the cloud's.
+  const where = useLocationFilter('artifacts', host.isElectron && !orgMode && showsCloud(cloud.state));
   const filters = [
+    where.facet,
     kinds.length > 1 && {
       id: 'type',
       label: t('artifactsView.filter.type'),
@@ -1211,11 +1215,11 @@ export default function ArtifactsView({
       ],
     },
   ].filter(Boolean);
-  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setAccessFilter('all'); setOwnerFilter('all'); };
+  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setAccessFilter('all'); setOwnerFilter('all'); where.reset(); };
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let out = (list || []).slice();
+    let out = (list || []).filter((a) => matchesLocation(a, where.value));
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
     if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
@@ -1244,7 +1248,7 @@ export default function ArtifactsView({
     });
     return out;
     // audienceChoiceOf reads orgMode and teams.
-  }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
+  }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams, where.value]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
   // since delete is the one bulk action here. Moving an artifact to another
@@ -1385,7 +1389,7 @@ export default function ArtifactsView({
 
       {host.isElectron && !orgMode && (
         <>
-          <CloudSectionNotice state={cloud.state} className="mx-8 mb-4" onRetry={cloudArtifacts.refresh} />
+          {where.showsCloud && <CloudSectionNotice state={cloud.state} className="mx-8 mb-4" onRetry={cloudArtifacts.refresh} />}
           <MoveToCloudBanner artifacts={cards} cloudState={cloud.state} className="mx-8 mb-4" />
         </>
       )}

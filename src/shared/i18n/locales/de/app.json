@@ -304,6 +304,14 @@
       "loadFailed": "Diese Unterhaltung konnte nicht aus Ihrer Cloud geladen werden.",
       "running": "Wird bearbeitet…"
     },
-    "projectInCloud": "Projekt in der MindsHub-Cloud"
+    "projectInCloud": "Projekt in der MindsHub-Cloud",
+    "filter": {
+      "label": "Speicherort",
+      "all": "Überall",
+      "local": "Dieser Computer",
+      "cloud": "Cloud",
+      "noMatch": "Nichts passt zu diesen Filtern",
+      "clear": "Filter zurücksetzen"
+    }
   }
 }

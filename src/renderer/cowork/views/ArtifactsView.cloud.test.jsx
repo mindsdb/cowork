@@ -25,6 +25,7 @@ vi.mock('../lib/cloudAvailability', () => ({
   useCloud: () => ({ state: 'ready', capabilities: null }),
   refreshCloud: vi.fn(),
   signInToCloud: vi.fn(),
+  showsCloud: (state) => ['ready', 'signedOut', 'unreachable'].includes(state),
 }));
 const stopSharing = vi.hoisted(() => vi.fn());
 vi.mock('../lib/cloudArtifactActions', async (importOriginal) => ({
