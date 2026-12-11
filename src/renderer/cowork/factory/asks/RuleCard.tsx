@@ -179,7 +179,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       leading: <Button size="sm" disabled={disabled} onClick={() => void answer(true)}>{t('rules.drop')}</Button>,
     }}>
       <div className="factory-rule-card__head">
-        <h3>{heading}</h3><span>{t(facts ? 'rules.contextWithFacts' : 'rules.context')}</span>
+        <h3>{heading}</h3><span>{t(!facts ? 'rules.context' : ruleCount ? 'rules.contextWithFacts' : 'rules.contextFacts')}</span>
         {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t('rules.memories')}</button>}
       </div>
       {agentEnded && <p>{t('rules.ended', { agent })}</p>}
