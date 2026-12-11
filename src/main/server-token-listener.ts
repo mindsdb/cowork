@@ -2,7 +2,8 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
-  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH,
+  FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH,
+  FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH, FACTORY_WORK_ITEMS_PATH,
   isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
@@ -154,14 +155,14 @@ const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
    diff and undo, an Anton ask's More time (cowork-server's more_time,
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
-   distinguishes a Start from ordinary answers, and Delete records… on an
-   agent's row. */
+   distinguishes a Start from ordinary answers, Delete records… on an
+   agent's row, and Memories' repository facts and their Remove. */
 function isFactorySessionRequest(method: string, path: string): boolean {
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
   if (method === 'POST' && /^\/api\/v1\/coding\/sessions\/[^/]+\/(turns|steer|queue)$/.test(path)) return true;
   if (method === 'GET') {
-    return path === FACTORY_SEARCH_PATH
+    return path === FACTORY_SEARCH_PATH || path === FACTORY_REPOSITORY_MEMORY_PATH
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/(first-start|launch-opening)$/.test(path)
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
@@ -170,7 +171,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`);
   }
   return method === 'POST'
-    && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH
+    && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH || path === FACTORY_REPOSITORY_FACT_REMOVE_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/gate$/.test(path)
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));

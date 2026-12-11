@@ -4,13 +4,15 @@
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
+import { FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH } from '../../../shared/factory-contract';
 import { authFetch, BASE } from '../api';
+import { underBase } from '../factory/contractRoute';
 import { readFactoryRoute } from '../factory/factoryRead';
 import { MalformedBody, oneOf, record, text } from '../factory/health/parseHelpers';
 
 /* Relative to BASE, as readFactoryRoute takes them. */
-export const REPOSITORY_MEMORY_PATH = '/factory/memory/repositories';
-export const REPOSITORY_FACT_REMOVE_PATH = '/factory/memory/repositories/remove';
+export const REPOSITORY_MEMORY_PATH = underBase(FACTORY_REPOSITORY_MEMORY_PATH);
+export const REPOSITORY_FACT_REMOVE_PATH = underBase(FACTORY_REPOSITORY_FACT_REMOVE_PATH);
 
 /** How a fact reached the repository's lessons: from a rule card, saved by
     the agent on its own, or written into the file outside Cowork. */
