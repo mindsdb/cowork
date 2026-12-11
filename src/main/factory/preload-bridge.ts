@@ -2,7 +2,9 @@ import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
-import { hostedAgentsRun, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type TerminalChunk } from '../../shared/factory-launch';
+import {
+  hostedAgentsRun, type ExtraFolderUnavailable, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type TerminalChunk,
+} from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { FactoryStartBridge, FactoryStartFailure } from '../../shared/factory-start';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
@@ -111,6 +113,10 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     onQuitAsk: (callback) => subscribe<[QuitAsk]>(IPC.FACTORY_QUIT_ASK, callback),
     onQuitAskClosed: (callback) => subscribe<[string]>(IPC.FACTORY_QUIT_ASK_CLOSED, callback),
     onRelaunched: (callback) => subscribe<[string]>(IPC.FACTORY_AGENT_RELAUNCHED, callback),
+    extraFoldersUnavailable: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE),
+    dismissExtraFolderUnavailable: (sessionId) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, sessionId),
+    retryExtraFolders: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_RETRY),
+    onExtraFolderUnavailable: (callback) => subscribe<[ExtraFolderUnavailable]>(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, callback),
     quitAskShown: (id) => ipc.invoke(IPC.FACTORY_QUIT_ASK_SHOWN, id),
     answerQuit: (id, quit) => ipc.invoke(IPC.FACTORY_QUIT_ANSWER, id, quit),
   };

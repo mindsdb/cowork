@@ -26,8 +26,9 @@
  * Three variables are added: CLAUDE_CODE_DISABLE_AGENT_VIEW=1, which turns
  * off ←, /background and "Move to background and exit", so the session can't
  * outlive its pty; CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1, which
- * loads the CLAUDE.md files of each extra repository passed with --add-dir;
- * and CLAUDE_CODE_FORCE_SYNC_OUTPUT=1, which has Claude Code open and close
+ * loads the CLAUDE.md files of each folder passed with --add-dir: the other
+ * repositories' worktrees and the Project's extra folders; and
+ * CLAUDE_CODE_FORCE_SYNC_OUTPUT=1, which has Claude Code open and close
  * each frame it draws with synchronized output's start and end, so the pty
  * host reads its mirror only between frames (pty-host-screen.ts). Claude
  * Code 2.1.337 frames its draws on its own only for a terminal it knows by

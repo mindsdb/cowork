@@ -14,6 +14,8 @@ export interface ComposerProps {
   /* The surface the unsent text belongs to, so a draft survives navigation. */
   draftKey?: string | null;
   hideMeta?: boolean;
+  /* Leaves out the usage bar above the box, for a surface that doesn't spend the Cowork chat's usage (Factory's coordinator panel). */
+  hideUsage?: boolean;
   /* Drawn in the toolbar in place of the model and effort pickers. */
   modelControl?: ReactNode;
   /* Puts `text` in the box each time `bump` changes past 0, and focuses it:

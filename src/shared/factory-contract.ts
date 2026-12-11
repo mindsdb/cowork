@@ -198,11 +198,15 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    instead. project_not_found: the coordinator's Cowork project is gone.
    coordinator_running: the project's coordinator is open, as when two starts
    were recorded before the first one launched. folder_busy: another agent is
-   working in one of the Codex engine's in-place folders. */
+   working in one of the Codex engine's in-place folders.
+   extra_folder_unavailable: one of the Project's extra folders is missing,
+   can't be read, or now fails a check Save runs. Its 409 names the folder in
+   ERROR_FOLDER_HEADER, and the sidecar refuses before any write, so the ask
+   stays open. */
 export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
-  'folder_busy', 'project_not_found', 'coordinator_running',
+  'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -238,6 +242,10 @@ export const LAUNCH_FAILED_REASONS = [
      with none of Cowork's tools, and the go carried no acknowledgment of the
      launch check that says so. */
   'sideload_unconfirmed',
+  /* Right before the spawn, one of the go's extra_folders was missing,
+     couldn't be read, or resolved somewhere other than the answer's path.
+     Only the window hears which folder. */
+  'extra_folder_unavailable',
 ] as const;
 export type LaunchFailedReason = (typeof LAUNCH_FAILED_REASONS)[number];
 
@@ -457,6 +465,14 @@ export interface GoCheckPick {
      disableSideloadFlags, so the launch leaves out --plugin-dir and
      --mcp-config. */
   readonly sideload_locked: boolean;
+  /* Mirrored as GoCheckAnswer.extra_folders in cowork-server's
+     cowork/factory/contract.py. The Project's extra folders, each an absolute
+     path the sidecar resolved and checked again for this go, in the user's
+     order, minus any that is the agent's working folder or another of its
+     worktrees. Desktop main passes each one with --add-dir after the
+     worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
+     itself. An answer without the field reads as an empty list. */
+  readonly extra_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -477,7 +493,9 @@ export interface HostedTabSpawned {
   readonly cwd: string;
   /* The sidecar's worktree id of the working folder; null for a Project's own folder. */
   readonly worktree: string | null;
-  /* The other repositories' worktree paths, each passed as --add-dir. */
+  /* The other repositories' worktree paths, each passed as --add-dir. The
+     Project's extra folders never go here: a relaunch reads them again from
+     RelaunchAnswer.extra_folders. */
   readonly extra_dirs: readonly string[];
   readonly resume_effort: string | null;
   readonly permission_pick: PermissionModeFlag | null;
@@ -572,10 +590,12 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    branch_not_held: another Start took the writer's branch folders.
    conversation_unknown: the row's conversation id is no session id.
    mcp_shim_unavailable: the shim the session's MCP config names could not be
-   put back. */
+   put back. extra_folder_unavailable: one of the Project's extra folders is
+   missing, can't be read, or now fails a check Save runs; its 409 names the
+   folder in ERROR_FOLDER_HEADER, and nothing was written. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -628,7 +648,16 @@ interface RelaunchAnswerFields {
   readonly work_item_id: string | null;
   readonly cwd: string;
   readonly worktree: string | null;
+  /* The other repositories' worktrees, which desktop main puts back through
+     the restore route when one is missing. */
   readonly extra_dirs: readonly string[];
+  /* Mirrored as RelaunchAnswer.extra_folders in cowork-server's
+     cowork/factory/contract.py. The Project's extra folders as the list
+     stands now, filled as GoCheckAnswer.extra_folders is. Desktop main
+     passes them with --add-dir after extra_dirs, refuses the relaunch when
+     one is missing, and never asks the sidecar to put one back. An answer
+     without the field reads as an empty list. */
+  readonly extra_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
@@ -764,6 +793,16 @@ export const RECORDS_DELETE_CLEANUP_FAILED = 'records_delete_cleanup_failed';
    src/renderer/cowork/code/api.ts, reads the same header by its literal
    name. */
 export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The response
+   header that names the folder a refusal is about, percent-encoded since a
+   header carries only Latin-1: the sidecar encodes it as `_reason_headers`
+   in cowork/api/v1/endpoints/coding.py does, with quote(folder, safe="").
+   Save's 422 and the go check's and the relaunch's 409
+   extra_folder_unavailable carry it. Code's client
+   (src/renderer/cowork/code/api.ts) reads the same header by its literal
+   name. */
+export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
 
 /* Mirrored as RecordsDeleteRefusal in cowork-server's
    cowork/factory/contract.py: the `detail` of the records routes' refusals. */
@@ -1730,6 +1769,60 @@ export interface AgentViewAnswer {
 /* Mirrored in cowork/factory/contract.py; cowork/factory/start_box.py
    defines the request, proposal answer and receipt served at these routes. */
 export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
+   Project's extra folders, the folders outside the Project that its agents
+   may read and write, and PUT (Save) replaces the whole list. The go check
+   and the relaunch hand them to desktop main as `extra_folders`. */
+export const FACTORY_PROJECT_EXTRA_FOLDERS_PATH = '/api/v1/factory/projects/{project_id}/extra-folders';
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
+   folders one Project lists, and the longest path one may have. */
+export const EXTRA_FOLDERS_MAX = 16;
+export const EXTRA_FOLDER_MAX_CHARS = 1024;
+
+/* Mirrored as ExtraFolderRefusalCode in cowork-server's
+   cowork/factory/contract.py. Why Save refused a folder, in the order Save
+   checks each one. folder_not_absolute: empty, relative, holding NUL, or
+   longer than EXTRA_FOLDER_MAX_CHARS. folder_missing: the path doesn't exist
+   or can't be read. not_a_folder: the path isn't a folder.
+   inside_private_storage: Cowork's private storage, or a folder inside it,
+   other than the Library folder and the folders inside it.
+   contains_private_storage: a folder that holds Cowork's private storage,
+   such as the home folder. user_config_folder: the user's agent settings or
+   keys, a folder inside them, or one that holds them.
+   overlaps_project_folder: a Project's repository checkout or plain folder,
+   or the Factory worktrees folder, a folder inside one, or one that holds
+   one. unsupported_characters: the folder's resolved path holds *, ?, [, ]
+   or ", which a Codex · MindsHub engine can't be given. */
+export const EXTRA_FOLDER_REFUSAL_CODES = [
+  'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+  'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+] as const;
+export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The 422 `detail`
+   of a Save that refused a folder, which also names the code in
+   ERROR_CODE_HEADER and the folder in ERROR_FOLDER_HEADER. Save changed
+   nothing. */
+export interface ExtraFolderRefusalDetail {
+  readonly code: ExtraFolderRefusalCode;
+  /* The folder as the user sent it. */
+  readonly folder: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A Project's extra
+   folders: the resolved paths Save stored, in the user's order. A Project
+   with no list answers an empty one. */
+export interface ExtraFolders {
+  readonly project_id: string;
+  readonly folders: readonly string[];
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. Save's body, which
+   replaces the Project's whole list. */
+export interface ExtraFoldersWrite {
+  readonly folders: readonly string[];
+}
 /* cowork-server mirrors these routes and StartPrefill in
    cowork/factory/kind_pick_contract.py. */
 export const FACTORY_KIND_OF_WORK_PATH = '/api/v1/factory/kind-of-work';

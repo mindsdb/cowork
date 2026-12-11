@@ -732,7 +732,8 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      {showsUserMenu && !firstRun && (
+      {/* The gauge is the Cowork chat's usage, so Factory's rail draws none. */}
+      {showsUserMenu && !firstRun && !factoryRoute && (
         <div className={cn('sidebar-rail__group', railRevealed && 'sidebar-rail__group--reveal')} style={{ '--reveal-from': 5 }}>
           <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />
         </div>
@@ -1215,10 +1216,12 @@ export default function Sidebar({
             Hidden for now behind WORKSPACE_SELECTOR_ENABLED. */}
         {/* What is left of the allowance, or that the balance is paying, one
             click from the detail. Signed in only: there is no usage otherwise.
+            Not in Factory: the gauge is the Cowork chat's usage.
             Above the workspace control, which stays docked with the account row. */}
-        {/* The plan and its upgrade sit right above the usage they explain. */}
+        {/* The plan and its upgrade sit right above the usage they explain.
+            Factory keeps the plan line, which is the account's, without the gauge. */}
         {showsUserMenu && <SidebarPlanStatus />}
-        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
+        {showsUserMenu && !factoryRoute && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 

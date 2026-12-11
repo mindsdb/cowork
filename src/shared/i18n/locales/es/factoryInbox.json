@@ -70,7 +70,6 @@
     "openInSplit": "Abrir en vista dividida"
   },
   "workItems": "Elementos de trabajo",
-  "capture": "Capturar un pendiente (C)",
   "groups": {
     "needsYou": "Te necesitan",
     "inProgress": "En curso",
@@ -103,8 +102,7 @@
     "todo": "Pendiente",
     "done": "Hecho",
     "dropped": "Descartado",
-    "combined": "Combinado",
-    "inProgressWaitingFor": "En curso · esperando en su terminal {time}"
+    "combined": "Combinado"
   },
   "time": {
     "minutes": "{count} min",
@@ -137,7 +135,11 @@
     "header": "Cowork se cerró inesperadamente. Hora del cierre: {time}. {count, plural, one {# agente estaba abierto.} other {# agentes estaban abiertos.}}",
     "dismiss": "Descartar",
     "back": "De vuelta",
-    "backIdle": "De vuelta, inactivo"
+    "backIdle": "De vuelta, inactivo",
+    "extraFolder": "No pudo volver: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista y luego elige Reintentar.",
+    "retry": "Reintentar",
+    "projectSettings": "Configuración del proyecto",
+    "notBack": "{count, plural, one {Un agente no pudo volver} other {# agentes no pudieron volver}}"
   },
   "page": {
     "details": "Detalles",

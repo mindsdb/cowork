@@ -80,6 +80,15 @@ import {
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDER_MAX_CHARS,
+  EXTRA_FOLDER_REFUSAL_CODES,
+  EXTRA_FOLDERS_MAX,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  type ExtraFolderRefusalDetail,
+  type ExtraFolders,
+  type ExtraFoldersWrite,
+  type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
   ENGINE_PERMISSION_MODES,
@@ -183,7 +192,7 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
   type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -565,7 +574,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
     ]);
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
@@ -616,7 +625,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
       cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 },
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -710,6 +719,41 @@ describe('the factory launch contract with the sidecar', () => {
     expect(harnesses).toEqual([...HOSTED_HARNESSES]);
     expect(pattern).toBe(CODEX_CONVERSATION_ID_PATTERN.source);
     expect(shell).toBe(CODEX_START_LINE_SHELL);
+  }, 30_000);
+
+  it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
+    expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
+    expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
+      'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+      'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+    ]);
+    expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
+    for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');
+    expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* Save's bodies, each validated by the sidecar model that takes it, with
+     the route, the bounds, the refusal codes in Save's order and the folder
+     header read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's extra folders route, bounds, refusals and models", () => {
+    const listed = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', folders: ['/Users/me/notes', '/Users/me/prompts'] } satisfies ExtraFolders;
+    const write = { folders: ['/Users/me/notes'] } satisfies ExtraFoldersWrite;
+    const refused = { code: 'folder_missing', folder: 'notes' } satisfies ExtraFolderRefusalDetail;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused = json.load(sys.stdin)',
+      'for model, body in [(contract.ExtraFolders, listed), (contract.ExtraFoldersWrite, write), (contract.ExtraFolderRefusalDetail, refused)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([contract.FACTORY_PROJECT_EXTRA_FOLDERS_PATH, contract.EXTRA_FOLDERS_MAX, contract.EXTRA_FOLDER_MAX_CHARS,',
+      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -977,6 +1021,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      extra_folders: ['/Users/me/notes'],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -1875,15 +1920,20 @@ describe('the Agents list contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from typing import get_args',
-      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode',
-      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)]))',
+      'from cowork.factory.contract import SessionState',
+      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode, state_group',
+      'prompts = [s for s in get_args(SessionState) if s != "needs_you" and state_group(state=s) == "needs_you"]',
+      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)] + [prompts]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [groups, harnesses, causes, codes, lines] = JSON.parse(output) as string[][];
+    const [groups, harnesses, causes, codes, lines, prompts] = JSON.parse(output) as string[][];
     expect([...AGENT_GROUPS].sort()).toEqual(groups.sort());
     expect([...AGENT_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...WATCH_CAUSES].sort()).toEqual(causes.sort());
     expect([...WATCH_CODES].sort()).toEqual(codes.sort());
     expect([...LINE_CODES].sort()).toEqual(lines.sort());
+    /* A prompt the sidecar adds to its needs-you group would put a row under
+       Needs you with no line until the side bar learns to name it. */
+    expect([...TERMINAL_PROMPTS].sort()).toEqual(prompts.sort());
   }, 30_000);
 
   /* The window reads records_deleted off each row (inboxModel.ts). A field

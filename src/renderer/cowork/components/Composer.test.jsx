@@ -11,6 +11,8 @@ import { MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
 import { setDocsEnabled } from '../../lib/docsEnabled';
 import { fetchSkills } from '../api';
 import { reloadSkills } from '../lib/skillsStore';
+import { HubUsageContext } from '../lib/hubUsageContext';
+import { resetUsageBarDismissForTests } from '../lib/usageBarDismiss';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
@@ -57,7 +59,9 @@ vi.mock('../lib/analytics', async (importOriginal) => {
   return { ...actual, trackBillingOpened: analyticsSpies.trackBillingOpened };
 });
 
-const renderComposer = (overrides = {}) => {
+/* `hubUsage` is the usage App provides; null, the context's own default,
+   renders as if no provider were there. */
+const renderComposer = (overrides = {}, { hubUsage = null } = {}) => {
   const props = {
     onSend: vi.fn(),
     project: { name: 'general' },
@@ -70,7 +74,10 @@ const renderComposer = (overrides = {}) => {
   /* The "+ New project" modal calls useToastManager(), which throws outside a
      provider. The real tree always has one (App wraps AppCore), so the
      composer renders inside one here too. */
-  render(<Composer {...props} />, { wrapper: ToastProvider });
+  render(
+    <HubUsageContext.Provider value={hubUsage}><Composer {...props} /></HubUsageContext.Provider>,
+    { wrapper: ToastProvider },
+  );
   return props;
 };
 
@@ -1168,6 +1175,33 @@ describe('Composer — a caller\'s send rule', () => {
   it('keeps the usual rule without one: text is needed', () => {
     renderComposer();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  });
+});
+
+describe('Composer: the usage bar', () => {
+  /* A chat on MindsHub with 5% of the free allowance left and no balance,
+     which the bar warns about. */
+  const hubUsage = {
+    providerType: 'minds-cloud',
+    usage: {
+      reachable: true,
+      freeTokens: { limit: 100, remaining: 5, resetsAt: '2099-09-11T12:00:00Z' },
+      balance: null,
+      autoTopUp: null,
+    },
+  };
+  beforeEach(() => { resetUsageBarDismissForTests(); });
+
+  it('warns above the box by default', () => {
+    renderComposer({}, { hubUsage });
+    expect(screen.getByText('5% of your free allowance left.')).toBeInTheDocument();
+  });
+
+  it('draws no bar, and announces nothing, with hideUsage', () => {
+    renderComposer({ hideUsage: true }, { hubUsage });
+    expect(screen.getByRole('textbox')).toBeInTheDocument();
+    /* Neither the bar's title nor its announcement region. */
+    expect(screen.queryAllByText(/of your free allowance left/)).toEqual([]);
   });
 });
 

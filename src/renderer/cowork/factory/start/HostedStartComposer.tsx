@@ -360,7 +360,7 @@ export function HostedStartNotes({ start, agent, handoffAgent }: { start: Hosted
     {/* Setup's Retry runs the repository setup again; any other refusal's
         Retry is the Start click again. The spawn's checks show with the
         checks above. */}
-    {refusal && refusal.code !== 'checks' && refusal.code !== 'spawn_checks' && <LaunchRefusalNote refusal={refusal} agent={agent} harness={start.shownPick.harness}
+    {refusal && refusal.code !== 'checks' && refusal.code !== 'spawn_checks' && <LaunchRefusalNote refusal={refusal} agent={agent} harness={start.shownPick.harness} projectId={projectId ?? undefined}
       onRetry={canLaunch ? () => { void submit(refusal.code === 'setup_failed' ? 'retry' : undefined); } : undefined}
       onStartAnyway={canLaunch ? () => { void submit('start_anyway'); } : undefined} />}
     {error && <p role="alert">{error}</p>}

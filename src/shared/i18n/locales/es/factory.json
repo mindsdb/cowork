@@ -433,7 +433,29 @@
     "kindsDiffer": "{count, plural, one {# tipo difiere de tu configuración.} other {# tipos difieren de tu configuración.}}",
     "kindsLoading": "Cargando tipos de trabajo…",
     "kindsFailed": "No se pudieron cargar los tipos de trabajo de este proyecto.",
-    "editKinds": "Editar para este proyecto"
+    "editKinds": "Editar para este proyecto",
+    "extraFolders": {
+      "title": "Carpetas adicionales",
+      "lead": "Todos los agentes de este proyecto pueden leer y escribir en estas carpetas.",
+      "none": "No hay carpetas adicionales. Los agentes solo tienen sus árboles de trabajo.",
+      "loading": "Cargando las carpetas adicionales…",
+      "loadFailed": "No se pudieron cargar las carpetas adicionales de este proyecto.",
+      "add": "Agregar carpeta adicional",
+      "remove": "Quitar",
+      "removeFolder": "Quitar {folder}",
+      "warning": "Los agentes de Claude Code también leen su CLAUDE.md y sus reglas, y cargan sus skills, comandos, subagentes y los plugins que habilita su .claude/settings.json.",
+      "full": "Un proyecto admite como máximo {count} carpetas adicionales.",
+      "refusals": {
+        "folder_not_absolute": "{folder} no es una ruta completa a una carpeta. Vuelve a elegir la carpeta.",
+        "folder_missing": "{folder} no existe o Cowork no puede abrirla. Elige una carpeta de esta Mac.",
+        "not_a_folder": "{folder} es un archivo. Elige una carpeta.",
+        "inside_private_storage": "{folder} es la carpeta de datos de Cowork o una carpeta dentro de ella. Elige una carpeta propia.",
+        "contains_private_storage": "{folder} contiene la carpeta de datos de Cowork, así que los agentes podrían cambiar los datos de Cowork. Elige una carpeta más pequeña.",
+        "user_config_folder": "{folder} contiene la configuración o las claves de tus agentes, así que los agentes podrían cambiar lo que carga cada sesión. Elige otra carpeta.",
+        "overlaps_project_folder": "{folder} es, contiene o está dentro de la carpeta de un proyecto o de la carpeta de árboles de trabajo de Cowork. Los agentes trabajan ahí en sus propios árboles de trabajo. Elige otra carpeta.",
+        "unsupported_characters": "{folder} tiene un carácter que Cowork no puede pasar a sus agentes: * ? [ ] o \". Cambia el nombre de la carpeta o elige otra."
+      }
+    }
   },
   "health": {
     "title": "Estado",
@@ -581,7 +603,8 @@
       "auto": "modo automático",
       "dontAsk": "modo sin preguntar",
       "bypassPermissions": "omitir permisos"
-    }
+    },
+    "resumeExtraFolder": "No se pudo reanudar: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
   },
   "quitDialog": {
     "title": "¿Salir de Cowork?",
@@ -658,7 +681,10 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
-      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo."
+      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo.",
+      "extra_folder_unavailable": "Una de las carpetas adicionales de este proyecto falta, se movió o no se puede leer, así que {agent} no se inició.",
+      "extraFolderTitle": "Una carpeta adicional no está disponible: {folder}",
+      "extraFolderBody": "{agent} no puede iniciarse mientras esta carpeta falte o no se pueda usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
     },
     "failed": {
       "config_unreadable": "Cowork no pudo leer los permisos del agente",
@@ -676,8 +702,10 @@
       "branch_missing": "Cowork no creó la rama del elemento de trabajo antes de este inicio",
       "port_name_reserved": "un nombre de puerto del proyecto reemplazaría una variable que el agente necesita",
       "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara",
-      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia"
-    }
+      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia",
+      "extra_folder_unavailable": "una de las carpetas adicionales del proyecto falta, se movió o no se puede leer"
+    },
+    "projectSettings": "Configuración del proyecto"
   },
   "workspace": {
     "splitRight": "Dividir a la derecha",

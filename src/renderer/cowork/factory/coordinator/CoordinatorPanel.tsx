@@ -362,7 +362,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
       <SendQueueList sessionId={sessionId} session={writerSession(snapshot, sessionId)} className="factory-send-queue--panel shrink-0" />
-      <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta
+      <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
           <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}
@@ -452,7 +452,7 @@ function CoordinatorStartCard({ projectId, projectName, agent, pick, modelMeta, 
       <HostedStartNotes start={launcher} agent={agent} />
       {/* This card's own note shows a refusal it saw; the panel's shows one
          that came after an earlier card unmounted. */}
-      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} />}
+      {refused && !launcher.refusal && !launcher.busy && <LaunchRefusalNote refusal={refused} agent={agent} harness={launcher.shownPick.harness} projectId={projectId} />}
     </div>
   </>;
 }
