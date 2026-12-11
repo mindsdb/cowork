@@ -114,6 +114,9 @@ export function pathForRoute(route, activeTaskId, projectId, scheduleId) {
   if (route === 'projects') return projectId ? `/projects/${projectId}` : '/projects';
   // Nest detail under the list so `/scheduled` and `/scheduled/:id` share a prefix.
   if (route === 'schedule-detail') return scheduleId ? `/scheduled/${scheduleId}` : '/scheduled';
+  // A cloud conversation (ENG-4938) is read from the cloud and held in memory
+  // only, so it has no address of its own: the URL stays where it was.
+  if (route === 'cloud-run') return null;
   if (!route || route === 'home') return '/';
   return `/${ROUTE_SLUGS[route] || route}`;
 }

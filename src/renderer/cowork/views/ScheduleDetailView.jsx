@@ -109,6 +109,10 @@ export default function ScheduleDetailView({
   // (section) — opens Settings, where a run's limits are raised.
   onOpenSettings,
   agentLabel,
+  // A cloud task's page (ENG-4938) reads its runs from the cloud and edits it
+  // there, with the cloud's projects and connections.
+  fetchRuns = fetchScheduleRuns,
+  cloud = null,
 }) {
   const { t } = useTranslation('projects');
   const [runs, setRuns] = useState([]);
@@ -131,11 +135,11 @@ export default function ScheduleDetailView({
   useEffect(() => {
     if (!taskId) return;
     setLoadingRuns(true);
-    fetchScheduleRuns(taskId, { limit: 100 })
+    fetchRuns(taskId, { limit: 100 })
       .then((data) => setRuns(Array.isArray(data?.runs) ? data.runs : []))
       .catch(() => setRuns([]))
       .finally(() => setLoadingRuns(false));
-  }, [taskId, task?.lastRunAt, task?.running]);  // refresh when a run starts or reaches a terminal state
+  }, [taskId, task?.lastRunAt, task?.running, fetchRuns]);  // refresh when a run starts or reaches a terminal state
 
   // The server posts a run's result to Teams after the run ends, so its delivery
   // settles later: re-read quietly until it does, for a minute at most.
@@ -349,6 +353,7 @@ export default function ScheduleDetailView({
         modelMeta={modelMeta}
         connectors={connectors}
         agentLabel={agentLabel}
+        cloud={cloud}
       />
 
       <ConfirmModal

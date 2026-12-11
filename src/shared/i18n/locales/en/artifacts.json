@@ -599,7 +599,8 @@
     "bulkDeleteTitle": "{count, plural, one {Delete # artifact?} other {Delete # artifacts?}}",
     "bulkDeleteMessage": "Shared links stop working first, then the files are removed. This can't be undone.",
     "bulkDeleted": "{count, plural, one {Deleted # artifact.} other {Deleted # artifacts.}}",
-    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}"
+    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}",
+    "stoppedInCloud": "Stopped sharing. Only you can open it now."
   },
   "compare": {
     "refused": "This side was still working on its last turn, so it didn't get your message. It's back in the box below.",
@@ -941,5 +942,28 @@
       "was": "Was: {text}",
       "emptyText": "(empty)"
     }
+  },
+  "moveToCloud": {
+    "title": "Move to your MindsHub cloud?",
+    "body": "Publishing moves this artifact to your MindsHub cloud, so you can open and change it from anywhere. Files on this computer that it reads won't come along.",
+    "checking": "Checking what moves…",
+    "previewFailed": "Couldn't check what moves. You can still move it.",
+    "leftBehind": "{count, plural, one {This file won't come along:} other {These files won't come along:}}",
+    "localConnectors": "{count, plural, one {This connection is only on this computer:} other {These connections are only on this computer:}}",
+    "dontAskAgain": "Don't ask again",
+    "confirm": "Move to cloud",
+    "moving": "Moving…",
+    "errors": {
+      "alreadyInCloud": "This artifact is already in your cloud.",
+      "bundleRefused": "The cloud refused this artifact: {message}",
+      "signIn": "Sign in to MindsHub to move this artifact to your cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now. Nothing was moved.",
+      "unavailable": "This app has no MindsHub cloud to move to.",
+      "failed": "Couldn't move this artifact. {message}"
+    },
+    "bannerTitle": "{count, plural, one {You have # artifact published from this computer} other {You have # artifacts published from this computer}}",
+    "bannerBody": "Move them to your MindsHub cloud to open and change them from anywhere. Their links stay the same.",
+    "bannerMoveOne": "Move {title}",
+    "bannerDismiss": "Not now"
   }
 }

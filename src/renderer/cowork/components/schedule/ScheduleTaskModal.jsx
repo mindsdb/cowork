@@ -35,6 +35,11 @@ import { productName } from '../../../lib/deploymentBrand';
 import { host } from '../../../platform/host';
 import { askToNotify } from '../../hooks/useAutoPauseNotifications';
 import { useTranslation } from '../../../lib/i18n';
+import ProjectPlaceIcon from '../cloud/ProjectPlaceIcon';
+import LocationChoice, { LOCATION } from '../cloud/LocationChoice';
+import { CLOUD_STATE } from '../../lib/cloudErrors';
+import { showsCloud } from '../../lib/cloudAvailability';
+import { isCloudItem } from '../../lib/cloudItems';
 
 const FONT_BODY = 'var(--font-body)';
 
@@ -50,6 +55,12 @@ let teamsRouteMissing = false;
 // `handleSubmit` resolves it to `project_id: null` (server → general), and it
 // can't collide with a real project path.
 const NO_PROJECT = '__no_project__';
+
+// The Project select's value for a project: its path on this computer, its id
+// in the cloud, whose projects carry no path here (ENG-4938).
+const projectValue = (p) => p?.path || p?.id || '';
+const NO_ITEMS = Object.freeze([]);
+const NO_META = Object.freeze({});
 
 // The server's value for "run on the account's default models". A run whose
 // pinned model can't be served falls back to it.
@@ -92,16 +103,35 @@ export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
   initial = null,          // new schedule only: what to start from (startingForm)
-  projects = [],
-  models = [],
-  modelMeta = {},
-  connectors = [],         // the account's connections; a task can leave some out
+  projects: localProjects = [],
+  models: localModels = [],
+  modelMeta: localModelMeta = {},
+  connectors: localConnectors = [],  // the account's connections; a task can leave some out
   defaultProjectPath = '',
   busy = false,
   agentLabel,
+  // The person's cloud (useCloudSchedules), desktop only (ENG-4938): with it,
+  // a new task asks where it runs, and a cloud task uses the cloud's own
+  // projects, connections and model catalog.
+  cloud = null,
 }) {
   const { t } = useTranslation('projects');
   const isEdit = !!task;
+  const [location, setLocation] = useState(LOCATION.LOCAL);
+  const inCloud = isEdit ? isCloudItem(task) : location === LOCATION.CLOUD;
+  const askLocation = !isEdit && !!cloud && showsCloud(cloud.state);
+  const cloudUnavailableReason = cloud?.state === CLOUD_STATE.SIGNED_OUT
+    ? t('scheduleTaskModal.location.signInFirst')
+    : cloud?.state === CLOUD_STATE.UNREACHABLE ? t('scheduleTaskModal.location.unreachable') : '';
+  const projects = inCloud ? (cloud?.projects || NO_ITEMS) : localProjects;
+  // A cloud task picks from the cloud's own catalog (useCloudSchedules).
+  const models = inCloud ? (cloud?.models || NO_ITEMS) : localModels;
+  const modelMeta = inCloud ? (cloud?.modelMeta || NO_META) : localModelMeta;
+  const connectors = inCloud ? (cloud?.connectors || NO_ITEMS) : localConnectors;
+  // The projects an edited task's stored id resolves against. Not `projects`:
+  // that one follows the location choice, and switching it must not reset
+  // the form.
+  const hydrateProjects = task && isCloudItem(task) ? (cloud?.projects || NO_ITEMS) : localProjects;
   const displayName = productName(agentLabel);
   const cadenceOptions = CADENCE_OPTIONS.map(({ value, key }) => ({ value, label: t(`scheduleTaskModal.cadence.${key}`) }));
   const weekdayOptions = WEEKDAY_ORDER.map((d) => ({ value: String(d), label: weekdayName(d) }));
@@ -162,7 +192,8 @@ export default function ScheduleTaskModal({
       // The server keys the project association by `projectId` (a UUID) and
       // the form's Project select uses the project PATH as its value. Hydrate
       // by resolving the stored id back to a path via `projects` (ENG-1255).
-      const match = task.projectId ? projects.find((p) => p.id === task.projectId) : null;
+      const match = task.projectId ? hydrateProjects.find((p) => p.id === task.projectId) : null;
+      setLocation(isCloudItem(task) ? LOCATION.CLOUD : LOCATION.LOCAL);
       const timezone = usableZone(task.timezone);
       const at = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
         ? whenFromDate(task.nextRunAt, task.cadence || 'daily', timezone, task.recurrence)
@@ -170,7 +201,7 @@ export default function ScheduleTaskModal({
       setForm({
         title:       task.title || '',
         prompt:      task.prompt || '',
-        projectPath: match?.path || defaultProjectPath || NO_PROJECT,
+        projectPath: projectValue(match) || (isCloudItem(task) ? NO_PROJECT : defaultProjectPath) || NO_PROJECT,
         model:       task.model || DEFAULT_MODEL,
         deliverToTeams: !!task.deliverToTeams,
         disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
@@ -178,11 +209,23 @@ export default function ScheduleTaskModal({
         ...at,
       });
     } else {
+      // A new task starts on this computer: it may use local files.
+      setLocation(LOCATION.LOCAL);
       setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
     }
-  }, [open, task?.id, defaultProjectPath, projects, initial]);
+  }, [open, task?.id, defaultProjectPath, hydrateProjects, initial]);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  // The other side's projects and connections mean nothing here, so they reset.
+  const changeLocation = (next) => {
+    setLocation(next);
+    setForm((f) => ({
+      ...f,
+      projectPath: next === LOCATION.CLOUD ? NO_PROJECT : (defaultProjectPath || NO_PROJECT),
+      model: DEFAULT_MODEL,
+      disabledConnections: [],
+    }));
+  };
   // Switching zone keeps the clock time and day the user picked, so "9:00"
   // stays 9:00 and only the zone it's read in changes.
   const zoneOptions = useMemo(
@@ -237,7 +280,7 @@ export default function ScheduleTaskModal({
     // `projects`. The "No project" sentinel sends null (server → general).
     const projectMatch = form.projectPath === NO_PROJECT
       ? null
-      : projects.find((p) => p.path === form.projectPath);
+      : projects.find((p) => projectValue(p) === form.projectPath);
     const payload = {
       title:        form.title.trim() || form.prompt.trim().slice(0, 80),
       prompt:       form.prompt,
@@ -259,7 +302,7 @@ export default function ScheduleTaskModal({
       payload.enabled = true;
     }
     try {
-      await onSubmit(payload, task?.id || null, { runOnce });
+      await onSubmit(payload, task?.id || null, { runOnce, location: inCloud ? LOCATION.CLOUD : LOCATION.LOCAL });
       onClose?.();
     } catch (err) {
       reportError(err?.message || t('scheduleTaskModal.errorSave'));
@@ -282,11 +325,25 @@ export default function ScheduleTaskModal({
           ? t('scheduleTaskModal.editSubtitle')
           : host.isWeb
             ? t('scheduleTaskModal.createSubtitleWeb', { agent: displayName })
-            : t('scheduleTaskModal.createSubtitleDesktop', { agent: displayName })}
+            : inCloud
+              ? t('scheduleTaskModal.createSubtitleCloud', { agent: displayName })
+              : t('scheduleTaskModal.createSubtitleDesktop', { agent: displayName })}
         onClose={onClose}
       />
       <ModalBody padding="18px 20px">
         <div className="flex flex-col gap-[18px]">
+          {askLocation && (
+            <LocationChoice
+              value={inCloud ? LOCATION.CLOUD : LOCATION.LOCAL}
+              onChange={changeLocation}
+              label={t('scheduleTaskModal.location.label')}
+              localLabel={t('scheduleTaskModal.location.local')}
+              localDescription={t('scheduleTaskModal.location.localDescription')}
+              cloudLabel={t('scheduleTaskModal.location.cloud')}
+              cloudDescription={t('scheduleTaskModal.location.cloudDescription')}
+              cloudDisabledReason={cloudUnavailableReason}
+            />
+          )}
           <Field label={t('scheduleTaskModal.name')} optional>
             <Input
               value={form.title}
@@ -424,7 +481,13 @@ export default function ScheduleTaskModal({
                   // it from the real projects (which map 1:1 to the projects page).
                   { value: NO_PROJECT, label: t('scheduleCommon.noProject') },
                   { separator: true },
-                  ...projects.map((p) => ({ value: p.path, label: projectLabel(p) })),
+                  // A cloud task's projects are the cloud's: marked, since each side
+                  // can have a project of the same name (each has its own General).
+                  ...projects.map((p) => ({
+                    value: projectValue(p),
+                    label: projectLabel(p),
+                    ...(inCloud ? { icon: <ProjectPlaceIcon cloud size={13} /> } : {}),
+                  })),
                 ]}
               />
             </Field>

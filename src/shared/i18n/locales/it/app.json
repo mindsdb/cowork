@@ -283,5 +283,35 @@
   "deleteTasks": {
     "title": "{count, plural, one {Eliminare # attività?} other {Eliminare # attività?}}",
     "message": "La cronologia delle conversazioni e le celle di appunti di ogni attività verranno rimosse. L'operazione non può essere annullata."
+  },
+  "cloud": {
+    "label": "Cloud",
+    "inTheCloud": "Nel cloud",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Accedi per vedere il tuo cloud",
+    "signInBody": "Accedi a MindsHub per vedere qui cosa c'è nel tuo cloud. Tutto su questo computer continua a funzionare.",
+    "signIn": "Accedi",
+    "unreachableTitle": "Impossibile raggiungere il cloud MindsHub in questo momento",
+    "unreachableBody": "Tutto su questo computer continua a funzionare. Riprova tra un momento.",
+    "retry": "Riprova",
+    "run": {
+      "untitled": "Conversazione nel cloud",
+      "readOnly": "Sola lettura: viene eseguita nel tuo cloud MindsHub. Chiedi modifiche in Cowork nel browser.",
+      "stop": "Interrompi",
+      "stopping": "Interruzione…",
+      "stopFailed": "Impossibile interrompere questa esecuzione. Potrebbe essere ancora in corso nel cloud.",
+      "loading": "Caricamento dal tuo cloud…",
+      "loadFailed": "Impossibile caricare questa conversazione dal tuo cloud.",
+      "running": "Al lavoro…"
+    },
+    "projectInCloud": "Progetto nel cloud MindsHub",
+    "filter": {
+      "label": "Posizione",
+      "all": "Ovunque",
+      "local": "Questo computer",
+      "cloud": "Cloud",
+      "noMatch": "Nessun elemento corrisponde a questi filtri",
+      "clear": "Cancella filtri"
+    }
   }
 }

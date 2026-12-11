@@ -48,6 +48,7 @@ import {
   withArtifactCommentFlag,
   withArtifactVersion,
 } from './artifactPreviewUtils';
+import { isCloudItem } from '../../lib/cloudItems';
 
 const tr = (key) => i18n.t(key, { ns: 'artifacts' });
 
@@ -231,8 +232,13 @@ export async function loadHtmlPreview({
     // CDN scripts, web fonts and remote images (ENG-2818). Embedded content
     // needs no credential, a cross-origin URL must never get one, and the
     // desktop loopback injects it at the network layer.
-    const shouldNavigate = !canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())
-      || draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin());
+    // A cloud draft on the desktop (ENG-4938) is never navigated to: the
+    // desktop's cloud pass-through wants the window proof, which only the main
+    // window's fetch carries, so it is fetched and shown through srcdoc in the
+    // same sandboxed frame.
+    const cloudDraft = isCloudItem(artifact);
+    const shouldNavigate = !cloudDraft && (!canFetchDraftWithCredentials(rawUrl, host.getApiOrigin())
+      || draftNavigationIsAuthorized(host.isElectron, host.isLocalApiOrigin()));
     if (shouldNavigate) return result({ url: fetchUrl });
     // Org deployment: the forward-auth ingress in front of the drafts route
     // reads only `Authorization: Bearer`, which a frame navigation cannot
@@ -244,6 +250,8 @@ export async function loadHtmlPreview({
       throw new HtmlPreviewError(draftPreviewErrorMessage(e, tr('viewer.loadDraftFailed')), { cause: e, stage: 'draft' });
     }
     if (!doc.isHtml) {
+      // A frame can't fetch a cloud draft again, so there is no preview.
+      if (cloudDraft) throw new HtmlPreviewError(tr('viewer.loadDraftFailed'), { stage: 'draft' });
       // Expected only on Desktop (org mode offers .html here): the frame
       // fetches the URL again, which the loopback serves.
       return result({ url: fetchUrl });

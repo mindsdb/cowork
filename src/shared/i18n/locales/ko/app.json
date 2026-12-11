@@ -283,5 +283,35 @@
   "deleteTasks": {
     "title": "{count, plural, other {작업 #개를 삭제할까요?}}",
     "message": "대화 기록과 작업별 스크래치패드 셀이 삭제됩니다. 되돌릴 수 없습니다."
+  },
+  "cloud": {
+    "label": "클라우드",
+    "inTheCloud": "클라우드",
+    "orgSuffix": "· {org}",
+    "signInTitle": "로그인하여 클라우드 보기",
+    "signInBody": "MindsHub에 로그인하면 클라우드에 있는 항목을 여기에서 볼 수 있습니다. 이 컴퓨터의 모든 항목은 계속 작동합니다.",
+    "signIn": "로그인",
+    "unreachableTitle": "지금은 MindsHub 클라우드에 연결할 수 없습니다",
+    "unreachableBody": "이 컴퓨터의 모든 항목은 계속 작동합니다. 잠시 후 다시 시도하세요.",
+    "retry": "다시 시도",
+    "run": {
+      "untitled": "클라우드 대화",
+      "readOnly": "읽기 전용: MindsHub 클라우드에서 실행됩니다. 변경은 브라우저의 Cowork에서 요청하세요.",
+      "stop": "중지",
+      "stopping": "중지하는 중…",
+      "stopFailed": "이 실행을 중지하지 못했습니다. 클라우드에서 아직 실행 중일 수 있습니다.",
+      "loading": "클라우드에서 불러오는 중…",
+      "loadFailed": "클라우드에서 이 대화를 불러오지 못했습니다.",
+      "running": "작업 중…"
+    },
+    "projectInCloud": "MindsHub 클라우드의 프로젝트",
+    "filter": {
+      "label": "위치",
+      "all": "전체",
+      "local": "이 컴퓨터",
+      "cloud": "클라우드",
+      "noMatch": "이 필터와 일치하는 항목이 없습니다",
+      "clear": "필터 지우기"
+    }
   }
 }

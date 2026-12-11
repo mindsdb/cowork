@@ -55,6 +55,9 @@ import { useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../
 import { useDesktopOrgAudience } from '../../../hooks/useDesktopOrgAudience';
 import { isOrgSharingOn, isOwnerOnlyAccess } from '../../../lib/orgSharing';
 import { readArtifactAudience, readAudienceAnswer, readAudienceRequest } from '../../../lib/sharingContract';
+import { useCloud } from '../../../lib/cloudAvailability';
+import { isCloudItem } from '../../../lib/cloudItems';
+import { moveDialogSkipped, moveErrorKey, moveToCloud, publishMovesToCloud, setMoveDialogSkipped } from '../../../lib/moveToCloud';
 
 // Map the publish failures a user can act on (a missing Minds API key, an
 // artifact another account published, a share with everyone refused) to a
@@ -120,7 +123,15 @@ function savedNotice(r) {
 
 // `entry` is where the person opened sharing from, for the sharing events.
 export function usePublish(artifact, { onChange, enabled = false, entry = 'viewer' } = {}) {
-  const orgMode = useOrgMode();
+  // A cloud artifact on the desktop (ENG-4938) is addressed the way an org
+  // one is: by id, through the workspace routes, which then reach the cloud.
+  const orgMode = useOrgMode() || isCloudItem(artifact);
+  const cloud = useCloud();
+  // The move dialog's request: the publish it holds back until the person
+  // agrees to move the artifact to their cloud first. Null while not asking.
+  const [moveRequest, setMoveRequest] = useState(null);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [moveError, setMoveError] = useState(null);
   const [publishedUrl, setPublishedUrl] = useState(artifact?.publishedUrl || '');
   const [accessMode, setAccessMode] = useState(modeFromArtifact(artifact));
   const [accessPassword, setAccessPassword] = useState(artifact?.accessPassword || '');
@@ -297,11 +308,53 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
   const openReadPendingRef = useRef(false);
   const [readAgain, setReadAgain] = useState(0);
 
+  // Moves the artifact to the cloud, then publishes it there with the access
+  // asked for. The link a published one had is kept by the move.
+  const moveThenPublish = useCallback(async (access) => {
+    setPhase('publishing');
+    setError('');
+    setMoveError(null);
+    let moved = null;
+    try {
+      moved = await moveToCloud(artifact);
+      const r = await setArtifactAccess(moved, access);
+      const mode = r?.accessMode || access?.mode || 'public';
+      const next = { ...moved, publishedUrl: r?.url || moved.publishedUrl, accessMode: mode, accessProtected: mode === 'password', modified: false };
+      if (!publishedUrl) trackArtifactPublished(publishedPageId(r) || moved.id || '', mode);
+      setPublishedUrl(next.publishedUrl);
+      setAccessMode(mode);
+      setModified(false);
+      onChange?.(next);
+      return true;
+    } catch (e) {
+      setMoveError(e);
+      const { key, message } = moveErrorKey(e);
+      setError(i18n.t(`moveToCloud.errors.${key}`, { ns: 'artifacts', message }));
+      // Moved, but the cloud refused the share: it is a cloud artifact now.
+      if (moved) onChange?.(moved);
+      return false;
+    } finally {
+      setPhase('idle');
+    }
+  }, [artifact, publishedUrl, onChange]);
+
+
   // `access` is the payload `buildAccessPayload` makes, sent as is, so its
   // `notify` (the newly added people to email) reaches the server whichever
   // route carries it.
   const publish = useCallback(async (access, { approvedDatasources = [] } = {}) => {
     if (phase !== 'idle' || !canAct) return false;
+    // Signed in to a cloud on the desktop, a first publish moves the artifact
+    // there (lib/moveToCloud decides, in one place). Asks first unless the
+    // person said not to.
+    if (!publishedUrl && publishMovesToCloud({ cloudState: cloud.state, orgMode, artifact })) {
+      if (!moveDialogSkipped()) {
+        setMoveError(null);
+        setMoveRequest({ access });
+        return false;
+      }
+      return moveThenPublish(access);
+    }
     /* A read already in flight answers with the access from before this save,
        so it must not land after the save's answer and undo it. */
     ++refreshRequestRef.current;
@@ -402,7 +455,21 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     } finally {
       setPhase('idle');
     }
-  }, [phase, canAct, orgMode, targetPath, identityKey, publishedUrl, artifact, onChange, entry]);
+  }, [phase, canAct, orgMode, targetPath, identityKey, publishedUrl, artifact, onChange, entry, cloud.state, moveThenPublish]);
+
+  const confirmMove = async ({ dontAskAgain = false } = {}) => {
+    if (!moveRequest || moveBusy) return false;
+    if (dontAskAgain) setMoveDialogSkipped(true);
+    setMoveBusy(true);
+    try {
+      const ok = await moveThenPublish(moveRequest.access);
+      if (ok) setMoveRequest(null);
+      return ok;
+    } finally {
+      setMoveBusy(false);
+    }
+  };
+  const cancelMove = () => { if (!moveBusy) setMoveRequest(null); };
 
   // Publish changes: the draft goes live at the same link, with the access it
   // has. In MindsHub mode too (ENG-4595), through the workspace route.
@@ -699,6 +766,8 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     // from, for the Share panel's analytics.
     artifact, entry,
     publish, update, unpublish, refresh, loadVersions, activate,
+    // The move-to-cloud dialog's state (MoveToCloudDialog), desktop only.
+    moveRequest, moveBusy, moveError, confirmMove, cancelMove,
   };
 }
 

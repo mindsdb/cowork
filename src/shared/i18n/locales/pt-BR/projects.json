@@ -751,7 +751,7 @@
     "createTitle": "Agendar uma tarefa",
     "editSubtitle": "As alterações valem a partir da próxima execução.",
     "createSubtitleWeb": "{agent} executa isso sozinho, mesmo com esta aba fechada.",
-    "createSubtitleDesktop": "{agent} executa isso sozinho enquanto o MindsHub está aberto.",
+    "createSubtitleDesktop": "Neste computador, o {agent} executa isto sozinho enquanto o MindsHub está aberto.",
     "promptLabel": "O que o {agent} deve fazer?",
     "promptPlaceholder": "Peça ao {agent} para…",
     "when": "Quando",
@@ -790,6 +790,16 @@
     "saving": "Salvando…",
     "saveChanges": "Salvar alterações",
     "schedule": "Agendar",
+    "createSubtitleCloud": "Na nuvem do MindsHub, o {agent} executa isto no horário, mesmo com este computador desligado.",
+    "location": {
+      "label": "Onde isto deve ser executado?",
+      "local": "Este computador",
+      "localDescription": "É executada enquanto o app está aberto. Pode usar arquivos e conectores deste computador.",
+      "cloud": "Nuvem do MindsHub",
+      "cloudDescription": "É executada no horário, mesmo com este computador desligado. Usa seus projetos e conectores da nuvem.",
+      "signInFirst": "Entre no MindsHub para executar tarefas na nuvem.",
+      "unreachable": "Não é possível acessar a nuvem do MindsHub agora."
+    },
     "sendToTeams": "Enviar resultados para meu chat do Teams",
     "sendToTeamsHint": "A resposta de cada execução concluída vai para seu chat pessoal com {agent} no Teams.",
     "sendToTeamsNotConnected": "O Teams não está conectado, então os resultados não são enviados. Conecte o Microsoft Teams (Bot) em Conectar apps e dados."
@@ -805,7 +815,7 @@
     "deleteFailed": "Não foi possível excluir o agendamento.",
     "actionFailed": "A ação do agendamento falhou.",
     "title": "Tarefas agendadas",
-    "subtitleDesktop": "As tarefas agendadas são executadas enquanto o {product} está aberto. Se uma execução estava prevista enquanto ele estava fechado, o {agent} executa a mais recente dos últimos 7 dias quando ele reabrir.",
+    "subtitleDesktop": "As tarefas deste computador são executadas enquanto o {product} está aberto. Se uma execução estava prevista enquanto ele estava fechado, o {agent} executa a mais recente dos últimos 7 dias quando ele reabre.",
     "subtitleWeb": "As tarefas agendadas são executadas no servidor, mesmo com esta aba fechada. Se uma execução estava prevista enquanto o servidor estava fora do ar, o {agent} executa a mais recente dos últimos 7 dias quando ele voltar.",
     "scheduleTask": "Agendar tarefa",
     "searchPlaceholder": "Pesquisar tarefas agendadas",
@@ -820,7 +830,8 @@
     "emptyDescription": "Faça o {agent} repetir uma tarefa: um resumo às segundas, uma varredura de logs a cada hora, um retrato diário de KPIs.",
     "emptyAction": "Agende sua primeira tarefa",
     "needsAttention": "Precisam de atenção",
-    "everythingElse": "Todo o resto"
+    "everythingElse": "Todo o resto",
+    "subtitleDesktopWithCloud": "As tarefas deste computador são executadas enquanto o {product} está aberto. Se uma execução estava prevista enquanto ele estava fechado, o {agent} executa a mais recente dos últimos 7 dias quando ele reabre. As tarefas na nuvem são executadas no horário, mesmo com este computador desligado."
   },
   "scheduleDetail": {
     "runStatus": {
@@ -937,7 +948,18 @@
     "dropHint": "Documentos de referência, esquemas, exemplos — tudo o que o agente deve saber.",
     "cancel": "Cancelar",
     "creating": "Criando…",
-    "create": "Criar"
+    "create": "Criar",
+    "folderLabel": "Pasta",
+    "createdInCloud": "\"{name}\" foi criado na nuvem do MindsHub.",
+    "where": {
+      "label": "Onde este projeto deve ficar?",
+      "local": "Pasta local",
+      "localDescription": "Neste computador. Pode usar seus arquivos e conectores daqui.",
+      "cloud": "Nuvem",
+      "cloudDescription": "Na nuvem do MindsHub. Abra de qualquer dispositivo, e as tarefas na nuvem podem usá-lo.",
+      "signInFirst": "Entre no MindsHub para criar projetos na nuvem.",
+      "unreachable": "Não é possível acessar a nuvem do MindsHub agora."
+    }
   },
   "projectCard": {
     "untitledTask": "Tarefa sem título",
@@ -953,7 +975,8 @@
     "deleting": "Excluindo…",
     "sharedReadOnly": "Compartilhado com você · Somente leitura",
     "noActivity": "Ainda sem atividade",
-    "running": "{count} em andamento"
+    "running": "{count} em andamento",
+    "inCloud": "Na nuvem do MindsHub. Abre no seu navegador."
   },
   "sharedProjectFiles": {
     "unavailable": "Este projeto compartilhado não está disponível. O proprietário ou o operador pode ter removido o acesso.",

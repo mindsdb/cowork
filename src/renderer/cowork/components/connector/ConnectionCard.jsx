@@ -11,6 +11,8 @@ import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import CloudBadge from '../cloud/CloudBadge';
+import { isCloudItem } from '../../lib/cloudItems';
 import { publicAsset } from '../../../lib/publicAsset';
 
 const ACCESS_LABEL_KEYS = {
@@ -94,6 +96,8 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
      use (keeps Disconnect). Managed is left for a connection the operator
      provides, which no person created. */
   const managed = connection.managed === true;
+  // Saved in the person's cloud, shown on the desktop (ENG-4938).
+  const cloud = isCloudItem(connection);
   const shared = connection.shared === true;
   const badge = shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
   // An MCP connection's tool access, or the access the server reports for
@@ -123,8 +127,9 @@ function useConnectionSlots({ connection, onDelete, onModify, justConnected = fa
   return {
     leading: <ConnectionLogo engine={engine} label={title} custom={connection.custom} logoColor={connection.logo_color} />,
     title,
-    badges: connection.custom || badge || accessLabel ? (
+    badges: connection.custom || badge || accessLabel || cloud ? (
       <>
+        {cloud && <CloudBadge />}
         {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
         {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
         {accessLabel && (

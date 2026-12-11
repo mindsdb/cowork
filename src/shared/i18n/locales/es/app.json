@@ -283,5 +283,35 @@
   "deleteTasks": {
     "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
     "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
+  },
+  "cloud": {
+    "label": "Nube",
+    "inTheCloud": "En la nube",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Inicia sesión para ver tu nube",
+    "signInBody": "Inicia sesión en MindsHub para ver aquí lo que tienes en tu nube. Todo lo de esta computadora sigue funcionando.",
+    "signIn": "Iniciar sesión",
+    "unreachableTitle": "No se puede conectar con la nube de MindsHub ahora",
+    "unreachableBody": "Todo lo de esta computadora sigue funcionando. Vuelve a intentarlo en un momento.",
+    "retry": "Reintentar",
+    "run": {
+      "untitled": "Conversación en la nube",
+      "readOnly": "Solo lectura: esto se ejecuta en tu nube de MindsHub. Pide cambios en Cowork en el navegador.",
+      "stop": "Detener",
+      "stopping": "Deteniendo…",
+      "stopFailed": "No se pudo detener esta ejecución. Puede que siga en curso en la nube.",
+      "loading": "Cargando desde tu nube…",
+      "loadFailed": "No se pudo cargar esta conversación desde tu nube.",
+      "running": "Trabajando…"
+    },
+    "projectInCloud": "Proyecto en la nube de MindsHub",
+    "filter": {
+      "label": "Ubicación",
+      "all": "En todas partes",
+      "local": "Este equipo",
+      "cloud": "Nube",
+      "noMatch": "Nada coincide con estos filtros",
+      "clear": "Borrar filtros"
+    }
   }
 }

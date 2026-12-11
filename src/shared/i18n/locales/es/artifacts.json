@@ -599,7 +599,8 @@
     "bulkDeleteTitle": "{count, plural, one {¿Eliminar # artefacto?} other {¿Eliminar # artefactos?}}",
     "bulkDeleteMessage": "Primero dejan de funcionar los enlaces compartidos y después se eliminan los archivos. No se puede deshacer.",
     "bulkDeleted": "{count, plural, one {Se eliminó # artefacto.} other {Se eliminaron # artefactos.}}",
-    "bulkDeleteFailed": "No se pudieron eliminar {failed} de {total}: {message}"
+    "bulkDeleteFailed": "No se pudieron eliminar {failed} de {total}: {message}",
+    "stoppedInCloud": "Se dejó de compartir. Ahora solo tú puedes abrirlo."
   },
   "compare": {
     "refused": "Este lado aún trabajaba en su último turno, así que no recibió tu mensaje. Lo dejamos de nuevo en el cuadro de abajo.",
@@ -941,5 +942,28 @@
       "was": "Antes: {text}",
       "emptyText": "(vacío)"
     }
+  },
+  "moveToCloud": {
+    "title": "¿Mover a tu nube de MindsHub?",
+    "body": "Publicar mueve este artefacto a tu nube de MindsHub, para que puedas abrirlo y cambiarlo desde cualquier lugar. Los archivos de esta computadora que lee no se moverán.",
+    "checking": "Comprobando qué se mueve…",
+    "previewFailed": "No se pudo comprobar qué se mueve. Aun así puedes moverlo.",
+    "leftBehind": "{count, plural, one {Este archivo no se moverá:} other {Estos archivos no se moverán:}}",
+    "localConnectors": "{count, plural, one {Esta conexión solo está en esta computadora:} other {Estas conexiones solo están en esta computadora:}}",
+    "dontAskAgain": "No volver a preguntar",
+    "confirm": "Mover a la nube",
+    "moving": "Moviendo…",
+    "errors": {
+      "alreadyInCloud": "Este artefacto ya está en tu nube.",
+      "bundleRefused": "La nube rechazó este artefacto: {message}",
+      "signIn": "Inicia sesión en MindsHub para mover este artefacto a tu nube.",
+      "unreachable": "No se puede conectar con la nube de MindsHub ahora. No se movió nada.",
+      "unavailable": "Esta app no tiene una nube de MindsHub a la que moverlo.",
+      "failed": "No se pudo mover este artefacto. {message}"
+    },
+    "bannerTitle": "{count, plural, one {Tienes # artefacto publicado desde esta computadora} other {Tienes # artefactos publicados desde esta computadora}}",
+    "bannerBody": "Muévelos a tu nube de MindsHub para abrirlos y cambiarlos desde cualquier lugar. Sus enlaces no cambian.",
+    "bannerMoveOne": "Mover {title}",
+    "bannerDismiss": "Ahora no"
   }
 }

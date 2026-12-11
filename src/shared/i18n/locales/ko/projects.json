@@ -751,7 +751,7 @@
     "createTitle": "작업 예약",
     "editSubtitle": "변경 사항은 다음 실행부터 적용됩니다.",
     "createSubtitleWeb": "이 탭을 닫아도 {agent}이(가) 알아서 실행합니다.",
-    "createSubtitleDesktop": "MindsHub가 열려 있는 동안 {agent}이(가) 알아서 실행합니다.",
+    "createSubtitleDesktop": "이 컴퓨터에서는 MindsHub가 열려 있는 동안 {agent}이(가) 이 작업을 알아서 실행합니다.",
     "promptLabel": "{agent}이(가) 무엇을 할까요?",
     "promptPlaceholder": "{agent}에게 요청할 내용…",
     "when": "시기",
@@ -790,6 +790,16 @@
     "saving": "저장 중…",
     "saveChanges": "변경 사항 저장",
     "schedule": "예약",
+    "createSubtitleCloud": "MindsHub 클라우드에서는 이 컴퓨터가 꺼져 있어도 {agent}이(가) 이 작업을 제시간에 실행합니다.",
+    "location": {
+      "label": "어디에서 실행할까요?",
+      "local": "이 컴퓨터",
+      "localDescription": "앱이 열려 있는 동안 실행됩니다. 이 컴퓨터의 파일과 커넥터를 사용할 수 있습니다.",
+      "cloud": "MindsHub 클라우드",
+      "cloudDescription": "이 컴퓨터가 꺼져 있어도 제시간에 실행됩니다. 클라우드의 프로젝트와 커넥터를 사용합니다.",
+      "signInFirst": "클라우드에서 작업을 실행하려면 MindsHub에 로그인하세요.",
+      "unreachable": "지금은 MindsHub 클라우드에 연결할 수 없습니다."
+    },
     "sendToTeams": "결과를 내 Teams 채팅으로 보내기",
     "sendToTeamsHint": "완료된 각 실행의 답변이 Teams의 {agent}와의 개인 채팅으로 전송됩니다.",
     "sendToTeamsNotConnected": "Teams가 연결되어 있지 않아 결과가 전송되지 않습니다. 앱 및 데이터 연결에서 Microsoft Teams (Bot)를 연결하세요."
@@ -805,7 +815,7 @@
     "deleteFailed": "일정을 삭제하지 못했습니다.",
     "actionFailed": "일정 작업을 수행하지 못했습니다.",
     "title": "예약된 작업",
-    "subtitleDesktop": "예약된 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 예정된 실행이 있었다면, 다시 열 때 {agent}이(가) 지난 7일 중 가장 최근 회차를 실행합니다.",
+    "subtitleDesktop": "이 컴퓨터의 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 실행 예정이었던 작업이 있으면, 다시 열 때 {agent}이(가) 최근 7일 중 가장 최근 실행을 진행합니다.",
     "subtitleWeb": "예약된 작업은 이 탭을 닫아도 서버에서 실행됩니다. 서버가 다운된 동안 예정된 실행이 있었다면, 서버가 복구될 때 {agent}이(가) 지난 7일 중 가장 최근 회차를 실행합니다.",
     "scheduleTask": "작업 예약",
     "searchPlaceholder": "예약된 작업 검색",
@@ -820,7 +830,8 @@
     "emptyDescription": "{agent}에게 반복 작업을 맡겨 보세요. 월요일 요약, 매시간 로그 점검, 매일 KPI 스냅샷 등이 있습니다.",
     "emptyAction": "첫 작업 예약하기",
     "needsAttention": "확인 필요",
-    "everythingElse": "기타 모든 작업"
+    "everythingElse": "기타 모든 작업",
+    "subtitleDesktopWithCloud": "이 컴퓨터의 작업은 {product}이(가) 열려 있는 동안 실행됩니다. 닫혀 있는 동안 실행 예정이었던 작업이 있으면, 다시 열 때 {agent}이(가) 최근 7일 중 가장 최근 실행을 진행합니다. 클라우드 작업은 이 컴퓨터가 꺼져 있어도 제시간에 실행됩니다."
   },
   "scheduleDetail": {
     "runStatus": {
@@ -937,7 +948,18 @@
     "dropHint": "참고 문서, 스키마, 예시 등 에이전트가 알아야 할 모든 자료.",
     "cancel": "취소",
     "creating": "만드는 중…",
-    "create": "만들기"
+    "create": "만들기",
+    "folderLabel": "폴더",
+    "createdInCloud": "MindsHub 클라우드에 \"{name}\"을(를) 만들었습니다.",
+    "where": {
+      "label": "이 프로젝트를 어디에 둘까요?",
+      "local": "로컬 폴더",
+      "localDescription": "이 컴퓨터에 둡니다. 여기 있는 파일과 커넥터를 사용할 수 있습니다.",
+      "cloud": "클라우드",
+      "cloudDescription": "MindsHub 클라우드에 둡니다. 어떤 기기에서든 열 수 있고, 클라우드 작업에서도 사용할 수 있습니다.",
+      "signInFirst": "클라우드에 프로젝트를 만들려면 MindsHub에 로그인하세요.",
+      "unreachable": "지금은 MindsHub 클라우드에 연결할 수 없습니다."
+    }
   },
   "projectCard": {
     "untitledTask": "제목 없는 작업",
@@ -953,7 +975,8 @@
     "deleting": "삭제 중…",
     "sharedReadOnly": "나와 공유됨 · 읽기 전용",
     "noActivity": "아직 활동 없음",
-    "running": "{count}개 실행 중"
+    "running": "{count}개 실행 중",
+    "inCloud": "MindsHub 클라우드에 있습니다. 브라우저에서 열립니다."
   },
   "sharedProjectFiles": {
     "unavailable": "이 공유 프로젝트를 사용할 수 없습니다. 소유자나 운영자가 액세스 권한을 제거했을 수 있습니다.",

@@ -599,7 +599,8 @@
     "bulkDeleteTitle": "{count, plural, one {# Artefakt löschen?} other {# Artefakte löschen?}}",
     "bulkDeleteMessage": "Zuerst funktionieren geteilte Links nicht mehr, dann werden die Dateien entfernt. Das lässt sich nicht rückgängig machen.",
     "bulkDeleted": "{count, plural, one {# Artefakt gelöscht.} other {# Artefakte gelöscht.}}",
-    "bulkDeleteFailed": "{failed} von {total} konnten nicht gelöscht werden: {message}"
+    "bulkDeleteFailed": "{failed} von {total} konnten nicht gelöscht werden: {message}",
+    "stoppedInCloud": "Freigabe beendet. Jetzt können nur Sie es öffnen."
   },
   "compare": {
     "refused": "Diese Seite war noch mit ihrer letzten Runde beschäftigt und hat Ihre Nachricht daher nicht erhalten. Sie steht wieder im Feld unten.",
@@ -941,5 +942,28 @@
       "was": "Vorher: {text}",
       "emptyText": "(leer)"
     }
+  },
+  "moveToCloud": {
+    "title": "In Ihre MindsHub Cloud verschieben?",
+    "body": "Beim Veröffentlichen wird dieses Artefakt in Ihre MindsHub Cloud verschoben, damit Sie es von überall öffnen und ändern können. Dateien auf diesem Computer, die es liest, kommen nicht mit.",
+    "checking": "Prüfe, was verschoben wird…",
+    "previewFailed": "Konnte nicht prüfen, was verschoben wird. Sie können es trotzdem verschieben.",
+    "leftBehind": "{count, plural, one {Diese Datei kommt nicht mit:} other {Diese Dateien kommen nicht mit:}}",
+    "localConnectors": "{count, plural, one {Diese Verbindung gibt es nur auf diesem Computer:} other {Diese Verbindungen gibt es nur auf diesem Computer:}}",
+    "dontAskAgain": "Nicht mehr fragen",
+    "confirm": "In die Cloud verschieben",
+    "moving": "Wird verschoben…",
+    "errors": {
+      "alreadyInCloud": "Dieses Artefakt ist bereits in Ihrer Cloud.",
+      "bundleRefused": "Die Cloud hat dieses Artefakt abgelehnt: {message}",
+      "signIn": "Melden Sie sich bei MindsHub an, um dieses Artefakt in Ihre Cloud zu verschieben.",
+      "unreachable": "MindsHub Cloud ist gerade nicht erreichbar. Es wurde nichts verschoben.",
+      "unavailable": "Diese App hat keine MindsHub Cloud, in die verschoben werden kann.",
+      "failed": "Dieses Artefakt konnte nicht verschoben werden. {message}"
+    },
+    "bannerTitle": "{count, plural, one {Sie haben # Artefakt von diesem Computer veröffentlicht} other {Sie haben # Artefakte von diesem Computer veröffentlicht}}",
+    "bannerBody": "Verschieben Sie sie in Ihre MindsHub Cloud, um sie von überall zu öffnen und zu ändern. Ihre Links bleiben gleich.",
+    "bannerMoveOne": "{title} verschieben",
+    "bannerDismiss": "Nicht jetzt"
   }
 }

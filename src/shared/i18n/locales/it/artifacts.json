@@ -599,7 +599,8 @@
     "bulkDeleteTitle": "{count, plural, one {Eliminare # artefatto?} other {Eliminare # artefatti?}}",
     "bulkDeleteMessage": "Prima i link condivisi smettono di funzionare, poi i file vengono rimossi. L'operazione non può essere annullata.",
     "bulkDeleted": "{count, plural, one {# artefatto eliminato.} other {# artefatti eliminati.}}",
-    "bulkDeleteFailed": "Impossibile eliminare {failed} su {total}: {message}"
+    "bulkDeleteFailed": "Impossibile eliminare {failed} su {total}: {message}",
+    "stoppedInCloud": "Condivisione interrotta. Ora solo tu puoi aprirlo."
   },
   "compare": {
     "refused": "Questo lato stava ancora completando il turno precedente, quindi non ha ricevuto il tuo messaggio. Lo trovi di nuovo nella casella qui sotto.",
@@ -941,5 +942,28 @@
       "was": "Prima: {text}",
       "emptyText": "(vuoto)"
     }
+  },
+  "moveToCloud": {
+    "title": "Spostare nel tuo cloud MindsHub?",
+    "body": "La pubblicazione sposta questo artefatto nel tuo cloud MindsHub, così puoi aprirlo e modificarlo da qualsiasi luogo. I file di questo computer che legge non verranno spostati.",
+    "checking": "Verifica di cosa viene spostato…",
+    "previewFailed": "Impossibile verificare cosa viene spostato. Puoi comunque spostarlo.",
+    "leftBehind": "{count, plural, one {Questo file non verrà spostato:} other {Questi file non verranno spostati:}}",
+    "localConnectors": "{count, plural, one {Questa connessione esiste solo su questo computer:} other {Queste connessioni esistono solo su questo computer:}}",
+    "dontAskAgain": "Non chiedere più",
+    "confirm": "Sposta nel cloud",
+    "moving": "Spostamento…",
+    "errors": {
+      "alreadyInCloud": "Questo artefatto è già nel tuo cloud.",
+      "bundleRefused": "Il cloud ha rifiutato questo artefatto: {message}",
+      "signIn": "Accedi a MindsHub per spostare questo artefatto nel tuo cloud.",
+      "unreachable": "Impossibile raggiungere il cloud MindsHub in questo momento. Non è stato spostato nulla.",
+      "unavailable": "Questa app non ha un cloud MindsHub in cui spostarlo.",
+      "failed": "Impossibile spostare questo artefatto. {message}"
+    },
+    "bannerTitle": "{count, plural, one {Hai # artefatto pubblicato da questo computer} other {Hai # artefatti pubblicati da questo computer}}",
+    "bannerBody": "Spostali nel tuo cloud MindsHub per aprirli e modificarli da qualsiasi luogo. I loro link restano gli stessi.",
+    "bannerMoveOne": "Sposta {title}",
+    "bannerDismiss": "Non ora"
   }
 }

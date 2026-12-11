@@ -307,7 +307,9 @@
       "action": "Connecter votre première application"
     },
     "disconnectFailed": "Impossible de déconnecter",
-    "ok": "OK"
+    "ok": "OK",
+    "onThisComputer": "Sur cet ordinateur",
+    "inTheCloud": "Dans le cloud"
   },
   "utilities": {
     "title": "Utilitaire"
@@ -665,6 +667,20 @@
     "browserInstead": {
       "title": "Utiliser plutôt le navigateur",
       "help": "Aucune connexion : vous vous connectez à {name} en mode navigateur et le travail se fait là. Plus lent qu’une connexion."
+    },
+    "location": {
+      "label": "Local ou cloud ?",
+      "local": "Cet ordinateur",
+      "localDescription": "Atteint tout ce que cet ordinateur atteint, y compris localhost, le réseau de votre bureau et un VPN.",
+      "cloud": "Cloud",
+      "cloudDescription": "Enregistrée dans votre cloud MindsHub, pour les tâches dans le cloud, les artefacts dans le cloud et Cowork dans le navigateur.",
+      "notInCloud": "Pas encore disponible dans le cloud",
+      "signInFirst": "Connectez-vous à MindsHub pour enregistrer des connexions dans le cloud.",
+      "unreachable": "Impossible de joindre le cloud MindsHub pour le moment.",
+      "cloudHelp": "Le cloud se connecte depuis les serveurs de MindsHub, pas depuis votre ordinateur. Le service doit être accessible depuis internet : pas de localhost, d'adresses de réseau domestique ou de bureau, ni d'hôtes accessibles uniquement par VPN. Si votre base de données n'autorise que certaines adresses IP, ajoutez les adresses sortantes de MindsHub.",
+      "cloudHelpLabel": "Comment le cloud se connecte",
+      "addressRefused": "Le cloud n'a pas pu joindre cette adresse. Il se connecte depuis les serveurs de MindsHub et ne peut donc pas joindre localhost, des adresses de réseau domestique ou de bureau, ni des hôtes accessibles uniquement par VPN. Enregistrez plutôt cette connexion sur Cet ordinateur.",
+      "useThisComputer": "Utiliser Cet ordinateur"
     }
   },
   "legacyConnect": {

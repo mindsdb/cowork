@@ -288,3 +288,75 @@ export function unregisterPushDevice(token: string, options?: { timeoutMs?: numb
 export function reportContent(conversationId: string, messageId: string): Promise<{ id: string; status: "received" }>;
 
 export function reportArtifactContent(projectId: string, artifactId: string): Promise<{ id: string; status: "received" }>;
+
+// ─── Cowork Cloud through the desktop (ENG-4938) ───
+
+/** `${BASE}/cloud`: the desktop server's pass-through to the person's Cowork Cloud. */
+export const CLOUD_BASE: string;
+
+/** A cloud call's refusal, stamped with what it means (lib/cloudErrors.js). */
+export type CloudError = Error & {
+  status?: number;
+  code?: string | null;
+  cloudKind: 'unavailable' | 'signedOut' | 'unreachable' | 'routeNotAllowed' | 'refused' | null;
+};
+
+export interface DatasourceCapabilities {
+  manifestVersion: number;
+  datasources: Record<string, { methods: Record<string, { available: boolean }> }>;
+}
+
+/** The local screens' calls, against the cloud. Reads throw a CloudError rather than answer softly. */
+export const cloudApi: Readonly<{
+  fetchSchedules(): Promise<{ schedules?: unknown[] }>;
+  createSchedule(payload: Record<string, unknown>): Promise<{ id?: string } & Record<string, unknown>>;
+  updateSchedule(id: string, payload: Record<string, unknown>): Promise<unknown>;
+  deleteSchedule(id: string): Promise<unknown>;
+  pauseSchedule(id: string): Promise<unknown>;
+  resumeSchedule(id: string): Promise<unknown>;
+  runScheduleNow(id: string, options?: { trial?: boolean }): Promise<{ conversation_id?: string } | unknown>;
+  fetchScheduleRuns(id: string, options?: { limit?: number; strict?: boolean }): Promise<{ runs: unknown[] }>;
+  listDatasourceConnections(): Promise<unknown[]>;
+  createDatasourceConnection(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
+  getDatasourceConnection(connectionId: string | number): Promise<Record<string, unknown>>;
+  editDatasourceConnection(connectionId: string | number, payload: Record<string, unknown>, expectedRevision: unknown): Promise<Record<string, unknown>>;
+  deleteDatasourceConnection(connectionId: string | number): Promise<unknown>;
+  retryDatasourceValidation(connectionId: string | number): Promise<Record<string, unknown>>;
+  fetchProjects(): Promise<Array<{ id: string; name?: string; path?: string } & Record<string, unknown>>>;
+  /** Creates a project in the cloud: the cloud allocates its folder. */
+  createProject(name: string): Promise<{ id?: string; name?: string } & Record<string, unknown>>;
+  writeProjectFile(projectName: string, path: string, content: string): Promise<unknown>;
+  uploadProjectFiles(projectName: string, files: Iterable<File>): Promise<unknown>;
+  fetchArtifactsStrict(options?: { projectId?: string; projectPath?: string }): Promise<Array<Record<string, unknown>>>;
+  fetchConnector(id: string): Promise<Record<string, unknown>>;
+  fetchDatasourceCapabilities(): Promise<DatasourceCapabilities>;
+  /** Where a cloud project opens in the browser. */
+  fetchWebOrigin(): Promise<{ webOrigin: string }>;
+  /** The cloud's model catalog, for a cloud task's model picker. */
+  fetchRecommendedModels(opts?: { refresh?: boolean; scope?: 'all' | 'minds' }): Promise<RecommendedModels | null>;
+  /** A cloud run, read-only: its transcript (null when it can't be read). */
+  fetchSession(id: string, options?: { timeoutMs?: number }): Promise<({ id: string; messages: unknown[] } & Record<string, unknown>) | null>;
+  fetchInFlightStatus(conversationId: string, options?: { strict?: boolean; timeoutMs?: number }): Promise<{ in_flight: boolean; has_buffer: boolean; latest_seq: number }>;
+  cancelResponse(conversationId: string, options?: { reason?: string }): Promise<{ status: 'ok' | 'gone' | 'error' } & Record<string, unknown>>;
+  /** The run's live stream, through fetch. Returns the stream's abort handle. */
+  tailInFlight(conversationId: string, options?: Record<string, unknown>): unknown;
+  /** Deletes a cloud artifact (and takes its page down) on the cloud. */
+  deleteArtifact(artifact: Record<string, unknown>): Promise<{ status: 'deleted' }>;
+}>;
+
+export interface MoveToCloudPreview {
+  files: number;
+  bytes: number;
+  leftBehind: string[];
+  localConnectors: string[];
+  published: boolean;
+  link: string | null;
+}
+
+export function previewMoveArtifactToCloud(args: { projectId: string; artifactId: string }): Promise<MoveToCloudPreview>;
+
+export function moveArtifactToCloud(args: {
+  projectId: string;
+  artifactId: string;
+  cloudProjectId?: string | null;
+}): Promise<{ cloudProjectId: string; artifactId: string; slug: string; link: string | null }>;

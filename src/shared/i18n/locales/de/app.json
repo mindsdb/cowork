@@ -283,5 +283,35 @@
   "deleteTasks": {
     "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
     "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
+  },
+  "cloud": {
+    "label": "Cloud",
+    "inTheCloud": "In der Cloud",
+    "orgSuffix": "· {org}",
+    "signInTitle": "Melden Sie sich an, um Ihre Cloud zu sehen",
+    "signInBody": "Melden Sie sich bei MindsHub an, um hier zu sehen, was in Ihrer Cloud ist. Alles auf diesem Computer funktioniert weiter.",
+    "signIn": "Anmelden",
+    "unreachableTitle": "MindsHub Cloud ist gerade nicht erreichbar",
+    "unreachableBody": "Alles auf diesem Computer funktioniert weiter. Versuchen Sie es gleich noch einmal.",
+    "retry": "Erneut versuchen",
+    "run": {
+      "untitled": "Cloud-Unterhaltung",
+      "readOnly": "Nur lesen: Das läuft in Ihrer MindsHub Cloud. Änderungen fordern Sie in Cowork im Browser an.",
+      "stop": "Stoppen",
+      "stopping": "Wird gestoppt…",
+      "stopFailed": "Dieser Lauf konnte nicht gestoppt werden. Er läuft in der Cloud möglicherweise noch.",
+      "loading": "Wird aus Ihrer Cloud geladen…",
+      "loadFailed": "Diese Unterhaltung konnte nicht aus Ihrer Cloud geladen werden.",
+      "running": "Wird bearbeitet…"
+    },
+    "projectInCloud": "Projekt in der MindsHub-Cloud",
+    "filter": {
+      "label": "Speicherort",
+      "all": "Überall",
+      "local": "Dieser Computer",
+      "cloud": "Cloud",
+      "noMatch": "Nichts passt zu diesen Filtern",
+      "clear": "Filter zurücksetzen"
+    }
   }
 }

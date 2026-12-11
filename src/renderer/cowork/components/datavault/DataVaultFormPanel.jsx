@@ -22,7 +22,7 @@ import { TEST_DECLINED, TEST_ENDED, clearPendingTest, dropPendingTest, getPendin
 import { DataVaultForm } from './DataVaultForm';
 import { providerNameFromSpec } from './methodHero';
 import {
-  clearForm, getForm, patchForm, subscribe,
+  clearForm, getForm, patchForm, setForm, subscribe,
   getSelectedMethod, subscribeSelectedMethod, setSelectedMethod,
 } from './formStore';
 
@@ -35,6 +35,10 @@ import { trackDataSourceConnected } from '../../lib/analytics';
 
 import { submitDataVaultForm } from '../../api';
 import { useTranslation } from '../../../lib/i18n';
+import { cloudApi } from '../../api';
+import { isCloudAddressRefusal } from '../../lib/cloudErrors';
+import { CONNECTOR_LOCATION, specForLocation } from '../../lib/connectorLocation';
+import LocationChoice from '../cloud/LocationChoice';
 import { productName } from '../../../lib/deploymentBrand';
 
 // Ends a waiting connection test on the server, which otherwise keeps the
@@ -714,10 +718,30 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           name: userLabel || connectionName,
         });
         const edit = spec._datasource_edit;
-        const connection = edit
-          ? await editDatasourceConnection(edit.id, payload, edit.expectedRevision)
-          : await createDatasourceConnection(payload);
+        // Saved in the person's cloud from the desktop (ENG-4938): the same
+        // relay, reached through the cloud pass-through.
+        const calls = spec._cloud_target
+          ? cloudApi
+          : { editDatasourceConnection, createDatasourceConnection };
+        let connection;
+        try {
+          connection = edit
+            ? await calls.editDatasourceConnection(edit.id, payload, edit.expectedRevision)
+            : await calls.createDatasourceConnection(payload);
+        } catch (e) {
+          if (spec._cloud_target && isCloudAddressRefusal(e)) {
+            patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, status_text: '', form_error: t('dataVault.location.addressRefused'), _cloud_address_refused: true });
+            setBusy(false);
+            return;
+          }
+          if (spec._cloud_target && e?.cloudKind === 'signedOut') throw new Error(t('dataVault.location.signInFirst'), { cause: e });
+          if (spec._cloud_target && e?.cloudKind === 'unreachable') throw new Error(t('dataVault.location.unreachable'), { cause: e });
+          throw e;
+        }
         const state = describeConnectionState(connection);
+        // The cloud connects from MindsHub's servers, and its own check refused
+        // the address: say so plainly and offer This computer.
+        const addressRefused = spec._cloud_target && state.kind === 'failed' && isCloudAddressRefusal(connection);
         patchForm(conversationId, {
           // Without the form id the store treats this as a different form and
           // replaces the spec outright, which leaves a failed capture looking
@@ -727,7 +751,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           status_text: '',
           // `state.detail` is auth's own "validation failed", which is all it
           // stores; the hint is the only text that tells anyone what to change.
-          form_error: state.kind === 'failed' ? (state.hint || state.detail || state.title) : '',
+          form_error: state.kind === 'failed'
+            ? (addressRefused ? t('dataVault.location.addressRefused') : (state.hint || state.detail || state.title))
+            : '',
+          _cloud_address_refused: addressRefused,
           // A failed connection is already stored, so submitting the corrected
           // form again has to edit that one. Creating a second would earn a
           // duplicate-name refusal and leave the first sitting there failed.
@@ -1060,6 +1087,14 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             >
               {t('datasource.tryAgain')}
             </Button>
+            {spec._cloud_address_refused && spec._location_choice && (
+              <Button
+                onClick={() => setForm(conversationId, specForLocation(spec._location_choice, CONNECTOR_LOCATION.LOCAL))}
+                className="self-start"
+              >
+                {t('dataVault.location.useThisComputer')}
+              </Button>
+            )}
           </div>
         ) : (
           /* Normal / success / parse-error state — render the form as usual. */
@@ -1099,6 +1134,23 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                     {Ico.close ? Ico.close(12) : <span className="text-base leading-none">×</span>}
                   </button>
                 </Tooltip>
+              </div>
+            )}
+            {spec._location_choice && !spec._location_choice.locked && !spec._is_success && !spec._datasource_edit && (
+              <div className="mb-4">
+                <LocationChoice
+                  value={spec._location_choice.location}
+                  onChange={(next) => setForm(conversationId, specForLocation(spec._location_choice, next))}
+                  label={t('dataVault.location.label')}
+                  localLabel={t('dataVault.location.local')}
+                  localDescription={t('dataVault.location.localDescription')}
+                  cloudLabel={t('dataVault.location.cloud')}
+                  cloudDescription={t('dataVault.location.cloudDescription')}
+                  cloudDisabledReason={spec._location_choice.disabledReasonKey ? t(`dataVault.location.${spec._location_choice.disabledReasonKey}`) : ''}
+                  cloudHelp={t('dataVault.location.cloudHelp')}
+                  cloudHelpLabel={t('dataVault.location.cloudHelpLabel')}
+                  disabled={busy}
+                />
               </div>
             )}
             <DataVaultForm

@@ -599,7 +599,8 @@
     "bulkDeleteTitle": "{count, plural, other {#件のアーティファクトを削除しますか？}}",
     "bulkDeleteMessage": "共有リンクが無効になった後、ファイルが削除されます。元に戻すことはできません。",
     "bulkDeleted": "{count, plural, other {#件のアーティファクトを削除しました。}}",
-    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}"
+    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}",
+    "stoppedInCloud": "共有を停止しました。今はあなただけが開けます。"
   },
   "compare": {
     "refused": "この側は前のターンをまだ処理中だったため、メッセージを受け取っていません。メッセージは下の入力欄に戻してあります。",
@@ -941,5 +942,28 @@
       "was": "変更前: {text}",
       "emptyText": "（空）"
     }
+  },
+  "moveToCloud": {
+    "title": "MindsHub クラウドに移動しますか?",
+    "body": "公開すると、このアーティファクトは MindsHub クラウドに移動し、どこからでも開いて変更できるようになります。このコンピュータ上の読み込み先ファイルは一緒に移動しません。",
+    "checking": "移動する内容を確認しています…",
+    "previewFailed": "移動する内容を確認できませんでした。移動はできます。",
+    "leftBehind": "{count, plural, other {次のファイルは一緒に移動しません:}}",
+    "localConnectors": "{count, plural, other {次の接続はこのコンピュータにしかありません:}}",
+    "dontAskAgain": "今後確認しない",
+    "confirm": "クラウドに移動",
+    "moving": "移動しています…",
+    "errors": {
+      "alreadyInCloud": "このアーティファクトはすでにクラウドにあります。",
+      "bundleRefused": "クラウドがこのアーティファクトを受け付けませんでした: {message}",
+      "signIn": "このアーティファクトをクラウドに移動するには MindsHub にサインインしてください。",
+      "unreachable": "現在 MindsHub クラウドに接続できません。 何も移動されていません。",
+      "unavailable": "このアプリには移動先の MindsHub クラウドがありません。",
+      "failed": "このアーティファクトを移動できませんでした。{message}"
+    },
+    "bannerTitle": "{count, plural, other {このコンピュータから公開したアーティファクトが #件あります}}",
+    "bannerBody": "MindsHub クラウドに移動すると、どこからでも開いて変更できます。リンクは変わりません。",
+    "bannerMoveOne": "{title} を移動",
+    "bannerDismiss": "後で"
   }
 }

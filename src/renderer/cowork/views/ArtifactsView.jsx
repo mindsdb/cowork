@@ -10,7 +10,7 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 // List:      kit rows (ListGroup / ListItem) — icon · title · filename, then
 //            status · project · updated inline, ↗ and ⋯ shown at rest.
 
-import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
@@ -23,7 +23,7 @@ import { Checkbox } from '../components/ui/Checkbox';
 import { badgeVariants } from '../components/ui/Badge';
 import { cn } from '../lib/cn';
 import {
-  revealArtifact, unpublishArtifact, updateArtifact,
+  revealArtifact, unpublishArtifact, updateArtifact, cloudApi,
   publishTargetPath, artifactServeUrl, openArtifactFile,
 } from '../api';
 import { copyText } from '../lib/clipboard';
@@ -99,10 +99,23 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { forgetOpenCommentCount, useOpenCommentCounts } from '../hooks/useOpenCommentCounts';
 import i18n, { useTranslation } from '../../lib/i18n';
+import { useCloud, showsCloud } from '../lib/cloudAvailability';
+import { matchesLocation, useLocationFilter } from '../lib/locationFilter';
+import { isCloudItem } from '../lib/cloudItems';
+import { OriginChatContext } from '../lib/originChat';
+import { cloudMenuAllows, deleteCloudArtifact, stopSharingCloudArtifact } from '../lib/cloudArtifactActions';
+import { useCloudArtifacts } from '../hooks/useCloudArtifacts';
+import CloudBadge from '../components/cloud/CloudBadge';
+import ProjectPlaceIcon from '../components/cloud/ProjectPlaceIcon';
+import CloudSectionNotice from '../components/cloud/CloudSectionNotice';
+import MoveToCloudBanner from '../components/artifacts/MoveToCloudBanner';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'artifacts', ...vars });
 
 const EMPTY_ARTIFACTS = [];
+
+// A cloud card's menus offer the cloud's own actions (lib/cloudArtifactActions).
+const allowedFor = (artifact) => (it) => cloudMenuAllows(artifact, it);
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
@@ -286,7 +299,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
   /* Same open rules as the list row: the body opens the best destination, and
      ↗ opens the artifact outside the app. */
   const { target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
-  const orgMode = useOrgMode();
+  const orgMode = useOrgMode() || isCloudItem(artifact);
   const { t } = useTranslation('artifacts');
 
   const { hoverProps } = useRevealOnHover(isMenuOpen);
@@ -407,6 +420,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
             // A live app has no page link to report; its state line says what matters.
             pageBadge={!liveAppCard}
           />
+          {isCloudItem(artifact) && <CloudBadge />}
           <OpenCommentsCounter
             count={openComments}
             onOpen={target === 'preview' && onOpenComments ? () => onOpenComments(artifact) : null}
@@ -419,7 +433,7 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
 
       {/* Footer — project origin + last-updated, divided from the body. */}
       <div className="card__rail flex items-center gap-2 py-[9px] px-4">
-        <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
+        <ProjectPlaceIcon cloud={isCloudItem(artifact)} />
         {canOpenProject ? (
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
             <button
@@ -463,7 +477,9 @@ const fileToOpen = (artifact) => docPageTarget(artifact) || artifact;
 // How a row or a grid card opens. `liveAppAddress` is where an unpublished
 // live app runs (liveAppOpenAddress), '' while it isn't running.
 function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppAddress = '' } = {}) {
-  const orgMode = useOrgMode();
+  // A cloud artifact on the desktop is a cloud card: addressed by id, opened
+  // through its link or the viewer pointed at the cloud (ENG-4938).
+  const orgMode = useOrgMode() || isCloudItem(artifact);
   const toastManager = useToastManager();
   const published = !!artifact.publishedUrl;
   // In the browser the artifact's address is its HTTP serve URL, not a local
@@ -558,7 +574,7 @@ function ArtifactProject({ artifact, projects, onOpenProject }) {
   const canOpenProject = !!(projectMatch && typeof onOpenProject === 'function');
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <span className="inline-flex shrink-0 text-ink-4">{Ico.folder(14)}</span>
+      <ProjectPlaceIcon cloud={isCloudItem(artifact)} />
       {canOpenProject ? (
         <ItemActions className="min-w-0 shrink">
           <Tooltip content={t('artifactsView.openProject', { project: projectLabel(projectMatch) })}>
@@ -721,8 +737,10 @@ function rowMenuItems({ artifact, orgMode, liveApps = false, onOpen, onOpenShare
     },
   ]
     .filter(Boolean)
+    .filter(allowedFor(artifact))
     // Mode gate on top of each item's own condition — see lib/artifactActions.
-    .filter((it) => it.divider || isArtifactActionAvailable(it.id, {
+    // A cloud card's items were decided by cloudMenuAllows.
+    .filter((it) => it.divider || isCloudItem(artifact) || isArtifactActionAvailable(it.id, {
       orgMode,
       hasBridge: host.isElectron,
       published,
@@ -780,6 +798,7 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
             inlineChanges
             pageBadge={!liveAppCard}
           />
+          {isCloudItem(artifact) && <CloudBadge />}
           {openComments > 0 && target === 'preview' && onOpenComments && (
             <ItemActions>
               <OpenCommentsCounter count={openComments} onOpen={() => onOpenComments(artifact)} />
@@ -814,6 +833,8 @@ export default function ArtifactsView({
   // "Edit with agent" in a doc opened here: `{ artifact, message, docRequest }`.
   onEditDocWithAgent,
   onOpenConversation,
+  // (conversationId, artifact): a cloud artifact's conversation, read-only (ENG-4938).
+  onOpenCloudConversation,
   agentLabel = 'the agent',
   // True until the app's first artifacts fetch settles; shows skeletons.
   loading = false,
@@ -826,7 +847,15 @@ export default function ArtifactsView({
   // so its badge, hover and Access filter say (useArtifactAudiences).
   // A widget (ENG-4684) is input collected in the chat, not a deliverable:
   // cowork-server leaves it out of the list, and so does the page.
-  const deliverables = useMemo(() => cards.filter((a) => !isWidgetArtifact(a)), [cards]);
+  // Desktop with a MindsHub cloud (ENG-4938): the cloud's artifacts join the
+  // local drafts here, each with a Cloud label. Kept out of App's list, which
+  // also feeds counts and lookups by local path.
+  const cloud = useCloud();
+  const cloudArtifacts = useCloudArtifacts(cloud.state, { enabled: host.isElectron && !orgMode });
+  const deliverables = useMemo(
+    () => [...cards, ...cloudArtifacts.cards].filter((a) => !isWidgetArtifact(a)),
+    [cards, cloudArtifacts.cards],
+  );
   const { list } = useArtifactAudiencesState(deliverables, { enabled: orgMode });
   // Sections, where the org shares (as on the Skills page); one list elsewhere.
   // The teams tell an artifact shared with the org's default team, which
@@ -858,6 +887,14 @@ export default function ArtifactsView({
   // card leaves the list (e.g. after a delete).
   const [viewerPath, setViewerPath] = useState(null);
   const viewer = viewerPath ? list.find((a) => a.path === viewerPath) || null : null;
+  const viewerInCloud = isCloudItem(viewer);
+  // The app's own "Open chat" answers for local chats; a cloud card's chat is
+  // checked and opened in the cloud.
+  const originChat = useContext(OriginChatContext);
+  const cloudOriginChat = useMemo(() => ({
+    check: async (id) => ((await cloudApi.fetchSession(id)) ? 'ok' : 'unavailable'),
+    open: (id) => onOpenCloudConversation?.(id, viewer),
+  }), [onOpenCloudConversation, viewer]);
   // A new object each time a comments counter opens the viewer: it opens on
   // its Comments panel then (ArtifactViewer's commentsRequest), and as it
   // remembers otherwise.
@@ -914,7 +951,14 @@ export default function ArtifactsView({
   useCollectionShortcut(searchRef);
 
 
-  const updateOne = (updated) => onArtifactChanged?.(updated);
+  // A cloud card's change is the cloud's: read its list again rather than
+  // put it into App's local one.
+  // A local one that just moved there stays open in the viewer, as its cloud card.
+  const updateOne = (updated) => {
+    if (!isCloudItem(updated)) return onArtifactChanged?.(updated);
+    if (viewerPath) setViewerPath(updated.path);
+    return cloudArtifacts.refresh();
+  };
 
   const setBusy = (path, isBusy) => {
     setBusyPaths((prev) => {
@@ -956,6 +1000,21 @@ export default function ArtifactsView({
     if (!artifact?.path || busyPaths.has(artifact.path)) return;
     setBusy(artifact.path, true);
     setPhase(artifact.path, 'unpublishing');
+    if (isCloudItem(artifact)) {
+      // In the cloud, through the cloud's own access route; never the local server.
+      try {
+        await stopSharingCloudArtifact(artifact);
+        reportWithdrawal(artifact, { entry: 'list', before: shareSnapshot(artifact), leftLive: false });
+        await cloudArtifacts.refresh();
+        showToast({ kind: 'ok', message: t('artifactsView.stoppedInCloud') });
+      } catch (e) {
+        showToast({ kind: 'error', message: t('publish.errors.stopFailed', { message: String(e?.message || e) }) });
+      } finally {
+        setBusy(artifact.path, false);
+        setPhase(artifact.path, null);
+      }
+      return;
+    }
     try {
       const leftLive = stopSharingNotice(await unpublishArtifact(publishTargetPath(artifact)));
       reportWithdrawal(artifact, { entry: 'list', before: shareSnapshot(artifact), leftLive: !!leftLive });
@@ -1022,6 +1081,20 @@ export default function ArtifactsView({
     // without a phase the card sat there looking untouched for seconds and the
     // only feedback was the row vanishing at the end.
     setPhase(artifact.path, 'deleting');
+    if (isCloudItem(artifact)) {
+      // The cloud's own delete takes its page down too; never the local server.
+      try {
+        await deleteCloudArtifact(artifact);
+        reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact) });
+        await cloudArtifacts.refresh();
+        return { leftLive: '' };
+      } catch (e) {
+        setPhase(artifact.path, null);
+        return { error: e };
+      } finally {
+        setBusy(artifact.path, false);
+      }
+    }
     try {
       // A failed unpublish aborts and keeps the artifact.
       return await deleteArtifactWithPage(artifact, { orgMode, entry: 'list_delete' });
@@ -1089,7 +1162,10 @@ export default function ArtifactsView({
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
   };
+  // Location (ENG-4938): everything, this computer's, or the cloud's.
+  const where = useLocationFilter('artifacts', host.isElectron && !orgMode && showsCloud(cloud.state));
   const filters = [
+    where.facet,
     kinds.length > 1 && {
       id: 'type',
       label: t('artifactsView.filter.type'),
@@ -1139,11 +1215,11 @@ export default function ArtifactsView({
       ],
     },
   ].filter(Boolean);
-  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setAccessFilter('all'); setOwnerFilter('all'); };
+  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setAccessFilter('all'); setOwnerFilter('all'); where.reset(); };
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let out = (list || []).slice();
+    let out = (list || []).filter((a) => matchesLocation(a, where.value));
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
     if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
@@ -1172,7 +1248,7 @@ export default function ArtifactsView({
     });
     return out;
     // audienceChoiceOf reads orgMode and teams.
-  }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
+  }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams, where.value]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
   // since delete is the one bulk action here. Moving an artifact to another
@@ -1309,6 +1385,13 @@ export default function ArtifactsView({
           }}
           className="mx-8 mb-6"
         />
+      )}
+
+      {host.isElectron && !orgMode && (
+        <>
+          {where.showsCloud && <CloudSectionNotice state={cloud.state} className="mx-8 mb-4" onRetry={cloudArtifacts.refresh} />}
+          <MoveToCloudBanner artifacts={cards} cloudState={cloud.state} className="mx-8 mb-4" />
+        </>
       )}
 
       {(loading || total > 0) && (
@@ -1462,6 +1545,9 @@ export default function ArtifactsView({
           await deleteSelected(paths);
         }}
       />
+      {/* A cloud card's "Open chat" opens its cloud conversation, read-only
+          (ENG-4938), never a local one. */}
+      <OriginChatContext.Provider value={viewerInCloud ? cloudOriginChat : originChat}>
       <ArtifactViewer
         open={!!viewer && !isDocArtifact(viewer)}
         artifact={viewer}
@@ -1473,13 +1559,17 @@ export default function ArtifactsView({
         // The viewer closes once its card leaves the list, so a link the
         // delete left live is told here instead.
         onDelete={(_path, { notice } = {}) => { if (notice) showToast({ kind: 'warning', message: notice }); }}
-        onAddressWithAgent={onAddressWithAgent}
+        // A cloud card's changes are asked for in the cloud: no local chat.
+        onAddressWithAgent={viewerInCloud ? undefined : onAddressWithAgent}
         // No host chat here — the viewer asks which one a repair belongs to.
         resolveRepairConversation={resolveRepairConversation}
         // The viewer stays open while the agent works in the artifact's chat;
         // "Open in chat" goes there.
-        onOpenConversation={onOpenConversation}
+        onOpenConversation={viewerInCloud
+          ? (id) => onOpenCloudConversation?.(id, viewer)
+          : onOpenConversation}
       />
+      </OriginChatContext.Provider>
 
       {shareTarget && (
         <LiveAppShareDialog artifact={shareTarget} onClose={() => setShareTarget(null)} />
@@ -1642,7 +1732,7 @@ export default function ArtifactsView({
           // Same mode gate the list view's menu applies — see lib/artifactActions.
           // Note this menu marks its rule with `separator`, not `divider` like
           // rowMenuItems, so the pass-through key differs.
-          return items.filter((it) => it.separator || isArtifactActionAvailable(it.id, {
+          return items.filter(allowedFor(a)).filter((it) => it.separator || isCloudItem(a) || isArtifactActionAvailable(it.id, {
             orgMode,
             hasBridge: host.isElectron,
             published,

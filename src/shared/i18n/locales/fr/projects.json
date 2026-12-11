@@ -751,7 +751,7 @@
     "createTitle": "Planifier une tâche",
     "editSubtitle": "Les modifications s’appliquent dès la prochaine exécution.",
     "createSubtitleWeb": "{agent} l’exécute de lui-même, même si cet onglet est fermé.",
-    "createSubtitleDesktop": "{agent} l’exécute de lui-même tant que MindsHub est ouvert.",
+    "createSubtitleDesktop": "Sur cet ordinateur, {agent} exécute ceci tout seul tant que MindsHub est ouvert.",
     "promptLabel": "Que doit faire {agent} ?",
     "promptPlaceholder": "Demandez à {agent} de…",
     "when": "Quand",
@@ -790,6 +790,16 @@
     "saving": "Enregistrement…",
     "saveChanges": "Enregistrer",
     "schedule": "Planifier",
+    "createSubtitleCloud": "Dans le cloud MindsHub, {agent} exécute ceci à l'heure, même quand cet ordinateur est éteint.",
+    "location": {
+      "label": "Où exécuter cette tâche ?",
+      "local": "Cet ordinateur",
+      "localDescription": "S'exécute tant que l'app est ouverte. Peut utiliser les fichiers et connecteurs de cet ordinateur.",
+      "cloud": "Cloud MindsHub",
+      "cloudDescription": "S'exécute à l'heure, même quand cet ordinateur est éteint. Utilise vos projets et connecteurs du cloud.",
+      "signInFirst": "Connectez-vous à MindsHub pour exécuter des tâches dans le cloud.",
+      "unreachable": "Impossible de joindre le cloud MindsHub pour le moment."
+    },
     "sendToTeams": "Envoyer les résultats dans mon chat Teams",
     "sendToTeamsHint": "La réponse de chaque exécution terminée arrive dans votre chat personnel avec {agent} dans Teams.",
     "sendToTeamsNotConnected": "Teams n'est pas connecté, les résultats ne sont donc pas envoyés. Connectez Microsoft Teams (Bot) dans Connecter des apps et données."
@@ -805,7 +815,7 @@
     "deleteFailed": "Impossible de supprimer la planification.",
     "actionFailed": "L’action sur la planification a échoué.",
     "title": "Tâches planifiées",
-    "subtitleDesktop": "Les tâches planifiées s’exécutent tant que {product} est ouvert. Si une exécution était prévue pendant sa fermeture, {agent} lance la plus récente des 7 derniers jours à la réouverture.",
+    "subtitleDesktop": "Les tâches de cet ordinateur s'exécutent tant que {product} est ouvert. Si une exécution était prévue pendant qu'il était fermé, {agent} lance la plus récente des 7 derniers jours à sa réouverture.",
     "subtitleWeb": "Les tâches planifiées s’exécutent sur le serveur, même si cet onglet est fermé. Si une exécution était prévue pendant une indisponibilité du serveur, {agent} lance la plus récente des 7 derniers jours à son retour.",
     "scheduleTask": "Planifier une tâche",
     "searchPlaceholder": "Rechercher des tâches planifiées",
@@ -820,7 +830,8 @@
     "emptyDescription": "Demandez à {agent} de répéter une tâche : un récapitulatif du lundi, une revue des logs toutes les heures, un instantané quotidien des KPI.",
     "emptyAction": "Planifier votre première tâche",
     "needsAttention": "À traiter",
-    "everythingElse": "Tout le reste"
+    "everythingElse": "Tout le reste",
+    "subtitleDesktopWithCloud": "Les tâches de cet ordinateur s'exécutent tant que {product} est ouvert. Si une exécution était prévue pendant qu'il était fermé, {agent} lance la plus récente des 7 derniers jours à sa réouverture. Les tâches dans le cloud s'exécutent à l'heure, même quand cet ordinateur est éteint."
   },
   "scheduleDetail": {
     "runStatus": {
@@ -937,7 +948,18 @@
     "dropHint": "Documents de référence, schémas, exemples : tout ce que l’agent doit savoir.",
     "cancel": "Annuler",
     "creating": "Création…",
-    "create": "Créer"
+    "create": "Créer",
+    "folderLabel": "Dossier",
+    "createdInCloud": "« {name} » a été créé dans le cloud MindsHub.",
+    "where": {
+      "label": "Où ce projet doit-il se trouver ?",
+      "local": "Dossier local",
+      "localDescription": "Sur cet ordinateur. Peut utiliser vos fichiers et connecteurs ici.",
+      "cloud": "Cloud",
+      "cloudDescription": "Dans le cloud MindsHub. Ouvrez-le depuis n’importe quel appareil, et les tâches cloud peuvent l’utiliser.",
+      "signInFirst": "Connectez-vous à MindsHub pour créer des projets dans le cloud.",
+      "unreachable": "Impossible de joindre le cloud MindsHub pour le moment."
+    }
   },
   "projectCard": {
     "untitledTask": "Tâche sans titre",
@@ -953,7 +975,8 @@
     "deleting": "Suppression…",
     "sharedReadOnly": "Partagé avec vous · Lecture seule",
     "noActivity": "Aucune activité pour l’instant",
-    "running": "{count} en cours"
+    "running": "{count} en cours",
+    "inCloud": "Dans le cloud MindsHub. S’ouvre dans votre navigateur."
   },
   "sharedProjectFiles": {
     "unavailable": "Ce projet partagé n’est pas disponible. Son propriétaire ou l’opérateur a peut-être retiré l’accès.",

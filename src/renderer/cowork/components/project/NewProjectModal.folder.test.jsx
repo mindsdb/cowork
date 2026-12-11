@@ -32,6 +32,12 @@ vi.mock('../../../lib/orgMode', () => ({
   useOrgMode: () => orgMode.value,
 }));
 
+// No cloud here: the Local folder / Cloud choice has its own tests.
+vi.mock('../../lib/cloudAvailability', () => ({
+  useCloud: () => ({ state: 'unavailable', capabilities: null }),
+  showsCloud: () => false,
+}));
+
 import NewProjectModal from './NewProjectModal';
 import { ToastProvider } from '../ui/Toast';
 
@@ -214,32 +220,15 @@ describe('NewProjectModal folder selection', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('offers the desktop app in the browser instead of a folder picker', async () => {
+  it('asks for no location in the browser, where Cowork Cloud picks it', async () => {
     platform.isElectron = false;
     platform.isWeb = true;
     orgMode.value = true;
     open();
-    const choose = screen.getByRole('button', { name: /^Use an existing folder/ });
-    expect(choose).toHaveTextContent('Desktop');
-
-    fireEvent.click(choose);
-
-    expect(await screen.findByRole('dialog', { name: 'Use a folder on your computer in the Desktop app' })).toBeInTheDocument();
-    expect(platform.pickCodeFolder).not.toHaveBeenCalled();
-
-    // Not now returns to the form as it was, with no folder chosen.
-    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Desktop app/ })).toBeNull());
+    expect(screen.queryByText('Location')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Use an existing folder/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.createProject).toHaveBeenCalledWith('billing'));
-  });
-
-  it('offers nothing inside the mobile app', () => {
-    platform.isElectron = false;
-    platform.isWeb = true;
-    platform.isMobileShell = true;
-    open();
-    expect(screen.queryByRole('button', { name: /^Use an existing folder/ })).toBeNull();
   });
 
   it('is not offered in org mode, where the server refuses a path', () => {

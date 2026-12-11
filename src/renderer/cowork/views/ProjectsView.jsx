@@ -18,6 +18,8 @@ import SharedProjectFiles from '../components/project/SharedProjectFiles';
 import {
   PageHeader,
   FilterRow,
+  FilterMenu,
+  FilterChips,
   SearchInput,
   SortPill,
   ViewToggle,
@@ -36,6 +38,11 @@ import { Button, Menu, Tooltip } from '../components/ui';
 import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
+import { useOrgMode } from '../../lib/orgMode';
+import { useCloud, showsCloud } from '../lib/cloudAvailability';
+import { LOCATION_FILTER, matchesLocation, useLocationFilter } from '../lib/locationFilter';
+import { isCloudItem } from '../lib/cloudItems';
+import { useCloudProjects, cloudProjectUrl } from '../hooks/useCloudProjects';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
@@ -84,6 +91,13 @@ function writePinned(set) {
   }
 }
 
+// The key a project is pinned under: a shared one by id, a cloud one by its
+// cloud id (a local project can have the same name), a local one by name.
+function pinKeyOf(project) {
+  if (isCloudItem(project)) return `cloud:${project.id}`;
+  return project.shared ? project.id : project.name;
+}
+
 function usePinnedProjects() {
   const [pinned, setPinned] = useState(() => readPinned());
   useEffect(() => {
@@ -108,7 +122,11 @@ function usePinnedProjects() {
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
 function timestampOfProject(project, tasks) {
-  if (project?.shared) return Date.parse(project.modified_at || '') || 0;
+  // Neither a shared nor a cloud project matches this computer's tasks, which
+  // can name a local project of the same name.
+  if (project?.shared || isCloudItem(project)) {
+    return Date.parse(project.modified_at || project.updated_at || '') || 0;
+  }
   const list = (tasks || []).filter((t) =>
     t.projectName === project?.name || t.projectPath === project?.path,
   );
@@ -159,9 +177,9 @@ function sortOptions(t) {
   ];
 }
 
-function ProjectsCounts({ search, total, filtered, pinnedCount }) {
+function ProjectsCounts({ search, total, filtered, pinnedCount, narrowed = false }) {
   const { t } = useTranslation('projects');
-  const filterActive = (search || '').trim().length > 0;
+  const filterActive = narrowed || (search || '').trim().length > 0;
   const countText = filterActive
     ? t('projectsView.counts.filtered', { filtered, total })
     : t('projectsView.counts.total', { count: total });
@@ -684,6 +702,22 @@ export default function ProjectsView({
   // the Share button, only when the server says who can see each project.
   const sharingState = useSharingCapabilities();
   const sharingOn = isProjectSharingOn(sharingState.capabilities, projects);
+
+  // Desktop with a MindsHub cloud (ENG-4938): the cloud's projects join this
+  // computer's, each marked, and open in the browser. Never in org mode, where
+  // the list already is the cloud's.
+  const orgMode = useOrgMode();
+  const cloud = useCloud();
+  const cloudProjects = useCloudProjects(cloud.state, { enabled: host.isElectron && !orgMode });
+  // Location: everything, this computer's projects, or the cloud's.
+  const where = useLocationFilter('projects', host.isElectron && !orgMode && showsCloud(cloud.state));
+  const locationFilters = [where.facet].filter(Boolean);
+  const locationFiltered = where.value !== LOCATION_FILTER.ALL;
+  const { t: tApp } = useTranslation('app');
+  const allProjects = useMemo(
+    () => (cloudProjects.projects.length ? [...projects, ...cloudProjects.projects] : projects),
+    [projects, cloudProjects.projects],
+  );
   const orgName = useSharingOrgName(sharingOn);
   const teams = useMindsHubTeams(sharingOn).teams;
   const ownerIds = useMemo(() => (sharingOn ? [...new Set(projects
@@ -777,6 +811,12 @@ export default function ProjectsView({
   );
 
   const handleOpen = (project) => {
+    // A cloud project has no screen on the desktop: it opens in Cowork in the browser.
+    if (isCloudItem(project)) {
+      const url = cloudProjectUrl(cloudProjects.webOrigin, project);
+      if (url) host.openExternal(url);
+      return;
+    }
     onSelectProject?.(project);
     setDetailProject(project);
   };
@@ -840,13 +880,13 @@ export default function ProjectsView({
   // Filter + sort, with pinned items always at the top.
   const visibleProjects = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let list = [...projects];
+    let list = allProjects.filter((p) => matchesLocation(p, where.value));
     // Label OR slug: searching only the slug loses the project the user
     // can see in the list (ENG-1676).
     if (q) list = list.filter((p) => projectMatches(p, q));
 
     const ts = (p) => timestampOfProject(p, tasks);
-    const taskCountOf = (p) => p.shared ? 0 : (tasks || []).filter((t) =>
+    const taskCountOf = (p) => (p.shared || isCloudItem(p)) ? 0 : (tasks || []).filter((t) =>
       t.projectName === p.name || t.projectPath === p.path,
     ).length;
 
@@ -863,10 +903,10 @@ export default function ProjectsView({
     });
 
     // Pinned to top, preserving relative sort within each group.
-    const pinnedList   = list.filter((p) => pinned.has(p.shared ? p.id : p.name));
-    const unpinnedList = list.filter((p) => !pinned.has(p.shared ? p.id : p.name));
+    const pinnedList   = list.filter((p) => pinned.has(pinKeyOf(p)));
+    const unpinnedList = list.filter((p) => !pinned.has(pinKeyOf(p)));
     return [...pinnedList, ...unpinnedList];
-  }, [projects, tasks, search, sort, pinned]);
+  }, [allProjects, tasks, search, sort, pinned, where.value]);
 
   // The signed-in person, so their own projects read "Created by you". Read
   // only when a project carries who made it.
@@ -877,11 +917,11 @@ export default function ProjectsView({
     project: p,
     tasks,
     scheduled,
-    pinned: pinned.has(p.shared ? p.id : p.name),
+    pinned: pinned.has(pinKeyOf(p)),
     editing: !p.shared && editingProjectName === p.name,
     deleting: isDeleting(p),
     onOpen: handleOpen,
-    onTogglePin: (proj, next) => togglePin(proj.shared ? proj.id : proj.name, next),
+    onTogglePin: (proj, next) => togglePin(pinKeyOf(proj), next),
     onMenuOpen: (proj, rect) => setMenuFor({ project: proj, rect }),
     onRenameSubmit: (next) => handleRenameSubmit(p.name, next),
     onRenameCancel: handleRenameCancel,
@@ -990,7 +1030,7 @@ export default function ProjectsView({
         // the spacing immune to whatever the body below decides to do.
       />
 
-      {(loading || projects.length > 0) && (
+      {(loading || allProjects.length > 0) && (
         <FilterRow
           search={
             <SearchInput
@@ -1000,14 +1040,17 @@ export default function ProjectsView({
               placeholder={t('projectsView.searchPlaceholder')}
             />
           }
+          filter={locationFilters.length > 0 ? <FilterMenu filters={locationFilters} /> : undefined}
+          chips={locationFilters.length > 0 ? <FilterChips filters={locationFilters} onClear={where.reset} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions(t)} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
           counts={loading ? null : (
             <ProjectsCounts
+              narrowed={locationFiltered}
               search={search}
-              total={projects.length}
+              total={allProjects.length}
               filtered={visibleProjects.length}
-              pinnedCount={visibleProjects.filter((p) => pinned.has(p.name)).length}
+              pinnedCount={visibleProjects.filter((p) => pinned.has(pinKeyOf(p))).length}
             />
           )}
         />
@@ -1015,10 +1058,12 @@ export default function ProjectsView({
 
       <CollectionState
         loading={loading}
-        total={projects.length}
+        total={allProjects.length}
         shown={visibleProjects.length}
         query={search}
-        onClear={() => setSearch('')}
+        onClear={() => { setSearch(''); where.reset(); }}
+        noMatchTitle={locationFiltered ? tApp('cloud.filter.noMatch') : undefined}
+        clearLabel={locationFiltered ? tApp('cloud.filter.clear') : undefined}
         // The skeleton takes the loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
         skeletonClassName={effectiveView === 'grid' ? GRID_CLASS : LIST_CLASS}
@@ -1065,12 +1110,12 @@ export default function ProjectsView({
         open={!!menuFor}
         anchorRect={menuFor?.rect}
         project={menuFor?.project}
-        pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
+        pinned={menuFor ? pinned.has(pinKeyOf(menuFor.project)) : false}
         isReserved={isReservedProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
         onOpen={handleOpen}
         onRename={handleRenameStart}
-        onTogglePin={(proj, next) => togglePin(proj.shared ? proj.id : proj.name, next)}
+        onTogglePin={(proj, next) => togglePin(pinKeyOf(proj), next)}
         onReveal={host.isWeb ? undefined : handleReveal}
         onDelete={(proj) => onDeleteProject?.(proj)}
       />

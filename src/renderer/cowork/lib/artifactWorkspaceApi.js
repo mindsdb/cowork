@@ -4,6 +4,12 @@ import { host } from '../../platform/host';
 import { artifactIdentity } from './artifactIdentity';
 import { trackingSettingsBody } from './trackingSettings';
 import i18n from '../../lib/i18n';
+import { isCloudItem } from './cloudItems';
+import { asCloudError } from './cloudErrors';
+
+// A cloud artifact on the desktop (ENG-4938) is the same route through the
+// desktop's cloud pass-through: `${BASE}/cloud/artifacts/…`.
+const CLOUD_PREFIX = '/cloud';
 
 const tr = (key, vars) => i18n.t(`messages.artifactWorkspaceApi.${key}`, { ns: 'projects', ...vars });
 
@@ -14,7 +20,7 @@ function artifactRef(artifact) {
   return {
     artifactId,
     projectRef: String(projectRef),
-    base: `/artifacts/workspace/${encodeURIComponent(projectRef)}/${encodeURIComponent(artifactId)}`,
+    base: `${isCloudItem(artifact) ? CLOUD_PREFIX : ''}/artifacts/workspace/${encodeURIComponent(projectRef)}/${encodeURIComponent(artifactId)}`,
   };
 }
 
@@ -23,7 +29,10 @@ async function request(path, options = {}) {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
   });
-  if (!response.ok) throw await failure(response);
+  if (!response.ok) {
+    const error = await failure(response);
+    throw path.startsWith(`${CLOUD_PREFIX}/`) ? asCloudError(error) : error;
+  }
   if (response.status === 204) return { ok: true };
   return response.json();
 }

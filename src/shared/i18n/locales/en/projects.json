@@ -751,7 +751,7 @@
     "createTitle": "Schedule a task",
     "editSubtitle": "Changes apply from the next run.",
     "createSubtitleWeb": "{agent} runs this on its own, even with this tab closed.",
-    "createSubtitleDesktop": "{agent} runs this on its own while MindsHub is open.",
+    "createSubtitleDesktop": "On this computer, {agent} runs this on its own while MindsHub is open.",
     "promptLabel": "What should {agent} do?",
     "promptPlaceholder": "Ask {agent} to…",
     "when": "When",
@@ -790,6 +790,16 @@
     "saving": "Saving…",
     "saveChanges": "Save changes",
     "schedule": "Schedule",
+    "createSubtitleCloud": "In MindsHub cloud, {agent} runs this on time, even when this computer is off.",
+    "location": {
+      "label": "Where should this run?",
+      "local": "This computer",
+      "localDescription": "Runs while the app is open. Can use files and connectors on this computer.",
+      "cloud": "MindsHub cloud",
+      "cloudDescription": "Runs on time, even when this computer is off. Uses your cloud projects and connectors.",
+      "signInFirst": "Sign in to MindsHub to run tasks in the cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now."
+    },
     "sendToTeams": "Send results to my Teams chat",
     "sendToTeamsHint": "Each completed run's answer goes to your personal chat with {agent} in Teams.",
     "sendToTeamsNotConnected": "Teams isn't connected, so results aren't sent. Connect Microsoft Teams (Bot) in Connect Apps and Data."
@@ -805,7 +815,7 @@
     "deleteFailed": "Could not delete schedule.",
     "actionFailed": "Schedule action failed.",
     "title": "Scheduled Tasks",
-    "subtitleDesktop": "Scheduled tasks run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens.",
+    "subtitleDesktop": "Tasks on this computer run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens.",
     "subtitleWeb": "Scheduled tasks run on the server, even with this tab closed. If a run was due while the server was down, {agent} runs the latest one from the last 7 days when it's back.",
     "scheduleTask": "Schedule task",
     "searchPlaceholder": "Search scheduled tasks",
@@ -820,7 +830,8 @@
     "emptyDescription": "Have {agent} repeat a task — a Monday digest, an hourly log sweep, a daily KPI snapshot.",
     "emptyAction": "Schedule your first task",
     "needsAttention": "Needs attention",
-    "everythingElse": "Everything else"
+    "everythingElse": "Everything else",
+    "subtitleDesktopWithCloud": "Tasks on this computer run while {product} is open. If a run was due while it was closed, {agent} runs the latest one from the last 7 days when it reopens. Cloud tasks run on time, even when this computer is off."
   },
   "scheduleDetail": {
     "runStatus": {
@@ -937,7 +948,18 @@
     "dropHint": "Reference docs, schemas, examples — anything the agent should know about.",
     "cancel": "Cancel",
     "creating": "Creating…",
-    "create": "Create"
+    "create": "Create",
+    "folderLabel": "Folder",
+    "createdInCloud": "Created \"{name}\" in MindsHub cloud.",
+    "where": {
+      "label": "Where should this project live?",
+      "local": "Local folder",
+      "localDescription": "On this computer. Can use your files and connectors here.",
+      "cloud": "Cloud",
+      "cloudDescription": "In MindsHub cloud. Open it from any device, and cloud tasks can use it.",
+      "signInFirst": "Sign in to MindsHub to create projects in the cloud.",
+      "unreachable": "Can't reach MindsHub cloud right now."
+    }
   },
   "projectCard": {
     "untitledTask": "Untitled task",
@@ -953,7 +975,8 @@
     "deleting": "Deleting…",
     "sharedReadOnly": "Shared with you · Read only",
     "noActivity": "No activity yet",
-    "running": "{count} running"
+    "running": "{count} running",
+    "inCloud": "In MindsHub cloud. Opens in your browser."
   },
   "sharedProjectFiles": {
     "unavailable": "This shared project is unavailable. Its owner or operator may have removed access.",
