@@ -211,7 +211,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
+import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, zdrRecheckWait, zdrRecheckWanted, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
@@ -2307,9 +2307,10 @@ function AppCore() {
     const scheduleRecheck = (delay, failed, gen) => {
       clearTimeout(recheck);
       recheck = setTimeout(async () => {
+        const scope = zdrScopeRef.current;
+        if (!zdrRecheckWanted(zdrLatchRef.current, scope, scope)) return;
         readVoiceStatus();
         const startedAt = Date.now();
-        const scope = zdrScopeRef.current;
         const data = await fetchRecommendedModels({ refresh: true, scope: REFRESH_SCOPE.minds });
         if (data) {
           noteZdrRead(data.routing, startedAt, scope);
@@ -2318,7 +2319,7 @@ function AppCore() {
             return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
           });
         }
-        if (disposed || gen !== generation) return;
+        if (disposed || gen !== generation || !zdrRecheckWanted(zdrLatchRef.current, scope, zdrScopeRef.current)) return;
         const latch = data ? releaseZdrLatch(zdrLatchRef.current, data.routing, startedAt, scope) : zdrLatchRef.current;
         if (!latch) return;
         const early = zdrRecheckWait(latch, Date.now());

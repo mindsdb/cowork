@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ZDR_CACHE_MS, ZDR_RECHECK_RETRY_MS, ZDR_RECHECK_TRIES, ZDR_RECHECK_MS, bindZdrLatch, isVoiceZdrOff, isZdrRefusal, latchZdr, nextZdrRecheck, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, releaseZdrLatch,
-  setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRecheckWait, zdrRefusalNotice,
+  setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRecheckWait, zdrRecheckWanted, zdrRefusalNotice,
 } from './zdrVoice';
 
 const ON = { mode: 'off', zdr: true, zdrState: 'on' };
@@ -150,6 +150,22 @@ describe('zdrRecheckWait', () => {
   it('waits on nothing with no latch, or once ZDR was seen on', () => {
     expect(zdrRecheckWait(null, 5000)).toBe(0);
     expect(zdrRecheckWait({ ...latchZdr('u1:org1', 1000), onSeenAt: 2000 }, 5000)).toBe(0);
+  });
+});
+
+describe('zdrRecheckWanted', () => {
+  const latch = latchZdr('u1:org1', 1000);
+
+  it('goes on while the latch holds for the account and org the read started for', () => {
+    expect(zdrRecheckWanted(latch, 'u1:org1', 'u1:org1')).toBe(true);
+    expect(zdrRecheckWanted(latchZdr(null, 1000), 'signed-out', 'signed-out')).toBe(true);
+  });
+
+  it('stops after a sign-out or org switch, or once the latch is gone', () => {
+    expect(zdrRecheckWanted(latch, 'u1:org1', 'u1:org2')).toBe(false);
+    expect(zdrRecheckWanted(latch, 'u1:org1', 'signed-out')).toBe(false);
+    expect(zdrRecheckWanted(latch, 'u1:org2', 'u1:org2')).toBe(false);
+    expect(zdrRecheckWanted(null, 'u1:org1', 'u1:org1')).toBe(false);
   });
 });
 

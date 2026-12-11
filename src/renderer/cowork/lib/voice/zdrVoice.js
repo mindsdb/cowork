@@ -75,6 +75,12 @@ export function zdrRecheckWait(latch, now) {
   return Math.max(0, latch.refusedAt + ZDR_RECHECK_MS - now);
 }
 
+/** Whether a re-check still has work: its latch holds for the account and org now, and that is the
+    one the read started for. A sign-out or org switch stops it. */
+export function zdrRecheckWanted(latch, scopeAtStart, scopeNow) {
+  return zdrLatchHolds(latch, scopeNow) && scopeAtStart === scopeNow;
+}
+
 // A re-check that couldn't read settings tries again, a few times, a little later each time.
 export const ZDR_RECHECK_TRIES = 4;
 export const ZDR_RECHECK_RETRY_MS = 30_000;
