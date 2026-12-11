@@ -8,7 +8,7 @@ import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/
 import { builtinSkillName } from '../../lib/skillAdaptContract';
 import {
   keepMySkillAndSync, resetSkillAndSync, useSkills,
-  type CoworkSkill, type SkillAdaptation, type SkillUpdate,
+  type CoworkSkill, type SkillAdaptation, type SkillAdaptationState, type SkillUpdate,
 } from '../../lib/skillsStore';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -19,8 +19,22 @@ function isAdapted(skill: CoworkSkill): skill is AdaptedSkill {
   return skill.adaptation != null;
 }
 
+/* The copies that need a decision come first: Update available, then a thin
+   version whose built-in changed. Each state lists its copies by name. */
+const STATE_ORDER: Record<SkillAdaptationState, number> = { update_available: 0, source_changed: 1, up_to_date: 2 };
+
 // The review shows the diff only; nothing here picks lines.
 const ignoreSelection = () => {};
+
+/* The update's hunks without the unified diff's `---` and `+++` file lines,
+   because the dialog's title already names the one file, SKILL.md. The diff's
+   final newline goes too: the diff view would draw it as an empty line. */
+export function hunksOnly(diff: string): string {
+  const lines = diff.replace(/\n$/, '').split('\n');
+  const firstHunk = lines.findIndex((line) => line.startsWith('@@'));
+  if (firstHunk === -1) return lines.join('\n');
+  return lines.filter((line, index) => index >= firstHunk || !(line.startsWith('--- ') || line.startsWith('+++ '))).join('\n');
+}
 
 interface ReviewUpdateDialogProps {
   skill: AdaptedSkill;
@@ -62,7 +76,7 @@ function ReviewUpdateDialog({ skill, busy, failed, onKeep, onClose }: ReviewUpda
           ) : !update ? (
             <p role="status">{t('workPicks.copies.reviewLoading')}</p>
           ) : update.diff !== null ? (
-            <DiffPatchView patch={update.diff} onSelectionChange={ignoreSelection} />
+            <DiffPatchView patch={hunksOnly(update.diff)} onSelectionChange={ignoreSelection} />
           ) : (
             <>
               <p>{t('workPicks.copies.reviewNoDiff')}</p>
@@ -157,7 +171,8 @@ export function AdaptedSkillsCard() {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const { skills } = useSkills();
-  const adapted = (skills ?? []).filter(isAdapted);
+  const adapted = (skills ?? []).filter(isAdapted)
+    .sort((a, b) => STATE_ORDER[a.adaptation.state] - STATE_ORDER[b.adaptation.state] || a.label.localeCompare(b.label));
   return (
     <section className="work-picks-copies" aria-labelledby={titleId}>
       <h3 id={titleId}>{t('workPicks.copies.title')}</h3>

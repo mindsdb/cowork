@@ -59,9 +59,9 @@ export function FactorySkillView({ label, onBack, onEditInSkillsLibrary, titleId
         <Badge variant="default" size="md">{t('view.kind')}</Badge>
         <span>{t('view.source', { skill: displayName })}</span>
       </div>
-      <h1 id={headingId} className="m-0 break-words text-2xl font-semibold leading-[1.3] text-ink">{displayName}</h1>
+      <h1 id={headingId} className="m-0 break-words text-[24px] font-semibold leading-[1.3] tracking-[-0.01em] text-ink">{displayName}</h1>
       {state === 'found' && <>
-        <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-solid border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2"
+        <div className="flex flex-wrap items-center gap-2.5 rounded-[9px] border border-solid border-line-2 bg-surface-2 px-3 py-2 text-[12.5px] text-ink-2"
           data-testid="skill-read-only">
           <span className="min-w-0 flex-[1_1_16rem]">
             {canAdapt ? t('view.adaptNote')

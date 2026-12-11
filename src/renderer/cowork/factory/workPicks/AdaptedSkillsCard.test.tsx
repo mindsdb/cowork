@@ -27,7 +27,7 @@ vi.mock('./api', async (importOriginal) => ({
 }));
 vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: [] }) } }));
 
-import { AdaptedSkillsCard } from './AdaptedSkillsCard';
+import { AdaptedSkillsCard, hunksOnly } from './AdaptedSkillsCard';
 import { FactoryKindsPane } from './FactoryKindsPane';
 
 const PATCH = [
@@ -37,6 +37,7 @@ const PATCH = [
   ' ## Steps',
   '-Run the tests once.',
   '+Run the tests twice.',
+  '',
 ].join('\n');
 
 function adapted(label: string, adaptation: Omit<SkillAdaptation, 'adaptedFrom' | 'current'>): CoworkSkill {
@@ -68,6 +69,13 @@ describe('Your copies in Kinds of work', () => {
     const table = await screen.findByRole('table', { name: 'Kinds of work' });
     expect(table.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getAllByRole('listitem').map((item) => item.getAttribute('aria-label')))
+      .toEqual(['small-fix', 'kickoff-ticket', 'debug', 'review-own-pr']);
+  });
+
+  it('lists the copies that need a decision first, then by name within each state', () => {
+    store.skills = [review, debug, kickoff, plain, smallFix];
+    render(<AdaptedSkillsCard />);
+    expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label')))
       .toEqual(['small-fix', 'kickoff-ticket', 'debug', 'review-own-pr']);
   });
 
@@ -133,6 +141,12 @@ describe('Your copies in Kinds of work', () => {
     const diff = await within(dialog).findByRole('table', { name: 'File diff' });
     expect(within(diff).getByText('+Run the tests twice.')).toBeInTheDocument();
     expect(within(diff).getByText('-Run the tests once.')).toBeInTheDocument();
+    // The hunks only: the title names the file, so the `---` and `+++` lines stay out.
+    expect(within(diff).getByText('@@ -1,2 +1,2 @@')).toBeInTheDocument();
+    expect(within(diff).queryByText('--- a/SKILL.md')).toBeNull();
+    expect(within(diff).queryByText('+++ b/SKILL.md')).toBeNull();
+    // The hunk and its three lines; the diff's final newline draws no empty line.
+    expect(within(diff).getAllByRole('row')).toHaveLength(4);
     expect(writes.update).toHaveBeenCalledExactlyOnceWith('small-fix');
     // The footer's Close, beside the header's X.
     expect(within(dialog).getByText('Close', { selector: 'button' })).toBeInTheDocument();
@@ -140,6 +154,11 @@ describe('Your copies in Kinds of work', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Keep mine' }));
     expect(writes.keepMine).toHaveBeenCalledExactlyOnceWith('small-fix');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps every line from the first hunk on, a line that reads like a file header included', () => {
+    expect(hunksOnly('--- a/SKILL.md\n+++ b/SKILL.md\n@@ -1 +1 @@\n--- a rule\n+++ a rule\n')).toBe('@@ -1 +1 @@\n--- a rule\n+++ a rule');
+    expect(hunksOnly('no hunks here')).toBe('no hunks here');
   });
 
   it("shows the built-in's text now when the version copied isn't kept", async () => {

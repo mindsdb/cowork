@@ -22,7 +22,7 @@ export interface AdaptSkillDialogProps {
 }
 
 // One choice in the Adapt dialog's box: the dot, then its title and hint.
-const CHOICE_ROW = 'flex w-full items-start gap-2.5 p-3 text-left';
+const CHOICE_ROW = 'flex w-full items-start gap-2 text-left';
 
 /* Mounted only while it shows, so each open starts on the thin choice. */
 export function AdaptSkillDialog({ skill, onClose, onContinue }: AdaptSkillDialogProps) {
@@ -36,24 +36,24 @@ export function AdaptSkillDialog({ skill, onClose, onContinue }: AdaptSkillDialo
       <ModalBody>
         <div className="grid gap-3">
           <p className="s-body m-0">{t('skills.adapt.keepsName', { name })}</p>
-          {/* The two choices are rows of one bordered box. */}
-          <div className="overflow-hidden rounded-lg border border-solid border-line">
+          {/* The two choices sit in one bordered box. */}
+          <div className="rounded-[10px] border border-solid border-line bg-surface px-3 py-2.5">
             <RadioGroup
-              className="grid"
+              className="grid gap-2.5"
               aria-labelledby={titleId}
               value={form}
               onValueChange={(next) => setForm(next === 'copy' ? 'copy' : 'thin')}
             >
               <Radio value="thin" size="sm" className={CHOICE_ROW}>
-                <span className="grid gap-0.5">
-                  <strong className="font-body text-[13px] font-semibold text-ink">{t('skills.adapt.thin')}</strong>
-                  <small className="font-body text-[12px] text-ink-3">{t('skills.adapt.thinHint')}</small>
+                <span className="grid">
+                  <strong className="font-body text-[13px] font-normal leading-[1.55] text-ink">{t('skills.adapt.thin')}</strong>
+                  <small className="font-body text-[12px] leading-[1.55] text-ink-3">{t('skills.adapt.thinHint')}</small>
                 </span>
               </Radio>
-              <Radio value="copy" size="sm" className={`${CHOICE_ROW} border-0 border-t border-solid border-line`}>
-                <span className="grid gap-0.5">
-                  <strong className="font-body text-[13px] font-semibold text-ink">{t('skills.adapt.copy')}</strong>
-                  <small className="font-body text-[12px] text-ink-3">{t('skills.adapt.copyHint')}</small>
+              <Radio value="copy" size="sm" className={CHOICE_ROW}>
+                <span className="grid">
+                  <strong className="font-body text-[13px] font-normal leading-[1.55] text-ink">{t('skills.adapt.copy')}</strong>
+                  <small className="font-body text-[12px] leading-[1.55] text-ink-3">{t('skills.adapt.copyHint')}</small>
                 </span>
               </Radio>
             </RadioGroup>
