@@ -14,10 +14,10 @@ import { useTranslation } from '../../../lib/i18n';
 // motion (tokens zeroed) makes the entrance instant.
 // `modes` defaults to Home's task modes; the Compare screen passes its own
 // examples so both surfaces share one pill.
-export default function TaskModePills({ onPick, modes = TASK_MODES, collapsible = false, label: labelProp }) {
+export default function TaskModePills({ onPick, modes = TASK_MODES, label: labelProp }) {
   const { t } = useTranslation('chat');
   const label = labelProp ?? t('taskModes.pillsAriaLabel');
-  const pills = (
+  return (
     <div
       className="task-mode-pills mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
       role="group"
@@ -44,12 +44,5 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, collapsible 
         </button>
       ))}
     </div>
-  );
-  if (!collapsible) return pills;
-  return (
-    <details className="mobile-home-starters">
-      <summary>{label}</summary>
-      {pills}
-    </details>
   );
 }

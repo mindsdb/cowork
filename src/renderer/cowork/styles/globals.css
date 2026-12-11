@@ -3626,10 +3626,22 @@ body[data-theme="dark"] .mshell__drawer-title {
   .mshell [data-home-page] .composer-input-shell,
   .mshell .chat-floating-composer .composer-input-shell { --composer-font-size: 16px; }
   .mshell [data-home-page] .composer-textarea { min-height: 44px; }
-  .mobile-home-starters { width: 100%; color: var(--ink-3); font-size: 14px; }
-  .mobile-home-starters summary { padding: 12px 4px; cursor: pointer; }
-  .mobile-home-starters .task-mode-pills { justify-content: flex-start; margin-top: 0; }
-  .mobile-home-starters .task-mode-pills button { min-height: 44px; }
+  .mshell [data-home-page] .task-mode-pills {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    margin-top: 8px;
+    padding-block: 3px;
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .mshell [data-home-page] .task-mode-pills button {
+    flex: none;
+    min-height: 44px;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
   .mobile-chat-header:empty { display: none; }
   .mobile-chat-header:not(:empty) { flex: 1; min-width: 0; }
   .mobile-chat-header:not(:empty) + .mshell__title { display: none; }

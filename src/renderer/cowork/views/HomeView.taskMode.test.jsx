@@ -269,16 +269,16 @@ it('offers task notifications while the first prompt is still a draft', async ()
   expect(props.onSend).not.toHaveBeenCalled();
 });
 
-it('keeps mobile task types in an initially closed disclosure', async () => {
+it('makes mobile task types directly selectable below the prompt', async () => {
   const originalWidth = window.innerWidth;
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
   try {
     renderHome();
-    const summary = await screen.findByText('Task types', { selector: 'summary' });
-    expect(summary.parentElement.open).toBe(false);
-    await userEvent.click(summary);
-    expect(summary.parentElement.open).toBe(true);
-    expect(screen.getByRole('button', { name: slides.pillLabel })).toBeInTheDocument();
+    const group = await screen.findByRole('group', { name: 'Task types' });
+    const pill = screen.getByRole('button', { name: slides.pillLabel });
+    expect(group).toContainElement(pill);
+    await userEvent.click(pill);
+    expect(group).not.toBeInTheDocument();
   } finally {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
   }

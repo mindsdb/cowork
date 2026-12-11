@@ -1381,7 +1381,6 @@ export default function HomeView({
                 ))
                 : (
                   <TaskModePills
-                    collapsible={isMobile}
                     onPick={(mode) => {
                       setTaskMode(mode);
                       if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
