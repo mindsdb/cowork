@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import fs from 'node:fs';
+import path from 'node:path';
+
 import {
   endSessionOrHold,
+  holdPendingLogout,
   retryPendingLogouts,
   startPendingLogoutRetries,
   type LogoutRequest,
@@ -44,16 +48,22 @@ function request(...replies: Reply[]): LogoutRequest & { sent: string[] } {
 }
 
 describe('endSessionOrHold', () => {
-  it('counts a 204 as ended and holds nothing', async () => {
-    const store = memoryStore();
-    await expect(endSessionOrHold(LIVE, request({ status: 204 }), store)).resolves.toBe('ended');
+  it('counts a 204 as ended and removes the hold taken before the attempt', async () => {
+    const store = memoryStore([LIVE]);
+    await expect(endSessionOrHold(LIVE, request({ status: 204 }), store)).resolves.toMatchObject({ outcome: 'ended', held: false });
     expect(store.tokens).toEqual([]);
   });
 
   it('counts invalid_grant as ended: the token can no longer be used', async () => {
-    const store = memoryStore();
-    await expect(endSessionOrHold(LIVE, request({ status: 400, body: { error: 'invalid_grant' } }), store)).resolves.toBe('ended');
+    const store = memoryStore([LIVE]);
+    await expect(endSessionOrHold(LIVE, request({ status: 400, body: { error: 'invalid_grant' } }), store)).resolves.toMatchObject({ outcome: 'ended' });
     expect(store.tokens).toEqual([]);
+  });
+
+  it('counts only 204 as success: a followed redirect lands on the 200 logout page', async () => {
+    const store = memoryStore();
+    await expect(endSessionOrHold(LIVE, request({ status: 200 }), store)).resolves.toMatchObject({ outcome: 'retry', status: 200, held: true });
+    expect(store.tokens).toEqual([LIVE]);
   });
 
   it.each<[string, Reply]>([
@@ -63,13 +73,23 @@ describe('endSessionOrHold', () => {
     ['another client error', { status: 400, body: { error: 'invalid_client' } }],
   ])('holds the token after %s', async (_label, reply) => {
     const store = memoryStore();
-    await expect(endSessionOrHold(LIVE, request(reply), store)).resolves.toBe('retry');
+    await expect(endSessionOrHold(LIVE, request(reply), store)).resolves.toMatchObject({ outcome: 'retry', held: true });
     expect(store.tokens).toEqual([LIVE]);
   });
 
-  it('never throws when the token cannot be held either', async () => {
+  it('never throws when the token cannot be held either, and says so', async () => {
     const store = { ...memoryStore(), add: async () => { throw new Error('no keychain'); } };
-    await expect(endSessionOrHold(LIVE, request('network'), store)).resolves.toBe('retry');
+    await expect(endSessionOrHold(LIVE, request('network'), store)).resolves.toMatchObject({ outcome: 'retry', status: null, held: false });
+  });
+});
+
+describe('holdPendingLogout', () => {
+  it('holds the token, and reports false instead of throwing when nothing can hold it', async () => {
+    const store = memoryStore();
+    await expect(holdPendingLogout(LIVE, store)).resolves.toBe(true);
+    expect(store.tokens).toEqual([LIVE]);
+    const broken = { ...memoryStore(), add: async () => { throw new Error('no keychain'); } };
+    await expect(holdPendingLogout(LIVE, broken)).resolves.toBe(false);
   });
 });
 
@@ -77,32 +97,63 @@ describe('retryPendingLogouts', () => {
   it('sends each held token and forgets the ones Keycloak confirms', async () => {
     const store = memoryStore([LIVE, LIVE_2]);
     const req = request({ status: 204 }, { status: 503 });
-    await retryPendingLogouts(req, store, () => NOW);
+    await retryPendingLogouts(req, store, { now: () => NOW });
     expect(req.sent).toEqual([LIVE, LIVE_2]);
     expect(store.tokens).toEqual([LIVE_2]);
   });
 
   it('keeps retrying while Keycloak stays unreachable, then stops once it confirms', async () => {
     const store = memoryStore([LIVE]);
-    await retryPendingLogouts(request('network'), store, () => NOW);
-    await retryPendingLogouts(request('network'), store, () => NOW);
+    await retryPendingLogouts(request('network'), store, { now: () => NOW });
+    await retryPendingLogouts(request('network'), store, { now: () => NOW });
     expect(store.tokens).toEqual([LIVE]);
-    await retryPendingLogouts(request({ status: 204 }), store, () => NOW);
+    await retryPendingLogouts(request({ status: 204 }), store, { now: () => NOW });
     expect(store.tokens).toEqual([]);
   });
 
-  it('drops an expired token without sending it', async () => {
+  it('still sends an expired token: Keycloak ends the session without checking exp', async () => {
     const store = memoryStore([EXPIRED]);
-    const req = request({ status: 503 });
-    await retryPendingLogouts(req, store, () => NOW);
-    expect(req.sent).toEqual([]);
+    const req = request({ status: 204 });
+    await retryPendingLogouts(req, store, { now: () => NOW });
+    expect(req.sent).toEqual([EXPIRED]);
     expect(store.tokens).toEqual([]);
+  });
+
+  it('gives up on an expired token only after a send Keycloak did not confirm', async () => {
+    const store = memoryStore([EXPIRED, LIVE]);
+    const req = request({ status: 503 });
+    const results: unknown[] = [];
+    await retryPendingLogouts(req, store, { now: () => NOW, onResult: (r) => results.push(r) });
+    expect(req.sent).toEqual([EXPIRED, LIVE]);
+    expect(store.tokens).toEqual([LIVE]);
+    expect(results).toEqual([
+      { outcome: 'retry', status: 503, kept: false },
+      { outcome: 'retry', status: 503, kept: true },
+    ]);
+  });
+
+  it('drops, unsent, a held token from the session a new sign-in rejoined', async () => {
+    // Same sid: the SSO cookie put the new sign-in back in the old session.
+    const rejoined = token({ sid: 'a', exp: NOW / 1000 + 7200, jti: 'new' });
+    const store = memoryStore([LIVE, LIVE_2]);
+    const req = request({ status: 204 });
+    await retryPendingLogouts(req, store, { now: () => NOW, currentRefreshToken: () => rejoined });
+    expect(req.sent).toEqual([LIVE_2]);
+    expect(store.tokens).toEqual([]);
+  });
+
+  it('leaves alone the token whose sign-out is still under way', async () => {
+    const store = memoryStore([LIVE]);
+    const req = request({ status: 204 });
+    await retryPendingLogouts(req, store, { now: () => NOW, currentRefreshToken: () => LIVE });
+    expect(req.sent).toEqual([]);
+    expect(store.tokens).toEqual([LIVE]);
   });
 
   it('runs one pass at a time', async () => {
     const store = memoryStore([LIVE]);
     const req = request({ status: 204 });
-    await Promise.all([retryPendingLogouts(req, store, () => NOW), retryPendingLogouts(req, store, () => NOW)]);
+    await Promise.all([retryPendingLogouts(req, store, { now: () => NOW }), retryPendingLogouts(req, store, { now: () => NOW })]);
     expect(req.sent).toEqual([LIVE]);
   });
 });
@@ -122,5 +173,12 @@ describe('startPendingLogoutRetries', () => {
     stop();
     await vi.advanceTimersByTimeAsync(5000);
     expect(req.sent).toHaveLength(2);
+  });
+});
+
+describe('app.ts', () => {
+  it('starts the held sign-out retries at launch', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'app.ts'), 'utf-8');
+    expect(source).toMatch(/^\s*startPendingKeycloakLogoutRetries\(\);/m);
   });
 });

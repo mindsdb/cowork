@@ -185,6 +185,20 @@ describe('keychain-service — file fallback when keytar is unavailable', () => 
 });
 
 describe('keychain-service — pending sign-outs', () => {
+  it('never loses a token added while another is being removed', async () => {
+    const entries = new Map<string, string>();
+    // Every keychain call yields, so unordered add and remove interleave.
+    keytar.getPassword.mockImplementation(async (_s: string, a: string) => { await new Promise((r) => setTimeout(r, 1)); return entries.get(a) ?? null; });
+    keytar.setPassword.mockImplementation(async (_s: string, a: string, v: string) => { await new Promise((r) => setTimeout(r, 1)); entries.set(a, v); });
+    keytar.deletePassword.mockImplementation(async (_s: string, a: string) => { await new Promise((r) => setTimeout(r, 1)); return entries.delete(a); });
+    const svc = await loadForKind('prod');
+    await svc.addPendingLogout('rt-a');
+
+    await Promise.all([svc.removePendingLogout('rt-a'), svc.addPendingLogout('rt-b')]);
+
+    expect(await svc.listPendingLogouts()).toEqual(['rt-b']);
+  });
+
   it('holds several tokens, lists them, and forgets each one on its own', async () => {
     const entries = new Map<string, string>();
     keytar.getPassword.mockImplementation(async (_s: string, a: string) => entries.get(a) ?? null);

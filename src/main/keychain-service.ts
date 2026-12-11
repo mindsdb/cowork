@@ -226,18 +226,31 @@ export async function listPendingLogouts(): Promise<string[]> {
   return tokens;
 }
 
-export async function addPendingLogout(token: string): Promise<void> {
-  const id = pendingLogoutId(token);
-  // Token first, index last: a crash in between leaves an orphan entry, never
-  // an index entry with nothing behind it.
-  await setPassword(SERVICE_NAME, `pending-logout:${id}`, token);
-  const ids = await readPendingLogoutIndex();
-  if (!ids.includes(id)) await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify([...ids, id]));
+// Add and remove both rewrite the index, so they run one at a time.
+let pendingLogoutTail: Promise<void> = Promise.resolve();
+
+function enqueuePendingLogout(step: () => Promise<void>): Promise<void> {
+  const queued = pendingLogoutTail.then(step);
+  pendingLogoutTail = queued.then(() => undefined, () => undefined);
+  return queued;
 }
 
-export async function removePendingLogout(token: string): Promise<void> {
-  const id = pendingLogoutId(token);
-  const ids = await readPendingLogoutIndex();
-  await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify(ids.filter((other) => other !== id)));
-  await deletePassword(SERVICE_NAME, `pending-logout:${id}`);
+export function addPendingLogout(token: string): Promise<void> {
+  return enqueuePendingLogout(async () => {
+    const id = pendingLogoutId(token);
+    // Token first, index last: a crash in between leaves an orphan entry, never
+    // an index entry with nothing behind it.
+    await setPassword(SERVICE_NAME, `pending-logout:${id}`, token);
+    const ids = await readPendingLogoutIndex();
+    if (!ids.includes(id)) await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify([...ids, id]));
+  });
+}
+
+export function removePendingLogout(token: string): Promise<void> {
+  return enqueuePendingLogout(async () => {
+    const id = pendingLogoutId(token);
+    const ids = await readPendingLogoutIndex();
+    await setPassword(SERVICE_NAME, PENDING_LOGOUT_INDEX, JSON.stringify(ids.filter((other) => other !== id)));
+    await deletePassword(SERVICE_NAME, `pending-logout:${id}`);
+  });
 }

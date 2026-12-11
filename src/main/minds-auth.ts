@@ -14,7 +14,7 @@ import { registerQuitFlush, registerQuitHold } from './quit-flush';
 import { isMindsBaseUrl } from '../shared/minds-endpoint';
 import { describeFetchError } from './fetch-error';
 import { addPendingLogout, listPendingLogouts, removePendingLogout } from './keychain-service';
-import { endSessionOrHold, startPendingLogoutRetries, type LogoutRequest, type PendingLogoutStore } from './pending-logout';
+import { endSessionOrHold, holdPendingLogout, startPendingLogoutRetries, type LogoutRequest, type PendingLogoutStore } from './pending-logout';
 import {
   type MindsOrg,
   type MindsOrgList,
@@ -406,8 +406,9 @@ async function doRefreshTokens(): Promise<TokenRefreshResult> {
 // forces a fresh account picker.
 //
 // Bounded at 3 seconds so a slow or unreachable IdP never holds sign-out.
-// What Keycloak has not confirmed by then is held in the keychain and sent
-// again until it is (pending-logout.ts), so the revocation is not lost.
+// The token is already held in the keychain (holdKeycloakLogout, before the
+// local clear) and stays there until Keycloak confirms (pending-logout.ts),
+// so the revocation is not lost.
 // ENG-498: logout passes the token explicitly — the detached revoke chain
 // runs after clearTokens() has wiped the store.
 const LOGOUT_TIMEOUT_MS = 3_000;
@@ -427,17 +428,36 @@ const pendingLogoutStore: PendingLogoutStore = {
   remove: removePendingLogout,
 };
 
+/** Hold the refresh token for its sign-out before the local tokens are cleared. */
+export async function holdKeycloakLogout(refreshToken: string | null): Promise<void> {
+  if (!refreshToken) return;
+  if (!(await holdPendingLogout(refreshToken, pendingLogoutStore))) {
+    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_could_not_be_held");
+  }
+}
+
 export async function endKeycloakSession(refreshToken: string | null = getRefreshToken()): Promise<void> {
   if (!refreshToken) return;
-  const outcome = await endSessionOrHold(refreshToken, keycloakLogoutRequest(), pendingLogoutStore);
-  if (outcome === 'retry') {
-    diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_unconfirmed_held_for_retry", '[logout] Keycloak did not confirm the session ended; held for retry');
+  const result = await endSessionOrHold(refreshToken, keycloakLogoutRequest(), pendingLogoutStore);
+  if (result.outcome === 'retry') {
+    if (result.held) {
+      diagnostic("main.minds-auth", "WARNING", "logout_keycloak_end_session_unconfirmed_held_for_retry", { http_status: result.status });
+    } else {
+      diagnostic("main.minds-auth", "ERROR", "logout_keycloak_end_session_unconfirmed_not_held", { http_status: result.status });
+    }
   }
 }
 
 /** Resend held sign-outs at launch and every few minutes after. */
 export function startPendingKeycloakLogoutRetries(): () => void {
-  return startPendingLogoutRetries(keycloakLogoutRequest, pendingLogoutStore);
+  return startPendingLogoutRetries(keycloakLogoutRequest, pendingLogoutStore, undefined, {
+    currentRefreshToken: getRefreshToken,
+    onResult: ({ outcome, status, kept }) => {
+      if (outcome === 'ended') diagnostic("main.minds-auth", "INFO", "logout_held_sign_out_confirmed", { http_status: status });
+      else if (kept) diagnostic("main.minds-auth", "WARNING", "logout_held_sign_out_unconfirmed_kept_for_retry", { http_status: status });
+      else diagnostic("main.minds-auth", "WARNING", "logout_held_sign_out_unconfirmed_dropped_after_expiry", { http_status: status });
+    },
+  });
 }
 
 // ── Active-organization bootstrap ────────────────────────────────
