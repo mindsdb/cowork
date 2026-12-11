@@ -294,10 +294,13 @@ export default function MobileShell({
   //   • 'settings'  — configuration surface; "create new" not relevant.
   //   • 'artifacts' — a read-only gallery; artifacts are produced by
   //                   tasks, not by an explicit "+ artifact" action.
-  // Tap opens a 2-row menu: New task / New project. "New task" honors
-  // the current project context if any.
+  // Tap opens a menu: New task / New project. "New task" honors the
+  // current project context if any. On 'home' the menu holds only New
+  // project: Home already is the new-task screen, so a New task item there
+  // would do nothing (ENG-5259).
   // Also hidden while typing (see `typing`).
   const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
+  const showFabNewTask = route !== 'home';
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
@@ -372,24 +375,26 @@ export default function MobileShell({
             aria-hidden="true"
           />
           <div className={`mshell__fab-menu ${fabMenuOpen ? 'is-open' : ''}`} role="menu">
-            <button
-              type="button"
-              role="menuitem"
-              className="mshell__fab-menu-item"
-              onClick={() => {
-                setFabMenuOpen(false);
-                if (fabProject) onNewTaskInProject?.(fabProject);
-                else onNewTask?.();
-              }}
-            >
-              <span className="mshell__fab-menu-icon">{Ico.plus(16)}</span>
-              <span className="mshell__fab-menu-text">
-                <span className="mshell__fab-menu-primary">{t('sidebar.newTask')}</span>
-                {fabProject && (
-                  <span className="mshell__fab-menu-secondary">{t('mobile.inProject', { project: fabProject.name })}</span>
-                )}
-              </span>
-            </button>
+            {showFabNewTask && (
+              <button
+                type="button"
+                role="menuitem"
+                className="mshell__fab-menu-item"
+                onClick={() => {
+                  setFabMenuOpen(false);
+                  if (fabProject) onNewTaskInProject?.(fabProject);
+                  else onNewTask?.();
+                }}
+              >
+                <span className="mshell__fab-menu-icon">{Ico.plus(16)}</span>
+                <span className="mshell__fab-menu-text">
+                  <span className="mshell__fab-menu-primary">{t('sidebar.newTask')}</span>
+                  {fabProject && (
+                    <span className="mshell__fab-menu-secondary">{t('mobile.inProject', { project: fabProject.name })}</span>
+                  )}
+                </span>
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"

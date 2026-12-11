@@ -154,3 +154,39 @@ it('opens the schedules page from an empty mobile drawer', async () => {
   await act(async () => { screen.getByRole('button', { name: 'All scheduled tasks' }).click(); });
   expect(onNavigate).toHaveBeenCalledWith('scheduled');
 });
+
+// Home already is the new-task screen, so the [+] menu there offers only
+// New project (ENG-5259). Elsewhere New task still leads somewhere.
+describe('MobileShell — [+] create menu', () => {
+  it('offers only New project on Home', () => {
+    const onNewProject = vi.fn();
+    render(<MobileShell {...baseProps} route="home" onNewProject={onNewProject}>content</MobileShell>);
+    screen.getByRole('button', { name: 'Create new' }).click();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['New project']);
+    screen.getByRole('menuitem', { name: 'New project' }).click();
+    expect(onNewProject).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps New task on the projects page, in the open project', () => {
+    const onNewTaskInProject = vi.fn();
+    const project = { id: 'p1', name: 'Acme' };
+    render(
+      <MobileShell {...baseProps} route="projects" selectedProject={project} onNewTaskInProject={onNewTaskInProject}>
+        content
+      </MobileShell>,
+    );
+    screen.getByRole('button', { name: 'Create new' }).click();
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toEqual(['New taskin Acme', 'New project']);
+    screen.getByRole('menuitem', { name: /New task/ }).click();
+    expect(onNewTaskInProject).toHaveBeenCalledWith(project);
+  });
+
+  it('keeps New task on the scheduled page', () => {
+    const onNewTask = vi.fn();
+    render(<MobileShell {...baseProps} route="scheduled" onNewTask={onNewTask}>content</MobileShell>);
+    screen.getByRole('button', { name: 'Create new' }).click();
+    screen.getByRole('menuitem', { name: 'New task' }).click();
+    expect(onNewTask).toHaveBeenCalledTimes(1);
+  });
+});
