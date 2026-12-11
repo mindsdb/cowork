@@ -168,6 +168,10 @@ export interface HostedAgentInfo {
      hooks are turned off: the trust line says to turn them on, since Codex
      offers no trust to pick. */
   readonly hooksNotListed?: boolean;
+  /* A Codex tab whose folder holds no Cowork rules (codex-rules.ts), as a
+     Project's own folder: Codex asks before no git push or GitHub write
+     there, so the trust line promises none. */
+  readonly noWriteAsks?: boolean;
   /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
      no conversation id: the go's start line (the relaunch's pick_hint), which
      the agent's own conversation starts with. The Terminal shows it with

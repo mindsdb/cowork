@@ -114137,6 +114137,40 @@
       "text": "2f5030f7c976"
     }
   },
+  "factory:agent.trustHooksNoWriteAsks": {
+    "de": {
+      "from": "1f44076697da",
+      "text": "7c96a2710864"
+    },
+    "es": {
+      "from": "1f44076697da",
+      "text": "11ce984ad0bf"
+    },
+    "fr": {
+      "from": "1f44076697da",
+      "text": "92fb22c2d1ee"
+    },
+    "it": {
+      "from": "1f44076697da",
+      "text": "f74025cb2341"
+    },
+    "ja": {
+      "from": "1f44076697da",
+      "text": "4ce55eb45c8f"
+    },
+    "ko": {
+      "from": "1f44076697da",
+      "text": "db420348c9c7"
+    },
+    "pt-BR": {
+      "from": "1f44076697da",
+      "text": "7dfaec108da7"
+    },
+    "zh-CN": {
+      "from": "1f44076697da",
+      "text": "4dafc4e0c6e4"
+    }
+  },
   "factory:agent.trustHooksNotListed": {
     "de": {
       "from": "5d5f9af4d5dc",
@@ -124101,36 +124135,36 @@
   },
   "factory:launch.checks.codex_folder_trust_unknown": {
     "de": {
-      "from": "63cf99725c53",
-      "text": "420806ca6a07"
+      "from": "ec35b20d3651",
+      "text": "b19dd171e4fa"
     },
     "es": {
-      "from": "63cf99725c53",
-      "text": "f29e05fcc53c"
+      "from": "ec35b20d3651",
+      "text": "538acb2b7e61"
     },
     "fr": {
-      "from": "63cf99725c53",
-      "text": "d77b7ce53802"
+      "from": "ec35b20d3651",
+      "text": "25dd42ac2649"
     },
     "it": {
-      "from": "63cf99725c53",
-      "text": "fa429154aadd"
+      "from": "ec35b20d3651",
+      "text": "96696ddfe969"
     },
     "ja": {
-      "from": "63cf99725c53",
-      "text": "fcbc5e22292e"
+      "from": "ec35b20d3651",
+      "text": "663212446c2d"
     },
     "ko": {
-      "from": "63cf99725c53",
-      "text": "39741e020ae6"
+      "from": "ec35b20d3651",
+      "text": "b21fc6c356a1"
     },
     "pt-BR": {
-      "from": "63cf99725c53",
-      "text": "fe3f0d651e12"
+      "from": "ec35b20d3651",
+      "text": "5cb804c0c9ad"
     },
     "zh-CN": {
-      "from": "63cf99725c53",
-      "text": "e90926242260"
+      "from": "ec35b20d3651",
+      "text": "9f6a8dcd01cd"
     }
   },
   "factory:launch.checks.codex_folder_untrusted": {

@@ -4141,7 +4141,7 @@ describe('a Codex tab', () => {
      either read, or null when neither can read config.toml. */
   /* `hooks`: whether Codex trusts Cowork's hooks, as hookTrust answers. */
   function codexDeps(options: {
-    hooks?: CodexHookTrust; userExporter?: boolean; config?: null; rulesFail?: boolean; checkouts?: CodexFolderTrust | null;
+    hooks?: CodexHookTrust; userExporter?: boolean; config?: null; rulesFail?: boolean; rulesWritten?: boolean; checkouts?: CodexFolderTrust | null;
   } = {}): CodexLaunchDeps {
     const checkouts = options.checkouts === undefined ? 'trusted' : options.checkouts;
     return {
@@ -4156,7 +4156,7 @@ describe('a Codex tab', () => {
       installShellHelper: vi.fn(),
       writeRules: vi.fn(async () => (options.rulesFail
         ? { ok: false as const, cause: 'not_a_directory' as const, error: new Error('Not a directory') }
-        : { ok: true as const, written: true })),
+        : { ok: true as const, written: options.rulesWritten ?? true })),
     };
   }
 
@@ -4605,6 +4605,15 @@ describe('a Codex tab', () => {
     expect(h.client.goCheck).toHaveBeenCalledWith(expect.objectContaining({ trust_step: true }));
     expect(h.hosts[0].started[0].args).toEqual(codexTrustArgs({ accountHome: ACCOUNT_HOME, askServers: ASK_SERVERS, apps: [], askFirst: [] }));
     expect(launcher.agents()[0]).toMatchObject({ trustStep: true, hooksNotListed: true });
+  });
+
+  it('marks a tab whose folder got no Cowork rules, so its trust line promises no ask before a push', async () => {
+    const written = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
+    expect((await written.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(written.launcher.agents()[0].noWriteAsks).toBeUndefined();
+    const none = codexHarness({ codex: codexDeps({ hooks: 'untrusted', rulesWritten: false }) });
+    expect((await none.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(none.launcher.agents()[0]).toMatchObject({ trustStep: true, noWriteAsks: true });
   });
 
   it('fails the launch when config.toml can’t be read at the spawn', async () => {

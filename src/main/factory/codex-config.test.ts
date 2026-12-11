@@ -1307,6 +1307,11 @@ describe('the launch’s config checks', () => {
       ],
       apps: [{ id: 'connector_123', tools: ['repos/list'], links: ['ws-1'] }],
     }))).toEqual([]);
+    // A dotted tool name is a quoted key of its table's value, so it asks first as written.
+    expect(codexConfigChecks(config({
+      askServers: [{ name: 'linear', tools: ['issues.list'], scope: { kind: 'config' } }],
+      apps: [{ id: 'connector_lin', tools: ['linear.save_issue'], links: [] }],
+    }))).toEqual([]);
     expect(codexConfigChecks(config({ folderTrust: 'unknown' }))).toEqual([]);
   });
 
@@ -1319,11 +1324,9 @@ describe('the launch’s config checks', () => {
       .toEqual([{ code: 'codex_project_config_untrusted', level: 'refusal', detail: unloaded }]);
   });
 
-  it('refuses a server, tool, plugin, app or link name a -c path can’t reach, by its name', () => {
+  it('refuses a server, plugin, app or link name a -c path can’t reach, by its name', () => {
     expect(codexConfigChecks(config({ askServers: [{ name: 'linear.app', tools: [], scope: { kind: 'config' } }] })))
       .toEqual([{ code: 'codex_server_name_unaddressable', level: 'refusal', detail: { name: 'linear.app' } }]);
-    expect(codexConfigChecks(config({ askServers: [{ name: 'linear', tools: ['issues.list'], scope: { kind: 'config' } }] })))
-      .toEqual([{ code: 'codex_server_name_unaddressable', level: 'refusal', detail: { name: 'issues.list' } }]);
     expect(codexConfigChecks(config({ askServers: [{ name: 'linear', tools: [], scope: { kind: 'plugin', plugin: 'v1.2@acme' } }] })))
       .toEqual([{ code: 'codex_server_name_unaddressable', level: 'refusal', detail: { name: 'v1.2@acme' } }]);
     expect(codexConfigChecks(config({ apps: [{ id: 'my app', tools: [], links: [] }] })))

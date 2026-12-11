@@ -1048,6 +1048,15 @@ describe("the Terminal's lines", () => {
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
+  it('promise no ask before a push or GitHub write in a folder Cowork wrote no rules into', async () => {
+    await shown({ ...CODEX, trustStep: true, noWriteAsks: true });
+    const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
+      + 'then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'Codex opened with no start line.';
+    expect(screen.getByRole('status', { name: line })).toBeVisible();
+    expect(band()).toBeNull();
+  });
+
   it('drop the trust step once the agent was ended', async () => {
     const ended = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab', group: 'ended', state: 'done' }] }));
     await shown({ ...CODEX, trustStep: true, running: false, exitCode: null }, ended);
