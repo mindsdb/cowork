@@ -792,7 +792,7 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
           {source.saved_by === 'automatically' && (
             <span className="memory-line__tag">{t('memory.repository.savedAutomatically')}</span>
           )}
-          <span className="memory-line__source"><LearnedSource source={source} /></span>
+          <span className="memory-line__source" title={learnedSourceText(t, source)}><LearnedSource source={source} /></span>
           <button
             type="button"
             className="memory-line__remove"
@@ -811,20 +811,33 @@ function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemove
 
 /* "<agent> on <work item> · <time> · from <command>", or "Added outside
    Cowork" for a line written into the file by hand. */
-function LearnedSource({ source }) {
-  const { t } = useTranslation('library');
+/* Where a line came from, as its agent, work item and time and the command
+   it ran, or "Added outside Cowork" with the time Cowork first held it. */
+function learnedSourceParts(t, source) {
   const at = source.at && dayAndTime(source.at);
   if (source.saved_by === 'outside') {
-    return [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · ');
+    return { origin: [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · '), command: null };
   }
   const workItem = source.work_item_title ?? source.work_item_id;
   const by = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
     : source.agent ?? workItem;
-  const origin = [by, at].filter(Boolean).join(' · ');
+  return { origin: [by, at].filter(Boolean).join(' · '), command: source.command ?? null };
+}
+
+/* The source row truncates a long source so Remove stays at its end; its
+   title keeps the whole text. */
+function learnedSourceText(t, source) {
+  const { origin, command } = learnedSourceParts(t, source);
+  return command ? [origin, `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ') : origin;
+}
+
+function LearnedSource({ source }) {
+  const { t } = useTranslation('library');
+  const { origin, command } = learnedSourceParts(t, source);
   return (
     <>
       {origin}
-      {source.command && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{source.command}</CodeChip></>}
+      {command && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
     </>
   );
 }

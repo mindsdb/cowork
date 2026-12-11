@@ -194,6 +194,14 @@ it('counts the rules and the facts a receipt names', () => {
   expect(screen.getByRole('status')).toHaveTextContent(/^Rule saved\./);
 });
 
+it('draws the code spans of a saved fact as chips on the receipt, and keeps a rule as typed', () => {
+  render(<RuleCard {...props()} ask={{ ...card, state: 'answered', answered_at: new Date().toISOString(), undoAvailable: true,
+    rules: [{ ...rule, text: 'Never run `rm -rf` here.', decision: 'save' }, { ...fact, text: 'Run `make test` first.', decision: 'save' }] }} />);
+  const receipt = screen.getByRole('status');
+  expect(within(receipt).getByText('make test', { selector: 'code' })).toHaveClass('inline-code-chip');
+  expect(receipt).toHaveTextContent('Never run `rm -rf` here. (This project) · Run make test first. (Repository · cowork-server)');
+});
+
 it('keeps a rule row as it was: quote, kind and scope, with no command line', () => {
   const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
   expect(container.querySelector('blockquote')).toHaveTextContent(rule.quote!);
@@ -210,7 +218,24 @@ it('counts rules and facts apart in the heading, and names the commands in the c
   view.unmount();
   render(<RuleCard {...props()} ask={{ ...card, rules: [fact] }} />);
   expect(screen.getByRole('heading', { name: 'Build wants to remember 1 fact' })).toBeVisible();
-  expect(screen.getByText('from what you typed and the commands it ran · blocks nothing')).toBeVisible();
+  // Nothing was typed for a fact-only card: its context names only the commands.
+  expect(screen.getByText('from the commands it ran · blocks nothing')).toBeVisible();
+});
+
+it('counts lessons apart from rules on the heading and the receipt', () => {
+  const lesson: RuleItem = { ...rule, slot: 'lessons', text: 'The suite needs Docker running.', rule_kind: null, replaces: null };
+  const view = render(<RuleCard {...props()} ask={{ ...card, rules: [lesson] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 lesson' })).toBeVisible();
+  view.unmount();
+  const mixed = render(<RuleCard {...props()} ask={{ ...card, rules: [rule, lesson, fact] }} />);
+  expect(screen.getByRole('heading', { name: 'Build wants to remember 1 rule, 1 lesson, and 1 fact' })).toBeVisible();
+  mixed.unmount();
+  const answered = { state: 'answered' as const, answered_at: new Date().toISOString(), undoAvailable: true };
+  const saved = render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...lesson, decision: 'save' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Lesson saved\./);
+  saved.unmount();
+  render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...lesson, decision: 'save' }, { ...fact, decision: 'save' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 lesson and 1 fact saved\./);
 });
 
 it('keeps a rules-only heading and context line as they were', () => {

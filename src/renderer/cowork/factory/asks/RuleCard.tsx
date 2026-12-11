@@ -11,6 +11,7 @@ import { record, text } from '../health/parseHelpers';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { askRoute } from './askRoute';
+import { NO_RULE_ITEMS, addRuleItems, ruleItemKind, ruleItemTotal, ruleItemsPhrase } from './ruleItemCounts';
 import { RULE_KINDS, type FactoryAsk, type RuleItem, type RuleKind } from './types';
 import './rule-card.css';
 
@@ -112,11 +113,13 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     ? t('rules.repository', { name: rule.repo_name ?? rule.repo ?? '' }) : t('rules.' + rule.scope);
   const selectedItems = rules.filter(rule => rule.decision === 'save' || rule.decision === 'edit');
   const savedText = selectedItems.map(rule => `${rule.text} (${scopeLabel(rule)})`).join(' · ');
-  const savedFacts = selectedItems.filter(rule => rule.scope === 'repository').length;
-  const savedRules = selectedItems.length - savedFacts;
-  const savedLabel = !savedFacts ? t('rules.saved')
-    : savedRules ? t('rules.savedWithFacts', { rules: savedRules, facts: savedFacts })
-      : t('rules.savedFacts', { count: savedFacts });
+  // The receipt draws each item as the card did: a fact's code spans as chips, a rule as typed.
+  const savedItems = selectedItems.map((rule, i) => <span key={i}>{i > 0 && ' · '}
+    {rule.scope === 'repository' ? <InlineCode text={rule.text} /> : rule.text} ({scopeLabel(rule)})</span>);
+  const savedCounts = addRuleItems(NO_RULE_ITEMS, selectedItems);
+  const savedLabel = ruleItemTotal(savedCounts) > 1
+    ? t('rules.savedItems', { items: ruleItemsPhrase(t, savedCounts, i18n.language) })
+    : t({ rule: 'rules.saved', lesson: 'rules.savedLesson', fact: 'rules.savedFact' }[selectedItems[0] ? ruleItemKind(selectedItems[0]) : 'rule']);
   const pending = ask.rule_publication_pending === true;
   const unavailable = Boolean(ask.disconnected || ask.submitting || busy);
   const disabled = unavailable || !ask.answerable_in.includes('inbox');
@@ -155,20 +158,19 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     if (!ask.undoAvailable || !ask.answered_at || undone ||
       new Date(ask.answered_at).toDateString() !== new Date(now).toDateString()) return null;
     return <div className="factory-rule-receipt" role="status">
-      {savedLabel} {savedText} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
+      {savedLabel} {savedItems} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
         onClick={() => void perform(async () => { await onUndo(ask.ask_id); setUndone(true); })}>{t('rules.undo')}</Button>
       {failure && <span role="alert">{failureMessage('rules.undoFailed')}</span>}
     </div>;
   }
   if (!rules.length) return null;
-  const facts = rules.filter(rule => rule.scope === 'repository').length;
-  const ruleCount = rules.length - facts;
-  const heading = !facts ? t('rules.heading', { agent, count: ruleCount })
-    : ruleCount ? t('rules.headingWithFacts', { agent, rules: ruleCount, facts })
-      : t('rules.headingFacts', { agent, count: facts });
+  const counts = addRuleItems(NO_RULE_ITEMS, rules);
+  const { facts } = counts;
+  const typed = counts.rules + counts.lessons;
+  const heading = t('rules.headingItems', { agent, items: ruleItemsPhrase(t, counts, i18n.language) });
   const source = sourceIndex !== null && rules[sourceIndex];
   if (pending) return <article className="factory-rule-card" tabIndex={-1}>
-    <p>{t('rules.publishPending')}</p><p>{savedText}</p>
+    <p>{t('rules.publishPending')}</p><p>{savedItems}</p>
     <Button size="sm" disabled={disabled} onClick={() => void perform(() => onAnswer(ask.ask_id, { retry: true }))}>{t('load.retry')}</Button>
     {failure && <p role="alert">{failureMessage('rules.answerFailed')}</p>}
   </article>;
@@ -179,7 +181,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       leading: <Button size="sm" disabled={disabled} onClick={() => void answer(true)}>{t('rules.drop')}</Button>,
     }}>
       <div className="factory-rule-card__head">
-        <h3>{heading}</h3><span>{t(facts ? 'rules.contextWithFacts' : 'rules.context')}</span>
+        <h3>{heading}</h3><span>{t(!facts ? 'rules.context' : typed ? 'rules.contextWithFacts' : 'rules.contextFacts')}</span>
         {onOpenMemories && <button type="button" onClick={onOpenMemories}>{t('rules.memories')}</button>}
       </div>
       {agentEnded && <p>{t('rules.ended', { agent })}</p>}

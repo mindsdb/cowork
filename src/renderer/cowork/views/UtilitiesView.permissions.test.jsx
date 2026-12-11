@@ -620,11 +620,15 @@ describe('UtilitiesView repository facts', () => {
     expect(first.closest('ul')).toHaveClass('memory-lines');
     expect(first.querySelector('.memory-line__source').textContent)
       .toBe(`build-12 on Fix the export · ${at} · from uv run pytest -x`);
+    // The row truncates a long source on one line; its title keeps the whole text.
+    expect(first.querySelector('.memory-line__source'))
+      .toHaveAttribute('title', `build-12 on Fix the export · ${at} · from uv run pytest -x`);
     expect(within(first).getByText('uv run pytest -x', { selector: 'code' })).toHaveClass('inline-code-chip');
     const second = factItem('Migrations live in alembic/.');
     expect(second.querySelector('.memory-line__source').textContent).toBe(`build-12 on wi_12 · ${at}`);
     const outside = factItem('Release from the staging branch.');
     expect(outside.querySelector('.memory-line__source').textContent).toBe('Added outside Cowork');
+    expect(outside.querySelector('.memory-line__source')).toHaveAttribute('title', 'Added outside Cowork');
     expect(screen.getAllByRole('button', { name: 'Remove this fact' })).toHaveLength(3);
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
 
