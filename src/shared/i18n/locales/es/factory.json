@@ -703,12 +703,41 @@
     "agentsCount": "{count, plural, one {Agentes, # en ejecución} other {Agentes, # en ejecución}}",
     "back": "Atrás",
     "forward": "Adelante",
+    "search": "Buscar",
+    "searchPrefix": "Búsqueda:",
+    "searchLast": "Buscar, última búsqueda: {query}",
+    "searchTitle": "Buscar ({shortcut})",
     "backTo": "Volver a",
     "history": "Historial",
     "whereYouAre": "Dónde estás",
     "welcome": "Bienvenida",
     "welcomeTitle": "Empieza tu primer elemento de trabajo",
     "welcomeLead": "Di lo que quieres hacer. Factory lo planifica, pone agentes a trabajar en ello y te pregunta cuando necesita una decisión."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# pregunta} other {# preguntas}}",
+    "access": {
+      "fullAccessTip": "Ejecuta comandos y edita archivos sin preguntarte"
+    },
+    "kind": {
+      "label": "Tipo: {name}"
+    },
+    "effort": {
+      "label": "Esfuerzo: {level}, {filled} de {total}",
+      "labelCodex": "Esfuerzo: {level}, {filled} de {total}, Codex"
+    },
+    "time": {
+      "waiting": "Esperando {value}",
+      "running": "En curso {value}",
+      "idle": "Inactivo {value}",
+      "stopped": "Detenido {value}",
+      "due": "Vence {value}",
+      "dueToday": "Vence hoy",
+      "done": "Terminado {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}"
+    }
   },
   "stop": {
     "actions": {

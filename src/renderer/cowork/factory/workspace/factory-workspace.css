@@ -68,16 +68,22 @@
   padding-top: var(--titlebar-safe-top, 0px);
 }
 
-/* Each pane's bar: Back and Forward, the breadcrumb, and Split or the
-   split's close at the right end, with the mode switch on the last pane. */
+/* Each pane's bar: Back and Forward, the search field, the breadcrumb, and
+   Split or the split's close at the right end, with the mode switch on the
+   last pane. The bar is a size container, so its parts can size against the
+   pane's width.
+   The 11px left padding puts Back's chevron ink on the main column's 22px
+   edge: 11px of padding, then the 16px icon's 5px inset in its 26px button,
+   then about 6px of Lucide's chevron-left before its ink starts. */
 .factory-workspace__bar {
+  container: factory-bar / inline-size;
   display: flex;
   flex-shrink: 0;
   align-items: center;
   gap: 2px;
   height: 40px;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 8px 0 11px;
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--surface-2);
@@ -119,6 +125,14 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   background: transparent;
 }
 
+/* The search field keeps its full width. Its 4px margin, the bar's 2px gap
+   and the breadcrumb's 4px padding make the design's 10px before the
+   breadcrumb; the history group's 6px margin sits before the field. */
+.factory-workspace__bar > .factory-search-field {
+  flex: none;
+  margin-right: 4px;
+}
+
 /* Where the pane is: the work item or list as a link, then the view's name. */
 .factory-workspace__crumb {
   display: flex;
@@ -131,11 +145,13 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   font-size: 12.5px;
   white-space: nowrap;
 }
-/* The work item keeps its name whole, up to 60% of the bar, so a long
-   view name is the part that ends in an ellipsis. */
+/* The work item's name takes up to 60% of the bar's width (60cqi of the
+   factory-bar container; a percentage would read the content-sized crumb).
+   When room runs out, it and the view's name shrink together, each ending
+   in an ellipsis. */
 .factory-workspace__crumb-link {
-  flex-shrink: 0;
-  max-width: 60%;
+  flex: 0 1 auto;
+  max-width: 60cqi;
   min-width: 0;
   overflow: hidden;
   padding: 0;
@@ -154,6 +170,7 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   color: var(--ink-4);
 }
 .factory-workspace__crumb-here {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--ink);

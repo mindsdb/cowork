@@ -703,12 +703,41 @@
     "agentsCount": "{count, plural, one {Agents, # running} other {Agents, # running}}",
     "back": "Back",
     "forward": "Forward",
+    "search": "Search",
+    "searchPrefix": "Search:",
+    "searchLast": "Search, last search: {query}",
+    "searchTitle": "Search ({shortcut})",
     "backTo": "Back to",
     "history": "History",
     "whereYouAre": "Where you are",
     "welcome": "Welcome",
     "welcomeTitle": "Start your first work item",
     "welcomeLead": "Say what you want done. The factory plans it, runs agents on it, and asks you when it needs a decision."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# ask} other {# asks}}",
+    "access": {
+      "fullAccessTip": "Runs commands and edits files without asking you"
+    },
+    "kind": {
+      "label": "Kind: {name}"
+    },
+    "effort": {
+      "label": "Effort: {level}, {filled} of {total}",
+      "labelCodex": "Effort: {level}, {filled} of {total}, Codex"
+    },
+    "time": {
+      "waiting": "Waiting {value}",
+      "running": "Running {value}",
+      "idle": "Idle {value}",
+      "stopped": "Stopped {value}",
+      "due": "Due {value}",
+      "dueToday": "Due today",
+      "done": "Done {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}"
+    }
   },
   "stop": {
     "actions": {

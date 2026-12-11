@@ -85135,6 +85135,40 @@
       "text": "484d55613910"
     }
   },
+  "code:reasoning.levels.ultra": {
+    "de": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "es": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "fr": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "it": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "ja": {
+      "from": "ac364e1afdd7",
+      "text": "e95d3082e8af"
+    },
+    "ko": {
+      "from": "ac364e1afdd7",
+      "text": "6597199f858d"
+    },
+    "pt-BR": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "zh-CN": {
+      "from": "ac364e1afdd7",
+      "text": "5b0aad5e3eff"
+    }
+  },
   "code:reasoning.levels.xhigh": {
     "de": {
       "from": "a9d4d060cdc2",
@@ -127295,6 +127329,448 @@
       "text": "0281d81711f0"
     }
   },
+  "factory:parts.access.fullAccessTip": {
+    "de": {
+      "from": "b77d4b77a297",
+      "text": "05c93da57417"
+    },
+    "es": {
+      "from": "b77d4b77a297",
+      "text": "ea46c4a123f7"
+    },
+    "fr": {
+      "from": "b77d4b77a297",
+      "text": "644585265441"
+    },
+    "it": {
+      "from": "b77d4b77a297",
+      "text": "1b51160e6924"
+    },
+    "ja": {
+      "from": "b77d4b77a297",
+      "text": "a3b55f5ca89a"
+    },
+    "ko": {
+      "from": "b77d4b77a297",
+      "text": "ee0b64b6b06b"
+    },
+    "pt-BR": {
+      "from": "b77d4b77a297",
+      "text": "2373d870f6b4"
+    },
+    "zh-CN": {
+      "from": "b77d4b77a297",
+      "text": "684fa4caa84c"
+    }
+  },
+  "factory:parts.asks": {
+    "de": {
+      "from": "3b95cf3a11ad",
+      "text": "a12c4634741d"
+    },
+    "es": {
+      "from": "3b95cf3a11ad",
+      "text": "793f4a85647e"
+    },
+    "fr": {
+      "from": "3b95cf3a11ad",
+      "text": "9d1ffe7a65f0"
+    },
+    "it": {
+      "from": "3b95cf3a11ad",
+      "text": "b216fe7788de"
+    },
+    "ja": {
+      "from": "3b95cf3a11ad",
+      "text": "327bd477744e"
+    },
+    "ko": {
+      "from": "3b95cf3a11ad",
+      "text": "5df844df3064"
+    },
+    "pt-BR": {
+      "from": "3b95cf3a11ad",
+      "text": "6dbdedc7470d"
+    },
+    "zh-CN": {
+      "from": "3b95cf3a11ad",
+      "text": "b57283174fef"
+    }
+  },
+  "factory:parts.effort.label": {
+    "de": {
+      "from": "1b70e8ff833b",
+      "text": "0cd72a073683"
+    },
+    "es": {
+      "from": "1b70e8ff833b",
+      "text": "42551339e6aa"
+    },
+    "fr": {
+      "from": "1b70e8ff833b",
+      "text": "5b0de31770f4"
+    },
+    "it": {
+      "from": "1b70e8ff833b",
+      "text": "506d716ba5d2"
+    },
+    "ja": {
+      "from": "1b70e8ff833b",
+      "text": "83b37177b4db"
+    },
+    "ko": {
+      "from": "1b70e8ff833b",
+      "text": "8a3c49baad38"
+    },
+    "pt-BR": {
+      "from": "1b70e8ff833b",
+      "text": "4ac03d00252d"
+    },
+    "zh-CN": {
+      "from": "1b70e8ff833b",
+      "text": "c94ed53a358c"
+    }
+  },
+  "factory:parts.effort.labelCodex": {
+    "de": {
+      "from": "c25b8baf6017",
+      "text": "432741dff614"
+    },
+    "es": {
+      "from": "c25b8baf6017",
+      "text": "6a6b003925b9"
+    },
+    "fr": {
+      "from": "c25b8baf6017",
+      "text": "577363670975"
+    },
+    "it": {
+      "from": "c25b8baf6017",
+      "text": "37c25738a9ce"
+    },
+    "ja": {
+      "from": "c25b8baf6017",
+      "text": "9a62bcae1890"
+    },
+    "ko": {
+      "from": "c25b8baf6017",
+      "text": "c68f3fc679ea"
+    },
+    "pt-BR": {
+      "from": "c25b8baf6017",
+      "text": "6c66a7aefe50"
+    },
+    "zh-CN": {
+      "from": "c25b8baf6017",
+      "text": "f8a620b6dea3"
+    }
+  },
+  "factory:parts.group.count": {
+    "de": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "es": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "fr": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "it": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "ja": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "ko": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "pt-BR": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    },
+    "zh-CN": {
+      "from": "a9468a7c1aa3",
+      "text": "a9468a7c1aa3"
+    }
+  },
+  "factory:parts.kind.label": {
+    "de": {
+      "from": "e4c186a26da5",
+      "text": "e674451d7ee8"
+    },
+    "es": {
+      "from": "e4c186a26da5",
+      "text": "92a8b8fdf824"
+    },
+    "fr": {
+      "from": "e4c186a26da5",
+      "text": "c24c7dd5a46c"
+    },
+    "it": {
+      "from": "e4c186a26da5",
+      "text": "92a8b8fdf824"
+    },
+    "ja": {
+      "from": "e4c186a26da5",
+      "text": "e368754fc88e"
+    },
+    "ko": {
+      "from": "e4c186a26da5",
+      "text": "35ed020d262e"
+    },
+    "pt-BR": {
+      "from": "e4c186a26da5",
+      "text": "92a8b8fdf824"
+    },
+    "zh-CN": {
+      "from": "e4c186a26da5",
+      "text": "09e2cc51ec60"
+    }
+  },
+  "factory:parts.time.done": {
+    "de": {
+      "from": "6dacfeadd6a3",
+      "text": "75e5b8ec1161"
+    },
+    "es": {
+      "from": "6dacfeadd6a3",
+      "text": "d22ef2e8e7dd"
+    },
+    "fr": {
+      "from": "6dacfeadd6a3",
+      "text": "0cc31e3f1d51"
+    },
+    "it": {
+      "from": "6dacfeadd6a3",
+      "text": "7d1988315d6b"
+    },
+    "ja": {
+      "from": "6dacfeadd6a3",
+      "text": "c070c87e2997"
+    },
+    "ko": {
+      "from": "6dacfeadd6a3",
+      "text": "8b579aa9bac5"
+    },
+    "pt-BR": {
+      "from": "6dacfeadd6a3",
+      "text": "2f78a4ae383f"
+    },
+    "zh-CN": {
+      "from": "6dacfeadd6a3",
+      "text": "5b662c73e92e"
+    }
+  },
+  "factory:parts.time.due": {
+    "de": {
+      "from": "4e68e08506cb",
+      "text": "aa52d562b6ea"
+    },
+    "es": {
+      "from": "4e68e08506cb",
+      "text": "1aa31cbba46e"
+    },
+    "fr": {
+      "from": "4e68e08506cb",
+      "text": "59f709a24d6e"
+    },
+    "it": {
+      "from": "4e68e08506cb",
+      "text": "04486cca0ec6"
+    },
+    "ja": {
+      "from": "4e68e08506cb",
+      "text": "415411718c03"
+    },
+    "ko": {
+      "from": "4e68e08506cb",
+      "text": "af0762d73e9b"
+    },
+    "pt-BR": {
+      "from": "4e68e08506cb",
+      "text": "1aa31cbba46e"
+    },
+    "zh-CN": {
+      "from": "4e68e08506cb",
+      "text": "4db16e636ac1"
+    }
+  },
+  "factory:parts.time.dueToday": {
+    "de": {
+      "from": "19e82138c35f",
+      "text": "2150d40165f8"
+    },
+    "es": {
+      "from": "19e82138c35f",
+      "text": "705fff359dbd"
+    },
+    "fr": {
+      "from": "19e82138c35f",
+      "text": "1bf2760f7bff"
+    },
+    "it": {
+      "from": "19e82138c35f",
+      "text": "034a67791b03"
+    },
+    "ja": {
+      "from": "19e82138c35f",
+      "text": "c469177d3ebd"
+    },
+    "ko": {
+      "from": "19e82138c35f",
+      "text": "1b302ec86fed"
+    },
+    "pt-BR": {
+      "from": "19e82138c35f",
+      "text": "64bcf8f0b691"
+    },
+    "zh-CN": {
+      "from": "19e82138c35f",
+      "text": "106e2c9d79fd"
+    }
+  },
+  "factory:parts.time.idle": {
+    "de": {
+      "from": "f41bf412ff22",
+      "text": "8e4a11f90304"
+    },
+    "es": {
+      "from": "f41bf412ff22",
+      "text": "6475aa78d9ac"
+    },
+    "fr": {
+      "from": "f41bf412ff22",
+      "text": "9201dc959880"
+    },
+    "it": {
+      "from": "f41bf412ff22",
+      "text": "53ac2a68f341"
+    },
+    "ja": {
+      "from": "f41bf412ff22",
+      "text": "114083c8b97e"
+    },
+    "ko": {
+      "from": "f41bf412ff22",
+      "text": "d0aef7a163d3"
+    },
+    "pt-BR": {
+      "from": "f41bf412ff22",
+      "text": "fe71a67db9be"
+    },
+    "zh-CN": {
+      "from": "f41bf412ff22",
+      "text": "7fb9efc4ee58"
+    }
+  },
+  "factory:parts.time.running": {
+    "de": {
+      "from": "e2e9d1b97f6f",
+      "text": "260215c23c46"
+    },
+    "es": {
+      "from": "e2e9d1b97f6f",
+      "text": "25fc9eb8cc82"
+    },
+    "fr": {
+      "from": "e2e9d1b97f6f",
+      "text": "9fef6d446e5f"
+    },
+    "it": {
+      "from": "e2e9d1b97f6f",
+      "text": "e1ebe115c800"
+    },
+    "ja": {
+      "from": "e2e9d1b97f6f",
+      "text": "acde829a1e0d"
+    },
+    "ko": {
+      "from": "e2e9d1b97f6f",
+      "text": "a59fd2ea5c5e"
+    },
+    "pt-BR": {
+      "from": "e2e9d1b97f6f",
+      "text": "2299493ee9ea"
+    },
+    "zh-CN": {
+      "from": "e2e9d1b97f6f",
+      "text": "d13ec7cef137"
+    }
+  },
+  "factory:parts.time.stopped": {
+    "de": {
+      "from": "906312f69e87",
+      "text": "0472445c97a5"
+    },
+    "es": {
+      "from": "906312f69e87",
+      "text": "52d045f03091"
+    },
+    "fr": {
+      "from": "906312f69e87",
+      "text": "4cfc66cd0fd0"
+    },
+    "it": {
+      "from": "906312f69e87",
+      "text": "4924c2712b41"
+    },
+    "ja": {
+      "from": "906312f69e87",
+      "text": "20b08ef2c8e9"
+    },
+    "ko": {
+      "from": "906312f69e87",
+      "text": "c95e36b0ab9e"
+    },
+    "pt-BR": {
+      "from": "906312f69e87",
+      "text": "f9071ff75ed9"
+    },
+    "zh-CN": {
+      "from": "906312f69e87",
+      "text": "0a9cd655d5fe"
+    }
+  },
+  "factory:parts.time.waiting": {
+    "de": {
+      "from": "93da9dd9d16b",
+      "text": "a4d4640ce86b"
+    },
+    "es": {
+      "from": "93da9dd9d16b",
+      "text": "9ba88758ae25"
+    },
+    "fr": {
+      "from": "93da9dd9d16b",
+      "text": "b40bb00c0a42"
+    },
+    "it": {
+      "from": "93da9dd9d16b",
+      "text": "9d19eeac9d40"
+    },
+    "ja": {
+      "from": "93da9dd9d16b",
+      "text": "9e1ba038a8e5"
+    },
+    "ko": {
+      "from": "93da9dd9d16b",
+      "text": "77b1b45a52aa"
+    },
+    "pt-BR": {
+      "from": "93da9dd9d16b",
+      "text": "70cdb2080bf6"
+    },
+    "zh-CN": {
+      "from": "93da9dd9d16b",
+      "text": "0848f1a62f47"
+    }
+  },
   "factory:permission.askInInbox": {
     "de": {
       "from": "817168f8363d",
@@ -142627,6 +143103,142 @@
     "zh-CN": {
       "from": "a394c248daaf",
       "text": "ff0a897d0f76"
+    }
+  },
+  "factory:workspace.search": {
+    "de": {
+      "from": "49c266baaaa7",
+      "text": "dd097e77dd73"
+    },
+    "es": {
+      "from": "49c266baaaa7",
+      "text": "5f55edf90089"
+    },
+    "fr": {
+      "from": "49c266baaaa7",
+      "text": "733d1c742675"
+    },
+    "it": {
+      "from": "49c266baaaa7",
+      "text": "15910e265a5d"
+    },
+    "ja": {
+      "from": "49c266baaaa7",
+      "text": "1b6b1a6f8931"
+    },
+    "ko": {
+      "from": "49c266baaaa7",
+      "text": "4b8d541ebe6d"
+    },
+    "pt-BR": {
+      "from": "49c266baaaa7",
+      "text": "b893109d2a2c"
+    },
+    "zh-CN": {
+      "from": "49c266baaaa7",
+      "text": "44ce7ae909bb"
+    }
+  },
+  "factory:workspace.searchLast": {
+    "de": {
+      "from": "bb5d552727cb",
+      "text": "2dfb7d283488"
+    },
+    "es": {
+      "from": "bb5d552727cb",
+      "text": "8071c912b3cd"
+    },
+    "fr": {
+      "from": "bb5d552727cb",
+      "text": "4dfe7af6f66c"
+    },
+    "it": {
+      "from": "bb5d552727cb",
+      "text": "916878eb5f40"
+    },
+    "ja": {
+      "from": "bb5d552727cb",
+      "text": "666a3f6e7961"
+    },
+    "ko": {
+      "from": "bb5d552727cb",
+      "text": "5f8524b22759"
+    },
+    "pt-BR": {
+      "from": "bb5d552727cb",
+      "text": "84c821024796"
+    },
+    "zh-CN": {
+      "from": "bb5d552727cb",
+      "text": "daf558e3dcfe"
+    }
+  },
+  "factory:workspace.searchPrefix": {
+    "de": {
+      "from": "bd689c15b2ca",
+      "text": "50d18c140baa"
+    },
+    "es": {
+      "from": "bd689c15b2ca",
+      "text": "2bb4cbb6560c"
+    },
+    "fr": {
+      "from": "bd689c15b2ca",
+      "text": "3d1adbbc104f"
+    },
+    "it": {
+      "from": "bd689c15b2ca",
+      "text": "fb3fa6382483"
+    },
+    "ja": {
+      "from": "bd689c15b2ca",
+      "text": "046e7f0f9355"
+    },
+    "ko": {
+      "from": "bd689c15b2ca",
+      "text": "599c81ae395b"
+    },
+    "pt-BR": {
+      "from": "bd689c15b2ca",
+      "text": "d290e3426d4b"
+    },
+    "zh-CN": {
+      "from": "bd689c15b2ca",
+      "text": "1a122e990389"
+    }
+  },
+  "factory:workspace.searchTitle": {
+    "de": {
+      "from": "399a05d5caff",
+      "text": "9588772b3b3e"
+    },
+    "es": {
+      "from": "399a05d5caff",
+      "text": "74a2cc1b2d9b"
+    },
+    "fr": {
+      "from": "399a05d5caff",
+      "text": "0385793db385"
+    },
+    "it": {
+      "from": "399a05d5caff",
+      "text": "b6e023ab520e"
+    },
+    "ja": {
+      "from": "399a05d5caff",
+      "text": "a247a91346b8"
+    },
+    "ko": {
+      "from": "399a05d5caff",
+      "text": "ab9d9335dada"
+    },
+    "pt-BR": {
+      "from": "399a05d5caff",
+      "text": "a568fe06d7bb"
+    },
+    "zh-CN": {
+      "from": "399a05d5caff",
+      "text": "88c17ed39bd5"
     }
   },
   "factory:workspace.shortcuts": {
@@ -189445,6 +190057,40 @@
     "zh-CN": {
       "from": "4b2bebbf33ae",
       "text": "a63d2ddd3f94"
+    }
+  },
+  "models:effort.levels.ultra": {
+    "de": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "es": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "fr": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "it": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "ja": {
+      "from": "ac364e1afdd7",
+      "text": "e95d3082e8af"
+    },
+    "ko": {
+      "from": "ac364e1afdd7",
+      "text": "6597199f858d"
+    },
+    "pt-BR": {
+      "from": "ac364e1afdd7",
+      "text": "ac364e1afdd7"
+    },
+    "zh-CN": {
+      "from": "ac364e1afdd7",
+      "text": "5b0aad5e3eff"
     }
   },
   "models:effort.levels.xhigh": {

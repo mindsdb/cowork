@@ -703,12 +703,41 @@
     "agentsCount": "{count, plural, other {智能体，# 个正在运行}}",
     "back": "后退",
     "forward": "前进",
+    "search": "搜索",
+    "searchPrefix": "搜索：",
+    "searchLast": "搜索，上次搜索：{query}",
+    "searchTitle": "搜索 ({shortcut})",
     "backTo": "返回到",
     "history": "历史记录",
     "whereYouAre": "当前位置",
     "welcome": "欢迎",
     "welcomeTitle": "开始你的第一个工作项",
     "welcomeLead": "说出你想完成的事。Factory 会制定计划、让智能体去做，并在需要决定时询问你。"
+  },
+  "parts": {
+    "asks": "{count, plural, other {# 个问题}}",
+    "access": {
+      "fullAccessTip": "无需询问你即可运行命令并编辑文件"
+    },
+    "kind": {
+      "label": "类型：{name}"
+    },
+    "effort": {
+      "label": "推理强度：{level}，{filled}/{total}",
+      "labelCodex": "推理强度：{level}，{filled}/{total}，Codex"
+    },
+    "time": {
+      "waiting": "等待 {value}",
+      "running": "运行 {value}",
+      "idle": "空闲 {value}",
+      "stopped": "已停止 {value}",
+      "due": "截止 {value}",
+      "dueToday": "今天截止",
+      "done": "完成 {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}"
+    }
   },
   "stop": {
     "actions": {

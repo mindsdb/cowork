@@ -87,6 +87,8 @@ export interface FactoryWorkspaceProps {
   onOpenList?: (list: FactoryPage) => void;
   onToggleSidebar?: () => void;
   onOpenSearch?: () => void;
+  /** The query App keeps for Factory's search, which each pane bar's search field shows. */
+  searchQuery?: string;
   onStartWork?: () => void;
   modeSwitch?: ReactNode;
   startBox?: ReactNode;

@@ -703,12 +703,41 @@
     "agentsCount": "{count, plural, one {Agents, # en cours d’exécution} other {Agents, # en cours d’exécution}}",
     "back": "Précédent",
     "forward": "Suivant",
+    "search": "Rechercher",
+    "searchPrefix": "Recherche :",
+    "searchLast": "Rechercher, dernière recherche : {query}",
+    "searchTitle": "Rechercher ({shortcut})",
     "backTo": "Revenir à",
     "history": "Historique",
     "whereYouAre": "Où vous êtes",
     "welcome": "Bienvenue",
     "welcomeTitle": "Commencez votre premier élément de travail",
     "welcomeLead": "Dites ce que vous voulez faire. Factory le planifie, y fait travailler des agents et vous demande quand une décision est nécessaire."
+  },
+  "parts": {
+    "asks": "{count, plural, one {# question} other {# questions}}",
+    "access": {
+      "fullAccessTip": "Exécute des commandes et modifie des fichiers sans vous demander"
+    },
+    "kind": {
+      "label": "Type : {name}"
+    },
+    "effort": {
+      "label": "Effort : {level}, {filled} sur {total}",
+      "labelCodex": "Effort : {level}, {filled} sur {total}, Codex"
+    },
+    "time": {
+      "waiting": "En attente {value}",
+      "running": "En cours {value}",
+      "idle": "Inactif {value}",
+      "stopped": "Arrêté {value}",
+      "due": "Échéance {value}",
+      "dueToday": "Échéance aujourd’hui",
+      "done": "Terminé {value}"
+    },
+    "group": {
+      "count": "{shown} / {total}"
+    }
   },
   "stop": {
     "actions": {

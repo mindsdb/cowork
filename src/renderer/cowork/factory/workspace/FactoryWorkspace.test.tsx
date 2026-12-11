@@ -24,8 +24,8 @@ const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => ro
   ? { title: 'Build', tone: 'accent', workItem: { id: '12', title: 'Fix login' } }
   : route.kind === 'workItem' ? { title: 'Fix login', workItem: { id: '12', title: 'Fix login' } } : undefined;
 
-function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, itemContent = null, shown, coordinator = <span>Coordinator panel</span> }: {
-  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; itemContent?: ReactNode;
+function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}, onOpenSearch, searchQuery, itemContent = null, shown, coordinator = <span>Coordinator panel</span> }: {
+  start?: boolean; keysActive?: boolean; onToggleSidebar?: () => void; onOpenSearch?: () => void; searchQuery?: string; itemContent?: ReactNode;
   shown?: boolean; coordinator?: ReactNode;
 }) {
   const panes = useWorkspacePanes('account');
@@ -35,7 +35,7 @@ function Workspace({ start = true, keysActive = true, onToggleSidebar = () => {}
     <button onClick={() => panes.open(plan, { otherPane: true })}>Open plan beside</button>
     <FactoryWorkspace panes={panes} keysActive={keysActive} startBox={<p>Composer</p>} shown={shown} describeRoute={describeRoute}
       onStartWork={start ? () => panes.open({ kind: 'start' }) : undefined}
-      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} terminal={<textarea aria-label="Shell" />}
+      onToggleSidebar={onToggleSidebar} onOpenSearch={onOpenSearch} searchQuery={searchQuery} terminal={<textarea aria-label="Shell" />}
       modeSwitch={<span>Mode switch</span>} coordinator={coordinator}
       renderRoute={(route, ctx) => route.kind === 'workItem'
         ? <>{itemContent}<button onClick={() => ctx.open({ kind: 'agent', id: 'a', title: 'Build' })}>Open Build</button></>
@@ -274,6 +274,51 @@ describe('FactoryWorkspace', () => {
       expect(press(field, 'k')).toBe(false);
     }
     expect(search).toHaveBeenCalledTimes(3);
+  });
+
+  it('puts the search field between Forward and the breadcrumb in each pane\'s bar, showing the query it is given', () => {
+    const search = vi.fn();
+    const { rerender } = render(<Workspace onOpenSearch={search} />);
+    press(document.body, '\\');
+    expect(breadcrumbs()).toHaveLength(2);
+    for (const crumb of breadcrumbs()) {
+      const bar = crumb.parentElement!;
+      const history = within(bar).getByRole('group', { name: 'History' });
+      const field = within(bar).getByRole('button', { name: 'Search' });
+      expect(history.lastElementChild).toBe(within(bar).getByRole('button', { name: 'Forward' }));
+      expect(history.nextElementSibling).toBe(field);
+      expect(field.nextElementSibling).toBe(crumb);
+    }
+    rerender(<Workspace onOpenSearch={search} searchQuery="sync" />);
+    const fields = screen.getAllByRole('button', { name: 'Search, last search: sync' });
+    expect(fields).toHaveLength(2);
+    for (const field of fields) expect(field).toHaveTextContent('Search: sync');
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('draws no search field when nothing opens the search', () => {
+    render(<Workspace />);
+    expect(screen.queryByRole('button', { name: /^Search/ })).toBeNull();
+  });
+
+  it.each(['click', 'Enter', 'Space'] as const)('makes the second pane active and opens the search on a %s on its field', async how => {
+    const user = userEvent.setup();
+    const search = vi.fn();
+    const bar = (pane: number) => breadcrumbs()[pane].parentElement!;
+    render(<Workspace onOpenSearch={search} searchQuery="sync" />);
+    press(document.body, '\\');
+    fireEvent.pointerDown(view('Welcome'));
+    expect(bar(0)).toHaveAttribute('data-active', 'true');
+    expect(bar(1)).toHaveAttribute('data-active', 'false');
+    const field = within(bar(1)).getByRole('button', { name: 'Search, last search: sync' });
+    if (how === 'click') await user.click(field);
+    else {
+      act(() => field.focus());
+      await user.keyboard(how === 'Enter' ? '{Enter}' : ' ');
+    }
+    expect(search).toHaveBeenCalledOnce();
+    expect(bar(1)).toHaveAttribute('data-active', 'true');
+    expect(bar(0)).toHaveAttribute('data-active', 'false');
   });
 
   it('leaves the modal in charge of workspace chords', () => {

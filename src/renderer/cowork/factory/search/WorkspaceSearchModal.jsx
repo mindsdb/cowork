@@ -1,5 +1,5 @@
 import { Book, Circle, MessageSquare, SquareMenu, SquareTerminal } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Ico from '../../components/Icons';
 import SearchModal from '../../components/SearchModal';
@@ -19,9 +19,9 @@ const styles = {
   popup: { maxHeight: 'min(680px, calc(100dvh - min(12vh, 96px) - 12px))' },
 };
 
-function FactorySearchModal({ open, onClose, openView, models }) {
+/* The query is App's, so each pane bar's search field shows it and every way in opens the same search. */
+function FactorySearchModal({ open, onClose, openView, models, query, onQueryChange }) {
   const { t, i18n } = useTranslation('factory');
-  const [query, setQuery] = useState('');
   const { results, busy, error, complete } = useSearchLookup(open, query, searchFactory);
   const groups = useMemo(() => searchGroups(results, t, i18n.language, models), [results, t, i18n.language, models]);
   const selected = useRef(null);
@@ -41,7 +41,7 @@ function FactorySearchModal({ open, onClose, openView, models }) {
   return (
     <Modal open={open} onClose={onClose} placement="top" layer="palette" finalFocus={finalFocus}
       slotStyles={styles} ariaLabel={label} width="min(660px, calc(100vw - 32px))">
-      <Command items={groups} mode="none" value={query} onValueChange={setQuery} itemToStringValue={hit => hit.title}>
+      <Command items={groups} mode="none" value={query} onValueChange={value => onQueryChange(value)} itemToStringValue={hit => hit.title}>
         <CommandInput type="search" className="[&::-webkit-search-cancel-button]:hidden"
           placeholder={label} aria-label={label} leading={Ico.search(16)} trailing={<>
             <Kbd>{shortcut('K')}</Kbd>
@@ -76,8 +76,9 @@ function FactorySearchModal({ open, onClose, openView, models }) {
   );
 }
 
-export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, ...props }) {
+export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, query, onQueryChange, ...props }) {
   /* A palette belongs to one workspace and account, even when an earlier query is still in flight. */
-  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openView={openView} models={factoryModels} />
+  return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openView={openView} models={factoryModels}
+    query={query} onQueryChange={onQueryChange} />
     : <SearchModal key={accountKey} {...props} />;
 }

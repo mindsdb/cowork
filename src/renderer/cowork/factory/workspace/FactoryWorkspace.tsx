@@ -12,6 +12,7 @@ import { shortcut, usesMacShortcuts } from '../../lib/shortcutLabel';
 import { onClosingSaveFailure, type ClosingSaveFailure } from '../library/closingSaveFailures';
 import { useViewEditMarks, type PageEditMark } from '../library/pageEditMarks';
 import { viewEditSave } from '../library/pageEditSaves';
+import { SearchField } from '../parts/SearchField';
 import { TERMINAL_HEIGHT, terminalHeight, useTerminalHeight } from '../../terminal/panelState';
 import { useFactoryRowLabels } from './FactorySideBar';
 import { FactoryStartColumn } from './FactoryStartColumn';
@@ -109,7 +110,7 @@ function keptOrder(previous: readonly string[], views: readonly Mounted[]): read
 }
 
 export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive, onOpenList, onOpenSearch, onToggleSidebar,
-  onStartWork, modeSwitch, startBox, coordinator, terminal, shown = true }: FactoryWorkspaceProps) {
+  onStartWork, modeSwitch, startBox, coordinator, terminal, shown = true, searchQuery = '' }: FactoryWorkspaceProps) {
   const { t } = useTranslation('factory');
   const labels = useFactoryRowLabels();
   /* One height with the Terminal panel in Cowork and Code. */
@@ -328,6 +329,9 @@ export function FactoryWorkspace({ panes, renderRoute, describeRoute, keysActive
                     <Icon of={ChevronRight} size={16} />
                   </button>
                 </div>
+                {/* A press makes this pane active before the search opens. Pointer
+                    presses do so already on the bar; Enter and Space do not. */}
+                {onOpenSearch && <SearchField query={searchQuery} onOpen={() => { panes.focus(index); onOpenSearch(); }} />}
                 {breadcrumb(index, route)}
                 <span className="factory-workspace__bar-end">
                   {!split && <button type="button" className="icon-btn factory-workspace__nav factory-workspace__split"
