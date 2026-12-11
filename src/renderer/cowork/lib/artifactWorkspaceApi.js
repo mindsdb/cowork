@@ -232,6 +232,13 @@ export function saveArtifactSource(artifact, { content, expectedRevisionId, path
   });
 }
 
+/** Rename the artifact (its name, never its slug). Resolves to `{ name, linkTitle }`. */
+export function renameArtifact(artifact, name) {
+  const ref = artifactRef(artifact);
+  if (!ref) return Promise.reject(new Error('Artifact has no full identity'));
+  return request(ref.base, { method: 'PATCH', body: JSON.stringify({ name }) });
+}
+
 export function loadArtifactRevisions(artifact, path = null) {
   const ref = artifactRef(artifact);
   if (!ref) return Promise.reject(new Error('Artifact has no full identity'));

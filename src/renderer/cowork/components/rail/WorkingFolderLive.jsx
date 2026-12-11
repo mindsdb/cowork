@@ -209,7 +209,7 @@ export function WorkingFolderLive({
    * and its row scrolls into view: the rail scrolls, and the copy may land
    * out of sight, or past the collapsed list's end, where it would be hidden.
    */
-  // A doc renamed in its editor, opened here or anywhere else: the rail does not refetch.
+  // An artifact renamed from any surface, or a store load: the rail does not refetch.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     setArtifacts((prev) => withArtifactTitle(prev, id, title));
   }), []);

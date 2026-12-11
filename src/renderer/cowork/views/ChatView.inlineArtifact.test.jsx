@@ -19,6 +19,7 @@ const deleted = vi.fn(() => false);
 vi.mock('../lib/artifactsStore', () => ({
   useArtifactLiveness: (card, opts) => deleted(card, opts),
   useArtifactCardBySlug: () => null,
+  useArtifactCardById: () => null,
   setArtifactsScope: vi.fn(),
   revalidate: vi.fn(() => Promise.resolve()),
   onArtifactRenamed: () => () => {},

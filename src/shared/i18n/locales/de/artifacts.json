@@ -465,7 +465,9 @@
     "reloadPreview": "Vorschau neu laden",
     "close": "Schließen",
     "unsharedChangesHint": "Der geteilte Link zeigt eine frühere Version. Veröffentliche die Änderungen mit „Aktualisieren“ unter „Teilen“.",
-    "reviewUnsharedHint": "Änderungen prüfen und veröffentlichen, die der geteilte Link noch nicht zeigt"
+    "reviewUnsharedHint": "Änderungen prüfen und veröffentlichen, die der geteilte Link noch nicht zeigt",
+    "renameArtifact": "Artefakt umbenennen: {title}",
+    "artifactName": "Artefaktname"
   },
   "body": {
     "previewWatermark": "Vorschau",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "Diese Vorschau zeigt die App mit den Daten, mit denen sie erstellt wurde.",
     "openLiveApp": "Live-App öffnen",
     "publishedRevisionNote": "Veröffentlicht. Die Live-Seite zeigt jetzt Revision {number}.",
-    "publishedNote": "Veröffentlicht. Die Live-Seite ist aktuell."
+    "publishedNote": "Veröffentlicht. Die Live-Seite ist aktuell.",
+    "renameLinkFailed": "Name gespeichert, aber der Titel des geteilten Links konnte nicht aktualisiert werden.",
+    "renameLinkUnsupported": "Name gespeichert. Dieser Publisher behält den eigenen Titel der Seite für den geteilten Link bei.",
+    "renameRetry": "Erneut versuchen",
+    "renameFailed": "Das Artefakt konnte nicht umbenannt werden: {message}"
   },
   "artifactsView": {
     "sort": {

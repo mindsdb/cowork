@@ -36,7 +36,9 @@ import {
   createDraftLink,
   loadArtifactDraftText,
   loadArtifactRevisions,
+  renameArtifact,
 } from '../../lib/artifactWorkspaceApi';
+import { noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
 import { threadImageFiles } from '../../lib/commentImages';
 import { isOpenThread } from '../../lib/commentsReducer';
 import { commentFixMessage } from '../../lib/commentFixRequest';
@@ -303,6 +305,75 @@ export function ArtifactViewer({
   artifactRef.current = artifact;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  // A name shown before the lists catch up — a rename here or one made
+  // elsewhere — for this artifact and the title its props had then. A new
+  // title in props (the lists caught up) or another artifact drops it.
+  const [renamed, setRenamed] = useState(null); // { id, base, title }
+  const [renameNotice, setRenameNotice] = useState(null); // { id, kind, ... }
+  const viewerId = artifactIdentity(artifact);
+  const shownTitle = renamed && renamed.id === viewerId && renamed.base === (artifact?.title ?? null)
+    ? renamed.title : null;
+  // Kept across a new title in props, so a Retry stays offered.
+  const notice = renameNotice?.id === viewerId ? renameNotice : null;
+  // Closing drops the notice, so a reopened viewer never shows an old error.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
+    if (!open) setRenameNotice(null);
+  }
+  // Only the latest rename request may apply its response.
+  const renameSeqRef = useRef(0);
+  const failedSeqRef = useRef(0);
+  // The last name the server is known to have, in `renamed`'s shape: a failed
+  // rename shows it again, since the title in props may predate it. `seq` orders
+  // it against responses still on the way; `noted` says whether the lists have it.
+  const confirmedRef = useRef(null); // { id, base, title, seq, noted }
+  const applyConfirmed = useCallback(() => {
+    const confirmed = confirmedRef.current;
+    setRenamed(confirmed && { id: confirmed.id, base: confirmed.base, title: confirmed.title });
+    if (confirmed && !confirmed.noted) {
+      confirmed.noted = true;
+      noteArtifactRenamed(confirmed.id, confirmed.title);
+    }
+  }, []);
+  useEffect(() => onArtifactRenamed(({ id, title: name }) => {
+    if (id && id === artifactIdentity(artifactRef.current)) {
+      const base = artifactRef.current?.title ?? null;
+      confirmedRef.current = { id, base, title: name, seq: renameSeqRef.current, noted: true };
+      setRenamed({ id, base, title: name });
+    }
+  }), []);
+  const handleRename = useCallback(async (name) => {
+    const current = artifactRef.current;
+    const id = artifactIdentity(current);
+    const base = current?.title ?? null;
+    const seq = ++renameSeqRef.current;
+    setRenamed({ id, base, title: name });
+    setRenameNotice(null);
+    try {
+      const result = await renameArtifact(current, name);
+      if (seq !== renameSeqRef.current) {
+        // A newer request owns the header, but this name is saved: it is the
+        // one to fall back to if the newer request fails.
+        if (seq > (confirmedRef.current?.seq ?? 0)) {
+          confirmedRef.current = { id, base, title: result.name, seq, noted: false };
+          if (failedSeqRef.current === renameSeqRef.current) applyConfirmed();
+        }
+        return;
+      }
+      confirmedRef.current = { id, base, title: result.name, seq, noted: true };
+      setRenamed({ id, base, title: result.name });
+      noteArtifactRenamed(id, result.name);
+      if (!openRef.current) return;
+      if (result.linkTitle === 'failed') setRenameNotice({ id, kind: 'linkFailed' });
+      else if (result.linkTitle === 'unsupported') setRenameNotice({ id, kind: 'linkUnsupported' });
+    } catch (err) {
+      if (seq !== renameSeqRef.current) return;
+      failedSeqRef.current = seq;
+      applyConfirmed();
+      if (openRef.current) setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
+    }
+  }, [applyConfirmed]);
   const reportChange = useCallback((updated) => {
     if (!openRef.current || !isSameArtifact(updated, artifactRef.current)) return;
     onChangeRef.current?.(updated);
@@ -1536,7 +1607,7 @@ export function ArtifactViewer({
 
   if (!open || !artifact) return null;
 
-  const title = artifact.title || artifact.path?.split('/').pop();
+  const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
   const isPublished = !!pub.publishedUrl;
 
   // Open the local file only when the file is actually on this machine
@@ -1941,6 +2012,7 @@ export function ArtifactViewer({
         address={addressModel}
         layout={headerLayout}
         onClose={requestClose}
+        onRename={workspace.capabilities?.canRename && !workspace.comparison ? handleRename : null}
       />
 
       {workspace.currentRevision && (
@@ -1968,6 +2040,20 @@ export function ArtifactViewer({
       )}
       {tabError && (
         <div className="artifact-workspace-notice" role="alert">{tabError}</div>
+      )}
+      {notice && (notice.kind !== 'linkUnsupported' || isPublished) && (
+        <div className="artifact-workspace-notice" role={notice.kind === 'linkUnsupported' ? 'status' : 'alert'}>
+          {notice.kind === 'error' && t('viewer.renameFailed', { message: notice.message })}
+          {notice.kind === 'linkUnsupported' && t('viewer.renameLinkUnsupported')}
+          {notice.kind === 'linkFailed' && (
+            <>
+              {t('viewer.renameLinkFailed')}{' '}
+              <button type="button" className="underline" onClick={() => handleRename(title)}>
+                {t('viewer.renameRetry')}
+              </button>
+            </>
+          )}
+        </div>
       )}
       {changedElsewhere && (
         <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>

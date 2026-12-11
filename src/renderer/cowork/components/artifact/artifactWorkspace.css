@@ -510,3 +510,22 @@
 .artifact-unshared-button { display: inline-flex; padding: 0; border: 0; background: transparent; border-radius: 999px; cursor: pointer; }
 .artifact-unshared-button:hover .badge, .artifact-unshared-button:hover > * { filter: brightness(.97); }
 .artifact-unshared-button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px; }
+
+/* The reset has zero specificity, so `.s-h3` keeps the title's type. */
+:where(.artifact-viewer-title--editable, .artifact-viewer-title-input) {
+  all: unset;
+  box-sizing: border-box;
+}
+.artifact-viewer-title {
+  color: var(--ink);
+  min-width: 0;
+  padding-right: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+}
+.artifact-viewer-title--editable { cursor: text; }
+.artifact-viewer-title--editable:hover { text-decoration: underline; text-underline-offset: 3px; }
+.artifact-viewer-title--editable:focus-visible { box-shadow: 0 0 0 2px var(--accent-glow); }
+.artifact-viewer-title-input { border-bottom: 1px solid var(--accent); flex: 1 1 auto; }
