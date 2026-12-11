@@ -335,6 +335,8 @@
   },
   "rules": {
     "count": "{count, plural, other {#}} 条规则待审核",
+    "countFacts": "{count, plural, other {#}} 条事实待审核",
+    "countWithFacts": "{rules, plural, other {#}} 条规则和 {facts, plural, other {#}} 条事实待审核",
     "heading": "{agent} 想记住 {count, plural, other {#}} 条规则",
     "headingWithFacts": "{agent} 想记住 {rules, plural, other {#}} 条规则和 {facts, plural, other {#}} 条事实",
     "headingFacts": "{agent} 想记住 {count, plural, other {#}} 条事实",
