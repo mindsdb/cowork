@@ -405,6 +405,26 @@
       "answered": "Risposta data"
     }
   },
+  "worktreesFolder": {
+    "label": "Cartella dei worktree",
+    "description": "Gli agenti creano qui i worktree per ogni progetto che non ha scelto una propria cartella.",
+    "newOnly": "I nuovi worktree vengono creati nella sottocartella _cowork-factory. Quelli esistenti restano al loro posto.",
+    "cowork": "Cartella dati di Cowork",
+    "change": "Cambia cartella…",
+    "resetGlobal": "Usa la cartella dati di Cowork",
+    "resetProject": "Usa quella predefinita",
+    "inherited": "Cartella: {folder} (predefinita)",
+    "own": "Cartella: {folder}",
+    "private": "Scegli una cartella esterna alle cartelle dati di Cowork.",
+    "git": "Scegli una cartella esterna a una copia di lavoro Git. Al suo interno, un worktree apparirebbe come un insieme di nuovi file nella copia.",
+    "unwritable": "Cowork non può scrivere in questa cartella. Scegli una cartella di tua proprietà.",
+    "overlap": "Scegli una cartella per i worktree separata dalle cartelle aggiuntive del progetto.",
+    "readFailed": "Impossibile leggere la cartella dei worktree.",
+    "saveFailed": "Impossibile salvare la cartella dei worktree. Riprova.",
+    "pickFailed": "Impossibile aprire la finestra di selezione della cartella.",
+    "worktrees_folder_project_unavailable": "La cartella dei worktree di questo progetto non esiste o non può contenere worktree. Scegline un’altra nelle impostazioni del progetto.",
+    "worktrees_folder_default_unavailable": "La tua cartella dei worktree non esiste o non può contenere worktree. Scegline un’altra in Impostazioni › Factory › Lavoro."
+  },
   "projectSettings": {
     "worktrees": "Alberi di lavoro",
     "worktreesDetail": "Ogni agente che modifica il codice lavora nel proprio albero di lavoro e nel proprio branch. Cowork li rimuove alla chiusura dell’elemento di lavoro.",

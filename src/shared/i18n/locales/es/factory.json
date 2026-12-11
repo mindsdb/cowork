@@ -405,6 +405,26 @@
       "answered": "Respondida"
     }
   },
+  "worktreesFolder": {
+    "label": "Carpeta de árboles de trabajo",
+    "description": "Los agentes crean aquí sus árboles de trabajo en los proyectos que no tienen una carpeta propia.",
+    "newOnly": "Los árboles de trabajo nuevos se crean dentro de la subcarpeta _cowork-factory. Los existentes conservan su ubicación.",
+    "cowork": "Carpeta de datos de Cowork",
+    "change": "Cambiar carpeta…",
+    "resetGlobal": "Usar la carpeta de datos de Cowork",
+    "resetProject": "Usar la predeterminada",
+    "inherited": "Carpeta: {folder} (predeterminada)",
+    "own": "Carpeta: {folder}",
+    "private": "Elige una carpeta fuera de las carpetas de datos de Cowork.",
+    "git": "Elige una carpeta fuera de una copia de trabajo de Git. Un árbol de trabajo dentro de ella aparecería como archivos nuevos en esa copia.",
+    "unwritable": "Cowork no puede escribir en esta carpeta. Elige una carpeta de tu propiedad.",
+    "overlap": "Elige una carpeta para los árboles de trabajo que esté separada de las carpetas adicionales del proyecto.",
+    "readFailed": "No se pudo leer la carpeta de los árboles de trabajo.",
+    "saveFailed": "No se pudo guardar la carpeta de los árboles de trabajo. Vuelve a intentarlo.",
+    "pickFailed": "No se pudo abrir el selector de carpetas.",
+    "worktrees_folder_project_unavailable": "Falta la carpeta de los árboles de trabajo de este proyecto o no admite árboles de trabajo. Elige otra en la configuración del proyecto.",
+    "worktrees_folder_default_unavailable": "Falta tu carpeta de árboles de trabajo o no admite árboles de trabajo. Elige otra en Configuración › Factory › Trabajo."
+  },
   "projectSettings": {
     "worktrees": "Árboles de trabajo",
     "worktreesDetail": "Cada agente que edita código trabaja en su propio árbol de trabajo y su propia rama. Cowork los elimina cuando se cierra el elemento de trabajo.",

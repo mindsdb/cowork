@@ -3,6 +3,7 @@ import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
+import { isWorktreesFolderUnavailable } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -206,6 +207,7 @@ export function LaunchRefusalNote({ refusal, agent, harness, onRetry, onStartAny
   let text: string;
   if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
     ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });
   else text = t(`launch.refusals.${refusal.code}`, { agent });
   return <RefusalCard title={t('launch.refusals.title', { agent })} body={text}

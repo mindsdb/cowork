@@ -405,6 +405,26 @@
       "answered": "Respondida"
     }
   },
+  "worktreesFolder": {
+    "label": "Pasta das árvores de trabalho",
+    "description": "Os agentes criam as árvores de trabalho aqui em todos os projetos que não têm uma pasta própria.",
+    "newOnly": "As novas árvores de trabalho ficam na subpasta _cowork-factory. As existentes permanecem onde estão.",
+    "cowork": "Pasta de dados do Cowork",
+    "change": "Alterar pasta…",
+    "resetGlobal": "Usar a pasta de dados do Cowork",
+    "resetProject": "Usar a pasta padrão",
+    "inherited": "Pasta: {folder} (padrão)",
+    "own": "Pasta: {folder}",
+    "private": "Escolha uma pasta fora das pastas de dados do Cowork.",
+    "git": "Escolha uma pasta fora de uma cópia de trabalho do Git. Uma árvore de trabalho criada ali aparece como novos arquivos nessa cópia.",
+    "unwritable": "O Cowork não pode gravar nesta pasta. Escolha uma pasta que pertença a você.",
+    "overlap": "Escolha uma pasta para as árvores de trabalho separada das pastas adicionais do projeto.",
+    "readFailed": "Não foi possível ler a pasta das árvores de trabalho.",
+    "saveFailed": "Não foi possível salvar a pasta das árvores de trabalho. Tente novamente.",
+    "pickFailed": "Não foi possível abrir o seletor de pastas.",
+    "worktrees_folder_project_unavailable": "A pasta de árvores de trabalho deste projeto está ausente ou não pode armazenar árvores de trabalho. Escolha outra nas configurações do projeto.",
+    "worktrees_folder_default_unavailable": "Sua pasta de árvores de trabalho está ausente ou não pode armazenar árvores de trabalho. Escolha outra em Configurações › Factory › Trabalho."
+  },
   "projectSettings": {
     "worktrees": "Árvores de trabalho",
     "worktreesDetail": "Cada agente que edita código usa sua própria árvore de trabalho e sua própria branch. O Cowork as remove quando o item de trabalho é fechado.",

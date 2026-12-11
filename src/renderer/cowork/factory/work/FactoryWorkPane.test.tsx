@@ -14,6 +14,7 @@ const json = (body: unknown, status = 200) => ({ ok: status < 400, status, json:
 function sidecar(read: () => Response, write: (prefix: string) => Response = (prefix) => json({ branch_prefix: prefix.replace(/^\/+|\/+$/g, '') })) {
   const puts: unknown[] = [];
   api.authFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/worktrees-folder')) return json({}, 404);
     if (url !== URL) throw new Error(`unexpected ${url}`);
     if (init?.method === 'PUT') {
       const body = JSON.parse(String(init.body)) as { branch_prefix: string };
