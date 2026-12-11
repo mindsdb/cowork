@@ -9,7 +9,9 @@ export default function EditableHeaderTitle({
   // The name the field opened with, null while it is closed: left as it was,
   // the field renames nothing, even if someone else renamed it meanwhile.
   const [openedWith, setOpenedWith] = useState(null);
-  // Edit rights gone close the field: derived, so no effect has to clear it.
+  // Edit rights gone close the field without a blur: forget the opened name
+  // during render, so the field does not reopen by itself when they return.
+  if (!onRename && openedWith !== null) setOpenedWith(null);
   const editing = !!onRename && openedWith !== null;
   // Enter or Escape gives the focus back to the name; a click elsewhere keeps it there.
   const refocus = useRef(false);

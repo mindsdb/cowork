@@ -60,6 +60,26 @@ describe('EditableHeaderTitle', () => {
     expect(screen.getByText('Deck').tagName).toBe('SPAN');
   });
 
+  it('does not reopen the field when the rename right comes back', async () => {
+    const user = userEvent.setup();
+    const onRename = vi.fn();
+    const { rerender } = render(<EditableHeaderTitle title="Deck" onRename={onRename} {...labels} />);
+    await user.click(screen.getByRole('button', { name: 'Rename: Deck' }));
+    rerender(<EditableHeaderTitle title="Deck" {...labels} />);
+    rerender(<EditableHeaderTitle title="Deck" onRename={onRename} {...labels} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rename: Deck' })).toBeInTheDocument();
+  });
+
+  it('trims surrounding whitespace', async () => {
+    const onRename = vi.fn();
+    const user = userEvent.setup();
+    render(<EditableHeaderTitle title="Deck" onRename={onRename} {...labels} />);
+    await user.click(screen.getByRole('button', { name: 'Rename: Deck' }));
+    await user.keyboard('  Deck v2 {Enter}');
+    expect(onRename).toHaveBeenCalledWith('Deck v2');
+  });
+
   it('sends nothing for a blank or unchanged name', async () => {
     const onRename = vi.fn();
     const user = userEvent.setup();
