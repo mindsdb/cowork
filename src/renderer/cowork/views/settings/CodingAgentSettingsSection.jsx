@@ -7,7 +7,7 @@ import { codingApi } from '../../code/api';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
 import { getTerminalShellPreference, setTerminalShellPreference } from '../../code/terminalPreferences';
 import { buildModelPickerOptions, withModelPickerFallback } from '../../lib/modelPickerOptions';
-import { isRouterModel } from '../../lib/modelCatalog';
+import { withoutRouterModelEntries } from '../../lib/modelCatalog';
 import { displayModelLabel, recommendedModelOptions } from '../../lib/settingsTransform';
 import { Section, SettingsGroup, SettingsSectionPanel } from './settingsLayout';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -33,13 +33,14 @@ export default function CodingAgentSettingsSection({
   const engineId = settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE;
   const modelId = settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL;
   const modelOptions = useMemo(() => {
-    const sources = recommendedModelOptions(
+    // Code runs one fixed model, so no router model (MindsHub's `auto`).
+    const sources = withoutRouterModelEntries(recommendedModelOptions(
       settings.recommendedModels,
       'minds-cloud',
       settings.modelLabels,
-    ).map((option) => ({ id: option.id, name: option.label }))
-      // Code runs one fixed model, so no router model (MindsHub's `auto`).
-      .filter((option) => !isRouterModel(option.id, { routerModels: settings.routerModels, modelProviders: settings.modelProviders }));
+    ).map((option) => ({ id: option.id, name: option.label })), {
+      routerModels: settings.routerModels, modelProviders: settings.modelProviders,
+    });
     return buildModelPickerOptions(withModelPickerFallback(
       sources,
       modelId,

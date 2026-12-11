@@ -164,6 +164,11 @@ export function withoutRouterModels(ids, meta = {}) {
   return (ids || []).filter((id) => !isRouterModel(id, meta || {}));
 }
 
+/** `models` ({ id }) without router models: Code's catalog, which runs one fixed model. */
+export function withoutRouterModelEntries(models, meta = {}) {
+  return (models || []).filter((model) => !isRouterModel(model?.id, meta || {}));
+}
+
 /** `ids` with router models moved to the front, other order kept. */
 export function routerModelsFirst(ids, meta = {}) {
   const list = ids || [];

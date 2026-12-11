@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, unavailableModelFields,
   knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
-  isRouterModel, withoutRouterModels, routerModelsFirst, routerModelFields,
+  isRouterModel, withoutRouterModels, withoutRouterModelEntries, routerModelsFirst, routerModelFields,
 } from './modelCatalog';
 
 // The live minds-cloud catalog as of ENG-1096 (alias → MindsHub label).
@@ -462,6 +462,14 @@ describe('router models (MindsHub auto)', () => {
     expect(withoutRouterModels(['sonnet', 'auto', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
     expect(routerModelsFirst(['sonnet', 'mindshub_air', 'auto'], meta)).toEqual(['auto', 'sonnet', 'mindshub_air']);
     expect(routerModelsFirst(['sonnet', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
+  });
+
+  it("filters router entries out of Code's model list", () => {
+    const models = [{ id: 'sonnet' }, { id: 'auto' }, { id: 'smart' }];
+    expect(withoutRouterModelEntries(models, { routerModels: ['auto', 'smart'] })).toEqual([{ id: 'sonnet' }]);
+    expect(withoutRouterModelEntries(models, { modelProviders: { auto: 'mindshub' } }))
+      .toEqual([{ id: 'sonnet' }, { id: 'smart' }]);
+    expect(withoutRouterModelEntries(null)).toEqual([]);
   });
 
   it('sections auto under MindsHub, ahead of the other makers', () => {

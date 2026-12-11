@@ -42,6 +42,7 @@ export interface RouterModelMeta {
 }
 export function isRouterModel(id: string, meta?: RouterModelMeta): boolean;
 export function withoutRouterModels(ids: string[], meta?: RouterModelMeta): string[];
+export function withoutRouterModelEntries<T extends { id: string }>(models: T[], meta?: RouterModelMeta): T[];
 export function routerModelsFirst(ids: string[], meta?: RouterModelMeta): string[];
 export function routerModelFields(): { maker: 'mindshub'; title: string; description: string };
 export const MODEL_RESTRICTED_REASON: 'model_restricted';
