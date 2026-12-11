@@ -150,8 +150,10 @@ export function useDictation({ onText }) {
     else if (!session.current) void start();
   }, [start, stop]);
 
-  // Settings reporting ZDR stop it, as the mic is hidden (ENG-5272).
-  useEffect(() => onVoiceZdrOff(stop), [stop]);
+  // ZDR known on stops it once listening; one still starting is left to the server's refusal (ENG-5272).
+  useEffect(() => onVoiceZdrOff(() => {
+    if (session.current?.channel?.readyState === 'open') stop();
+  }), [stop]);
 
   // Leaving the composer ends dictation and frees the microphone.
   useEffect(() => () => {

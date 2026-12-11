@@ -12,15 +12,15 @@ export function voiceServed(statusAvailable, routing) {
   return Boolean(statusAvailable) && !jevOffForZdr(routing);
 }
 
-/** Whether ZDR ends the call in `phase`: one still holding the line once settings report ZDR. */
-export function zdrEndsCall(routing, phase) {
-  // Same test as useVoiceCall's voiceCallRunning, kept here so api.js can import this file.
-  return jevOffForZdr(routing) && phase !== 'idle' && phase !== 'ended';
+/** Whether settings know ZDR is on; an unreadable state hides voice but never ends a call. */
+export function zdrKnownOn(routing) {
+  return jevOffForZdr(routing) && !zdrUnknown(routing) && routing.zdrState === 'on';
 }
 
-/** The chat key for the ended call's line; an unreadable ZDR state doesn't name ZDR. */
-export function zdrCallEndedKey(routing) {
-  return zdrUnknown(routing) ? 'voiceCall.endedUnavailable' : 'voiceCall.endedZdr';
+/** Whether ZDR ends the call in `phase`: a live one, once ZDR is known on or a request was refused for it.
+    One still starting is left to the server, which refuses it under ZDR. */
+export function zdrEndsCall(knownOn, phase) {
+  return Boolean(knownOn) && phase === 'live';
 }
 
 /** Whether a refusal (an error or a turn's failure event) was for ZDR. */

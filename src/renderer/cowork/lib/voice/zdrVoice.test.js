@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  isZdrRefusal, noteVoiceZdrOff, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, voiceServed, zdrCallEndedKey, zdrEndsCall,
+  isZdrRefusal, noteVoiceZdrOff, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, voiceServed, zdrEndsCall, zdrKnownOn,
 } from './zdrVoice';
 
 const ON = { mode: 'off', zdr: true, zdrState: 'on' };
@@ -20,24 +20,28 @@ describe('voiceServed', () => {
   });
 });
 
-describe('zdrEndsCall', () => {
-  it('ends a call that holds the line once ZDR is reported', () => {
-    expect(['starting', 'live', 'ending'].map((phase) => zdrEndsCall(ON, phase))).toEqual([true, true, true]);
-    expect(zdrEndsCall(UNKNOWN, 'live')).toBe(true);
-  });
-
-  it('leaves no call, an ended card, and any call without ZDR alone', () => {
-    expect(zdrEndsCall(ON, 'idle')).toBe(false);
-    expect(zdrEndsCall(ON, 'ended')).toBe(false);
-    expect(zdrEndsCall(OFF, 'live')).toBe(false);
-    expect(zdrEndsCall(null, 'live')).toBe(false);
+describe('zdrKnownOn', () => {
+  it('is ZDR read as on, not an unreadable state', () => {
+    expect(zdrKnownOn(ON)).toBe(true);
+    expect(zdrKnownOn(UNKNOWN)).toBe(false);
+    expect(zdrKnownOn(OFF)).toBe(false);
+    expect(zdrKnownOn(null)).toBe(false);
   });
 });
 
-describe('zdrCallEndedKey', () => {
-  it('names ZDR only when it is known to be on', () => {
-    expect(zdrCallEndedKey(ON)).toBe('voiceCall.endedZdr');
-    expect(zdrCallEndedKey(UNKNOWN)).toBe('voiceCall.endedUnavailable');
+describe('zdrEndsCall', () => {
+  it('ends a live call once ZDR is known on', () => {
+    expect(zdrEndsCall(zdrKnownOn(ON), 'live')).toBe(true);
+    expect(zdrEndsCall(true, 'live')).toBe(true);
+  });
+
+  it('keeps a call through an unreadable ZDR state', () => {
+    expect(zdrEndsCall(zdrKnownOn(UNKNOWN), 'live')).toBe(false);
+  });
+
+  it('leaves a call that is starting, ending, ended or not there to the rest', () => {
+    expect(['idle', 'starting', 'ending', 'ended'].map((phase) => zdrEndsCall(true, phase))).toEqual([false, false, false, false]);
+    expect(zdrEndsCall(false, 'live')).toBe(false);
   });
 });
 

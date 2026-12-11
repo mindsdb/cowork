@@ -876,7 +876,6 @@
     "couldNotStart": "Der Sprachanruf konnte nicht gestartet werden.",
     "endedReason": "Der Anruf wurde beendet ({reason}).",
     "endedZdr": "Der Anruf wurde beendet, weil Zero Data Retention aktiviert ist.",
-    "endedUnavailable": "Der Anruf wurde beendet, weil Sprachanrufe gerade nicht verfügbar sind.",
     "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
     "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
     "addCredits": "Guthaben aufladen",

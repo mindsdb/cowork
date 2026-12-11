@@ -58377,40 +58377,6 @@
       "text": "06c52d34a7d1"
     }
   },
-  "chat:voiceCall.endedUnavailable": {
-    "de": {
-      "from": "fdd02138fde5",
-      "text": "6932895ed66b"
-    },
-    "es": {
-      "from": "fdd02138fde5",
-      "text": "9b409ccc0aad"
-    },
-    "fr": {
-      "from": "fdd02138fde5",
-      "text": "92bd7c42255a"
-    },
-    "it": {
-      "from": "fdd02138fde5",
-      "text": "27cc69f9f253"
-    },
-    "ja": {
-      "from": "fdd02138fde5",
-      "text": "86d37c1f8e7e"
-    },
-    "ko": {
-      "from": "fdd02138fde5",
-      "text": "086e495a0824"
-    },
-    "pt-BR": {
-      "from": "fdd02138fde5",
-      "text": "ddc8b1450faa"
-    },
-    "zh-CN": {
-      "from": "fdd02138fde5",
-      "text": "db1ebb9aef7d"
-    }
-  },
   "chat:voiceCall.endedZdr": {
     "de": {
       "from": "ba86261f8680",

@@ -136,7 +136,15 @@ describe('useDictation', () => {
     expect(peer.closed).toBe(true);
   });
 
-  it('stops as soon as settings report ZDR, as a click on the mic would', async () => {
+  it('leaves one still starting to the server when ZDR is reported', async () => {
+    startVoiceSession.mockImplementation(() => new Promise(() => {}));
+    const { result } = renderHook(() => useDictation({ onText: vi.fn() }));
+    act(() => { void result.current.start(); });
+    act(() => noteVoiceZdrOff());
+    expect(result.current.phase).toBe('starting');
+  });
+
+  it('stops as soon as ZDR is known on, as a click on the mic would', async () => {
     const { result } = await started();
     act(() => peer.channel.emit({ type: 'session.started' }));
 

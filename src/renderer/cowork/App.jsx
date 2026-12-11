@@ -183,7 +183,7 @@ import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked, isModelZdrRestricted } from './lib/modelCatalog';
 import { sendableModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
@@ -211,7 +211,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { isZdrRefusal, noteVoiceZdrOff, noteZdrRefusal, onZdrRefusal, oncePerGap, voiceServed, zdrCallEndedKey, zdrEndsCall } from './lib/voice/zdrVoice';
+import { isZdrRefusal, noteVoiceZdrOff, noteZdrRefusal, onZdrRefusal, oncePerGap, voiceServed, zdrEndsCall, zdrKnownOn } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
@@ -890,17 +890,19 @@ function AppCore() {
   // Settings reporting ZDR (on or unreadable) turns voice off at once, before /voice/status is read again.
   const voiceOn = voiceServed(voiceAvailable, settings.routing);
   voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };
-  // ZDR arriving mid-call ends it, with a line saying why (ENG-5272).
+  // ZDR known on ends a live call, with a line saying why, and stops dictation (ENG-5272).
+  // An unreadable ZDR state only hides them: the server refuses the next voice step if ZDR is on.
   const { cutOff: cutOffCall } = voiceCall;
+  const voiceZdrOn = zdrKnownOn(settings.routing);
   useEffect(() => {
-    if (zdrEndsCall(settings.routing, voiceCall.phase)) cutOffCall(i18n.t(zdrCallEndedKey(settings.routing), { ns: 'chat' }));
-  }, [settings.routing, voiceCall.phase, cutOffCall]);
-  // ZDR turning on stops any dictation; turning off reads /voice/status again, which still says no.
+    if (zdrEndsCall(voiceZdrOn, voiceCall.phase)) cutOffCall(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
+  }, [voiceZdrOn, voiceCall.phase, cutOffCall]);
+  useEffect(() => { if (voiceZdrOn) noteVoiceZdrOff(); }, [voiceZdrOn]);
+  // ZDR turning off: /voice/status still holds its ZDR answer, so read it again.
   const voiceZdrOff = jevOffForZdr(settings.routing);
   const voiceZdrOffRef = useRef(voiceZdrOff);
   useEffect(() => {
-    if (voiceZdrOff) noteVoiceZdrOff();
-    else if (voiceZdrOffRef.current) readVoiceStatus();
+    if (voiceZdrOffRef.current && !voiceZdrOff) readVoiceStatus();
     voiceZdrOffRef.current = voiceZdrOff;
   }, [voiceZdrOff, readVoiceStatus]);
   useEffect(() => subscribeVoicePrefs((prefs, { voiceChanged }) => {
@@ -2269,12 +2271,19 @@ function AppCore() {
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
   const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
-  // A ZDR refusal (a turn, a call, dictation) refetches settings and voice status, once per burst.
+  // A ZDR refusal (a turn, a call, dictation) says ZDR is on: a live call and dictation end now,
+  // and settings and voice status are refetched, once per burst.
   useEffect(() => {
-    const unsubscribe = onZdrRefusal(oncePerGap(() => {
+    const refetch = oncePerGap(() => {
       refreshMindsModels();
       readVoiceStatus();
-    }));
+    });
+    const unsubscribe = onZdrRefusal(() => {
+      const calling = voicePrefsSeenRef.current?.voiceCall;
+      if (calling && zdrEndsCall(true, calling.phase)) calling.cutOff(i18n.t('voiceCall.endedZdr', { ns: 'chat' }));
+      noteVoiceZdrOff();
+      refetch();
+    });
     return () => { unsubscribe(); };
   }, [refreshMindsModels, readVoiceStatus]);
   const { isMobile, isNarrow } = useBreakpoint();
@@ -2663,7 +2672,10 @@ function AppCore() {
   // Never re-synced from settings after that: its whole point is that it
   // always tracks Settings live, server-side, without the renderer needing
   // to know the current planning/coding/router model.
-  const [selectedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  const [pickedModel, setSelectedModel] = useState(MODEL_ROUTER);
+  // A pick ZDR now blocks shows and sends as Model Router, as a task's does; the pick comes back if ZDR goes off.
+  const selectedModel = pickedModel && isModelZdrRestricted(settings.modelEnabled, settings.modelDisabledReasons, pickedModel.id)
+    ? MODEL_ROUTER : pickedModel;
   // Reasoning-effort pick for the home/new-task composer (ENG-1940) —
   // sibling state to selectedModel. '' means "no explicit pick, use the
   // model's (or account's) default effort" — never re-synced from

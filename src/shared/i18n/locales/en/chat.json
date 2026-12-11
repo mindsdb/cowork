@@ -876,7 +876,6 @@
     "couldNotStart": "Couldn't start the voice call.",
     "endedReason": "The call ended ({reason}).",
     "endedZdr": "The call ended because zero data retention is on.",
-    "endedUnavailable": "The call ended because voice calls aren't available right now.",
     "needsCredits": "You need to add credits to your account to use voice mode.",
     "needsCreditsMobile": "Voice mode needs credits on your account.",
     "addCredits": "Add credits",
