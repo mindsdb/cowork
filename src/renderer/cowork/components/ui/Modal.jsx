@@ -185,7 +185,7 @@ export function Modal({
         <Dialog.Viewport
           style={{
             position: 'fixed', inset: 0, zIndex: z,
-            display: 'flex', alignItems: placement === 'top' ? 'flex-start' : 'center',
+            display: 'flex', alignItems: placement === 'top' ? 'flex-start' : placement === 'bottom' ? 'flex-end' : 'center',
             justifyContent: placement === 'left' ? 'flex-start' : placement === 'right' ? 'flex-end' : 'center',
             // `top`: command-palette anchoring, so the box grows downward as results arrive.
             ...(placement === 'top' ? { paddingTop: 'min(14vh, 120px)' } : {}),
@@ -217,7 +217,7 @@ export function Modal({
                     ...(height ? { height } : { maxHeight: maxHeight || sz.maxHeight }),
                     background: 'var(--surface)',
                     border: '1px solid var(--line)',
-                    borderRadius: 14,
+                    borderRadius: placement === 'bottom' ? '18px 18px 0 0' : 14,
                     boxShadow: 'var(--sh-modal)',
                   }),
               display: 'flex', flexDirection: 'column',

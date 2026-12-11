@@ -15,7 +15,7 @@ export interface ModalProps {
   height?: string | number;
   maxHeight?: string | number;
   fullBleed?: boolean;
-  placement?: 'center' | 'left' | 'right' | 'top';
+  placement?: 'center' | 'left' | 'right' | 'top' | 'bottom';
   leftOffset?: number;
   /** Dim the dialog under this one when it is opened over another (Base UI draws no nested backdrop by default). */
   backdropWhenNested?: boolean;

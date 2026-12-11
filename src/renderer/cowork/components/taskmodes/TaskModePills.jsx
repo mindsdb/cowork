@@ -19,7 +19,7 @@ export default function TaskModePills({ onPick, modes = TASK_MODES, label: label
   const label = labelProp ?? t('taskModes.pillsAriaLabel');
   return (
     <div
-      className="mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
+      className="task-mode-pills mt-5 flex w-full max-w-[var(--composer-max-width,640px)] flex-wrap justify-center gap-2"
       role="group"
       aria-label={label}
     >

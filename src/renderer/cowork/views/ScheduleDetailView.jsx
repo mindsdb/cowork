@@ -245,7 +245,7 @@ export default function ScheduleDetailView({
         )}
       />
 
-      <div className="px-8 pb-14 flex flex-col gap-6">
+      <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
         <section className="flex flex-col gap-2" aria-label={t('scheduleDetail.scheduleAriaLabel')}>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-3">
             <span>{projectDisplay || t('scheduleCommon.noProject')}</span>

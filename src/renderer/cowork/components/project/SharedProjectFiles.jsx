@@ -84,12 +84,12 @@ export default function SharedProjectFiles({ project, onShowAll }) {
 
   return (
     <section className="flex-1 min-h-0 overflow-auto font-body text-ink-2" aria-label={t('sharedProjectFiles.ariaLabel')}>
-      <div className="flex items-center gap-2 px-7 py-4 border-b border-solid border-line">
+      <div className="flex items-center gap-2 px-7 max-sm:px-3.5 py-4 border-b border-solid border-line">
         <Crumb label={t('sharedProjectFiles.projectsCrumb')} onClick={onShowAll} title={t('sharedProjectFiles.allProjects')} />
         <CrumbSep />
         <CrumbCurrent label={projectLabel(project)} />
       </div>
-      <div className="max-w-[960px] mx-auto px-7 py-8 flex flex-col gap-5">
+      <div className="max-w-[960px] mx-auto px-7 max-sm:px-3.5 py-8 flex flex-col gap-5">
         <div>
           <p className="text-xs font-semibold text-accent">{t('sharedProjectFiles.sharedReadOnly')}</p>
           <h1 className="font-display text-2xl text-ink mt-2">{projectLabel(project)}</h1>

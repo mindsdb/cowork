@@ -17,11 +17,6 @@ vi.mock('../hooks/useMindsOrgs', () => ({
   useMindsOrgs: vi.fn(() => ({ orgs: [] })),
 }));
 
-// The mobile chrome has no room for the desktop floating-toggle-row
-// (bottom-right, over the FAB) — the theme toggle moves into the top bar,
-// opposite the hamburger, and the coding-mode toggle is dropped entirely
-// rather than given a second spot.
-
 const baseProps = {
   route: 'home',
   tasks: [],
@@ -30,27 +25,9 @@ const baseProps = {
   artifacts: [],
 };
 
-describe('MobileShell — top-bar theme toggle', () => {
-  it('renders a theme toggle opposite the hamburger by default', () => {
+describe('MobileShell — header actions', () => {
+  it('leaves theme switching to Settings', () => {
     render(<MobileShell {...baseProps}>content</MobileShell>);
-    expect(screen.getByRole('button', { name: /open menu/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /switch to light mode/i })).toBeInTheDocument();
-  });
-
-  it('shows the light-mode icon label when theme is light', () => {
-    render(<MobileShell {...baseProps} theme="light">content</MobileShell>);
-    expect(screen.getByRole('button', { name: /switch to dark mode/i })).toBeInTheDocument();
-  });
-
-  it('calls onToggleTheme when tapped', () => {
-    const onToggleTheme = vi.fn();
-    render(<MobileShell {...baseProps} theme="dark" onToggleTheme={onToggleTheme}>content</MobileShell>);
-    screen.getByRole('button', { name: /switch to light mode/i }).click();
-    expect(onToggleTheme).toHaveBeenCalledTimes(1);
-  });
-
-  it('falls back to a plain spacer (no toggle) when showThemeToggle is false', () => {
-    render(<MobileShell {...baseProps} showThemeToggle={false}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: /switch to (light|dark) mode/i })).toBeNull();
   });
 
@@ -61,12 +38,12 @@ describe('MobileShell — top-bar theme toggle', () => {
 });
 
 describe('MobileShell — call button and recent chats', () => {
-  it('puts the browser and call buttons left of the theme toggle', () => {
+  it('puts the call button at the trailing edge after the browser', () => {
     const onClick = vi.fn();
     const onShowBrowser = vi.fn();
     render(<MobileShell {...baseProps} onShowBrowser={onShowBrowser} callShortcut={{ label: 'Call Anton', onClick }}>content</MobileShell>);
     const order = [...document.querySelectorAll('.mshell__top button')].map((b) => b.getAttribute('aria-label'));
-    expect(order.slice(-3)).toEqual(['Show browser', 'Call Anton', 'Switch to light mode']);
+    expect(order.slice(-2)).toEqual(['Show browser', 'Call Anton']);
     screen.getByRole('button', { name: 'Call Anton' }).click();
     screen.getByRole('button', { name: 'Show browser' }).click();
     expect(onClick).toHaveBeenCalledTimes(1);
@@ -82,6 +59,17 @@ describe('MobileShell — call button and recent chats', () => {
     await act(async () => { screen.getByRole('button', { name: 'See all 6' }).click(); });
     expect(chats()).toHaveLength(6);
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('MobileShell — artifact navigation', () => {
+  it.each([{ artifacts: [] }, { artifacts: [{ id: 'one' }] }])('opens the library directly with $artifacts', ({ artifacts }) => {
+    const onNavigate = vi.fn();
+    render(<MobileShell {...baseProps} artifacts={artifacts} onNavigate={onNavigate}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^artifacts/i }));
+    expect(onNavigate).toHaveBeenCalledWith('artifacts');
+    expect(screen.getByRole('button', { name: /open menu/i })).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

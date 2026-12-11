@@ -181,7 +181,7 @@ export default function TasksView({
       )}
 
       {bulk.selection.active && (
-        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 mb-3" />
+        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       <CollectionState
@@ -197,10 +197,10 @@ export default function TasksView({
           icon: Ico.chats(20),
           title: t('sidebar.noTasks'),
           description: t('tasks.emptyDescription'),
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
         }}
       >
-        <ListGroup className="mx-8 mb-8">
+        <ListGroup className="mx-8 max-sm:mx-3.5 mb-8">
           {visible.map((row) => {
             if (row.kind === 'task') {
               return (

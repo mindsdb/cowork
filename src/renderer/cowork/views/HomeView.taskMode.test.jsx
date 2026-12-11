@@ -3,7 +3,7 @@
 // (instruction APPENDED so titles/search stay on the user's words), the mode
 // clears only on a successful send, and sample picks flow through onPrefill.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { __resetDraftsForTests } from '../lib/draftStore';
@@ -267,4 +267,32 @@ it('offers task notifications while the first prompt is still a draft', async ()
   await user.type(screen.getByRole('textbox'), 'Draft a launch email');
   expect(onComposeTask).toHaveBeenCalledOnce();
   expect(props.onSend).not.toHaveBeenCalled();
+});
+
+it('shows four Home tiles and offers every mode in a dismissible sheet', async () => {
+  const originalWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  try {
+    renderHome();
+    const group = await screen.findByRole('group', { name: 'Task types' });
+    expect(within(group).getAllByRole('button')).toHaveLength(4);
+    const user = userEvent.setup();
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'My draft');
+    const all = screen.getByRole('button', { name: 'All actions' });
+    await user.click(all);
+    let sheet = await screen.findByRole('dialog', { name: 'All actions' });
+    for (const mode of TASK_MODES) {
+      expect(within(sheet).getByRole('button', { name: mode.pillLabel })).toBeInTheDocument();
+    }
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('My draft');
+    await user.click(all);
+    sheet = await screen.findByRole('dialog', { name: 'All actions' });
+    await user.click(within(sheet).getByRole('button', { name: slides.pillLabel }));
+    expect(group).not.toBeInTheDocument();
+    expect(input).toHaveValue('My draft');
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+  }
 });

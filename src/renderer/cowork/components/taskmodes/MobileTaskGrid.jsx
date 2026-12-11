@@ -1,0 +1,40 @@
+import { useState } from 'react';
+import { useTranslation } from '../../../lib/i18n';
+import Ico from '../Icons';
+import { Modal, ModalBody, ModalHeader } from '../ui/Modal';
+import { TASK_MODES } from './taskModes';
+
+const featured = TASK_MODES.filter(({ id }) => ['slides', 'website', 'spreadsheet', 'wide-research'].includes(id));
+
+export default function MobileTaskGrid({ onPick }) {
+  const { t } = useTranslation('chat');
+  const [open, setOpen] = useState(false);
+  const allActions = t('taskModes.allActions');
+
+  function action(mode) {
+    return (
+      <button type="button" key={mode.id} onClick={() => { setOpen(false); onPick(mode); }}>
+        {Ico[mode.icon](18)}
+        {mode.pillLabel}
+      </button>
+    );
+  }
+
+  return (
+    <section className="mobile-home-actions">
+      <h1>{t('taskModes.startNew')}</h1>
+      <div className="mobile-home-grid" role="group" aria-label={t('taskModes.pillsAriaLabel')}>
+        {featured.map(action)}
+      </div>
+      <button type="button" className="mobile-home-all" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {allActions} {Ico.chevronRight(14)}
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} placement="bottom" width="100%" maxHeight="85dvh" ariaLabel={allActions}>
+        <ModalHeader title={allActions} onClose={() => setOpen(false)} />
+        <ModalBody padding="0 16px max(12px, env(safe-area-inset-bottom))">
+          <div className="mobile-home-action-list">{TASK_MODES.map(action)}</div>
+        </ModalBody>
+      </Modal>
+    </section>
+  );
+}
