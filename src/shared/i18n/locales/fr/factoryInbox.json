@@ -70,7 +70,6 @@
     "openInSplit": "Ouvrir en vue scindée"
   },
   "workItems": "Éléments de travail",
-  "capture": "Capturer un élément à faire (C)",
   "groups": {
     "needsYou": "Ont besoin de vous",
     "inProgress": "En cours",
@@ -103,8 +102,7 @@
     "todo": "À faire",
     "done": "Terminé",
     "dropped": "Abandonné",
-    "combined": "Combiné",
-    "inProgressWaitingFor": "En cours · attend dans son terminal depuis {time}"
+    "combined": "Combiné"
   },
   "time": {
     "minutes": "{count} min",
