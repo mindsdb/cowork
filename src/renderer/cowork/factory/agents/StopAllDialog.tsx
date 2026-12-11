@@ -32,6 +32,8 @@ export function StopAllDialog({ onClose }: StopAllDialogProps) {
   const [failed, setFailed] = useState(false);
   /* A second click before the first answer sends nothing. */
   const inFlight = useRef(false);
+  /* Stop all, the main button, takes the first focus. */
+  const stopAll = useRef<HTMLButtonElement>(null);
 
   async function send(request: StopAllRequest) {
     if (inFlight.current) return;
@@ -51,7 +53,7 @@ export function StopAllDialog({ onClose }: StopAllDialogProps) {
   }
 
   const busy = sending !== null;
-  return <Modal open size="sm" width="min(460px, 92vw)" labelledBy={titleId} dismissible={!busy} onClose={onClose}>
+  return <Modal open size="sm" width="min(460px, 92vw)" labelledBy={titleId} dismissible={!busy} onClose={onClose} initialFocus={stopAll}>
     <ModalHeader id={titleId} title={t('stopAll.title')} onClose={onClose} />
     <ModalBody>
       <div className="grid gap-3">
@@ -67,7 +69,7 @@ export function StopAllDialog({ onClose }: StopAllDialogProps) {
         </Button>
       </Tooltip>
       {/* The board draws Stop all in red outline, Cowork's danger button. */}
-      <Button variant="danger" autoFocus disabled={busy} onClick={() => { void send('stop_all'); }}>
+      <Button ref={stopAll} variant="danger" disabled={busy} onClick={() => { void send('stop_all'); }}>
         {t('stopAll.action')}
       </Button>
     </ModalFooter>
