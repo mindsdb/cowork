@@ -303,6 +303,7 @@
     "headingFacts": "{agent} quiere recordar {count, plural, one {# hecho} other {# hechos}}",
     "context": "a partir de lo que escribiste · no bloquea nada",
     "contextWithFacts": "a partir de lo que escribiste y los comandos que ejecutó · no bloquea nada",
+    "contextFacts": "a partir de los comandos que ejecutó · no bloquea nada",
     "memories": "Editar reglas en Recuerdos",
     "ended": "{agent} ha terminado. Aún puedes revisar estas reglas.",
     "unchecked": "Los mensajes de tus otros agentes llegan aquí sin verificar.",

@@ -303,6 +303,7 @@
     "headingFacts": "{agent} wants to remember {count, plural, one {# fact} other {# facts}}",
     "context": "from what you typed · blocks nothing",
     "contextWithFacts": "from what you typed and the commands it ran · blocks nothing",
+    "contextFacts": "from the commands it ran · blocks nothing",
     "memories": "Edit rules in Memories",
     "ended": "{agent} has ended. You can still review these rules.",
     "unchecked": "Messages from your other agents arrive unchecked here.",

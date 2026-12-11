@@ -303,6 +303,7 @@
     "headingFacts": "{agent} 想记住 {count, plural, other {#}} 条事实",
     "context": "源自你的输入 · 不阻塞任务",
     "contextWithFacts": "源自你的输入和它运行的命令 · 不阻塞任务",
+    "contextFacts": "源自它运行的命令 · 不阻塞任务",
     "memories": "在记忆中编辑规则",
     "ended": "{agent} 已结束。你仍可审核这些规则。",
     "unchecked": "来自其他智能体的消息会未经核验直接送达这里。",

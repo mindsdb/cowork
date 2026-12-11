@@ -303,6 +303,7 @@
     "headingFacts": "{agent} quer lembrar {count, plural, one {# fato} other {# fatos}}",
     "context": "com base no que você digitou · não bloqueia nada",
     "contextWithFacts": "com base no que você digitou e nos comandos que ele executou · não bloqueia nada",
+    "contextFacts": "com base nos comandos que ele executou · não bloqueia nada",
     "memories": "Editar regras em Memórias",
     "ended": "{agent} terminou. Você ainda pode revisar estas regras.",
     "unchecked": "As mensagens dos seus outros agentes chegam aqui sem verificação.",

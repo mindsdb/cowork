@@ -303,6 +303,7 @@
     "headingFacts": "{agent} möchte sich {count, plural, one {# Fakt} other {# Fakten}} merken",
     "context": "aus deiner Eingabe · blockiert nichts",
     "contextWithFacts": "aus deiner Eingabe und den ausgeführten Befehlen · blockiert nichts",
+    "contextFacts": "aus den ausgeführten Befehlen · blockiert nichts",
     "memories": "Regeln unter Erinnerungen bearbeiten",
     "ended": "{agent} wurde beendet. Du kannst diese Regeln weiterhin prüfen.",
     "unchecked": "Nachrichten von deinen anderen Agenten kommen hier ungeprüft an.",

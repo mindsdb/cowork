@@ -210,7 +210,8 @@ it('counts rules and facts apart in the heading, and names the commands in the c
   view.unmount();
   render(<RuleCard {...props()} ask={{ ...card, rules: [fact] }} />);
   expect(screen.getByRole('heading', { name: 'Build wants to remember 1 fact' })).toBeVisible();
-  expect(screen.getByText('from what you typed and the commands it ran · blocks nothing')).toBeVisible();
+  // Nothing was typed for a fact-only card: its context names only the commands.
+  expect(screen.getByText('from the commands it ran · blocks nothing')).toBeVisible();
 });
 
 it('keeps a rules-only heading and context line as they were', () => {

@@ -303,6 +303,7 @@
     "headingFacts": "{agent} souhaite mémoriser {count, plural, one {# fait} other {# faits}}",
     "context": "d’après votre saisie · ne bloque rien",
     "contextWithFacts": "d’après votre saisie et les commandes exécutées · ne bloque rien",
+    "contextFacts": "d’après les commandes exécutées · ne bloque rien",
     "memories": "Modifier les règles dans les souvenirs",
     "ended": "{agent} a terminé. Vous pouvez encore examiner ces règles.",
     "unchecked": "Les messages de vos autres agents arrivent ici sans vérification.",
