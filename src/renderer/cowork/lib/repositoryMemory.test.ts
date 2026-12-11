@@ -14,7 +14,7 @@ const body = { repositories: [
   { key: 'github.com/mindsdb/cowork-server', name: 'cowork-server', version: 3, facts: [
     { id: 'a'.repeat(64), text: 'Run the tests with uv run pytest -x.', source },
     { id: 'b'.repeat(64), text: 'Release from staging.', source: {
-      agent: null, work_item_id: null, work_item_title: null, session_id: null, at: source.at, command: null, saved_by: 'outside',
+      agent: null, work_item_id: null, work_item_title: null, session_id: null, at: null, command: null, saved_by: 'outside',
     } },
   ] },
   { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [] },
@@ -31,6 +31,7 @@ describe("the sidecar's repository facts", () => {
     ['a version that is not a whole number', { repositories: [{ ...body.repositories[1], version: 1.5 }] }],
     ['a fact with no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: '', source }] }] }],
     ['a saver the contract never names', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, saved_by: 'agent' } }] }] }],
+    ['a time that is no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, at: 7 } }] }] }],
     ['a command that is no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, command: 7 } }] }] }],
   ])('refuses %s', (_name, value) => {
     expect(() => parseRepositoryMemory(value)).toThrow(MalformedBody);

@@ -24,8 +24,8 @@ export interface RepositoryFactSource {
   work_item_id: string | null;
   work_item_title: string | null;
   session_id: string | null;
-  /** An ISO time. */
-  at: string;
+  /** An ISO time; null for a fact written into the file outside Cowork, which has no record of when. */
+  at: string | null;
   command: string | null;
   saved_by: FactSavedBy;
 }
@@ -68,7 +68,7 @@ function parseFact(value: unknown): RepositoryFact {
       work_item_id: textOrNull(source.work_item_id),
       work_item_title: textOrNull(source.work_item_title),
       session_id: textOrNull(source.session_id),
-      at: text(source.at),
+      at: textOrNull(source.at),
       command: textOrNull(source.command),
       saved_by: oneOf(FACT_SAVED_BY, source.saved_by),
     },
