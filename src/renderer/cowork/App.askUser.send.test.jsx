@@ -2188,7 +2188,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     expect(spies.streamMessage.mock.calls[1][0]).toBe('conv-a');
   });
 
-  it('queues a second send into the same task instead of starting a second stream there', async () => {
+  it('takes a second Enter into the same task as the same send, not a second message (ENG-5258)', async () => {
     const user = userEvent.setup();
     const composer = await openTask(user); // Alpha (conv-a)
     let releaseUpload;
@@ -2199,22 +2199,26 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     await send(user, composer, 'with a file');
     await waitFor(() => expect(uploadAttachments).toHaveBeenCalledTimes(1));
 
-    // Same conversation, mid-setup: anton-core runs one turn per
-    // conversation, so this waits for that turn.
-    await send(user, composer, 'right after');
-    expect(await screen.findByLabelText('Remove from queue')).toBeInTheDocument();
+    // The composer still holds the text while the send is parked on its
+    // upload, so Enter again is the same message asked for twice: it neither
+    // queues a copy nor starts a second stream on this conversation.
+    expect(composer).toHaveValue('with a file');
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(screen.queryByLabelText('Remove from queue')).toBeNull();
     expect(spies.streamMessage).not.toHaveBeenCalled();
 
     await act(async () => { releaseUpload(); await Promise.resolve(); });
     await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(1));
     expect(spies.streamMessage.mock.calls[0][1]).toBe('with a file');
-    // Its turn ends: the queued one goes out after it. (The composer still
-    // held the first text while it uploaded, so the second carries it too.)
+    await waitFor(() => expect(composer).toHaveValue(''));
+
+    // Its turn ends with nothing queued behind it.
     const first = streams[streams.length - 1];
     await act(async () => { first.opts.onDone('conv-a'); await Promise.resolve(); });
-    await waitFor(() => expect(spies.streamMessage).toHaveBeenCalledTimes(2));
-    expect(spies.streamMessage.mock.calls[1][0]).toBe('conv-a');
-    expect(spies.streamMessage.mock.calls[1][1]).toContain('right after');
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    expect(spies.streamMessage).toHaveBeenCalledTimes(1);
   });
 });
 
