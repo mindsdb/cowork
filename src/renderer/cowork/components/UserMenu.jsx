@@ -23,7 +23,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * disable while a switch is in flight and a refusal gets a written response.
  */
 
-import { useRef, useState } from 'react';
+import { useImperativeHandle, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -32,7 +32,6 @@ import {
   CircleHelp,
   CreditCard,
   Download,
-  EllipsisVertical,
   KeyRound,
   Languages,
   LogOut,
@@ -164,13 +163,17 @@ export function SidebarPlanStatus() {
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
 // (ENG-4923); the menu then opens to the right of it.
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
-export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
+// `buttonRef` exposes the account button, for a caller that needs to return
+// focus to it.
+export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false, buttonRef = null }) {
   const { t } = useTranslation('shell');
   const upgrade = useUpgradeOffer();
   const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef(null);
+  // Hands the caller whichever trigger is mounted (row or compact avatar).
+  useImperativeHandle(buttonRef, () => triggerRef.current);
   const { loggingOut, waitNote, logout } = useLogout();
   const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
   // Observe the source organization before landing can record a new intent.
@@ -449,9 +452,6 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
             <span className="min-w-0 truncate text-[13px] text-ink-3">{activeOrgName}</span>
           </>
         )}
-      </span>
-      <span className="inline-flex shrink-0 text-ink-3">
-        <Icon of={EllipsisVertical} size={16} />
       </span>
     </button>
   );

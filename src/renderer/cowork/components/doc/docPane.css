@@ -23,16 +23,11 @@
    x 80), and its bare stretches drag the window. */
 .doc-root[data-corner='window'] > .doc-header { height: 62px; padding-left: 103px; -webkit-app-region: drag; }
 .doc-root[data-corner='window'] > .doc-header :is(button, a, input) { -webkit-app-region: no-drag; }
-/* Expanded to the main column's edge, with no chat beside it to rule off, it
-   starts its row past the shell's open-sidebar button while the sidebar is
-   folded away: the shell says where in the window (0 while the sidebar is
-   docked over the corner), the pane where it starts itself. The pane starts
-   9px down the window, so the row also lifts 2px onto the buttons' line. */
+/* Expanded to the main column's edge, with no chat beside it to rule off. The
+   window's corner belongs to the sidebar or the titlebar row above, so the
+   header keeps its own inset. */
 .doc-pane[data-corner='main'] { border-left-color: transparent; }
-.doc-root[data-corner='main'] > .doc-header {
-  padding-left: max(16px, calc(var(--titlebar-safe-left, 0px) - var(--doc-left, 0px)));
-  padding-bottom: min(4px, var(--titlebar-safe-left, 0px));
-}
+.doc-root[data-corner='main'] > .doc-header { padding-left: 16px; }
 .doc-header__icon { color: var(--ink-3); display: inline-grid; place-items: center; }
 /* Expand or full screen, then close, past a divider, as in the artifact viewer's header
    (`.artifact-viewer-window-controls`): one group that never wraps apart. */

@@ -367,7 +367,7 @@
   },
   "src/renderer/cowork/code/CodeSidebarSessions.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/use-memo": {
       "count": 1

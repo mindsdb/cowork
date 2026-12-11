@@ -395,9 +395,6 @@
     "jsx-a11y/click-events-have-key-events": {
       "count": 1
     },
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
-    },
     "jsx-a11y/no-static-element-interactions": {
       "count": 4
     }
