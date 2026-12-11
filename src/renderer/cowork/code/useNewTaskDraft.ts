@@ -9,6 +9,7 @@ import {
   type ModelPickerSource,
 } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
+import { withoutRouterModels } from '../lib/modelCatalog';
 import { modelLabel } from '../lib/settingsTransform';
 import { effortLevelsFor, requestedEffort, resolveEffort } from './reasoning';
 import { host } from '../../platform/host';
@@ -366,8 +367,9 @@ export function useNewTaskDraft({
   const engineModels = useMemo(() => {
     if (!engineModelIds) return [];
     const sharedById = new Map(models.map((item) => [item.id, item]));
-    return engineModelIds.map((id) => sharedById.get(id) || { id, name: modelLabel(id) });
-  }, [engineModelIds, models]);
+    // A router (Auto) picks a model per request; Code runs one coding model.
+    return withoutRouterModels(engineModelIds, modelMeta).map((id) => sharedById.get(id) || { id, name: modelLabel(id) });
+  }, [engineModelIds, models, modelMeta]);
 
   const modelOptions = useMemo(
     () => buildModelPickerOptions(engineModels, modelMeta),

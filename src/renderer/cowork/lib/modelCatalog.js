@@ -110,9 +110,9 @@ export const MINDSHUB_AIR_MODEL_ID = 'mindshub_air';
 /**
  * MindsHub's own models, by id.
  *
- * Keyed on id rather than inferred from the name because auth cannot tell us:
- * `mindshub` is not a member of the policy's `provider` enum, so no value of that
- * field ever means "this one is ours". Adding a branded model here is a deliberate
+ * Keyed on id rather than inferred from the name because auth rarely tells us:
+ * only a router row (Auto) is listed under provider `mindshub`; a branded alias
+ * like Air is listed under the provider that serves it. Adding a branded model here is a deliberate
  * one-line edit; the alternative — matching our name against the id and label — is
  * a rule that silently stops working the day a branded model isn't named after us.
  */
