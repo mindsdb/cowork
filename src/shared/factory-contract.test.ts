@@ -7,6 +7,7 @@ import {
   RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
 } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
+import packageJson from '../../package.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
@@ -218,6 +219,7 @@ import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
 import { parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
+import { CHANNELS } from '../main/channels';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
@@ -2354,6 +2356,32 @@ describe('the worktrees folder contract with the sidecar', () => {
       'print(json.dumps(list(get_args(contract.WorktreesFolderRefusal))))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([...WORKTREES_FOLDER_REFUSALS]);
+  }, 30_000);
+});
+
+/* Each build's data home and Electron profile folder, as channels.ts names
+   them. cowork-server holds the same folder names in cowork/common/paths.py,
+   as BUILD_HOME_NAMES and ELECTRON_PROFILE_NAMES, and keeps each folder they
+   name private: a Code mode task's sandbox may not read one, and a worktrees
+   folder pick, a chat's working folder or a project's Library folder may not
+   overlap one. A build whose home or profile is missing there leaves its
+   master key, database and tokens open to a task. prod never calls
+   app.setName, so Electron names prod's profile folder after package.json's
+   productName, or after its name when productName is absent. */
+describe('the data homes contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("names every build's home and profile folder, and package.json's app names, in the paired sidecar's private homes", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.common import paths',
+      'print(json.dumps([list(paths.BUILD_HOME_NAMES), list(paths.ELECTRON_PROFILE_NAMES)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [homes, profiles] = JSON.parse(output) as [string[], string[]];
+    const channels = Object.values(CHANNELS);
+    expect(homes).toEqual(expect.arrayContaining(channels.map((channel) => channel.homeDirName)));
+    expect(profiles).toEqual(expect.arrayContaining([
+      ...channels.map((channel) => channel.appName), packageJson.productName, packageJson.name,
+    ]));
   }, 30_000);
 });
 
