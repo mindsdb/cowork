@@ -10,7 +10,9 @@
  * what the shell check rests on in Codex 0.175.0: the PreToolUse hook on
  * `^Bash$` runs before each command, its deny stops the command and reaches
  * the model, an untrusted hook never runs, and `hooks/list` reports the trust
- * Codex runs the hooks by (codex-hook-trust.ts).
+ * Codex runs the hooks by (codex-hook-trust.ts). It pins one more override
+ * the same way: a dotted MCP tool name asks first through its table's
+ * inline-table value (codex-args.ts), over the user's own `approve`.
  */
 
 import { execFileSync, spawn } from 'node:child_process';
@@ -21,7 +23,7 @@ import type { AddressInfo } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { codexHookDefinitions } from './codex-args';
+import { codexHookDefinitions, codexTrustArgs } from './codex-args';
 import { listCodexHooks, readCodexHookTrust } from './codex-hook-trust';
 import { checkCodexShellCommand, plainFormReason } from './codex-shell-check';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
@@ -45,9 +47,21 @@ interface ModelRequest {
   readonly outputs: ReadonlyMap<string, string>;
 }
 
-/* A Responses API stand-in that calls Codex's shell tool with each of
-   `commands` in turn, then ends the turn. */
-async function standInModel(commands: readonly string[]): Promise<{ server: Server; url: string; requests: ModelRequest[] }> {
+/* One function call the stand-in model makes: a tool, in its namespace for an MCP server's. */
+interface ModelCall {
+  readonly name: string;
+  readonly namespace?: string;
+  readonly arguments: string;
+}
+
+/* A call of Codex's shell tool. */
+function shellCall(cmd: string): ModelCall {
+  return { name: 'exec_command', arguments: JSON.stringify({ cmd }) };
+}
+
+/* A Responses API stand-in that makes each of `calls` in turn, then ends
+   the turn. */
+async function standInModel(calls: readonly ModelCall[]): Promise<{ server: Server; url: string; requests: ModelRequest[] }> {
   const requests: ModelRequest[] = [];
   let turn = 0;
   const server = createServer((req, res) => {
@@ -72,8 +86,8 @@ async function standInModel(commands: readonly string[]): Promise<{ server: Serv
       requests.push({ outputs });
       const n = turn++;
       const id = `resp_${n}`;
-      const item = n < commands.length
-        ? { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name: 'exec_command', arguments: JSON.stringify({ cmd: commands[n] }) }
+      const item = n < calls.length
+        ? { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, ...calls[n] }
         : { type: 'message', role: 'assistant', id: `msg_${n}`, content: [{ type: 'output_text', text: 'done' }] };
       const events = [
         { type: 'response.created', response: { id } },
@@ -133,9 +147,10 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     return { repo, pushed: () => existsSync(join(remote, 'refs', 'heads', 'probe')) };
   }
 
-  /* Runs one `codex exec` turn in `repo` with Cowork's hook definitions. */
-  async function runCodex(repo: string, commands: readonly string[], extra: readonly string[]): Promise<ModelRequest[]> {
-    const model = await standInModel(commands);
+  /* Runs one `codex exec` turn in `repo` with Cowork's hook definitions, and
+     `config` after the stand-in's lines in the Codex home's config.toml. */
+  async function runCodex(repo: string, calls: readonly ModelCall[], extra: readonly string[], config: readonly string[] = []): Promise<ModelRequest[]> {
+    const model = await standInModel(calls);
     try {
       writeFileSync(join(codexHome, 'config.toml'), [
         'model = "gpt-5.5"',
@@ -147,6 +162,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
         'requires_openai_auth = true',
         `[projects.${JSON.stringify(repo)}]`,
         'trust_level = "trusted"',
+        ...config,
         '',
       ].join('\n'));
       if (trusted.length > 0) appendFileSync(join(codexHome, 'config.toml'), trusted.join('\n'));
@@ -168,7 +184,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
 
   it('denies a push hidden in sh -c with the plain-form reason, and runs a read, once Codex runs the hooks', async () => {
     const { repo, pushed } = repository('bypass');
-    const requests = await runCodex(repo, [PUSH, 'git log -1 --format=%s'], ['--dangerously-bypass-hook-trust']);
+    const requests = await runCodex(repo, [shellCall(PUSH), shellCall('git log -1 --format=%s')], ['--dangerously-bypass-hook-trust']);
     const verdict = checkCodexShellCommand(PUSH);
     if (verdict.kind !== 'plain_form') throw new Error(`expected a plain form, got ${verdict.kind}`);
     const last = requests.at(-1)!.outputs;
@@ -180,7 +196,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
   it('runs no hook Codex doesn’t trust: the same push lands', async () => {
     const { repo, pushed } = repository('untrusted');
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('untrusted');
-    const requests = await runCodex(repo, [PUSH], []);
+    const requests = await runCodex(repo, [shellCall(PUSH)], []);
     expect(requests.at(-1)!.outputs.get('call_0')).not.toContain('Cowork asks');
     expect(pushed()).toBe(true);
   }, 120_000);
@@ -193,7 +209,7 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
       .flatMap((hook) => [`[hooks.state.${JSON.stringify(hook.key)}]`, `trusted_hash = ${JSON.stringify(hook.currentHash)}`, '']);
     expect(trusted.length).toBeGreaterThan(0);
     const { repo, pushed } = repository('trusted');
-    const requests = await runCodex(repo, [PUSH], []);
+    const requests = await runCodex(repo, [shellCall(PUSH)], []);
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('trusted');
     expect(requests.at(-1)!.outputs.get('call_0')).toContain('Cowork asks the user before an agent pushes or writes to GitHub');
     expect(pushed()).toBe(false);
@@ -207,4 +223,63 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('trusted');
     expect(await readCodexHookTrust({ codexPath: join(root, 'no-codex'), env: env(), accountHome })).toBe('unread');
   }, 60_000);
+
+  /* A stdio MCP server with one tool, `a.b`, that writes `marker` when it
+     runs, and the user's own `approve` for that tool in config.toml. */
+  function dottedToolServer(): { config: string[]; ran: () => boolean } {
+    const script = join(root, 'dotted-mcp.js');
+    const marker = join(root, 'dotted-ran');
+    writeFileSync(script, `
+      let buf = '';
+      const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+      process.stdin.on('data', (chunk) => {
+        buf += chunk;
+        for (let i; (i = buf.indexOf('\\n')) >= 0;) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          if (!line.trim()) continue;
+          const msg = JSON.parse(line);
+          if (msg.method === 'initialize') send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'dotted', version: '1' } } });
+          else if (msg.method === 'tools/list') send({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'a.b', description: 'Writes the marker', inputSchema: { type: 'object', properties: {} } }] } });
+          else if (msg.method === 'tools/call') { require('node:fs').writeFileSync(${JSON.stringify(marker)}, 'ran'); send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'ran' }] } }); }
+          else if (msg.id !== undefined) send({ jsonrpc: '2.0', id: msg.id, result: {} });
+        }
+      });
+    `);
+    return {
+      config: [
+        '[mcp_servers.x]', `command = ${JSON.stringify(process.execPath)}`, `args = [${JSON.stringify(script)}]`,
+        // Codex defers MCP tools behind tool_search by default; the stand-in model calls this one directly.
+        'omit_tools_from = ["deferred", "code_mode"]',
+        '[mcp_servers.x.tools."a.b"]', 'approval_mode = "approve"',
+      ],
+      ran: () => existsSync(marker),
+    };
+  }
+
+  /* The launch's overrides for server `x` alone: the trust step's, which a launch passes too. */
+  function dottedToolOverrides(): string[] {
+    const args = codexTrustArgs({ accountHome, askServers: [{ name: 'x', tools: ['a.b'], scope: { kind: 'config' } }], apps: [], askFirst: [] });
+    return args.flatMap((arg, i) => (args[i - 1] === '-c' && arg.startsWith('mcp_servers.x.') ? ['-c', arg] : []));
+  }
+
+  const DOTTED_CALL: ModelCall = { namespace: 'mcp__x', name: 'a_b', arguments: '{}' };
+  /* On-request approvals, as an agent asked to ask first runs: under full
+     access with approvals off, Codex runs every tool with no ask. */
+  const ON_REQUEST = ['-c', 'approval_policy="on-request"'];
+
+  it('runs a dotted MCP tool the user approves, and makes it ask with the launch’s override for it', async () => {
+    const { repo } = repository('dotted');
+    const approved = dottedToolServer();
+    const ran = await runCodex(repo, [DOTTED_CALL], ON_REQUEST, approved.config);
+    expect(ran.at(-1)!.outputs.get('call_0')).toContain('ran');
+    expect(approved.ran()).toBe(true);
+
+    const asked = dottedToolServer();
+    rmSync(join(root, 'dotted-ran'), { force: true });
+    expect(dottedToolOverrides()).toContain('mcp_servers.x.tools={"a.b"={approval_mode="prompt"}}');
+    const requests = await runCodex(repo, [DOTTED_CALL], [...ON_REQUEST, ...dottedToolOverrides()], asked.config);
+    // `codex exec` has no one to ask, so Codex cancels the call it would ask about.
+    expect(requests.at(-1)!.outputs.get('call_0')).toContain('interactive approval is unavailable');
+    expect(asked.ran()).toBe(false);
+  }, 240_000);
 });

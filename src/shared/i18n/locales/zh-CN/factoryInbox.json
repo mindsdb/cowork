@@ -135,7 +135,11 @@
     "header": "Cowork 于 {time} 意外关闭。{count, plural, other {当时有 # 个智能体处于打开状态。}}",
     "dismiss": "关闭",
     "back": "已恢复",
-    "backIdle": "已恢复，空闲"
+    "backIdle": "已恢复，空闲",
+    "extraFolder": "无法恢复运行：{folder} 缺失或无法使用。请将它放回原处或从列表中移除，然后选择重试。",
+    "retry": "重试",
+    "projectSettings": "项目设置",
+    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}"
   },
   "page": {
     "details": "详细信息",

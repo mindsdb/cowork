@@ -51,14 +51,16 @@ export function HostedAgentLine({ agent, branch }: { agent: HostedAgentInfo; bra
    agent's tab also shows it alone, with no Terminal, for a trust step whose
    process exited before Cowork restarted. `hooksNotListed`: Codex listed
    none of Cowork's hooks when the step opened, so its line says to turn
-   Codex's hooks on, since Codex offers no trust to pick. */
-export function TrustStep({ startAgain, hooksNotListed = false }: { startAgain: Relaunch; hooksNotListed?: boolean }) {
+   Codex's hooks on, since Codex offers no trust to pick. `noWriteAsks`:
+   Cowork wrote no rules into the agent's folder, so the line promises no
+   ask before a git push or GitHub write. */
+export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = false }: { startAgain: Relaunch; hooksNotListed?: boolean; noWriteAsks?: boolean }) {
   const { t } = useTranslation('factory');
   const line = useId();
   const refusal = (startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed';
   return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
     <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
-    <p id={line}>{t(hooksNotListed ? 'agent.trustHooksNotListed' : 'agent.trustHooks')}</p>
+    <p id={line}>{t(hooksNotListed ? 'agent.trustHooksNotListed' : noWriteAsks ? 'agent.trustHooksNoWriteAsks' : 'agent.trustHooks')}</p>
     {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t(refusal)}</span>}
     <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
       {t('agent.startAgain')}
@@ -89,7 +91,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
   return <>
-    {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true} />}
+    {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true} noWriteAsks={agent.noWriteAsks === true} />}
     {/* A Claude Code agent's notes sit behind its line's info button (HostedAgentLine). */}
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}

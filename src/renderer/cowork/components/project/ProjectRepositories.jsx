@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { codingApi } from '../../code/api';
 import { parseCommandLine } from '../../code/commandLine';
@@ -43,6 +43,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
+  const pendingExtraFoldersRef = useRef(null);
   const [cloning, setCloning] = useState(false);
   const [revision, setRevision] = useState(0);
   const [resourcesRevision, setResourcesRevision] = useState(-1);
@@ -105,6 +107,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
     }
     setSaving(true);
     try {
+      /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
+      if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
       const result = await codingApi.updateProject(project.id, {
         resources: applyCommandDrafts(draft, commands),
         ...(draftRevision ? { expected_settings_revision: draftRevision } : {}),
@@ -175,7 +179,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             onBusyChange={setCloning}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
-          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} />}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}

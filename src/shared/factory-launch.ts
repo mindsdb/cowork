@@ -112,6 +112,12 @@ export type LaunchRefusal =
      after the go check's yes, as a folder Codex doesn't trust: nothing
      started, the sidecar reopened the ask, and Start makes a new go. */
   | { readonly code: 'spawn_checks'; readonly checks: readonly LaunchCheck[] }
+  /* One of the Project's extra folders is missing, can't be read, or moved,
+     and `folder` names it: the sidecar's go check refused, and the ask
+     stays open, or desktop main's own check right before the spawn did, and
+     the sidecar reopens the ask with launch_failed's reason. Only the window
+     hears the folder. */
+  | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
   /* The agent Start would take the branch's folder from is working, or its
      user just pressed Enter: nothing started, and Start tries again later. */
   | { readonly code: 'worktree_busy' };
@@ -162,6 +168,10 @@ export interface HostedAgentInfo {
      hooks are turned off: the trust line says to turn them on, since Codex
      offers no trust to pick. */
   readonly hooksNotListed?: boolean;
+  /* A Codex tab whose folder holds no Cowork rules (codex-rules.ts), as a
+     Project's own folder: Codex asks before no git push or GitHub write
+     there, so the trust line promises none. */
+  readonly noWriteAsks?: boolean;
   /* A Codex tab relaunched into Codex's picker, as a restore or Resume with
      no conversation id: the go's start line (the relaunch's pick_hint), which
      the agent's own conversation starts with. The Terminal shows it with
@@ -284,8 +294,23 @@ export const RESUME_FAILURES = [
 ] as const;
 export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 
-/* Resume's outcome. `reason` says why nothing launched. */
-export type ResumeResult = { readonly ok: true } | { readonly ok: false; readonly reason: ResumeFailure };
+/* Resume's outcome. `reason` says why nothing launched. A relaunch that one
+   of the Project's extra folders stopped, by the sidecar's refusal or by
+   desktop main's own check, names that folder, or null when the sidecar's
+   refusal named none it could read. */
+export type ResumeResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable'> }
+  | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null };
+
+/* A relaunch that one of the Project's extra folders stopped, as a restore
+   at the start, which opens no page. Desktop main keeps the newest one per
+   agent, in the store it belongs to, until the agent starts again, ends, or
+   the window dismisses it. */
+export interface ExtraFolderUnavailable {
+  readonly sessionId: string;
+  readonly folder: string;
+}
 
 /* A terminal's size in cells. */
 export interface TerminalSize {
@@ -406,6 +431,19 @@ export interface FactoryLaunchBridge {
   /* A relaunch that opened no page, as a restore at the start, has its row
      confirmed: a page already open for the session reads the agent again. */
   onRelaunched?(callback: (sessionId: string) => void): () => void;
+  /* The relaunches of the current store that a Project's extra folder
+     stopped, newest per agent, so a window that opens after the restore
+     still shows them. */
+  extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
+  /* Drops the agent's notice until a relaunch is stopped again. */
+  dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
+  /* The notice's Retry: a new restore pass for the current store, which
+     brings back each agent still restorable and leaves every running one
+     alone. An agent whose folder is still missing gets its notice again. */
+  retryExtraFolders?(): Promise<void>;
+  /* A relaunch, as a restore at the start, was stopped by one of the
+     Project's extra folders. */
+  onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
   /* Tells main the dialog for the quit ask with this id is drawn, so the
      quit waits for its answer. */
   quitAskShown?(id: string): Promise<void>;
