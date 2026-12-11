@@ -138,8 +138,10 @@ it('shows a repository fact with the command it came from, and saves an edit of 
   // A fact has no rule kind, so it shows no "Lesson" chip; its repository heads the row.
   expect(screen.queryByText('Lesson')).toBeNull();
   expect(screen.getAllByText('New Claude, Codex and Anton agents will follow this.')).toHaveLength(1);
-  expect(screen.getByText('uv run pytest -x tests/factory', { selector: 'code' }).parentElement)
-    .toHaveTextContent('From a command it ran: uv run pytest -x tests/factory');
+  // The command sits in its chip after the label, as R12-Rules draws it.
+  const command = screen.getByText('uv run pytest -x tests/factory', { selector: 'code' });
+  expect(command).toHaveClass('inline-code-chip');
+  expect(command.previousElementSibling).toHaveTextContent('From a command it ran:');
   expect(container.querySelectorAll('blockquote')).toHaveLength(1);
   expect(screen.queryByText('Command not recorded')).toBeNull();
   await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
@@ -152,6 +154,22 @@ it('shows a repository fact with the command it came from, and saves an edit of 
     { index: 0, decision: 'save', text: 'Run uv run pytest -x first.' },
     { index: 1, decision: 'drop' },
   ] });
+});
+
+it('draws the code spans in a fact as chips, and edits the text as written', async () => {
+  const user = userEvent.setup();
+  render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...fact, text: 'Run `make test`; the suite needs `docker` up.' }] }} />);
+  expect(screen.getByText('make test', { selector: 'code.inline-code-chip' })).toBeVisible();
+  expect(screen.getByText('docker', { selector: 'code.inline-code-chip' })).toBeVisible();
+  expect(screen.queryByText(/`/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  expect(screen.getByRole('textbox', { name: 'Rule text' })).toHaveValue('Run `make test`; the suite needs `docker` up.');
+});
+
+it('keeps backticks in a rule as typed', () => {
+  render(<RuleCard {...props()} ask={{ ...card, rules: [{ ...rule, text: 'Never run `rm -rf` here.', replaces: null }] }} />);
+  expect(screen.getByText('Never run `rm -rf` here.')).toBeVisible();
+  expect(document.querySelector('code.inline-code-chip')).toBeNull();
 });
 
 it('says so when a fact has no recorded command, and names its repository on the receipt', async () => {
