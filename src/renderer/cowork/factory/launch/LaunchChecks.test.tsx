@@ -182,7 +182,7 @@ describe('LaunchChecks', () => {
     const checks: LaunchCheck[] = [{ code: 'codex_folder_trust_unknown', level: 'warning' }];
     render(<LaunchChecks heading agent="Build" checks={checks} />);
     expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual([
-      'Codex will ask whether to trust this repository as the tab opens. Pick “Trust and continue”, or Cowork’s asks before git push and gh’s writes won’t reach you.',
+      'Codex will ask whether to trust this folder as the tab opens. Pick “Trust and continue”: Codex loads Cowork’s asks before git push and gh’s writes only in a folder it trusts.',
     ]);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(launchGate(checks)).toBe('warned');

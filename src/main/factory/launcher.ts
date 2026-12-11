@@ -1418,7 +1418,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       env = { ...env, COWORK_SESSION_TOKEN: tokens.mcp, COWORK_HOOK_TOKEN: tokens.hooks, COWORK_TELEMETRY_TOKEN: tokens.telemetry };
     }
     return spawnTab({
-      ...spawn, telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
+      ...spawn, info: rules.written ? spawn.info : { ...spawn.info, noWriteAsks: true },
+      telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
       ...(codex.trustStep && { afterTrust: spawn.afterTrust }),
     });
   }
