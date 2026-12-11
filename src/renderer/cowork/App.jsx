@@ -177,14 +177,14 @@ import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
-         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider } from './lib/settingsTransform';
+         mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
 import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
 import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
-import { offeredModelId, offeredModels } from './lib/modelPickerOptions';
+import { sendableModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
@@ -211,6 +211,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
+import { isZdrRefusal, noteVoiceZdrOff, noteZdrRefusal, onZdrRefusal, oncePerGap, voiceServed, zdrCallEndedKey, zdrEndsCall } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
@@ -886,7 +887,22 @@ function AppCore() {
   // call, says a short line in it.
   const voicePrefs = useVoicePrefs();
   const voicePrefsSeenRef = useRef(null);
-  voicePrefsSeenRef.current = { voiceCall, voiceAvailable };
+  // Settings reporting ZDR (on or unreadable) turns voice off at once, before /voice/status is read again.
+  const voiceOn = voiceServed(voiceAvailable, settings.routing);
+  voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };
+  // ZDR arriving mid-call ends it, with a line saying why (ENG-5272).
+  const { cutOff: cutOffCall } = voiceCall;
+  useEffect(() => {
+    if (zdrEndsCall(settings.routing, voiceCall.phase)) cutOffCall(i18n.t(zdrCallEndedKey(settings.routing), { ns: 'chat' }));
+  }, [settings.routing, voiceCall.phase, cutOffCall]);
+  // ZDR turning on stops any dictation; turning off reads /voice/status again, which still says no.
+  const voiceZdrOff = jevOffForZdr(settings.routing);
+  const voiceZdrOffRef = useRef(voiceZdrOff);
+  useEffect(() => {
+    if (voiceZdrOff) noteVoiceZdrOff();
+    else if (voiceZdrOffRef.current) readVoiceStatus();
+    voiceZdrOffRef.current = voiceZdrOff;
+  }, [voiceZdrOff, readVoiceStatus]);
   useEffect(() => subscribeVoicePrefs((prefs, { voiceChanged }) => {
     const { voiceCall: calling, voiceAvailable: canCall } = voicePrefsSeenRef.current;
     if (!prefs.enabled) {
@@ -2034,6 +2050,8 @@ function AppCore() {
     // ever answer. Deliberately BEFORE the `cancelled` bail-out.
     releaseLiveSteps(ids);
     if (event?.code === 'cancelled') return;
+    // Refused for ZDR: settings are refetched, which hides voice and drops a blocked pick.
+    if (isZdrRefusal(event)) noteZdrRefusal();
     // Activation gate (ENG-736): chat turn failed. Shared sink for every chat
     // send/reply/reconnect error, so a failed first query records its reason.
     fireFirstResponse(classifyFirstResponse({
@@ -2228,9 +2246,9 @@ function AppCore() {
   // operator has since removed, runs on the operator's model instead of being
   // refused. Without it this is the identity, and api.js sends no model.
   const [pickerMode] = useState(modelPickerMode);
-  const sendableModelId = useCallback((id) => (
-    pickerMode === 'off' ? (id ?? null) : offeredModelId(id, offeredModels(models, settings.modelEnabled))
-  ), [pickerMode, models, settings.modelEnabled]);
+  const sendableModelId = useCallback((id) => sendableModelPick(id, {
+    pickerMode, models, modelEnabled: settings.modelEnabled, modelDisabledReasons: settings.modelDisabledReasons,
+  }), [pickerMode, models, settings.modelEnabled, settings.modelDisabledReasons]);
   const showCompare = useMemo(
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
@@ -2251,6 +2269,14 @@ function AppCore() {
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
   const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
+  // A ZDR refusal (a turn, a call, dictation) refetches settings and voice status, once per burst.
+  useEffect(() => {
+    const unsubscribe = onZdrRefusal(oncePerGap(() => {
+      refreshMindsModels();
+      readVoiceStatus();
+    }));
+    return () => { unsubscribe(); };
+  }, [refreshMindsModels, readVoiceStatus]);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -5961,13 +5987,13 @@ function AppCore() {
   // The composers' dictate mic (ENG-4630): the call's lane, so only where live
   // voice is served through MindsHub, and not during a call, which holds the
   // microphone. Not tied to the voice agent setting: it only types.
-  const dictationAvailable = voiceAvailable && llmViaMindsHub(settings) && noCallRunning;
+  const dictationAvailable = voiceOn && llmViaMindsHub(settings) && noCallRunning;
   // Voice calls only where the LLM provider is MindsHub: the call runs on
   // MindsHub. With another provider every call button is hidden.
   const voiceOffered = llmViaMindsHub(settings) && voicePrefs.enabled;
   // A call back needs voice calls on.
-  callBackSeenRef.current = { canCallBack: voiceAvailable && voiceOffered };
-  const startVoiceCall = voiceAvailable && voiceOffered && noCallRunning
+  callBackSeenRef.current = { canCallBack: voiceOn && voiceOffered };
+  const startVoiceCall = voiceOn && voiceOffered && noCallRunning
     ? () => {
       callTaskIdRef.current = route === 'task' && currentTask ? currentTask.id : null;
       // Calling while a call back is due: the work goes on, and its result is
@@ -6001,7 +6027,7 @@ function AppCore() {
       label: callBackPending ? tApp('voiceCall.callBackPending', { agent: agentLabel }) : tApp('voiceCall.call', { agent: agentLabel }),
       onClick: () => { if (voiceCall.phase === 'ended') voiceCall.dismiss(); startVoiceCall(); },
     };
-  } else if (voiceAvailable) {
+  } else if (voiceOn) {
     voiceCallShortcut = {
       label: tApp('voiceCall.anotherCall'),
       disabled: true,

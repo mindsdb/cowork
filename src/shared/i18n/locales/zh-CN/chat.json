@@ -875,6 +875,8 @@
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
     "endedReason": "通话已结束（{reason}）。",
+    "endedZdr": "零数据保留已开启，通话已结束。",
+    "endedUnavailable": "语音通话暂时不可用，通话已结束。",
     "needsCredits": "你需要为账户添加额度才能使用语音模式。",
     "needsCreditsMobile": "语音模式需要账户中有额度。",
     "addCredits": "添加额度",

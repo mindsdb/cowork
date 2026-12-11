@@ -875,6 +875,8 @@
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
     "endedReason": "La chiamata è terminata ({reason}).",
+    "endedZdr": "La chiamata è terminata perché la conservazione zero dei dati è attiva.",
+    "endedUnavailable": "La chiamata è terminata perché le chiamate vocali non sono disponibili al momento.",
     "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
     "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
     "addCredits": "Aggiungi crediti",

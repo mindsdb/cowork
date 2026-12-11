@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { startVoiceSession } from '../../api';
 import { closeAbandoned, voiceStartFailure } from './useVoiceCall';
+import { onVoiceZdrOff } from './zdrVoice';
 
 const CHANNEL = 'oai-events';
 // How long after the last word a new one starts a new utterance.
@@ -148,6 +149,9 @@ export function useDictation({ onText }) {
     if (session.current && !session.current.finishing) stop();
     else if (!session.current) void start();
   }, [start, stop]);
+
+  // Settings reporting ZDR stop it, as the mic is hidden (ENG-5272).
+  useEffect(() => onVoiceZdrOff(stop), [stop]);
 
   // Leaving the composer ends dictation and frees the microphone.
   useEffect(() => () => {

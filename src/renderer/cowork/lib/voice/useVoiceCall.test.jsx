@@ -221,6 +221,19 @@ describe('a voice call', () => {
     expect(result.current.micOn).toBe(false);
   });
 
+  it('cut off (ZDR turned on): closes at once and the card stays ended on the reason', async () => {
+    track.stop.mockClear();
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    act(() => peer.channel.emit({ type: 'session.started' }));
+    act(() => result.current.cutOff('Zero data retention is on.'));
+    expect(peer.channel.sent.at(-1)).toEqual({ type: 'session.close' });
+    expect(peer.closed).toBe(true);
+    expect(track.stop).toHaveBeenCalled();
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toBe('Zero data retention is on.');
+    expect(voiceCallRunning(result.current.phase)).toBe(false);
+  });
+
   it('a call that ends by itself stops the microphone only when the session has closed', async () => {
     track.stop.mockClear();
     const { result } = await started({ onAsk: vi.fn(), context: () => '' });

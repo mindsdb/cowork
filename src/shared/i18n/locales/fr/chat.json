@@ -875,6 +875,8 @@
     "noMicrophone": "Aucun micro trouvé.",
     "couldNotStart": "Impossible de lancer l’appel vocal.",
     "endedReason": "L’appel est terminé ({reason}).",
+    "endedZdr": "L’appel est terminé, car la conservation zéro des données est activée.",
+    "endedUnavailable": "L’appel est terminé, car les appels vocaux ne sont pas disponibles pour le moment.",
     "needsCredits": "Vous devez ajouter des crédits à votre compte pour utiliser le mode vocal.",
     "needsCreditsMobile": "Le mode vocal nécessite des crédits sur votre compte.",
     "addCredits": "Ajouter des crédits",

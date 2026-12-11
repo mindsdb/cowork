@@ -95,6 +95,7 @@ vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
 import App from './App';
+import { fetchRecommendedModels } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { browserStep } from './lib/browserSession';
 
@@ -206,6 +207,29 @@ describe("the voice call's button through App", () => {
 
     await user.clear(composer);
     expect(callButton()).not.toHaveAttribute('aria-hidden');
+  });
+
+  /* ENG-5272: a turn refused for ZDR refetches settings, whose routing.zdr hides the
+     button though /voice/status, read before, still says yes. */
+  it('hides the button once a ZDR refusal refetches settings that report ZDR', async () => {
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    fetchRecommendedModels.mockReset().mockResolvedValue(null);
+    const user = userEvent.setup();
+    const composer = await openHomeComposer(user);
+    await waitFor(() => expect(callButton()).not.toBeNull());
+
+    fetchRecommendedModels.mockResolvedValue({ routing: { mode: 'off', zdr: true, zdrState: 'on' } });
+    await user.type(composer, 'Summarize the notes{Enter}');
+    await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+    await act(async () => {
+      streams.at(-1).opts.onError('Not under zero data retention.', { code: 'zdr_restricted', http_status: 403 });
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(fetchRecommendedModels).toHaveBeenCalledWith(expect.objectContaining({ refresh: true })));
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull());
+    expect(callButton()).toBeNull();
   });
 
   it('keeps no call button in the sidebar', async () => {

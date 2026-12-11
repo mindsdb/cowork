@@ -875,6 +875,8 @@
     "noMicrophone": "Nenhum microfone encontrado.",
     "couldNotStart": "Não foi possível iniciar a chamada de voz.",
     "endedReason": "A chamada terminou ({reason}).",
+    "endedZdr": "A chamada terminou porque a retenção zero de dados está ativada.",
+    "endedUnavailable": "A chamada terminou porque as chamadas de voz não estão disponíveis no momento.",
     "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
     "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
     "addCredits": "Adicionar créditos",

@@ -560,6 +560,21 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   startRef.current = start;
   endRef.current = end;
 
+  // Ends the call at once, not by the person: the card stays on `notice` (ZDR turned on, ENG-5272).
+  const cutOff = useCallback((reason) => {
+    const current = call.current;
+    if (current) {
+      current.microphone?.getTracks().forEach((t) => t.stop());
+      send({ type: 'session.close' });
+      cleanup();
+    }
+    setMicOn(false);
+    setClosing(false);
+    setNeedsCredits(false);
+    setNotice(reason);
+    setPhase('ended');
+  }, [cleanup, send]);
+
   // The microphone of `owner` goes off now, not when the session confirms it closed.
   const stopMicrophone = useCallback((owner) => {
     owner?.microphone?.getTracks().forEach((t) => t.stop());
@@ -723,7 +738,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
 
   return {
     phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
-    lingering, analyzing, start, end, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
+    lingering, analyzing, start, end, cutOff, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
     dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }

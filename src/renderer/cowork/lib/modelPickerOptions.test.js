@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, sendableModelPick, withModelPickerFallback } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -155,6 +155,32 @@ describe('offeredModelId', () => {
     expect(offeredModelId(null, offered)).toBeNull();
     expect(offeredModelId(undefined, offered)).toBeNull();
     expect(offeredModelId(MODEL_ROUTER_ID, [])).toBe(MODEL_ROUTER_ID);
+  });
+});
+
+describe('sendableModelPick', () => {
+  const models = [{ id: 'gpt-5.6-luna', name: 'GPT 5.6 Luna' }, { id: 'opus-5-5', name: 'Opus 5.5' }];
+  // What a refetch of recommended-models holds once ZDR turns on: the refused model blocked for ZDR.
+  const zdrBlocked = { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'zdr_restricted' } };
+
+  it('sends a pinned model ZDR now blocks as Model Router, with or without a picker', () => {
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models, ...zdrBlocked })).toBe(MODEL_ROUTER_ID);
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'open', models, ...zdrBlocked })).toBe(MODEL_ROUTER_ID);
+  });
+
+  it('keeps the pin until the refetch reports the block', () => {
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models })).toBe('opus-5-5');
+    expect(sendableModelPick('gpt-5.6-luna', { pickerMode: 'off', models, ...zdrBlocked })).toBe('gpt-5.6-luna');
+  });
+
+  it('leaves a model locked for another reason to its own card', () => {
+    const credits = { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'wallet_empty' } };
+    expect(sendableModelPick('opus-5-5', { pickerMode: 'off', models, ...credits })).toBe('opus-5-5');
+  });
+
+  it("follows the operator's picker otherwise, and keeps no model as none", () => {
+    expect(sendableModelPick('gone', { pickerMode: 'open', models })).toBe(MODEL_ROUTER_ID);
+    expect(sendableModelPick(null, { pickerMode: 'off', models, ...zdrBlocked })).toBeNull();
   });
 });
 
