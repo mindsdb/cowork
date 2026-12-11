@@ -7,7 +7,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange,
+  type MemoryChangeScope,
 } from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
@@ -1091,6 +1092,32 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([[...RULE_SCOPES], [rule, fact]]);
   }, 30_000);
 
+  /* The Inbox parses the whole snapshot at once, so one card it refuses hides
+     every card. The sidecar's own snapshot model must give a repository fact
+     on a rule card, open and recently saved, and an outside edit of a
+     repository's facts in a form the Inbox reads. */
+  it.skipIf(!sidecar)("parses the paired sidecar's snapshot with a repository fact and a repository outside edit", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.ask_records import MemoryChange, OpenAsk, RuleItem',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'common = dict(project_id="p1", source="mcp", agent_name="Build", repeatedly_asking=False,',
+      '    repeatedly_asking_until=None, queue_blocked=False, answerable_in=["inbox"], opened_at="2026-12-11T00:00:00Z")',
+      'fact = RuleItem(slot="lessons", text="Run the tests with make test.", scope="repository",',
+      '    repo="github.com/example-org/svc", repo_name="svc", command="make test", evidence_seq=56)',
+      'card = OpenAsk(ask_id="rule-1", kind="rule_proposal", summary="Build wants to remember 1 fact", rules=[fact], **common)',
+      'change = OpenAsk(ask_id="memory-change-1", kind="memory_change", summary="Facts about svc changed outside Cowork",',
+      '    memory_change=MemoryChange(slot="lessons", scope="repository", repo="github.com/example-org/svc",',
+      '        external_version_id="3", diff="+a line"), **{**common, "source": "sidecar"})',
+      'print(FactoryState(as_of_seq=90, epoch=1, open_asks=[card, change], recent_rule_saves=[card],',
+      '    today=TodayTotals(since="2026-12-11T00:00:00Z")).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const snapshot = parseInboxSnapshot(JSON.parse(output));
+    expect(snapshot.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'memory-change-1']);
+    expect(snapshot.open_asks[0].rules?.[0]).toMatchObject({ scope: 'repository', repo_name: 'svc', command: 'make test', evidence_seq: 56 });
+    expect(snapshot.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
+    expect(snapshot.recent_rule_saves).toHaveLength(1);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the paired sidecar stop routes, session-id bound, stop kinds and wrap-up text', () => {
     const mirrors = { STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS, WRAP_UP_TEXT };
     const result = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c',
@@ -1688,8 +1715,8 @@ describe('the factory launch contract with the sidecar', () => {
   }, 30_000);
 
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
-    const change = { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+outside',
-      initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
+    const change = { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
+      diff: '+outside', initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
     } satisfies Required<MemoryChange>;
     const answers = (['keep', 'revert'] as const).map(decision =>
       ({ decision, external_version_id: change.external_version_id } satisfies AskAnswer));
@@ -1722,7 +1749,7 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory.ask_records import MemoryChange, MemoryChangeScope',
       'change = json.load(sys.stdin)',
       'MemoryChange.model_validate(change)',
-      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}]:',
+      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}, {**change, "scope": "repository"}]:',
       '    try:',
       '        MemoryChange.model_validate(bad)',
       '    except ValidationError:',
@@ -1730,7 +1757,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    raise AssertionError(("took a mixed scope", bad))',
       'print(json.dumps(get_args(MemoryChangeScope)))',
     ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
-    const scopes: MemoryChangeScope[] = ['global', 'project', 'managed', 'standards'];
+    const scopes: MemoryChangeScope[] = [...MEMORY_CHANGE_SCOPES];
     expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
 

@@ -88,19 +88,23 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** Where the changed file sits: a memory tier, or the user's standards in
-    Cowork's home. Mirrors MemoryChangeScope in cowork-server's
-    cowork/factory/ask_records.py. */
-export type MemoryChangeScope = MemoryChange['scope'];
+/** Where the changed file sits: a memory tier, one repository's facts, or
+    the user's standards in Cowork's home. Mirrors MemoryChangeScope in
+    cowork-server's cowork/factory/ask_records.py. */
+export const MEMORY_CHANGE_SCOPES = ['global', 'project', 'managed', 'repository', 'standards'] as const;
+export type MemoryChangeScope = typeof MEMORY_CHANGE_SCOPES[number];
 
 /** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    Mirrored in cowork-server's cowork/factory/ask_records.py as MemoryChange.
     A standard changes only in the standards scope, and a memory slot only in a memory tier. */
 export type MemoryChange = MemoryChangeFields & (
-  | { slot: RuleItem['slot']; scope: 'global' | 'project' | 'managed' }
+  | { slot: RuleItem['slot']; scope: Exclude<MemoryChangeScope, 'standards'> }
   | { slot: StandardKind; scope: 'standards' }
 );
 
 interface MemoryChangeFields {
+  /** The repository whose facts changed, such as "github.com/mindsdb/cowork-server"; the repository scope only. */
+  repo?: string | null;
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;
