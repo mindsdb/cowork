@@ -718,13 +718,22 @@ function RepositorySectionList({ repository, selected, onSelect }) {
 function ProjectLessonsFile({ markdown, project, onRemoved }) {
   const sources = new Map((project?.lessons ?? []).map(lesson => [normalizedLesson(lesson.text), lesson]));
   const lines = lessonLines(markdown).filter(({ line }) => line.trim());
+  // Each line keys by its text and how often that text came before it, so a
+  // line that moves up after a removal keeps its own state, not the removed one's.
+  const seen = new Map();
+  const keyOf = (line) => {
+    const occurrence = seen.get(line) ?? 0;
+    seen.set(line, occurrence + 1);
+    return `${occurrence}:${line}`;
+  };
   return (
     <ul className="memory-lines" aria-label={labelCategory('lessons')}>
-      {lines.map(({ line, lesson: text }, index) => {
-        if (text === null) return <li key={index} className="memory-line memory-line--plain">{line}</li>;
+      {lines.map(({ line, lesson: text }) => {
+        const key = keyOf(line);
+        if (text === null) return <li key={key} className="memory-line memory-line--plain">{line}</li>;
         const lesson = sources.get(normalizedLesson(text));
         return (
-          <LearnedItem key={index} text={text} source={lesson?.source ?? null} lesson
+          <LearnedItem key={key} text={text} source={lesson?.source ?? null} lesson
             remove={lesson ? () => removeProjectLesson(project.project_id, lesson.id) : null} onRemoved={onRemoved} />
         );
       })}

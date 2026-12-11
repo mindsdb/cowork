@@ -789,6 +789,25 @@ describe('UtilitiesView repository facts', () => {
     expect(api.fetchMemory.mock.calls.length).toBeGreaterThan(listings);
   });
 
+  it("keeps the next lesson's Remove enabled after a removal moves it up", async () => {
+    const content = (...texts) => ({ ...otherMemberEntry, content: texts.map(text => `- ${text}\n`).join('') });
+    const first = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
+      source: { ...source, command: null, saved_by: 'automatically' } };
+    const next = { id: 'e'.repeat(64), text: 'The staging API allows 10 calls a second.',
+      source: { ...source, command: null, saved_by: 'card' } };
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, content(first.text, next.text)));
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 7, lessons: [first, next] }]));
+    render(<UtilitiesView kind="memory" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    const file = await screen.findByRole('list', { name: 'Lessons' });
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, content(next.text)));
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 8, lessons: [next] }]));
+    fireEvent.click(within(within(file).getByText(first.text).closest('li')).getByRole('button', { name: 'Remove this lesson' }));
+    await waitFor(() => expect(within(file).queryByText(first.text)).toBeNull());
+    const moved = within(file).getByText(next.text).closest('li');
+    expect(within(moved).getByRole('button', { name: 'Remove this lesson' })).toBeEnabled();
+  });
+
   it('shows a failed lesson removal beside the lesson', async () => {
     api.removeProjectLesson.mockRejectedValue(new Error('409'));
     api.fetchMemory.mockResolvedValue(memoryWith(entry, { ...otherMemberEntry, content: '- Use the fake clock.\n' }));
