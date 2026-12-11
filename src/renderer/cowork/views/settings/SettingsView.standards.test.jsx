@@ -40,8 +40,8 @@ beforeEach(() => { version.result = { kind: 'version', version: '0123456789ab', 
 import { ask, snapshot } from '../../factory/inbox/inboxFixtures';
 import SettingsView from './SettingsView';
 
-const OFF = 'Disable long-term memory updates.';
-const COPILOT = 'Copilot asks you to review each proposed memory change.';
+const OFF = 'Agents read what is saved and save nothing new.';
+const COPILOT = 'Every lesson, repository fact and rule waits on a card for you.';
 
 /* Settings as App holds them: a save that succeeds becomes the saved value. */
 function Settings({ section, initial, onSave, factoryInbox }) {

@@ -58,7 +58,7 @@ const SOURCE_KEYS: Record<Exclude<StandardSource, 'imported'>, string> = {
 const MEMORY_HINTS: Record<MemoryMode, string> = {
   autopilot: 'memory.mode.factoryAutopilotHint',
   copilot: 'memory.mode.factoryCopilotHint',
-  off: 'memory.mode.offHint',
+  off: 'memory.mode.factoryOffHint',
 };
 
 /* An import reads the file's bytes as UTF-8 and refuses any that aren't. */

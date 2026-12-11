@@ -379,10 +379,10 @@ describe('What agents learn', () => {
     const user = userEvent.setup();
     const { onMemoryModeChange } = renderPane({ memoryMode: 'off' });
     const control = screen.getByRole('group', { name: 'Save what agents learn' });
-    expect(within(control).getByRole('button', { name: 'Disable long-term memory updates.' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('Disable long-term memory updates.', { selector: 'p' })).toBeVisible();
+    expect(within(control).getByRole('button', { name: 'Agents read what is saved and save nothing new.' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Agents read what is saved and save nothing new.', { selector: 'p' })).toBeVisible();
     expect(screen.getByText('Claude Code also keeps its own auto memory. Turn that off with /memory in Claude Code.')).toBeVisible();
-    await user.click(within(control).getByRole('button', { name: 'Copilot asks you to review each proposed memory change.' }));
+    await user.click(within(control).getByRole('button', { name: 'Every lesson, repository fact and rule waits on a card for you.' }));
     expect(onMemoryModeChange).toHaveBeenCalledWith('copilot');
   });
 
