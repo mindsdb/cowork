@@ -112,6 +112,9 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     ? t('rules.repository', { name: rule.repo_name ?? rule.repo ?? '' }) : t('rules.' + rule.scope);
   const selectedItems = rules.filter(rule => rule.decision === 'save' || rule.decision === 'edit');
   const savedText = selectedItems.map(rule => `${rule.text} (${scopeLabel(rule)})`).join(' · ');
+  // The receipt draws each item as the card did: a fact's code spans as chips, a rule as typed.
+  const savedItems = selectedItems.map((rule, i) => <span key={i}>{i > 0 && ' · '}
+    {rule.scope === 'repository' ? <InlineCode text={rule.text} /> : rule.text} ({scopeLabel(rule)})</span>);
   const savedFacts = selectedItems.filter(rule => rule.scope === 'repository').length;
   const savedRules = selectedItems.length - savedFacts;
   const savedLabel = !savedFacts ? t('rules.saved')
@@ -155,7 +158,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     if (!ask.undoAvailable || !ask.answered_at || undone ||
       new Date(ask.answered_at).toDateString() !== new Date(now).toDateString()) return null;
     return <div className="factory-rule-receipt" role="status">
-      {savedLabel} {savedText} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
+      {savedLabel} {savedItems} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
         onClick={() => void perform(async () => { await onUndo(ask.ask_id); setUndone(true); })}>{t('rules.undo')}</Button>
       {failure && <span role="alert">{failureMessage('rules.undoFailed')}</span>}
     </div>;
@@ -168,7 +171,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
       : t('rules.headingFacts', { agent, count: facts });
   const source = sourceIndex !== null && rules[sourceIndex];
   if (pending) return <article className="factory-rule-card" tabIndex={-1}>
-    <p>{t('rules.publishPending')}</p><p>{savedText}</p>
+    <p>{t('rules.publishPending')}</p><p>{savedItems}</p>
     <Button size="sm" disabled={disabled} onClick={() => void perform(() => onAnswer(ask.ask_id, { retry: true }))}>{t('load.retry')}</Button>
     {failure && <p role="alert">{failureMessage('rules.answerFailed')}</p>}
   </article>;
