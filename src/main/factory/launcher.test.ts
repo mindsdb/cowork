@@ -54,6 +54,9 @@ import {
 const ACCOUNT_HOME = '/Users/me/Library/Application Support/Cowork/accounts/a1';
 const WORKTREE = '/Users/me/.cowork/worktrees/wt_1';
 const OTHER_WORKTREE = '/Users/me/.cowork/worktrees/wt_2';
+/* Two of the Project's extra folders, as the sidecar resolved them. */
+const NOTES = '/Users/me/notes';
+const PROMPTS = '/Users/me/prompts';
 const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'secret-1' };
 const HOST_RECEIPT = { writtenAt: '2026-12-05T15:00:00.000Z' } as const;
 
@@ -160,6 +163,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
+    extra_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -199,6 +203,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     cwd: WORKTREE,
     worktree: 'wt_1',
     extra_dirs: [OTHER_WORKTREE],
+    extra_folders: [],
     model: 'claude-sonnet-5-5',
     effort: 'high',
     ultracode: false,
@@ -327,6 +332,7 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     restoreWorktrees: vi.fn<FactoryLauncherDeps['restoreWorktrees']>(async () => { order.push('restoreWorktrees'); return PREPARED; }),
     folderExists: vi.fn<FactoryLauncherDeps['folderExists']>(async () => true),
+    realpath: vi.fn<FactoryLauncherDeps['realpath']>(async (path) => path),
     transcriptPermissionMode: vi.fn<FactoryLauncherDeps['transcriptPermissionMode']>(async () => ({ kind: 'none' })),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
     newUuid: () => {
@@ -415,6 +421,42 @@ describe('a launch on a yes', () => {
     expect(start.args).toContain('start-work-12');
     expect(start.args).toContain(OTHER_WORKTREE);
     expect(start.args.at(-1)).toBe('Start work item 12.');
+  });
+
+  it("adds the Project's extra folders after the other worktree, and records only the worktree on the row", async () => {
+    const h = harness({ answer: { extra_folders: [NOTES, PROMPTS] } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'Start work item 12.',
+    ]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    expect(h.deps.realpath).toHaveBeenCalledWith(NOTES);
+    expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
+  });
+
+  /* The sidecar's go answers no field before the Project has a list, which
+     the parser reads as an empty one. */
+  it('passes the same arguments as before for a Project with no extra folders, and reads no folder', async () => {
+    const launched = async (answer: GoCheckAnswer) => {
+      const h = harness({ go: () => ({ ok: true, answer, target: TARGET }) });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.deps.realpath).not.toHaveBeenCalled();
+      return h.hosts[0].started[0].args;
+    };
+    const older: Record<string, unknown> = { ...yes(SESSION) };
+    delete older.extra_folders;
+    const absent = parseGoCheckAnswer(older, SESSION);
+    if (!absent) throw new Error('the parser refused an answer without extra_folders');
+    const folder = `${ACCOUNT_HOME}/factory/sessions/${SESSION}`;
+    const today = [
+      '--name', 'start-work-12', '--session-id', '3b2f6a9e-1c44-4d5e-9e8a-000000000002',
+      '--settings', `${folder}/settings.json`, '--mcp-config', `${folder}/mcp.json`,
+      '--plugin-dir', `${folder}/plugin`, '--append-system-prompt-file', `${folder}/memory.md`,
+      '--model', 'claude-sonnet-5-5', '--effort', 'high', '--add-dir', OTHER_WORKTREE, '--', 'Start work item 12.',
+    ];
+    expect(await launched(yes(SESSION, { extra_folders: [] }))).toEqual(today);
+    expect(await launched(absent)).toEqual(today);
   });
 
   it('asks the sidecar with a fresh session id and registers its tokens against the launch seq', async () => {
@@ -784,6 +826,16 @@ describe("the coordinator's launch", () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ cwd: WORKTREE, extra_dirs: [OTHER_WORKTREE] }), 41);
   });
 
+  it("adds the Project's extra folders after its other worktrees, and records only the worktrees on the row", async () => {
+    const h = harness({ answer: { ...coordinator, extra_folders: [NOTES, PROMPTS] } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_coord')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--', 'You coordinate auth.',
+    ]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+  });
+
   it('keeps the work item on every other agent that writes no code', async () => {
     for (const flowAgent of ['start_work', 'answer', 'pr_review'] as const) {
       const h = harness({ answer: { flow_agent: flowAgent } });
@@ -838,6 +890,20 @@ describe('a launch that gets no yes', () => {
     expect(h.client.launchFailed).not.toHaveBeenCalled();
     expect(h.client.registerTokens).not.toHaveBeenCalled();
     expect(h.hosts).toHaveLength(0);
+  });
+
+  it("names the extra folder the go check refused, and passes a refusal that names none on as the go's", async () => {
+    const named = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: NOTES } }) });
+    expect(await createFactoryLauncher(named.deps).launch('ask_1'))
+      .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
+    const unnamed = harness({ go: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', folder: null } }) });
+    expect(await createFactoryLauncher(unnamed.deps).launch('ask_1'))
+      .toEqual({ ok: false, refusal: { code: 'go_refused', go: 'extra_folder_unavailable' } });
+    for (const h of [named, unnamed]) {
+      expect(h.client.launchFailed).not.toHaveBeenCalled();
+      expect(h.client.registerTokens).not.toHaveBeenCalled();
+      expect(h.hosts).toHaveLength(0);
+    }
   });
 
   it('tells the sidecar the launch failed when the go check went unanswered, since the yes may be written', async () => {
@@ -1131,6 +1197,59 @@ describe('a step that fails after the yes', () => {
     const h = harness({ overrides: { accountHome: () => null } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason: 'spawn_failed' });
     expect(h.order).toEqual(['goCheck', 'launchFailed']);
+  });
+
+  const errno = (code: string) => Object.assign(new Error(`${code}: realpath '${NOTES}'`), { code });
+
+  it.each([
+    ['is missing', { realpath: async (path: string) => { if (path === NOTES) throw errno('ENOENT'); return path; } }],
+    ["can't be read", { realpath: async (path: string) => { if (path === NOTES) throw errno('EACCES'); return path; } }],
+    ['hits an I/O error', { realpath: async (path: string) => { if (path === NOTES) throw errno('EIO'); return path; } }],
+    ['now resolves somewhere else', { realpath: async (path: string) => (path === NOTES ? '/Users/me' : path) }],
+    ['is no longer a folder', { folderExists: async (path: string) => path !== NOTES }],
+  ] as const)('spawns nothing and names the folder when an extra folder %s right before the spawn', async (_case, override) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const h = harness({ answer: { extra_folders: [PROMPTS, NOTES] }, overrides: {
+      ...('realpath' in override && { realpath: vi.fn(override.realpath) }),
+      ...('folderExists' in override && { folderExists: vi.fn(override.folderExists) }),
+    } });
+    expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.order).toEqual(['goCheck', 'registerTokens', 'prepareWorktrees', 'revokeTokens', 'releaseWorktrees', 'launchFailed']);
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+    expect(h.hosts).toHaveLength(0);
+    expect(h.deps.writeFolder).not.toHaveBeenCalled();
+    /* Only the window hears the folder: no log line names it. */
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(NOTES);
+    warn.mockRestore();
+  });
+
+  it("checks the extra folders again when a held setup's Retry or Start anyway proceeds", async () => {
+    let missing = false;
+    const realpath = vi.fn(async (path: string) => { if (missing && path === NOTES) throw errno('ENOENT'); return path; });
+    const failedSetup = { ...PREPARED, answer: { ...PREPARED.answer, setup: { ok: false, timedOut: false, output: 'npm ci failed' } } } as const;
+    for (const action of ['retry', 'start_anyway'] as const) {
+      missing = false;
+      const h = harness({ prepared: failedSetup, answer: { extra_folders: [NOTES] }, overrides: { realpath } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.launch('ask_1')).toMatchObject({ ok: false, refusal: { code: 'setup_failed' } });
+      missing = true;
+      /* A Retry runs the setup again, which passes this time. */
+      vi.mocked(h.deps.prepareWorktrees).mockResolvedValueOnce(PREPARED);
+      expect(failedWith(await launcher.launch('ask_1', action))).toEqual({ code: 'extra_folder_unavailable', folder: NOTES });
+      expect(h.hosts).toHaveLength(0);
+      expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
+      expect(await launcher.heldSetup('ask_1')).toBeNull();
+    }
+  });
+
+  it('passes an extra folder that is one of the worktrees, by realpath, or that the list names twice, only once', async () => {
+    const linked = '/Volumes/work/wt_2';
+    const h = harness({ answer: { extra_folders: [NOTES, linked, NOTES, WORKTREE] }, overrides: {
+      realpath: vi.fn(async (path: string) => (path === OTHER_WORKTREE ? linked : path)),
+    } });
+    expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--', 'Start work item 12.']);
   });
 });
 
@@ -2267,6 +2386,150 @@ describe('a relaunch', () => {
     warn.mockRestore();
   });
 
+  it.each([false, true])("adds the Project's extra folders as the list stands now after the worktrees, and records only the worktrees (empty conversation: %s)", async (empty) => {
+    const answers = [[NOTES, PROMPTS], [PROMPTS]].map((extraFolders) => relaunched({ conversation_empty: empty, extra_folders: extraFolders }));
+    const h = harness({ relaunch: () => ({ ok: true, answer: answers.shift()! }) });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    const tail = (args: readonly string[]) => args.slice(args.indexOf('--add-dir'));
+    expect(tail(h.hosts[0].started[0].args)).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS]);
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    /* The user took the notes folder off the list before the next start. */
+    await launcher.stopAll({ keepRows: true });
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 42 })).toEqual({ ok: true });
+    expect(tail(h.hosts[1].started[0].args)).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', PROMPTS]);
+  });
+
+  it('passes an extra folder that is one of the worktrees, by realpath, only once on a relaunch', async () => {
+    const linked = '/Volumes/work/wt_2';
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [WORKTREE, linked, NOTES] }) }),
+      overrides: { realpath: vi.fn(async (path: string) => (path === OTHER_WORKTREE ? linked : path)) },
+    });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    expect(args.slice(args.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES]);
+  });
+
+  it('keeps the agent restorable when an extra folder is missing, asks no restore of it, and tells the window which folder', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const missing = Object.assign(new Error(`ENOENT: realpath '${NOTES}'`), { code: 'ENOENT' });
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        folderExists: vi.fn(async (folder: string) => folder !== WORKTREE),
+        realpath: vi.fn(async (path: string) => { if (path === NOTES) throw missing; return path; }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+      .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+    expect(h.deps.restoreWorktrees).not.toHaveBeenCalled();
+    expect(h.client.registerTokens).not.toHaveBeenCalled();
+    expect(h.hosts).toEqual([]);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
+    expect(h.events).toEqual([{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder: NOTES } }]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    const printed = warn.mock.calls.map(([line]) => JSON.parse(String(line)));
+    expect(printed).toContainEqual(expect.objectContaining({ event: 'factory_relaunch_failed', relaunch_reason: 'extra_folder_unavailable' }));
+    expect(JSON.stringify(printed)).not.toContain(NOTES);
+    warn.mockRestore();
+    launcher.dismissExtraFolderUnavailable(SESSION);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+  });
+
+  it("keeps an extra folder's notice for its own store until the agent starts again or ends", async () => {
+    let scope = 'one';
+    let missing = true;
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        currentScope: () => scope,
+        realpath: vi.fn(async (path: string) => { if (missing && path === NOTES) throw new Error('gone'); return path; }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toMatchObject({ reason: 'extra_folder_unavailable' });
+    scope = 'two';
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    launcher.dismissExtraFolderUnavailable(SESSION);
+    scope = 'one';
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+    missing = false;
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 42 })).toEqual({ ok: true });
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    const ended = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: { realpath: vi.fn(async () => { throw new Error('gone'); }) },
+    });
+    const other = createFactoryLauncher(ended.deps);
+    await other.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 });
+    expect(other.extraFoldersUnavailable()).toHaveLength(1);
+    expect(await other.end(SESSION, [])).toEqual({ ok: true });
+    expect(other.extraFoldersUnavailable()).toEqual([]);
+  });
+
+  it("keeps the notice of an extra folder that a store switch cut, for that store, and tells no window of it", async () => {
+    let scope = 'one';
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+      overrides: {
+        currentScope: () => scope,
+        realpath: vi.fn(async () => { scope = 'two'; throw new Error('gone'); }),
+      },
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+      .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+    expect(h.events).toEqual([]);
+    scope = 'one';
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, folder: NOTES }]);
+  });
+
+  it("passes the sidecar's refusal of an extra folder on with the folder, and writes no receipt, since nothing was written", async () => {
+    for (const folder of [NOTES, null]) {
+      const h = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder } }) });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder });
+      expect(h.order).toEqual(['relaunch']);
+      expect(h.events).toEqual(folder ? [{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, folder } }] : []);
+      expect(launcher.extraFoldersUnavailable()).toEqual(folder ? [{ sessionId: SESSION, folder }] : []);
+    }
+  });
+
+  it("answers a Resume or a reopen that an extra folder stopped with the folder, and keeps no restore notice for it", async () => {
+    for (const intent of ['resume', 'reopen'] as const) {
+      const local = harness({
+        relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, extra_folders: [NOTES] }) }),
+        overrides: { realpath: vi.fn(async (path: string) => { if (path === NOTES) throw new Error('gone'); return path; }) },
+      });
+      const launcher = createFactoryLauncher(local.deps);
+      expect(await launcher.relaunch(SESSION, { intent, announce: true, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+      expect(local.events).toEqual([]);
+      expect(launcher.extraFoldersUnavailable()).toEqual([]);
+      const sidecar = harness({ relaunch: () => ({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: NOTES } }) });
+      const refused = createFactoryLauncher(sidecar.deps);
+      expect(await refused.relaunch(SESSION, { intent, announce: true, seq: 41 }))
+        .toEqual({ ok: false, reason: 'extra_folder_unavailable', folder: NOTES });
+      expect(sidecar.events).toEqual([]);
+      expect(refused.extraFoldersUnavailable()).toEqual([]);
+    }
+  });
+
+  it('checks the ports before the extra folders, and the extra folders before any token', async () => {
+    const h = harness({
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, flow_agent: 'build', ports: { path: 41022 }, extra_folders: [NOTES] }) }),
+      overrides: { realpath: vi.fn(async () => { throw new Error('gone'); }) },
+    });
+    expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 }))
+      .toEqual({ ok: false, reason: 'port_name_reserved' });
+    expect(h.deps.realpath).not.toHaveBeenCalled();
+    expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+  });
+
   it("refuses a folder it can't read without asking the restore route to put it back, and closes the new launch", async () => {
     const unreadable = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
     const h = harness({ overrides: { folderExists: vi.fn(async (folder: string) => { if (folder === WORKTREE) throw unreadable; return true; }) } });
@@ -2494,6 +2757,21 @@ describe('a relaunch', () => {
     answer({ ok: false, no: { kind: 'refused', code: 'not_restorable', status: 409 } });
     expect(await relaunching).toEqual({ ok: false, reason: 'ended' });
     expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, undefined);
+  });
+
+  it("answers ended for an extra folder's refusal of a relaunch the user ended meanwhile, and keeps no notice", async () => {
+    const h = harness();
+    let answer!: (result: RelaunchResult) => void;
+    h.client.relaunch.mockImplementationOnce(() => new Promise<RelaunchResult>((resolve) => { answer = resolve; }));
+    const launcher = createFactoryLauncher(h.deps);
+    const relaunching = launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 });
+    await vi.waitFor(() => expect(h.client.relaunch).toHaveBeenCalled());
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    answer({ ok: false, no: { kind: 'refused', code: 'extra_folder_unavailable', status: 409, folder: NOTES } });
+    expect(await relaunching).toEqual({ ok: false, reason: 'ended' });
+    expect(h.deps.releaseWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, undefined);
+    expect(h.events).toEqual([]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
   });
 
   it('lets a quit wait for a relaunch under way, whose receipt then keeps the agent for the next start', async () => {
@@ -4555,6 +4833,42 @@ describe('a Codex tab', () => {
     expect(h.client.putHostedTab).toHaveBeenCalledWith(SESSION, expect.objectContaining({ harness_session_id: null, resume_effort: null }), 42);
     expect(codex.writeRules).toHaveBeenCalledExactlyOnceWith(RULES);
     expect(launcher.agents()[0]).toMatchObject({ pickHint: null });
+  });
+
+  it("passes the Project's extra folders after the worktrees and into the push rules, at a go and a restore, and none to the trust step", async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES, PROMPTS] },
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }),
+    });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    const go = h.hosts[0].started[0].args;
+    expect(go.slice(go.indexOf('--add-dir'))).toEqual([
+      '--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--add-dir', PROMPTS, '--no-daemon', '--', 'Start work item 12.',
+    ]);
+    expect(codex.writeRules).toHaveBeenLastCalledWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES, PROMPTS] });
+    expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].extra_dirs).toEqual([OTHER_WORKTREE]);
+    expect(h.deps.folderExists).toHaveBeenCalledWith(PROMPTS);
+
+    const restored = codexHarness({ relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, extra_folders: [NOTES] }) }) });
+    expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const resume = restored.h.hosts[0].started[0].args;
+    expect(resume.slice(resume.indexOf('--add-dir'))).toEqual(['--add-dir', OTHER_WORKTREE, '--add-dir', NOTES, '--no-daemon']);
+    expect(restored.codex.writeRules).toHaveBeenCalledExactlyOnceWith({ ...RULES, extraDirs: [OTHER_WORKTREE, NOTES] });
+
+    const trust = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }), answer: { extra_folders: [NOTES] } });
+    expect((await trust.launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(trust.h.hosts[0].started[0].args).not.toContain('--add-dir');
+  });
+
+  it('starts no Codex tab when an extra folder is gone, and names the folder to the window', async () => {
+    const { h, codex, launcher } = codexHarness({
+      answer: { extra_folders: [NOTES] }, overrides: { folderExists: async (path: string) => path !== NOTES },
+    });
+    expect(await launcher.launch('ask_1', undefined, { harness: 'codex_tab' }))
+      .toEqual({ ok: false, refusal: { code: 'extra_folder_unavailable', folder: NOTES } });
+    expect(h.hosts).toEqual([]);
+    expect(codex.writeRules).not.toHaveBeenCalled();
+    expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'extra_folder_unavailable', undefined, undefined);
   });
 
   it('carries the go’s start line to the Terminal on a restore that opens Codex’s picker', async () => {

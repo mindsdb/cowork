@@ -62,7 +62,7 @@ import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/f
 import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
-  quitAskAgents, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactoryTrayHandler, rememberPreflight, spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
 import type { RestorableTabsResult } from './launch-client';
@@ -817,6 +817,45 @@ describe('the restore IPC', () => {
     emitTo(() => bound)({ type: 'relaunched', sessionId: AGENT });
     expect(sent.mock.calls).toEqual([[IPC.FACTORY_AGENT_RELAUNCHED, AGENT]]);
   });
+
+  it('pushes a relaunch an extra folder stopped to the window on its own channel', () => {
+    const sent = vi.fn();
+    const bound = { isDestroyed: () => false, webContents: { mainFrame: top, send: sent, on: vi.fn() } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    const notice = { sessionId: AGENT, folder: '/Users/me/notes' };
+    emitTo(() => bound)({ type: 'extra_folder_unavailable', notice });
+    expect(sent.mock.calls).toEqual([[IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, notice]]);
+  });
+
+  it("reads and dismisses the relaunches an extra folder stopped, for the main window's top frame only", () => {
+    let access = true;
+    const notice = { sessionId: AGENT, folder: '/Users/me/notes' };
+    const fake = { ...launcher(), extraFoldersUnavailable: vi.fn(() => [notice]), dismissExtraFolderUnavailable: vi.fn() };
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromTop)).toEqual([notice]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, AGENT);
+    expect(fake.dismissExtraFolderUnavailable).toHaveBeenCalledExactlyOnceWith(AGENT);
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromSubframe)).toEqual([]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromSubframe, AGENT);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, 7);
+    access = false;
+    expect(call(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, fromTop)).toEqual([]);
+    call(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, fromTop, AGENT);
+    expect(fake.extraFoldersUnavailable).toHaveBeenCalledOnce();
+    expect(fake.dismissExtraFolderUnavailable).toHaveBeenCalledOnce();
+  });
+
+  it("runs the restore again on the notice's Retry, for the main window's top frame only", async () => {
+    let access = true;
+    const again = vi.fn(async () => {});
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards(), again);
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromSubframe);
+    access = false;
+    await call(IPC.FACTORY_EXTRA_FOLDERS_RETRY, fromTop);
+    expect(again).toHaveBeenCalledOnce();
+  });
 });
 
 describe("a relaunch's folder check", () => {
@@ -836,6 +875,20 @@ describe("a relaunch's folder check", () => {
     expect(await folderExists(path.join(root, 'file'))).toBe(false);
     expect(await folderExists(path.join(root, 'file', 'below'))).toBe(false);
     await expect(folderExists(path.join(root, 'locked', 'inside'))).rejects.toMatchObject({ code: 'EACCES' });
+  });
+
+  /* An extra folder's check compares this with the path the sidecar's
+     Path.resolve() stored, which resolves links and keeps the rest as typed. */
+  it('resolves links, keeps every other name as spelled, and rejects a path it cannot read', async () => {
+    const real = fs.realpathSync(root);
+    fs.mkdirSync(path.join(root, 'Notes'));
+    fs.symlinkSync(path.join(root, 'Notes'), path.join(root, 'link'));
+    expect(await spelledRealpath(path.join(root, 'link'))).toBe(path.join(real, 'Notes'));
+    await expect(spelledRealpath(path.join(root, 'gone'))).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(spelledRealpath(path.join(root, 'locked', 'inside'))).rejects.toMatchObject({ code: 'EACCES' });
+    /* On a case-insensitive disk, as macOS's default, the native realpath
+       answers the disk's own spelling, Notes. */
+    if (fs.existsSync(path.join(root, 'NOTES'))) expect(await spelledRealpath(path.join(real, 'NOTES'))).toBe(path.join(real, 'NOTES'));
   });
 });
 

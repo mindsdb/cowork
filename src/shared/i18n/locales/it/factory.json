@@ -433,7 +433,29 @@
     "kindsDiffer": "{count, plural, one {# tipo differisce dalle tue impostazioni per tutti i progetti.} other {# tipi differiscono dalle tue impostazioni per tutti i progetti.}}",
     "kindsLoading": "Caricamento dei tipi di lavoro…",
     "kindsFailed": "Impossibile caricare i tipi di lavoro di questo progetto.",
-    "editKinds": "Modifica per questo progetto"
+    "editKinds": "Modifica per questo progetto",
+    "extraFolders": {
+      "title": "Cartelle aggiuntive",
+      "lead": "Ogni agente di questo progetto può leggere e scrivere in queste cartelle.",
+      "none": "Nessuna cartella aggiuntiva. Gli agenti hanno solo i loro alberi di lavoro.",
+      "loading": "Caricamento delle cartelle aggiuntive…",
+      "loadFailed": "Impossibile caricare le cartelle aggiuntive di questo progetto.",
+      "add": "Aggiungi cartella aggiuntiva",
+      "remove": "Rimuovi",
+      "removeFolder": "Rimuovi {folder}",
+      "warning": "Gli agenti Claude Code leggono anche il loro CLAUDE.md e le loro regole, e caricano le loro skill, i comandi, i subagenti e i plugin abilitati dal loro .claude/settings.json.",
+      "full": "Un progetto può avere al massimo {count} cartelle aggiuntive.",
+      "refusals": {
+        "folder_not_absolute": "{folder} non è un percorso completo di una cartella. Scegli di nuovo la cartella.",
+        "folder_missing": "{folder} non esiste, o Cowork non riesce ad aprirla. Scegli una cartella su questo Mac.",
+        "not_a_folder": "{folder} è un file. Scegli una cartella.",
+        "inside_private_storage": "{folder} è la cartella dati di Cowork, o una cartella al suo interno. Scegli una cartella tua.",
+        "contains_private_storage": "{folder} contiene la cartella dati di Cowork, quindi gli agenti potrebbero modificare i dati di Cowork. Scegli una cartella più piccola.",
+        "user_config_folder": "{folder} contiene le impostazioni o le chiavi dei tuoi agenti, quindi gli agenti potrebbero cambiare ciò che ogni sessione carica. Scegli un’altra cartella.",
+        "overlaps_project_folder": "{folder} è, contiene o si trova nella cartella di un progetto o nella cartella degli alberi di lavoro di Cowork. Lì gli agenti lavorano nei propri alberi di lavoro. Scegli un’altra cartella.",
+        "unsupported_characters": "{folder} contiene un carattere che Cowork non può passare ai suoi agenti: * ? [ ] o \". Rinomina la cartella o scegline un’altra."
+      }
+    }
   },
   "health": {
     "title": "Stato",
@@ -581,7 +603,8 @@
       "auto": "modalità automatica",
       "dontAsk": "modalità senza domande",
       "bypassPermissions": "ignora autorizzazioni"
-    }
+    },
+    "resumeExtraFolder": "Impossibile riprendere: {folder} manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
   },
   "quitDialog": {
     "title": "Uscire da Cowork?",
@@ -658,7 +681,10 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
-      "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo."
+      "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo.",
+      "extra_folder_unavailable": "Una delle cartelle aggiuntive di questo progetto manca, è stata spostata o non è leggibile, quindi {agent} non si è avviato.",
+      "extraFolderTitle": "Una cartella aggiuntiva non è disponibile: {folder}",
+      "extraFolderBody": "{agent} non può avviarsi finché questa cartella manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
     },
     "failed": {
       "config_unreadable": "Cowork non ha potuto leggere le impostazioni dei permessi dell’agente",
@@ -676,8 +702,10 @@
       "branch_missing": "Cowork non ha creato il branch dell’elemento di lavoro prima di questo avvio",
       "port_name_reserved": "un nome di porta del progetto sostituirebbe una variabile necessaria all’agente",
       "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata",
-      "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Avvia di nuovo per vedere l’avviso"
-    }
+      "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Avvia di nuovo per vedere l’avviso",
+      "extra_folder_unavailable": "una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile"
+    },
+    "projectSettings": "Impostazioni del progetto"
   },
   "workspace": {
     "splitRight": "Dividi a destra",

@@ -473,7 +473,29 @@
     "kindsLoading": "작업 유형을 불러오는 중…",
     "kindsFailed": "이 프로젝트의 작업 유형을 불러올 수 없습니다.",
     "editKinds": "이 프로젝트의 설정 편집",
-    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다."
+    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다.",
+    "extraFolders": {
+      "title": "추가 폴더",
+      "lead": "이 프로젝트의 모든 에이전트가 이 폴더를 읽고 쓸 수 있습니다.",
+      "none": "추가 폴더가 없습니다. 에이전트는 자신의 워크트리만 사용합니다.",
+      "loading": "추가 폴더를 불러오는 중…",
+      "loadFailed": "이 프로젝트의 추가 폴더를 불러오지 못했습니다.",
+      "add": "추가 폴더 추가",
+      "remove": "제거",
+      "removeFolder": "{folder} 제거",
+      "warning": "Claude Code 에이전트는 해당 폴더의 CLAUDE.md와 규칙도 읽고, 스킬, 명령, 하위 에이전트, 그리고 .claude/settings.json이 활성화한 플러그인도 불러옵니다.",
+      "full": "한 프로젝트에는 추가 폴더를 최대 {count}개까지 둘 수 있습니다.",
+      "refusals": {
+        "folder_not_absolute": "{folder}은(는) 폴더의 전체 경로가 아닙니다. 폴더를 다시 선택하세요.",
+        "folder_missing": "{folder}이(가) 없거나 Cowork가 열 수 없습니다. 이 Mac에 있는 폴더를 선택하세요.",
+        "not_a_folder": "{folder}은(는) 파일입니다. 폴더를 선택하세요.",
+        "inside_private_storage": "{folder}은(는) Cowork의 데이터 폴더이거나 그 안의 폴더입니다. 본인의 폴더를 선택하세요.",
+        "contains_private_storage": "{folder}에 Cowork의 데이터 폴더가 들어 있어 에이전트가 Cowork 자체 데이터를 바꿀 수 있습니다. 더 작은 폴더를 선택하세요.",
+        "user_config_folder": "{folder}에 에이전트 설정이나 키가 들어 있어 에이전트가 모든 세션이 불러오는 내용을 바꿀 수 있습니다. 다른 폴더를 선택하세요.",
+        "overlaps_project_folder": "{folder}은(는) 프로젝트 폴더나 Cowork의 워크트리 폴더이거나, 이를 포함하거나, 그 안에 있습니다. 에이전트는 그곳에서 자신의 워크트리로 작업합니다. 다른 폴더를 선택하세요.",
+        "unsupported_characters": "{folder}에 Cowork가 에이전트에게 넘길 수 없는 문자(* ? [ ] 또는 \")가 있습니다. 폴더 이름을 바꾸거나 다른 폴더를 선택하세요."
+      }
+    }
   },
   "health": {
     "title": "상태",
@@ -621,7 +643,8 @@
       "auto": "자동 모드",
       "dontAsk": "묻지 않음 모드",
       "bypassPermissions": "권한 우회"
-    }
+    },
+    "resumeExtraFolder": "재개하지 못했습니다: {folder}이(가) 없거나 사용할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 빼세요."
   },
   "quitDialog": {
     "title": "Cowork를 종료하시겠습니까?",
@@ -698,7 +721,10 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
-      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요."
+      "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요.",
+      "extra_folder_unavailable": "이 프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없어 {agent}이(가) 시작되지 않았습니다.",
+      "extraFolderTitle": "추가 폴더를 사용할 수 없습니다: {folder}",
+      "extraFolderBody": "이 폴더가 없거나 사용할 수 없는 동안 {agent}을(를) 시작할 수 없습니다. 폴더를 되돌려 놓거나 프로젝트 설정에서 목록에서 제거하세요."
     },
     "failed": {
       "config_unreadable": "Cowork에서 에이전트의 권한 설정을 읽지 못했습니다",
@@ -716,8 +742,10 @@
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
       "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
-      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요"
-    }
+      "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 다시 시작하세요",
+      "extra_folder_unavailable": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다"
+    },
+    "projectSettings": "프로젝트 설정"
   },
   "workspace": {
     "splitRight": "오른쪽으로 분할",

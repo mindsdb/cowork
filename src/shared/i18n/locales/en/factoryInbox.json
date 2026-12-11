@@ -135,7 +135,11 @@
     "header": "Cowork closed unexpectedly at {time}. {count, plural, one {# agent was open.} other {# agents were open.}}",
     "dismiss": "Dismiss",
     "back": "Back",
-    "backIdle": "Back, idle"
+    "backIdle": "Back, idle",
+    "extraFolder": "Couldn’t come back: {folder} is missing or can’t be used. Put it back or take it off the list, then Retry.",
+    "retry": "Retry",
+    "projectSettings": "Project settings",
+    "notBack": "{count, plural, one {An agent couldn’t come back} other {# agents couldn’t come back}}"
   },
   "page": {
     "details": "Details",

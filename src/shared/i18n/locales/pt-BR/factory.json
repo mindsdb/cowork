@@ -433,7 +433,29 @@
     "kindsDiffer": "{count, plural, one {# tipo difere da sua configuração.} other {# tipos diferem da sua configuração.}}",
     "kindsLoading": "Carregando tipos de trabalho…",
     "kindsFailed": "Não foi possível carregar os tipos de trabalho deste projeto.",
-    "editKinds": "Editar para este projeto"
+    "editKinds": "Editar para este projeto",
+    "extraFolders": {
+      "title": "Pastas extras",
+      "lead": "Todos os agentes deste projeto podem ler e gravar nestas pastas.",
+      "none": "Nenhuma pasta extra. Os agentes usam só as suas árvores de trabalho.",
+      "loading": "Carregando as pastas extras…",
+      "loadFailed": "Não foi possível carregar as pastas extras deste projeto.",
+      "add": "Adicionar pasta extra",
+      "remove": "Remover",
+      "removeFolder": "Remover {folder}",
+      "warning": "Os agentes do Claude Code também leem o CLAUDE.md e as regras dessas pastas, e carregam as skills, os comandos, os subagentes e os plugins que o .claude/settings.json delas ativa.",
+      "full": "Um projeto pode ter no máximo {count} pastas extras.",
+      "refusals": {
+        "folder_not_absolute": "{folder} não é um caminho completo para uma pasta. Escolha a pasta de novo.",
+        "folder_missing": "{folder} não existe, ou o Cowork não consegue abri-la. Escolha uma pasta neste Mac.",
+        "not_a_folder": "{folder} é um arquivo. Escolha uma pasta.",
+        "inside_private_storage": "{folder} é a pasta de dados do Cowork, ou uma pasta dentro dela. Escolha uma pasta sua.",
+        "contains_private_storage": "{folder} contém a pasta de dados do Cowork, então os agentes poderiam alterar os dados do próprio Cowork. Escolha uma pasta menor.",
+        "user_config_folder": "{folder} contém as configurações ou as chaves dos seus agentes, então os agentes poderiam mudar o que cada sessão carrega. Escolha outra pasta.",
+        "overlaps_project_folder": "{folder} é, contém ou está dentro da pasta de um projeto ou da pasta de árvores de trabalho do Cowork. Os agentes trabalham ali nas próprias árvores de trabalho. Escolha outra pasta.",
+        "unsupported_characters": "{folder} tem um caractere que o Cowork não consegue passar aos agentes: * ? [ ] ou \". Renomeie a pasta ou escolha outra."
+      }
+    }
   },
   "health": {
     "title": "Status",
@@ -581,7 +603,8 @@
       "auto": "modo automático",
       "dontAsk": "modo sem perguntas",
       "bypassPermissions": "ignorar permissões"
-    }
+    },
+    "resumeExtraFolder": "Não foi possível retomar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista nas configurações do projeto."
   },
   "quitDialog": {
     "title": "Sair do Cowork?",
@@ -658,7 +681,10 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
-      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso."
+      "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso.",
+      "extra_folder_unavailable": "Uma das pastas extras deste projeto está ausente, foi movida ou não pode ser lida, então {agent} não iniciou.",
+      "extraFolderTitle": "Uma pasta extra não está disponível: {folder}",
+      "extraFolderBody": "{agent} não pode iniciar enquanto esta pasta estiver ausente ou não puder ser usada. Coloque-a de volta ou remova-a da lista nas configurações do projeto."
     },
     "failed": {
       "config_unreadable": "o Cowork não conseguiu ler as configurações de permissão do agente",
@@ -676,8 +702,10 @@
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
-      "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Inicie de novo para ver o aviso"
-    }
+      "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Inicie de novo para ver o aviso",
+      "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
+    },
+    "projectSettings": "Configurações do projeto"
   },
   "workspace": {
     "splitRight": "Dividir à direita",

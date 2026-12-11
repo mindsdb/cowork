@@ -433,7 +433,29 @@
     "kindsDiffer": "有 {count, plural, other {#}} 种工作类型的设置与你为所有项目设置的不同。",
     "kindsLoading": "正在加载工作类型…",
     "kindsFailed": "无法加载此项目的工作类型。",
-    "editKinds": "编辑此项目的设置"
+    "editKinds": "编辑此项目的设置",
+    "extraFolders": {
+      "title": "额外文件夹",
+      "lead": "此项目中的每个智能体都可以读写这些文件夹。",
+      "none": "没有额外文件夹。智能体只使用各自的工作树。",
+      "loading": "正在加载额外文件夹…",
+      "loadFailed": "无法加载此项目的额外文件夹。",
+      "add": "添加额外文件夹",
+      "remove": "移除",
+      "removeFolder": "移除 {folder}",
+      "warning": "Claude Code 智能体还会读取这些文件夹中的 CLAUDE.md 和规则，并加载其中的技能、命令、子智能体，以及 .claude/settings.json 启用的插件。",
+      "full": "一个项目最多可以有 {count} 个额外文件夹。",
+      "refusals": {
+        "folder_not_absolute": "{folder} 不是文件夹的完整路径。请重新选择文件夹。",
+        "folder_missing": "{folder} 不存在，或 Cowork 无法打开它。请选择这台 Mac 上的文件夹。",
+        "not_a_folder": "{folder} 是一个文件。请选择文件夹。",
+        "inside_private_storage": "{folder} 是 Cowork 的数据文件夹，或其中的文件夹。请选择你自己的文件夹。",
+        "contains_private_storage": "{folder} 包含 Cowork 的数据文件夹，智能体可能会改动 Cowork 自己的数据。请选择更小的文件夹。",
+        "user_config_folder": "{folder} 包含你的智能体设置或密钥，智能体可能会改变每个会话加载的内容。请选择其他文件夹。",
+        "overlaps_project_folder": "{folder} 是某个项目的文件夹或 Cowork 的工作树文件夹，或包含它，或位于其中。智能体在那里使用各自的工作树工作。请选择其他文件夹。",
+        "unsupported_characters": "{folder} 包含 Cowork 无法传给智能体的字符：* ? [ ] 或 \"。请重命名该文件夹，或选择其他文件夹。"
+      }
+    }
   },
   "health": {
     "title": "运行状况",
@@ -581,7 +603,8 @@
       "auto": "自动模式",
       "dontAsk": "不询问模式",
       "bypassPermissions": "绕过权限"
-    }
+    },
+    "resumeExtraFolder": "无法恢复：{folder} 缺失或无法使用。请将它放回原处，或在项目设置中把它从列表中移除。"
   },
   "quitDialog": {
     "title": "退出 Cowork？",
@@ -658,7 +681,10 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
-      "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。"
+      "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。",
+      "extra_folder_unavailable": "此项目的某个额外文件夹缺失、已移动或无法读取，所以 {agent} 没有启动。",
+      "extraFolderTitle": "某个额外文件夹不可用：{folder}",
+      "extraFolderBody": "在此文件夹缺失或无法使用期间，{agent} 无法启动。请将它放回原处，或在项目设置中把它从列表中移除。"
     },
     "failed": {
       "config_unreadable": "Cowork 无法读取代理的权限设置",
@@ -676,8 +702,10 @@
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
       "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
-      "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请重新启动以查看警告"
-    }
+      "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请重新启动以查看警告",
+      "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
+    },
+    "projectSettings": "项目设置"
   },
   "workspace": {
     "splitRight": "向右拆分",
