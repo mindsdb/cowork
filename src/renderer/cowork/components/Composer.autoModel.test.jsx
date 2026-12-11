@@ -7,6 +7,14 @@ vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, fetchSkills: vi.fn(async () => ({ skills: [] })) };
 });
+// The harness pill renders on desktop only.
+vi.mock('../../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    host: { ...actual.host, isWeb: false, detectClaudeCode: vi.fn(async () => ({ installed: true, path: '/usr/local/bin/claude' })) },
+  };
+});
 
 import Composer from './Composer';
 import { MODEL_ROUTER } from '../lib/modelCatalog';
@@ -39,14 +47,14 @@ function renderComposer(props = {}) {
 const pill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
 describe('Auto in the composer picker', () => {
-  it('is the first model in the MindsHub section, right after Model Router, with a description', async () => {
+  it('is the first option, ahead of Model Router, with a description', async () => {
     renderComposer();
     await userEvent.setup().click(pill());
     const rows = screen.getAllByRole('option');
-    expect(rows[0]).toHaveTextContent('Model Router');
-    expect(rows[1]).toHaveTextContent(/^Auto$/);
-    expect(rows[1]).toHaveAttribute('title', 'Picks the best model for each task');
-    expect(rows[1]).toHaveAttribute('aria-description', 'Picks the best model for each task');
+    expect(rows[0]).toHaveTextContent(/^Auto$/);
+    expect(rows[0]).toHaveAttribute('title', 'Picks the best model for each task');
+    expect(rows[0]).toHaveAttribute('aria-description', 'Picks the best model for each task');
+    expect(rows[1]).toHaveTextContent('Model Router');
     expect(rows[2]).toHaveTextContent('MindsHub Air');
     expect(rows[2]).not.toHaveAttribute('aria-description');
   });
@@ -58,5 +66,24 @@ describe('Auto in the composer picker', () => {
     renderComposer({ model: auto, effort: 'high' });
     expect(pill()).toHaveTextContent(/^Auto$/);
     expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Auto under the Claude Code harness', () => {
+  it('is hidden, since Claude Code runs one fixed model', async () => {
+    const user = userEvent.setup();
+    renderComposer({ model: astra, codingModeEnabled: true });
+    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await user.click(pill());
+    expect(screen.queryByRole('option', { name: 'Auto' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'GPT-6 Astra' })).toBeInTheDocument();
+  });
+
+  it('swaps a picked Auto for the Coding model default', async () => {
+    const user = userEvent.setup();
+    const onModelChange = vi.fn();
+    renderComposer({ model: auto, codingModeEnabled: true, onModelChange, codingModelDefault: astra.id });
+    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    expect(onModelChange).toHaveBeenCalledWith({ id: astra.id, name: 'GPT-6 Astra' });
   });
 });

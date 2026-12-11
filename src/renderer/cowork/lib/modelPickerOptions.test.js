@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, splitRouterOptions, withModelPickerFallback } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -332,5 +332,14 @@ describe('buildModelPickerOptions with a router model', () => {
   it('treats auto on mindshub as a router when the server sends no routerModels', () => {
     const options = buildModelPickerOptions(models, { modelProviders: { auto: 'mindshub' } });
     expect(options[0]).toMatchObject({ value: 'auto', maker: 'mindshub' });
+  });
+});
+
+describe('splitRouterOptions', () => {
+  it('separates router rows from the rest, keeping order', () => {
+    const options = [{ value: 'auto' }, { value: 'sonnet' }, { value: 'air' }];
+    expect(splitRouterOptions(options, { routerModels: ['auto'] }))
+      .toEqual([[{ value: 'auto' }], [{ value: 'sonnet' }, { value: 'air' }]]);
+    expect(splitRouterOptions(options, {})).toEqual([[], options]);
   });
 });

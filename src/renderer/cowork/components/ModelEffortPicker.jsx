@@ -1,8 +1,8 @@
 // A model pill and a reasoning-effort pill, for surfaces away from the
 // composer that send a request on a model: the artifact viewer's chat bar
 // (ENG-4227). Built from the composer's own parts so it looks and behaves the
-// same: <ModelSelect> over buildModelPickerOptions, the Model Router (or
-// operator default) row first, the operator's picker policy
+// same: <ModelSelect> over buildModelPickerOptions, Auto then Model Router
+// (or the operator default) first, the operator's picker policy
 // (lib/modelPicker) when platform UI is off, and the effort <Select> shown
 // only for a model that advertises levels.
 //
@@ -16,7 +16,7 @@ import Select from './ui/Select.jsx';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, modelRouterStatus, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { routerDetailFields } from './ModelSelect.jsx';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions,
@@ -74,7 +74,10 @@ export function ModelEffortPicker({
         ...buildModelPickerOptions(operatorModels, modelMeta),
       ];
     }
+    // Auto leads the MindsHub section, then Model Router.
+    const [routerOptions, otherOptions] = splitRouterOptions(buildModelPickerOptions(models || [], modelMeta), modelMeta);
     return [
+      ...routerOptions,
       {
         value: MODEL_ROUTER_ID,
         label: modelRouterLabel(),
@@ -84,7 +87,7 @@ export function ModelEffortPicker({
         // edit runs at its own default rather than the saved one.
         ...routerDetailFields(modelRouterStatus(models || [], modelMeta, null, DEFAULT_EFFORT)),
       },
-      ...buildModelPickerOptions(models || [], modelMeta),
+      ...otherOptions,
     ];
   }, [operatorPicker, operatorModels, models, modelMeta, t]);
 

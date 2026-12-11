@@ -137,6 +137,16 @@ export function buildModelPickerOptions(
   });
 }
 
+/** Router rows and the rest, so callers can put Model Router after Auto. */
+export function splitRouterOptions<T extends { value: string }>(
+  options: T[],
+  modelMeta: ModelPickerMeta = {},
+): [T[], T[]] {
+  const meta = { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders };
+  const routers = options.filter((option) => isRouterModel(option.value, meta));
+  return [routers, options.filter((option) => !routers.includes(option))];
+}
+
 /**
  * The models an operator's picker offers (see lib/modelPicker): the catalog's models, less each
  * one it lists as not enabled. The operator's server lists a model it routes but doesn't let users
