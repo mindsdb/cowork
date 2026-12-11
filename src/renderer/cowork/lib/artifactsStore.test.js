@@ -11,6 +11,7 @@ vi.mock('../api', () => ({
 import { deleteArtifact, fetchArtifactsStrict } from '../api';
 import {
   __resetForTests,
+  artifactCardById,
   artifactCardBySlug,
   artifactDeletedNow,
   deleteArtifactAndSync,
@@ -378,3 +379,54 @@ describe('artifactCardBySlug', () => {
   });
 });
 
+
+describe('artifactCardById', () => {
+  it('finds a loaded card by id', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([
+      serverCard({ title: 'A' }),
+      serverCard({ id: 'bbbbbbbb', slug: 'b-bbbbbbbb', title: 'B', folder: '/b', path: '/b/i.html' }),
+    ]);
+    await revalidate();
+    expect(artifactCardById('7db94eb8')?.title).toBe('A');
+    expect(artifactCardById('bbbbbbbb')?.title).toBe('B');
+    expect(artifactCardById('missing')).toBeNull();
+    expect(artifactCardById('')).toBeNull();
+  });
+});
+
+describe('renames brought by a load', () => {
+  it('tells rename listeners when a load brings a new title', async () => {
+    const heard = [];
+    onArtifactRenamed((e) => heard.push(e));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
+    await revalidate();
+    expect(heard).toEqual([]);
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A2' })]);
+    await revalidate();
+    expect(heard).toEqual([{ id: '7db94eb8', title: 'A2' }]);
+  });
+
+  it('keeps a rename made here from a load that started before it', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
+    await revalidate();
+    const heard = [];
+    onArtifactRenamed((e) => heard.push(e));
+    const pending = deferred();
+    vi.mocked(fetchArtifactsStrict).mockImplementationOnce(() => pending.promise);
+    const load = revalidate();
+    noteArtifactRenamed('7db94eb8', 'New');
+    pending.resolve([serverCard({ title: 'A' })]);
+    await load;
+    expect(artifactCardById('7db94eb8').title).toBe('New');
+    expect(heard).toEqual([{ id: '7db94eb8', title: 'New' }]);
+  });
+
+  it('takes a title from a load that started after the rename', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
+    await revalidate();
+    noteArtifactRenamed('7db94eb8', 'New');
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'Agent name' })]);
+    await revalidate();
+    expect(artifactCardById('7db94eb8').title).toBe('Agent name');
+  });
+});

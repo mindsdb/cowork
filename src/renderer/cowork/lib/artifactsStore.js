@@ -60,6 +60,9 @@ let _loadGen = 0;
 const _subscribers = new Set();
 const _deleteListeners = new Set();
 const _renameListeners = new Set();
+// The load generation current at each rename made here: a load that started
+// before it can't know the new name and must not take it back.
+const _renamedAtGen = new Map();
 
 function _recomputeBorn() {
   _bornEffective = _bornPending ? mergeArtifactIndex(_born, _bornPending) : _born;
@@ -97,7 +100,22 @@ async function _load() {
       });
       if (gen !== _loadGen) return;
       _index = buildArtifactIndex(cards);
-      _cards = cards;
+      const previous = new Map(_cards.map((c) => [c?.id, c?.title]));
+      const merged = cards.map((c) => {
+        const stale = c?.id && (_renamedAtGen.get(c.id) ?? -1) >= gen;
+        return stale && previous.has(c.id) ? { ...c, title: previous.get(c.id) } : c;
+      });
+      _cards = merged;
+      // A rename made elsewhere (the agent's) reaches open viewers and lists
+      // the same way one made here does.
+      for (const c of merged) {
+        const before = previous.get(c?.id);
+        if (c?.id && before !== undefined && c.title && before !== c.title) {
+          for (const listener of _renameListeners) {
+            try { listener({ id: c.id, title: c.title }); } catch { /* a listener's error is its own */ }
+          }
+        }
+      }
       _bornPending = null;
     } catch {
       if (gen !== _loadGen) return;
@@ -198,6 +216,7 @@ export function onArtifactDeleted(listener) {
  *  every list showing the doc's card takes it, since none refetches on a
  *  rename. */
 export function noteArtifactRenamed(id, title) {
+  _renamedAtGen.set(id, _loadGen);
   const cards = withArtifactTitle(_cards, id, title);
   if (cards !== _cards) {
     _cards = cards;
@@ -271,6 +290,23 @@ export function useArtifactCardBySlug(slug) {
   );
 }
 
+/** The loaded card with this id, or null (not loaded, not in scope, gone). */
+export function artifactCardById(id) {
+  if (!id) return null;
+  const card = _cards.find((c) => c?.id === id) || null;
+  if (!card || artifactDeletedNow(card)) return null;
+  return card;
+}
+
+/** React hook: the artifact card for an id; see useArtifactCardBySlug. */
+export function useArtifactCardById(id) {
+  return useSyncExternalStore(
+    _subscribe,
+    () => artifactCardById(id),
+    () => null,
+  );
+}
+
 export function __resetForTests() {
   _scope = globalScope();
   _scopeKey = GLOBAL_SCOPE_KEY;
@@ -285,4 +321,5 @@ export function __resetForTests() {
   _subscribers.clear();
   _deleteListeners.clear();
   _renameListeners.clear();
+  _renamedAtGen.clear();
 }
