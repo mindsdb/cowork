@@ -9,7 +9,7 @@ import {
   canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim,
   reinstallHookShim, startHookRelay,
 } from './hook-relay';
-import { codexShellHookCommand } from './codex-args';
+import { CODEX_HOOK_EVENTS, codexShellHookCommand } from './codex-args';
 import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
 import type { HookRunEnd } from './cowork-hook';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
@@ -552,14 +552,14 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       });
       installHookShim(home, process.execPath, helper, warm ? { client: peerChecker, socketPath: relay.socketPath } : undefined);
       const shim = join(home, 'bin', 'cowork-hook');
-      for (const name of ['UserPromptSubmit', 'SubagentStart', 'SessionStart']) {
+      for (const name of CODEX_HOOK_EVENTS) {
         const input = JSON.stringify({ hook_event_name: name, session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
         const result = await runClient(shim, ['codex'], input, { COWORK_HOOK_TOKEN: token, NODE_OPTIONS: '--invalid-fixture-option' });
         expect(result.code).toBe(0);
         if (name === 'SessionStart') expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe('fixture context');
         else expect(result.stdout).toBe('');
       }
-      expect(names).toEqual(['UserPromptSubmit', 'SubagentStart', 'SessionStart']);
+      expect(names).toEqual(CODEX_HOOK_EVENTS);
     });
 
     /* Codex runs the shell check's hook command (codexShellHookCommand())
