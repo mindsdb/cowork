@@ -36,8 +36,8 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
-  TYPED_BOX_POLL_MS, TYPED_BOX_WAIT_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readBoxWritten, readInputArea, readScreenTurn,
-  readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, toolMayAsk, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
+  TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
+  readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
 import type { TypingTerminal } from './launcher';
