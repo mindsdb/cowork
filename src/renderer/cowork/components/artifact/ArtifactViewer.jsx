@@ -323,12 +323,27 @@ export function ArtifactViewer({
   }
   // Only the latest rename request may apply its response.
   const renameSeqRef = useRef(0);
+  const failedSeqRef = useRef(0);
+  // The last name the server is known to have, in `renamed`'s shape: a failed
+  // rename shows it again, since the title in props may predate it. `seq` orders
+  // it against responses still on the way; `noted` says whether the lists have it.
+  const confirmedRef = useRef(null); // { id, base, title, seq, noted }
+  const applyConfirmed = useCallback(() => {
+    const confirmed = confirmedRef.current;
+    setRenamed(confirmed && { id: confirmed.id, base: confirmed.base, title: confirmed.title });
+    if (confirmed && !confirmed.noted) {
+      confirmed.noted = true;
+      noteArtifactRenamed(confirmed.id, confirmed.title);
+    }
+  }, []);
   useEffect(() => onArtifactRenamed(({ id, title: name }) => {
     if (id && id === artifactIdentity(artifactRef.current)) {
-      setRenamed({ id, base: artifactRef.current?.title ?? null, title: name });
+      const base = artifactRef.current?.title ?? null;
+      confirmedRef.current = { id, base, title: name, seq: renameSeqRef.current, noted: true };
+      setRenamed({ id, base, title: name });
     }
   }), []);
-  const handleRename = useCallback(async (name, { retry = false } = {}) => {
+  const handleRename = useCallback(async (name) => {
     const current = artifactRef.current;
     const id = artifactIdentity(current);
     const base = current?.title ?? null;
@@ -337,7 +352,16 @@ export function ArtifactViewer({
     setRenameNotice(null);
     try {
       const result = await renameArtifact(current, name);
-      if (seq !== renameSeqRef.current) return;
+      if (seq !== renameSeqRef.current) {
+        // A newer request owns the header, but this name is saved: it is the
+        // one to fall back to if the newer request fails.
+        if (seq > (confirmedRef.current?.seq ?? 0)) {
+          confirmedRef.current = { id, base, title: result.name, seq, noted: false };
+          if (failedSeqRef.current === renameSeqRef.current) applyConfirmed();
+        }
+        return;
+      }
+      confirmedRef.current = { id, base, title: result.name, seq, noted: true };
       setRenamed({ id, base, title: result.name });
       noteArtifactRenamed(id, result.name);
       if (!openRef.current) return;
@@ -345,11 +369,11 @@ export function ArtifactViewer({
       else if (result.linkTitle === 'unsupported') setRenameNotice({ id, kind: 'linkUnsupported' });
     } catch (err) {
       if (seq !== renameSeqRef.current) return;
-      // A failed retry leaves the saved name: only the link is behind.
-      if (!retry) setRenamed(null);
+      failedSeqRef.current = seq;
+      applyConfirmed();
       if (openRef.current) setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
     }
-  }, []);
+  }, [applyConfirmed]);
   const reportChange = useCallback((updated) => {
     if (!openRef.current || !isSameArtifact(updated, artifactRef.current)) return;
     onChangeRef.current?.(updated);
@@ -2024,7 +2048,7 @@ export function ArtifactViewer({
           {notice.kind === 'linkFailed' && (
             <>
               {t('viewer.renameLinkFailed')}{' '}
-              <button type="button" className="underline" onClick={() => handleRename(title, { retry: true })}>
+              <button type="button" className="underline" onClick={() => handleRename(title)}>
                 {t('viewer.renameRetry')}
               </button>
             </>

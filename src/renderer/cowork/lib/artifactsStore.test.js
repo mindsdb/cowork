@@ -420,6 +420,36 @@ describe('renames brought by a load', () => {
     expect(heard).toEqual([{ id: '7db94eb8', title: 'New' }]);
   });
 
+  it('starts a fresh load that supersedes one already in flight', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
+    await revalidate();
+    const early = deferred();
+    vi.mocked(fetchArtifactsStrict).mockImplementationOnce(() => early.promise)
+      .mockResolvedValueOnce([serverCard({ title: 'Agent name' })]);
+    const stale = revalidate();
+    await revalidate({ fresh: true });
+    early.resolve([serverCard({ title: 'A' })]);
+    await stale;
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(3);
+    expect(artifactCardById('7db94eb8').title).toBe('Agent name');
+  });
+
+  it('keeps a rename made here from a fresh load that started before it', async () => {
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
+    await revalidate();
+    const early = deferred();
+    const late = deferred();
+    vi.mocked(fetchArtifactsStrict).mockImplementationOnce(() => early.promise)
+      .mockImplementationOnce(() => late.promise);
+    const stale = revalidate();
+    const fresh = revalidate({ fresh: true });
+    noteArtifactRenamed('7db94eb8', 'New');
+    late.resolve([serverCard({ title: 'A' })]);
+    early.resolve([serverCard({ title: 'A' })]);
+    await Promise.all([stale, fresh]);
+    expect(artifactCardById('7db94eb8').title).toBe('New');
+  });
+
   it('takes a title from a load that started after the rename', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([serverCard({ title: 'A' })]);
     await revalidate();

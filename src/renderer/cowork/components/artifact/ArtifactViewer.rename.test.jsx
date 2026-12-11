@@ -135,6 +135,47 @@ describe('renaming from the viewer', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Nope');
   });
 
+  it('falls back to the last saved name, not the opening title, when a later rename fails', async () => {
+    renameArtifact.mockResolvedValueOnce({ name: 'New name', linkTitle: 'updated' })
+      .mockRejectedValueOnce(new Error('Nope'));
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    await waitFor(() => expect(store.noteArtifactRenamed).toHaveBeenCalledWith(artifact.id, 'New name'));
+    fireEvent.click(screen.getByText('Rename again'));
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('title')).toHaveTextContent('New name');
+  });
+
+  it('falls back to a name made elsewhere when a rename fails', async () => {
+    renameArtifact.mockRejectedValue(new Error('Nope'));
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    act(() => { for (const fn of store.listeners) fn({ id: artifact.id, title: 'Agent name' }); });
+    fireEvent.click(screen.getByText('Rename'));
+    await screen.findByRole('alert');
+    expect(screen.getByTestId('title')).toHaveTextContent('Agent name');
+  });
+
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])('shows and lists a superseded rename that saved %s the newer one failed', async (_when, olderFirst) => {
+    let resolveFirst;
+    let rejectSecond;
+    renameArtifact.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockImplementationOnce(() => new Promise((_r, j) => { rejectSecond = j; }));
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    fireEvent.click(screen.getByText('Rename again'));
+    const resolve = () => resolveFirst({ name: 'New name', linkTitle: 'updated' });
+    const reject = () => rejectSecond(new Error('Nope'));
+    await act(async () => { (olderFirst ? resolve : reject)(); });
+    expect(store.noteArtifactRenamed).not.toHaveBeenCalled();
+    await act(async () => { (olderFirst ? reject : resolve)(); });
+    expect(screen.getByTestId('title')).toHaveTextContent('New name');
+    expect(store.noteArtifactRenamed).toHaveBeenCalledTimes(1);
+    expect(store.noteArtifactRenamed).toHaveBeenCalledWith(artifact.id, 'New name');
+  });
+
   it('offers a retry when the link title failed', async () => {
     renameArtifact.mockResolvedValueOnce({ name: 'New name', linkTitle: 'failed' })
       .mockResolvedValueOnce({ name: 'New name', linkTitle: 'updated' });

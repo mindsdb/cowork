@@ -99,8 +99,8 @@ export function scopeKeyOf(scope) {
   return GLOBAL_SCOPE_KEY;
 }
 
-async function _load() {
-  if (_inFlight) return _inFlight;
+async function _load({ fresh = false } = {}) {
+  if (_inFlight && !fresh) return _inFlight;
   const gen = _loadGen + 1;
   _loadGen = gen;
   const scopeAtStart = _scope;
@@ -172,9 +172,11 @@ export function setArtifactsScope(scope) {
   if (_subscribers.size > 0) queueMicrotask(_load);
 }
 
-/** Re-fetch the index. Concurrent callers share one request. */
-export function revalidate() {
-  return _load();
+/** Re-fetch the index. Concurrent callers share one request, unless `fresh`
+ *  asks for one that starts now: a load already in flight may predate a change
+ *  the caller knows about (an agent's rename), so the new load supersedes it. */
+export function revalidate({ fresh = false } = {}) {
+  return _load({ fresh });
 }
 
 /** Record a successful deletion. Takes the card the deleting surface holds — a
