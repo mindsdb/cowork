@@ -14,10 +14,14 @@ import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
+import { FactoryAskCards } from '../asks/FactoryAskCards';
+import type { AskProposal, FactoryAsk } from '../asks/types';
+import { factoryCountsOf } from '../workspace/counts';
+import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { resetDismissedEnvLines } from './EnvNotice';
 import { FactoryInboxMain, InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines, WorkItemOpenerProvider } from './FactoryInbox';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
@@ -65,9 +69,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
+function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
   inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
-  onCapture?: () => void; onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
+  onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
   models?: ModelPickerSource[];
@@ -79,7 +83,7 @@ function Window({ onCapture, onOpen = () => {}, storeKey = 'account-1', projectN
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
-        notificationsUnavailable={notificationsUnavailable} onCapture={onCapture} />}
+        notificationsUnavailable={notificationsUnavailable} />}
     </nav>
     <main>{showInbox && <FactoryInboxMain inbox={inbox} storeKey={storeKey} projectName={projectName} onOpenPage={onOpenPage}
       models={models} />}</main>
@@ -733,18 +737,21 @@ describe('the side bar', () => {
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
   });
 
-  it('shows "Capture a to-do (C)" disabled until Capture hooks in, and then opens it', async () => {
-    const { unmount } = render(<Window />);
-    const capture = await screen.findByRole('button', { name: 'Capture a to-do (C)' });
-    expect(capture).toBeDisabled();
-    fireEvent.click(capture);
-    unmount();
-    const onCapture = vi.fn();
-    render(<Window onCapture={onCapture} />);
-    const enabled = await screen.findByRole('button', { name: 'Capture a to-do (C)' });
-    expect(enabled).toBeEnabled();
-    await userEvent.click(enabled);
-    expect(onCapture).toHaveBeenCalledOnce();
+  it('counts the To-dos in their heading and offers no Capture button in the side bar', async () => {
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*1$/ })).toBeVisible();
+    expect(rowTitles('To-dos')).toEqual([expect.stringContaining('D to-do')]);
+    expect(sidebar.queryByRole('button', { name: 'Capture a to-do (C)' })).toBeNull();
+  });
+
+  it('counts no To-dos in their heading while every work item stands elsewhere', async () => {
+    state = fourGroups();
+    state.work_items = state.work_items.filter(item => item.title !== 'D to-do');
+    render(<Window />);
+    const sidebar = within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+    expect(await sidebar.findByRole('button', { name: /^To-dos\s*0$/ })).toBeVisible();
+    expect(sidebar.getByRole('button', { name: /^Needs you\s*1$/ })).toBeVisible();
   });
 
   it('holds the rows while the pointer is on the groups, counts the change, and applies it on click', async () => {
@@ -892,6 +899,135 @@ describe('the side bar', () => {
     state = snapshot();
     await userEvent.click(retry);
     expect(await screen.findAllByText('No work items yet.')).toHaveLength(2);
+  });
+});
+
+describe('the Needs you line', () => {
+  /* A side bar row, and the line under its title. */
+  const sideBarRow = (id: string) => document.querySelector<HTMLElement>(`[data-factory-inbox-sidebar] [data-work-item-id="${id}"]`)!;
+  const waitLine = (id: string) => sideBarRow(id).querySelector<HTMLElement>('[data-wait-line]');
+  const codes = (element: Element) => Array.from(element.querySelectorAll('code'), code => code.textContent);
+
+  it('lists a trust wait above a newer ask, each with its own time, and the Work items list names both Needs you', async () => {
+    state = trustAndPermission();
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 13'), expect.stringContaining('Work item 14')]));
+    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(within(sideBarRow('wi_14')).getByText('waiting 2 min')).toBeVisible();
+    const state13 = screen.getByRole('main').querySelector('[data-work-item-id="wi_13"] .factory-work-state');
+    expect(state13).toHaveTextContent(/^Needs you · 5 min$/);
+  });
+
+  it.each([
+    ['the trust prompt', 'waiting_on_trust', agentWords.line.waitingOnTrust],
+    ["the managed settings' approval", 'waiting_on_approval', agentWords.line.waitingOnApproval],
+  ] as const)('words a wait at %s as the Agents list does', async (_, line, words) => {
+    state = trustAndPermission();
+    state.sessions[0] = { ...state.sessions[0], state: line, line_code: line };
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(words));
+  });
+
+  it("takes the time and place of an entry with an open ask and an older terminal wait from the wait, and its line from the ask", async () => {
+    state = trustAndPermission();
+    state.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
+    state.sessions.push(agent('trust-14', 'wi_14', {
+      state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(9),
+    }));
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 14'), expect.stringContaining('Work item 13')]));
+    expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?');
+    expect(within(sideBarRow('wi_14')).getByText('waiting 9 min')).toBeVisible();
+  });
+
+  it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
+    state = snapshot({
+      work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
+      sessions: [agent('build-13', 'wi_13', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('review-12', 'wi_12', { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
+      open_asks: [ask('ask-12', { session_id: 'review-12', opened_at: minutesAgo(5), summary: 'Merge into 12?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_13')?.textContent).toBe(agentWords.line.waitingOnTrust));
+    expect(within(sideBarRow('wi_13')).getByText('waiting in its terminal 5 min')).toBeVisible();
+    expect(waitLine('wi_12')?.textContent).toBe('Merge into 12?');
+  });
+
+  const proposal: AskProposal = {
+    flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: 'Review work item 14.', repositories: [], proposed_by_session_id: null, proposed_by_name: null,
+  };
+  it.each<[string, Partial<FactoryAsk>, string, string[]]>([
+    ['a command permission', {}, 'Run git push --dry-run?', ['git push --dry-run']],
+    ['a file write', { summary: 'Write', grant: { type: 'file_write', command: null, paths: ['/repo/a.ts'], hosts: [], remember: null } },
+      'Write to /repo/a.ts?', ['/repo/a.ts']],
+    ['a next-agent ask', { kind: 'next_agent', opened_seq: 39, summary: 'Build is done.', grant: null,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true }, proposal }, 'Start Review?', []],
+    ['a question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary: 'Which parser?', grant: null,
+      questions: [{ text: 'Which parser?', options: [{ label: 'peg', description: null }], multi_select: false, is_other: true }] },
+      'Which parser?', []],
+    ['a request to end an agent', { kind: 'session_close', summary: 'End build-14?', grant: null }, 'End Build?', []],
+  ])("reads the card's heading under the row for %s", async (_, fields, words, values) => {
+    state = trustAndPermission();
+    const open = { ...state.open_asks[0], ...fields };
+    state.open_asks = [open];
+    const sessions = state.sessions;
+    render(<Window showInbox={false} />);
+    const card = render(<FactoryAskCards asks={[open]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()}
+      agentRow={id => sessions.find(a => a.session_id === id)} />).container;
+    const heading = card.querySelector('h3')!;
+    expect(heading.textContent).toBe(words);
+    expect(codes(heading)).toEqual(values);
+    await waitFor(() => expect(waitLine('wi_14')).not.toBeNull());
+    expect(waitLine('wi_14')!.textContent).toBe(heading.textContent);
+    expect(codes(waitLine('wi_14')!)).toEqual(codes(heading));
+    /* An ellipsis may cut the line, so its tooltip holds all of it. */
+    expect(waitLine('wi_14')!.title).toBe(heading.textContent);
+  });
+
+  it("shows the older of a work item's two open asks", async () => {
+    state = trustAndPermission();
+    state.open_asks.unshift(ask('ask-14-newer', { session_id: 'build-14', opened_at: minutesAgo(1), summary: 'Run the release check?' }));
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_14')?.textContent).toBe('Run git push --dry-run?'));
+  });
+
+  it('shows no line under a row in In progress, Idle or To-dos', async () => {
+    /* Lines the Agents list words, so a row that showed any agent's line would fail. */
+    state = fourGroups();
+    state.sessions[1] = { ...state.sessions[1], state: 'starting', line_code: 'starting' };
+    state.sessions[2] = { ...state.sessions[2], line_code: 'trust_not_accepted' };
+    render(<Window />);
+    await waitFor(() => expect(waitLine('wi_1')?.textContent).toBe('Run npm test?'));
+    for (const name of ['In progress', 'Idle', 'To-dos']) expect(rowTitles(name)).toHaveLength(1);
+    for (const id of ['wi_2', 'wi_3', 'wi_4']) expect(waitLine(id)).toBeNull();
+  });
+
+  /* A stop the user asked for gives the waiting agent a stop line, which names no prompt in its terminal. */
+  it.each(['needs_you', 'stop_pending_ask'] as const)('lists the work item of an agent whose ask counts toward another work item with no line, waiting in its terminal (line %s)', async lineCode => {
+    state = snapshot({
+      work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
+      sessions: [agent('review-15', 'wi_15', { state: 'needs_you', group: 'needs_you', line_code: lineCode, state_since: minutesAgo(4) })],
+      open_asks: [ask('ask-16', { session_id: 'review-15', work_item_id: 'wi_16', opened_at: minutesAgo(3), summary: 'Merge into 16?' })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(rowTitles('Needs you')).toEqual([expect.stringContaining('Work item 15'), expect.stringContaining('Work item 16')]));
+    expect(waitLine('wi_15')).toBeNull();
+    expect(within(sideBarRow('wi_15')).getByText('waiting in its terminal 4 min')).toBeVisible();
+    expect(waitLine('wi_16')?.textContent).toBe('Merge into 16?');
+  });
+
+  it('counts only open asks on the Inbox and the switch while a trust wait adds a Needs you row', async () => {
+    state = trustAndPermission();
+    let openAsks: number | null | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAsks = factoryCountsOf(inbox).openAsks; });
+      return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
+    }
+    render(<Counted />);
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(2));
+    expect(openAsks).toBe(1);
   });
 });
 
@@ -1196,7 +1332,8 @@ describe('Work items and the work item page', () => {
       agent('b4', 'wi_2', { name: 'build-3', state: 'needs_you', group: 'needs_you' }));
     const onOpen = vi.fn();
     render(<Window onOpen={onOpen} />);
-    const row = await waitFor(() => within(group('In progress')).getByRole('button'));
+    /* b4 waits on the user, so B runs sits under Needs you. */
+    const row = await waitFor(() => within(group('Needs you')).getByRole('button', { name: /B runs/ }));
     await userEvent.click(row);
     await userEvent.click(row);
     const main = screen.getByRole('main');

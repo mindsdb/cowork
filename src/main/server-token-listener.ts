@@ -156,9 +156,11 @@ const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
    cowork/factory/ask_routes.py, which checks the account through
    start_owner), the ask-answer route, where the sidecar reads the body and
    distinguishes a Start from ordinary answers, Delete records… on an
-   agent's row, and Settings' saves and clears of a standard and the memory
-   folder (cowork-server's cowork/factory/standards_routes.py, which checks the
-   account through start_owner). */
+   agent's row, Save on a Project's Extra folders row, which widens what
+   every agent of the Project can write, and Settings' saves and clears of a
+   standard and the memory folder (cowork-server's
+   cowork/factory/standards_routes.py, which checks the account through
+   start_owner). */
 function isFactorySessionRequest(method: string, path: string): boolean {
   if ((method === 'GET' || method === 'POST') && /^\/api\/v1\/factory\/sessions\/[^/]+\/submitted-input$/.test(path)) return true;
   if (method === 'DELETE' && SESSION_RECORDS_ROUTE.test(path)) return true;
@@ -168,6 +170,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || /^\/api\/v1\/factory\/work-items\/[^/]+\/(first-start|launch-opening)$/.test(path)
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:hunks|rules\/\d+\/source|memory-change\/diff)$/.test(path);
   }
+  if (method === 'PUT' && /^\/api\/v1\/factory\/projects\/[^/]+\/extra-folders$/.test(path)) return true;
   if (method === 'PUT' || method === 'DELETE') {
     return WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}`)
       || DEFAULT_PICK_FAMILIES.some(line => path === `${FACTORY_DEFAULT_PICKS_PATH}/${line}`)

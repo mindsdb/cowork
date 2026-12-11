@@ -6,7 +6,7 @@
  * newest findings, so the side bar shows where the user is.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Book } from 'lucide-react';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
@@ -14,16 +14,17 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { StatusDot } from '../../components/collection';
+import { askCardHeading } from '../asks/askHeading';
 import { Icon } from '../../components/ui/Icon';
 import Menu from '../../components/ui/Menu';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { agentTitle } from '../agents/agentsLabels';
+import { agentTitle, stateLine } from '../agents/agentsLabels';
 import { useLibraryPages } from '../library/useLibraryPages';
 import type { OpenOptions, WorkspaceRoute } from '../workspace/workspaceModel';
 import { agentTone } from './WorkItemAgents';
 import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
 import { sideBarGroups, SIDE_BAR_GROUPS, type InboxEntry, type SideBarGroup } from './inboxModel';
-import { sideBarTime } from './inboxLabels';
+import { sideBarTime, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
 import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
@@ -37,6 +38,25 @@ const GROUP_KEYS: Record<SideBarGroup, string> = {
 export function WaitingDot() {
   const { t } = useTranslation('factoryInbox');
   return <StatusDot tone="warning"><span className="sr-only">{t('row.waitsOnYou')}</span></StatusDot>;
+}
+
+/* The line under a Needs you row's title: the first heading of its oldest
+   ask's card (askCardHeading), else the Agents list's line for the prompt
+   its longest-waiting agent at one answers in its terminal (InboxEntry.prompt).
+   A row whose agents wait only on asks that count toward other work items
+   shows none. A row in any other group has neither, so it shows none either. */
+function waitLine(entry: InboxEntry, now: number, factory: Translate, agents: Translate, inbox: Translate): ReactNode {
+  const ask = entry.asks.at(0);
+  if (ask) return askCardHeading(ask, entry.agents.find(a => a.session_id === ask.session_id), factory);
+  return entry.prompt ? stateLine(agents, inbox, entry.prompt, now) : null;
+}
+
+/* A line's words without their markup, for its tooltip. */
+function nodeText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
+  return '';
 }
 
 /** The work item the active view belongs to, and the agent or page it shows. */
@@ -108,8 +128,11 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
   splitMenu: SplitMenu; keys?: WorkItemListKeys;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
+  const { t: factory } = useTranslation('factory');
+  const { t: agentWords } = useTranslation('factoryAgents');
   const time = sideBarTime(t, entry, now, i18n.language);
   const progress = showsProgress(t, entry);
+  const line = waitLine(entry, now, factory, agentWords, t);
   const id = entry.item.id;
   /* The row's own page shows: it is the current page. One of its agents or pages shows: it is the current work item. */
   const current = selection ? (selection.agentId || selection.pageId ? 'true' : 'page') : undefined;
@@ -125,7 +148,12 @@ function Row({ entry, now, selection, online, onOpen, onOpenItem, splitMenu, key
           {entry.standing === 'needs_you' ? <WaitingDot /> : <span className="w-[7px] shrink-0" />}
           <span className="factory-sidebar__item-title min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap">{entry.item.title}</span>
         </span>
-        {(progress || time) && <span className="flex min-w-0 items-center gap-2 pl-[15px] text-xs text-ink-3">
+        {/* One line, under the title's text and 1 px below it, a step brighter than the progress line. A command in it is monospace in the line's own color. Its tooltip holds the whole line, which an ellipsis may cut. */}
+        {line && <span data-wait-line="" title={nodeText(line)} className="-mt-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap pl-[15px] text-xs leading-[15px] text-ink-2 [&_code]:font-mono [&_code]:font-normal">
+          {line}
+        </span>}
+        {/* A time too long to share the line with the step, such as "waiting in its terminal 5 min", wraps to the next line, right-aligned, so the step keeps its width. */}
+        {(progress || time) && <span className="flex min-w-0 flex-wrap items-center gap-x-2 pl-[15px] text-xs text-ink-3">
           <ProgressLine entry={entry} wrap />
           {time && <span className={`shrink-0 whitespace-nowrap text-[11.5px]${progress ? ' ml-auto' : ''}`}>{time}</span>}
         </span>}
@@ -143,8 +171,6 @@ interface InboxSidebarSectionProps {
   envLines: IgnoredEnvLine[];
   keysActive?: boolean;
   notificationsUnavailable?: boolean;
-  /* Capture's hook: until it is given, "Capture a to-do (C)" shows disabled. */
-  onCapture?: () => void;
   /* Start work's shortcut, once the Start box is on the build: the empty line then says how to start one. */
   startShortcut?: string;
   /* Where the active view is. Its work item is marked and expanded. */
@@ -160,7 +186,7 @@ export function InboxSidebarSection(props: InboxSidebarSectionProps) {
   return <InboxSidebarGroups key={props.inbox.load.snapshot?.epoch} {...props} keysActive={keysActive} />;
 }
 
-function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, onCapture, keysActive, startShortcut,
+function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, keysActive, startShortcut,
   selection, onOpen, online = true }: InboxSidebarSectionProps) {
   const { t } = useTranslation('factoryInbox');
   /* A right-click on a row offers to open it in split view. */
@@ -227,16 +253,15 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
       {inbox.pendingUpdates === 1 ? t('updates.one') : t('updates.many', { count: inbox.pendingUpdates })}
     </Button>}
     <InboxLoadLine load={inbox.load} hasEntries={hasEntries} startShortcut={startShortcut} showStale={showStale} />
-    {/* An empty Inbox shows only its empty line: no group headings and no Capture button. */}
+    {/* An empty Inbox shows only its empty line, with no group headings. */}
     {inbox.load.snapshot && hasEntries && SIDE_BAR_GROUPS.map(group => {
       const rows = groups[group];
       const open = !folded.has(group);
       const headingId = 'factory-inbox-group-' + group;
       const listId = headingId + '-rows';
       return <div key={group} className={`flex flex-col${fadeGroups ? ' opacity-[.55]' : ''}`}>
-        {/* The heading's own type, not .section-label: the side bar pads that class for headings
-            outside a nav list, which pushed the text below Capture's button. The count follows
-            the name, and Capture's negative block margin keeps the heading one text line tall. */}
+        {/* The heading's own type, not .section-label, which the side bar pads for headings outside
+            a nav list. The count follows the name. */}
         <div className="flex items-center gap-1 pt-2 pb-1 pl-1">
           <button type="button" aria-expanded={open} aria-controls={open && rows.length > 0 ? listId : undefined}
             onClick={() => toggle(group)}
@@ -248,8 +273,6 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
               {t('notifications.newAsks', { ns: 'factory', count: inbox.newAskCount })}
             </span>}
           </button>
-          {group === 'todos' && <Button size="xs" icon variant="subtle" className="-my-1" disabled={!onCapture} onClick={onCapture}
-            aria-label={t('capture')} title={t('capture')}>{Ico.plus(14)}</Button>}
         </div>
         {open && rows.length > 0 && <ul id={listId} aria-labelledby={headingId} className="m-0 p-0 list-none flex flex-col gap-px">
           {rows.map(entry => <Row key={entry.item.id} entry={entry} now={now} keys={keysActive ? keys : undefined}

@@ -70,7 +70,6 @@
     "openInSplit": "Abrir na visualização dividida"
   },
   "workItems": "Itens de trabalho",
-  "capture": "Registrar um afazer (C)",
   "groups": {
     "needsYou": "Precisam de você",
     "inProgress": "Em andamento",
@@ -103,8 +102,7 @@
     "todo": "Afazer",
     "done": "Concluído",
     "dropped": "Descartado",
-    "combined": "Combinado",
-    "inProgressWaitingFor": "Em andamento · esperando no terminal há {time}"
+    "combined": "Combinado"
   },
   "time": {
     "minutes": "{count} min",
@@ -137,7 +135,11 @@
     "header": "O Cowork fechou inesperadamente. Horário do fechamento: {time}. {count, plural, one {# agente estava aberto.} other {# agentes estavam abertos.}}",
     "dismiss": "Dispensar",
     "back": "De volta",
-    "backIdle": "De volta, inativo"
+    "backIdle": "De volta, inativo",
+    "extraFolder": "Não conseguiu voltar: {folder} está ausente ou não pode ser usada. Coloque-a de volta ou tire-a da lista e depois escolha Tentar de novo.",
+    "retry": "Tentar de novo",
+    "projectSettings": "Configurações do projeto",
+    "notBack": "{count, plural, one {Um agente não conseguiu voltar} other {# agentes não conseguiram voltar}}"
   },
   "page": {
     "details": "Detalhes",

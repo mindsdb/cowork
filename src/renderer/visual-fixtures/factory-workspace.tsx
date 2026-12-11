@@ -11,8 +11,9 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
 import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
-import { fourGroups, snapshot } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, fourGroups, snapshot } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
 import { factoryCountsOf, hasCount } from '../cowork/factory/workspace/counts';
 import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace/FactorySideBar';
@@ -45,8 +46,10 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?restore the Inbox's list with the card after an unexpected close at 9:41
    PM with three agents open (add ?items for rows under it), ?quit the quit
    dialog for three running agents a moment after the page loads (add
-   ?stopped for one agent that stays stopped), and ?theme=dark the dark pass.
-   The bridge supplies the card and the quit ask. */
+   ?stopped for one agent that stays stopped), ?folder the coordinator kept
+   back by a missing extra folder (alone, as after a quit and a reopen, or on
+   the card with ?restore), and ?theme=dark the dark pass. The bridge
+   supplies the card, the notice and the quit ask. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -60,9 +63,10 @@ const agentsParam = params.get('agents');
 const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
+const folderNotice = params.has('folder');
 const quitAsk = params.has('quit');
 // ?restore opens on the Inbox's list, where the card shows.
-const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard ? 'inbox' : 'welcome';
+const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'welcome';
 // ?draft fills the Start box as the canvas's first-open board draws it.
 if (params.has('draft')) {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
@@ -84,8 +88,12 @@ const board = params.get('board');
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-const groups = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : populated ? workspaceSample
+const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation ? boardSample(board) : populated ? workspaceSample
   : params.has('items') ? fourGroups() : snapshot();
+// ?folder lists the auth project's coordinator, whom the notice names.
+const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
+  name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
+})] } : plain;
 const pages = navigation ? navigationPages : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
@@ -137,7 +145,7 @@ function markShot(selector: string, shot: string) {
   const mark = () => document.querySelector(selector)?.setAttribute('data-shot', shot);
   new MutationObserver(mark).observe(document.body, { childList: true, subtree: true });
 }
-if (restoreCard) markShot('.factory-restore', 'restore-card');
+if (restoreCard || folderNotice) markShot('.factory-restore', 'restore-card');
 if (quitAsk) markShot('[role="dialog"]', 'quit-dialog');
 
 function Fixture() {
@@ -203,7 +211,7 @@ function Fixture() {
           <FactoryWorkspace panes={panes} describeRoute={items.describe}
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
-              startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={() => project.name}
+              startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
               onOpenMemories={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
@@ -216,7 +224,12 @@ function Fixture() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      <Fixture />
+      {folderNotice ? (
+        <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
+          skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+          <Fixture />
+        </FactoryProjectSettingsProvider>
+      ) : <Fixture />}
     </ToastProvider>
   </StrictMode>,
 );

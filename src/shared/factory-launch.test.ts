@@ -19,6 +19,7 @@ describe('a held launch refusal', () => {
     { code: 'go_refused', go: 'coordinator_running' },
     { code: 'go_unanswered' },
     { code: 'launch_failed', reason: 'spawn_failed' },
+    { code: 'extra_folder_unavailable', folder: '/Users/me/notes' },
   ])('lets the next click start afresh after $code', refusal => {
     expect(isHeldRefusal(refusal)).toBe(false);
   });

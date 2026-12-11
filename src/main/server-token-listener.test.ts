@@ -256,6 +256,7 @@ describe('the server token listener', () => {
       ['POST', 'kind-of-work/refactor/reset'], ['PUT', 'default-picks/claude_code'], ['DELETE', 'default-picks/codex'],
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
+      ['PUT', 'projects/p1/extra-folders'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
@@ -297,6 +298,7 @@ describe('the server token listener', () => {
       ['DELETE', 'records'], ['DELETE', 'sessions/s1'], ['DELETE', S1_RECORDS + '/extra'],
       ['GET', S1_RECORDS], ['POST', S1_RECORDS],
       ['PUT', 'standards/style'], ['DELETE', 'standards'], ['POST', 'standards/coding'], ['PUT', 'memory-folder/extra'],
+      ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

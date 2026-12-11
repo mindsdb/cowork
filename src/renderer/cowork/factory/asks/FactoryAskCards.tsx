@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
-import { SessionCloseCard, type SessionCloseAgent } from '../agents/SessionCloseCard';
+import { SessionCloseCard } from '../agents/SessionCloseCard';
+import type { SessionCloseAgent } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
@@ -134,7 +135,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
         {failure?.failed && <p role="alert">{t('startBox.answerFailed')}</p>}
         {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
           <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
-            harness={ask.proposal?.harness} />}
+            harness={ask.proposal?.harness} projectId={ask.project_id} />}
         {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
           onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
       </>}

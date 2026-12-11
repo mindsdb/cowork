@@ -45,6 +45,11 @@ vi.mock('../standards/standardsApi', async importOriginal => ({
   readMemoryFolders: vi.fn(), setMemoryFolder: vi.fn(), clearMemoryFolder: vi.fn(),
 }));
 import { clearMemoryFolder, readMemoryFolders, setMemoryFolder } from '../standards/standardsApi';
+/* The group's Extra folders row reads its own list; this suite reads none. */
+vi.mock('./extraFolders', async importOriginal => ({
+  ...await importOriginal<typeof import('./extraFolders')>(),
+  readExtraFolders: async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] }),
+}));
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';
 import {

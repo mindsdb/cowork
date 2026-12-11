@@ -70,7 +70,6 @@
     "openInSplit": "在拆分视图中打开"
   },
   "workItems": "工作项",
-  "capture": "记录待办事项 (C)",
   "groups": {
     "needsYou": "需要你处理",
     "inProgress": "进行中",
@@ -103,8 +102,7 @@
     "todo": "待办事项",
     "done": "已完成",
     "dropped": "已放弃",
-    "combined": "已并入",
-    "inProgressWaitingFor": "进行中 · 已在终端中等待 {time}"
+    "combined": "已并入"
   },
   "time": {
     "minutes": "{count} 分钟",
@@ -137,7 +135,11 @@
     "header": "Cowork 于 {time} 意外关闭。{count, plural, other {当时有 # 个智能体处于打开状态。}}",
     "dismiss": "关闭",
     "back": "已恢复",
-    "backIdle": "已恢复，空闲"
+    "backIdle": "已恢复，空闲",
+    "extraFolder": "无法恢复运行：{folder} 缺失或无法使用。请将它放回原处或从列表中移除，然后选择重试。",
+    "retry": "重试",
+    "projectSettings": "项目设置",
+    "notBack": "{count, plural, other {# 个智能体无法恢复运行}}"
   },
   "page": {
     "details": "详细信息",
