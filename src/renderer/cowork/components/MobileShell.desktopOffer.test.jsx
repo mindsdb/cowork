@@ -105,7 +105,7 @@ describe('the round button (ENG-4923)', () => {
   it('keeps Voice in the Home header and creation inside the drawer', () => {
     const onNewProject = vi.fn();
     render(<MobileShell {...baseProps} callShortcut={call} callPays onNewProject={onNewProject}>content</MobileShell>);
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Call Anton' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Call Anton' })).toHaveTextContent('Call Anton');
     expect(document.querySelector('.mshell__fab')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Projects' }));

@@ -2949,6 +2949,18 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 }
 .mshell__theme-toggle:active { background: var(--surface-2); }
 /* The voice call button beside it: accent while a call runs. */
+.mshell__call--home {
+  width: auto;
+  max-width: 45%;
+  height: 44px;
+  padding-inline: 12px;
+  gap: 6px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--accent-bg);
+  font: 500 0.875rem/1.25rem var(--font-body);
+}
+.mshell__call--home svg { flex: none; }
+.mshell__call--home span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mshell__call.is-live { color: var(--accent); }
 .mshell__call[aria-disabled="true"] { opacity: 0.45; }
 

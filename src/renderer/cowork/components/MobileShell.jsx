@@ -330,12 +330,13 @@ export default function MobileShell({
         {callShortcut && !fabCall && (
           <button
             type="button"
-            className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
+            className={`mshell__theme-toggle mshell__call${route === 'home' ? ' mshell__call--home' : ''}${callShortcut.live ? ' is-live' : ''}`}
             aria-label={callShortcut.label}
             aria-disabled={callShortcut.disabled || undefined}
             onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
           >
             {Ico.voice(16)}
+            {route === 'home' && <span>{callShortcut.label}</span>}
           </button>
         )}
         {showThemeToggle ? (
