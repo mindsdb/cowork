@@ -6,8 +6,9 @@
  * - mcp.json, one stdio server `cowork` that runs `<account data root>/bin/cowork-mcp`
  *   with the session folder as its one argument, passed as --mcp-config.
  * - plugin/.claude-plugin/plugin.json, naming the plugin `cowork-factory`,
- *   and plugin/skills/<name>/SKILL.md for each skill the sidecar packages;
- *   plugin/ is passed as --plugin-dir.
+ *   and plugin/skills/<name>/ for each skill the sidecar packages: its
+ *   SKILL.md and each of its files at its path; plugin/ is passed as
+ *   --plugin-dir.
  * - memory.md, the sidecar's composed memory text, passed as
  *   --append-system-prompt-file. It is written even when empty, since claude
  *   stops with "Append system prompt file not found" without it.
@@ -38,6 +39,7 @@ import {
   PLUGIN_SKILL_NAME_PATTERN,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
+  pluginSkillFilesRefusal,
   type PluginSkill,
 } from '../../shared/factory-contract';
 import type { TokenHashes } from './launch-client';
@@ -179,7 +181,7 @@ export interface SessionFolderContents {
   readonly pluginManifest: PluginManifest;
   readonly memoryMd: string;
   readonly tokens: TokensFile;
-  /* From the go check's yes: each is written to plugin/skills/<name>/SKILL.md. */
+  /* From the go check's yes: each is written to plugin/skills/<name>/, its SKILL.md and its files. */
   readonly pluginSkills: readonly PluginSkill[];
 }
 
@@ -289,14 +291,31 @@ function replacePrivateFile(path: string, content: string): Promise<void> {
   return replaceFileBeside(path, content, FILE_MODE);
 }
 
-/* plugin/skills/<name>/SKILL.md for each skill, in `skillsDir`, which exists. */
+/* plugin/skills/<name>/ for each skill, in `skillsDir`, which exists:
+   SKILL.md from `markdown`, and each of `files` at its path. Every name and
+   path is checked before anything is written. Each folder on a file's path
+   is made fresh by the first file under it, and a later file keeps it only
+   while lstat still finds a private directory, not a link. */
 async function writeSkills(skillsDir: string, skills: readonly PluginSkill[]): Promise<void> {
   for (const skill of skills) {
-    /* The name becomes a folder, so it is checked here as well as at the parse. */
+    /* The name and paths become folders and files, so they are checked here as well as at the parse. */
     if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
+    const refusal = pluginSkillFilesRefusal(skill.files);
+    if (refusal) throw new Error(`A plugin skill has an unsafe file list: ${refusal}`);
+  }
+  for (const skill of skills) {
     const skillDir = join(skillsDir, skill.name);
     await makePrivateDirectory(skillDir);
     await writePrivateFile(join(skillDir, 'SKILL.md'), skill.markdown);
+    for (const file of skill.files) {
+      const parts = file.path.split('/');
+      let folder = skillDir;
+      for (const part of parts.slice(0, -1)) {
+        folder = join(folder, part);
+        await keepPrivateDirectory(folder);
+      }
+      await writePrivateFile(join(skillDir, ...parts), file.text);
+    }
   }
 }
 

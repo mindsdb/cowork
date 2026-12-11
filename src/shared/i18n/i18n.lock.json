@@ -125935,6 +125935,40 @@
       "text": "e2db7e56f98d"
     }
   },
+  "factory:launch.refusals.skill_unavailable": {
+    "de": {
+      "from": "a44d0659b0cd",
+      "text": "a1fbb254457b"
+    },
+    "es": {
+      "from": "a44d0659b0cd",
+      "text": "3a83fc345138"
+    },
+    "fr": {
+      "from": "a44d0659b0cd",
+      "text": "cbdc46bedd7e"
+    },
+    "it": {
+      "from": "a44d0659b0cd",
+      "text": "ae4bc18f1b46"
+    },
+    "ja": {
+      "from": "a44d0659b0cd",
+      "text": "c6095b0dad39"
+    },
+    "ko": {
+      "from": "a44d0659b0cd",
+      "text": "fb711a67d2e0"
+    },
+    "pt-BR": {
+      "from": "a44d0659b0cd",
+      "text": "e973e8e3119f"
+    },
+    "zh-CN": {
+      "from": "a44d0659b0cd",
+      "text": "35260b02932e"
+    }
+  },
   "factory:launch.refusals.title": {
     "de": {
       "from": "43c174c58fd9",

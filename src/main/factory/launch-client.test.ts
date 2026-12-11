@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
-  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest,
+  ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest,
   type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -38,7 +38,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     ...overrides,
   } as GoCheckAnswer;
@@ -99,6 +99,8 @@ describe('the go check', () => {
     /* The coordinator's: its project is gone, or it already runs. */
     [404, 'project_not_found'],
     [409, 'coordinator_running'],
+    /* A skill above the built-in that holds one of the agent's names can't go in its bundle. */
+    [409, 'skill_unavailable'],
   ] as const)('reads a %i %s as that refusal', async (status, code) => {
     const result = await client(vi.fn(async () => json(status, { detail: code }))).goCheck(request);
     expect(result).toEqual({ ok: false, no: { kind: 'refused', code } });
@@ -188,6 +190,22 @@ describe('the go check', () => {
   });
 });
 
+/* Each skill's files as a go check or relaunch answer can't carry them: a
+   field missing or of the wrong type, or a list pluginSkillFilesRefusal()
+   refuses. */
+const skillWithFiles = (files: unknown) => ({ plugin_skills: [{ name: 'kickoff-ticket', markdown: '', files }] });
+const BAD_SKILL_FILES: readonly (readonly [string, object])[] = [
+  ['missing plugin skill files', { plugin_skills: [{ name: 'kickoff-ticket', markdown: '' }] }],
+  ['plugin skill files', skillWithFiles(null)],
+  ['plugin skill file', skillWithFiles(['references/lint.md'])],
+  ['plugin skill file path', skillWithFiles([{ path: 7, text: '' }])],
+  ['plugin skill file text', skillWithFiles([{ path: 'references/lint.md', text: null }])],
+  ['plugin skill file path climbing out', skillWithFiles([{ path: '../escape.md', text: '' }])],
+  ['plugin skill file path naming SKILL.md', skillWithFiles([{ path: 'skill.md', text: '' }])],
+  ['plugin skill file paths that fold alike', skillWithFiles([{ path: 'Lint.md', text: '' }, { path: 'lint.md', text: '' }])],
+  ['plugin skill file count', skillWithFiles(Array.from({ length: PLUGIN_SKILL_FILES_MAX + 1 }, (_, i) => ({ path: `f${i}.md`, text: '' })))],
+];
+
 describe('parseGoCheckAnswer', () => {
   it.each([
     ['harness', { harness: 'codex_tab' }],
@@ -199,13 +217,17 @@ describe('parseGoCheckAnswer', () => {
     ['memory_md', { memory_md: null }],
     ['ultracode', { ultracode: 'yes' }],
     ['plugin_skills', { plugin_skills: null }],
-    ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
-    ['plugin skill markdown', { plugin_skills: [{ name: 'findings-format', markdown: 7 }] }],
-    ['plugin skill twice', { plugin_skills: [{ name: 'a', markdown: '' }, { name: 'a', markdown: '' }] }],
-    ['plugin skill count', { plugin_skills: Array.from({ length: 33 }, (_, i) => ({ name: `s${i}`, markdown: '' })) }],
+    ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '', files: [] }] }],
+    ['plugin skill markdown', { plugin_skills: [{ name: 'findings-format', markdown: 7, files: [] }] }],
+    ['plugin skill twice', { plugin_skills: [{ name: 'a', markdown: '', files: [] }, { name: 'a', markdown: '', files: [] }] }],
+    ['plugin skill count', { plugin_skills: Array.from({ length: 33 }, (_, i) => ({ name: `s${i}`, markdown: '', files: [] })) }],
     ['sideload_locked', { sideload_locked: 'true' }],
     ['missing sideload_locked', { sideload_locked: undefined }],
   ])('refuses a bad %s', (_field, override) => {
+    expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
   });
 
@@ -223,8 +245,15 @@ describe('parseGoCheckAnswer', () => {
 
   it('keeps only the contract fields', () => {
     expect(parseGoCheckAnswer({ ...yes(), extra: 'x' }, SESSION)).toEqual(yes());
-    const skills = [{ name: 'findings-format', markdown: '# Save', extra: 'x' }];
-    expect(parseGoCheckAnswer({ ...yes(), plugin_skills: skills }, SESSION)?.plugin_skills).toEqual([{ name: 'findings-format', markdown: '# Save' }]);
+    const skills = [{ name: 'findings-format', markdown: '# Save', files: [{ path: 'references/lint.md', text: '# Lint', extra: 'x' }], extra: 'x' }];
+    expect(parseGoCheckAnswer({ ...yes(), plugin_skills: skills }, SESSION)?.plugin_skills)
+      .toEqual([{ name: 'findings-format', markdown: '# Save', files: [{ path: 'references/lint.md', text: '# Lint' }] }]);
+  });
+
+  it("keeps each skill's files in their order", () => {
+    const files = [{ path: 'replaced/built-in.md', text: '# Kickoff\n' }, { path: 'references/lint.md', text: '# Lint\n' }];
+    const skills = [{ name: 'kickoff-ticket', markdown: 'Follow `replaced/built-in.md`.\n', files }];
+    expect(parseGoCheckAnswer({ ...yes(), plugin_skills: skills }, SESSION)?.plugin_skills).toEqual(skills);
   });
 });
 
@@ -463,7 +492,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
 }
@@ -653,13 +682,17 @@ describe('parseRelaunchAnswer', () => {
     ['conversation_empty', { conversation_empty: 0 }],
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],
-    ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
+    ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '', files: [] }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],
     ['tab_open', { tab_open: null }],
     ['missing ports', { ports: undefined }],
     ['port number', { ports: { PORT: 80 } }],
     ['port name', { ports: { 'PORT-1': 41000 } }],
   ])('refuses a bad %s', (_field, override) => {
+    expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
   });
 });

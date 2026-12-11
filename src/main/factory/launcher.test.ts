@@ -158,7 +158,7 @@ function yes(sessionId: string, overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work item 12.',
     memory_md: '# Rules\n',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     ...overrides,
   } as GoCheckAnswer;
@@ -208,7 +208,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     permission_mode: null,
     conversation_empty: false,
     memory_md: '# Rules\n',
-    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
+    plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     tab_open: true,
     ports: {},
@@ -372,9 +372,16 @@ describe('a launch on a yes', () => {
     { kind: 'pr_review', agent: 'pr_review', skills: ['findings-format', 'pr-review'] },
   ] as const)('installs the paired sidecar’s $kind bundle in the hosted $agent plugin', async ({ kind, agent, skills }) => {
     const { stdout } = await promisify(execFile)('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'import json, sys',
-      'from cowork.factory.launches import plugin_skills',
-      'skills = plugin_skills(work_kind=sys.argv[1], flow_agent=sys.argv[2])',
+      'import json, sys, tempfile',
+      'from pathlib import Path',
+      'from cowork.coding.project_store import CodeProjectStore',
+      'from cowork.coding.skill_layers import SkillLayers',
+      'from cowork.coding.skill_library import SkillLibraryService',
+      'from cowork.coding.skill_runtime import SkillRuntimeResolver',
+      'from cowork.factory.launches import resolve_plugin_skills',
+      'with tempfile.TemporaryDirectory() as root:',
+      '    runtime = SkillRuntimeResolver(SkillLibraryService(Path(root), CodeProjectStore(Path(root))))',
+      '    skills = resolve_plugin_skills(runtime=runtime, session_id="paired", work_kind=sys.argv[1], flow_agent=sys.argv[2], layers=SkillLayers())',
       'print(json.dumps([skill.model_dump() for skill in skills]))',
     ].join('\n'), kind, agent], { encoding: 'utf8', timeout: 90_000 });
     const answer = parseGoCheckAnswer({
@@ -461,7 +468,7 @@ describe('a launch on a yes', () => {
     const [paths, contents] = vi.mocked(h.deps.writeFolder).mock.calls[0];
     expect(paths.folder).toBe(`${ACCOUNT_HOME}/factory/sessions/${SESSION}`);
     expect(contents.memoryMd).toBe('# Rules\n');
-    expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n' }]);
+    expect(contents.pluginSkills).toEqual([{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }]);
     expect(JSON.stringify(contents.settings)).toContain('t'.repeat(43));
   });
 

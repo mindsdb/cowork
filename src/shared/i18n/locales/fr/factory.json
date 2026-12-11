@@ -658,6 +658,7 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
+      "skill_unavailable": "{agent} ne peut pas démarrer : une compétence qu’il utilise, issue de votre bibliothèque de compétences ou des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis réessayez.",
       "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif."
     },
     "failed": {

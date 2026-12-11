@@ -698,6 +698,7 @@
       "launch_failed": "{agent}이(가) 시작되지 않았습니다: {reason}.",
       "project_not_found": "이 Cowork 프로젝트가 더 이상 없어 {agent}이(가) 시작되지 않았습니다.",
       "coordinator_running": "이 프로젝트에서 {agent}이(가) 이미 실행 중입니다.",
+      "skill_unavailable": "{agent}을(를) 시작할 수 없습니다: 스킬 라이브러리 또는 내 조직의 관리 스킬에서 사용하는 스킬이 8 MB를 넘거나 읽을 수 없습니다. 해당 스킬을 수정하거나 끈 다음 다시 시도하세요.",
       "worktree_busy": "다른 에이전트가 이 브랜치 폴더에서 작업 중입니다. 유휴 상태가 되면 시작하세요."
     },
     "failed": {

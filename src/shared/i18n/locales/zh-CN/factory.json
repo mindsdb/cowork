@@ -658,6 +658,7 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
+      "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",
       "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。"
     },
     "failed": {

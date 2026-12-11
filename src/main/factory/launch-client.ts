@@ -23,6 +23,7 @@ import {
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
+  pluginSkillFilesRefusal,
   RELAUNCH_REFUSALS,
   SESSION_STATES,
   harnessOffers,
@@ -38,6 +39,7 @@ import {
   type HostedTabSpawned,
   type LaunchFailedReason,
   type PluginSkill,
+  type PluginSkillFile,
   type RelaunchAnswer,
   type SideloadAnswer,
   type RelaunchRefusal,
@@ -365,16 +367,29 @@ export function parseSideloadAnswer(body: unknown): SideloadAnswer | null {
 }
 
 /* Each skill becomes a folder under plugin/skills, so a name is one lowercase
-   folder name, and no two share one. */
+   folder name, and no two share one. Its files must pass
+   pluginSkillFilesRefusal(), the rule both writers check again. */
 function parsePluginSkills(value: unknown): PluginSkill[] | null {
   if (!Array.isArray(value) || value.length > PLUGIN_SKILLS_MAX) return null;
   const skills: PluginSkill[] = [];
   for (const entry of value) {
     if (!isRecord(entry) || typeof entry.name !== 'string' || typeof entry.markdown !== 'string') return null;
     if (!PLUGIN_SKILL_NAME_PATTERN.test(entry.name) || skills.some((skill) => skill.name === entry.name)) return null;
-    skills.push({ name: entry.name, markdown: entry.markdown });
+    const files = parsePluginSkillFiles(entry.files);
+    if (!files) return null;
+    skills.push({ name: entry.name, markdown: entry.markdown, files });
   }
   return skills;
+}
+
+function parsePluginSkillFiles(value: unknown): PluginSkillFile[] | null {
+  if (!Array.isArray(value)) return null;
+  const files: PluginSkillFile[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.path !== 'string' || typeof entry.text !== 'string') return null;
+    files.push({ path: entry.path, text: entry.text });
+  }
+  return pluginSkillFilesRefusal(files) === null ? files : null;
 }
 
 /* The reacquire route's body. */

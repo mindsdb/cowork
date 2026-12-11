@@ -261,6 +261,12 @@ describe('LaunchRefusalNote', () => {
     expect(bodyOf(screen.getByRole('alert'))).toBe(expected);
   });
 
+  it('says which skills to fix when a skill above the built-in could not go in the bundle', () => {
+    render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'go_refused', go: 'skill_unavailable' }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe("Build can't start: a skill it uses from your Skills library or your organization's managed skills"
+      + " is over 8 MB or can't be read. Fix or turn off that skill, then try again.");
+  });
+
   it.each(LAUNCH_FAILED_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('says why a launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);

@@ -658,6 +658,7 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
       "worktree_busy": "Outro agente está trabalhando na pasta deste branch. Inicie quando ele estiver ocioso."
     },
     "failed": {
