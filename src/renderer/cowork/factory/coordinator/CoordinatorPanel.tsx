@@ -243,7 +243,7 @@ function OpenCoordinatorPanel({ storeKey, projectId, projectName, onClose, serve
       </>}
     </div>
     <footer className="flex flex-col gap-2 border-t border-b-0 border-x-0 border-solid border-line px-3 py-3">
-      <Composer placeholder={t('coordinator.placeholder')} canSend={neverSend} hideMeta
+      <Composer placeholder={t('coordinator.placeholder')} canSend={neverSend} hideMeta hideUsage
         draftKey={JSON.stringify(['factory-coordinator', storeKey, projectId])}
         modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
           <StartPicks compact agent={agent} pick={supportedStartPick(pick, modelMeta, flexibleUltracode)} onChange={changePick}

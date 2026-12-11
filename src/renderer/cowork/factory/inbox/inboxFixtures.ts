@@ -45,6 +45,23 @@ export function snapshot(parts: Partial<InboxSnapshot> = {}): InboxSnapshot {
   return { epoch: 1, as_of_seq: 40, open_asks: [], sessions: [], work_items: [], session_costs: [], today: null, ...parts };
 }
 
+/* Two work items that wait on the user, read at NOW: work item 13's agent
+   has sat at the trust prompt in its terminal for 5 minutes, which opens no
+   ask, and work item 14's agent asked 2 minutes ago to run a command. */
+export function trustAndPermission(): InboxSnapshot {
+  return snapshot({
+    work_items: [workItem(13, { session_ids: ['trust-13'] }), workItem(14, { session_ids: ['build-14'] })],
+    sessions: [
+      agent('trust-13', 'wi_13', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(5) }),
+      agent('build-14', 'wi_14', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) }),
+    ],
+    open_asks: [ask('ask-14', {
+      session_id: 'build-14', opened_at: minutesAgo(2), summary: 'Bash',
+      grant: { type: 'command', command: 'git push --dry-run', paths: [], hosts: [], remember: null },
+    })],
+  });
+}
+
 /* Criterion 1's four work items: one with an open ask, one in progress with
    no ask, one whose only agent is Stopped, and one to-do. */
 export function fourGroups(): InboxSnapshot {
