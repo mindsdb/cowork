@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -18,6 +18,7 @@ interface ProjectMemoryFolderProps {
    each repository's own, Claude Code's default. */
 export function FactoryProjectMemoryFolderRow({ projectId, disabled }: ProjectMemoryFolderProps) {
   const { t } = useTranslation('factory');
+  const titleId = useId();
   const { folders, failed, busy, choose, clear, retry } = useMemoryFolder(projectId);
   const own = folders?.project ?? null;
 
@@ -33,9 +34,9 @@ export function FactoryProjectMemoryFolderRow({ projectId, disabled }: ProjectMe
   }
 
   return (
-    <div className="flex items-center justify-between gap-3 py-3">
+    <div role="group" aria-labelledby={titleId} className="flex items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <strong className="font-body text-sm text-ink">{t('projectSettings.memoryFolder')}</strong>
+        <strong id={titleId} className="font-body text-sm text-ink">{t('projectSettings.memoryFolder')}</strong>
         <p className="m-0 mt-1 text-xs text-ink-3">{t('projectSettings.memoryFolderDetail')}</p>
         <p className="m-0 mt-1 break-all text-xs text-ink-3" role="status">{folder}</p>
         {failed === 'change' && <p className="m-0 mt-1 text-xs text-danger" role="alert">{t('projectSettings.memoryFolderChangeFailed')}</p>}

@@ -281,7 +281,8 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(readMemoryFolders).toHaveBeenCalledWith('alpha-id', expect.any(AbortSignal));
     expect(within(dialog).queryByRole('button', { name: 'Use the default' })).toBeNull();
 
-    await user.click(within(dialog).getByRole('button', { name: 'Change folder…' }));
+    const row = within(dialog).getByRole('group', { name: 'Claude Code memory folder' });
+    await user.click(within(row).getByRole('button', { name: 'Change folder…' }));
     expect(host.pickCodeFolder).toHaveBeenCalledWith({ title: 'Choose this project’s memory folder' });
     expect(setMemoryFolder).toHaveBeenCalledWith({ path: '/memory/alpha', project_id: 'alpha-id' });
     expect(await within(dialog).findByText((_text, node) => node?.textContent === 'Folder: /memory/alpha' && node.tagName === 'P')).toBeVisible();
