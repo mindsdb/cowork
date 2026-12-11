@@ -740,6 +740,9 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
   const origin = source.saved_by === 'outside'
     ? [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · ')
     : [by, at].filter(Boolean).join(' · ');
+  const command = source.saved_by !== 'outside' ? source.command : null;
+  // The row truncates a long source so Remove stays at its end; the title keeps the whole text.
+  const sourceText = command ? [origin, `${t('memory.repository.from')} ${command}`].filter(Boolean).join(' · ') : origin;
 
   const remove = async () => {
     setPending(true);
@@ -758,10 +761,9 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
     <li className="repository-fact">
       <span className="repository-fact__text"><InlineCode text={fact.text} /></span>
       <div className="repository-fact__meta">
-        <span>
+        <span className="repository-fact__source" title={sourceText}>
           {origin}
-          {source.saved_by !== 'outside' && source.command
-            && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{source.command}</CodeChip></>}
+          {command && <>{origin && ' · '}{t('memory.repository.from')} <CodeChip>{command}</CodeChip></>}
         </span>
         <button
           type="button"

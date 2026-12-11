@@ -15,12 +15,17 @@
 }
 /* The file's list marker, as the board writes each line: "- Tests run with…". */
 .repository-fact__text::before { content: '- '; }
+/* One row, as the board's .lsm: a long source truncates and Remove stays at its end. */
 .repository-fact__meta {
-  display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px;
+  display: flex; align-items: center; gap: 12px; min-width: 0;
   font: 11.5px/1.5 Inter, sans-serif; color: var(--ink-3);
 }
+.repository-fact__source {
+  flex: 0 1 auto; min-width: 0;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .repository-fact__remove {
-  align-self: flex-start; padding: 0; border: 0; background: none; cursor: pointer;
+  flex: none; padding: 0; border: 0; background: none; cursor: pointer;
   font: 12px Inter, sans-serif; color: var(--accent);
 }
 body[data-theme="dark"] .repository-fact__remove { color: #67E8F9; }
