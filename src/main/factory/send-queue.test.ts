@@ -25,6 +25,7 @@ import {
 import { SEND_QUEUE_EDIT_HOLD_MS, type SendHoldReason, type SendQueueSnapshot } from '../../shared/factory-send-queue';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
+import { AGENT_LIST_POLL_MS } from './agent-list';
 import type { ClaudeAgentRead } from './agent-stop';
 import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
@@ -204,6 +205,10 @@ function harness() {
   const stores = new Map<string | null, FakeSidecar>();
   const state = {
     scope: SCOPE as string | null, lastPoll: null as ClaudeAgentRead | null, ids: 0, attempts: 0, resumable: new Set<string>(),
+    /* The fresh reads of the agent list the queue took, and how one runs:
+       by default it answers the last poll at once. */
+    freshReads: 0,
+    freshRead: null as ((sessionId: string) => Promise<ClaudeAgentRead | null>) | null,
   };
   const queue = createSendQueue({
     sidecar,
@@ -211,7 +216,11 @@ function harness() {
     typing,
     terminal: (sessionId) => (terminals.has(sessionId) ? (terminal as unknown as TypingTerminal) : null),
     resumable: (sessionId) => state.resumable.has(sessionId),
-    agentLastPoll: async () => state.lastPoll,
+    readAgent: async (sessionId, fresh) => {
+      if (!fresh) return state.lastPoll;
+      state.freshReads += 1;
+      return state.freshRead ? state.freshRead(sessionId) : state.lastPoll;
+    },
     clock,
     scope: () => state.scope,
     newRecordId: () => `rec_${(state.ids += 1).toString(16).padStart(32, '0')}`,
@@ -691,6 +700,168 @@ describe('the release checks', () => {
     await h.clock.advance(SEND_QUEUE_POLL_MS);
     expect(h.typing.trays).toEqual([]);
     expect(items(h)).toHaveLength(1);
+  });
+});
+
+/* A dialog only the agent list reported, as the coordinator's permission
+   prompt in a signed-in run: the coordinator's hooks open no ask in the
+   sidecar, so its ask opened at a poll of the list and closed only at a
+   later read of the list that showed the writer moved on. The store's order
+   for that line, in ms from its record (20:47:06.258Z), which started the
+   queue's 1 s checks:
+   - the list's poll that opened the ask at -833 (20:47:05.425Z), and its
+     next ones every AGENT_LIST_POLL_MS;
+   - the user's answer at 7957 (20:47:14.215Z, the window's Enter);
+   - a run of the list and its post: 162 and 165 ms from a poll's time to
+     the sidecar's receipt of the ask's open and close;
+   - the turn's end at 9495 (20:47:15.753Z), after which the writer is idle;
+   - Cowork's Enter at 10373 (written_at 20:47:16.631Z), 2.42 s after the
+     answer and 373 ms after the check at 10000 that released the line. */
+const ASK_POLL_AT = -833;
+const ANSWER_AT = 7_957;
+const LIST_RUN_MS = 165;
+const TURN_END_AT = 9_495;
+const TYPING_MS = 373;
+const RERUN_ENTER_AT = 10_373;
+
+describe.each(['tray', 'text'] as const)("a needs_you %s send whose dialog only the agent list reported", (kind) => {
+  const WAITING: ClaudeAgentRead = { seq: 1, at: WALL, turnIndex: 2, harnessSessionId: 'h-1', status: 'busy', waitingFor: 'permission prompt' };
+  const MOVED_ON: ClaudeAgentRead = { ...WAITING, waitingFor: null };
+  const DIALOG_SCREEN: TabScreen = { turn: null, dialog: true, clear: false, blocker: 'dialog', unread: null };
+  const WORKING_SCREEN: TabScreen = { ...CLEAR_SCREEN, turn: { session_id: SESSION, turn: 'working' } };
+
+  interface Replay {
+    /* When the user answers the dialog, on the queue's clock. */
+    readonly answerAt?: number;
+    /* How long a fresh read takes to post the writer's row. */
+    readonly listRunMs?: number;
+    /* Whether a fresh read posts the row, as the list's own poll does. */
+    readonly posts?: boolean;
+    /* Whether the screen shows the dialog while it is up. */
+    readonly screenSees?: boolean;
+  }
+
+  /* The store's order above, on the queue's clock. Each read of the list
+     posts the writer's row as it stood when the read started, and the
+     sidecar holds the item with `needs_you` until a posted row shows the
+     writer moved on. Answers the harness and Cowork's Enter, or null. */
+  async function replay(given: Replay = {}) {
+    const { answerAt = ANSWER_AT, listRunMs = LIST_RUN_MS, posts = true, screenSees = true } = given;
+    const h = harness();
+    const run = { askOpen: true, enteredAt: null as number | null, sidecarHeld: 0 };
+    const listed = (startedAt: number) => (startedAt < answerAt ? WAITING : MOVED_ON);
+    const post = (row: ClaudeAgentRead) => {
+      h.state.lastPoll = row;
+      if (row.waitingFor === null) run.askOpen = false;
+      return row;
+    };
+    const poll = () => {
+      const startedAt = h.clock.at;
+      h.clock.after(LIST_RUN_MS, () => { post(listed(startedAt)); });
+      h.clock.after(AGENT_LIST_POLL_MS, poll);
+    };
+    h.state.lastPoll = WAITING;
+    h.clock.after(ASK_POLL_AT + AGENT_LIST_POLL_MS, poll);
+    h.state.freshRead = () => new Promise((resolve) => {
+      const startedAt = h.clock.at;
+      h.clock.after(listRunMs, () => { resolve(posts ? post(listed(startedAt)) : h.state.lastPoll); });
+    });
+    h.typing.screenWith = () => {
+      if (h.clock.at < answerAt) return screenSees ? DIALOG_SCREEN : WORKING_SCREEN;
+      return h.clock.at < TURN_END_AT ? WORKING_SCREEN : CLEAR_SCREEN;
+    };
+    const writer = () => (h.clock.at < TURN_END_AT ? 'working' : 'idle');
+    h.sidecar.releaseWith = () => {
+      if (!run.askOpen) return answered(trayAnswer({ writer_state: writer() }));
+      run.sidecarHeld += 1;
+      return answered(trayAnswer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+    };
+    const closing = h.sidecar.recordWith;
+    h.sidecar.recordWith = (id, body) => {
+      if (body.state !== 'queued') return closing(id, body);
+      if (!run.askOpen) return answered(recordAnswer({ writerState: writer() }));
+      run.sidecarHeld += 1;
+      return answered(recordAnswer({ delivered: 'queued', reason: 'needs_you', writerState: null }));
+    };
+    const enter = <T>(result: T) => new Promise<T>((resolve) => {
+      h.clock.after(TYPING_MS, () => {
+        run.enteredAt = h.clock.at;
+        resolve(result);
+      });
+    });
+    h.typing.trayWith = ({ answer }) => enter<TraySendOutcome>({ kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'next_step' });
+    h.typing.textWith = () => enter<TextTypingResult>({ kind: 'typed', state: 'next_step', enteredAt: ENTERED });
+    if (kind === 'tray') h.join(trayJoin({ reason: 'needs_you' }));
+    else expect(await h.queue.type({ sessionId: SESSION, box: 'dock', text: 'narrow check: reply ok only' })).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    /* From the answer to Cowork's Enter, or null while nothing typed. */
+    const took = () => (run.enteredAt === null ? null : run.enteredAt - answerAt);
+    return { h, run, took };
+  }
+
+  it("reproduces the re-run's 2.42 s when no read of the queue's posts the row", async () => {
+    const { h, run, took } = await replay({ posts: false });
+    await h.clock.advance(RERUN_ENTER_AT + 1_000);
+    expect(run.enteredAt).toBe(RERUN_ENTER_AT);
+    expect(took()).toBe(2_416);
+  });
+
+  it("types the line 0.58 s after the answer: the first check after it reads the list afresh, and the sidecar releases it", async () => {
+    const { h, took } = await replay();
+    await h.clock.advance(ANSWER_AT);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+    /* No check before the answer read the list: the screen showed the dialog. */
+    expect(h.state.freshReads).toBe(0);
+    await h.clock.advance(2_000);
+    expect(items(h)).toEqual([]);
+    expect(h.state.freshReads).toBe(1);
+    expect(took()).toBe(581);
+  });
+
+  it.each([1, 250, 500, 750, 999])(
+    "types within 2 s of an answer %i ms after a check, though each fresh read waits out the list's own run",
+    async (offset) => {
+      const { h, took } = await replay({ answerAt: 7_000 + offset, listRunMs: 2 * LIST_RUN_MS });
+      await h.clock.advance(7_000 + offset + 2_000);
+      expect(items(h)).toEqual([]);
+      expect(took()).toBe(1_000 - offset + 2 * LIST_RUN_MS + TYPING_MS);
+      expect(took()).toBeLessThan(2_000);
+    },
+  );
+
+  it('types nothing while the list shows the writer waiting, though the screen misses the dialog', async () => {
+    const { h, run, took } = await replay({ screenSees: false });
+    await h.clock.advance(ANSWER_AT);
+    expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'needs_you' })]);
+    /* Each check read the list afresh, and the sidecar held the item. */
+    expect(h.state.freshReads).toBe(7);
+    expect(run.sidecarHeld).toBe(7 + (kind === 'text' ? 1 : 0));
+    await h.clock.advance(2_000);
+    expect(took()).toBe(581);
+  });
+
+  it('reads the list no more than its own poll while the screen shows the dialog', async () => {
+    const { h } = await replay({ answerAt: 60_000 });
+    await h.clock.advance(30_000);
+    expect(h.state.freshReads).toBe(0);
+    expect(h.typing.trays.length + h.typing.texts.length).toBe(0);
+  });
+
+  it.each<[string, SendHoldReason, ClaudeAgentRead | null, TabScreen]>([
+    ["the screen can't be read", 'needs_you', WAITING, { ...WORKING_SCREEN, turn: null, clear: false, blocker: 'unread', unread: 'no_mirror' }],
+    ["the list's last poll shows the writer moved on", 'needs_you', MOVED_ON, WORKING_SCREEN],
+    ['no recent poll of the list', 'needs_you', null, WORKING_SCREEN],
+    ['the head waits for no dialog', 'no_input_state', WAITING, WORKING_SCREEN],
+  ])('takes no fresh read of the list when %s', async (_name, reason, lastPoll, screen) => {
+    const h = harness();
+    await queueItem(h, kind, reason);
+    h.sidecar.releaseWith = () => answered(trayAnswer({ delivered: 'queued', reason, writer_state: null }));
+    h.sidecar.recordWith = () => answered(recordAnswer({ delivered: 'queued', reason, writerState: null }));
+    h.state.lastPoll = lastPoll;
+    h.typing.screenWith = () => screen;
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.state.freshReads).toBe(0);
+    expect(items(h)).toEqual([expect.objectContaining({ reason })]);
   });
 });
 

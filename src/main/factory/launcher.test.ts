@@ -2609,7 +2609,7 @@ describe('the send queue over the launcher', () => {
       },
       terminal: (sessionId) => launcher.typingTerminal(sessionId),
       resumable: (sessionId) => launcher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
-      agentLastPoll: async () => null,
+      readAgent: async () => null,
       clock: {
         now: () => 0,
         wall: () => new Date('2026-12-09T15:00:00Z'),

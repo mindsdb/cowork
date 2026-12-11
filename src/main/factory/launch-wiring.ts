@@ -1159,7 +1159,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     typing,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
     resumable: (sessionId) => currentLauncher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
-    agentLastPoll: (sessionId) => wired.list.read(sessionId, false),
+    readAgent: (sessionId, fresh) => wired.list.read(sessionId, fresh),
     clock: SEND_QUEUE_CLOCK,
     scope: factoryScopeKey,
     newRecordId: newSendRecordId,

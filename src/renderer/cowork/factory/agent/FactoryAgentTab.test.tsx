@@ -231,6 +231,13 @@ describe('an agent in the workspace', () => {
     expect(panel.lastElementChild).toBe(list);
     /* The Terminal's foot caps the bar at 40% of the panel (send-queue.css). */
     expect(list).toHaveClass('factory-send-queue', 'factory-send-queue--terminal');
+    /* The panel holds the Terminal's least height and the bar's first row,
+       from its top padding and the bar's margins, and the bar gives way down
+       to that row (agent-page.css, sendQueueLayout.test.ts). */
+    expect(panel).toHaveClass('factory-agent-tab__terminal-panel', 'pt-3');
+    expect(panel).not.toHaveClass('min-h-0');
+    expect(list).toHaveClass('mt-2', 'mb-2');
+    expect(list).not.toHaveClass('shrink-0');
     expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([older, newer]);
     expect(screen.queryByText('not this one')).toBeNull();
   });
@@ -333,6 +340,10 @@ describe('an agent in the workspace', () => {
     view.rerender(<FactoryAgentTab {...props} receipt={same} />);
     expect(terminal.mounts).toBe(1);
     expect(await screen.findByText('Set up complete')).toBeInTheDocument();
+    /* The panel's floor counts the setup lines' padding, and the lines give
+       way inside it, only as its own child (agent-page.css). */
+    expect(screen.getByText('Set up complete').closest('.factory-agent__lines')?.parentElement)
+      .toHaveClass('factory-agent-tab__terminal-panel');
     view.unmount();
     expect(launch.setVisible.mock.calls).toEqual([[AGENT.sessionId, true], [AGENT.sessionId, false]]);
     expect(launch.endAgent).not.toHaveBeenCalled();
@@ -896,6 +907,8 @@ describe("a hosted Claude Code agent's page", () => {
     /* The card names the agent as its page does, not by its session name. */
     expect(within(ownCard).getByRole('button', { name: 'Build · Fix the flaky login test' })).toBeVisible();
     expect(ownCard.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The cards' region gives way to the Terminal's least height (agent-page.css). */
+    expect(ownCard.closest('.factory-agent-tab__cards')).not.toBeNull();
     expect(screen.getByText('Or answer in the Terminal below. The first answer counts.')).toBeVisible();
     /* The Terminal sits right below, so the card offers no Open Terminal. */
     expect(screen.queryByRole('button', { name: 'Open Terminal' })).toBeNull();

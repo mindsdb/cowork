@@ -90,6 +90,15 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * the screen, which must read clear, with the prompt's draft naming the
  * reason. Only once they pass does it ask the sidecar, so a draft the user
  * leaves in the input never moves the send between `queued` and `sending`.
+ * A head held with `needs_you` whose screen reads with no dialog, while the
+ * agent list's last poll still shows the writer waiting on the user, first
+ * gets a fresh read of the agent list, which posts the writer's row to the
+ * sidecar, and then a new screen read. A dialog only the agent list
+ * reported, as the coordinator's or that of a session whose hooks don't
+ * arrive, closes its ask only when a read of the list shows the writer moved
+ * on (the sidecar's claude_agent_view), and the list's own poll comes every
+ * AGENT_LIST_POLL_MS. The sidecar still holds the item until that ask
+ * closes, and a screen that shows the dialog takes no read.
  * Then it asks the sidecar: the release route for a tray send, a `queued`
  * record write for a text send. A tray send's release names an attempt id,
  * kept on the item while no answer came and posted again at the next check,
@@ -319,9 +328,11 @@ export interface SendQueueDeps {
   /* Whether the session's tab exited and offers Resume
      (HostedAgentInfo.resumable). */
   readonly resumable: (sessionId: string) => boolean;
-  /* The agent list's last poll of the session (agent-list.ts), for Send
-     now's dialog check. The typing takes its own fresh read. */
-  readonly agentLastPoll: (sessionId: string) => Promise<ClaudeAgentRead | null>;
+  /* The agent list's read of the session (agent-list.ts): its last poll,
+     for Send now's dialog check and the release check's, or with `fresh` a
+     new poll, which posts the writer's row to the sidecar. The typing takes
+     its own fresh read. */
+  readonly readAgent: (sessionId: string, fresh: boolean) => Promise<ClaudeAgentRead | null>;
   readonly clock: SendQueueClock;
   /* The Factory store the app serves now, or null when none is signed in
      (launch-wiring.ts's factoryScopeKey). */
@@ -878,8 +889,16 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   /* Whether the agent list's last poll shows the writer waiting on the
      user. */
   async function waitsOnUser(sessionId: string): Promise<boolean> {
-    const read = await deps.agentLastPoll(sessionId);
+    const read = await deps.readAgent(sessionId, false);
     return read !== null && read.waitingFor !== null;
+  }
+
+  /* Whether a head the sidecar holds for a dialog shows none on its read
+     screen while the agent list's last poll still shows the writer waiting
+     on the user, so the list's read is what keeps the ask open (the module
+     header's release). */
+  async function listBehindScreen(entry: Entry, screen: TabScreen): Promise<boolean> {
+    return entry.reason === 'needs_you' && screen.unread === null && !screen.dialog && await waitsOnUser(entry.sessionId);
   }
 
   /* Logs a screen the release check couldn't read, once per item and
@@ -913,11 +932,16 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   async function release(entry: Entry, mode: ReleaseMode): Promise<Released> {
     if (!holds(entry)) return LEFT;
     const sendNow = mode === 'send_now';
-    const screen = await deps.typing.screen(entry.sessionId);
+    let screen = await deps.typing.screen(entry.sessionId);
     logUnread(entry, screen.unread);
     /* Send now never types while a dialog shows. */
     if (sendNow && (screen.dialog || await waitsOnUser(entry.sessionId))) return DIALOG;
     if (!holds(entry)) return LEFT;
+    if (mode === 'check' && await listBehindScreen(entry, screen)) {
+      await deps.readAgent(entry.sessionId, true);
+      if (!holds(entry)) return LEFT;
+      screen = await deps.typing.screen(entry.sessionId);
+    }
     if (mode === 'check' && LOCAL_HOLD_REASONS.includes(entry.reason)) {
       const held = await localHold(entry, screen);
       if (!holds(entry)) return LEFT;

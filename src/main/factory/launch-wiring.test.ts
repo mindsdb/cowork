@@ -385,7 +385,7 @@ describe('the send queue IPC', () => {
     const typing = { screen: vi.fn(), typeTray: vi.fn(), typeText: vi.fn() };
     const queue = createSendQueue({
       sidecar, storeSidecar: () => sidecar, typing, terminal: () => ({ harness: 'claude_code' }) as TypingTerminal, resumable: () => false,
-      agentLastPoll: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
+      readAgent: async () => null, clock: { now: () => 0, after: () => () => {}, wall: () => new Date(0) }, scope: () => 'scope',
       newRecordId: () => RECORD, newAttemptId: () => `ra_${'0'.repeat(32)}`, push: () => {},
     });
     registerFactorySendQueueHandlers(queue, () => window, () => true);

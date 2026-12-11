@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { FACTORY_TERMINAL_LINE_HEIGHT } from '../../terminal/terminalFont';
 
 // Strip comments so a prose mention of a property can't satisfy a match.
 function readCss(path: string): string {
@@ -63,5 +64,88 @@ describe('a queued item’s row in a narrow bar', () => {
     const words = declarations(code, '.code-prompt-queue__item p');
     expect(words.get('white-space')).toBe('nowrap');
     expect(words.get('text-overflow')).toBe('ellipsis');
+  });
+});
+
+/* An agent's tab stacks its line, its open and answered cards, its Terminal
+   and the queue bar in one column. Four answered cards once left the
+   Terminal 3 rows tall, the input box's top rule went off the screen, and a
+   queued send held until the window grew. The screen check reads every
+   recorded Claude Code state from its bottom eight rows (claude-screen.ts):
+   the box's two rules and glyph row, a footer of up to three rows, and the
+   status row and blank row over the box, or a teammate list under the
+   footer. The floor stops there, so the queue bar keeps room for its
+   buttons. */
+describe('the Terminal’s least height in an agent’s tab', () => {
+  const agent = readCss('src/renderer/cowork/factory/agent/agent-page.css');
+  /* The tab's two least heights, as custom properties. */
+  const tab = () => declarations(agent, '.factory-agent-tab');
+  const ROWS = 8;
+  /* xterm's row: JetBrains Mono's 17 px line at 13 px, times the line
+     height, rounded up (terminalFont.ts). */
+  const ROW_PX = Math.ceil(17 * FACTORY_TERMINAL_LINE_HEIGHT);
+
+  it('keeps eight rows inside xterm’s padding and the box’s border', () => {
+    expect(tab().get('--factory-agent-terminal-min')).toBe(`calc(${ROWS} * ${ROW_PX}px + 2 * 14px + 2px)`);
+    expect(declarations(agent, '.factory-agent__terminal .xterm').get('padding')).toBe('14px 16px');
+    expect(declarations(agent, '.factory-agent__terminal').get('border')).toBe('1px solid var(--line)');
+  });
+
+  /* A flex basis of 0 sizes the Terminal from the room around it, not from
+     the rows xterm drew last. */
+  it('sizes the Terminal from the room the bar leaves, never under its least height', () => {
+    const box = declarations(agent, '.factory-agent__terminal');
+    expect(box.get('flex')).toBe('1 1 0');
+    expect(box.get('min-height')).toBe('var(--factory-agent-terminal-min)');
+    expect(box.get('margin')).toBe('0 20px 18px');
+    const frame = declarations(agent, '.factory-agent__terminal-frame');
+    expect(frame.get('flex')).toBe('1 1 0');
+    expect(frame.get('min-height')).toBe('calc(var(--factory-agent-terminal-min) + 18px)');
+  });
+
+  /* The panel's floor counts its pt-3 top padding, the box's bottom margin,
+     and the bar's mt-2 and mb-2 (FactoryAgentTab.test.tsx checks those
+     classes). */
+  it('holds the Terminal’s panel at that height, and at the queue bar’s first row too while a bar shows', () => {
+    /* Only a panel that holds the Terminal keeps a floor. */
+    const panel = declarations(agent, '.factory-agent-tab__terminal-panel:has(.factory-agent__terminal)');
+    expect(panel.get('min-height'))
+      .toBe('calc(0.75rem + var(--factory-agent-terminal-min) + 18px + var(--factory-agent-queue-room) + var(--factory-agent-lines-room))');
+    expect(panel.get('--factory-agent-queue-room')).toBe('0px');
+    expect(panel.get('--factory-agent-lines-room')).toBe('0px');
+    /* The rules that set the rooms share the floor's specificity, so they
+       come after it. */
+    const floorAt = agent.indexOf('.factory-agent-tab__terminal-panel:has(.factory-agent__terminal) {');
+    expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal) {')).toBeGreaterThan(floorAt);
+    expect(agent.indexOf('.factory-agent-tab__terminal-panel:has(> .factory-agent__lines) {')).toBeGreaterThan(floorAt);
+    expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-send-queue--terminal)').get('--factory-agent-queue-room'))
+      .toBe('calc(1rem + var(--factory-agent-queue-min))');
+    /* The bar's first row: an item's row inside the bar's padding and border. */
+    expect(tab().get('--factory-agent-queue-min')).toBe('calc(28px + 2 * 8px + 2px)');
+    expect(declarations(queue, '.factory-send-queue .code-prompt-queue__item').get('min-height')).toBe('28px');
+    expect(declarations(queue, '.factory-send-queue').get('padding')).toBe('8px 12px');
+    expect(declarations(queue, '.factory-send-queue').get('border')).toBe('1px dashed var(--line-2)');
+  });
+
+  /* The setup script's output once pushed the Terminal's last rows and the
+     bar past the pane's foot, since the floor counted none of it. */
+  it('lets the setup output and a Codex tab’s lines give way, down to their padding', () => {
+    expect(declarations(agent, '.factory-agent__lines').get('padding')).toBe('8px 16px');
+    expect(declarations(agent, '.factory-agent-tab__terminal-panel:has(> .factory-agent__lines)').get('--factory-agent-lines-room'))
+      .toBe('16px');
+    const lines = declarations(agent, '.factory-agent-tab__terminal-panel > .factory-agent__lines');
+    expect(lines.get('min-height')).toBe('0');
+    expect(lines.get('overflow-y')).toBe('auto');
+  });
+
+  it('lets the cards and the queue bar give way, each scrolling inside its cap', () => {
+    const cards = declarations(agent, '.factory-agent-tab__cards');
+    expect(cards.get('min-height')).toBe('0');
+    expect(cards.get('max-height')).toBe('45%');
+    expect(cards.get('overflow-y')).toBe('auto');
+    const bar = declarations(queue, '.factory-send-queue--terminal');
+    expect(bar.get('min-height')).toBe('var(--factory-agent-queue-min)');
+    expect(bar.get('max-height')).toBe('40%');
+    expect(bar.get('overflow-y')).toBe('auto');
   });
 });

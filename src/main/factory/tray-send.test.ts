@@ -1346,7 +1346,7 @@ describe('the send queue over this typing', () => {
       },
       terminal: () => (harness.terminal?.running() ? harness.terminal : null),
       resumable: () => exit.resumable,
-      agentLastPoll: async () => null,
+      readAgent: async () => null,
       clock: {
         now: () => at,
         wall: () => new Date(ENTERED),

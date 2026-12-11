@@ -329,7 +329,7 @@ function rig(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>, holdFor:
     typing,
     terminal: () => terminal,
     resumable: () => false,
-    agentLastPoll: async () => lastPoll,
+    readAgent: async (_sessionId, isFresh) => (isFresh ? fresh : lastPoll),
     clock,
     scope: () => SCOPE,
     newRecordId: () => RECORD_ID,
@@ -672,4 +672,33 @@ describe('the release gate, both ways', () => {
   it('types no row the base held for a dialog', () => {
     expect(cells.filter(lostCatch).map(cellText)).toEqual([]);
   });
+});
+
+/* A head the sidecar held with `needs_you` gets a fresh read of the agent
+   list at its release check when its screen shows no dialog and the last
+   poll shows the writer waiting (send-queue.ts's release). The sidecar then
+   releases it here whatever the read, so only the typing's own checks stand
+   between the release and Cowork's first key. */
+describe('the needs_you release check over the grid', () => {
+  it.each([['release_tray'], ['release_text']] as const)('types as %s only into a clear input whose fresh read waits on nothing', async (mode) => {
+    const screens = new Map((await fixtureScreens()).map((screen) => [screen.label, screen]));
+    const typed: GateInputs[] = [];
+    for (const inputs of gateInputs()) {
+      for (const poll of POLLS) {
+        const r = rig({ ...inputs, mode, poll }, screens, 'needs_you');
+        try {
+          await queueItem(r, mode === 'release_text' ? 'text' : 'tray');
+          r.sidecar.releases = true;
+          await r.clock.advance(SEND_QUEUE_POLL_MS);
+          await quiesce(r);
+          if (r.terminal.written.length > 0) typed.push(inputs);
+        } finally {
+          r.queue.stop();
+        }
+      }
+    }
+    expect(typed.length).toBeGreaterThan(0);
+    expect(typed.filter((row) => !['idle-empty', 'running-empty'].includes(row.screen) || row.agent === 'waiting'
+      || row.prompt !== 'clear' || row.hold !== null).map(gateKey)).toEqual([]);
+  }, 600_000);
 });

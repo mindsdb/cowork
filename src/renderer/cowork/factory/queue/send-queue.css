@@ -37,11 +37,13 @@
 /* At the foot of an agent's Terminal, whose panel has a set height, the bar
    takes at most 40% of that panel, so the Terminal keeps most of its
    height, and the bar's content scrolls inside its border. Each item's
-   buttons stay a scroll away, and Tab scrolls a focused one into view. The
-   coordinator panel's footer has no set height, since it follows its
-   content, so its bar takes at most 30% of the window's height instead,
-   and the panel's messages keep their room. */
-.factory-send-queue--terminal { max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
+   buttons stay a scroll away, and Tab scrolls a focused one into view.
+   Once the Terminal is down to its least height, the bar gives way, down
+   to its first row (agent-page.css). The coordinator panel's footer has no
+   set height, since it follows its content, so its bar takes at most 30%
+   of the window's height instead, and the panel's messages keep their
+   room. */
+.factory-send-queue--terminal { min-height: var(--factory-agent-queue-min); max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
 .factory-send-queue--panel { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
 
 /* The line an item's hold reason shows, and the line its latest action left. */
