@@ -658,6 +658,7 @@
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
+      "skill_unavailable": "{agent} kann nicht starten: Ein Skill, den er aus Ihrer Skills-Bibliothek oder den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und versuchen Sie es dann erneut.",
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist."
     },
     "failed": {

@@ -7,13 +7,14 @@
  * no repository gets.
  *
  * - Each skill is copied to `<folder>/.claude/skills/cowork-<4 hex of the
- *   session id>-<name>/SKILL.md`, beside a `.gitignore` holding `*`, so
- *   `git status` shows nothing. A name that `git ls-files` shows tracked gets
- *   a number after it, and nothing here removes a tracked folder. The
- *   `.gitignore` marks the folder as Cowork's: nothing here removes a folder
- *   without it. A folder holds the skills of the agent that holds it now: a
- *   writer that takes a branch's folder from another agent removes that
- *   agent's skills, and the agent gets them back with the folder.
+ *   session id>-<name>/`, its SKILL.md and each of its files at its path,
+ *   beside a `.gitignore` holding `*`, so `git status` shows nothing. A name
+ *   that `git ls-files` shows tracked gets a number after it, and nothing
+ *   here removes a tracked folder. The `.gitignore` marks the folder as
+ *   Cowork's: nothing here removes a folder without it. A folder holds the
+ *   skills of the agent that holds it now: a writer that takes a branch's
+ *   folder from another agent removes that agent's skills, and the agent
+ *   gets them back with the folder.
  * - One local-scope MCP entry named `cowork` per repository or private
  *   folder, whose command is `<cowork home>/bin/cowork-mcp` with no argument,
  *   added with `claude mcp add --scope local` in the tab's environment.
@@ -42,13 +43,17 @@ import { constants as fsConstants, type Stats } from 'fs';
 import { lstat, mkdir, open, readdir, readFile, realpath, rm, rmdir } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
-import { COWORK_MCP_SERVER, PLUGIN_SKILL_NAME_PATTERN, type CoworkTools, type PluginSkill } from '../../shared/factory-contract';
+import {
+  COWORK_MCP_SERVER, PLUGIN_SKILL_NAME_PATTERN, pluginSkillFilePathKey, pluginSkillFilesRefusal, type CoworkTools, type PluginSkill,
+} from '../../shared/factory-contract';
 import { diagnostic } from '../../shared/diagnostics';
 import { claudeConfigLocations, ConfigReader, diskConfigFiles, isObject } from './permission-keys';
 
 /* Where Claude Code reads a project's skills. */
 export const CLAUDE_SKILLS_FOLDER = '.claude/skills';
 const IGNORE_ALL = '*\n';
+/* The marker's name, as pluginSkillFilePathKey() folds a skill file's path. */
+const MARKER_KEY = pluginSkillFilePathKey('.gitignore');
 const CLAUDE_MCP_TIMEOUT_MS = 30_000;
 const GIT_TIMEOUT_MS = 15_000;
 const OUTPUT_BYTES = 256 * 1024;
@@ -225,20 +230,40 @@ async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>
   }
 }
 
+/* Copies each skill's SKILL.md and files beside the marker. Every name and
+   path is checked before anything is made. Each folder on a file's path is
+   made by the first file under it, and a later file keeps it only while lstat
+   still finds a real folder, not a link. A skill's own top-level .gitignore
+   is left out: the marker takes its place, and already keeps git from seeing
+   anything in the folder. */
 async function copySkills(
   worktree: string, sessionId: string, skills: readonly PluginSkill[], tracked: ReadonlySet<string>,
 ): Promise<void> {
+  for (const skill of skills) {
+    if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
+    const refusal = pluginSkillFilesRefusal(skill.files);
+    if (refusal) throw new Error(`A plugin skill has an unsafe file list: ${refusal}`);
+  }
   const root = await skillsRoot(worktree, true);
   if (!root) throw new Error('The folder\'s skills folder is not a real folder');
   const prefix = skillFolderPrefix(sessionId);
   for (const skill of skills) {
-    if (!PLUGIN_SKILL_NAME_PATTERN.test(skill.name)) throw new Error('A plugin skill has an unsafe name');
     let name = prefix + skill.name;
     for (let n = 2; tracked.has(name); n++) name = `${prefix}${skill.name}-${n}`;
     const folder = join(root, name);
     await mkdir(folder);
     await writeNewFile(join(folder, '.gitignore'), IGNORE_ALL);
     await writeNewFile(join(folder, 'SKILL.md'), skill.markdown);
+    for (const file of skill.files) {
+      if (pluginSkillFilePathKey(file.path) === MARKER_KEY) continue;
+      const parts = file.path.split('/');
+      let parent = folder;
+      for (const part of parts.slice(0, -1)) {
+        parent = join(parent, part);
+        if (!await realFolder(parent, true)) throw new Error('A folder on a skill file\'s path is not a real folder');
+      }
+      await writeNewFile(join(folder, ...parts), file.text);
+    }
   }
 }
 

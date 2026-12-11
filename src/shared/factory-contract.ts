@@ -198,11 +198,14 @@ export const HOSTED_TAB_EXIT_PATH = '/api/v1/factory/hosted-tabs/{session_id}/ex
    instead. project_not_found: the coordinator's Cowork project is gone.
    coordinator_running: the project's coordinator is open, as when two starts
    were recorded before the first one launched. folder_busy: another agent is
-   working in one of the Codex engine's in-place folders. */
+   working in one of the Codex engine's in-place folders. skill_unavailable:
+   a skill that holds one of the agent's skill names above the built-in, the
+   user's own or an operator-managed one, is over the 8 MB snapshot limit or
+   can't be read, so it can't go in the agent's bundle. */
 export const GO_REFUSALS = [
   'go_not_found', 'go_used', 'go_auto_own_login', 'go_unsupported', 'go_invalid_origin', 'go_work_item_closed',
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
-  'folder_busy', 'project_not_found', 'coordinator_running',
+  'folder_busy', 'project_not_found', 'coordinator_running', 'skill_unavailable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -416,12 +419,86 @@ export const PLUGIN_SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
    go check answer carries; desktop main refuses an answer with more. */
 export const PLUGIN_SKILLS_MAX = 32;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The most files one
+   plugin skill carries beside its SKILL.md; desktop main refuses a skill with
+   more. */
+export const PLUGIN_SKILL_FILES_MAX = 256;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The longest path a
+   plugin skill file may have, in code points, as Python's len() counts them. */
+export const PLUGIN_SKILL_FILE_PATH_MAX = 512;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. A file of a skill's
+   folder other than its SKILL.md: desktop main writes `text` at `path`, a
+   relative POSIX path under the skill's folder that
+   pluginSkillFilesRefusal() accepts. */
+export interface PluginSkillFile {
+  readonly path: string;
+  readonly text: string;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. A skill the sidecar
    packages for every hosted session: desktop main writes `markdown` to
-   plugin/skills/<name>/SKILL.md. */
+   plugin/skills/<name>/SKILL.md, and each of `files` at its path beside it. */
 export interface PluginSkill {
   readonly name: string;
   readonly markdown: string;
+  readonly files: readonly PluginSkillFile[];
+}
+
+/* Why desktop main refuses a skill's files. */
+export type PluginSkillFileRefusal =
+  | 'too_many_files'
+  | 'path_length'
+  | 'absolute'
+  | 'backslash'
+  | 'nul'
+  | 'empty_segment'
+  | 'dot_segment'
+  | 'skill_md'
+  | 'duplicate';
+
+/* Mirrored as plugin_skill_file_path_key in cowork-server's
+   cowork/factory/contract.py. The key two skill file paths share when a
+   case-insensitive disk, such as macOS's default, takes them for one file:
+   lower case, then upper, then lower, which folds ß and ẞ to ss, the long s
+   to s, the Kelvin sign to k and the dotless ı to i. */
+export function pluginSkillFilePathKey(path: string): string {
+  return path.toLowerCase().toUpperCase().toLowerCase();
+}
+
+/* Why `path` can't name a skill file, or null when it can. A path is 1 to
+   PLUGIN_SKILL_FILE_PATH_MAX code points of segments joined by "/", none
+   empty, "." or "..", with no "\" or NUL, and is not the skill's own SKILL.md
+   in any letter case. */
+export function pluginSkillFilePathRefusal(path: string): PluginSkillFileRefusal | null {
+  const length = [...path].length;
+  if (length < 1 || length > PLUGIN_SKILL_FILE_PATH_MAX) return 'path_length';
+  if (path.startsWith('/')) return 'absolute';
+  if (path.includes('\\')) return 'backslash';
+  if (path.includes('\0')) return 'nul';
+  const segments = path.split('/');
+  if (segments.includes('')) return 'empty_segment';
+  if (segments.includes('.') || segments.includes('..')) return 'dot_segment';
+  if (pluginSkillFilePathKey(path) === 'skill.md') return 'skill_md';
+  return null;
+}
+
+/* Why a skill's files can't be written, or null when they can: at most
+   PLUGIN_SKILL_FILES_MAX of them, each path as pluginSkillFilePathRefusal()
+   takes it, and no two paths with one pluginSkillFilePathKey(). The go
+   check's parse and both of desktop main's writers ask this one rule. */
+export function pluginSkillFilesRefusal(files: readonly PluginSkillFile[]): PluginSkillFileRefusal | null {
+  if (files.length > PLUGIN_SKILL_FILES_MAX) return 'too_many_files';
+  const keys = new Set<string>();
+  for (const file of files) {
+    const refusal = pluginSkillFilePathRefusal(file.path);
+    if (refusal) return refusal;
+    const key = pluginSkillFilePathKey(file.path);
+    if (keys.has(key)) return 'duplicate';
+    keys.add(key);
+  }
+  return null;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -572,10 +649,11 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    branch_not_held: another Start took the writer's branch folders.
    conversation_unknown: the row's conversation id is no session id.
    mcp_shim_unavailable: the shim the session's MCP config names could not be
-   put back. */
+   put back. skill_unavailable: as the go check's, for a relaunch that
+   resolves the agent's skills again. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+  'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'skill_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 

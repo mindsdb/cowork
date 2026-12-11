@@ -658,6 +658,7 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
       "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo."
     },
     "failed": {

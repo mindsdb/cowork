@@ -1,9 +1,9 @@
 import { execFileSync } from 'child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PluginSkill } from '../../shared/factory-contract';
+import { PLUGIN_SKILL_FILES_MAX, type PluginSkill, type PluginSkillFile } from '../../shared/factory-contract';
 import {
   coworkToolsFor, createSideloadDelivery, readLocalEntry, runClaude as runClaudeCommand, skillFolderPrefix, trackedSkillFolders, type SideloadDeps,
 } from './worktree-sideload';
@@ -11,8 +11,36 @@ import {
 const SESSION_A = 'a1b2c3d4-0000-4000-8000-000000000001';
 const SESSION_B = 'b5e6f7a8-0000-4000-8000-000000000002';
 const SKILLS: readonly PluginSkill[] = [
-  { name: 'findings-format', markdown: '# Save your findings\n' },
-  { name: 'start-work', markdown: '# Start work\n' },
+  { name: 'findings-format', markdown: '# Save your findings\n', files: [] },
+  { name: 'start-work', markdown: '# Start work\n', files: [] },
+];
+
+/* A thin skill of the user's: its SKILL.md, a reference beside it, and the
+   built-in it replaces. `references` holds two files, so a later file finds
+   the folder an earlier one made. */
+const LAYERED_SKILL: PluginSkill = {
+  name: 'kickoff-ticket',
+  markdown: 'Follow `replaced/built-in.md`, with these changes: at `code`, run `make lint` before each commit.\n',
+  files: [
+    { path: 'references/lint.md', text: '# Lint\nRun make lint.\n' },
+    { path: 'references/checks/style.md', text: '# Style\n' },
+    { path: 'replaced/built-in.md', text: '---\nname: kickoff-ticket\n---\n# Kickoff\n' },
+  ],
+};
+
+/* Each file list the copy must refuse whole. The `..` path climbs from the
+   skill's folder to the worktree's own top level. */
+const REFUSED_FILES: readonly (readonly [string, readonly PluginSkillFile[]])[] = [
+  ['an absolute path', [{ path: '/tmp/escape.md', text: 'x' }]],
+  ['a .. segment', [{ path: '../../../escape.md', text: 'x' }]],
+  ['a . segment', [{ path: './lint.md', text: 'x' }]],
+  ['an empty segment', [{ path: 'references//lint.md', text: 'x' }]],
+  ['a backslash', [{ path: 'references\\lint.md', text: 'x' }]],
+  ['a NUL', [{ path: 'references/lint\0.md', text: 'x' }]],
+  ['SKILL.md', [{ path: 'SKILL.md', text: 'x' }]],
+  ['skill.md', [{ path: 'skill.md', text: 'x' }]],
+  ['two paths that fold alike', [{ path: 'references/Lint.md', text: 'x' }, { path: 'references/lint.md', text: 'y' }]],
+  ['too many files', Array.from({ length: PLUGIN_SKILL_FILES_MAX + 1 }, (_, i) => ({ path: `f${i}.md`, text: '' }))],
 ];
 
 let root: string;
@@ -166,6 +194,54 @@ describe('a locked delivery', () => {
     await sideload.end(SESSION_B);
     expect(await readLocalEntry(configFile, project(), COWORK_MCP)).toBe('absent');
     expect(runClaude.mock.calls[1].slice(1, 3)).toEqual([['mcp', 'remove', '--scope', 'local', 'cowork'], project()]);
+  });
+
+  it("copies each skill's files at their paths beside its SKILL.md and the marker, and git status stays clean", async () => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [LAYERED_SKILL] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md', 'references', 'replaced']);
+    expect(readdirSync(join(folder, 'references')).sort()).toEqual(['checks', 'lint.md']);
+    expect(readFileSync(join(folder, 'SKILL.md'), 'utf8')).toBe(LAYERED_SKILL.markdown);
+    for (const file of LAYERED_SKILL.files) expect(readFileSync(join(folder, file.path), 'utf8')).toBe(file.text);
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it('copies a skill with no files as its SKILL.md beside the marker alone', async () => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver(request(SESSION_A, wt1))).toBe('local_entry');
+    for (const name of skillFolders(wt1)) expect(readdirSync(join(wt1, '.claude/skills', name)).sort()).toEqual(['.gitignore', 'SKILL.md']);
+  });
+
+  it.each(['.gitignore', '.GitIgnore'])("leaves out a skill's own top-level %s, which the marker stands in for", async (path) => {
+    const wt1 = join(root, 'wt1');
+    const skill = { ...LAYERED_SKILL, files: [{ path, text: 'node_modules/\n' }, { path: 'references/.gitignore', text: 'drafts/\n' }] };
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [skill] })).toBe('local_entry');
+    const folder = join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`);
+    expect(readdirSync(folder).sort()).toEqual(['.gitignore', 'SKILL.md', 'references']);
+    expect(readFileSync(join(folder, '.gitignore'), 'utf8')).toBe('*\n');
+    expect(readFileSync(join(folder, 'references', '.gitignore'), 'utf8')).toBe('drafts/\n');
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+  });
+
+  it.each(REFUSED_FILES)('refuses a skill whose files hold %s, and copies nothing and adds no entry', async (_label, files) => {
+    const wt1 = join(root, 'wt1');
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [SKILLS[0], { ...LAYERED_SKILL, files }] })).toBe('none');
+    expect(existsSync(join(wt1, '.claude'))).toBe(false);
+    expect(git(wt1, 'status', '--porcelain')).toBe('');
+    expect(runClaude).not.toHaveBeenCalled();
+  });
+
+  it("copies nothing through a link planted in place of the session's skill folder", async () => {
+    const wt1 = join(root, 'wt1');
+    const elsewhere = join(root, 'elsewhere');
+    mkdirSync(elsewhere);
+    mkdirSync(join(wt1, '.claude/skills'), { recursive: true });
+    symlinkSync(elsewhere, join(wt1, '.claude/skills', `${skillFolderPrefix(SESSION_A)}kickoff-ticket`));
+    expect(await delivery().deliver({ ...request(SESSION_A, wt1), skills: [LAYERED_SKILL] })).toBe('none');
+    expect(readdirSync(elsewhere)).toEqual([]);
+    expect(runClaude).not.toHaveBeenCalled();
   });
 
   it('numbers a skill folder whose name the repository tracks', async () => {

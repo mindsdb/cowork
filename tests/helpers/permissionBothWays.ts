@@ -579,7 +579,7 @@ export interface SideloadOutcome {
   readonly toolsOnDisk: boolean;
 }
 
-const SIDELOAD_SKILLS = [{ name: 'findings-format', markdown: '# Save your findings\n' }];
+const SIDELOAD_SKILLS = [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }];
 
 async function exists(path: string): Promise<boolean> {
   try {

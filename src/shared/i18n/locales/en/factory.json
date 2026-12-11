@@ -658,6 +658,7 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
+      "skill_unavailable": "{agent} can't start: a skill it uses from your Skills library or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.",
       "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle."
     },
     "failed": {

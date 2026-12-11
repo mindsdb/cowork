@@ -121,6 +121,14 @@ import {
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
+  PLUGIN_SKILL_FILES_MAX,
+  PLUGIN_SKILL_FILE_PATH_MAX,
+  pluginSkillFilePathKey,
+  pluginSkillFilePathRefusal,
+  pluginSkillFilesRefusal,
+  type PluginSkill,
+  type PluginSkillFile,
+  type PluginSkillFileRefusal,
   FACTORY_RECORDS_PATH,
   ORGS_FOLDER,
   PENDING_RECORDS_DELETE_MARKER,
@@ -172,7 +180,7 @@ import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
   ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
-import { parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
+import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
@@ -559,7 +567,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'skill_unavailable',
     ]);
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
@@ -609,8 +617,8 @@ describe('the factory launch contract with the sidecar', () => {
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
       cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
-      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 },
+      plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }],
+      sideload_locked: false, tab_open: true, ports: { PORT: 41000 },
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -970,7 +978,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -1275,6 +1283,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(MODEL_ID_PATTERN.source).toBe('^[A-Za-z][A-Za-z0-9._:[\\]-]{0,255}$');
     expect(ASK_ID_MAX_CHARS).toBe(256);
     expect(PLUGIN_SKILLS_MAX).toBe(32);
+    expect([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX]).toEqual([256, 512]);
     expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
     expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
   });
@@ -1317,6 +1326,139 @@ describe('the factory launch contract with the sidecar', () => {
       expect(SESSION_ID_PATTERN.test(id)).toBe(false);
     }
   });
+});
+
+/* A plugin skill's files, which cowork-server's cowork/factory/contract.py
+   bounds with the same rule (PluginSkill, PluginSkillFile). The sidecar's
+   writer of a skill's folder and desktop main's two writers must take and
+   refuse the same lists, or a launch fails on a skill the sidecar packaged. */
+describe("a plugin skill's files", () => {
+  const ACCEPTED_PATHS = [
+    'references/lint.md',
+    'replaced/built-in.md',
+    'a',
+    '.gitignore',
+    'references/SKILL.md',
+    'SKILL.md.bak',
+    '...',
+    'a b/c d.md',
+    'x'.repeat(PLUGIN_SKILL_FILE_PATH_MAX),
+    /* 300 code points in 600 UTF-16 units: the bound counts code points, as Python's len() does. */
+    '\u{1F33F}'.repeat(300),
+  ];
+  const REFUSED_PATHS: readonly (readonly [string, PluginSkillFileRefusal])[] = [
+    ['', 'path_length'],
+    ['x'.repeat(PLUGIN_SKILL_FILE_PATH_MAX + 1), 'path_length'],
+    ['x'.repeat(PLUGIN_SKILL_FILE_PATH_MAX - 1) + '\u{1F33F}\u{1F33F}', 'path_length'],
+    ['/etc/passwd', 'absolute'],
+    ['/', 'absolute'],
+    ['references\\lint.md', 'backslash'],
+    ['references/lint\0.md', 'nul'],
+    ['references//lint.md', 'empty_segment'],
+    ['references/', 'empty_segment'],
+    ['../escape.md', 'dot_segment'],
+    ['references/../../escape.md', 'dot_segment'],
+    ['..', 'dot_segment'],
+    ['./lint.md', 'dot_segment'],
+    ['references/./lint.md', 'dot_segment'],
+    ['SKILL.md', 'skill_md'],
+    ['skill.md', 'skill_md'],
+    ['Skill.MD', 'skill_md'],
+  ];
+  /* Pairs one case-insensitive disk takes for one file. ß folds to ss, the
+     Kelvin sign to k and the dotless ı to i, on both sides of the contract. */
+  const SAME_FILE_PAIRS = [
+    ['references/Lint.md', 'references/lint.md'],
+    ['REFERENCES/lint.md', 'references/lint.md'],
+    ['straße.md', 'STRASSE.md'],
+    ['\u212A.md', 'k.md'],
+    ['\u0131.md', 'i.md'],
+  ] as const;
+  const DIFFERENT_FILE_PAIRS = [
+    ['references/lint.md', 'references/style.md'],
+    ['lint.md', 'lint.md.bak'],
+    ['references/lint.md', 'lint.md'],
+  ] as const;
+  const file = (path: string): PluginSkillFile => ({ path, text: '' });
+  const many = (count: number): PluginSkillFile[] => Array.from({ length: count }, (_, i) => file(`references/f${i}.md`));
+
+  it.each(ACCEPTED_PATHS)('takes %j', (path) => {
+    expect(pluginSkillFilePathRefusal(path)).toBeNull();
+    expect(pluginSkillFilesRefusal([file(path)])).toBeNull();
+  });
+
+  it.each(REFUSED_PATHS)('refuses %j as %s', (path, refusal) => {
+    expect(pluginSkillFilePathRefusal(path)).toBe(refusal);
+    expect(pluginSkillFilesRefusal([file('references/lint.md'), file(path)])).toBe(refusal);
+  });
+
+  it.each(SAME_FILE_PAIRS)('refuses %j beside %j, which fold alike', (first, second) => {
+    expect(pluginSkillFilePathKey(first)).toBe(pluginSkillFilePathKey(second));
+    expect(pluginSkillFilesRefusal([file(first), file(second)])).toBe('duplicate');
+  });
+
+  it.each(DIFFERENT_FILE_PAIRS)('takes %j beside %j', (first, second) => {
+    expect(pluginSkillFilesRefusal([file(first), file(second)])).toBeNull();
+  });
+
+  it('takes PLUGIN_SKILL_FILES_MAX files and refuses one more', () => {
+    expect(pluginSkillFilesRefusal(many(PLUGIN_SKILL_FILES_MAX))).toBeNull();
+    expect(pluginSkillFilesRefusal(many(PLUGIN_SKILL_FILES_MAX + 1))).toBe('too_many_files');
+  });
+
+  it('types a skill with its files', () => {
+    expectTypeOf<PluginSkill['files']>().toEqualTypeOf<readonly PluginSkillFile[]>();
+    expectTypeOf<PluginSkillFile>().toEqualTypeOf<{ readonly path: string; readonly text: string }>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+
+  /* Each list goes through the sidecar's own PluginSkill, each path through
+     its plugin_skill_file_path_key, and the desktop's parse of the go check
+     reads the sidecar's dump of a skill back. */
+  it.skipIf(!sidecar)("takes and refuses the same files as the paired sidecar's PluginSkill", () => {
+    const lists: PluginSkillFile[][] = [
+      ...ACCEPTED_PATHS.map((path) => [file(path)]),
+      ...REFUSED_PATHS.map(([path]) => [file(path)]),
+      ...[...SAME_FILE_PAIRS, ...DIFFERENT_FILE_PAIRS].map(([first, second]) => [file(first), file(second)]),
+      many(PLUGIN_SKILL_FILES_MAX),
+      many(PLUGIN_SKILL_FILES_MAX + 1),
+    ];
+    /* Greek capital sigma lowers to a final sigma at a word's end and to a
+       medial one elsewhere, on both sides. */
+    const paths = [...SAME_FILE_PAIRS.flat(), 'SKILL.md', '\u017Fkill.md', '\u1E9E.md', '\u03A3.md', 'A\u03A3/b.md', 'A\u03A3B.md'];
+    const skill = {
+      name: 'kickoff-ticket', markdown: 'Follow `replaced/built-in.md`.\n',
+      files: [{ path: 'references/lint.md', text: '# Lint\n' }, { path: 'replaced/built-in.md', text: '# Kickoff\n' }],
+    } satisfies PluginSkill;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from pydantic import ValidationError',
+      'from cowork.factory.contract import (PLUGIN_SKILL_FILE_PATH_MAX, PLUGIN_SKILL_FILES_MAX, PluginSkill, PluginSkillFile,',
+      '    plugin_skill_file_path_key)',
+      'lists, skill, paths = json.load(sys.stdin)',
+      'def takes(files):',
+      '    try:',
+      '        PluginSkill.model_validate({"name": "kickoff-ticket", "markdown": "", "files": files})',
+      '    except ValidationError:',
+      '        return False',
+      '    return True',
+      'print(json.dumps([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX, sorted(PluginSkill.model_fields), sorted(PluginSkillFile.model_fields),',
+      '    [takes(files) for files in lists], PluginSkill.model_validate(skill).model_dump(mode="json"),',
+      '    [plugin_skill_file_path_key(path) for path in paths]]))',
+    ].join('\n')], { input: JSON.stringify([lists, skill, paths]), encoding: 'utf8', timeout: 25_000 });
+    const [filesMax, pathMax, skillFields, fileFields, verdicts, dump, keys] = JSON.parse(output);
+    expect([filesMax, pathMax]).toEqual([PLUGIN_SKILL_FILES_MAX, PLUGIN_SKILL_FILE_PATH_MAX]);
+    expect([skillFields, fileFields]).toEqual([['files', 'markdown', 'name'], ['path', 'text']]);
+    expect(verdicts).toEqual(lists.map((files) => pluginSkillFilesRefusal(files) === null));
+    expect(keys).toEqual(paths.map(pluginSkillFilePathKey));
+    const go = {
+      session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: 'build-12', flow_agent: 'build', work_item_id: 'wi_12',
+      harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
+      start_line: 'Start work item 12 (feature).', memory_md: '', plugin_skills: [dump], sideload_locked: false,
+    };
+    expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
+  }, 30_000);
 });
 
 /* The Library tray's routes, limits, literals and bodies, which cowork-server's
