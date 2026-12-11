@@ -22,6 +22,19 @@ import { MobilePushPrompt } from './MobilePushPrompt';
 import type { RestoreResult } from './lib/mobileSession';
 
 const SIGN_IN_FAILED = 'We could not sign you in. Please try again.';
+// Only a UI hint survives Android terminating the WebView during browser sign-in.
+const ANDROID_SIGN_IN_PENDING = 'cowork.androidSignInPending';
+const INTERRUPTED_SIGN_IN = 'Sign-in was interrupted. Tap Sign in with MindsHub to continue.';
+
+function markAndroidSignIn(pending: boolean) {
+  try {
+    if (pending) localStorage.setItem(ANDROID_SIGN_IN_PENDING, '1');
+    else localStorage.removeItem(ANDROID_SIGN_IN_PENDING);
+  } catch {
+    // Authentication still works when browser storage is unavailable.
+  }
+}
+
 export const MOBILE_AUTH_STARTUP_TIMEOUT_MS = 15_000;
 
 interface SignInClient {
@@ -30,9 +43,21 @@ interface SignInClient {
 }
 
 /** The app's sign-in screen: one button for sign-in, one link for sign-up. */
-export function ShellSignIn({ auth, failed = false }: { auth: SignInClient; failed?: boolean }) {
+export function ShellSignIn({ auth, failed = false, android = false }: { auth: SignInClient; failed?: boolean; android?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(failed ? 'Sign-in did not finish. Please try again.' : null);
+
+  useEffect(() => {
+    if (!android) return;
+    try {
+      if (localStorage.getItem(ANDROID_SIGN_IN_PENDING)) {
+        setError(INTERRUPTED_SIGN_IN);
+        markAndroidSignIn(false);
+      }
+    } catch {
+      // The recovery hint is optional.
+    }
+  }, [android]);
 
   // After a failed init the Keycloak client may be unusable (no endpoints
   // loaded), so "Try again" starts the page over; the callback is already
@@ -45,12 +70,14 @@ export function ShellSignIn({ auth, failed = false }: { auth: SignInClient; fail
     }
     setBusy(true);
     setError(null);
+    if (android) markAndroidSignIn(true);
     try {
       // Resolves without signing in when the user closes the sheet: stay here.
       await auth[action]();
     } catch {
       setError(SIGN_IN_FAILED);
     } finally {
+      if (android) markAndroidSignIn(false);
       setBusy(false);
     }
   };
@@ -99,15 +126,18 @@ export function ShellUpdateRequired({ platform }: { platform: MobileShell['platf
   );
 }
 
-function SignedInGate({ children }: { children: ReactNode }) {
+function SignedInGate({ children, android }: { children: ReactNode; android: boolean }) {
   const { keycloak } = useKeycloak();
   const signedInAs = keycloak.authenticated ? keycloak.subject ?? null : null;
   // Push (lib/mobilePush.ts): register this phone for the signed-in user if
   // notifications are allowed; otherwise the soft prompt offers them later.
   useEffect(() => {
-    if (signedInAs) mobilePushSignedIn(signedInAs);
-  }, [signedInAs]);
-  if (!keycloak.authenticated) return <ShellSignIn auth={keycloak} />;
+    if (signedInAs) {
+      if (android) markAndroidSignIn(false);
+      mobilePushSignedIn(signedInAs);
+    }
+  }, [android, signedInAs]);
+  if (!keycloak.authenticated) return <ShellSignIn auth={keycloak} android={android} />;
   return (
     <>
       {children}
@@ -187,7 +217,7 @@ export function MobileShellRoot({ shell, authClient, initOptions, onTokens, sess
         if (event === 'onAuthLogout') void session?.forget().catch(() => setInitFailed(true));
       }}
     >
-      <SignedInGate>{children}</SignedInGate>
+      <SignedInGate android={shell.platform === 'android'}>{children}</SignedInGate>
     </ReactKeycloakProvider>
   );
 }
