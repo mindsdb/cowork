@@ -543,10 +543,10 @@ input, textarea { font-family: inherit; }
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
           mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top, 24px)), linear-gradient(#000, #000);
 }
-/* Pages whose title scrolls with them sit it 12px under the titlebar
-   (PageHeader), so their fade stays inside that padding and never dims the
-   title at rest. */
-.titlebar-fade--page { --fade-top: 12px; }
+/* Pages whose title scrolls with them sit it 4px under the titlebar
+   (PageHeader), on the sidebar brand row's line, so their fade stays inside
+   that padding and never dims the title at rest. */
+.titlebar-fade--page { --fade-top: 4px; }
 .titlebar-fade {
   -webkit-mask-size: 100% 100%, 16px 100%;
           mask-size: 100% 100%, 16px 100%;
@@ -596,7 +596,7 @@ input, textarea { font-family: inherit; }
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-left: 20px;
+  padding: 0 12px 0 20px;
   overflow: hidden;
 }
 .app-titlebar.has-drawer .app-titlebar__view { padding-left: 8px; }

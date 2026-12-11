@@ -19,7 +19,8 @@ import { useTranslation } from '../../../lib/i18n';
 //
 // The trail renders into the app titlebar (<AppHeader>), so drill-down
 // crumbs sit in the same fixed row on every surface. Titles stay in the body,
-// close under the titlebar row at pane-title size (s-h2): with the titlebar
+// 4px under the titlebar row, which puts them on the line of the sidebar's
+// brand name, at pane-title size (s-h2): with the titlebar
 // above it, a 28px title and deep top padding read as a landing page rather
 // than a work surface. A trail with a title puts its crumbs in the titlebar
 // and its title, subtitle and actions in the body, like the title shape.
@@ -116,7 +117,7 @@ export function PageHeader({
   }
 
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-5 pl-8 pt-3">
+    <div className="flex flex-col gap-[18px] pr-8 pb-5 pl-8 pt-1">
       {/* Wraps the actions below the title once the title column would drop
           under 18rem, so narrow windows stack instead of crushing the title. */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">
