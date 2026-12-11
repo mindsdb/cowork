@@ -58,10 +58,14 @@ function problemText({ t, problem }: { t: TFunction; problem: Problem }): ReactN
 }
 
 /* The error line under the row, in a field error's type and color
-   (Field.tsx). The button the problem is about names it by `id`. */
+   (Field.tsx). The button the problem is about names it by `id`. The line
+   sits below the list and its warning, so each new problem scrolls it into
+   the dialog's view. */
 function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
   const { t } = useTranslation('factory');
-  return <p id={id} role="alert" className={`${ICON_LINE} text-danger-text`}>
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { line.current?.scrollIntoView?.({ block: 'nearest' }); }, [problem]);
+  return <p ref={line} id={id} role="alert" className={`${ICON_LINE} text-danger-text`}>
     <Icon of={CircleAlert} size={14} className="mt-px shrink-0" />
     {problem.action === 'save' && problem.failure.kind === 'refused' ? problemText({ t, problem }) : <span>{problemText({ t, problem })}</span>}
   </p>;

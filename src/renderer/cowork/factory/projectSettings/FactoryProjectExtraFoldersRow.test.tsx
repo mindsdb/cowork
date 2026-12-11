@@ -176,6 +176,30 @@ describe('FactoryProjectExtraFoldersRow', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  /* The line sits below the list and its warning, out of a short dialog's view. */
+  it("scrolls each refusal's line into view, a second Save's included", async () => {
+    const user = userEvent.setup();
+    const scrolled: Element[] = [];
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    try {
+      sidecar({ get: () => answer([NOTES]), put: () => refused('folder_missing', PROMPTS) });
+      pickCodeFolder.mockResolvedValue({ ok: true, path: PROMPTS });
+      render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+      await user.click(await screen.findByRole('button', { name: 'Add extra folder' }));
+      await user.click(screen.getByRole('button', { name: SAVE }));
+      const first = await screen.findByRole('alert');
+      expect(scrolled).toEqual([first]);
+      expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+
+      await user.click(screen.getByRole('button', { name: SAVE }));
+      expect(await screen.findByRole('alert')).toBeVisible();
+      expect(scrolled).toHaveLength(2);
+      expect(scrolled[1]).toBe(screen.getByRole('alert'));
+    } finally {
+      scroll.mockRestore();
+    }
+  });
+
   /* Each of Save's refusals has its own line in English, so none reads as a
      bare code or another refusal's words. */
   it.each(EXTRA_FOLDER_REFUSAL_CODES.map((code) => [code]))('words the %s refusal with the folder', async (code: ExtraFolderRefusalCode) => {
