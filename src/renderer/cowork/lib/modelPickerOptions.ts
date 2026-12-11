@@ -1,4 +1,7 @@
-import { MODEL_ROUTER_ID, isModelLocked, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
+import {
+  MODEL_ROUTER_ID, isModelLocked, isRouterModel, latestAliasIds, orderByFamily, routerModelFields,
+  routerModelsFirst, unavailableModelFields,
+} from './modelCatalog';
 import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
 import { effortLabel, effortLevelsFor, resolveEffort } from '../code/reasoning';
 import { offersBilling } from './billingLinks';
@@ -12,6 +15,8 @@ export interface ModelPickerSource {
 
 export interface ModelPickerMeta {
   modelProviders?: Record<string, string>;
+  /** Router model ids (MindsHub's `auto`); absent on older servers. */
+  routerModels?: string[];
   modelFamilies?: Record<string, string>;
   modelEnabled?: Record<string, boolean>;
   /** Why MindsHub lists a model as unavailable, id → reason. Only rows with
@@ -65,6 +70,10 @@ export interface ModelPickerOption {
   coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
+  /** The row's accessible description. */
+  description?: string;
+  /** Icon identity, over inference from the id and label. */
+  maker?: string;
   /** What the row stands for right now (Model Router: the model it will run):
       shown on the closed pill in place of the label, and beside it on the row. */
   detail?: string;
@@ -97,12 +106,14 @@ export function buildModelPickerOptions(
 ): ModelPickerOption[] {
   const {
     modelProviders = {}, modelFamilies = {}, modelEnabled = {}, modelDisabledReasons = {},
-    modelCoveredByTier = {},
+    modelCoveredByTier = {}, routerModels,
   } = modelMeta || {};
+  const routerMeta = { routerModels, modelProviders };
   const list = (models || []).filter(Boolean);
   const ids = list.map((model) => model.id);
   const byId = new Map(list.map((model) => [model.id, model]));
-  const ordered = orderByFamily(ids, modelFamilies)
+  // A router model leads, so it lists first in the MindsHub section.
+  const ordered = routerModelsFirst(orderByFamily(ids, modelFamilies), routerMeta)
     .map((id: string) => byId.get(id))
     .filter((model: ModelPickerSource | undefined): model is ModelPickerSource => Boolean(model));
   const latest = latestAliasIds(ids, modelFamilies);
@@ -121,6 +132,7 @@ export function buildModelPickerOptions(
       ...(modelCoveredByTier?.[model.id] ? { coveredByTier: modelCoveredByTier[model.id] } : {}),
       ...(latest.has(model.id) ? { note: 'latest' } : {}),
       ...(modelProviders[model.id] ? { provider: modelProviders[model.id] } : {}),
+      ...(isRouterModel(model.id, routerMeta) ? routerModelFields() : {}),
     };
   });
 }

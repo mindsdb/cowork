@@ -134,6 +134,7 @@ const SECTION_BY_MAKER = new Map(
 // `meta` maps to Other, not Open Weight: the Meta model MindsHub serves is Muse
 // Spark, which is not open weight (see the SECTIONS note above).
 const SECTION_BY_PROVIDER = new Map([
+  ['mindshub', 'mindshub'],
   ['anthropic', 'anthropic'],
   ['openai', 'openai'],
   ['gemini', 'google'],
@@ -141,6 +142,40 @@ const SECTION_BY_PROVIDER = new Map([
   ['moonshot', 'open-weight'],
   ['meta', 'other'],
 ]);
+
+// ─── Router models (MindsHub's smart router) ────────────────────────
+
+/** MindsHub's smart router: picks a model per task. Not Model Router (MODEL_ROUTER_ID). */
+export const AUTO_MODEL_ID = 'auto';
+
+/**
+ * True when `id` is a router model rather than one fixed model. `routerModels`
+ * comes from cowork-server; an older server sends none, so `auto` served by
+ * `mindshub` counts too.
+ */
+export function isRouterModel(id, { routerModels, modelProviders } = {}) {
+  if (!id) return false;
+  if (Array.isArray(routerModels) && routerModels.includes(id)) return true;
+  return id === AUTO_MODEL_ID && (modelProviders || {})[id] === 'mindshub';
+}
+
+/** `ids` without router models: for pickers that only take a fixed model. */
+export function withoutRouterModels(ids, meta = {}) {
+  return (ids || []).filter((id) => !isRouterModel(id, meta || {}));
+}
+
+/** `ids` with router models moved to the front, other order kept. */
+export function routerModelsFirst(ids, meta = {}) {
+  const list = ids || [];
+  const routers = list.filter((id) => isRouterModel(id, meta || {}));
+  return routers.length ? [...routers, ...list.filter((id) => !routers.includes(id))] : list;
+}
+
+/** Row fields for a router model: MindsHub's mark and a short description on hover. */
+export function routerModelFields() {
+  const desc = tr('auto.desc');
+  return { maker: 'mindshub', title: desc, description: desc };
+}
 
 /**
  * The picker section an option belongs under.

@@ -34,6 +34,16 @@ export interface UnavailableModelFields {
 }
 
 export const MODEL_ROUTER_ID: 'model-router';
+export const AUTO_MODEL_ID: 'auto';
+/** Where router ids come from: cowork-server's `routerModels`, else `auto` on `mindshub`. */
+export interface RouterModelMeta {
+  routerModels?: string[];
+  modelProviders?: Record<string, string>;
+}
+export function isRouterModel(id: string, meta?: RouterModelMeta): boolean;
+export function withoutRouterModels(ids: string[], meta?: RouterModelMeta): string[];
+export function routerModelsFirst(ids: string[], meta?: RouterModelMeta): string[];
+export function routerModelFields(): { maker: 'mindshub'; title: string; description: string };
 export const MODEL_RESTRICTED_REASON: 'model_restricted';
 export const RESTRICTED_MODEL_TITLE: string;
 export const ZDR_RESTRICTED_REASON: 'zdr_restricted';

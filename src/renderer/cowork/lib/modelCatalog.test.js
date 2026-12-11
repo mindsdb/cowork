@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, unavailableModelFields,
   knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
+  isRouterModel, withoutRouterModels, routerModelsFirst, routerModelFields,
 } from './modelCatalog';
 
 // The live minds-cloud catalog as of ENG-1096 (alias → MindsHub label).
@@ -442,5 +443,42 @@ describe('model_not_in_tier rows', () => {
     expect(knownModelCoveredByTier({ a: 'plus', b: 'ultra', c: null, d: 'free' })).toEqual({ a: 'plus', d: 'free' });
     expect(knownModelCoveredByTier(['plus'])).toEqual({});
     expect(knownModelCoveredByTier(null)).toEqual({});
+  });
+});
+
+describe('router models (MindsHub auto)', () => {
+  it('reads router ids from routerModels, else auto served by mindshub', () => {
+    expect(isRouterModel('auto', { routerModels: ['auto'] })).toBe(true);
+    expect(isRouterModel('smart', { routerModels: ['smart'] })).toBe(true);
+    // Older server: no routerModels.
+    expect(isRouterModel('auto', { modelProviders: { auto: 'mindshub' } })).toBe(true);
+    expect(isRouterModel('auto', { modelProviders: { auto: 'openai' } })).toBe(false);
+    expect(isRouterModel('auto', {})).toBe(false);
+    expect(isRouterModel('sonnet', { routerModels: ['auto'] })).toBe(false);
+  });
+
+  it('filters router ids out, or moves them to the front', () => {
+    const meta = { routerModels: ['auto'] };
+    expect(withoutRouterModels(['sonnet', 'auto', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
+    expect(routerModelsFirst(['sonnet', 'mindshub_air', 'auto'], meta)).toEqual(['auto', 'sonnet', 'mindshub_air']);
+    expect(routerModelsFirst(['sonnet', 'mindshub_air'], meta)).toEqual(['sonnet', 'mindshub_air']);
+  });
+
+  it('sections auto under MindsHub, ahead of the other makers', () => {
+    const groups = groupModelOptions([
+      { value: 'sonnet', label: 'Claude Sonnet 5', provider: 'anthropic' },
+      { value: 'auto', label: 'Auto', provider: 'mindshub' },
+      { value: 'mindshub_air', label: 'MindsHub Air' },
+    ]);
+    expect(groups[0].key).toBe('mindshub');
+    expect(groups[0].items.map((o) => o.value)).toEqual(['auto', 'mindshub_air']);
+  });
+
+  it('gives a router row the MindsHub mark and a description', () => {
+    expect(routerModelFields()).toEqual({
+      maker: 'mindshub',
+      title: 'Picks the best model for each task',
+      description: 'Picks the best model for each task',
+    });
   });
 });

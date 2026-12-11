@@ -140215,6 +140215,40 @@
       "text": "101880959f9a"
     }
   },
+  "projects:messages.modelCatalog.auto.desc": {
+    "de": {
+      "from": "8e66a8b3eccb",
+      "text": "6aee3c247c74"
+    },
+    "es": {
+      "from": "8e66a8b3eccb",
+      "text": "8dbae951bc08"
+    },
+    "fr": {
+      "from": "8e66a8b3eccb",
+      "text": "620958376d94"
+    },
+    "it": {
+      "from": "8e66a8b3eccb",
+      "text": "4c80edc11947"
+    },
+    "ja": {
+      "from": "8e66a8b3eccb",
+      "text": "451bc3f228b7"
+    },
+    "ko": {
+      "from": "8e66a8b3eccb",
+      "text": "b585c1def214"
+    },
+    "pt-BR": {
+      "from": "8e66a8b3eccb",
+      "text": "20ce89799b92"
+    },
+    "zh-CN": {
+      "from": "8e66a8b3eccb",
+      "text": "6551c2510693"
+    }
+  },
   "projects:messages.modelCatalog.budgetReached.tag": {
     "de": {
       "from": "691fb5a6027e",

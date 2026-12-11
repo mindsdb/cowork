@@ -304,3 +304,33 @@ describe('modelRouterDetail on a stored pin MindsHub does not serve', () => {
       .toBe('claude-opus-4-8');
   });
 });
+
+describe('buildModelPickerOptions with a router model', () => {
+  const models = [
+    { id: 'sonnet', name: 'Claude Sonnet 5' },
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'auto', name: 'Auto' },
+  ];
+
+  it('lists auto first, with the MindsHub mark and a description', () => {
+    const options = buildModelPickerOptions(models, {
+      modelProviders: { sonnet: 'anthropic', auto: 'mindshub' },
+      routerModels: ['auto'],
+    });
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet', 'mindshub_air']);
+    expect(options[0]).toEqual({
+      value: 'auto',
+      label: 'Auto',
+      provider: 'mindshub',
+      maker: 'mindshub',
+      title: 'Picks the best model for each task',
+      description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('treats auto on mindshub as a router when the server sends no routerModels', () => {
+    const options = buildModelPickerOptions(models, { modelProviders: { auto: 'mindshub' } });
+    expect(options[0]).toMatchObject({ value: 'auto', maker: 'mindshub' });
+  });
+});
