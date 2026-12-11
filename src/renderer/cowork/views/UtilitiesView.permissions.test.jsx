@@ -681,7 +681,7 @@ describe('UtilitiesView repository facts', () => {
     render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
     const card = await screen.findByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' });
     expect(card).toBeVisible();
-    expect(card.compareDocumentPosition(screen.getByText('Run the tests with uv run pytest -x.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(await screen.findByText('Run the tests with uv run pytest -x.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Facts about anton changed outside Cowork' })).toBeNull();
     const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
     expect(headings).toEqual(['Repository · cowork-server', 'Repository · anton']);

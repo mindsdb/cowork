@@ -181729,6 +181729,74 @@
       "text": "701525d634b3"
     }
   },
+  "library:memory.repository.facts": {
+    "de": {
+      "from": "3683709dabc0",
+      "text": "2ab9c916ba89"
+    },
+    "es": {
+      "from": "3683709dabc0",
+      "text": "9aa50947b331"
+    },
+    "fr": {
+      "from": "3683709dabc0",
+      "text": "4f592119d5a0"
+    },
+    "it": {
+      "from": "3683709dabc0",
+      "text": "1e8112986ae4"
+    },
+    "ja": {
+      "from": "3683709dabc0",
+      "text": "2e5355aa6fa2"
+    },
+    "ko": {
+      "from": "3683709dabc0",
+      "text": "c087c91deb49"
+    },
+    "pt-BR": {
+      "from": "3683709dabc0",
+      "text": "f973fd43d2f2"
+    },
+    "zh-CN": {
+      "from": "3683709dabc0",
+      "text": "be0d338c8578"
+    }
+  },
+  "library:memory.repository.from": {
+    "de": {
+      "from": "75857a458999",
+      "text": "2337c37f0721"
+    },
+    "es": {
+      "from": "75857a458999",
+      "text": "959a45d44e6f"
+    },
+    "fr": {
+      "from": "75857a458999",
+      "text": "b4ec6788ab04"
+    },
+    "it": {
+      "from": "75857a458999",
+      "text": "aa58b21b01d6"
+    },
+    "ja": {
+      "from": "75857a458999",
+      "text": "8492be0681ba"
+    },
+    "ko": {
+      "from": "75857a458999",
+      "text": "fa543a9d6cf3"
+    },
+    "pt-BR": {
+      "from": "75857a458999",
+      "text": "959a45d44e6f"
+    },
+    "zh-CN": {
+      "from": "75857a458999",
+      "text": "a488e93d69cc"
+    }
+  },
   "library:memory.repository.loadFailed": {
     "de": {
       "from": "34b3306e7443",
@@ -181795,6 +181863,40 @@
     "zh-CN": {
       "from": "8cbed123a4b0",
       "text": "3fdce36e4b76"
+    }
+  },
+  "library:memory.repository.origin": {
+    "de": {
+      "from": "96af7fd25aca",
+      "text": "45c49e38c3c5"
+    },
+    "es": {
+      "from": "96af7fd25aca",
+      "text": "1a1314298c46"
+    },
+    "fr": {
+      "from": "96af7fd25aca",
+      "text": "d732172a8680"
+    },
+    "it": {
+      "from": "96af7fd25aca",
+      "text": "a625a6b1b506"
+    },
+    "ja": {
+      "from": "96af7fd25aca",
+      "text": "90941da2e545"
+    },
+    "ko": {
+      "from": "96af7fd25aca",
+      "text": "9bc00a0fbdd9"
+    },
+    "pt-BR": {
+      "from": "96af7fd25aca",
+      "text": "4170c7e2482b"
+    },
+    "zh-CN": {
+      "from": "96af7fd25aca",
+      "text": "403995c09dc8"
     }
   },
   "library:memory.repository.outside": {
@@ -181897,6 +181999,40 @@
     "zh-CN": {
       "from": "2be69923391d",
       "text": "a213826d4f70"
+    }
+  },
+  "library:memory.repository.removeLabel": {
+    "de": {
+      "from": "2b98ae4b9f37",
+      "text": "924c76d92657"
+    },
+    "es": {
+      "from": "2b98ae4b9f37",
+      "text": "cb7deed9e86e"
+    },
+    "fr": {
+      "from": "2b98ae4b9f37",
+      "text": "390c02e46cfa"
+    },
+    "it": {
+      "from": "2b98ae4b9f37",
+      "text": "afa9c1e0d954"
+    },
+    "ja": {
+      "from": "2b98ae4b9f37",
+      "text": "c48857d7c671"
+    },
+    "ko": {
+      "from": "2b98ae4b9f37",
+      "text": "0ac1a6833ff6"
+    },
+    "pt-BR": {
+      "from": "2b98ae4b9f37",
+      "text": "3827fd1b1b3f"
+    },
+    "zh-CN": {
+      "from": "2b98ae4b9f37",
+      "text": "cdeba42051f4"
     }
   },
   "library:memory.reset.busy": {
@@ -204473,6 +204609,40 @@
     "zh-CN": {
       "from": "7ddb44d8a533",
       "text": "de6785d99e02"
+    }
+  },
+  "projects:messages.time.todayAt": {
+    "de": {
+      "from": "2af1d04e2898",
+      "text": "82195331ec99"
+    },
+    "es": {
+      "from": "2af1d04e2898",
+      "text": "7c271396a134"
+    },
+    "fr": {
+      "from": "2af1d04e2898",
+      "text": "d7da1560bba4"
+    },
+    "it": {
+      "from": "2af1d04e2898",
+      "text": "fa3ff541b243"
+    },
+    "ja": {
+      "from": "2af1d04e2898",
+      "text": "b32f26d3b2f7"
+    },
+    "ko": {
+      "from": "2af1d04e2898",
+      "text": "687f746d52e4"
+    },
+    "pt-BR": {
+      "from": "2af1d04e2898",
+      "text": "46840d461729"
+    },
+    "zh-CN": {
+      "from": "2af1d04e2898",
+      "text": "16e6399266e8"
     }
   },
   "projects:messages.turnError.setUpMindsHub": {
