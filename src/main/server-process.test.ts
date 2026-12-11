@@ -2880,6 +2880,44 @@ describe('app secret handoff', () => {
     }
   });
 
+  it('keeps an inherited COWORK_SHARED_HOME out of the environment of the account on the default root', async () => {
+    /* Desktop main names the shared home only to an account on its own root,
+       and the server counts that folder as Cowork data. */
+    vi.stubEnv('COWORK_SHARED_HOME', '/Users/someone');
+    const accountEnv = vi.spyOn(accountData, 'sidecarEnvForSession').mockReturnValue({});
+    try {
+      spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      const opts = vi.mocked(cp.spawn).mock.calls[0][2] as cp.SpawnOptions;
+      expect(opts.env).not.toHaveProperty('COWORK_HOME');
+      expect(opts.env).not.toHaveProperty('COWORK_SHARED_HOME');
+    } finally {
+      accountEnv.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('passes an account on its own root the shared home desktop main names, over an inherited one', async () => {
+    vi.stubEnv('COWORK_SHARED_HOME', '/Users/someone');
+    const accountEnv = vi.spyOn(accountData, 'sidecarEnvForSession').mockReturnValue({
+      COWORK_HOME: '/Users/me/.cowork/accounts/b', COWORK_SHARED_HOME: '/Users/me/.cowork',
+    });
+    try {
+      spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      const opts = vi.mocked(cp.spawn).mock.calls[0][2] as cp.SpawnOptions;
+      expect(opts.env).toHaveProperty('COWORK_HOME', '/Users/me/.cowork/accounts/b');
+      expect(opts.env).toHaveProperty('COWORK_SHARED_HOME', '/Users/me/.cowork');
+    } finally {
+      accountEnv.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("sends the stop's shutdown checkpoint with the launch's token and proof, and drops both after it", async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
