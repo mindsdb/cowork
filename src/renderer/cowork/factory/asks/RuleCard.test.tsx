@@ -194,6 +194,14 @@ it('counts the rules and the facts a receipt names', () => {
   expect(screen.getByRole('status')).toHaveTextContent(/^Rule saved\./);
 });
 
+it('draws the code spans of a saved fact as chips on the receipt, and keeps a rule as typed', () => {
+  render(<RuleCard {...props()} ask={{ ...card, state: 'answered', answered_at: new Date().toISOString(), undoAvailable: true,
+    rules: [{ ...rule, text: 'Never run `rm -rf` here.', decision: 'save' }, { ...fact, text: 'Run `make test` first.', decision: 'save' }] }} />);
+  const receipt = screen.getByRole('status');
+  expect(within(receipt).getByText('make test', { selector: 'code' })).toHaveClass('inline-code-chip');
+  expect(receipt).toHaveTextContent('Never run `rm -rf` here. (This project) · Run make test first. (Repository · cowork-server)');
+});
+
 it('keeps a rule row as it was: quote, kind and scope, with no command line', () => {
   const { container } = render(<RuleCard {...props()} ask={{ ...card, rules: [rule] }} />);
   expect(container.querySelector('blockquote')).toHaveTextContent(rule.quote!);
