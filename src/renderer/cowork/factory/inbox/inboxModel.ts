@@ -10,7 +10,7 @@
  */
 import {
   ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isOpenMemoryChange, isPageQuestion, parseAskAgentFolder, parseAskPermission, parseAskProposal,
-  RULE_KINDS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
+  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot,
 } from '../asks/types';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { SESSION_STATES, type SessionState } from '../../../../shared/factory-contract';
@@ -425,18 +425,20 @@ function ask(value: unknown): FactoryAsk {
       const rule = record(item);
       text(rule.text);
       oneOf(['profile', 'rules', 'lessons'], rule.slot);
-      oneOf(['project', 'global'], rule.scope);
+      oneOf(RULE_SCOPES, rule.scope);
       if (rule.decision != null) oneOf(['save', 'edit', 'drop'], rule.decision);
       if (rule.replaces_kind != null) oneOf(RULE_KINDS, rule.replaces_kind);
       if (rule.rule_kind != null) oneOf(RULE_KINDS, rule.rule_kind);
-      for (const key of ['quote', 'quote_turn_id', 'replaces']) optionalText(rule[key]);
+      for (const key of ['quote', 'quote_turn_id', 'replaces', 'repo', 'repo_name', 'command']) optionalText(rule[key]);
+      if (rule.evidence_seq != null) count(rule.evidence_seq);
       if (rule.quote_at != null) stamp(rule.quote_at);
     }
   }
   if (row.kind === 'memory_change' && row.memory_change != null) {
     const change = record(row.memory_change);
     oneOf(['profile', 'rules', 'lessons'], change.slot);
-    oneOf(['project', 'global', 'managed'], change.scope);
+    oneOf(MEMORY_CHANGE_SCOPES, change.scope);
+    optionalText(change.repo);
     text(change.external_version_id);
     stringFields(change, ['diff']);
     boolean(change.initial_snapshot);

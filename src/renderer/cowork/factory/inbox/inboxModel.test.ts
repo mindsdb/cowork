@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
+import type { RuleItem } from '../asks/types';
 import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import {
   agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs,
@@ -326,6 +327,28 @@ it('joins an existing outside edit when a project gains its first open item', ()
   expect(entries[0]).toMatchObject({ standing: 'idle', ruleCount: 0, asks: [] });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [{ ...open,
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
+});
+
+it('reads a repository fact on a rule card and an outside edit of a repository, open or recently saved', () => {
+  const fact: RuleItem = {
+    slot: 'lessons', text: 'Run the tests with make test.', rule_kind: null, quote: null, quote_turn_id: null,
+    scope: 'repository', repo: 'github.com/example-org/svc', repo_name: 'svc', command: 'make test', evidence_seq: 56,
+    replaces: null, learned_by_anton: false,
+  };
+  const card = ask('rule-1', { kind: 'rule_proposal', rules: [fact] });
+  const change = ask('mem-1', { kind: 'memory_change', memory_change: {
+    slot: 'lessons', scope: 'repository', repo: 'github.com/example-org/svc', external_version_id: '3', diff: '+a line',
+    initial_snapshot: false,
+  } });
+  const store = { epoch: 1, as_of_seq: 90, open_asks: [card, change], recent_rule_saves: [card], work_items: [workItem(1)] };
+  const parsed = parseInboxSnapshot(store);
+  expect(parsed.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'mem-1']);
+  expect(parsed.recent_rule_saves).toHaveLength(1);
+  expect(buildEntries(parsed)[0].hasOutsideEdit).toBe(true);
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-2', { kind: 'rule_proposal',
+    rules: [{ ...fact, evidence_seq: 'fifty-six' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
+  expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-3', { kind: 'rule_proposal',
+    rules: [{ ...fact, scope: 'team' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
 });
 
 describe("the asks only a Claude Code agent's Terminal shows", () => {

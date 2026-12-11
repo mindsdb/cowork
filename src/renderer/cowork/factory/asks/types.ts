@@ -88,10 +88,17 @@ export interface RuleItem {
   decision?: 'save' | 'edit' | 'drop' | null;
 }
 
-/** The bounded card body from the sidecar. See the change reads the complete diff for this version. */
+/** Whose memory an outside edit changed. `repository` is one repository's facts. */
+export const MEMORY_CHANGE_SCOPES = ['global', 'project', 'managed', 'repository'] as const;
+export type MemoryChangeScope = typeof MEMORY_CHANGE_SCOPES[number];
+
+/** The bounded card body from the sidecar. See the change reads the complete diff for this version.
+    Mirrored in cowork-server's cowork/factory/ask_records.py as MemoryChange. */
 export interface MemoryChange {
   slot: RuleItem['slot'];
-  scope: 'global' | 'project' | 'managed';
+  scope: MemoryChangeScope;
+  /** The repository whose facts changed, such as "github.com/mindsdb/cowork-server"; the repository scope only. */
+  repo?: string | null;
   external_version_id: string;
   diff: string;
   initial_snapshot: boolean;
