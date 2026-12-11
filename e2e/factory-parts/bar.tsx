@@ -16,7 +16,11 @@ export function Bar({ width, query, split }: { width: number; query: string; spl
   const panes = useWorkspacePanes('fixture');
   useEffect(() => {
     panes.open({ kind: 'agent', id: 'a', title: 'Review' });
-    if (split) panes.open({ kind: 'agent', id: 'b', title: 'Review' }, { otherPane: true });
+    /* The right pane gets a step before the agent too, so its Back is on, as the boards draw it. */
+    if (split) {
+      panes.open({ kind: 'page', id: 'p', title: 'Plan' }, { otherPane: true });
+      panes.open({ kind: 'agent', id: 'b', title: 'Review' });
+    }
     document.body.setAttribute('data-ready', '1');
     // Opens once, on the first draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps

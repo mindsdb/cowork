@@ -2,7 +2,7 @@
    measure each one and a screenshot can sit beside its board. */
 import React from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { Bot, GitPullRequest, SquareTerminal } from 'lucide-react';
+import { Bot, GitPullRequest, Terminal } from 'lucide-react';
 import { WORK_KINDS } from '../../src/shared/factory-contract';
 import {
   AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, LibraryKindChip, PartTime, PillsRow, PropertyChip,
@@ -41,12 +41,12 @@ function List() {
             <AttentionChip key="q" count={1} />, <PropertyChip key="p" icon={GitPullRequest}>PR #812</PropertyChip>]}
           time={<PartTime kind="waiting" value="34 min" />} />
         <DenseRow state="needs_you" name="Build" context="Add retry to the sync job"
-          chips={[<PropertyChip key="h" icon={SquareTerminal}>Claude Code · Opus 5.5</PropertyChip>,
+          chips={[<PropertyChip key="h" icon={Terminal}>Claude Code · Opus 5.5</PropertyChip>,
             <EffortChip key="e" harness="claude_code" level="xhigh" />, <UltracodeChip key="u" harness="claude_code" on />,
             <AttentionChip key="q" count={1} />]}
           time={<PartTime kind="waiting" value="2 min" />} />
         <DenseRow state="idle" name="Ask about retry limits" context="Add retry to the sync job"
-          chips={[<PropertyChip key="h" icon={SquareTerminal}>Anton · Sonnet 5.5</PropertyChip>,
+          chips={[<PropertyChip key="h" icon={Terminal}>Anton · Sonnet 5.5</PropertyChip>,
             <EffortChip key="e" harness="anton" level="high" />, <AccessChip key="m" harness="anton" mode="full_access" />]}
           time={<PartTime kind="idle" value="3 h" />} />
       </div>
@@ -54,7 +54,7 @@ function List() {
         onToggle={() => folds.toggle('working')} controls="rows-working" />
       <div id="rows-working" hidden={folds.isFolded('working')}>
         <DenseRow state="working" name="Review" context="Speed up the test suite"
-          chips={[<PropertyChip key="h" icon={SquareTerminal}>Codex · GPT-6.1 Sol</PropertyChip>,
+          chips={[<PropertyChip key="h" icon={Terminal}>Codex · GPT-6.1 Sol</PropertyChip>,
             <EffortChip key="e" harness="codex_engine" level="high" />, <AccessChip key="m" harness="codex_engine" mode="full_access" />]}
           time={<PartTime kind="running" value="49 min" />} />
       </div>
@@ -87,7 +87,7 @@ export function Gallery() {
       </Section>
       <Section id="chips" title="Property, tinted and access chips">
         <div style={wrap}>
-          <PropertyChip icon={SquareTerminal}>Claude Code · Opus 5.5</PropertyChip>
+          <PropertyChip icon={Terminal}>Claude Code · Opus 5.5</PropertyChip>
           <PropertyChip icon={GitPullRequest}>PR #812</PropertyChip>
           <PropertyChip icon={Bot}>3 agents</PropertyChip>
           <AttentionChip count={1} />
