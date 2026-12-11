@@ -1544,7 +1544,7 @@ Installers are built on GitHub-hosted runners (required for Apple notarization a
 
 ### S3 layout
 
-The bucket is **`anton-installer`** in `us-east-1`. It is **private** — no public reads, no public ACLs. Everything is served through CloudFront. AWS credentials come from the `github-cowork-installer` IAM role, which the upload job assumes over GitHub OIDC (not GitHub secrets). The role has `s3:ListBucket` and `s3:GetBucketLocation` on `arn:aws:s3:::anton-installer`, and `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*`, from `templates/eks-oidc-roles/github-cowork-installer.tf` in the `mindsdb/terraform` repo. Only pull request jobs and jobs on `staging` or `main` of this repository may assume it.
+The bucket is **`anton-installer`** in `us-east-1`. It is **private** — no public reads, no public ACLs. Everything is served through CloudFront. AWS credentials come from one of two IAM roles, which the upload job assumes over GitHub OIDC (not GitHub secrets), both from `templates/eks-oidc-roles/github-cowork-installer.tf` in the `mindsdb/terraform` repo. `github-cowork-installer` has `s3:ListBucket` and `s3:GetBucketLocation` on `arn:aws:s3:::anton-installer`, and `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*`; only jobs on `staging` or `main` of this repository may assume it. `github-cowork-installer-preview` has `s3:GetBucketLocation` on the bucket, and `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/mindshub-cowork/*/previews/*`; only pull request jobs of this repository may assume it.
 
 ```
 s3://anton-installer/
@@ -1708,7 +1708,7 @@ To replay the unsigned-app regression, run the Windows setup smoke manually with
 
 OTA UI publishing: `RELEASES_TOKEN` (fine-grained PAT scoped to `mindsdb/antontron-releases`), and `UI_SIGNING_KEY`, an environment secret of `ui-signing` only (the PKCS#8 PEM of the Ed25519 key whose public half is in `src/main/ui-release-public-key.ts`)
 
-> **No AWS secrets.** The upload job assumes the `github-cowork-installer` role over GitHub OIDC. The role needs `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*` — `GetObject` as well as `PutObject`, because the publish path reads a key back to check whether it already holds these bytes, and copies the versioned key onto the alias server-side.
+> **No AWS secrets.** A release upload job assumes the `github-cowork-installer` role over GitHub OIDC (a preview assumes `github-cowork-installer-preview`, held to `previews/`). The release role needs `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*` — `GetObject` as well as `PutObject`, because the publish path reads a key back to check whether it already holds these bytes, and copies the versioned key onto the alias server-side.
 
 ### OTA UI publishing setup
 
