@@ -288,22 +288,57 @@ describe("the voice call's button through App", () => {
     expect(peer.channel.sent).toContainEqual({ type: 'session.close' });
   });
 
-  it('brings voice back when the 65 s read fails and a retry says ZDR is off', async () => {
+  // A recommended-models answer with a model list, so the empty-list retry doesn't add reads.
+  const withModels = (routing) => ({ recommendedModels: { 'minds-cloud': ['opus-5-5'] }, routing });
+  const OFF_READ = withModels({ mode: 'jev', zdr: false, zdrState: 'off' });
+
+  it('brings voice back when the 65 s read fails and the retry 30 s later says ZDR is off', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
     spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
-    fetchRecommendedModels.mockReset().mockResolvedValue({ routing: { mode: 'jev', zdr: false, zdrState: 'off' } });
+    fetchRecommendedModels.mockReset().mockResolvedValue(OFF_READ);
     await openHomeComposer(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
     await waitFor(() => expect(callButton()).not.toBeNull());
 
     await act(async () => { noteZdrRefusal({ code: 'zdr_restricted' }); });
     await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
     expect(callButton()).toBeNull();
+    const before = fetchRecommendedModels.mock.calls.length;
 
     fetchRecommendedModels.mockResolvedValueOnce(null);
     await act(async () => { await vi.advanceTimersByTimeAsync(65_000); });
+    expect(fetchRecommendedModels.mock.calls.length).toBe(before + 1);
+    expect(fetchRecommendedModels).toHaveBeenLastCalledWith({ refresh: true, scope: 'minds' });
     expect(callButton()).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(fetchRecommendedModels.mock.calls.length).toBe(before + 2);
+    await waitFor(() => expect(callButton()).not.toBeNull());
+  });
+
+  it("an older refusal's failed re-check doesn't cancel a newer refusal's", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    fetchRecommendedModels.mockReset().mockResolvedValue(OFF_READ);
+    await openHomeComposer(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+    await waitFor(() => expect(callButton()).not.toBeNull());
+
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted' }); });
+    // The first refusal's 65 s re-check is still out when a second refusal comes.
+    let failFirst;
+    fetchRecommendedModels.mockImplementationOnce(() => new Promise((resolve) => { failFirst = () => resolve(null); }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(65_500); });
+    expect(failFirst).toBeTypeOf('function');
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    const before = fetchRecommendedModels.mock.calls.length;
+
+    await act(async () => { failFirst(); await vi.advanceTimersByTimeAsync(55_000); });
+    // No retry from the stale one (it would have come 30 s after it failed).
+    expect(fetchRecommendedModels.mock.calls.length).toBe(before);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    // The second refusal's own re-check, 65 s after it.
+    expect(fetchRecommendedModels.mock.calls.length).toBe(before + 1);
     await waitFor(() => expect(callButton()).not.toBeNull());
   });
 

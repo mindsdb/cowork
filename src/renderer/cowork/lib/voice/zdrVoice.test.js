@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ZDR_CACHE_MS, ZDR_RECHECK_RETRY_MS, ZDR_RECHECK_TRIES, bindZdrLatch, isVoiceZdrOff, isZdrRefusal, latchZdr, nextZdrRecheck, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, releaseZdrLatch,
-  setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice,
+  ZDR_CACHE_MS, ZDR_RECHECK_RETRY_MS, ZDR_RECHECK_TRIES, ZDR_RECHECK_MS, bindZdrLatch, isVoiceZdrOff, isZdrRefusal, latchZdr, nextZdrRecheck, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, releaseZdrLatch,
+  setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRecheckWait, zdrRefusalNotice,
 } from './zdrVoice';
 
 const ON = { mode: 'off', zdr: true, zdrState: 'on' };
@@ -105,7 +105,7 @@ describe('the ZDR latch', () => {
     expect(zdrLatchHolds(early, 'signed-out')).toBe(true);
     expect(bindZdrLatch(early, 'signed-out')).toBe(early);
     const bound = bindZdrLatch(early, 'u1:org1');
-    expect(bound).toEqual({ scope: 'u1:org1', refusedAt: 1000 });
+    expect(bound).toEqual({ scope: 'u1:org1', refusedAt: 1000, onSeenAt: null });
     expect(zdrLatchHolds(bound, 'u1:org2')).toBe(false);
     expect(bindZdrLatch(latch, 'u2:org9')).toBe(latch);
   });
@@ -121,9 +121,15 @@ describe('the ZDR latch', () => {
     expect(releaseZdrLatch(latch, { mode: 'jev' }, later, 'u1:org1')).toBeNull();
   });
 
-  it('lets go as soon as any read knows ZDR is on: settings hide voice from there', () => {
-    expect(releaseZdrLatch(latch, { zdr: true, zdrState: 'on' }, 1500, 'u1:org1')).toBeNull();
-    expect(releaseZdrLatch(latch, { zdr: true }, 1500, 'u1:org1')).toBeNull();
+  it('once a read knows ZDR is on, lifts only on an off read that started after it, with no cache wait', () => {
+    const seen = releaseZdrLatch(latch, { zdr: true, zdrState: 'on' }, 2000, 'u1:org1');
+    expect(seen).toEqual({ ...latch, onSeenAt: 2000 });
+    expect(releaseZdrLatch(seen, { zdr: true }, 1800, 'u1:org1')).toBe(seen);
+    expect(releaseZdrLatch(seen, { zdr: true }, 2600, 'u1:org1')).toEqual({ ...latch, onSeenAt: 2600 });
+    // An older read (an app data refresh or a save started before) landing late keeps it.
+    expect(releaseZdrLatch(seen, off, 1500, 'u1:org1')).toBe(seen);
+    expect(releaseZdrLatch(seen, off, 2000, 'u1:org1')).toBe(seen);
+    expect(releaseZdrLatch(seen, off, 2001, 'u1:org1')).toBeNull();
   });
 
   it('keeps holding on an unreadable state, no routing, or another account', () => {
@@ -131,6 +137,19 @@ describe('the ZDR latch', () => {
     expect(releaseZdrLatch(latch, null, later, 'u1:org1')).toBe(latch);
     expect(releaseZdrLatch(latch, off, later, 'u2:org2')).toBe(latch);
     expect(releaseZdrLatch(null, off, later, 'u1:org1')).toBeNull();
+  });
+});
+
+describe('zdrRecheckWait', () => {
+  it('waits out the rest of the cache for a read that came too early', () => {
+    const latch = latchZdr('u1:org1', 1000);
+    expect(zdrRecheckWait(latch, 31_000)).toBe(1000 + ZDR_RECHECK_MS - 31_000);
+    expect(zdrRecheckWait(latch, 1000 + ZDR_RECHECK_MS + 5)).toBe(0);
+  });
+
+  it('waits on nothing with no latch, or once ZDR was seen on', () => {
+    expect(zdrRecheckWait(null, 5000)).toBe(0);
+    expect(zdrRecheckWait({ ...latchZdr('u1:org1', 1000), onSeenAt: 2000 }, 5000)).toBe(0);
   });
 });
 

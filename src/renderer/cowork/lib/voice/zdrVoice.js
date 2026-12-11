@@ -37,13 +37,13 @@ export function zdrRefusalNotice(failure, fallback) {
   return (failure?.voice && failure.message) || fallback;
 }
 
-/* After a refusal, voice stays hidden for this account and org (`scope`) until a read reports ZDR on
-   (settings then hide it) or a read that started once the server's cache expired says it's off.
-   A refusal before the account is known holds for the first account that loads. */
+/* After a refusal, voice stays hidden for this account and org (`scope`) until a read says ZDR is off:
+   one that started after a read that knew ZDR was on (`onSeenAt`), or else once the server's cache
+   expired. A refusal before the account is known holds for the first account that loads. */
 const unbound = (scope) => !scope || scope === 'signed-out';
 
 export function latchZdr(scope, now) {
-  return { scope: unbound(scope) ? null : scope, refusedAt: now };
+  return { scope: unbound(scope) ? null : scope, refusedAt: now, onSeenAt: null };
 }
 
 /** Ties a latch made before the account was known to the first account that loads. */
@@ -56,13 +56,23 @@ export function zdrLatchHolds(latch, scope) {
 }
 
 /** The latch after a settings read for `scope` that started at `readStartedAt` and reported `routing`.
-    No `zdr` (nothing runs on MindsHub) counts as off. */
+    No `zdr` (nothing runs on MindsHub) counts as off; an older read landing late never lifts it. */
 export function releaseZdrLatch(latch, routing, readStartedAt, scope) {
   if (!latch || !routing || typeof routing !== 'object') return latch;
   if (!zdrLatchHolds(latch, scope)) return latch;
-  if (zdrKnownOn(routing)) return null;
+  if (zdrKnownOn(routing)) {
+    return latch.onSeenAt !== null && latch.onSeenAt >= readStartedAt ? latch : { ...latch, onSeenAt: readStartedAt };
+  }
   if (jevOffForZdr(routing)) return latch;
+  if (latch.onSeenAt !== null) return readStartedAt > latch.onSeenAt ? null : latch;
   return readStartedAt >= latch.refusedAt + ZDR_CACHE_MS ? null : latch;
+}
+
+/** How long to wait to read again when a latch still holds after a read that came too early
+    (before the server's cache expired); 0 when it isn't waiting on that. */
+export function zdrRecheckWait(latch, now) {
+  if (!latch || latch.onSeenAt !== null) return 0;
+  return Math.max(0, latch.refusedAt + ZDR_RECHECK_MS - now);
 }
 
 // A re-check that couldn't read settings tries again, a few times, a little later each time.
