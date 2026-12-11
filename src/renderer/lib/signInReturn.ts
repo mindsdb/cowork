@@ -23,13 +23,17 @@ export function signInRedirectUri(loc: Loc = window.location): string {
   return `${loc.protocol}//${loc.host}/`;
 }
 
-/** A same-site absolute path; anything else could leave the site. */
+const PROBE_ORIGIN = 'https://return-path.invalid';
+
+/** A same-site absolute path; anything else could leave the site. Parsed the
+ * way the address bar parses it, so a tab or backslash can't name a host. */
 function isReturnPath(path: unknown): path is string {
-  return typeof path === 'string'
-    && path.length <= MAX_PATH_LENGTH
-    && path.startsWith('/')
-    && !path.startsWith('//')
-    && !path.startsWith('/\\');
+  if (typeof path !== 'string' || path.length > MAX_PATH_LENGTH || !path.startsWith('/')) return false;
+  try {
+    return new URL(path, PROBE_ORIGIN).origin === PROBE_ORIGIN;
+  } catch {
+    return false;
+  }
 }
 
 /** A Keycloak callback fragment: `state` plus `code` or `error`. */

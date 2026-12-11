@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { prepareSignInReturn, rememberSignInReturnPath, signInRedirectUri } from './signInReturn';
 
@@ -75,10 +75,17 @@ describe('prepareSignInReturn', () => {
   });
 
   it('never restores a path that could leave the site', () => {
-    for (const path of ['//evil.example/x', '/\\evil.example', 'https://evil.example/']) {
+    // The URL parser drops tabs and newlines, so `/\t/evil.example` reads as `//evil.example`.
+    for (const path of ['//evil.example/x', '/\\evil.example', 'https://evil.example/', '/\t/evil.example', '/\n/evil.example']) {
       store.setItem('anton.signInReturnPath', JSON.stringify({ path, at: NOW }));
-      prepareSignInReturn(at(`/${callback}`), store, NOW);
-      expect(window.location.pathname).toBe('/');
+      const loc = at(`/${callback}`);
+      const replace = vi.spyOn(window.history, 'replaceState');
+      try {
+        prepareSignInReturn(loc, store, NOW);
+        expect(replace, path).not.toHaveBeenCalled();
+      } finally {
+        replace.mockRestore();
+      }
     }
   });
 

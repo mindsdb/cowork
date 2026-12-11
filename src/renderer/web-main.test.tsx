@@ -27,6 +27,7 @@ const rendered = {
   completionAtProvider: null as string | null,
   app: false,
   finishPage: false,
+  oauthFinishPage: false,
   identityRequired: false,
   identityToken: null as string | null,
   identityReadyAtApp: false,
@@ -78,6 +79,13 @@ vi.mock('./App', () => ({
 vi.mock('./cowork/components/connector/CustomMcpFinishPage', () => ({
   default: () => {
     rendered.finishPage = true;
+    return null;
+  },
+}));
+
+vi.mock('./cowork/components/connector/OAuthFinishPage', () => ({
+  default: () => {
+    rendered.oauthFinishPage = true;
     return null;
   },
 }));
@@ -150,6 +158,7 @@ async function renderOnHost(hostname: string, search = '', pathname = '/', hash 
   rendered.completionAtProvider = null;
   rendered.app = false;
   rendered.finishPage = false;
+  rendered.oauthFinishPage = false;
   rendered.identityRequired = false;
   rendered.identityToken = null;
   rendered.identityReadyAtApp = false;
@@ -379,6 +388,28 @@ describe('web-main console handoff', () => {
     expect(JSON.parse(r.completionAtProvider ?? 'null')).toMatchObject({ id });
     expect(r.finishPage).toBe(true);
     expect(r.app).toBe(false);
+  });
+
+  it.each([
+    ['custom MCP', '/custom-mcp/finish'],
+    ['connector', '/oauth/finish'],
+  ])("shows a %s sign-in pop-up its finish page when Keycloak returns it to the root", async (_, finishPath) => {
+    const id = 'A'.repeat(43);
+    await renderOnHost('cowork.mindshub.ai', '', finishPath, `#${id}`);
+
+    // The real replaceState moves the address bar; the stand-in location follows it.
+    const replace = vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => {
+      const next = new URL(String(url), 'https://cowork.mindshub.ai');
+      Object.assign(window.location, { pathname: next.pathname, search: next.search, hash: next.hash });
+    });
+    try {
+      const r = await renderOnHost('cowork.mindshub.ai', '', '/', '#state=s1&session_state=x&code=c1');
+      expect(window.location.pathname).toBe(finishPath);
+      expect(r.app).toBe(false);
+      expect(finishPath === '/custom-mcp/finish' ? r.finishPage : r.oauthFinishPage).toBe(true);
+    } finally {
+      replace.mockRestore();
+    }
   });
 
   it('saves nothing for an ordinary visit', async () => {

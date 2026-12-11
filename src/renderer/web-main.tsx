@@ -101,6 +101,17 @@ captureSignupWelcome();
 // And a sign-in's one-time id, carried in the fragment.
 captureCustomMcpCompletion();
 captureOAuthCompletion();
+
+// Legacy per-user host (cw-<id>): canonical `cowork.*` and localhost dev are
+// unaffected — see the TRANSITION EXCEPTION note above and lib/legacyHost.ts.
+const legacyTenant = isLegacyTenantHost(window.location.hostname);
+// Match App.tsx's development-only Code fixture bypass. Keeping this outside
+// production builds gives visual QA a browser-renderable surface without ever
+// weakening the canonical web app's Keycloak gate.
+const codeFixture = import.meta.env.DEV && new URLSearchParams(window.location.search).has('codeFixture');
+// Before choosing the page: a sign-in pop-up comes back from Keycloak on the
+// root, and only the restored path says it is a finish page.
+if (!legacyTenant && !codeFixture && !mobileShell) prepareSignInReturn();
 // A sign-in pop-up shows only its completion page, never the app.
 const page = isCustomMcpFinishPage() ? <CustomMcpFinishPage />
   : isOAuthFinishPage() ? <OAuthFinishPage /> : <App />;
@@ -110,15 +121,7 @@ const cleanRedirectUri = signInRedirectUri();
 // screen through the system browser sheet (MobileShellRoot, lib/mobileAuth.ts).
 const initOptions = keycloakInitOptions(cleanRedirectUri, mobileShellAdapter);
 
-// Legacy per-user host (cw-<id>): canonical `cowork.*` and localhost dev are
-// unaffected — see the TRANSITION EXCEPTION note above and lib/legacyHost.ts.
-const legacyTenant = isLegacyTenantHost(window.location.hostname);
-// Match App.tsx's development-only Code fixture bypass. Keeping this outside
-// production builds gives visual QA a browser-renderable surface without ever
-// weakening the canonical web app's Keycloak gate.
-const codeFixture = import.meta.env.DEV && new URLSearchParams(window.location.search).has('codeFixture');
 if (!legacyTenant && !codeFixture) requireWebOrganizationCacheIdentity();
-if (!legacyTenant && !codeFixture && !mobileShell) prepareSignInReturn();
 
 function bindOrganizationCacheTokens(tokens: { token?: string }) {
   // Before the pin below lets the app write this account's caches, which are
