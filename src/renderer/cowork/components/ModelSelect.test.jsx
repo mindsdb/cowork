@@ -635,3 +635,31 @@ describe('ModelSelect — reasoning-effort footer (ENG-1940)', () => {
     expect(screen.getByRole('combobox')).toHaveTextContent('Claude Sonnet 5');
   });
 });
+
+describe('ModelSelect: the Auto router row', () => {
+  const options = buildModelPickerOptions([
+    { id: 'sonnet', name: 'Claude Sonnet 5' },
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'auto', name: 'Auto' },
+  ], { modelProviders: { sonnet: 'anthropic', auto: 'mindshub' }, routerModels: ['auto'] });
+
+  it('lists Auto first under MindsHub, described on hover and to screen readers', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="sonnet" options={options} />);
+    await user.click(screen.getByRole('combobox'));
+    const row = screen.getAllByRole('option')[0];
+    expect(row).toHaveTextContent('Auto');
+    expect(row).toHaveAttribute('title', 'Picks the best model for each task');
+    expect(row).toHaveAttribute('aria-description', 'Picks the best model for each task');
+  });
+
+  it('shows the MindsHub mark on the trigger and no effort footer', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial="auto" options={options} modelEfforts={{ sonnet: { efforts: ['low', 'high'] } }} />);
+    // The mindshub mark is the one wider than tall (see the aspect-ratio test above).
+    const svg = screen.getByRole('combobox').querySelector('svg');
+    expect(Number(svg.getAttribute('height'))).toBeLessThan(15);
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.queryByText('Effort')).not.toBeInTheDocument();
+  });
+});

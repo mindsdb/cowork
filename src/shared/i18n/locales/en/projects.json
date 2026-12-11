@@ -552,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {is restricted} budget {is over budget} unavailable {is unavailable} other {needs credits}}"
       },
       "operatorDefault": "Operator default",
+      "auto": {
+        "desc": "Picks the best model for each task"
+      },
       "restricted": {
         "title": "An admin in your organization restricted this model.",
         "tag": "Restricted"

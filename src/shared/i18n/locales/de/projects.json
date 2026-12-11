@@ -552,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {ist eingeschränkt} budget {hat das Budget überschritten} unavailable {ist nicht verfügbar} other {braucht Guthaben}}"
       },
       "operatorDefault": "Standard des Betreibers",
+      "auto": {
+        "desc": "Wählt für jede Aufgabe das beste Modell"
+      },
       "restricted": {
         "title": "Ein Administrator Ihrer Organisation hat dieses Modell eingeschränkt.",
         "tag": "Eingeschränkt"

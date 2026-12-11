@@ -552,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {è limitato} budget {ha superato il budget} unavailable {non è disponibile} other {richiede crediti}}"
       },
       "operatorDefault": "Predefinito dell’operatore",
+      "auto": {
+        "desc": "Sceglie il modello migliore per ogni attività"
+      },
       "restricted": {
         "title": "Un amministratore della tua organizzazione ha limitato questo modello.",
         "tag": "Limitato"

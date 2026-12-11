@@ -552,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {は制限されています} budget {は予算を超えています} unavailable {は利用できません} other {にはクレジットが必要です}}"
       },
       "operatorDefault": "運営者のデフォルト",
+      "auto": {
+        "desc": "タスクごとに最適なモデルを選びます"
+      },
       "restricted": {
         "title": "組織の管理者がこのモデルを制限しています。",
         "tag": "制限あり"

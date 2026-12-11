@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, splitRouterOptions, withModelPickerFallback } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -223,6 +223,21 @@ describe('modelRouterDetail', () => {
     expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: true } })?.warning).toBe(false);
   });
 
+  it('never names a router model as the one that answers', () => {
+    const auto = { id: 'auto', name: 'Auto' };
+    const enabled = { [auto.id]: true, [astra.id]: false, [air.id]: true };
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, routerModels: [auto.id],
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    // An older server sends no routerModels: auto on mindshub still counts.
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, modelProviders: { [auto.id]: 'mindshub' },
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: { [auto.id]: true, [astra.id]: false }, routerModels: [auto.id],
+    })).toBe('GPT-6 Astra · Needs credits');
+  });
+
   it('never names an image model as the one that answers', () => {
     expect(modelRouterDetail(models, {
       planningModel: astra.id, modelEnabled: { 'gpt-image-2': true, [astra.id]: false },
@@ -302,5 +317,44 @@ describe('modelRouterDetail on a stored pin MindsHub does not serve', () => {
     })).toBe('claude-opus-4-8');
     expect(modelRouterDetail(models, { ...minds, planningModel: 'claude-opus-4-8', modelEnabled: {} }))
       .toBe('claude-opus-4-8');
+  });
+});
+
+describe('buildModelPickerOptions with a router model', () => {
+  const models = [
+    { id: 'sonnet', name: 'Claude Sonnet 5' },
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'auto', name: 'Auto' },
+  ];
+
+  it('lists auto first, with the MindsHub mark and a description', () => {
+    const options = buildModelPickerOptions(models, {
+      modelProviders: { sonnet: 'anthropic', auto: 'mindshub' },
+      routerModels: ['auto'],
+    });
+    expect(options.map((o) => o.value)).toEqual(['auto', 'sonnet', 'mindshub_air']);
+    expect(options[0]).toEqual({
+      value: 'auto',
+      label: 'Auto',
+      provider: 'mindshub',
+      maker: 'mindshub',
+      title: 'Picks the best model for each task',
+      description: 'Picks the best model for each task',
+    });
+    expect(options[1]).not.toHaveProperty('description');
+  });
+
+  it('treats auto on mindshub as a router when the server sends no routerModels', () => {
+    const options = buildModelPickerOptions(models, { modelProviders: { auto: 'mindshub' } });
+    expect(options[0]).toMatchObject({ value: 'auto', maker: 'mindshub' });
+  });
+});
+
+describe('splitRouterOptions', () => {
+  it('separates router rows from the rest, keeping order', () => {
+    const options = [{ value: 'auto' }, { value: 'sonnet' }, { value: 'air' }];
+    expect(splitRouterOptions(options, { routerModels: ['auto'] }))
+      .toEqual([[{ value: 'auto' }], [{ value: 'sonnet' }, { value: 'air' }]]);
+    expect(splitRouterOptions(options, {})).toEqual([[], options]);
   });
 });

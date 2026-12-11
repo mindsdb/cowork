@@ -552,6 +552,9 @@
         "fallback": "{running} · {model} {reason, select, restricted {已受限} budget {已超出预算} unavailable {不可用} other {需要积分}}"
       },
       "operatorDefault": "运营方默认",
+      "auto": {
+        "desc": "为每个任务选择最合适的模型"
+      },
       "restricted": {
         "title": "你所在组织的管理员限制了此模型。",
         "tag": "受限"

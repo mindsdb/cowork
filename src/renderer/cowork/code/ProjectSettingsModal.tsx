@@ -12,6 +12,7 @@ import Input, { Textarea } from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import type { ConnectorConnection } from '../api';
+import { withoutRouterModels } from '../lib/modelCatalog';
 import {
   buildModelPickerOptions,
   withModelPickerFallback,
@@ -247,7 +248,8 @@ export function ProjectSettingsModal({
   }, [codingCatalog.loadModels, codingCatalog.revision, open, projectEngineId]);
 
   const engines = codingCatalog.engines;
-  const engineModelIds = codingCatalog.modelIds(projectEngineId) || [];
+  // A router (Auto) picks a model per request; Code runs one coding model.
+  const engineModelIds = withoutRouterModels(codingCatalog.modelIds(projectEngineId) || [], modelMeta);
   const projectModel = engineModelIds.length
     ? preferredCodingModel(projectModelChoice, engineModelIds, defaultModel)
     : projectModelChoice;

@@ -110,9 +110,9 @@ export const MINDSHUB_AIR_MODEL_ID = 'mindshub_air';
 /**
  * MindsHub's own models, by id.
  *
- * Keyed on id rather than inferred from the name because auth cannot tell us:
- * `mindshub` is not a member of the policy's `provider` enum, so no value of that
- * field ever means "this one is ours". Adding a branded model here is a deliberate
+ * Keyed on id rather than inferred from the name because auth rarely tells us:
+ * only a router row (Auto) is listed under provider `mindshub`; a branded alias
+ * like Air is listed under the provider that serves it. Adding a branded model here is a deliberate
  * one-line edit; the alternative — matching our name against the id and label — is
  * a rule that silently stops working the day a branded model isn't named after us.
  */
@@ -134,6 +134,7 @@ const SECTION_BY_MAKER = new Map(
 // `meta` maps to Other, not Open Weight: the Meta model MindsHub serves is Muse
 // Spark, which is not open weight (see the SECTIONS note above).
 const SECTION_BY_PROVIDER = new Map([
+  ['mindshub', 'mindshub'],
   ['anthropic', 'anthropic'],
   ['openai', 'openai'],
   ['gemini', 'google'],
@@ -141,6 +142,45 @@ const SECTION_BY_PROVIDER = new Map([
   ['moonshot', 'open-weight'],
   ['meta', 'other'],
 ]);
+
+// ─── Router models (MindsHub's smart router) ────────────────────────
+
+/** MindsHub's smart router: picks a model per task. Not Model Router (MODEL_ROUTER_ID). */
+export const AUTO_MODEL_ID = 'auto';
+
+/**
+ * True when `id` is a router model rather than one fixed model. `routerModels`
+ * comes from cowork-server; an older server sends none, so `auto` served by
+ * `mindshub` counts too.
+ */
+export function isRouterModel(id, { routerModels, modelProviders } = {}) {
+  if (!id) return false;
+  if (Array.isArray(routerModels) && routerModels.includes(id)) return true;
+  return id === AUTO_MODEL_ID && (modelProviders || {})[id] === 'mindshub';
+}
+
+/** `ids` without router models: for pickers that only take a fixed model. */
+export function withoutRouterModels(ids, meta = {}) {
+  return (ids || []).filter((id) => !isRouterModel(id, meta || {}));
+}
+
+/** `models` ({ id }) without router models: Code's catalog, which runs one fixed model. */
+export function withoutRouterModelEntries(models, meta = {}) {
+  return (models || []).filter((model) => !isRouterModel(model?.id, meta || {}));
+}
+
+/** `ids` with router models moved to the front, other order kept. */
+export function routerModelsFirst(ids, meta = {}) {
+  const list = ids || [];
+  const routers = list.filter((id) => isRouterModel(id, meta || {}));
+  return routers.length ? [...routers, ...list.filter((id) => !routers.includes(id))] : list;
+}
+
+/** Row fields for a router model: MindsHub's mark and a short description on hover. */
+export function routerModelFields() {
+  const desc = tr('auto.desc');
+  return { maker: 'mindshub', title: desc, description: desc };
+}
 
 /**
  * The picker section an option belongs under.

@@ -257,6 +257,7 @@ export function Combobox({
                         key={item.value}
                         value={item}
                         disabled={item.disabled}
+                        aria-description={item.description}
                         title={item.title ?? (typeof item.label === 'string' ? (item.note ? `${item.label} (${item.note})` : item.label) : undefined)}
                         className={cn(
                           'grid items-center gap-[6px]',
