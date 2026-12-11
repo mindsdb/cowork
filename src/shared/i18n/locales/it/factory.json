@@ -433,6 +433,7 @@
     "git": "Scegli una cartella esterna a una copia di lavoro Git. Al suo interno, un worktree apparirebbe come un insieme di nuovi file nella copia.",
     "unwritable": "Cowork non può scrivere in questa cartella. Scegli una cartella di tua proprietà.",
     "overlap": "Scegli una cartella per i worktree separata dalle cartelle aggiuntive del progetto.",
+    "library": "Scegli una cartella per i worktree esterna alla cartella della libreria di ogni progetto.",
     "readFailed": "Impossibile leggere la cartella dei worktree.",
     "saveFailed": "Impossibile salvare la cartella dei worktree. Riprova.",
     "pickFailed": "Impossibile aprire la finestra di selezione della cartella.",

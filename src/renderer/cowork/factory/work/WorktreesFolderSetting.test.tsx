@@ -74,6 +74,7 @@ it.each([
   ['worktrees_folder_git', 'Choose a folder outside a Git checkout. A worktree there shows up as new files in that checkout.'],
   ['worktrees_folder_unwritable', 'Cowork can’t write to this folder. Choose a folder you own.'],
   ['worktrees_folder_overlap', 'Choose a worktrees folder separate from the Project’s extra folders.'],
+  ['worktrees_folder_library', 'Choose a worktrees folder outside each Project’s Library folder.'],
 ])('keeps the saved folder on both surfaces when the sidecar refuses %s', async (refusal, message) => {
   sidecar('/previous', refusal);
   pick.mockResolvedValue({ ok: true, path: '/refused' });

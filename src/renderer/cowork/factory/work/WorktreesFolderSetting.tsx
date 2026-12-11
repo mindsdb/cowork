@@ -14,6 +14,7 @@ const refusals: Readonly<Record<string, string>> = {
   worktrees_folder_git: 'worktreesFolder.git',
   worktrees_folder_unwritable: 'worktreesFolder.unwritable',
   worktrees_folder_overlap: 'worktreesFolder.overlap',
+  worktrees_folder_library: 'worktreesFolder.library',
 };
 
 /* The row's view of the stored setting: the folder this scope names, and the one its worktrees go in. */

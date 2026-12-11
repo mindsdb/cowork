@@ -433,6 +433,7 @@
     "git": "Wählen Sie einen Ordner außerhalb eines Git-Checkouts. Ein Worktree darin würde im Checkout als neue Dateien erscheinen.",
     "unwritable": "Cowork kann in diesen Ordner nicht schreiben. Wählen Sie einen Ordner, der Ihnen gehört.",
     "overlap": "Wählen Sie einen Worktree-Ordner, der von den zusätzlichen Ordnern des Projekts getrennt ist.",
+    "library": "Wählen Sie einen Worktree-Ordner außerhalb des Bibliotheksordners jedes Projekts.",
     "readFailed": "Der Worktree-Ordner konnte nicht gelesen werden.",
     "saveFailed": "Der Worktree-Ordner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "pickFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",

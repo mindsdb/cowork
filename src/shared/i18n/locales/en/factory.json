@@ -433,6 +433,7 @@
     "git": "Choose a folder outside a Git checkout. A worktree there shows up as new files in that checkout.",
     "unwritable": "Cowork can’t write to this folder. Choose a folder you own.",
     "overlap": "Choose a worktrees folder separate from the Project’s extra folders.",
+    "library": "Choose a worktrees folder outside each Project’s Library folder.",
     "readFailed": "Couldn’t read the worktrees folder.",
     "saveFailed": "Couldn’t save the worktrees folder. Try again.",
     "pickFailed": "Couldn’t open the folder picker.",

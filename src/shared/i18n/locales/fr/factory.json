@@ -433,6 +433,7 @@
     "git": "Choisissez un dossier en dehors d’une copie de travail Git. Un arbre de travail y apparaîtrait comme de nouveaux fichiers dans cette copie.",
     "unwritable": "Cowork ne peut pas écrire dans ce dossier. Choisissez un dossier qui vous appartient.",
     "overlap": "Choisissez un dossier pour les arbres de travail distinct des dossiers supplémentaires du projet.",
+    "library": "Choisissez un dossier pour les arbres de travail en dehors du dossier de la bibliothèque de chaque projet.",
     "readFailed": "Impossible de lire le dossier des arbres de travail.",
     "saveFailed": "Impossible d’enregistrer le dossier des arbres de travail. Réessayez.",
     "pickFailed": "Impossible d’ouvrir le sélecteur de dossiers.",

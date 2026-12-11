@@ -433,6 +433,7 @@
     "git": "Escolha uma pasta fora de uma cópia de trabalho do Git. Uma árvore de trabalho criada ali aparece como novos arquivos nessa cópia.",
     "unwritable": "O Cowork não pode gravar nesta pasta. Escolha uma pasta que pertença a você.",
     "overlap": "Escolha uma pasta para as árvores de trabalho separada das pastas adicionais do projeto.",
+    "library": "Escolha uma pasta para as árvores de trabalho fora da pasta da biblioteca de cada projeto.",
     "readFailed": "Não foi possível ler a pasta das árvores de trabalho.",
     "saveFailed": "Não foi possível salvar a pasta das árvores de trabalho. Tente novamente.",
     "pickFailed": "Não foi possível abrir o seletor de pastas.",

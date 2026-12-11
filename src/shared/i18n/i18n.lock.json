@@ -153169,6 +153169,40 @@
       "text": "f088e7a5f566"
     }
   },
+  "factory:worktreesFolder.library": {
+    "de": {
+      "from": "b8d6406fbf1b",
+      "text": "6febe8729fea"
+    },
+    "es": {
+      "from": "b8d6406fbf1b",
+      "text": "089583c9dfb4"
+    },
+    "fr": {
+      "from": "b8d6406fbf1b",
+      "text": "21c081163c12"
+    },
+    "it": {
+      "from": "b8d6406fbf1b",
+      "text": "4e0296811593"
+    },
+    "ja": {
+      "from": "b8d6406fbf1b",
+      "text": "479d85eb4440"
+    },
+    "ko": {
+      "from": "b8d6406fbf1b",
+      "text": "408218de8813"
+    },
+    "pt-BR": {
+      "from": "b8d6406fbf1b",
+      "text": "f0569bc3fb60"
+    },
+    "zh-CN": {
+      "from": "b8d6406fbf1b",
+      "text": "b3971ccc35bf"
+    }
+  },
   "factory:worktreesFolder.newOnly": {
     "de": {
       "from": "080b93b4f3eb",
