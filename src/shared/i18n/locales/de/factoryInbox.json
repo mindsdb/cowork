@@ -386,6 +386,7 @@
       "lessons": "Ihre Lektionen wurden außerhalb von Cowork geändert",
       "profile": "Ihr Profil wurde außerhalb von Cowork geändert"
     },
+    "repositoryTitle": "Fakten zu {name} wurden außerhalb von Cowork geändert",
     "slot": {
       "rules": "Regeln",
       "lessons": "Lektionen",
@@ -406,7 +407,8 @@
       "project": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} in diesem Projekt den Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
       "global": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den globalen Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
       "managed": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} den verwalteten Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung, um sie in Cowork zu erfassen.",
-      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} Ihren Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her."
+      "standards": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} Ihren Eintrag „{slot}“ geändert ({time}). Behalten Sie die Änderung oder stellen Sie Ihre letzte Version wieder her.",
+      "repository": "{writer} {attribution, select, suspected {hat möglicherweise} other {hat}} geändert, was Agenten über dieses Repository gelernt haben ({time}). Behalte die Änderung oder stelle deine letzte Version wieder her."
     },
     "see": "Änderung anzeigen",
     "hide": "Änderung ausblenden",

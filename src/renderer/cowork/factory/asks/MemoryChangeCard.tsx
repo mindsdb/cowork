@@ -96,9 +96,12 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
     }
   }
 
-  /* A standard is named as one, never as a memory slot. */
+  /* A standard is named as one, never as a memory slot. A repository's facts
+     file is its lessons, so the card names the repository rather than the slot. */
   const standard = change.scope === 'standards';
-  const title = t((standard ? 'memoryChange.standardTitle.' : 'memoryChange.title.') + change.slot);
+  const title = change.scope === 'repository'
+    ? t('memoryChange.repositoryTitle', { name: change.repo?.split('/').pop() ?? '' })
+    : t((standard ? 'memoryChange.standardTitle.' : 'memoryChange.title.') + change.slot);
   const slot = t((standard ? 'memoryChange.standard.' : 'memoryChange.slot.') + change.slot);
   const retryRevert = change.revert_pending === true || error === 'revertFailed';
   return <article className="factory-rule-card" aria-label={title}>
