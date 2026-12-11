@@ -4,7 +4,7 @@ import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import type { RuleItem } from '../asks/types';
 import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem } from './inboxFixtures';
-import { sideBarTime, stateLabel } from './inboxLabels';
+import { reviewCountLabel, sideBarTime, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs, type InboxEntry,
 } from './inboxModel';
@@ -509,6 +509,23 @@ it('reads a repository fact on a rule card and an outside edit of a repository, 
     rules: [{ ...fact, evidence_seq: 'fifty-six' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
   expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-3', { kind: 'rule_proposal',
     rules: [{ ...fact, scope: 'team' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
+});
+
+it('counts the rules and the repository facts its open rule cards hold apart, and words each count', () => {
+  const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', quote: 'use a limit', quote_turn_id: 't1',
+    scope: 'project', replaces: null, learned_by_anton: false };
+  const fact: RuleItem = { ...rule, slot: 'lessons', text: 'Run make test.', rule_kind: null, quote: null, quote_turn_id: null,
+    scope: 'repository', repo: 'github.com/example-org/svc', repo_name: 'svc', command: 'make test', evidence_seq: 5 };
+  const card = (id: string, rules: RuleItem[]) => ask(id, { kind: 'rule_proposal', work_item_id: 'wi_1', rules });
+  const counts = (rules: RuleItem[][]) => {
+    const [entry] = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 9,
+      open_asks: rules.map((items, i) => card('rule-' + i, items)), work_items: [workItem(1)] }));
+    return [entry.ruleCount, entry.factCount, reviewCountLabel(inbox, entry)];
+  };
+  expect(counts([[fact]])).toEqual([0, 1, '1 fact to review']);
+  expect(counts([[rule, fact], [rule]])).toEqual([2, 1, '2 rules and 1 fact to review']);
+  expect(counts([[rule]])).toEqual([1, 0, '1 rule to review']);
+  expect(counts([])).toEqual([0, 0, null]);
 });
 
 it("shows a repository's outside edit on every open work item with a checkout of it, in any project", () => {

@@ -71,6 +71,13 @@ function stepWords(step: string): string {
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
    when it has neither. */
+/* "2 rules to review", "1 fact to review" or "2 rules and 1 fact to review"; null with nothing to review. */
+export function reviewCountLabel(t: Translate, entry: Pick<InboxEntry, 'ruleCount' | 'factCount'>): string | null {
+  const { ruleCount: rules, factCount: facts } = entry;
+  if (!facts) return rules ? t('rules.count', { count: rules }) : null;
+  return rules ? t('rules.countWithFacts', { rules, facts }) : t('rules.countFacts', { count: facts });
+}
+
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
   const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];

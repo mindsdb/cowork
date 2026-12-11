@@ -16,7 +16,7 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
 import { matchesRulesFilter, workItemsTabs, WORK_ITEMS_TABS, type InboxEntry, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dueDayLabel, kindLabel, priorityLabel, stateLabel } from './inboxLabels';
+import { calendarDate, dueDayLabel, kindLabel, priorityLabel, reviewCountLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine } from './ProgressLine';
@@ -39,6 +39,7 @@ function Row({ entry, now, onOpen, keys, selecting }: {
   const { item } = entry;
   const priority = priorityLabel(t, item.priority) ?? t('selection.noPriority');
   const kind = kindLabel(t, entry);
+  const review = reviewCountLabel(t, entry);
   const selected = keys.isSelected(item.id);
   return <li className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined} tabIndex={-1}
     onClickCapture={event => keys.onRowClick(event, item.id)}>
@@ -50,9 +51,7 @@ function Row({ entry, now, onOpen, keys, selecting }: {
         {entry.standing === 'needs_you' ? <WaitingDot /> : <span className="w-[7px] shrink-0" />}
         <span className="truncate">{item.title}</span>
       </button>
-      {entry.ruleCount > 0 && <button type="button" className="factory-rule-count shrink-0" onClick={onOpen}>
-        {t('rules.count', { count: entry.ruleCount })}
-      </button>}
+      {review && <button type="button" className="factory-rule-count shrink-0" onClick={onOpen}>{review}</button>}
     </div>
     <span className="factory-work-kind" title={kind ?? undefined}>{kind}</span>
     {/* A row in To-dos has no agent at work yet: its progress reads "To-do", and its state the day it was added. */}

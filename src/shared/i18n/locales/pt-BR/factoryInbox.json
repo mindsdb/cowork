@@ -292,6 +292,8 @@
     "filter": "Regras",
     "none": "Nenhuma regra para revisar nesta lista.",
     "count": "{count, plural, one {# regra para revisar} other {# regras para revisar}}",
+    "countFacts": "{count, plural, one {# fato para revisar} other {# fatos para revisar}}",
+    "countWithFacts": "{rules, plural, one {# regra} other {# regras}} e {facts, plural, one {# fato} other {# fatos}} para revisar",
     "heading": "{agent} quer lembrar {count, plural, one {# regra} other {# regras}}",
     "headingWithFacts": "{agent} quer lembrar {rules, plural, one {# regra} other {# regras}} e {facts, plural, one {# fato} other {# fatos}}",
     "headingFacts": "{agent} quer lembrar {count, plural, one {# fato} other {# fatos}}",

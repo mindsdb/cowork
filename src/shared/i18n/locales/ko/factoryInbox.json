@@ -292,6 +292,8 @@
     "filter": "규칙",
     "none": "이 목록에 검토할 규칙이 없습니다.",
     "count": "검토할 규칙 {count, plural, other {#}}개",
+    "countFacts": "검토할 사실 {count, plural, other {#}}개",
+    "countWithFacts": "검토할 규칙 {rules, plural, other {#}}개와 사실 {facts, plural, other {#}}개",
     "heading": "{agent}에서 규칙 {count, plural, other {#}}개를 기억하려고 합니다",
     "headingWithFacts": "{agent}에서 규칙 {rules, plural, other {#}}개와 사실 {facts, plural, other {#}}개를 기억하려고 합니다",
     "headingFacts": "{agent}에서 사실 {count, plural, other {#}}개를 기억하려고 합니다",

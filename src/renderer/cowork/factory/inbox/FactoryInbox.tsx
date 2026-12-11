@@ -23,7 +23,7 @@ import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { NotificationAsk } from './NotificationAsk';
 import { RestoreCard } from './RestoreCard';
-import { agentLine } from './inboxLabels';
+import { agentLine, reviewCountLabel } from './inboxLabels';
 import { WorkItemPage } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
@@ -108,6 +108,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  const review = entry ? reviewCountLabel(t, entry) : null;
   const agents = new Map(entry?.agents.map(agent => [agent.session_id, agent]));
   const prompts = entry ? terminalPrompts(asks, {
     projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
@@ -123,8 +124,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} navigationActive={navigationActive} visible={visible} connected={connected} models={models}>
-      {entry && entry.ruleCount > 0 && <button type="button" className="factory-rule-count"
-        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{t('rules.count', { count: entry.ruleCount })}</button>}
+      {review && <button type="button" className="factory-rule-count"
+        onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}
       {load.stale && <InboxLoadLine load={load} hasEntries />}
       {storeKey !== undefined
         ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}

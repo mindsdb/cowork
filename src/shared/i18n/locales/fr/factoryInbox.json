@@ -292,6 +292,8 @@
     "filter": "Règles",
     "none": "Aucune règle à examiner dans cette liste.",
     "count": "{count, plural, one {# règle à examiner} other {# règles à examiner}}",
+    "countFacts": "{count, plural, one {# fait à examiner} other {# faits à examiner}}",
+    "countWithFacts": "{rules, plural, one {# règle} other {# règles}} et {facts, plural, one {# fait} other {# faits}} à examiner",
     "heading": "{agent} souhaite mémoriser {count, plural, one {# règle} other {# règles}}",
     "headingWithFacts": "{agent} souhaite mémoriser {rules, plural, one {# règle} other {# règles}} et {facts, plural, one {# fait} other {# faits}}",
     "headingFacts": "{agent} souhaite mémoriser {count, plural, one {# fait} other {# faits}}",

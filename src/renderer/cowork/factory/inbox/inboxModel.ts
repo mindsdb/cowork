@@ -204,7 +204,9 @@ export interface InboxEntry {
   asks: FactoryAsk[];
   /* Every agent on it, in the order they joined. */
   agents: InboxAgent[];
+  /* Rules and repository facts its open rule cards hold, counted apart. */
   ruleCount: number;
+  factCount: number;
   hasOutsideEdit: boolean;
   /* ISO time the entry entered its standing: the start of its first wait,
      the running agents' earliest start, the newest agent change, or its
@@ -671,7 +673,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
   const outsideEdits: OpenMemoryChange[] = [];
-  const ruleCounts = new Map<string, number>();
+  const ruleCounts = new Map<string, { rules: number; facts: number }>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
@@ -680,7 +682,9 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
-      ruleCounts.set(itemId, (ruleCounts.get(itemId) ?? 0) + (open.rules?.length ?? 0));
+      const counts = ruleCounts.get(itemId) ?? { rules: 0, facts: 0 };
+      for (const rule of open.rules ?? []) counts[rule.scope === 'repository' ? 'facts' : 'rules'] += 1;
+      ruleCounts.set(itemId, counts);
     }
     if (!BLOCKING_ASK_KINDS.has(open.kind)) continue;
     const asks = asksByItem.get(itemId);
@@ -709,7 +713,8 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
       hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
-      progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
+      progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id)?.rules ?? 0,
+      factCount: ruleCounts.get(item.id)?.facts ?? 0,
     };
   });
 }
@@ -770,7 +775,7 @@ export function sideBarGroups(entries: InboxEntry[]): Record<SideBarGroup, Inbox
 }
 
 export function matchesRulesFilter(entry: InboxEntry): boolean {
-  return entry.ruleCount > 0 || entry.hasOutsideEdit;
+  return entry.ruleCount + entry.factCount > 0 || entry.hasOutsideEdit;
 }
 
 export function inWorkItemsTab(entry: InboxEntry, tab: WorkItemsTab): boolean {
@@ -798,7 +803,7 @@ export function workItemsTabs(entries: InboxEntry[]): Record<WorkItemsTab, Inbox
    latest snapshot in place (withLatestProgress). */
 export function entrySignature(entry: InboxEntry): string {
   const { item } = entry;
-  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
+  return JSON.stringify([entry.standing, entry.since, entry.asks.length, entry.ruleCount, entry.factCount, entry.hasOutsideEdit, item.title, item.priority, item.due,
     item.work_kind, item.changed_seq, entry.asks.at(0)?.ask_id ?? null, entry.prompt?.line_code ?? null]);
 }
 

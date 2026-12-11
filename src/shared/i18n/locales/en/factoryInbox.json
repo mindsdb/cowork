@@ -292,6 +292,8 @@
     "filter": "Rules",
     "none": "No rules to review in this list.",
     "count": "{count, plural, one {# rule to review} other {# rules to review}}",
+    "countFacts": "{count, plural, one {# fact to review} other {# facts to review}}",
+    "countWithFacts": "{rules, plural, one {# rule} other {# rules}} and {facts, plural, one {# fact} other {# facts}} to review",
     "heading": "{agent} wants to remember {count, plural, one {# rule} other {# rules}}",
     "headingWithFacts": "{agent} wants to remember {rules, plural, one {# rule} other {# rules}} and {facts, plural, one {# fact} other {# facts}}",
     "headingFacts": "{agent} wants to remember {count, plural, one {# fact} other {# facts}}",
