@@ -3,6 +3,7 @@ import { presentableDiff } from '@codemirror/merge';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
 import Button from '../../components/ui/Button';
+import { CodeChip, InlineCode } from '../../components/InlineCode';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { Modal, ModalBody, ModalHeader } from '../../components/ui/Modal';
 import { readFactoryRoute } from '../factoryRead';
@@ -205,13 +206,13 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
                 </select>}
                 <input aria-label={t('rules.text')} value={row.text} disabled={disabled} aria-invalid={tooLong}
                   onChange={event => patch(i, { text: event.target.value })} />
-              </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{changes?.newParts ?? row.text}</span></>}
+              </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{changes?.newParts ?? (fact ? <InlineCode text={row.text} /> : row.text)}</span></>}
               <button type="button" className="factory-rule-item__edit" disabled={disabled}
                 onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</button>
             </div>
             {tooLong && <p role="alert">{t('rules.tooLong')}</p>}
             {fact ? <p className="factory-rule-item__command">{rule.command
-              ? <>{t('rules.fromCommand')} <code>{rule.command}</code></> : t('rules.commandNotRecorded')}</p>
+              ? <><span>{t('rules.fromCommand')}</span><CodeChip>{rule.command}</CodeChip></> : t('rules.commandNotRecorded')}</p>
               : rule.quote && <blockquote>{rule.quote}</blockquote>}
             {(!fact || changes) && <div className="factory-rule-item__meta">
               {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <button type="button" onClick={() => setSourceIndex(i)}>
