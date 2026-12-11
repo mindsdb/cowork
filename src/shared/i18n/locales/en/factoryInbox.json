@@ -313,6 +313,8 @@
     "save": "Save selected",
     "drop": "Drop all",
     "saved": "Rule saved.",
+    "savedFacts": "{count, plural, one {Fact saved.} other {# facts saved.}}",
+    "savedWithFacts": "{rules, plural, one {# rule} other {# rules}} and {facts, plural, one {# fact} other {# facts}} saved.",
     "undo": "Undo",
     "undoFailed": "Couldn’t undo this save.",
     "sourceFailed": "Couldn’t load the quoted turn.",

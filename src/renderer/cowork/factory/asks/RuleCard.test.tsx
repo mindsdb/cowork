@@ -163,7 +163,17 @@ it('says so when a fact has no recorded command, and names its repository on the
   expect(view.onAnswer).toHaveBeenCalledWith(card.ask_id, { items: [{ index: 0, decision: 'drop' }] });
   render(<RuleCard {...view} ask={{ ...card, rules: [{ ...fact, decision: 'save' }], state: 'answered',
     answered_at: new Date().toISOString(), undoAvailable: true }} />);
-  expect(screen.getByRole('status')).toHaveTextContent('Rule saved. Run the server tests with uv run pytest -x. (Repository · cowork-server)');
+  expect(screen.getByRole('status')).toHaveTextContent('Fact saved. Run the server tests with uv run pytest -x. (Repository · cowork-server)');
+});
+
+it('counts the rules and the facts a receipt names', () => {
+  const answered = { state: 'answered' as const, answered_at: new Date().toISOString(), undoAvailable: true };
+  const { unmount } = render(<RuleCard {...props()} ask={{ ...card, ...answered,
+    rules: [{ ...rule, decision: 'save' }, { ...fact, decision: 'save' }, { ...fact, text: 'Lint with make lint.', decision: 'edit' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^1 rule and 2 facts saved\./);
+  unmount();
+  render(<RuleCard {...props()} ask={{ ...card, ...answered, rules: [{ ...rule, decision: 'save' }, { ...fact, decision: 'drop' }] }} />);
+  expect(screen.getByRole('status')).toHaveTextContent(/^Rule saved\./);
 });
 
 it('keeps a rule row as it was: quote, kind and scope, with no command line', () => {

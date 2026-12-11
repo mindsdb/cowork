@@ -313,6 +313,8 @@
     "save": "선택 항목 저장",
     "drop": "모두 버리기",
     "saved": "규칙을 저장했습니다.",
+    "savedFacts": "사실 {count, plural, other {#}}개를 저장했습니다.",
+    "savedWithFacts": "규칙 {rules, plural, other {#}}개와 사실 {facts, plural, other {#}}개를 저장했습니다.",
     "undo": "실행 취소",
     "undoFailed": "저장을 취소할 수 없습니다.",
     "sourceFailed": "인용된 대화 차례를 불러올 수 없습니다.",

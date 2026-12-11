@@ -88,8 +88,14 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenMemoryChange)
     .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
   const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
+  // Memory changes on disk without a new memory change ask too: a card's Save
+  // or Undo moves the card into or out of the snapshot's recent saves, and an
+  // Autopilot save sends factory-state-changed, which fileRead counts. Either
+  // reads the listing again, and a new listing reads the repository facts.
   const revision = JSON.stringify([hasFactoryMemory ? factoryInbox.load.snapshot?.epoch : null,
-    changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort()]);
+    changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort(),
+    hasFactoryMemory ? factoryInbox.load.fileRead ?? 0 : null,
+    hasFactoryMemory ? (factoryInbox.load.snapshot?.recent_rule_saves ?? []).map(card => card.ask_id).sort() : null]);
 
   useEffect(() => {
     setData(null);
@@ -266,10 +272,8 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   const [repositoryReads, setRepositoryReads] = useState(0);
 
   // Read what agents learned about each repository again whenever the memory
-  // listing is read, and whenever the Factory store reports a change on disk
-  // (fileRead counts its factory-state-changed signals), so a fact a rule
-  // card or an agent under Autopilot just saved shows up with the rest.
-  const factoryFileRead = factoryInbox?.load?.fileRead;
+  // listing is read, which UtilitiesView's revision does after a card's Save
+  // or Undo and after an Autopilot save.
   useEffect(() => {
     const controller = new AbortController();
     fetchRepositoryMemory(controller.signal)
@@ -281,7 +285,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
       })
       .catch(() => { if (!controller.signal.aborted) setRepositoriesFailed(true); });
     return () => controller.abort();
-  }, [data, repositoryReads, factoryFileRead]);
+  }, [data, repositoryReads]);
 
   // The reset is offered only where the server carries it out. A failed check
   // leaves it hidden: the page itself still works.

@@ -666,15 +666,42 @@ describe('UtilitiesView repository facts', () => {
     expect(inbox.answer).toHaveBeenCalledWith('outside-server', { decision: 'revert', external_version_id: '5' });
   });
 
-  it('reads the repository facts again when the Factory store reports a change on disk', async () => {
+  const storeAt = ({ fileRead = 1, saved = [] } = {}) => ({
+    asks: [], answer: vi.fn(),
+    load: { snapshot: { epoch: 1, work_items: [], recent_rule_saves: saved.map(ask_id => ({ ask_id })) }, fileRead, retry: vi.fn() },
+  });
+
+  it('reads the memory listing and the repository facts again when the Factory store reports a change on disk', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [] });
     api.fetchRepositoryMemory.mockResolvedValue(learned([empty]));
-    const inbox = (fileRead) => ({ asks: [], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, fileRead, retry: vi.fn() } });
-    const { rerender } = render(<UtilitiesView kind="memory" factoryInbox={inbox(1)} />);
+    const { rerender } = render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
     expect(await screen.findByText('Repository · anton')).toBeTruthy();
+    // An Autopilot save changes a project's lessons file and a repository's facts.
+    api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: 'A lesson Autopilot saved.' }));
     api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
-    rerender(<UtilitiesView kind="memory" factoryInbox={inbox(2)} />);
+    rerender(<UtilitiesView kind="memory" factoryInbox={storeAt({ fileRead: 2 })} />);
     expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Rules/ }));
+    expect(await screen.findByText('A lesson Autopilot saved.')).toBeTruthy();
+  });
+
+  it('reads the memory listing and the repository facts again after a card is saved and after its Undo', async () => {
+    // Each read answers a new listing, as the route does.
+    api.fetchMemory.mockImplementation(async () => ({ sections: [] }));
+    api.fetchRepositoryMemory.mockResolvedValue(learned([empty]));
+    const { rerender } = render(<UtilitiesView kind="memory" factoryInbox={storeAt()} />);
+    expect(await screen.findByText('Repository · anton')).toBeTruthy();
+    const listings = api.fetchMemory.mock.calls.length;
+    // A card's Save sends no factory-state-changed; the card joins the recent saves.
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
+    rerender(<UtilitiesView kind="memory" factoryInbox={storeAt({ saved: ['rule-1'] })} />);
+    expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
+    expect(api.fetchMemory.mock.calls.length).toBe(listings + 1);
+    // Undo takes the card out of the recent saves.
+    api.fetchRepositoryMemory.mockResolvedValue(learned([empty]));
+    rerender(<UtilitiesView kind="memory" factoryInbox={storeAt({ saved: [] })} />);
+    await waitFor(() => expect(screen.queryByText('Run the tests with uv run pytest -x.')).toBeNull());
+    expect(api.fetchMemory.mock.calls.length).toBe(listings + 2);
   });
 
   it('marks a fact an agent saved on its own under Autopilot', async () => {

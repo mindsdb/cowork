@@ -313,6 +313,8 @@
     "save": "Guardar selección",
     "drop": "Descartar todo",
     "saved": "Regla guardada.",
+    "savedFacts": "{count, plural, one {Hecho guardado.} other {# hechos guardados.}}",
+    "savedWithFacts": "{rules, plural, one {# regla} other {# reglas}} y {facts, plural, one {# hecho} other {# hechos}} guardados.",
     "undo": "Deshacer",
     "undoFailed": "No se pudo deshacer el guardado.",
     "sourceFailed": "No se pudo cargar el turno citado.",

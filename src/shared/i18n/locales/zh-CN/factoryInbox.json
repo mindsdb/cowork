@@ -313,6 +313,8 @@
     "save": "保存所选项",
     "drop": "全部丢弃",
     "saved": "规则已保存。",
+    "savedFacts": "已保存 {count, plural, other {#}} 条事实。",
+    "savedWithFacts": "已保存 {rules, plural, other {#}} 条规则和 {facts, plural, other {#}} 条事实。",
     "undo": "撤销",
     "undoFailed": "无法撤销此次保存。",
     "sourceFailed": "无法加载引用的对话轮次。",

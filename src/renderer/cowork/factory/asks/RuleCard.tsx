@@ -111,6 +111,11 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     ? t('rules.repository', { name: rule.repo_name ?? rule.repo ?? '' }) : t('rules.' + rule.scope);
   const selectedItems = rules.filter(rule => rule.decision === 'save' || rule.decision === 'edit');
   const savedText = selectedItems.map(rule => `${rule.text} (${scopeLabel(rule)})`).join(' · ');
+  const savedFacts = selectedItems.filter(rule => rule.scope === 'repository').length;
+  const savedRules = selectedItems.length - savedFacts;
+  const savedLabel = !savedFacts ? t('rules.saved')
+    : savedRules ? t('rules.savedWithFacts', { rules: savedRules, facts: savedFacts })
+      : t('rules.savedFacts', { count: savedFacts });
   const pending = ask.rule_publication_pending === true;
   const unavailable = Boolean(ask.disconnected || ask.submitting || busy);
   const disabled = unavailable || !ask.answerable_in.includes('inbox');
@@ -149,7 +154,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
     if (!ask.undoAvailable || !ask.answered_at || undone ||
       new Date(ask.answered_at).toDateString() !== new Date(now).toDateString()) return null;
     return <div className="factory-rule-receipt" role="status">
-      {t('rules.saved')} {savedText} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
+      {savedLabel} {savedText} <Button aria-label={[t('rules.undo'), savedText].filter(Boolean).join(' · ')} size="sm" variant="subtle" disabled={unavailable}
         onClick={() => void perform(async () => { await onUndo(ask.ask_id); setUndone(true); })}>{t('rules.undo')}</Button>
       {failure && <span role="alert">{failureMessage('rules.undoFailed')}</span>}
     </div>;
