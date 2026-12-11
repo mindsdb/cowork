@@ -287,5 +287,11 @@
     "reminderExpired": "That reminder time has passed. Choose a new time.",
     "retryExpired": "This action is too old to retry. Check the pages before choosing a new action.",
     "selectionChanged": "The selected pages changed. Check the list and select them again."
+  },
+  "descriptionEdit": {
+    "shared": "you and the agents keep it up to date",
+    "edit": "click to edit",
+    "done": "Done",
+    "history": "History"
   }
 }

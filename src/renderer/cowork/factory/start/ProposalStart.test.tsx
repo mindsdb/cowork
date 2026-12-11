@@ -20,7 +20,7 @@ vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
 vi.mock('../../code/api', () => ({
-  codingApi: { project: fetchProject }, projectResources: (project: { resources: unknown[] }) => project.resources,
+  codingApi: { project: fetchProject, models: async () => ({ items: ['gpt-example'] }) }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('./firstStart', async importActual => ({
@@ -63,15 +63,75 @@ beforeEach(() => {
   onAnswer.mockResolvedValue(success);
 });
 
+const exampleModel = 'gpt-example';
+const engineCatalog = { defaultModel: exampleModel, models: [{ id: exampleModel, name: 'Example' }], source: 'live' as const };
+const ultraCatalog = { engineCatalog, modelEfforts: { [exampleModel]: { efforts: ['high', 'max', 'ultra'] } } };
+const maxCatalog = { engineCatalog, modelEfforts: { [exampleModel]: { efforts: ['high', 'max'] } } };
+const engineEffortCases = [
+  { effort: 'max', model: exampleModel, catalog: ultraCatalog, available: true, description: 'picked model offers Max' },
+  { effort: 'ultra', model: exampleModel, catalog: ultraCatalog, available: true, description: 'picked model offers Ultra' },
+  { effort: 'ultra', model: exampleModel, catalog: maxCatalog, available: false, description: 'picked model stops at Max' },
+  { effort: 'ultra', model: null, catalog: ultraCatalog, available: true, description: 'default model offers Ultra' },
+  { effort: 'ultra', model: null, catalog: maxCatalog, available: false, description: 'default model stops at Max' },
+  { effort: 'ultra', model: null, catalog: { engineCatalog }, available: false, description: 'default model has no advertised efforts' },
+  { effort: 'ultra', model: null, catalog: { ...ultraCatalog, engineCatalog: { ...engineCatalog, source: 'stored' } },
+    available: false, description: 'stored list of model IDs' },
+] as const;
+
 describe("a next agent's proposal", () => {
+  /* A Claude Code card asks first unless the user turns the pick off. */
   it("starts a first agent with the card's picks, as before", async () => {
     render(cards(proposed('pr_review')));
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByRole('note')).toBeNull();
     await userEvent.click(start());
     await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', {
-      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+      decision: 'start', opened_seq: 37, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
     }, { checkContext: { projectId: 'demo', flowAgent: 'pr_review' } }, undefined));
+  });
+
+  it.each(engineEffortCases)('starts an open engine proposal at its $effort effort when advertised ($description)', async ({ effort, model, catalog, available }) => {
+    host.supportsEngine.mockReturnValue(true);
+    const pick = { harness: 'codex_engine', model, effort, ultracode: false } as const;
+    const ask: FactoryAsk = { ...fromCoordinator('start_work'),
+      proposal: { ...proposal, ...coordinator, ...pick, flow_agent: 'start_work', launch_mode: null } };
+    render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} modelMeta={catalog} />);
+    await waitFor(() => expect(start()).toBeEnabled());
+    const button = screen.queryByRole('button', { name: 'Effort' });
+    if (!available && model === null) expect(button).toBeNull();
+    else expect(button).toHaveTextContent(available ? new RegExp(effort, 'i') : /^Effort$/);
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1]).toMatchObject({ decision: 'start', pick: { ...pick, effort: available ? effort : null } });
+  });
+
+  it.each(engineEffortCases)('starts a saved engine approval at $effort only while advertised ($description)', async ({ effort, model, catalog, available }) => {
+    host.supportsEngine.mockReturnValue(true);
+    host.launch.mockResolvedValue(success);
+    const pick = { harness: 'codex_engine', model, effort, ultracode: false } as const;
+    const record = { work_item_id: 'wi_12', ask_id: 'ask12', opened_seq: 37, original_opening: false, state: 'approved',
+      work_kind: 'small_fix', flow_agent: 'start_work', pick, session_id: null } as const;
+    vi.mocked(readFirstStart).mockResolvedValue(record);
+    const ask: FactoryAsk = { ...fromCoordinator('start_work'), state: 'answered', decision: 'start',
+      proposal: { ...proposal, ...coordinator, ...pick, flow_agent: 'start_work', launch_mode: null } };
+    render(<FactoryAskCards asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
+      recoveries={[{ record, held: null, refresh: vi.fn() }]}
+      modelMeta={catalog} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(new RegExp(effort, 'i'));
+    const unavailable = /The approved picks are unavailable/;
+    if (!available) {
+      expect(await screen.findByText(unavailable)).toBeVisible();
+      expect(start()).toBeDisabled();
+      return;
+    }
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(unavailable)).toBeNull();
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, {
+      expectedOpenedSeq: 37, engineWorkItemId: 'wi_12',
+    }));
+    expect(readFirstStart).toHaveBeenCalledExactlyOnceWith('wi_12', expect.any(AbortSignal));
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   it.each(['pr_review', 'build'] as const)("answers Not now on a coordinator's %s proposal and launches nothing", async agent => {
@@ -258,7 +318,9 @@ describe("a next agent's proposal", () => {
 
   /* The Start box's own row: a held go launches again only while its first
      start is still the opening and the picks the card shows. A coordinator's
-     card, with no first start, launches as recorded (the test above). */
+     card, with no first start, launches as recorded (the test above). The
+     go records the pick the card sent, ask_first included, since a Claude
+     Code card asks first by default. */
   it.each([
     ['a later opening', { opened_seq: 38 }, false],
     ['other picks', { pick: { model: 'opus', effort: 'high', ultracode: false } }, false],
@@ -270,7 +332,7 @@ describe("a next agent's proposal", () => {
     } as const;
     onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'setup_failed', output: 'npm ci failed', timedOut: false } });
     host.launch.mockResolvedValue(success);
-    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved', ...change });
+    vi.mocked(readFirstStart).mockResolvedValue({ ...record, state: 'approved', pick: { ...record.pick, ask_first: true }, ...change });
     render(<FactoryAskCards asks={[proposed('start_work')]} onAnswer={onAnswer} onOpenTerminal={vi.fn()}
       recoveries={[{ record, held: null, refresh: vi.fn() }]} />);
     await waitFor(() => expect(start()).toBeEnabled());
@@ -355,7 +417,7 @@ describe("a next agent's proposal", () => {
       expect(proposalCard.getByRole('button', { name: 'Not now' })).toBeEnabled();
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined));
     });
@@ -375,7 +437,7 @@ describe("a next agent's proposal", () => {
         { ask_id: 'ask-handoff', opened_seq: 41, work_item_id: 'wi_12', flow_agent: 'review', part_label: 'api' });
       await userEvent.click(proposalCard.getByRole('button', { name: /^Start$/ }));
       await waitFor(() => expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask-handoff', {
-        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false }, memory_level: 'normal',
+        decision: 'start', opened_seq: 41, pick: { model: null, effort: null, ultracode: false, ask_first: true }, memory_level: 'normal',
         start_line: 'Fix the flaky login test.', coordinator_proposal: { ask_id: 'ask12', opened_seq: 37 },
       }, shown, undefined, { workItemId: 'wi_12', flowAgent: 'review', expectedHolder: null, partLabel: 'api' }));
     });

@@ -6,7 +6,7 @@
     "list": "목록에서",
     "item": "작업 항목에서",
     "ask": "요청에서",
-    "tabs": "탭, 창 및 터미널",
+    "panes": "기록, 창 및 터미널",
     "destinations": "받은 편지함, 에이전트, 라이브러리",
     "searchAll": "전체 검색",
     "capture": "할 일 기록",
@@ -33,7 +33,7 @@
     "dismissAsk": "답하지 않고 닫기",
     "back": "뒤로",
     "forward": "앞으로",
-    "closeTab": "탭 닫기",
+    "closePane": "분할 보기 닫기",
     "split": "오른쪽으로 분할",
     "otherPane": "다른 창에서 링크 열기",
     "toggleTerminal": "터미널 표시 또는 숨기기",
@@ -62,6 +62,13 @@
     "noPriority": "우선순위 없음"
   },
   "inbox": "받은 편지함",
+  "sidebar": {
+    "agentsOn": "{title}의 에이전트",
+    "findings": "조사 결과",
+    "findingsFrom": "{title}의 조사 결과",
+    "showAll": "모두 보기",
+    "openInSplit": "분할 보기로 열기"
+  },
   "workItems": "작업 항목",
   "capture": "할 일 기록 (C)",
   "groups": {
@@ -139,7 +146,9 @@
   "page": {
     "details": "세부 정보",
     "detailsSummary": "티켓, 브랜치, PR, 생성일",
-    "missing": "이 작업 항목은 받은 편지함에 없습니다."
+    "missing": "이 작업 항목은 받은 편지함에 없습니다.",
+    "renameHint": "Enter로 저장 · Esc로 취소",
+    "title": "작업 항목 제목"
   },
   "fields": {
     "number": "번호",
@@ -226,6 +235,21 @@
     "auto": "자동"
   },
   "agentStates": {
+    "starting": "시작 중",
+    "waiting_on_trust": "신뢰 대기 중",
+    "waiting_on_approval": "승인 대기 중",
+    "working": "작업 중",
+    "needs_you": "응답 필요",
+    "waiting_outside": "외부 대기 중",
+    "limit_reached": "사용 한도",
+    "idle": "대기 중",
+    "stopping": "중지하는 중",
+    "stopped": "중지됨",
+    "interrupted": "중단됨",
+    "failed": "실패",
+    "done": "완료"
+  },
+  "sideBarAgentStates": {
     "starting": "시작 중",
     "waiting_on_trust": "신뢰 대기 중",
     "waiting_on_approval": "승인 대기 중",

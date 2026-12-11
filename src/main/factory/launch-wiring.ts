@@ -44,7 +44,7 @@ import type { PtyHostForeground } from '../../shared/user-terminal';
 import { sanitizedParentEnv } from '../agent-env';
 import { appSecretGeneration, appSecretHeader, serverTrust } from '../app-secret';
 import { managedSettingsDir } from '../coding-resume';
-import { accountDataRoot, coworkHome } from '../cowork-home';
+import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
 import { isAlive, processIdentity, signalGroup } from '../server-os';
 import { activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningServerPort, type FactoryEditScope } from '../server-process';
@@ -52,9 +52,9 @@ import { createFactoryBranch, parseBranchTarget } from './branch';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
-import { codexTrustMarker } from './codex-trust';
+import { readCodexHookTrust } from './codex-hook-trust';
 import { GIT_TIMEOUT_MS, includedByCheckout, readGitBlob } from './git-read';
-import { installOtelHeadersHelper } from './hook-shim';
+import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
 import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
@@ -689,8 +689,9 @@ export function createAppFactoryLauncher(
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
       checkoutTrust: (env, roots) => readCodexCheckoutTrust(env, homedir(), roots),
-      trust: codexTrustMarker(coworkHome(), homedir()),
+      hookTrust: (request) => readCodexHookTrust(request),
       installHeadersHelper: installOtelHeadersHelper,
+      installShellHelper: (accountHome) => installCodexShellHelper(accountHome),
       writeRules: writeCodexRules,
     },
     projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
@@ -1151,9 +1152,10 @@ export function restoreFactoryAgentsAgain(): Promise<void> {
   return restore?.again() ?? Promise.resolve();
 }
 
-/* Whether a hosted `claude` this app started still runs, in any scope. */
+/* Whether a hosted agent's CLI this app started, `claude` or `codex`, still
+   runs, in any scope. */
 export function factoryAgentsRunning(): boolean {
-  return launcher?.claudeRunning() ?? false;
+  return launcher?.cliRunning() ?? false;
 }
 
 /* How long the quit dialog waits for the restorable list's titles. The quit

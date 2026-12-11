@@ -1329,6 +1329,11 @@ export interface TrayDelivery {
   readonly evidence: TrayTakeBackEvidence | null;
 }
 
+/* One passage in send order, with the version and line the reader sent it from. */
+export interface TraySentPassage extends TraySendNote {
+  readonly anchor: TrayAnchor;
+}
+
 /* Mirrored as TraySendRow and TraySendList. */
 export interface TraySendRow {
   readonly send_id: string;
@@ -1346,6 +1351,9 @@ export interface TraySendRow {
   readonly resolved_at: string | null;
   readonly reply: string | null;
   readonly answered_version: number | null;
+  /* Only the page's Sent list includes the passages. The delivery watch
+     and mutation responses omit them. */
+  readonly passages?: readonly TraySentPassage[];
   /* The sidecar closed the send for good: it is `resolved`, or `returned`
      for a reason outside TRAY_REOPENABLE_REASONS (Back to tray,
      `stopped_by_hook`, `not_delivered`, `tab_gone` or a hold before any
@@ -1591,7 +1599,8 @@ export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
-export const CODEX_START_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;
+/* Mirrors CODEX_START_EFFORTS in cowork-server's cowork/factory/kind_pick_contract.py. */
+export const CODEX_START_EFFORTS = ['none', 'minimal', ...CODEX_EFFORT_LEVELS] as const;
 
 /* A harness and an effort it takes: one of Claude Code's levels; one of
    Codex's for a Codex tab; for the Codex engine, any effort of

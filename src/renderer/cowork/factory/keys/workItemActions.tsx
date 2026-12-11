@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { formatList, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -10,7 +10,10 @@ import { PriorityMark } from '../inbox/PriorityMark';
 
 /* The action owner supplies its existing dialog or command when it is available.
    Bulk lifecycle commands receive the whole selection so they can confirm and undo it once. */
+type PageAction = 'rename' | 'priority' | 'due';
+
 export interface WorkItemActions {
+  registerPageAction?: (action: PageAction, id: string, open: () => void) => () => void;
   close?: (ids: readonly string[]) => void;
   drop?: (ids: readonly string[]) => void;
   remind?: (ids: readonly string[]) => void;
@@ -28,6 +31,36 @@ const Actions = createContext<WorkItemActions>({});
 export const WorkItemActionsProvider = Actions.Provider;
 export function useWorkItemActions() {
   return useContext(Actions);
+}
+
+/* The workspace keeps hidden tabs mounted. Only the active work item's controls
+   register, and every shortcut also checks the id selected by the key host. */
+export function FactoryWorkItemActions({ children }: { children: ReactNode }) {
+  const [actions] = useState<WorkItemActions>(() => {
+    const controls = new Map<PageAction, { id: string; open: () => void }>();
+    function run(action: PageAction, id: string) {
+      const control = controls.get(action);
+      if (control?.id === id) control.open();
+    }
+    return {
+      rename: id => run('rename', id),
+      priority: id => run('priority', id),
+      due: id => run('due', id),
+      registerPageAction(action, id, open) {
+        const control = { id, open };
+        controls.set(action, control);
+        return () => { if (controls.get(action) === control) controls.delete(action); };
+      },
+    };
+  });
+  return <WorkItemActionsProvider value={actions}>{children}</WorkItemActionsProvider>;
+}
+
+export function usePageAction(action: PageAction, id: string, active: boolean | undefined, open: () => void) {
+  const { registerPageAction } = useWorkItemActions();
+  useLayoutEffect(() => {
+    if (active) return registerPageAction?.(action, id, open);
+  }, [action, id, active, open, registerPageAction]);
 }
 
 export const PRIORITIES: WorkItem['priority'][] = [1, 2, 3, 4, 0];

@@ -38,20 +38,24 @@
  *   narrow Codex's own resolution of an absolute path to the paths it
  *   lists, and replace any the user's rules define.
  *
- * Still unmatched, so they run with no ask unless the sandbox stops them: a
- * value the launch doesn't know (`git -c k=v push`, `git -C <other folder>
- * push`, `--namespace`, `--config-env`, `--exec-path=`,
+ * Codex checks the rules against each part of a command only when it can
+ * split the command into plain words (ShellScript.plain in shell-script.ts):
+ * a redirection, a variable, a substitution, a group or a quoted program
+ * name leaves the whole command unmatched. Nor can a rule spell a value the
+ * launch doesn't know (`git -c k=v push`, `git -C <other folder> push`,
  * `gh -R <other repository> pr merge`), three or more options before the
- * subcommand, a wrapper's own options (`env A=b`, `nice -n 5`,
- * `sudo -u x`), a variable set before the command (`GH_REPO=o/r gh ...`),
- * a nested shell (`sh -c 'git push'`), a git or gh alias, a gh extension,
- * and git or gh at a path outside PATH, which matches only where Codex
- * resolves a path to its program's name, as
- * `codex execpolicy check --resolve-host-executables` does. Under
- * `workspace-write` with Codex's default `network_access = false` the
- * sandbox keeps those off the network, unless a user rule allows a broader
- * prefix such as `["gh"]`, whose `allow` then runs them. Under
- * `danger-full-access`, or with network access on, they run.
+ * subcommand, a wrapper's own options (`env A=b`, `nice -n 5`), a variable
+ * set before the command (`GH_REPO=o/r gh ...`), or a nested shell
+ * (`sh -c 'git push'`). The shell check (codex-shell-check.ts) denies each
+ * of those, naming the plain form that these rules ask about. (A running
+ * Codex 0.175.0 also matches a program at any other path by its name, which
+ * `codex execpolicy check` doesn't.) What neither reads, such as a git or gh
+ * alias, a gh extension or a program that pushes for itself, runs with no
+ * ask unless the sandbox stops it. Under `workspace-write` with Codex's
+ * default `network_access = false` the sandbox keeps it off the network,
+ * unless a user rule allows a broader prefix such as `["gh"]`, whose
+ * `allow` then runs it. Under `danger-full-access`, or with network access
+ * on, it runs.
  *
  * The files go only into a Cowork worktree: a folder the sidecar made whose
  * `.git` is a linked worktree's pointer file. A Project's own folder, the
@@ -65,6 +69,9 @@ import { delimiter, isAbsolute, join } from 'node:path';
 import { envKey } from '../coding-resume';
 import { GH_ASK_GROUPS, GH_WRITE_COMMANDS } from './ask-rules';
 import { replaceFileBeside } from './session-files';
+import {
+  COMMAND_WRAPPERS, GH_REPOSITORY_FLAGS, GIT_FOLDER_OPTIONS, GIT_PLAIN_OPTIONS, GIT_PUSH_COMMANDS, GIT_SUBTREE_PUSH,
+} from './write-commands';
 
 export const CODEX_RULES_FILE = 'cowork.rules';
 /* The rules, this file, and the hidden temp name replaceFileBeside() gives
@@ -75,17 +82,6 @@ const JUSTIFICATION = 'Cowork asks before an agent pushes or writes to GitHub.';
 const FILE_MODE = 0o644;
 const GIT_TIMEOUT_MS = 5_000;
 const GIT_OUTPUT_BYTES = 256 * 1024;
-
-/* git's options before the subcommand that take no value and still run it,
-   from git 2.54's `git help git`. */
-export const GIT_PLAIN_OPTIONS: readonly string[] = [
-  '-p', '--paginate', '-P', '--no-pager', '--bare', '--no-replace-objects', '--no-lazy-fetch', '--no-optional-locks',
-  '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs',
-];
-/* git's options before the subcommand that name a folder, as two words. */
-export const GIT_FOLDER_OPTIONS: readonly string[] = ['-C', '--git-dir', '--work-tree'];
-/* Commands that run the command after them as it is. */
-export const COMMAND_WRAPPERS: readonly string[] = ['env', 'command', 'nice', 'nohup', 'sudo', 'xargs', 'time', 'exec'];
 
 /* One place in a rule's pattern: a word, or words any one of which
    matches there. */
@@ -138,8 +134,8 @@ function gitOptionPlaces(launch: CodexRulesLaunch): CodexRuleWord[][] {
 function gitRules(launch: CodexRulesLaunch): CodexRuleWord[][] {
   const git = program('git', launch.pathDirs);
   return gitOptionPlaces(launch).flatMap((options) => [
-    [git, ...options, ['push', 'send-pack', 'http-push']],
-    [git, ...options, 'subtree', 'push'],
+    [git, ...options, GIT_PUSH_COMMANDS],
+    [git, ...options, ...GIT_SUBTREE_PUSH],
   ]);
 }
 
@@ -163,8 +159,8 @@ function ghWriteTails(): CodexRuleWord[][] {
 function withRepositoryFlag(tail: readonly CodexRuleWord[], repositories: readonly string[]): CodexRuleWord[][] {
   if (repositories.length === 0) return [];
   const flags: CodexRuleWord[][] = [
-    [['-R', '--repo'], repositories],
-    [repositories.flatMap((repository) => [`-R${repository}`, `--repo=${repository}`])],
+    [GH_REPOSITORY_FLAGS, repositories],
+    [repositories.flatMap((repository) => GH_REPOSITORY_FLAGS.map((flag) => (flag.startsWith('--') ? `${flag}=${repository}` : `${flag}${repository}`)))],
   ];
   const placed: CodexRuleWord[][] = [];
   for (let at = 0; at < tail.length; at++) {

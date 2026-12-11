@@ -23,6 +23,24 @@ interface GitRun {
   readonly stdout: Buffer;
 }
 
+/* What the sidecar's .worktreeinclude copy does with one file of a
+   checkout, by includedByCheckout(). */
+export type IncludedFile =
+  /* It copies the file, from `path` at the repository's top level. */
+  | { readonly kind: 'copied'; readonly path: string }
+  /* It leaves the file out: the checkout has no include file, or the file
+     isn't an untracked one that the include file lists and Git ignores. */
+  | { readonly kind: 'left_out' }
+  /* Git ran and exited with its own failure. The sidecar's _copy_included()
+     in cowork-server's cowork/factory/worktrees.py skips the whole copy with
+     a note when one of its Git calls fails, and the same repository fails it
+     the same way, so a reader takes no file from the copy and leaves the
+     worktree's own to the read after the go. */
+  | { readonly kind: 'git_failed' };
+
+const LEFT_OUT: IncludedFile = { kind: 'left_out' };
+const GIT_FAILED: IncludedFile = { kind: 'git_failed' };
+
 /* `git -C <folder> <args>`, with `input` on its stdin. Any exit code is an
    answer. Output past `maxBuffer` fails with EFBIG. A git that didn't run or
    timed out fails with no errno code, so a reader counts it as unread, never
@@ -88,36 +106,54 @@ export async function readGitBlob(
   return blob.stdout.toString('utf8');
 }
 
-/* The path of `file` when the sidecar's .worktreeinclude copy takes it from
-   the repository of `checkout` into a work item's new worktree, else null,
-   by the rule of _included_files() in cowork-server's
-   cowork/factory/worktrees.py and its two Git calls: an untracked file of
-   the repository that the include file's patterns match and that Git
-   ignores. The sidecar runs that rule at the repository's top level (its
-   repository_root, from `git rev-parse --show-toplevel`), so a checkout in
-   a subfolder reads the top level's include file and file too. The copy
-   skips a name the base commit has, so a reader asks only for a file the
-   base ref lacks. No include file answers null; a failed Git call or a stat
-   that fails for any reason but a missing path throws. */
-export async function includedByCheckout(checkout: string, file: string, env: Readonly<Record<string, string>>): Promise<string | null> {
-  const top = await runGit(checkout, ['rev-parse', '--show-toplevel'], 64 * 1024, env);
-  if (top.code !== 0) throw new Error(`git rev-parse exited ${top.code}`);
-  const root = top.stdout.toString('utf8').trim();
+/* `git -C <folder> <args>` as runGit() runs it, or null when git exited
+   with a code `accepted` doesn't hold. A git that didn't run, timed out or
+   printed past `maxBuffer` fails as runGit() fails: the sidecar runs its own
+   git, with its own environment and a 120 s timeout (GitRunner.run() in
+   cowork-server's cowork/coding/workspace.py), so that git may still answer
+   and copy the file. */
+async function gitAnswer(
+  folder: string, args: readonly string[], maxBuffer: number, env: Readonly<Record<string, string>>, accepted: readonly number[], input?: string,
+): Promise<Buffer | null> {
+  const run = await runGit(folder, args, maxBuffer, env, input);
+  return accepted.includes(run.code) ? run.stdout : null;
+}
+
+/* What the sidecar's .worktreeinclude copy does with `file` of the
+   repository of `checkout`, by the rule of _included_files() in
+   cowork-server's cowork/factory/worktrees.py and its two Git calls: it
+   copies an untracked file of the repository that the include file's
+   patterns match and that Git ignores. The sidecar runs that rule at the
+   repository's top level (its repository_root, from `git rev-parse
+   --show-toplevel`), so a checkout in a subfolder reads the top level's
+   include file and file too. The copy skips a name the base commit has, so
+   a reader asks only for a file the base ref lacks. A Git call that exits
+   with Git's own failure answers git_failed, as the sidecar's
+   _copy_included() skips the copy then. A git that didn't run, timed out or
+   printed too much throws, since the sidecar's git may still copy the file
+   (gitAnswer()). A stat of the include file that fails for any reason but a
+   missing path throws too. Python's Path.is_file() raises that error, on
+   the sidecar's Python 3.12 and 3.13, and _copy_included() catches only
+   Git's failures, so the sidecar's prepare of the worktree fails with it. */
+export async function includedByCheckout(checkout: string, file: string, env: Readonly<Record<string, string>>): Promise<IncludedFile> {
+  const top = await gitAnswer(checkout, ['rev-parse', '--show-toplevel'], 64 * 1024, env, [0]);
+  if (top === null) return GIT_FAILED;
+  const root = top.toString('utf8').trim();
   const include = join(root, INCLUDE_FILE);
   try {
     /* Python's Path.is_file(), as the sidecar checks it: a link to a file counts. */
-    if (!(await stat(include)).isFile()) return null;
+    if (!(await stat(include)).isFile()) return LEFT_OUT;
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
-    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return null;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return LEFT_OUT;
     throw error;
   }
-  const listed = await runGit(root, ['ls-files', '-z', '--others', '--ignored', `--exclude-from=${include}`, '--', file], 1024 * 1024, env);
-  if (listed.code !== 0) throw new Error(`git ls-files exited ${listed.code}`);
-  const candidates = listed.stdout.toString('utf8').split('\0').filter((name) => name !== '');
-  if (!candidates.includes(file)) return null;
-  const ignored = await runGit(root, ['check-ignore', '-z', '--stdin'], 1024 * 1024, env, candidates.join('\0') + '\0');
+  const listed = await gitAnswer(root, ['ls-files', '-z', '--others', '--ignored', `--exclude-from=${include}`, '--', file], 1024 * 1024, env, [0]);
+  if (listed === null) return GIT_FAILED;
+  const candidates = listed.toString('utf8').split('\0').filter((name) => name !== '');
+  if (!candidates.includes(file)) return LEFT_OUT;
   /* 0: some names are ignored. 1: none is. Anything else is Git's own failure. */
-  if (ignored.code !== 0 && ignored.code !== 1) throw new Error(`git check-ignore exited ${ignored.code}`);
-  return ignored.stdout.toString('utf8').split('\0').includes(file) ? join(root, file) : null;
+  const ignored = await gitAnswer(root, ['check-ignore', '-z', '--stdin'], 1024 * 1024, env, [0, 1], candidates.join('\0') + '\0');
+  if (ignored === null) return GIT_FAILED;
+  return ignored.toString('utf8').split('\0').includes(file) ? { kind: 'copied', path: join(root, file) } : LEFT_OUT;
 }

@@ -1,5 +1,5 @@
 {
-  "commit": "3b9252f30",
+  "commit": "376e6243a",
   "sidecar": "absent",
   "launches": [
     {
@@ -399,7 +399,7 @@
         "-c",
         "hooks.UserPromptSubmit=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
-        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
+        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}, {matcher=\"^Bash$\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-codex-shell'\", timeout=10}]}]",
         "-c",
         "hooks.PostToolUse=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
@@ -469,7 +469,7 @@
         "-c",
         "hooks.UserPromptSubmit=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
-        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
+        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}, {matcher=\"^Bash$\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-codex-shell'\", timeout=10}]}]",
         "-c",
         "hooks.PostToolUse=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
@@ -573,7 +573,7 @@
         "-c",
         "hooks.UserPromptSubmit=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
-        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
+        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}, {matcher=\"^Bash$\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-codex-shell'\", timeout=10}]}]",
         "-c",
         "hooks.PostToolUse=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
@@ -684,7 +684,7 @@
         "-c",
         "hooks.UserPromptSubmit=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",
-        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
+        "hooks.PreToolUse=[{matcher=\"request_user_input\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}, {matcher=\"^Bash$\", hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-codex-shell'\", timeout=10}]}]",
         "-c",
         "hooks.PostToolUse=[{hooks=[{type=\"command\", command=\"'<root>/account/bin/cowork-hook' codex\", timeout=3}]}]",
         "-c",

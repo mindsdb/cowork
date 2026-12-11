@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { launchHarness, readFirstStart, readLaunchOpening, validPick, validStartPrefill } from './firstStart';
+import { launchHarness, readFirstStart, readLaunchOpening, startBoxPick, validPick, validStartPrefill } from './firstStart';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '' }));
 
@@ -39,6 +39,31 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   expect(launchHarness(tab)).toEqual({ harness: 'codex_tab' });
   expect(launchHarness({ ...tab, harness: 'codex_engine' })).toEqual({});
   expect(launchHarness({ model: null, effort: null, ultracode: false })).toEqual({});
+});
+
+it('asks first on a Claude Code pick the Start box sends, and sends a Codex pick as it is, keeping the other picks', () => {
+  const claude = { model: 'opus', effort: 'xhigh', ultracode: true } as const;
+  expect(startBoxPick(claude)).toStrictEqual({ ...claude, ask_first: true });
+  expect(startBoxPick({ ...claude, harness: 'claude_code' })).toStrictEqual({ ...claude, harness: 'claude_code', ask_first: true });
+  expect(startBoxPick({ ...claude, ask_first: false })).toStrictEqual({ ...claude, ask_first: true });
+
+  /* toStrictEqual also refuses an `ask_first` key added as undefined. */
+  const engine = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, engine_permission_mode: 'supervised' } as const;
+  expect(startBoxPick(engine)).toStrictEqual(engine);
+  expect(startBoxPick({ ...engine, ask_first: true })).toStrictEqual({ ...engine, ask_first: true });
+  const tab = { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false } as const;
+  expect(startBoxPick(tab)).toStrictEqual(tab);
+  expect(startBoxPick({ ...tab, ask_first: true })).toStrictEqual({ ...tab, ask_first: true });
+});
+
+it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort', async effort => {
+  const pick = { harness: 'codex_engine', model: 'gpt-example', effort, ultracode: false } as const;
+  const opening = { prefill_source: 'kind_of_work_table', prefill: { ...pick, launch_mode: null, mode: 'manual' } } as const;
+  const record = { work_item_id: 'wi_12', ask_id: 'ask', opened_seq: 12, original_opening: true, state: 'approved',
+    pick, opening, work_kind: 'debug', flow_agent: 'start_work', session_id: null };
+  vi.mocked(authFetch).mockResolvedValueOnce(Response.json(record));
+  expect(await readFirstStart('wi_12', new AbortController().signal)).toEqual(record);
+  expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, effort: 'turbo' } })).toBe(false);
 });
 
 it("reads a Codex tab hand-off's go with the session its setup reserved", async () => {

@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import {
-  initialWorkspace, selectedTab, workspaceReducer, type OpenOptions, type WorkspaceAction,
+  activeView, initialWorkspace, workspaceReducer, type OpenOptions, type WorkspaceAction,
   type WorkspaceLayout, type WorkspaceRoute,
 } from './workspaceModel';
 
-export function useWorkspaceTabs(storeKey?: string) {
+/** The workspace's panes for one account: each pane's history, and the actions that move them. */
+export function useWorkspacePanes(storeKey?: string) {
   const [record, setRecord] = useState(() => ({ storeKey, generation: {}, layout: initialWorkspace() }));
   let { layout, generation } = record;
   if (record.storeKey !== storeKey) {
@@ -25,21 +26,17 @@ export function useWorkspaceTabs(storeKey?: string) {
   }, [generation]);
   const actions = useMemo(() => ({
     replaceLayout,
-    reconcileRestore: (key: string, expectedRoute: WorkspaceRoute, remove: boolean) =>
-      dispatch({ type: 'reconcileRestore', key, expectedRoute, remove }),
+    dropMissing: (pane: number, expectedRoute: WorkspaceRoute) => dispatch({ type: 'dropMissing', pane, expectedRoute }),
     open: (route: WorkspaceRoute, options: OpenOptions = {}) => dispatch({ type: 'open', route, options }),
-    close: (key?: string) => dispatch({ type: 'close', key }),
-    focus: (pane: number, key?: string) => dispatch({ type: 'focus', pane, key }),
-    history: (delta: number, pane?: number) => dispatch({ type: 'history', delta, pane }),
+    focus: (pane: number) => dispatch({ type: 'focus', pane }),
+    history: (delta: -1 | 1, pane?: number) => dispatch({ type: 'history', delta, pane }),
+    goTo: (pane: number, index: number) => dispatch({ type: 'goTo', pane, index }),
     split: () => dispatch({ type: 'split' }),
-    collapseEmpty: () => dispatch({ type: 'collapseEmpty' }),
+    closeSecondPane: () => dispatch({ type: 'closeSecondPane' }),
     removePage: (id: string) => dispatch({ type: 'removePage', id }),
     expireNotifications: (epoch: number) => dispatch({ type: 'expireNotifications', epoch }),
-    move: (key: string, pane: number) => dispatch({ type: 'move', key, pane }),
     resize: (fraction: number) => dispatch({ type: 'resize', fraction }),
   }), [dispatch, replaceLayout]);
-  const tab = selectedTab(layout);
-  const route = tab?.history[tab.index];
-  return { ...actions, layout, route };
+  return { ...actions, layout, route: activeView(layout) };
 }
-export type WorkspaceTabs = ReturnType<typeof useWorkspaceTabs>;
+export type WorkspacePanes = ReturnType<typeof useWorkspacePanes>;

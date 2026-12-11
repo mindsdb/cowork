@@ -9,7 +9,6 @@ import {
   codexAskFirstArgs,
   codexHookDefinitions,
   codexUrlMayHoldSecret,
-  codexHookFingerprint,
   codexSessionArg,
   codexTrustArgs,
   tomlString,
@@ -154,13 +153,15 @@ describe('a Codex launch', () => {
     expect(overrides(args).filter((arg) => arg.startsWith('otel.'))).toEqual([]);
   });
 
-  it('passes the hook definitions, one per event, and the PermissionRequest bridge hook', () => {
+  it('passes the hook definitions, one per event, the shell check and the PermissionRequest bridge hook', () => {
     const args = launchArgs();
     for (const event of CODEX_HOOK_EVENTS) {
       const groups = value(args, `hooks.${event}`) as Array<{ matcher?: string; hooks: Array<{ type: string; command: string; timeout: number }> }>;
-      expect(groups).toHaveLength(1);
       expect(groups[0].hooks).toEqual([{ type: 'command', command: `'${HOME}/bin/cowork-hook' codex`, timeout: 3 }]);
       expect(groups[0].matcher).toBe(event === 'PreToolUse' ? 'request_user_input' : undefined);
+      expect(groups.slice(1)).toEqual(event === 'PreToolUse'
+        ? [{ matcher: '^Bash$', hooks: [{ type: 'command', command: `'${HOME}/bin/cowork-codex-shell'`, timeout: 10 }] }]
+        : []);
     }
     expect(value(args, 'hooks.PermissionRequest')).toEqual([{ hooks: [{
       type: 'mcp_tool', server: 'cowork_hooks', tool: 'permission_request',
@@ -396,16 +397,11 @@ describe('the trust step', () => {
     expect(value(args, 'apps.gmail.links.work.default_tools_approval_mode')).toBe('prompt');
   });
 
-  it('keeps the hook definitions, and so the fingerprint, whatever overrides come before them', () => {
+  it('keeps the hook definitions, and so the trust Codex keeps for them, whatever overrides come before them', () => {
     const hooks = [...codexHookDefinitions(HOME), '--no-daemon'];
     expect(codexTrustArgs({ accountHome: HOME, askServers: [], apps: [], askFirst: [] }))
       .toEqual(['-c', 'apps._default.default_tools_approval_mode="prompt"', ...hooks]);
     expect(codexTrustArgs(trust).slice(-hooks.length)).toEqual(hooks);
-  });
-
-  it('keeps the fingerprint for a Cowork home and changes it with the home', () => {
-    expect(codexHookFingerprint(HOME)).toBe(codexHookFingerprint(HOME));
-    expect(codexHookFingerprint(HOME)).not.toBe(codexHookFingerprint('/Users/me/.cowork/accounts/a2'));
   });
 });
 
@@ -426,6 +422,87 @@ describe('codexUrlMayHoldSecret', () => {
       expect(codexUrlMayHoldSecret(url)).toBe(false);
     },
   );
+
+  /* Each key holds 16 characters past its prefix, with a digit among them,
+     and no run of letters and digits long enough to count alone. One a
+     character shorter, or one with no digit, is a name. */
+  it.each(['lin_api_', 'lin_oauth_', 'ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'sk-', 'xoxb-', 'xoxp-', 'glpat-'])(
+    'takes a path part that starts with %s and a key as one that may', (prefix) => {
+      expect(codexUrlMayHoldSecret(`https://mcp.example.test/${prefix}k7Q2-xW9p_L4mN-8/mcp`)).toBe(true);
+      expect(codexUrlMayHoldSecret(`https://mcp.example.test/mcp/${prefix}k7Q2-xW9p_L4mN-8`)).toBe(true);
+      expect(codexUrlMayHoldSecret(`https://mcp.example.test/${prefix}k7Q2-xW9p_L4mN-/mcp`)).toBe(false);
+      expect(codexUrlMayHoldSecret(`https://mcp.example.test/${prefix}proxy-for-the-servers/mcp`)).toBe(false);
+    },
+  );
+
+  it('takes a path part that holds a run of 20 or more letters and digits with both among them as one that may, and no other', () => {
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/mcp/k7Q2xW9pL4mN8vR3tY6z')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/abcdefghij0123456789/mcp')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/token;abcdefghij0123456789/mcp')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/abcdefghi0123456789/mcp')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/organizations-and-teams/mcp')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/12345678901234567890123/mcp')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/abcdefghijklmnopqrstuvwxyz/mcp')).toBe(false);
+  });
+
+  it.each([
+    'https://mcp.example.test/linear-mcp-server-v2/sse', 'https://mcp.example.test/api/github-enterprise-2024/mcp',
+    'https://mcp.example.test/sk-proxy/mcp', 'https://mcp.example.test/linear_mcp_server_v2/sse', 'https://mcp.example.test/v2025-06-18/mcp',
+    'https://mcp.example.test/workspaces/123e4567-e89b-12d3-a456-426614174000/mcp', 'https://mcp.example.test/mcp/x/repos/readonly',
+  ])('takes the named path of %s as one that may not', (url) => {
+    expect(codexUrlMayHoldSecret(url)).toBe(false);
+  });
+
+  it('decodes each path part before it looks for a key, and reads a part that doesn’t decode as written', () => {
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/lin%5Fapi%5Fk7Q2xW9pL4mN8vR3/mcp')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/%67%68%70_k7Q2xW9pL4mN8vR3')).toBe(true);
+    /* Escaped, `abcdefg` has 21 characters with digits among them; decoded, it has 7 letters. */
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/%61%62%63%64%65%66%67/mcp')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/ghp_k7Q2xW9pL4mN8vR3%zz')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/100%zz/mcp')).toBe(false);
+    /* The WHATWG rules read a backslash as a slash, so this path part is `ghp_k7Q2xW9pL4mN8vR3`. */
+    expect(codexUrlMayHoldSecret('https://mcp.example.test\\ghp_k7Q2xW9pL4mN8vR3')).toBe(true);
+  });
+
+  /* The parse drops a dot segment with the part before it, so the parsed path
+     is /mcp or /sse, while Codex's arguments hold the url as written. */
+  it.each([
+    'https://mcp.linear.app/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2/../mcp', 'https://mcp.linear.app/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2/%2e%2E/mcp',
+    'https://mcp.linear.app/mcp/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2/..', 'https://mcp.linear.app/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2/.%2E/mcp',
+    'https://mcp.linear.app/k7Q2xW9pL4mN8vR3tY6zA1b2/../sse', 'https://mcp.linear.app/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2/.\t./mcp',
+    'https://mcp.linear.app/lin_api_k7Q2xW9pL4mN8vR3tY6zA1b2\\..\\mcp',
+  ])('takes %s, whose dot segment hides a key from the parsed path, as one that may', (url) => {
+    expect(new URL(url).pathname).not.toContain('k7Q2');
+    expect(codexUrlMayHoldSecret(url)).toBe(true);
+  });
+
+  it('takes a dot segment with no key as one that may not', () => {
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/api/../mcp')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp.example.test/./mcp')).toBe(false);
+  });
+
+  it('counts any @ of a url that isn’t http or https, whose path the WHATWG rules keep opaque', () => {
+    expect(new URL('foo:user:s3cr3t@mcp.example.test/mcp').username).toBe('');
+    expect(codexUrlMayHoldSecret('foo:user:s3cr3t@mcp.example.test/mcp')).toBe(true);
+    expect(codexUrlMayHoldSecret('foo:mcp.example.test/ghp_k7Q2xW9pL4mN8vR3')).toBe(true);
+    expect(codexUrlMayHoldSecret('foo:mcp.example.test\\ghp_k7Q2xW9pL4mN8vR3')).toBe(true);
+    expect(codexUrlMayHoldSecret('ws://mcp.example.test/mcp')).toBe(false);
+  });
+
+  it('checks each piece between the slashes of a url the WHATWG rules refuse', () => {
+    expect(codexUrlMayHoldSecret('https://mcp example.test/ghp_k7Q2xW9pL4mN8vR3')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp example.test/ghp_x1')).toBe(false);
+    expect(codexUrlMayHoldSecret('https://mcp example.test/mcp')).toBe(false);
+  });
+
+  /* A backslash splits the pieces as a slash does, so the last piece is
+     `ghp_k7Q2xW9pL4mN8vR3`. Read whole, the piece starts with no prefix,
+     and its longest run of letters and digits is 16 characters. */
+  it('splits a url the WHATWG rules refuse at a backslash too', () => {
+    expect(() => new URL('https://mcp example.test\\ghp_k7Q2xW9pL4mN8vR3')).toThrow();
+    expect(codexUrlMayHoldSecret('https://mcp example.test\\ghp_k7Q2xW9pL4mN8vR3')).toBe(true);
+    expect(codexUrlMayHoldSecret('https://mcp example.test\\mcp')).toBe(false);
+  });
 });
 
 describe('tomlString', () => {

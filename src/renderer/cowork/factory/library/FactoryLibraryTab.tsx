@@ -20,9 +20,15 @@ interface Props {
   serverOnline: boolean;
   onOpenPage: OpenLibraryTab;
   onList: (projectId?: string) => void;
-  onClose: () => void;
+  /** Back in the pane, from a page that couldn't load. */
+  onBack: () => void;
   onRemoved?: (id: string) => void;
-  onOutcome: (state: 'ready' | 'missing' | 'error', title?: string) => void;
+  /** Whether the page loaded, with its title and its work item for the breadcrumb. */
+  onOutcome: (state: 'ready' | 'missing' | 'error', title?: string, workItem?: { id: string; title?: string }) => void;
+}
+
+function workItemOf(page: PageDetail) {
+  return page.work_item_id ? { id: page.work_item_id, ...(page.work_item_title && { title: page.work_item_title }) } : undefined;
 }
 
 /* A direct read also finds private work-item notes that the Library list omits. */
@@ -50,7 +56,7 @@ export function FactoryLibraryTab(props: Props) {
 }
 
 function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onListingEpoch, active = true, focused = active, requests,
-  serverOnline, onOpenPage, onList, onClose, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
+  serverOnline, onOpenPage, onList, onBack, onRemoved, onOutcome }: Props & { onListingEpoch: (epoch: number) => void }) {
   const { t } = useTranslation('factoryLibrary');
   const [seed] = useState(() => requests.pageSeed(navigation, pageId, epoch));
   const [detail, setDetail] = useState<PageDetail | null>(seed ?? null);
@@ -70,7 +76,7 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
       return;
     }
     if (seed && canUseSeed.current && !attempt) {
-      report.current('ready', seed.title);
+      report.current('ready', seed.title, workItemOf(seed));
       return;
     }
     const controller = new AbortController();
@@ -82,7 +88,7 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
         report.current('missing');
       } else {
         setDetail(page);
-        report.current('ready', page.title);
+        report.current('ready', page.title, workItemOf(page));
       }
     }).catch(() => {
       if (!controller.signal.aborted) { setFailure({ request, reason: 'error' }); report.current('error'); }
@@ -94,9 +100,9 @@ function PageVisit({ pageId, line, heading, navigation, readVisit, epoch, onList
     workspacePage={{ detail, line: savedTop === undefined ? line : undefined,
       heading: savedTop === undefined ? heading : undefined, navigation, readVisit, active, focused, initialScrollTop: savedTop,
       onScrollPosition: navigation ? top => requests.readingPositions.set(navigation, top) : undefined,
-      onList, onListingEpoch, onRemoved: onRemoved ?? onClose }} />;
+      onList, onListingEpoch, onRemoved: onRemoved ?? onBack }} />;
   if (problem || !serverOnline) return <div><LoadError
-    message={problem === 'missing' ? t('reader.pageNotFound', { ns: 'factory' }) : undefined} retry={retry} /><Button size="sm" variant="subtle" onClick={onClose}>
-    {t('workspace.closeTab', { ns: 'factory' })}</Button></div>;
+    message={problem === 'missing' ? t('reader.pageNotFound', { ns: 'factory' }) : undefined} retry={retry} /><Button size="sm" variant="subtle" onClick={onBack}>
+    {t('workspace.back', { ns: 'factory' })}</Button></div>;
   return <p role="status">{t('loading')}</p>;
 }

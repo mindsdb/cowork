@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
-import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
@@ -30,8 +30,16 @@ type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 type RefusingCheck = Extract<LaunchCheck, { level: 'refusal' }>;
 
-/* The fix each refusing check's card names under its title. */
-const REFUSAL_BODY: Record<RefusingCheck['code'], string> = {
+/* The checks of a Codex setting Codex won't start on, whose fix depends on
+   the file that sets it (SETTING_FIX_BODY). */
+type SettingCheck = Extract<LaunchCheck, { code: 'codex_config_retired_setting' | 'codex_config_invalid_setting' }>;
+
+function isSettingCheck(check: RefusingCheck): check is SettingCheck {
+  return check.code === 'codex_config_retired_setting' || check.code === 'codex_config_invalid_setting';
+}
+
+/* The fix each other refusing check's card names under its title. */
+const REFUSAL_BODY: Record<Exclude<RefusingCheck['code'], SettingCheck['code']>, string> = {
   cli_missing: 'cliMissingBody',
   codex_missing: 'codexMissingBody',
   codex_folder_untrusted: 'codexFolderUntrustedBody',
@@ -39,7 +47,21 @@ const REFUSAL_BODY: Record<RefusingCheck['code'], string> = {
   codex_project_server_url_private: 'codexProjectServerUrlPrivateBody',
   codex_server_name_unaddressable: 'codexServerNameUnaddressableBody',
   codex_server_name_reserved: 'codexServerNameReservedBody',
+  codex_managed_config_skips_asks: 'codexManagedConfigSkipsAsksBody',
 };
+
+/* A retired setting and a value Codex never took share these: the outrank
+   fix names the setting's key. */
+const SETTING_FIX_BODY: Record<CodexSettingFix, string> = {
+  remove: 'codexConfigRetiredRemoveBody',
+  outrank: 'codexConfigRetiredOutrankBody',
+  administrator: 'codexConfigRetiredAdminBody',
+};
+
+function refusalBody(check: RefusingCheck, agent: string, t: Translate): string {
+  if (isSettingCheck(check)) return t(`launch.checks.${SETTING_FIX_BODY[check.detail.fix]}`, { agent, key: check.detail.key });
+  return t(`launch.checks.${REFUSAL_BODY[check.code]}`, { agent });
+}
 
 function checkText(check: LaunchCheck, agent: string, t: Translate): string {
   switch (check.code) {
@@ -63,6 +85,10 @@ function checkText(check: LaunchCheck, agent: string, t: Translate): string {
     case 'codex_project_config_untrusted':
     case 'codex_project_server_url_private':
       return t(`launch.checks.${check.code}`, { name: check.detail.name, file: check.detail.file, agent });
+    case 'codex_managed_config_skips_asks':
+    case 'codex_config_retired_setting':
+    case 'codex_config_invalid_setting':
+      return t(`launch.checks.${check.code}`, { file: check.detail.file, setting: check.detail.setting, agent });
     default:
       return t(`launch.checks.${check.code}`, { agent });
   }
@@ -132,7 +158,7 @@ export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
     <div>
       {heading && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
       {refusals.map((check, index) => <RefusalCard key={check.code} title={checkText(check, agent, t)}
-        body={t(`launch.checks.${REFUSAL_BODY[check.code]}`, { agent })}
+        body={refusalBody(check, agent, t)}
         action={onRetry && index === refusals.length - 1 ? { label: t('launch.retry'), onClick: onRetry } : undefined} />)}
       {lines.length > 0 && <ul className="factory-launch-checks">
         {lines.map((check) => (

@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { UNCHECKED_DENY } from './codex-shell-check';
+import { CODEX_SHELL_HOOK_ARG } from './cowork-hook';
+import { CODEX_SHELL_HELPER } from './session-files';
 
 function shellLiteral(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
@@ -72,4 +75,33 @@ export function installHookShim(
   }
   lines.push('exec /usr/bin/env -i ELECTRON_RUN_AS_NODE=1 ' + args, '');
   replaceHelper(bin, 'cowork-hook', lines.join('\n'));
+}
+
+/* A Codex tab's shell check (codex-shell-check.ts), which Codex runs before
+   each command of its shell tool. It runs the helper as cowork-hook's cold
+   form does, past the relay, whose client answers only Claude's hooks.
+   Codex runs the command when a hook fails, so when Electron or the helper
+   is gone, or the helper fails, the script prints the check's own deny. */
+function codexShellHelperScript(electron: string, helper: string): string {
+  const run = '/usr/bin/env -i ELECTRON_RUN_AS_NODE=1 ' + shellLiteral(electron) + ' ' + shellLiteral(helper) + ' ' + CODEX_SHELL_HOOK_ARG;
+  return [
+    '#!/bin/sh',
+    'if [ -x ' + shellLiteral(electron) + ' ] && [ -f ' + shellLiteral(helper) + ' ] && answer=$(' + run + '); then',
+    '  printf \'%s\' "$answer"',
+    '  exit 0',
+    'fi',
+    'printf \'%s\' ' + shellLiteral(JSON.stringify(UNCHECKED_DENY)),
+    '',
+  ].join('\n');
+}
+
+/* Written again before each Codex spawn, so the shell check that runs is
+   this build's, whichever checkout last started a sidecar on the shared
+   Cowork home. */
+export function installCodexShellHelper(
+  accountHome: string,
+  electron = process.execPath,
+  helper = join(__dirname, 'cowork-hook.js'),
+): void {
+  replaceHelper(helperBin(accountHome), CODEX_SHELL_HELPER, codexShellHelperScript(electron, helper));
 }

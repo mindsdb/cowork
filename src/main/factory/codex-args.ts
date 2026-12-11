@@ -44,7 +44,8 @@
  * GitHub and app prompt overrides with the transport keys before them, the
  * hook definitions and --no-daemon, and
  * no reviewer pin, the session's or an app's: Codex shows its "Hooks need
- * review" prompt, and no start line runs before the user trusts them. Codex
+ * review" prompt, and no start line runs before Codex trusts them
+ * (codex-hook-trust.ts reads that trust before each start). Codex
  * keys that trust on each event's definition and position, never on the
  * other arguments, so the session's own folder and servers stay out of the
  * hooks and a trust holds for every later session of the same Cowork home.
@@ -62,7 +63,6 @@
  * factory-start-line.ts).
  */
 
-import { createHash } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import {
   CODEX_CONVERSATION_ID_PATTERN,
@@ -76,13 +76,18 @@ import {
 import type { CodexSetting } from '../../shared/factory-permission';
 import { isRefusedCodexStartLine, LONE_SURROGATE } from '../../shared/factory-start-line';
 import type { CodexApp, CodexAskServer } from './codex-config';
-import { coworkHookPath, coworkMcpPath, coworkOtelHeadersPath } from './session-files';
+import { CODEX_SHELL_TOOL } from './codex-shell-check';
+import { coworkCodexShellPath, coworkHookPath, coworkMcpPath, coworkOtelHeadersPath } from './session-files';
 import type { SessionTelemetry } from './session-settings';
 
 /* The bridge's hook mode, which Codex's PermissionRequest hook calls. */
 export const COWORK_HOOKS_SERVER = 'cowork_hooks';
 export const COWORK_TOOL_TIMEOUT_SECONDS = 600;
 export const OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS = 3;
+/* The shell check starts an Electron for each command, and Codex runs the
+   command when the hook times out, so the timeout leaves room for a slow
+   start. */
+export const CODEX_SHELL_HOOK_TIMEOUT_SECONDS = 10;
 /* An English literal: a translated one would change the trust hash with the app's language. */
 export const CODEX_PERMISSION_STATUS = "Waiting for your answer in Cowork's Inbox";
 
@@ -103,7 +108,8 @@ export const CODEX_HOOK_EVENTS = [
 
 type CodexHookEvent = (typeof CODEX_HOOK_EVENTS)[number];
 
-/* PreToolUse fires only for the tool that asks the user a question. */
+/* PreToolUse's observational hook fires only for the tool that asks the
+   user a question. */
 const HOOK_MATCHERS: Partial<Record<CodexHookEvent, string>> = { PreToolUse: 'request_user_input' };
 
 /* The session token names: each is blanked in the commands Codex runs. */
@@ -197,25 +203,34 @@ function hookCommand(accountHome: string): string {
   return `${shellWord(coworkHookPath(accountHome))} codex`;
 }
 
-/* The `hooks.<Event>` overrides, the same for every session of a Cowork home. */
+/* A matcher group of one command hook. */
+function hookGroup(matcher: string | undefined, command: string, timeoutSeconds: number): string {
+  const hooks = `hooks=[{type="command", command=${tomlString(command)}, timeout=${timeoutSeconds}}]`;
+  return `{${matcher ? `matcher=${tomlString(matcher)}, ` : ''}${hooks}}`;
+}
+
+/* The shell check's hook command: its own helper, which each Codex spawn
+   writes (installCodexShellHelper() in hook-shim.ts). */
+export function codexShellHookCommand(accountHome: string): string {
+  return shellWord(coworkCodexShellPath(accountHome));
+}
+
+/* The `hooks.<Event>` overrides, the same for every session of a Cowork
+   home. PreToolUse also runs the shell check (codex-shell-check.ts) on
+   each command of Codex's shell tool. */
 export function codexHookDefinitions(accountHome: string): string[] {
-  const command = tomlString(hookCommand(accountHome));
+  const observe = hookCommand(accountHome);
+  const shellCheck = hookGroup(`^${CODEX_SHELL_TOOL}$`, codexShellHookCommand(accountHome), CODEX_SHELL_HOOK_TIMEOUT_SECONDS);
   const args: string[] = [];
   for (const event of CODEX_HOOK_EVENTS) {
-    const matcher = HOOK_MATCHERS[event];
-    const group = `hooks=[{type="command", command=${command}, timeout=${OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS}}]`;
-    args.push(...config(`hooks.${event}`, `[{${matcher ? `matcher=${tomlString(matcher)}, ` : ''}${group}}]`));
+    const groups = [hookGroup(HOOK_MATCHERS[event], observe, OBSERVATIONAL_CODEX_HOOK_TIMEOUT_SECONDS)];
+    if (event === 'PreToolUse') groups.push(shellCheck);
+    args.push(...config(`hooks.${event}`, `[${groups.join(', ')}]`));
   }
   const input = '{session_id="${session_id}", tool_name="${tool_name}", tool_input="${tool_input}"}';
   args.push(...config('hooks.PermissionRequest',
     `[{hooks=[{type="mcp_tool", server="${COWORK_HOOKS_SERVER}", tool="permission_request", input=${input}, statusMessage=${tomlString(CODEX_PERMISSION_STATUS)}}]}]`));
   return args;
-}
-
-/* What the trust marker holds: Codex asks again whenever a definition
-   changes, as a new Cowork home's paths change them. */
-export function codexHookFingerprint(accountHome: string): string {
-  return createHash('sha256').update(JSON.stringify(codexHookDefinitions(accountHome)), 'utf8').digest('hex');
 }
 
 /* Codex's headers helper runs a value with a space through `sh -c`, and
@@ -251,21 +266,72 @@ function promptArgs(prefix: string, names: readonly string[], tools: readonly st
   ];
 }
 
-/* Whether a server's url has a user name or password, a query or a
-   fragment, any of which can hold a secret. The url is parsed by the WHATWG
-   URL rules, which Codex's url crate follows too, so `https:///me:pw@host`
-   has the user name `me` here as it does in Codex. A raw `?` or `#` counts
-   even when its query or fragment is empty and the parse drops it, and a
-   url the rules refuse counts any `@` as a user name's. */
+/* The prefixes of the keys and tokens a server's url path may carry:
+   Linear's API and OAuth tokens, GitHub's six token kinds, `sk-` secret
+   keys, Slack's bot and user tokens, and GitLab's personal tokens. */
+const KEY_PREFIXES: readonly string[] = [
+  'lin_api_', 'lin_oauth_', 'ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_', 'github_pat_', 'sk-', 'xoxb-', 'xoxp-', 'glpat-',
+];
+/* A key holds 20 or more characters after one of KEY_PREFIXES, GitLab's
+   personal tokens being the shortest. The check asks for 16, a margin below
+   that, so a name such as `sk-proxy` isn't a key. */
+const PREFIXED_KEY_MIN_CHARS = 16;
+/* A run of letters and digits this long, with both among them, reads as a key. */
+const KEY_RUN_MIN_CHARS = 20;
+
+/* Whether one part of a url's path, percent-decoded, looks like a key: it
+   starts with one of KEY_PREFIXES, followed by PREFIXED_KEY_MIN_CHARS or more
+   characters with a digit among them, or it holds a run of KEY_RUN_MIN_CHARS
+   or more letters and digits with both among them. A hyphen, an underscore or
+   a dot ends a run, so a name such as `linear-mcp-server-v2` or `sk-proxy`
+   isn't a key. A part whose escapes don't decode is read as written. */
+function pathPartLooksLikeKey(part: string): boolean {
+  let text = part;
+  try {
+    text = decodeURIComponent(part);
+  } catch {
+    /* A malformed escape, such as `%zz`: the part as written. */
+  }
+  const prefix = KEY_PREFIXES.find((name) => text.startsWith(name));
+  const rest = prefix === undefined ? '' : text.slice(prefix.length);
+  if (rest.length >= PREFIXED_KEY_MIN_CHARS && /[0-9]/.test(rest)) return true;
+  return (text.match(/[A-Za-z0-9]+/g) ?? []).some((run) => run.length >= KEY_RUN_MIN_CHARS && /[A-Za-z]/.test(run) && /[0-9]/.test(run));
+}
+
+/* Whether a piece of a url, as written, is a dot segment, which the WHATWG
+   URL rules drop from the path with the piece before it: `.` or `..`, with
+   either dot written as `%2e` in either case. */
+function isDotSegment(piece: string): boolean {
+  const dots = piece.toLowerCase().replaceAll('%2e', '.');
+  return dots === '.' || dots === '..';
+}
+
+/* Whether a server's url has a user name or password, a query, a fragment
+   or a path part that looks like a key, any of which can hold a secret. The
+   url is parsed by the WHATWG URL rules, which Codex's url crate follows
+   too, so `https:///me:pw@host` has the user name `me` here as it does in
+   Codex, and each part of the parsed path is checked
+   (pathPartLooksLikeKey()). The url reaches Codex's arguments as written,
+   though, so a piece the parse drops still counts: with a dot segment in the
+   url, each piece between its slashes is checked as written too, after the
+   tabs and newlines the rules remove, with a backslash read as a slash. A
+   raw `?` or `#` counts even when its query or fragment is empty and the
+   parse drops it. A url the rules refuse, or one that isn't http or https,
+   whose path the rules keep opaque, counts any `@` as a user name's, and
+   each of the same pieces as a path part. */
 export function codexUrlMayHoldSecret(url: string): boolean {
   if (url.includes('?') || url.includes('#')) return true;
+  const pieces = url.replace(/[\t\n\r]/g, '').replaceAll('\\', '/').split('/');
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return url.includes('@');
+    return url.includes('@') || pieces.some(pathPartLooksLikeKey);
   }
-  return parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== '';
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return url.includes('@') || pieces.some(pathPartLooksLikeKey);
+  return parsed.username !== '' || parsed.password !== '' || parsed.search !== '' || parsed.hash !== ''
+    || parsed.pathname.split('/').some(pathPartLooksLikeKey)
+    || (pieces.some(isDotSegment) && pieces.some(pathPartLooksLikeKey));
 }
 
 /* The transport key of a server only a trusted project file defines, ahead
@@ -332,7 +398,10 @@ function reviewerArgs(apps: readonly CodexApp[]): string[] {
 /* "Ask in the Inbox for this agent": the agent's recommended setting
    (codexRecommendation() in factory-permission.ts) for this launch only,
    with on-request approvals. null, where Cowork recommends none, passes
-   on-request alone. config.toml stays as the user set it. */
+   on-request alone. config.toml stays as the user set it. An administrator's
+   managed file can keep its own profile, or hold the sandbox to read-only,
+   in place of the one these pass (codexManagedSandbox() in
+   factory-permission.ts). */
 export function codexAskFirstArgs(setting: CodexSetting | null): string[] {
   const sandbox = setting === null ? []
     : setting.kind === 'sandbox' ? ['--sandbox', setting.sandboxMode]
@@ -417,8 +486,8 @@ export type CodexTrustInput = Pick<CodexSessionInput, 'accountHome' | 'askServer
    ChatGPT app prompt overrides with any server's transport key before its
    prompts, Cowork's hook definitions, and no start line. It passes no
    Cowork server, token or reviewer pin. Codex hashes
-   each hook alone, so the overrides before the hooks change neither its
-   trust nor codexHookFingerprint(). */
+   each hook alone, so the overrides before the hooks don't change its
+   trust. */
 export function codexTrustArgs(input: CodexTrustInput): string[] {
   if (!isAbsolute(input.accountHome)) throw new Error('Codex paths must be absolute');
   return checked([

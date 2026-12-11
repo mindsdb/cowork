@@ -287,5 +287,11 @@
     "reminderExpired": "提醒时间已过。请选择新的时间。",
     "retryExpired": "距离上次操作已过太久，无法重试。请先检查页面，再选择新的操作。",
     "selectionChanged": "已选页面发生了变化。请检查列表并重新选择。"
+  },
+  "descriptionEdit": {
+    "shared": "你和智能体共同维护此描述",
+    "edit": "点击编辑",
+    "done": "完成",
+    "history": "历史记录"
   }
 }

@@ -341,6 +341,7 @@ it('opens a note link at its fragment in the requested pane and ignores it after
   view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={open} navigationActive={false} />);
   await act(async () => resolve(json(target)));
   expect(open).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
 });
 
 it.each([

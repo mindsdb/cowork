@@ -10,11 +10,11 @@
    extra_folders field reads at every commit as that commit's desktop main
    reads it.
 
-   This module imports at run time only what 3b9252f30 had, apart from types,
+   This module imports at run time only what 376e6243a had, apart from types,
    which no run loads, so src/main/factory/extra-folders-both-ways.test.ts
-   runs it at the head, and the same module ran once in an export of 3b9252f30
+   runs it at the head, and the same module ran once in an export of 376e6243a
    (git archive, with this file copied in) to capture the base column in
-   src/main/factory/__fixtures__/extra-folders-launches-3b9252f30.json. */
+   src/main/factory/__fixtures__/extra-folders-launches-376e6243a.json. */
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -64,7 +64,7 @@ export const EXTRA_FOLDER_SHAPES = [
 export type ExtraFolderShape = (typeof EXTRA_FOLDER_SHAPES)[number];
 
 /* What the sidecar's go and relaunch answers carry: `absent` has no
-   extra_folders field, as 3b9252f30's sidecar and any older one send; `none`
+   extra_folders field, as 376e6243a's sidecar and any older one send; `none`
    an empty list; `two` the two folders below. */
 export const SIDECAR_FOLDERS = ['absent', 'none', 'two'] as const;
 export type SidecarFolders = (typeof SIDECAR_FOLDERS)[number];
@@ -203,12 +203,12 @@ function preparedFolders(shape: ExtraFolderShape, folders: Folders): PreparedWor
    Cowork's folder trusted wherever the read names one. */
 function codexConfig(folderNamed: boolean): CodexLaunchConfig {
   const reading: CodexPermissionReading = {
-    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, profile: null, unknown: false,
-    configFile: '/nonexistent/.codex/config.toml', rulesFile: '/nonexistent/.codex/rules/default.rules', codexHomeFromEnv: false,
+    harness: 'codex_tab', approvalPolicy: null, sandboxMode: null, defaultPermissions: null, fileKeys: [], unknown: null, adminFile: null,
+    managed: null, configFile: '/nonexistent/.codex/config.toml', rulesFile: '/nonexistent/.codex/rules/default.rules', codexHomeFromEnv: false,
   };
   return {
     userExporter: false, askServers: [], apps: [], folderTrust: folderNamed ? 'trusted' : null, unloadedServer: null,
-    privateUrlServer: null, reservedServers: [], reading,
+    privateUrlServer: null, reservedServers: [], managedSkipsAsks: null, retiredSetting: null, invalidSetting: null, reading,
   };
 }
 
@@ -260,8 +260,9 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
   const codex: CodexLaunchDeps = {
     config: async (_env, folder) => codexConfig(folder !== null),
     checkoutTrust: async (_env, roots) => roots.map(() => 'trusted' as const),
-    trust: { trusted: async () => shape !== 'codex_trust_step', remember: async () => {} },
+    hookTrust: async () => (shape === 'codex_trust_step' ? 'untrusted' : 'trusted'),
     installHeadersHelper: () => {},
+    installShellHelper: () => {},
     writeRules: async (request) => {
       rulesRequests.push(request);
       return { ok: true, written: true };
@@ -302,7 +303,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     restoreWorktrees: async () => { throw new Error('every folder is in place'); },
     folderExists: async () => true,
-    /* The head's; 3b9252f30's launcher has no such dependency and never calls it. */
+    /* The head's; 376e6243a's launcher has no such dependency and never calls it. */
     realpath: (path) => realpath(path),
     transcriptPermissionMode: async () => ({ kind: 'none' }),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),

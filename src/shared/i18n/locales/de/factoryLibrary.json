@@ -287,5 +287,11 @@
     "reminderExpired": "Die Erinnerungszeit ist verstrichen. Wählen Sie eine neue Uhrzeit.",
     "retryExpired": "Diese Aktion liegt zu lange zurück, um sie zu wiederholen. Prüfen Sie die Seiten, bevor Sie eine neue Aktion wählen.",
     "selectionChanged": "Die ausgewählten Seiten haben sich geändert. Prüfen Sie die Liste und wählen Sie die Seiten erneut aus."
+  },
+  "descriptionEdit": {
+    "shared": "Du und die Agenten halten sie aktuell",
+    "edit": "Zum Bearbeiten klicken",
+    "done": "Fertig",
+    "history": "Verlauf"
   }
 }

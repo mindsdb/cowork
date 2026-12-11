@@ -135,7 +135,7 @@ describe('Factory terminal screen reads', () => {
       const child = Object.assign(new EventEmitter(), { postMessage: vi.fn() });
       vi.mocked(utilityProcess.fork).mockReturnValue(child as unknown as Electron.UtilityProcess);
       const host = forkFactoryPtyHost();
-      host.start({ claudePath: '/bin/claude', args: ['--x'], cwd: '/w', env: {}, cols: 100, rows: 30 });
+      host.start({ cliPath: '/bin/claude', args: ['--x'], cwd: '/w', env: {}, cols: 100, rows: 30 });
       expect(child.postMessage.mock.calls[0][0]).toMatchObject({ type: 'start', screen: true });
       const screen = { cols: 2, rows: [[{ text: '❯ ', dim: false }]] };
       const answered = host.readScreen();
@@ -411,7 +411,7 @@ describe('the launch IPC', () => {
       claudeVersion: '2.1.337', settingsFile: '/Users/tester/.claude/settings.json', configDirFromEnv: false,
     });
     const codex = await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'codex_tab', workingFolder: '/w/repo' });
-    expect(codex).toMatchObject({ harness: 'codex_tab', approvalPolicy: 'on-request', unknown: false });
+    expect(codex).toMatchObject({ harness: 'codex_tab', approvalPolicy: 'on-request', unknown: null, adminFile: null, managed: null });
     for (const answer of [claude, codex]) expect(JSON.stringify(answer)).not.toContain('cowork-sentinel-4417');
     expect(read.mock.calls).toEqual([
       [{ harness: 'claude_code', workingFolder: '/w/repo', baseRef: null }],
@@ -591,7 +591,7 @@ describe('the launch IPC', () => {
       }
       Object.assign(server, { owner: 'a1', orgId: 'org1', storeRoot: '/org1' });
       const first = store.read();
-      const layout = { panes: [{ tabs: [], active: null }], activePane: 0, splitFraction: 0.4, recent: [] };
+      const layout = { panes: [{ history: [{ kind: 'welcome' }], index: 0 }], activePane: 0, splitFraction: 0.4 };
       store.save(first.scope, layout);
       expect(accountRoot).toHaveBeenCalledWith({ kind: 'signed-in', accountId: 'a1' });
       contents.emit('did-navigate');
@@ -675,7 +675,7 @@ describe('the restore IPC', () => {
 
   function exited(overrides: Partial<HostedAgentInfo> = {}): HostedAgentInfo {
     return {
-      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: 'wi_12', claudeVersion: null, model: null,
+      sessionId: AGENT, launchSeq: 41, name: 'build-12', flowAgent: 'build', workItemId: 'wi_12', cliVersion: null, model: null,
       effort: null, ultracode: false, permissionMode: null, cwd: '/w', commit: null, running: false, exitCode: 137, resumable: true,
       ...overrides,
     };
@@ -898,7 +898,7 @@ describe('the quit dialog list', () => {
 
   function agent(sessionId: string, flowAgent: string, running = true): HostedAgentInfo {
     return {
-      sessionId, launchSeq: 1, name: `${flowAgent}-12`, flowAgent, workItemId: null, claudeVersion: null, model: null, effort: null,
+      sessionId, launchSeq: 1, name: `${flowAgent}-12`, flowAgent, workItemId: null, cliVersion: null, model: null, effort: null,
       ultracode: false, permissionMode: null, cwd: '/w', commit: null, running, exitCode: null,
     };
   }
@@ -1116,13 +1116,13 @@ describe('forkPtyChild', () => {
   it("starts a terminal tab's program with no screen mirror, which only an agent's host asks for", () => {
     const shellChild = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
     vi.mocked(utilityProcess.fork).mockReturnValueOnce(shellChild as unknown as Electron.UtilityProcess);
-    const request = { claudePath: '/bin/zsh', args: ['-l'], cwd: '/w', env: {}, cols: 100, rows: 30 };
+    const request = { cliPath: '/bin/zsh', args: ['-l'], cwd: '/w', env: {}, cols: 100, rows: 30 };
     forkPtyChild().start(request);
     expect(shellChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request }]]);
     const agentChild = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
     vi.mocked(utilityProcess.fork).mockReturnValueOnce(agentChild as unknown as Electron.UtilityProcess);
-    forkFactoryPtyHost().start({ ...request, claudePath: '/bin/claude' });
-    expect(agentChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request, claudePath: '/bin/claude', screen: true }]]);
+    forkFactoryPtyHost().start({ ...request, cliPath: '/bin/claude' });
+    expect(agentChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request, cliPath: '/bin/claude', screen: true }]]);
   });
 
   it('ends a host stopped before it spawned as soon as it spawns', () => {

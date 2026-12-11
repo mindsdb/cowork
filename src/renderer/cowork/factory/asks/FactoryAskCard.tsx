@@ -36,7 +36,7 @@ export interface AskCardProps extends StartCatalog {
   inAgentView?: boolean;
   /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
   onOpenPage?: OpenLibraryTab;
-  /** Only the visible view announces when the same ask appears in several tabs. */
+  /** Only the visible view announces when the same ask appears in several views. */
   announce?: boolean;
   /** The card sits above its agent's live Terminal: it offers no Open Terminal,
    * and a card it can answer says the Terminal below takes the answer too. */
@@ -248,13 +248,14 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   }
   /* A coordinator's proposal closed with Not now; a hand-off's Not now holds its work. */
   if (ask.state === 'answered' && ask.kind === 'next_agent' && ask.decision === 'not_now' && !ask.handoff) return 'notStarted';
-  /* Anton's chat and the agent's tab both answer an Anton ask with no
-     source, so the sidecar closes it as answered in the tab. Either way the
-     user answered it there, and Anton did not move on without them. */
+  /* Anton's chat and the agent's page both answer an Anton ask with no
+     source, so the sidecar closes it as answered on the agent's page
+     (`answered_in_tab`). Either way the user answered it there, and Anton
+     did not move on without them. */
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
-    if (tabOnly) return isEngineAsk(ask) || isAntonAsk(ask) ? 'inTab' : 'terminal';
+    if (tabOnly) return isEngineAsk(ask) || isAntonAsk(ask) ? 'onAgentPage' : 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -325,8 +326,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
   const [busy, setBusy] = useState(false);
   /* A refused answer raises no alert, so the live region reads the status the
      card moves to: after moved_on, the store's mark (`movedOn` below), and
-     after hold_lost, the sidecar's snapshot, which makes the ask tab-only or
-     withdraws it, before or after the 409. */
+     after hold_lost, the sidecar's snapshot, which leaves the ask to the
+     agent's page or withdraws it, before or after the 409. */
   const [refused, setRefused] = useState(false);
   const [failure, setFailure] = useState<AnswerFailure | null>(null);
   const [startRefused, setStartRefused] = useState(false);
@@ -406,8 +407,8 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
     try { await onAnswer(ask.ask_id, body); }
     catch (cause) {
       /* A refusal because the agent no longer waits is no failure to send.
-         After hold_lost, the sidecar has made the ask tab-only or withdrawn
-         it, and the next snapshot shows which. */
+         After hold_lost, the sidecar has left the ask to the agent's page or
+         withdrawn it, and the next snapshot shows which. */
       if (cause instanceof AskAnswerRefused && cause.reason) setRefused(true);
       else {
         setFailure(answerFailure(ask, body, cause, coordinatorProposal));
@@ -523,9 +524,10 @@ export function FactoryAskCard({ ask, route, agent, workItem, onAnswer, onOpenTe
       actions.secondary = { label: t('handoff.rerun'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'rerun', opened_seq: openedSeq }) };
     } else if (handoff.kind === 'sign_off') {
-      actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer,
+      const draftMissing = handoff.flow_agent === 'start_work' && !ask.summary.trim();
+      actions.primary = { label: t('handoff.signOff'), shortcut: 'Meta+Enter', disabled: !canAnswer || draftMissing,
         onClick: () => void send({ decision: 'sign_off', opened_seq: openedSeq }) };
-      if (writesCode(handoff.flow_agent)) {
+      if (handoff.flow_agent === 'start_work' || writesCode(handoff.flow_agent)) {
         sendsBack = true;
         actions.secondary = { label: t('handoff.sendBack'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
           onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };

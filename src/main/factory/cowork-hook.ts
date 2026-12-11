@@ -281,9 +281,42 @@ export async function runClaudeHook(
   }
 }
 
+/* How long the shell check waits for its input: half of Codex's timeout
+   for the hook (CODEX_SHELL_HOOK_TIMEOUT_SECONDS), so that a stalled input
+   gets a deny before Codex gives up on the hook and runs the command. */
+const CODEX_SHELL_INPUT_MS = 5_000;
+
+/* The argument cowork-hook takes for the shell check. */
+export const CODEX_SHELL_HOOK_ARG = 'codex-shell';
+
+/* The shell check's answer to the PreToolUse input on `input`, as the JSON
+   Codex reads, or undefined to let the command run. It reads no file and
+   no socket. An input it can't read in time is denied, since Codex runs the
+   command when a hook fails. */
+export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_INPUT_MS): Promise<string | undefined> {
+  /* Loaded here, so that a Claude hook's cold start never loads the shell reader. */
+  const { codexShellHookAnswer, UNCHECKED_DENY } = await import('./codex-shell-check');
+  const timer = setTimeout(() => input.destroy(), waitMs);
+  let body: string;
+  try {
+    body = (await readBounded(input)).toString('utf8');
+  } catch {
+    return JSON.stringify(UNCHECKED_DENY);
+  } finally {
+    clearTimeout(timer);
+  }
+  const answer = codexShellHookAnswer(body);
+  return answer === null ? undefined : JSON.stringify(answer);
+}
+
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   const [harness, folder] = process.argv.slice(2);
-  if (harness === 'claude' && folder) {
+  if (harness === CODEX_SHELL_HOOK_ARG && folder === undefined) {
+    process.stdout.on('error', () => { /* Codex stopped waiting. */ });
+    void runCodexShellHook(process.stdin).then((answer) => {
+      if (answer !== undefined) process.stdout.write(answer);
+    });
+  } else if (harness === 'claude' && folder) {
     process.stdout.on('error', () => { /* The waiting harness disconnected. */ });
     // A relay connection can fail before stdin is read. Include the time the
     // native launcher already spent connecting when it execs this fallback.

@@ -6,7 +6,7 @@
     "list": "列表中",
     "item": "工作项页面",
     "ask": "请求卡片上",
-    "tabs": "标签页、窗格和终端",
+    "panes": "历史记录、窗格和终端",
     "destinations": "收件箱、智能体、资料库",
     "searchAll": "搜索全部内容",
     "capture": "记录待办事项",
@@ -33,7 +33,7 @@
     "dismissAsk": "关闭但不答复",
     "back": "后退",
     "forward": "前进",
-    "closeTab": "关闭标签页",
+    "closePane": "关闭拆分视图",
     "split": "向右拆分",
     "otherPane": "在另一窗格中打开链接",
     "toggleTerminal": "显示或隐藏终端",
@@ -62,6 +62,13 @@
     "noPriority": "无优先级"
   },
   "inbox": "收件箱",
+  "sidebar": {
+    "agentsOn": "{title} 的智能体",
+    "findings": "调查结果",
+    "findingsFrom": "{title} 的调查结果",
+    "showAll": "全部显示",
+    "openInSplit": "在拆分视图中打开"
+  },
   "workItems": "工作项",
   "capture": "记录待办事项 (C)",
   "groups": {
@@ -139,7 +146,9 @@
   "page": {
     "details": "详细信息",
     "detailsSummary": "工单、分支、PR、创建时间",
-    "missing": "此工作项不在收件箱中。"
+    "missing": "此工作项不在收件箱中。",
+    "renameHint": "按 Enter 保存 · 按 Esc 取消",
+    "title": "工作项标题"
   },
   "fields": {
     "number": "编号",
@@ -226,6 +235,21 @@
     "auto": "自动"
   },
   "agentStates": {
+    "starting": "正在启动",
+    "waiting_on_trust": "等待信任",
+    "waiting_on_approval": "等待批准",
+    "working": "工作中",
+    "needs_you": "需要你处理",
+    "waiting_outside": "在外部等待",
+    "limit_reached": "使用限额",
+    "idle": "空闲",
+    "stopping": "正在停止",
+    "stopped": "已停止",
+    "interrupted": "已中断",
+    "failed": "失败",
+    "done": "已完成"
+  },
+  "sideBarAgentStates": {
     "starting": "正在启动",
     "waiting_on_trust": "等待信任",
     "waiting_on_approval": "等待批准",

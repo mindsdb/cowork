@@ -1,7 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
-import { useWorkspaceTabs } from '../workspace/useWorkspaceTabs';
+import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
+import { routeKey } from '../workspace/workspaceModel';
 import { openFactorySearchResult } from './openFactorySearchResult';
 
 const item: FactoryWorkItemHit = {
@@ -20,20 +21,21 @@ const message: FactoryMessageHit = {
 };
 
 describe('opening Factory search results in the workspace', () => {
-  it('returns a Done item to its root across a split and keeps its child in Forward history', () => {
-    const { result } = renderHook(() => useWorkspaceTabs('account'));
+  it('opens each result as one step in the active pane, and focuses the pane that already shows it', () => {
+    const { result } = renderHook(() => useWorkspacePanes('account'));
     act(() => {
       openFactorySearchResult(item, result.current.open);
-      result.current.open({ kind: 'agent', id: agent.id }, { inPlace: true });
+      result.current.open({ kind: 'agent', id: agent.id });
       result.current.open({ kind: 'page', id: page.id }, { otherPane: true });
     });
+    act(() => result.current.focus(0));
     act(() => openFactorySearchResult(item, result.current.open));
     expect(result.current.route).toEqual({ kind: 'workItem', id: item.id });
     expect(result.current.layout.activePane).toBe(0);
-    expect(result.current.layout.panes.map(pane => pane.tabs.map(tab => tab.key))).toEqual([
-      ['welcome', 'workItem:' + item.id], ['page:' + page.id],
+    expect(result.current.layout.panes.map(pane => pane.history.map(routeKey))).toEqual([
+      ['welcome', 'workItem:' + item.id, 'agent:' + agent.id, 'workItem:' + item.id], ['page:' + page.id],
     ]);
-    act(() => result.current.history(1));
+    act(() => result.current.history(-1));
     expect(result.current.route).toEqual({ kind: 'agent', id: agent.id });
     act(() => openFactorySearchResult(page, result.current.open));
     expect(result.current.layout.activePane).toBe(1);
@@ -41,25 +43,26 @@ describe('opening Factory search results in the workspace', () => {
   });
 
   it('uses the original ID for a combined item and opens a to-do in its own page', () => {
-    const { result } = renderHook(() => useWorkspaceTabs('account'));
+    const { result } = renderHook(() => useWorkspacePanes('account'));
     act(() => openFactorySearchResult({ ...item, state: 'combined' }, result.current.open));
     expect(result.current.route).toEqual({ kind: 'workItem', id: item.id });
     act(() => openFactorySearchResult({ ...item, id: 'todo-2', state: 'draft', item_type: 'todo' }, result.current.open));
     expect(result.current.route).toEqual({ kind: 'workItem', id: 'todo-2' });
   });
 
-  it.each(['codex_engine', 'anton'] as const)('reopens the closed %s agent tab, including for a stopped agent', harness => {
-    const { result } = renderHook(() => useWorkspaceTabs('account'));
+  it.each(['codex_engine', 'anton'] as const)('opens the %s agent again after a step away, including a stopped agent', harness => {
+    const { result } = renderHook(() => useWorkspacePanes('account'));
     const stopped: FactoryAgentHit = { ...agent, harness, state: 'stopped', group: 'stopped' };
     act(() => openFactorySearchResult(stopped, result.current.open));
-    act(() => result.current.close());
-    expect(result.current.route?.kind).toBe('welcome');
+    act(() => result.current.history(-1));
+    expect(result.current.route.kind).toBe('welcome');
     act(() => openFactorySearchResult(stopped, result.current.open));
     expect(result.current.route).toEqual({ kind: 'agent', id: stopped.id });
+    expect(result.current.layout.panes[0].history.map(routeKey)).toEqual(['welcome', 'agent:' + stopped.id]);
   });
 
-  it('reveals an ended agent in Agents and opens a message from that agent in its sender tab', () => {
-    const { result } = renderHook(() => useWorkspaceTabs('account'));
+  it('reveals an ended agent in Agents and opens a message from that agent on its sender’s page', () => {
+    const { result } = renderHook(() => useWorkspacePanes('account'));
     act(() => openFactorySearchResult({ ...agent, state: 'done', group: 'ended' }, result.current.open));
     expect(result.current.route).toEqual({ kind: 'agents', revealAgent: { id: agent.id } });
     act(() => openFactorySearchResult(message, result.current.open));

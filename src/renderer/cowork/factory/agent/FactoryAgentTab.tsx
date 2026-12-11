@@ -42,7 +42,8 @@ interface Props extends StartCatalog {
   receipt?: FactoryAgentInfo | null;
   inbox: Pick<FactoryInbox, 'load' | 'latest' | 'asks' | 'answer'> & Partial<Pick<FactoryInbox, 'showItem'>>;
   onStarted?: (workItemId: string, agent: FactoryAgentInfo) => void;
-  onClose: () => void;
+  /** Back in the pane, from an agent that couldn't load. */
+  onBack: () => void;
   onOutcome: (outcome: Outcome, title?: string) => void;
   /* Opens a page question's Library page at its item. */
   onOpenPage?: OpenLibraryTab;
@@ -84,7 +85,7 @@ export function FactoryAgentTab(props: Props) {
   return <AgentVisit key={props.sessionId} {...props} />;
 }
 
-function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onClose, onOutcome, onOpenPage, onStarted, models, modelMeta }: Props) {
+function AgentVisit({ sessionId, section = 'chat', navigation, notification, receipt, inbox, active, focused = active, onBack, onOutcome, onOpenPage, onStarted, models, modelMeta }: Props) {
   const { t } = useTranslation('factory');
   const { t: translateInbox } = useTranslation('factoryInbox');
   const { load } = inbox;
@@ -191,8 +192,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const report = useRef(onOutcome);
   useLayoutEffect(() => { report.current = onOutcome; });
   useEffect(() => {
-    if (outcome !== 'loading') report.current(outcome, outcome === 'ready' ? [title, item?.title].filter(Boolean).join(' · ') : undefined);
-  }, [outcome, title, item?.title]);
+    if (outcome !== 'loading') report.current(outcome, outcome === 'ready' ? title : undefined);
+  }, [outcome, title]);
   const hostedVisible = active && Boolean(hosted);
   useEffect(() => {
     if (hostedVisible) return showSession(sessionId);
@@ -215,7 +216,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   };
   if (outcome === 'error' || outcome === 'missing') return <Alert role="alert" variant="danger" actions={<>
     <Button size="sm" onClick={retry}>{t('launch.retry')}</Button>
-    <Button size="sm" variant="subtle" onClick={onClose}>{t('workspace.closeTab')}</Button>
+    <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back')}</Button>
   </>}>{t('agent.openFailed')}</Alert>;
   if (!ready) return <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>;
   const sequence = item?.work_kind ? flowFor(item.work_kind) : [];

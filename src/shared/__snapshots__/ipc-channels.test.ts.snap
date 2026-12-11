@@ -96,7 +96,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_TERMINAL_VISIBILITY": "factory:terminal-visibility",
   "FACTORY_TRAY_SEND": "factory:tray-send",
   "FACTORY_WORKSPACE_CAPTURE_CLOSE": "factory:workspace-capture-close",
-  "FACTORY_WORKSPACE_CLOSE_TAB": "factory:workspace-close-tab",
+  "FACTORY_WORKSPACE_CLOSE_PANE": "factory:workspace-close-pane",
   "FACTORY_WORKSPACE_READ": "factory:workspace-read",
   "FACTORY_WORKSPACE_SAVE": "factory:workspace-save",
   "FACTORY_WORKTREE_AUTHORITY": "factory:worktree-authority",

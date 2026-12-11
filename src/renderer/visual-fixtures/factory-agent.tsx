@@ -142,7 +142,7 @@ const page = params.get('case') === 'setup' ? (
     style={{ height: 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section="terminal" active receipt={fixtureAgent}
       inbox={{ load: { snapshot: null, loading: false, stale: false, failed: false, syncedAt: null, retry() {} },
-        latest: [], asks: [], answer: async () => undefined }} onClose={() => {}} onOutcome={() => {}} />
+        latest: [], asks: [], answer: async () => undefined }} onBack={() => {}} onOutcome={() => {}} />
   </main>
 );
 
