@@ -1,4 +1,4 @@
-import { ENGINE_RECORDS_DELETED } from './factory-contract';
+import { ENGINE_RECORDS_DELETED, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
 
 /* Mirrored by cowork-server's Factory worktree routes. A preview belongs
    to one opening, including the port numbers it reserves for Start. */
@@ -130,6 +130,7 @@ export type HeldCode = (typeof HELD_CODES)[number];
    WorktreeMissing in its cowork/factory/worktree_routes.py and HeldCode in its
    cowork/factory/branch_worktrees.py name them. */
 export const REFUSAL_CODES = [
+  ...WORKTREES_FOLDER_UNAVAILABLE,
   'base_branch_missing',
   'branch_taken',
   'checkout_failed',

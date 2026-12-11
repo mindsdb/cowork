@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  COWORK_SESSION_FOLDER_ENV,
+  COWORK_SESSION_FOLDER_ENV, isWorktreesFolderUnavailable,
   CLAUDE_EFFORT_LEVELS, CODEX_START_LINE_SHELL, type FlowAgent,
   type GoCheckAnswer,
   type HostedHarness,
@@ -1741,7 +1741,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           const result = await prepare(request, askId, openedSeq, target, action !== undefined);
           if (!result.ok) {
             releaseNeeded ||= result.status === 0 || result.status >= 500 || result.error === 'unexpected_answer';
-            throw new LaunchStepFailed(result.error === 'agent_writes_code' ? 'agent_writes_code' : 'worktree_failed');
+            const reason = isWorktreesFolderUnavailable(result.error) || result.error === 'agent_writes_code' ? result.error : 'worktree_failed';
+            throw new LaunchStepFailed(reason);
           }
           releaseNeeded = true;
           prepared = result;
@@ -1904,7 +1905,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         }, askId, openedSeq, target, action !== undefined);
         if (!active() || !prepared.ok) {
           await releaseAndGiveBack();
-          return { ok: false, refusal: { code: 'launch_failed', reason: 'worktree_failed' } };
+          const reason = active() && !prepared.ok && isWorktreesFolderUnavailable(prepared.error) ? prepared.error : 'worktree_failed';
+          return { ok: false, refusal: { code: 'launch_failed', reason } };
         }
         const setup = prepared.answer.setup;
         if (setup && !setup.ok && action !== 'start_anyway') {

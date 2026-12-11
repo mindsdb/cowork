@@ -198,6 +198,17 @@
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目"
   },
+  "trySample": {
+    "title": "用示例试一试",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。在你点击 Start 之前不会开始任何工作。",
+    "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
+    "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "failed": "无法准备示例。未创建任何项目。",
+    "button": "试一试",
+    "cloningButton": "正在克隆",
+    "retry": "重试",
+    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。"
+  },
   "start": {
     "couldNotStartTitle": "Cowork 无法启动此构建",
     "serviceDidNotStart": "Cowork 的服务未能启动：{exitMessage}",
@@ -393,6 +404,26 @@
       "open": "等待你的答复",
       "answered": "已答复"
     }
+  },
+  "worktreesFolder": {
+    "label": "工作树文件夹",
+    "description": "对于未指定专用文件夹的项目，代理会在此创建工作树。",
+    "newOnly": "新工作树将放在此目录的 _cowork-factory 子文件夹中。已有工作树保留在原处。",
+    "cowork": "Cowork 数据文件夹",
+    "change": "更改文件夹…",
+    "resetGlobal": "使用 Cowork 数据文件夹",
+    "resetProject": "使用默认文件夹",
+    "inherited": "文件夹：{folder}（默认）",
+    "own": "文件夹：{folder}",
+    "private": "请选择 Cowork 数据文件夹以外的文件夹。",
+    "git": "请选择 Git 检出目录以外的文件夹。在检出目录中创建的工作树会显示为该目录中的新增文件。",
+    "unwritable": "Cowork 无法写入此文件夹。请选择你拥有的文件夹。",
+    "overlap": "请选择与项目附加文件夹不重叠的工作树文件夹。",
+    "readFailed": "无法读取工作树文件夹。",
+    "saveFailed": "无法保存工作树文件夹。请重试。",
+    "pickFailed": "无法打开文件夹选择器。",
+    "worktrees_folder_project_unavailable": "此项目的工作树文件夹不存在或无法存放工作树。请在项目设置中另选文件夹。",
+    "worktrees_folder_default_unavailable": "你的工作树文件夹不存在或无法存放工作树。请在设置 › Factory › 工作中另选文件夹。"
   },
   "projectSettings": {
     "worktrees": "工作树",

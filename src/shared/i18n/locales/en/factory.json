@@ -198,6 +198,17 @@
     "editInSkills": "Edit in Skills",
     "forThisProject": "for this project"
   },
+  "trySample": {
+    "title": "Try it on a sample",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. Nothing starts until you click Start.",
+    "cloning": "Cloning mindsdb/factory-sample into {folder}…",
+    "ready": "The sample is in {folder}, and the Start box holds a small fix on its project. Click Start when you’re ready.",
+    "failed": "Couldn’t set up the sample. No project was made.",
+    "button": "Try it",
+    "cloningButton": "Cloning",
+    "retry": "Try again",
+    "task": "Fix slugify in sample.py so that python3 -m unittest passes."
+  },
   "start": {
     "couldNotStartTitle": "Cowork couldn't start this build",
     "serviceDidNotStart": "Cowork's service didn't start: {exitMessage}",
@@ -393,6 +404,26 @@
       "open": "Waiting on you",
       "answered": "Answered"
     }
+  },
+  "worktreesFolder": {
+    "label": "Worktrees folder",
+    "description": "Agents make their worktrees here, in every project that doesn’t choose its own.",
+    "newOnly": "New worktrees go in a _cowork-factory folder inside it. Worktrees made before a change stay where they are.",
+    "cowork": "Cowork’s data folder",
+    "change": "Change folder…",
+    "resetGlobal": "Use Cowork’s data folder",
+    "resetProject": "Use the default",
+    "inherited": "Folder: {folder} (the default)",
+    "own": "Folder: {folder}",
+    "private": "Choose a folder outside Cowork’s data folders.",
+    "git": "Choose a folder outside a Git checkout. A worktree there shows up as new files in that checkout.",
+    "unwritable": "Cowork can’t write to this folder. Choose a folder you own.",
+    "overlap": "Choose a worktrees folder separate from the Project’s extra folders.",
+    "readFailed": "Couldn’t read the worktrees folder.",
+    "saveFailed": "Couldn’t save the worktrees folder. Try again.",
+    "pickFailed": "Couldn’t open the folder picker.",
+    "worktrees_folder_project_unavailable": "This project’s worktrees folder is missing or can’t hold worktrees. Choose another in Project settings.",
+    "worktrees_folder_default_unavailable": "Your worktrees folder is missing or can’t hold worktrees. Choose another in Settings › Factory › Work."
   },
   "projectSettings": {
     "worktrees": "Worktrees",

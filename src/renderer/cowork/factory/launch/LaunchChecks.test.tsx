@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { GO_REFUSALS, LAUNCH_FAILED_REASONS } from '../../../../shared/factory-contract';
+import { GO_REFUSALS, isWorktreesFolderUnavailable, LAUNCH_FAILED_REASONS } from '../../../../shared/factory-contract';
 import { ASK_REOPEN_REASONS } from '../asks/types';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { LaunchChecks, LaunchRefusalNote, launchGate, RefusalCard } from './LaunchChecks';
@@ -253,13 +253,21 @@ describe('LaunchRefusalNote', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(text);
   });
 
-  it.each([...LAUNCH_FAILED_REASONS])('says why a launch failed with %s', (reason) => {
+  it.each([
+    ['worktrees_folder_default_unavailable', 'Your worktrees folder is missing or can’t hold worktrees. Choose another in Settings › Factory › Work.'],
+    ['worktrees_folder_project_unavailable', 'This project’s worktrees folder is missing or can’t hold worktrees. Choose another in Project settings.'],
+  ] as const)('directs the user to the setting that refused a start for %s', (reason, expected) => {
+    render(<LaunchRefusalNote agent="Build" harness="codex_engine" refusal={{ code: 'launch_failed', reason }} />);
+    expect(bodyOf(screen.getByRole('alert'))).toBe(expected);
+  });
+
+  it.each(LAUNCH_FAILED_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('says why a launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={{ code: 'launch_failed', reason }} />);
     expect(screen.getByRole('alert')).toHaveTextContent(/^RefusedBuild didn't start/);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
   });
 
-  it.each([...ASK_REOPEN_REASONS])('never names Claude Code when a Codex launch failed with %s', (reason) => {
+  it.each(ASK_REOPEN_REASONS.filter(reason => !isWorktreesFolderUnavailable(reason)))('never names Claude Code when a Codex launch failed with %s', (reason) => {
     render(<LaunchRefusalNote agent="Build" harness="codex_tab" refusal={{ code: 'launch_failed', reason }} />);
     expect(bodyOf(screen.getByRole('alert'))).toMatch(/^Build didn't start: [^{]+\.$/);
     expect(bodyOf(screen.getByRole('alert'))).not.toMatch(/Claude/);
