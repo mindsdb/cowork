@@ -93,6 +93,8 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
   const args = agent.line_args;
   switch (agent.line_code) {
     case 'starting': return t('line.starting');
+    case 'model_request_failed': return t('line.codexMayRetry');
+    case 'ended_by_user': return t('groups.ended');
     case 'waiting_on_trust': return t('line.waitingOnTrust');
     case 'waiting_on_approval': return t('line.waitingOnApproval');
     case 'waiting_outside': {
@@ -185,8 +187,10 @@ export function watchLine(t: Translate, agent: InboxAgent): string | null {
   else if (cost) unavailable = t('cost.unavailable');
   let asks: string | null = null;
   if (codes.has('asks_in_terminal') && agent.group !== 'ended') {
-    asks = agent.watch_cause
-      ? t('watch.asksInTerminalCause', { cause: t('watch.causes.' + agent.watch_cause) })
+    const cause = agent.harness === 'codex_tab' && agent.watch_cause === 'no_hooks' && agent.watch_level === 'telemetry'
+      ? t('watch.trustCodexHooks') : agent.watch_cause && t('watch.causes.' + agent.watch_cause);
+    asks = cause
+      ? t('watch.asksInTerminalCause', { cause })
       : t('watch.asksInTerminal');
   }
   const parts = [asks, unavailable].filter(Boolean);

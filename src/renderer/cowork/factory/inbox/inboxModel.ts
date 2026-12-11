@@ -68,7 +68,7 @@ export const LINE_CODES = [
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',
-  'chat_deleted', 'turn_cut',
+  'chat_deleted', 'turn_cut', 'ended_by_user', 'model_request_failed',
 ] as const;
 export type LineCode = typeof LINE_CODES[number];
 

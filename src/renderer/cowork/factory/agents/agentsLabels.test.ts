@@ -108,6 +108,15 @@ describe('stateLine for an Anton agent whose turn was cut off', () => {
 });
 
 describe('watchLine', () => {
+  it('shows the Codex retry and user-end lines, and explains how to restore its hooks', () => {
+    const tab = agent('c1', 'wi_1', {
+      harness: 'codex_tab', state: 'working', line_code: 'model_request_failed', watch_level: 'telemetry',
+      watch_cause: 'no_hooks', watch_codes: ['asks_in_terminal', 'cost_unavailable'], watch_action_code: 'open_terminal',
+    });
+    expect(stateLine(t, inbox, tab, NOW)).toBe('Model request failed, Codex may retry');
+    expect(watchLine(t, tab)).toContain('trust Cowork’s hooks in /hooks');
+    expect(stateLine(t, inbox, { ...tab, line_code: 'ended_by_user' }, NOW)).toBe('Ended');
+  });
   it.each(['managed_hooks_only', 'all_hooks_off'] as const)('explains %s while telemetry still measures cost', cause => {
     const blocked = agent('w2', 'wi_1', {
       watch_level: 'agent_list', watch_cause: cause, watch_codes: ['asks_in_terminal', 'chat_unavailable'], watch_action_code: 'open_terminal',

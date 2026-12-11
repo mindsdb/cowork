@@ -1,7 +1,7 @@
 /* Runs in the checkout's Electron with ELECTRON_RUN_AS_NODE=1. Keep this entry
  * point independent of Electron and desktop main: every Claude hook starts it. */
 import { createHash } from 'node:crypto';
-import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync } from 'node:fs';
+import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { type IncomingMessage, request } from 'node:http';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type Readable } from 'node:stream';
@@ -216,6 +216,21 @@ function deadlineMs(event: string): number {
   return 2_500;
 }
 
+function postHook(socketPath: string, token: string, body: Buffer, signal: AbortSignal): Promise<IncomingMessage> {
+  return new Promise((resolve, reject) => {
+    const post = request({
+      method: 'POST', socketPath, path: HOOK_ROUTE, agent: false, signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': body.length,
+        [HOOK_TOKEN_HEADER]: token,
+      },
+    }, resolve);
+    post.on('error', reject);
+    post.end(body);
+  });
+}
+
 export async function runClaudeHook(
   sessionFolder: string,
   input: Readable,
@@ -250,22 +265,7 @@ export async function runClaudeHook(
     const remaining = Math.floor(deadlineMs(event.hook_event_name) - (performance.now() - startedAt));
     if (remaining <= 0) return;
     const timeout = AbortSignal.timeout(remaining);
-    const response = await new Promise<IncomingMessage>((resolve, reject) => {
-      const post = request({
-        method: 'POST',
-        socketPath,
-        path: HOOK_ROUTE,
-        agent: false,
-        signal: disconnect ? AbortSignal.any([timeout, disconnect]) : timeout,
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': posted.length,
-          [HOOK_TOKEN_HEADER]: token,
-        },
-      }, resolve);
-      post.on('error', reject);
-      post.end(posted);
-    });
+    const response = await postHook(socketPath, token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
     if (response.statusCode !== 200 || event.hook_event_name !== 'PermissionRequest') {
       response.destroy();
       return;
@@ -278,6 +278,46 @@ export async function runClaudeHook(
     // let the CLI carry on, including its native dialog for a permission ask.
   } finally {
     clearTimeout(stdinTimer);
+  }
+}
+
+/* Observational Codex hooks share Claude's private listener. Codex may
+   put stdout directly into model context, so only SessionStart can deliver
+   an explicit additionalContext response. An unavailable sidecar is quiet. */
+async function runCodexHook(factory: string, input: Readable): Promise<string | undefined> {
+  const startedAt = performance.now();
+  const startedWall = new Date().toISOString();
+  const timer = setTimeout(() => input.destroy(), deadlineMs('SessionEnd'));
+  try {
+    const credential = Buffer.alloc(129);
+    let size: number;
+    try {
+      size = readSync(3, credential);
+    } finally {
+      closeSync(3);
+    }
+    const token = credential.toString('utf8', 0, size);
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(token) || !isAbsolute(factory)) return;
+    const body = await readBounded(input);
+    const event: unknown = JSON.parse(body.toString('utf8'));
+    if (!isRecord(event) || typeof event.hook_event_name !== 'string') return;
+    const remaining = Math.floor(Math.min(2_500, deadlineMs(event.hook_event_name)) - (performance.now() - startedAt));
+    if (remaining <= 0) return;
+    const response = await postHook(factoryHookSocket(factory), token, postedBody(body, event, startedWall), AbortSignal.timeout(remaining));
+    if (event.hook_event_name !== 'SessionStart' || response.statusCode !== 200) {
+      response.destroy();
+      return;
+    }
+    const value: unknown = JSON.parse((await readBounded(response)).toString('utf8'));
+    if (!isRecord(value) || !isRecord(value.hookSpecificOutput)) return;
+    const output = value.hookSpecificOutput;
+    if (output.hookEventName === 'SessionStart' && typeof output.additionalContext === 'string') {
+      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: output.additionalContext } });
+    }
+  } catch {
+    // Hook trust, CLI progress and the user's terminal do not depend on Cowork being available.
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -315,6 +355,11 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
     process.stdout.on('error', () => { /* Codex stopped waiting. */ });
     void runCodexShellHook(process.stdin).then((answer) => {
       if (answer !== undefined) process.stdout.write(answer);
+    });
+  } else if (harness === 'codex' && folder) {
+    process.stdout.on('error', () => { /* Codex disconnected. */ });
+    void runCodexHook(folder, process.stdin).then(body => {
+      if (body !== undefined) process.stdout.write(body);
     });
   } else if (harness === 'claude' && folder) {
     process.stdout.on('error', () => { /* The waiting harness disconnected. */ });

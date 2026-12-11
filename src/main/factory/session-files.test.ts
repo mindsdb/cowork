@@ -420,7 +420,7 @@ describe('rewriteSessionFolder', () => {
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
       conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
-      start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
       const args = buildRelaunchArgs({

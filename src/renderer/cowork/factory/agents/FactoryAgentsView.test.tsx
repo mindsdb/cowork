@@ -156,12 +156,12 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 const onOpenCoordinator = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
-  models?: ModelPickerSource[];
+  models?: ModelPickerSource[]; serverOnline?: boolean;
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
-  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline onOpenCoordinator={onOpenCoordinator}
+  return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
     canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} />;
 }
@@ -221,6 +221,38 @@ describe('the Agents list', () => {
     /* An ended agent asks nothing: its row says only what Cowork can't see. */
     expect(row('e1')).toHaveTextContent('chat view unavailable');
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
+  });
+
+  it('keeps the last state and drops live Codex watch while the sidecar is disconnected', async () => {
+    state.sessions = [
+      agent('codex', 'wi_1', { harness: 'codex_tab' }),
+      agent('stopped', 'wi_1', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
+      agent('ended', 'wi_1', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
+      agent('claude', 'wi_1'),
+    ];
+    const view = render(<Window />);
+    await screen.findByRole('region', { name: 'Working' });
+    await openStream();
+    await userEvent.click(screen.getByRole('button', { name: /^Ended\s*1$/ }));
+    const unavailable = 'Asks show in its terminal · chat view and cost unavailable';
+    expect(row('codex')).not.toHaveTextContent(unavailable);
+    stateStatus = 503;
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    view.rerender(<Window serverOnline={false} />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    expect(within(row('codex')).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    expect(group('Working')).toContainElement(row('codex'));
+    for (const id of ['claude', 'stopped', 'ended']) expect(row(id)).not.toHaveTextContent('cost unavailable');
+
+    stateStatus = 200;
+    view.rerender(<Window />);
+    expect(row('codex')).toHaveTextContent(unavailable);
+    state = { ...state, as_of_seq: state.as_of_seq + 1, sessions: state.sessions.map((agent): InboxAgent => agent.session_id === 'codex'
+      ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await openStream(1);
+    expect(group('Idle')).toContainElement(row('codex'));
+    expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
   it("names this Mac's memory pressure from desktop main's reading", async () => {

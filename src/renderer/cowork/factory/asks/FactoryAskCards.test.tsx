@@ -845,6 +845,13 @@ it.each<[string, 'build' | 'debug' | 'review', string]>([
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
+it.each(['build', 'debug', 'review'] as const)('approves the current hosted Codex %s plan', async (role) => {
+  render(list([{ ...codexPlan(role), harness: 'codex_tab' }]));
+  expect(planBody(codexPlanText)).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Approve plan' }));
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
+});
+
 it('offers Open the agent on a Codex · MindsHub plan, except in the agent’s own view', async () => {
   const onOpenAgent = vi.fn();
   const cards = (asks: FactoryAsk[], inAgentView?: boolean) => <FactoryAskCards asks={asks} inAgentView={inAgentView}

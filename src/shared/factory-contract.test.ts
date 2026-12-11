@@ -615,15 +615,16 @@ describe('the factory launch contract with the sidecar', () => {
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
-      start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     } satisfies ClaudeRelaunchAnswer;
     const codexResume = {
       ...shared, harness: 'codex_tab', harness_session_id: codexId, model: 'gpt-6-astra', effort: 'ultra', resume_effort: 'high',
       ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
-      ask_first: true, pick_hint: null,
+      ask_first: true, plan_approved: false, pick_hint: null,
     } satisfies CodexRelaunchAnswer;
     const codexAnswers = [
       codexResume,
+      { ...codexResume, plan_approved: true },
       { ...codexResume, harness_session_id: null },
       { ...codexResume, harness_session_id: null, pick_hint: 'Start work on work item 12 (small fix).' },
       { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 12 (small fix).' },

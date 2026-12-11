@@ -477,6 +477,10 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
+For **Codex · your sign-in**, Agents shows **Waiting on trust** while the first launch waits for you. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry points you back to its terminal. The first hook restores full coverage. Stop or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session.
+
+When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. Restoring a known conversation keeps the model you selected in Codex.
+
 When Claude Code reports that managed settings block Cowork’s hooks and Cowork receives no hooks from that agent, its Agents row points to its terminal. Use **Open Terminal** on the row or the work item’s Inbox ask to answer there. Cowork can still show costs from Claude Code’s telemetry. When hooks arrive, the agent returns to full watch.
 
 When the user's last `managed_settings_resolved` shows `disableSideloadFlags`, Claude Code exits 1 on `--plugin-dir` and `--mcp-config`, so the launcher leaves both out and keeps every other argument (`src/main/factory/launch-args.ts`). The agent then gets Cowork's skills and MCP server from the folder the sidecar made for it: a repository's worktree, or the private folder an agent with no repository gets, as on the default Project or for a question work item (`src/main/factory/worktree-sideload.ts`):

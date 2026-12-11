@@ -53,8 +53,8 @@ const compilerMissing = noCompiler();
 
 /* Runs the compiled client as cowork-hook's shim does, with `body` on its
    stdin, and returns its stdout and exit status. */
-async function runClient(client: string, args: string[], body: string): Promise<{ stdout: string; code: number | null }> {
-  const child = spawn(client, args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'] });
+async function runClient(client: string, args: string[], body: string, env: NodeJS.ProcessEnv = {}): Promise<{ stdout: string; code: number | null }> {
+  const child = spawn(client, args, { env, stdio: ['pipe', 'pipe', 'ignore'] });
   const out: Buffer[] = [];
   child.stdout.on('data', (part: Buffer) => out.push(part));
   child.stdin.end(body);
@@ -503,10 +503,8 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(cold).toContain('ELECTRON_RUN_AS_NODE=1');
   });
 
-  /* Codex runs `cowork-hook codex` for its lifecycle events; both forms
-     exit 0 with no output and send the sidecar nothing. The relay form runs
-     only where the native client builds: production installs that form only
-     beside the built client, and the stand-in client above exits 42. */
+  /* Codex uses the same command with either installed shim. Only the
+     working launch has a per-session hook credential. */
   describe('a Codex hook', () => {
     let helper: string;
 
@@ -537,6 +535,31 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
 
     it('exits 0 quietly in the cold form', async () => {
       await runsQuietly(() => installHookShim(home, process.execPath, helper));
+    });
+
+    it.each([true, false])('posts only with the working launch credential (relay installed: %s)', async warm => {
+      const names: string[] = [];
+      const token = 'fixture-codex-only';
+      sidecar.on('request', async (req, res) => {
+        expect(req.url).toBe('/api/v1/factory/hooks');
+        expect(req.headers['x-cowork-hook-token']).toBe(token);
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(chunk);
+        const input = JSON.parse(Buffer.concat(chunks).toString());
+        names.push(input.hook_event_name);
+        expect(input.session_id).toBe('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31');
+        res.end(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'fixture context' } }));
+      });
+      installHookShim(home, process.execPath, helper, warm ? { client: peerChecker, socketPath: relay.socketPath } : undefined);
+      const shim = join(home, 'bin', 'cowork-hook');
+      for (const name of ['UserPromptSubmit', 'SubagentStart', 'SessionStart']) {
+        const input = JSON.stringify({ hook_event_name: name, session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' });
+        const result = await runClient(shim, ['codex'], input, { COWORK_HOOK_TOKEN: token, NODE_OPTIONS: '--invalid-fixture-option' });
+        expect(result.code).toBe(0);
+        if (name === 'SessionStart') expect(JSON.parse(result.stdout).hookSpecificOutput.additionalContext).toBe('fixture context');
+        else expect(result.stdout).toBe('');
+      }
+      expect(names).toEqual(['UserPromptSubmit', 'SubagentStart', 'SessionStart']);
     });
 
     /* Codex runs the shell check's hook command (codexShellHookCommand())

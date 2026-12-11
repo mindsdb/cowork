@@ -64,6 +64,7 @@
     "recordsDeleted": "记录已删除"
   },
   "line": {
+    "codexMayRetry": "模型请求失败，Codex 可能会重试",
     "starting": "正在启动…",
     "waitingOnTrust": "请在其终端中回应信任提示",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
@@ -87,6 +88,7 @@
     "recordsDeleted": "记录已删除 · 其发现和 PR 会保留"
   },
   "watch": {
+    "trustCodexHooks": "请在 /hooks 中信任 Cowork 的钩子以查看活动",
     "asksInTerminal": "请求显示在其终端中",
     "chatAndCost": "聊天视图和费用不可用",
     "chat": "聊天视图不可用",

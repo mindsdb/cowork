@@ -699,7 +699,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
       harness_session_id: '9d1c1d64-3a3e-4d5e-9e8a-000000000077', cwd: folder.path, worktree: folder.worktreeId, extra_dirs: [],
       model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
       permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: SIDELOAD_SKILLS, sideload_locked: cell.locked,
-      tab_open: true, ports: {}, start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+      tab_open: true, ports: {}, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   };
   const client = {

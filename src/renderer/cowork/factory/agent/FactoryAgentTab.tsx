@@ -241,7 +241,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
   const resumable = exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
-  const state = ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
+  const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
+    : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
   const view = terminalOnly ? 'terminal' : !hasTerminal && selected === 'terminal' ? 'chat' : selected;

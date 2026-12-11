@@ -64,6 +64,7 @@
     "recordsDeleted": "registros excluídos"
   },
   "line": {
+    "codexMayRetry": "A solicitação ao modelo falhou. O Codex pode tentar novamente.",
     "starting": "Iniciando…",
     "waitingOnTrust": "Responda à solicitação de confiança no terminal",
     "waitingOnApproval": "Aprove as configurações gerenciadas da sua organização no terminal",
@@ -87,6 +88,7 @@
     "recordsDeleted": "Registros excluídos · as descobertas e os PRs ficam"
   },
   "watch": {
+    "trustCodexHooks": "confie nos hooks do Cowork em /hooks para ver a atividade",
     "asksInTerminal": "As solicitações aparecem no terminal",
     "chatAndCost": "visualização do chat e custo indisponíveis",
     "chat": "visualização do chat indisponível",

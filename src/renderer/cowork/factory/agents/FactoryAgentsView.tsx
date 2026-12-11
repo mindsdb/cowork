@@ -61,6 +61,14 @@ export interface FactoryAgentsViewProps {
 
 const ALL = '__all__';
 
+/* Health can report a disconnect before the next stream read. Keep the cached
+   state and its timestamp, but the running Codex process has no watch now. */
+function disconnectedWatch(agent: InboxAgent): InboxAgent {
+  if (agent.harness !== 'codex_tab' || agent.group === 'ended' || agent.group === 'stopped') return agent;
+  return { ...agent, watch_level: 'none', watch_cause: null, watch_action_code: 'open_terminal',
+    watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'] };
+}
+
 /* The day's total in the line under the title, with the cost in white at
    weight 500 as D-Cost draws it. The cost goes in as a mark that no price
    contains, so each locale keeps its own word order around the cost. */
@@ -169,7 +177,13 @@ export function FactoryAgentsView({ load, storeKey, serverOnline, onOpenAgent, o
     load.retry();
   });
   const { snapshot } = load;
-  const rows = snapshot?.sessions ?? [];
+  /* A healthy server can answer before the stream has read the recovered
+     watch level. Keep showing the disconnected coverage for that snapshot. */
+  const [lastOffline, setLastOffline] = useState<InboxLoad['snapshot']>(null);
+  const offlineSnapshot = !serverOnline || snapshot === lastOffline ? snapshot : null;
+  if (lastOffline !== offlineSnapshot) setLastOffline(offlineSnapshot);
+  const sessions = snapshot?.sessions ?? [];
+  const rows = offlineSnapshot ? sessions.map(disconnectedWatch) : sessions;
   const list = agentsList(rows, { work_item_id: workItem, harness }, reveal?.id);
   const titles = workItemTitles(snapshot);
   const costs = costsBySession(snapshot?.session_costs ?? []);

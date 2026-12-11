@@ -146539,6 +146539,40 @@
       "text": "c12d3dcd93bf"
     }
   },
+  "factoryAgents:line.codexMayRetry": {
+    "de": {
+      "from": "0dfd5a19fb4d",
+      "text": "1d6ddd390d96"
+    },
+    "es": {
+      "from": "0dfd5a19fb4d",
+      "text": "c291a36de0cf"
+    },
+    "fr": {
+      "from": "0dfd5a19fb4d",
+      "text": "73eb860e87ac"
+    },
+    "it": {
+      "from": "0dfd5a19fb4d",
+      "text": "e36c8378850b"
+    },
+    "ja": {
+      "from": "0dfd5a19fb4d",
+      "text": "63d6ea3bbe2e"
+    },
+    "ko": {
+      "from": "0dfd5a19fb4d",
+      "text": "477d83c6f591"
+    },
+    "pt-BR": {
+      "from": "0dfd5a19fb4d",
+      "text": "b85a87c49dc8"
+    },
+    "zh-CN": {
+      "from": "0dfd5a19fb4d",
+      "text": "6b2bd7ca277b"
+    }
+  },
   "factoryAgents:line.failed": {
     "de": {
       "from": "031a8f0f659d",
@@ -148441,6 +148475,40 @@
     "zh-CN": {
       "from": "0e1fc465f59e",
       "text": "05e589f211e8"
+    }
+  },
+  "factoryAgents:watch.trustCodexHooks": {
+    "de": {
+      "from": "f476bc0dff3d",
+      "text": "6aabca433260"
+    },
+    "es": {
+      "from": "f476bc0dff3d",
+      "text": "e27dc850e142"
+    },
+    "fr": {
+      "from": "f476bc0dff3d",
+      "text": "bbd46ac67604"
+    },
+    "it": {
+      "from": "f476bc0dff3d",
+      "text": "ed8dc6221666"
+    },
+    "ja": {
+      "from": "f476bc0dff3d",
+      "text": "091e350545b3"
+    },
+    "ko": {
+      "from": "f476bc0dff3d",
+      "text": "6b76db30dab9"
+    },
+    "pt-BR": {
+      "from": "f476bc0dff3d",
+      "text": "56d7687b5402"
+    },
+    "zh-CN": {
+      "from": "f476bc0dff3d",
+      "text": "b31fd7bde47a"
     }
   },
   "factoryInbox:agentStates.done": {

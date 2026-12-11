@@ -67,6 +67,16 @@ export function installHookShim(
   // the HTTP header or running other code in the process that handles it.
   const args = shellLiteral(electron) + ' ' + shellLiteral(helper) + ' "$@"';
   const lines = ['#!/bin/sh'];
+  /* The token stays out of process arguments. The pipe carries only the
+     hook credential to fd 3 of the clean helper. fd 4 preserves Codex's
+     JSON stdin across the pipe and is closed before starting Electron. */
+  lines.push('if [ "$#" -eq 1 ] && [ "$1" = codex ]; then',
+    '  case "$COWORK_HOOK_TOKEN" in \'\'|*[!A-Za-z0-9_-]*) exit 0 ;; esac',
+    '  [ "${#COWORK_HOOK_TOKEN}" -le 128 ] || exit 0',
+    '  { printf %s "$COWORK_HOOK_TOKEN" | /usr/bin/env -i ELECTRON_RUN_AS_NODE=1 '
+      + shellLiteral(electron) + ' ' + shellLiteral(helper) + ' codex ' + shellLiteral(join(accountHome, 'factory'))
+      + ' 3<&0 0<&4 4<&-; } 4<&0',
+    '  exit 0', 'fi');
   if (relay) {
     const client = shellLiteral(relay.client);
     const socket = shellLiteral(relay.socketPath);

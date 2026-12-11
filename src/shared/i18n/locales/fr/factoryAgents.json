@@ -64,6 +64,7 @@
     "recordsDeleted": "enregistrements supprimés"
   },
   "line": {
+    "codexMayRetry": "La requête au modèle a échoué. Codex peut réessayer.",
     "starting": "Démarrage…",
     "waitingOnTrust": "Répondez à la demande de confiance dans son terminal",
     "waitingOnApproval": "Approuvez les paramètres gérés de votre organisation dans son terminal",
@@ -87,6 +88,7 @@
     "recordsDeleted": "Enregistrements supprimés · ses résultats et PR restent"
   },
   "watch": {
+    "trustCodexHooks": "autorisez les hooks de Cowork dans /hooks pour voir son activité",
     "asksInTerminal": "Les demandes s’affichent dans son terminal",
     "chatAndCost": "vue du chat et coût indisponibles",
     "chat": "vue du chat indisponible",

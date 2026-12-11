@@ -47,7 +47,7 @@ import {
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
-  validPorts, validPreview, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+  validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
 import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
@@ -323,6 +323,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
+  const planApproved = b.plan_approved === undefined ? false : b.plan_approved;
+  if (typeof planApproved !== 'boolean') return null;
   const pickHint = b.pick_hint ?? null;
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
@@ -337,11 +339,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!isSessionId(b.harness_session_id) || typeof b.ultracode !== 'boolean' || !stringOrNull(b.resume_model)) return null;
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
-    if (startLine !== null || trustStep || askFirst || pickHint !== null) return null;
+    if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     return {
       ...fields, harness: 'claude_code', harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
-      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
@@ -351,10 +353,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.ultracode !== false || b.resume_model !== null || b.permission_pick !== null || b.permission_mode !== null) return null;
   if (startLine !== null && (typeof startLine !== 'string' || startLine.trim() === '' || startLine.includes('\0'))) return null;
   if (trustStep && startLine !== null) return null;
+  if (planApproved && (!askFirst || !writesCode(b.flow_agent) || b.harness_session_id === null || trustStep || startLine !== null)) return null;
   if (pickHint !== null && (b.harness_session_id !== null || startLine !== null || trustStep)) return null;
   return {
     ...fields, harness: 'codex_tab', harness_session_id: b.harness_session_id, effort: effort.effort, resume_effort: resumeEffort.effort,
-    start_line: startLine, trust_step: trustStep, ask_first: askFirst, pick_hint: pickHint,
+    start_line: startLine, trust_step: trustStep, ask_first: askFirst, plan_approved: planApproved, pick_hint: pickHint,
     ultracode: false, resume_model: null, permission_pick: null, permission_mode: null,
   };
 }

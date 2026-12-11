@@ -64,6 +64,7 @@
     "recordsDeleted": "Einträge gelöscht"
   },
   "line": {
+    "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
     "starting": "Startet…",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
@@ -87,6 +88,7 @@
     "recordsDeleted": "Einträge gelöscht · seine Ergebnisse und PRs bleiben"
   },
   "watch": {
+    "trustCodexHooks": "vertraue den Hooks von Cowork in /hooks, um die Aktivität zu sehen",
     "asksInTerminal": "Anfragen erscheinen in seinem Terminal",
     "chatAndCost": "Chatansicht und Kosten nicht verfügbar",
     "chat": "Chatansicht nicht verfügbar",

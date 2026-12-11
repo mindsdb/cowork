@@ -231,12 +231,12 @@ function sidecarPlanAsk(ask: FactoryAsk) {
 }
 
 /* The Plan asks the sidecar takes Approve plan on: the ones it opened itself,
-   for a Build plan with parts, and for any plan a Codex · MindsHub writer
+   for a Build plan with parts, and for any plan a hosted or engine Codex writer
    reports, split or not (cowork-server's cowork/factory/handoff_answers.py _decide). */
 export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk['handoff']>) {
   return sidecarPlanAsk(ask) && (
     (handoff.flow_agent === 'build' && Boolean(ask.parts?.length))
-    || (ask.harness === 'codex_engine' && writesCode(handoff.flow_agent)));
+    || ((ask.harness === 'codex_engine' || ask.harness === 'codex_tab') && writesCode(handoff.flow_agent)));
 }
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {

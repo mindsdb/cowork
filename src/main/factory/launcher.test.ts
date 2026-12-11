@@ -215,6 +215,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     start_line: null,
     trust_step: false,
     ask_first: false,
+    plan_approved: false,
     pick_hint: null,
     ...overrides,
   };
@@ -3896,7 +3897,7 @@ describe('a Codex tab', () => {
     return {
       ...relaunched(), harness: 'codex_tab', harness_session_id: null, model: 'gpt-6-astra', effort: 'high', resume_effort: 'high',
       ultracode: false, resume_model: null, permission_pick: null, permission_mode: null, start_line: null, trust_step: false,
-      ask_first: false, pick_hint: null, ...overrides,
+      ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
     };
   }
 
@@ -4521,6 +4522,25 @@ describe('a Codex tab', () => {
     expect(await restore.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
     const { args } = restore.h.hosts[0].started[0];
     expect(args.slice(args.indexOf('--sandbox'), args.indexOf('--sandbox') + 4)).toEqual(ASK_FIRST);
+  });
+
+  it.each([
+    { profile: null, flags: ['--sandbox', 'workspace-write'] },
+    { profile: ':read-only', flags: ['-c', 'default_permissions=":workspace"'] },
+  ] as const)('resumes an approved writer in the user’s settings format ($profile)', async ({ profile, flags }) => {
+    const conversation = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
+    const { h, codex, launcher } = codexHarness({
+      relaunch: (id) => ({ ok: true, answer: codexRelaunched({
+        session_id: id, flow_agent: 'build', harness_session_id: conversation, ask_first: true, plan_approved: true,
+      }) }),
+    });
+    vi.mocked(codex.config).mockImplementation(async (_env, folder) =>
+      codexConfig(folder, { reading: { ...READING, defaultPermissions: profile } }));
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    const { args } = h.hosts[0].started[0];
+    const start = args.indexOf(flags[1]) - 1;
+    expect(args.slice(start, start + 4)).toEqual([...flags, '--ask-for-approval', 'on-request']);
+    expect(args).toContain(conversation);
   });
 
   it('refuses Start again, before the relaunch, in a folder Codex doesn’t trust', async () => {

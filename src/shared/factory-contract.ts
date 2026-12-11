@@ -668,6 +668,7 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
+  readonly plan_approved: false;
   readonly pick_hint: null;
 }
 
@@ -691,6 +692,8 @@ export interface CodexRelaunchAnswer extends RelaunchAnswerFields {
   /* The go's "Ask in the Inbox for this agent", so the new process gets the
      same ask-first flags. */
   readonly ask_first: boolean;
+  /* The window approved the current plan on this writer’s resumed conversation. */
+  readonly plan_approved: boolean;
   /* The go's start line on a relaunch that opens Codex's picker: no
      conversation id, no start line and no trust step. Codex shows each
      conversation by its first message, so the user picks the one that

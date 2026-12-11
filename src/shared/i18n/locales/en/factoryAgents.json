@@ -64,6 +64,7 @@
     "recordsDeleted": "records deleted"
   },
   "line": {
+    "codexMayRetry": "Model request failed, Codex may retry",
     "starting": "Starting…",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
@@ -87,6 +88,7 @@
     "recordsDeleted": "Records deleted · its findings and PRs stay"
   },
   "watch": {
+    "trustCodexHooks": "trust Cowork’s hooks in /hooks to see its activity",
     "asksInTerminal": "Asks show in its terminal",
     "chatAndCost": "chat view and cost unavailable",
     "chat": "chat view unavailable",

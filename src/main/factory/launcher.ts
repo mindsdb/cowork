@@ -668,6 +668,7 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
   readonly afterTrust: 'start_again' | 'resume';
   /* The agent whose recommended setting an ask-first agent gets, or null. */
   readonly askFirstAgent: PermissionAgent | null;
+  readonly planApproved: boolean;
   /* The arguments of a launch past its trust step: a go's or Start again's
      start line, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
@@ -1399,11 +1400,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     } catch {
       throw new LaunchStepFailed('files_failed');
     }
-    /* The trust step passes the ask-first pick too. Nothing records a Codex
-       tab's plan go yet, so a resume passes the setting the agent started
-       with. */
-    const askFirst = spawn.askFirstAgent === null ? []
-      : codexAskFirstArgs(codexRecommendation(spawn.askFirstAgent, config.reading)?.start ?? null);
+    /* The trust step uses the starting permissions. A working writer can resume
+       with the permissions granted by approval of its current plan. */
+    const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
+    const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
+    const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -1762,7 +1763,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                _record_click and handoff_answers.py's _routed_proposal), so a
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
-            askFirstAgent: answer.ask_first ? flowAgent : null,
+            askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
             args: codexGoArgs(answer), visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
@@ -2316,6 +2317,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           telemetryChoice, codex: { ...codexRead, trustStep }, codexPath: launch.cliPath, memoryMd: answer.memory_md, rewrite: true,
           afterTrust: answer.trust_step ? 'start_again' : 'resume',
           askFirstAgent: answer.ask_first ? answer.flow_agent : null,
+          planApproved: answer.plan_approved && (intent === 'restore' || intent === 'resume'),
           args: startLine !== null
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
             : (session) => buildCodexResumeArgs({ ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort }),
