@@ -3765,17 +3765,21 @@ export default function ChatView({
               title (above) so it stays attached to the task it acts on.
               Hidden on phones, where the panel opens from its own
               surfaces (.chat-rail-toggle in globals.css), and while the
-              shared browser holds the right-hand column. */}
-          <div className="flex items-center gap-1 flex-shrink-0">
-            <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
-            {!railHidden && (
-              <RailToggle
-                open={effectiveRailOpen || railOverlayOpen}
-                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
-                className="chat-rail-toggle"
-              />
-            )}
-          </div>
+              shared browser holds the right-hand column. The titlebar
+              stacks above the floating panel, so while that panel is open
+              its own top row carries these and the header drops them. */}
+          {!railOverlayOpen && (
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
+              {!railHidden && (
+                <RailToggle
+                  open={effectiveRailOpen}
+                  onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                  className="chat-rail-toggle"
+                />
+              )}
+            </div>
+          )}
         </AppHeader>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
