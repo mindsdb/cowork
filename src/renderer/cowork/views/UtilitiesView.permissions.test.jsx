@@ -660,6 +660,17 @@ describe('UtilitiesView repository facts', () => {
     expect(inbox.answer).toHaveBeenCalledWith('outside-server', { decision: 'revert', external_version_id: '5' });
   });
 
+  it('reads the repository facts again when the Factory store reports a change on disk', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [] });
+    api.fetchRepositoryMemory.mockResolvedValue([empty]);
+    const inbox = (fileRead) => ({ asks: [], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, fileRead, retry: vi.fn() } });
+    const { rerender } = render(<UtilitiesView kind="memory" factoryInbox={inbox(1)} />);
+    expect(await screen.findByText('Repository · anton')).toBeTruthy();
+    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    rerender(<UtilitiesView kind="memory" factoryInbox={inbox(2)} />);
+    expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
+  });
+
   it('says when the repository facts could not be read, and reads them again on Retry', async () => {
     api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue([server]);
     render(<UtilitiesView kind="memory" />);

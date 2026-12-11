@@ -265,7 +265,10 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   const [repositoryReads, setRepositoryReads] = useState(0);
 
   // Read what agents learned about each repository again whenever the memory
-  // listing is read, so a fact a rule card just saved shows up with the rest.
+  // listing is read, and whenever the Factory store reports a change on disk
+  // (fileRead counts its factory-state-changed signals), so a fact a rule
+  // card or an agent under Autopilot just saved shows up with the rest.
+  const factoryFileRead = factoryInbox?.load?.fileRead;
   useEffect(() => {
     const controller = new AbortController();
     fetchRepositoryMemory(controller.signal)
@@ -276,7 +279,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
       })
       .catch(() => { if (!controller.signal.aborted) setRepositoriesFailed(true); });
     return () => controller.abort();
-  }, [data, repositoryReads]);
+  }, [data, repositoryReads, factoryFileRead]);
 
   // The reset is offered only where the server carries it out. A failed check
   // leaves it hidden: the page itself still works.
