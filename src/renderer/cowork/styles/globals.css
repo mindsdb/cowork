@@ -1578,6 +1578,27 @@ body[data-theme="dark"] .btn.danger-solid:focus-visible {
 .s-body-strong { font-family: var(--font-sans); font-size: var(--text-base); line-height: 1.55; font-weight: 500; color: var(--ink); }
 .s-small       { font-family: var(--font-sans); font-size: 13px;   line-height: 1.5;  font-weight: 400; color: var(--ink-3); }
 .s-caption     { font-family: var(--font-sans); font-size: 12px;   line-height: 1.5;  font-weight: 400; color: var(--ink-3); }
+
+/* The shared top row of every main view (components/ViewHeader.tsx). One top
+   padding and one 32px row everywhere, so the header and its buttons sit in
+   the same place on every page; the top padding grows to clear the macOS
+   window buttons when the sidebar doesn't cover them. */
+.view-header {
+  --view-header-x: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  padding: max(14px, var(--titlebar-safe-top, 0px)) var(--view-header-x) 14px;
+  transition: padding var(--dur-layout) var(--ease-out);
+}
+.view-header--wide { --view-header-x: 32px; }
+.view-header__lead { flex: 1; min-width: 0; min-height: 32px; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.view-header__actions { flex: none; display: flex; align-items: center; gap: 8px; -webkit-app-region: no-drag; }
+@media (max-width: 639px) { .view-header { --view-header-x: 14px; } }
 .s-mono        { font-family: var(--font-mono); font-size: 13px;   line-height: 1.5; color: var(--ink); }
 
 /* ─── Form fields ──────────────────────────────────────────────────────── */
@@ -3588,14 +3609,12 @@ body[data-theme="dark"] .mshell__drawer-title {
     padding: 6px 14px calc(80px + env(safe-area-inset-bottom, 0)) !important;
   }
 
-  /* Chat right-hand rail — only hide the FLOATING expand button on
-     mobile (.chat-rail-toggle). The CLOSE button inside the rail
+  /* Chat right-hand rail — hide the header's expand button on mobile
+     (.chat-rail-toggle). The CLOSE button inside the rail
      (.chat-rail-close) stays visible so the user can dismiss the
      fullscreen form panel. The mobile shell's hamburger drawer
      covers the same surfaces that the expand button used to. */
   .chat-rail-toggle { display: none !important; }
-  /* The browser and call icons beside it take its place. */
-  .chat-top-shortcuts { right: 14px !important; }
 
   /* Make the rail overlay truly fullscreen on mobile so the data-
      vault form fills the viewport instead of being a 320px-wide

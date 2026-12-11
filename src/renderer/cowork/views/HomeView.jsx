@@ -10,6 +10,7 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
+import { ViewHeader } from '../components/ViewHeader';
 import { useNewComparison } from './CompareView';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { host } from '../../platform/host';
@@ -1087,14 +1088,23 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-        <HomeUpgradeButton />
-        {onOpenGallery && (
-          <Button variant="default" size="sm" onClick={onOpenGallery}>
-            {Ico.grid(14)} {t('gallery.open')}
-          </Button>
-        )}
-        {topShortcuts}
+      {/* Home's buttons take the shared header row's right end, where every
+          other view keeps its own. Out of the flow, so the centred greeting
+          doesn't move; only the buttons take clicks. */}
+      <div className="absolute inset-x-0 top-0 z-10 pointer-events-none">
+        <ViewHeader
+          actions={(
+            <span className="flex items-center gap-2 pointer-events-auto">
+              <HomeUpgradeButton />
+              {onOpenGallery && (
+                <Button variant="default" size="sm" onClick={onOpenGallery}>
+                  {Ico.grid(14)} {t('gallery.open')}
+                </Button>
+              )}
+              {topShortcuts}
+            </span>
+          )}
+        />
       </div>
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px

@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
-import { cn } from '../../lib/cn';
 import { Crumb, CrumbSep, CrumbCurrent } from '../ui/Crumb';
+import { ViewHeader } from '../ViewHeader';
 import { useTranslation } from '../../../lib/i18n';
 
 // The one page-header for every main view. Two shapes so depth and placement
@@ -14,15 +14,12 @@ import { useTranslation } from '../../../lib/i18n';
 //              `crumbs` and/or `current`, or `onBack` for a "← label" link.
 //              Add `title` (and optionally `subtitle`) for a drill-down page
 //              that names itself: the trail sits above the title, the trail
-//              holds only the ancestors (the title is the current page), and
-//              `actions` move beside the title.
+//              holds only the ancestors (the title is the current page).
 //
-// Both shapes own the titlebar-safe inset: paddingTop honours
-// --titlebar-safe-top (set on <main> by the shell) so the header drops below
-// the macOS traffic lights + the floating open-sidebar button when the sidebar
-// isn't docked over that corner, falling back to the normal padding via max().
-// Reserving the space on top (rather than the left) keeps the title/crumb left-
-// aligned with the body beneath it instead of pushing it into a lopsided gutter.
+// Both shapes put their first line (the title, or the trail) and `actions`
+// in the shared ViewHeader row, so a page's buttons sit where every other
+// view's do and its top padding clears the macOS window buttons the same way.
+// A trail page's own title goes under that row.
 //
 // The subtitle has no width cap of its own: it wraps at the edge of the text
 // column (left of `actions`, or the full page without them), the same width
@@ -88,50 +85,37 @@ export function PageHeader({
 
     if (title != null) {
       return (
-        <header className="flex flex-col gap-1.5 shrink-0 min-w-0 pb-5 pt-[max(14px,var(--titlebar-safe-top,0px))]">
-          {/* The crumb's own inline padding lines its text up with the title. */}
-          <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 pl-[26px] pr-8">{trail}</nav>
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0 px-8">
-            <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
-              <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
-              {subtitle && (
-                <div className="m-0 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</div>
-              )}
-            </div>
-            {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        <>
+          {/* The crumb's own inline padding (6px) is pulled back so its text
+              lines up with the title under it. */}
+          <ViewHeader wide actions={actions}>
+            <nav aria-label={t('collection.breadcrumb')} className="flex min-w-0 flex-1 -ml-1.5">{trail}</nav>
+          </ViewHeader>
+          <div className="flex flex-col gap-1 min-w-0 px-8 pb-5">
+            <h1 className="s-h1 m-0 text-ink [overflow-wrap:anywhere]">{title}</h1>
+            {subtitle && (
+              <div className="m-0 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</div>
+            )}
           </div>
-        </header>
+        </>
       );
     }
 
-    return (
-      <header
-        className={cn(
-          'flex items-center justify-between gap-3 shrink-0 min-w-0',
-          'pb-3.5 pr-7 pl-7 pt-[max(14px,var(--titlebar-safe-top,0px))]',
-        )}
-      >
-        {trail}
-        {actions && (
-          <div className="flex items-center gap-2 shrink-0">{actions}</div>
-        )}
-      </header>
-    );
+    return <ViewHeader actions={actions}>{trail}</ViewHeader>;
   }
 
+  // The subtitle sits 4px under the title, pulled up into the row's bottom
+  // padding, and the body starts 24px below the title block either way.
   return (
-    <div className="flex flex-col gap-[18px] pr-8 pb-6 pl-8 pt-[max(28px,var(--titlebar-safe-top,0px))]">
-      {/* Wraps the actions below the title once the title column would drop
-          under 18rem, so narrow windows stack instead of crushing the title. */}
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 min-w-0">
-        <div className="min-w-0 flex-[1_1_18rem] flex flex-col gap-1">
-          <h1 className="s-h1 m-0 text-ink">{title}</h1>
-          {subtitle && (
-            <p className="m-0 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</p>
-          )}
-        </div>
-        {actions && <div className="shrink-0 max-w-full">{actions}</div>}
+    <>
+      <ViewHeader wide actions={actions}>
+        <h1 className="s-h1 m-0 text-ink truncate">{title}</h1>
+      </ViewHeader>
+      <div className="px-8 pb-2.5">
+        {subtitle && (
+          <p className="-mt-2.5 mb-3.5 text-[13.5px] leading-[1.5] text-ink-3">{subtitle}</p>
+        )}
       </div>
-    </div>
+    </>
   );
 }

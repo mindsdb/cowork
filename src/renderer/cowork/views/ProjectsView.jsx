@@ -34,6 +34,7 @@ import {
 } from '../api';
 import { Button, Menu, Tooltip } from '../components/ui';
 import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
+import { ViewHeader } from '../components/ViewHeader';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
@@ -378,11 +379,30 @@ function ProjectDetail({
   return (
     <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
       <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
-        {/* Header — Projects › [project] crumb. Top padding honours the
-            shell's --titlebar-safe-top so the crumb drops below the traffic
-            lights when the sidebar isn't docked (0 → normal 14px), staying
-            left-aligned with the detail below. */}
-        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
+        {/* Header — Projects › [project] crumb. The row's end holds Share,
+            then, with the side panel closed, the browser and call icons and
+            the Expand button. With the panel open they sit in its top row
+            instead, so Share is always just left of the panel's toggle. */}
+        <ViewHeader
+          actions={(showMobileContext || !railOpen) && (
+            <>
+              {shareControl}
+              {!showMobileContext && topShortcuts}
+              {!showMobileContext && (
+                <Tooltip content={t('projectsView.expandPanel')}>
+                  <button
+                    type="button"
+                    onClick={() => setRailOpen(true)}
+                    aria-label={t('projectsView.expandPanel')}
+                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                  >
+                    {Ico.panelExpandLeft(16)}
+                  </button>
+                </Tooltip>
+              )}
+            </>
+          )}
+        >
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -446,29 +466,7 @@ function ProjectDetail({
               )}
             </div>
           </div>
-          {/* The row's end: Share, then, with the side panel closed, the
-              browser and call icons and the Expand button. With the panel open
-              they sit in its top row instead, so Share is always just left of
-              the panel's toggle. */}
-          {(showMobileContext || !railOpen) && (
-            <div className="flex items-center gap-2 shrink-0 ml-3 [-webkit-app-region:no-drag]">
-              {shareControl}
-              {!showMobileContext && topShortcuts}
-              {!showMobileContext && (
-                <Tooltip content={t('projectsView.expandPanel')}>
-                  <button
-                    type="button"
-                    onClick={() => setRailOpen(true)}
-                    aria-label={t('projectsView.expandPanel')}
-                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
-                  >
-                    {Ico.panelExpandLeft(16)}
-                  </button>
-                </Tooltip>
-              )}
-            </div>
-          )}
-        </div>
+        </ViewHeader>
 
         <ProjectMenu
           open={!!menuRect}

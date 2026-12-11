@@ -72,6 +72,7 @@ import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
 import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
+import { ViewHeader } from '../components/ViewHeader';
 import VoiceOrb from '../components/VoiceOrb';
 import { isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
 import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
@@ -3318,7 +3319,8 @@ export default function ChatView({
       )}
     </div>
   ) : null;
-  // The floating Expand button's spot, when it shows; the icons sit beside it.
+  // The header holds the panel's open button (and the browser shortcut)
+  // only while the panel is closed.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
@@ -3632,55 +3634,26 @@ export default function ChatView({
         // overflowY can actually scroll.
         className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
       >
-        {/* Floating expand-rail button — appears on the right edge of
-            the conv column when the rail is collapsed. Mirror of the
-            sidebar's hamburger pattern. */}
-        {!pane && !railHidden && (<Tooltip content={t('chatView.header.expandPanel')}>
-          <button
-            type="button"
-            onClick={() => railFloats ? setRailNarrowOpen(true) : setRailOpen(true)}
-            aria-label={t('chatView.header.expandPanel')}
-            // Only the truly dynamic bits (opacity/transform/pointerEvents driven by
-            // rail-open state, and the transition's per-state delay) stay inline —
-            // resting/hover color+background moved to className below so the
-            // hover: utility can win (an inline color/background at rest would
-            // otherwise out-specificity any stylesheet hover rule).
-            style={{
-              opacity: (effectiveRailOpen || railOverlayOpen) ? 0 : 1,
-              transform: (effectiveRailOpen || railOverlayOpen) ? 'translateX(8px)' : 'translateX(0)',
-              pointerEvents: (effectiveRailOpen || railOverlayOpen) ? 'none' : 'auto',
-              transition:
-                `opacity var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                `transform var(--dur-layout) var(--ease-out) ${(effectiveRailOpen || railOverlayOpen) ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-            }}
-            className="chat-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent border-0 text-ink-3 hover:text-ink hover:bg-surface-2 [-webkit-app-region:no-drag]"
-          >
-            {Ico.panelExpandLeft(16)}
-          </button>
-        </Tooltip>)}
-
-        {/* Beside it: the browser icon. With the rail open it sits beside
-            its Collapse button instead. */}
-        {!pane && !(effectiveRailOpen || railOverlayOpen) && (
-          <TopShortcuts
-            className="chat-top-shortcuts absolute top-3.5 z-10"
-            style={{ right: expandShown ? 44 : 14 }}
-            onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
-          />
-        )}
-
-        {/* Header — reserve the shell-owned titlebar-safe inset on top so the
-            breadcrumbs drop below the macOS traffic lights (and the floating
-            open-sidebar button) whenever the sidebar isn't docked over that
-            corner, staying left-aligned with the transcript below. `--titlebar-
-            safe-top` is set on <main> by the shell and is 0 when the sidebar/
-            rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
-          // Belt + suspenders: even if a flex child miscalculates by a
-          // pixel, min-w-0 + overflow-hidden prevents the header from
-          // visually pushing past the conv-col grid track (which is what
-          // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+        {/* Header: the crumbs and task title on the left; on the right,
+            while the panel is closed, the browser shortcut and the button
+            that opens the panel. An open panel carries both in its own top
+            row instead. */}
+        {!pane && (<ViewHeader
+          actions={expandShown && (
+            <>
+              <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
+              <Tooltip content={t('chatView.header.expandPanel')}>
+                <button
+                  type="button"
+                  onClick={() => railFloats ? setRailNarrowOpen(true) : setRailOpen(true)}
+                  aria-label={t('chatView.header.expandPanel')}
+                  className="chat-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent border-0 text-ink-3 hover:text-ink hover:bg-surface-2 [-webkit-app-region:no-drag]"
+                >
+                  {Ico.panelExpandLeft(16)}
+                </button>
+              </Tooltip>
+            </>
+          )}
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3823,12 +3796,7 @@ export default function ChatView({
             </div>
           </div>
 
-          {/* Right side reserved for future header chips. The kebab
-              and rail toggle moved out; pin lives inline with the
-              title now (above) so it stays visually attached to the
-              task it acts on. */}
-          <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </ViewHeader>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
