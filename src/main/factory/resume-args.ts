@@ -25,6 +25,12 @@
  * /resume or /branch opened holds history from its first moment, so it is
  * resumed even before its first turn.
  *
+ * Each --add-dir names one of the other repositories' worktrees
+ * (RelaunchAnswer.extra_dirs), then one of the Project's extra folders as the
+ * list stands now (RelaunchAnswer.extra_folders, which the launcher checked
+ * and stripped of any worktree), so a folder taken off the list is gone from
+ * the relaunch.
+ *
  * Neither list carries `--` or a start line, so claude opens the conversation
  * and waits at its prompt: nothing starts a turn until the user types.
  */
@@ -137,6 +143,10 @@ export interface RelaunchArgsInput {
   readonly newHarnessSessionId: string;
   /* How this relaunch gives the agent Cowork's tools (sideloadDelivery). */
   readonly coworkTools: CoworkTools;
+  /* The Project's extra folders the launcher checked, without any that is
+     the working folder or a worktree, passed with --add-dir after
+     answer.extra_dirs. */
+  readonly extraFolders: readonly string[];
 }
 
 export type RelaunchArgsResult =
@@ -161,15 +171,16 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   });
   const fresh = answer.conversation_empty;
   const harnessSessionId = fresh ? input.newHarnessSessionId : answer.harness_session_id;
+  const extraDirs = [...answer.extra_dirs, ...input.extraFolders];
   const result = fresh
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
-      effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs: answer.extra_dirs,
+      effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
       coworkTools: input.coworkTools,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
-      resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs: answer.extra_dirs,
+      resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
       coworkTools: input.coworkTools,
     });
   return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
