@@ -21,6 +21,7 @@ import StatusDot, { type StatusTone } from '../../components/collection/StatusDo
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -135,8 +136,9 @@ export function AgentRow({
   const items: MenuItem[] = [{ id: 'open', label: t('row.open'), onClick: open }];
   if (offersStop(agent)) {
     items.push(
-      /* The Menu's items take a native title as their hover text. */
-      { id: 'stop', label: t('row.stop'), title: t('row.stopHint'), onClick: () => { void stop(); } },
+      /* The hint shows in Cowork's tooltip bubble, left of the menu, as the board draws it. */
+      { id: 'stop', label: <Tooltip content={t('row.stopHint')} side="left" sideOffset={20}><span className="block">{t('row.stop')}</span></Tooltip>,
+        aria: { 'aria-label': t('row.stop') }, onClick: () => { void stop(); } },
       { id: 'stop-now', label: factoryT('stop.actions.stop_now'), onClick: () => { void stopNow(); } },
     );
   }

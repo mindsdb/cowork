@@ -412,7 +412,8 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     render(rowOf({ ...build, group, state, line_code: state }));
     const menu = await openMenu();
     expect(within(menu).getAllByRole('menuitem').map(item => item.textContent).slice(0, 3)).toEqual(['Open', 'Stop', 'Stop now']);
-    expect(within(menu).getByRole('menuitem', { name: 'Stop' })).toHaveAttribute('title', STOP_HINT);
+    await userEvent.hover(within(menu).getByText('Stop', { exact: true }));
+    expect(await screen.findByText(STOP_HINT)).toBeVisible();
   });
 
   it('offers no Stop on a stopping, stopped, interrupted, failed, ended or starting row, nor while a wrap-up is under way', async () => {
