@@ -49,14 +49,17 @@ test('every chip is 22px tall', async ({ page }) => {
   for (const chip of await chips.all()) expect((await box(chip)).height).toBe(22);
 });
 
-test('a kind chip draws its icon in the muted ink, with no dot and no fill', async ({ page }) => {
+test('every kind chip draws its icon in the muted ink, with no dot and no fill', async ({ page }) => {
   await open(page);
   const kinds = page.getByTestId('kinds').locator('.factory-chip');
   await expect(kinds).toHaveCount(17);
+  await expect(kinds.locator('svg')).toHaveCount(17);
+  for (const color of await kinds.locator('svg').evaluateAll(icons => icons.map(icon => getComputedStyle(icon).color))) {
+    expect(color).toBe('rgb(138, 151, 174)');
+  }
   const feature = kinds.first();
   expect(await style(feature, 'background-color')).toBe('rgba(0, 0, 0, 0)');
-  expect(await style(feature.locator('svg'), 'color')).toBe('rgb(138, 151, 174)');
-  await expect(feature.locator('.factory-chip__dot')).toHaveCount(0);
+  await expect(kinds.locator('.factory-chip__dot')).toHaveCount(0);
 });
 
 test('Codex’s Ultra fills the meter in cyan with a plain border, apart from the tinted Ultracode chip', async ({ page }) => {
@@ -92,8 +95,15 @@ test('a dot is 7px, and Stopped is a hollow ring where Idle is filled', async ({
 test('a time is an icon and its value, and Due today turns amber', async ({ page }) => {
   await open(page);
   const times = page.getByTestId('times').locator('.factory-time');
-  await expect(times).toHaveCount(7);
-  await expect(times.last()).toContainText('9:52 AM');
+  await expect(times).toHaveCount(8);
+  await expect(times.nth(6)).toContainText('9:52 AM');
+  /* Failed keeps the muted ink of every time: the row's red dot says Failed. */
+  const failed = times.last();
+  await expect(failed).toContainText('8:14 AM');
+  expect(await style(failed.locator('svg'), 'color')).toBe(await style(times.first().locator('svg'), 'color'));
+  const row = page.getByTestId('failed').locator('.factory-row');
+  expect(await style(row.locator('.factory-dot'), 'background-color')).toBe('rgb(248, 113, 113)');
+  expect(await style(row.locator('.factory-time svg'), 'color')).toBe(await style(times.first().locator('svg'), 'color'));
   const due = page.locator('.factory-time--due-today');
   expect(await style(due, 'color')).not.toBe(await style(times.first(), 'color'));
   expect(await style(due.locator('svg'), 'color')).toBe('rgb(251, 191, 36)');
@@ -146,6 +156,41 @@ test('a wide bar shows the work item’s name whole', async ({ page }) => {
   const link = page.getByRole('navigation', { name: 'Where you are' }).getByRole('button', { name: /Fix the flaky login test/ });
   expect(await link.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Search', exact: true })).toContainText('Search');
+});
+
+test('a narrower bar shrinks the field to 120px with the breadcrumb, and drops ⌘K under 160px', async ({ page }) => {
+  await open(page, '?view=bar&width=400&query=sync');
+  const field = page.getByRole('button', { name: 'Search, last search: sync' });
+  expect((await box(field)).width).toBeGreaterThanOrEqual(120);
+  expect((await box(field)).width).toBeLessThan(160);
+  await expect(field).toContainText('Search: sync');
+  await expect(field.locator('kbd')).toBeHidden();
+  await open(page, '?view=bar&width=300');
+  expect((await box(page.getByRole('button', { name: 'Search', exact: true }))).width).toBe(120);
+});
+
+test('in a pane under 300px the field is a 28px magnifier, and its tip names the search and its keys', async ({ page }) => {
+  await open(page, '?view=bar&width=299&query=sync');
+  const button = page.getByRole('button', { name: 'Search, last search: sync' });
+  expect(await box(button)).toMatchObject({ width: 28, height: 28 });
+  await expect(button.locator('.factory-search-field__text')).toBeHidden();
+  await expect(button.locator('kbd')).toBeHidden();
+  await button.hover();
+  await expect(page.getByText(/^Search \((⌘K|Ctrl\+K)\)$/)).toBeVisible();
+});
+
+test('the bar that holds the mode switch swaps in the magnifier under 451px, so its end stays in view', async ({ page }) => {
+  const field = page.getByRole('button', { name: 'Search', exact: true });
+  const bar = page.locator('.factory-workspace__bar');
+  const end = page.locator('.factory-workspace__bar-end');
+  await open(page, '?view=bar&width=451&switch=1');
+  expect((await box(field)).width).toBe(120);
+  expect((await box(end)).x + (await box(end)).width).toBeLessThanOrEqual((await box(bar)).x + (await box(bar)).width - 8);
+  await open(page, '?view=bar&width=450&switch=1');
+  expect((await box(field)).width).toBe(28);
+  /* A bar with no switch keeps the field at that width. */
+  await open(page, '?view=bar&width=450');
+  expect((await box(field)).width).toBeGreaterThan(120);
 });
 
 test('each pane of a split bar has its own search field', async ({ page }) => {

@@ -2,7 +2,8 @@
    Playwright can measure them (happy-dom has no layout). The default draws
    every part. `?view=bar` draws the real workspace in a pane `width` px wide
    (590 by default), open on an agent of a work item, with `query` as the
-   last search and `split=1` for two panes. The dark theme is the default,
+   last search, `split=1` for two panes and `switch=1` for the mode switch
+   a collapsed side bar puts in the bar. The dark theme is the default,
    as the boards draw it; `?theme=light` draws the light one.
    body[data-ready] is set once the parts show. */
 import React from 'react';
@@ -20,7 +21,8 @@ document.body.setAttribute('data-theme', params.get('theme') === 'light' ? 'ligh
 document.body.style.background = 'var(--surface)';
 
 const page = params.get('view') === 'bar'
-  ? <Bar width={Number(params.get('width') ?? 590)} query={params.get('query') ?? ''} split={params.get('split') === '1'} />
+  ? <Bar width={Number(params.get('width') ?? 590)} query={params.get('query') ?? ''} split={params.get('split') === '1'}
+    modeSwitch={params.get('switch') === '1'} />
   : <Gallery />;
 
 createRoot(document.getElementById('root')!).render(page);

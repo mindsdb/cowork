@@ -16,6 +16,7 @@ const STATES: readonly [DotState, string][] = [
 ];
 const TIMES: readonly [PartTimeKind, string][] = [
   ['waiting', '34 min'], ['running', '49 min'], ['idle', '3 h'], ['stopped', 'Mon'], ['due', 'Fri'], ['dueToday', 'Today'], ['done', '9:52 AM'],
+  ['failed', '8:14 AM'],
 ];
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -115,6 +116,14 @@ export function Gallery() {
       </Section>
       <Section id="rows" title="Group bars and dense rows">
         <List />
+      </Section>
+      {/* As wide as card 7's row on PARTS-Linear-v4, so the two pair. */}
+      <Section id="failed" title="A failed agent's time">
+        <div style={{ width: 514, border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden', margin: '0 22px' }}>
+          <DenseRow state="failed" name="Tests" context="Speed up the test suite"
+            chips={[<PropertyChip key="h" icon={Terminal}>Claude Code · Opus 5.5</PropertyChip>]}
+            time={<PartTime kind="failed" value="8:14 AM" />} />
+        </div>
       </Section>
     </div>
   );
