@@ -135,6 +135,9 @@ it('shows a repository fact with the command it came from, and saves an edit of 
   const user = userEvent.setup();
   const { container } = render(<RuleCard {...view} ask={{ ...card, rules: [fact, rule] }} />);
   expect(screen.getByText('Repository · cowork-server')).toBeVisible();
+  // A fact has no rule kind, so it shows no "Lesson" chip; its repository heads the row.
+  expect(screen.queryByText('Lesson')).toBeNull();
+  expect(screen.getAllByText('New Claude, Codex and Anton agents will follow this.')).toHaveLength(1);
   expect(screen.getByText('uv run pytest -x tests/factory', { selector: 'code' }).parentElement)
     .toHaveTextContent('From a command it ran: uv run pytest -x tests/factory');
   expect(container.querySelectorAll('blockquote')).toHaveLength(1);
