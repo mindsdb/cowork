@@ -37,7 +37,7 @@ function isReturnPath(path: unknown): path is string {
 }
 
 /** A Keycloak callback fragment: `state` plus `code` or `error`. */
-function isSignInCallback(hash: string): boolean {
+export function isSignInCallback(hash: string): boolean {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   return params.has('state') && (params.has('code') || params.has('error'));
 }

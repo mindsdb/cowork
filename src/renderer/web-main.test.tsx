@@ -21,6 +21,7 @@ import { act } from 'react';
 const rendered = {
   provider: false,
   providerInitOptions: null as unknown,
+  providerOnEvent: null as null | ((event: string) => void),
   shellRoot: null as null | { shell: unknown; initOptions: unknown; session: unknown },
   handoffAtProvider: null as string | null,
   settingsAtAuth: null as string | null,
@@ -49,14 +50,16 @@ const skinState = { skin: 'normal', seed: () => {} };
 const brandState = { brand: null as { iconUrl: string } | null };
 
 vi.mock('@react-keycloak/web', () => ({
-  ReactKeycloakProvider: ({ children, onTokens, LoadingComponent, initOptions }: {
+  ReactKeycloakProvider: ({ children, onTokens, LoadingComponent, initOptions, onEvent }: {
     children?: unknown;
     onTokens?: (tokens: { token?: string }) => void;
     LoadingComponent?: unknown;
     initOptions?: unknown;
+    onEvent?: (event: string) => void;
   }) => {
     rendered.provider = true;
     rendered.providerInitOptions = initOptions;
+    rendered.providerOnEvent = onEvent ?? null;
     rendered.handoffAtProvider = window.sessionStorage.getItem('anton.consoleHandoff');
     rendered.settingsAtAuth = window.sessionStorage.getItem('anton.settingsDeepLink');
     rendered.completionAtProvider = window.sessionStorage.getItem('anton.customMcpCompletion');
@@ -131,8 +134,13 @@ const adapterState = vi.hoisted(() => ({
   adapter: null as null | { login: () => void },
   session: null as null | { restore: () => unknown; save: () => unknown; forget: () => unknown },
 }));
+const keycloakClient = vi.hoisted(() => ({
+  onAuthError: null,
+  authenticated: true as boolean | undefined,
+  register: (() => {}) as (options?: { redirectUri?: string }) => void,
+}));
 vi.mock('./lib/keycloak', () => ({
-  keycloak: { onAuthError: null },
+  keycloak: keycloakClient,
   get mobileShellAdapter() { return adapterState.adapter; },
   get mobileSession() { return adapterState.session; },
 }));
@@ -152,6 +160,7 @@ vi.mock('./styles.css', () => ({}));
 async function renderOnHost(hostname: string, search = '', pathname = '/', hash = '') {
   rendered.provider = false;
   rendered.providerInitOptions = null;
+  rendered.providerOnEvent = null;
   rendered.shellRoot = null;
   rendered.handoffAtProvider = null;
   rendered.settingsAtAuth = null;
@@ -410,6 +419,77 @@ describe('web-main console handoff', () => {
     } finally {
       replace.mockRestore();
     }
+  });
+
+  describe('a website sign-up button (?signup=1)', () => {
+    const siteSignUp = '?from=site&usecase=slides&campaign=spring&signup=1';
+    let replace: ReturnType<typeof vi.spyOn>;
+    let register: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      window.localStorage.removeItem('anton.signUpHandoff');
+      register = vi.fn();
+      keycloakClient.register = register as unknown as typeof keycloakClient.register;
+      keycloakClient.authenticated = undefined;
+      // The real replaceState moves the address bar; the stand-in location follows it.
+      replace = vi.spyOn(window.history, 'replaceState').mockImplementation((_state, _title, url) => {
+        const next = new URL(String(url), 'https://cowork.mindshub.ai');
+        Object.assign(window.location, { pathname: next.pathname, search: next.search, hash: next.hash });
+      });
+    });
+
+    afterEach(() => {
+      replace.mockRestore();
+      keycloakClient.authenticated = true;
+      window.localStorage.removeItem('anton.signUpHandoff');
+    });
+
+    it('keeps the attribution and checks for a session without a prompt', async () => {
+      const r = await renderOnHost('cowork.mindshub.ai', siteSignUp);
+
+      expect(JSON.parse(r.handoffAtProvider ?? 'null')).toMatchObject({ entrySource: 'site', modeId: 'slides', campaign: 'spring' });
+      expect(window.location.search).toBe('');
+      expect(r.providerInitOptions).toMatchObject({ onLoad: 'check-sso', redirectUri: 'https://cowork.mindshub.ai/' });
+      expect(register).not.toHaveBeenCalled();
+    });
+
+    it('opens sign-up through the root when nobody is signed in, and holds the app back', async () => {
+      await renderOnHost('cowork.mindshub.ai', siteSignUp);
+      // Keycloak answers the silent check on the root with login_required.
+      const r = await renderOnHost('cowork.mindshub.ai', '', '/', '#error=login_required&state=s1');
+      await act(async () => { r.providerOnEvent?.('onReady'); });
+
+      expect(register).toHaveBeenCalledWith({ redirectUri: 'https://cowork.mindshub.ai/' });
+      expect(rendered.app).toBe(false);
+      // Carried for an email verification that finishes in another tab.
+      expect(JSON.parse(window.localStorage.getItem('anton.signUpHandoff') ?? 'null')).toMatchObject({
+        handoff: expect.stringContaining('"campaign":"spring"'),
+      });
+    });
+
+    it('lets someone already signed in land normally', async () => {
+      await renderOnHost('cowork.mindshub.ai', siteSignUp);
+      keycloakClient.authenticated = true;
+      const r = await renderOnHost('cowork.mindshub.ai', '', '/', '#state=s1&session_state=x&code=c1');
+      await act(async () => { r.providerOnEvent?.('onReady'); });
+
+      expect(register).not.toHaveBeenCalled();
+      expect(r.app).toBe(true);
+      // The next visit is an ordinary sign-in again.
+      const next = await renderOnHost('cowork.mindshub.ai');
+      expect(next.providerInitOptions).toMatchObject({ onLoad: 'login-required' });
+    });
+
+    it('gives the attribution to a new tab that finishes the sign-up', async () => {
+      await renderOnHost('cowork.mindshub.ai', siteSignUp);
+      const r = await renderOnHost('cowork.mindshub.ai', '', '/', '#error=login_required&state=s1');
+      await act(async () => { r.providerOnEvent?.('onReady'); });
+
+      window.sessionStorage.clear();
+      const newTab = await renderOnHost('cowork.mindshub.ai', '', '/', '#state=s2&session_state=x&code=c2');
+      expect(JSON.parse(newTab.handoffAtProvider ?? 'null')).toMatchObject({ entrySource: 'site', campaign: 'spring' });
+      expect(window.localStorage.getItem('anton.signUpHandoff')).toBeNull();
+    });
   });
 
   it('saves nothing for an ordinary visit', async () => {

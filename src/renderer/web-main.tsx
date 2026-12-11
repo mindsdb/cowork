@@ -25,7 +25,7 @@
 //   - First-paint theme bootstrap (avoids palette flash).
 //   - Tailwind + cowork tokens loaded in the same order.
 
-import { StrictMode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactKeycloakProvider } from '@react-keycloak/web';
 // Order matters: globals/skin/styles first, Tailwind utilities LAST so
@@ -61,7 +61,13 @@ import { applyMobileShellDocument, mobileShell } from './lib/mobileShell';
 import { startMobilePush } from './lib/mobilePush';
 import { MobileShellRoot } from './MobileShellRoot';
 import { isLegacyTenantHost } from './lib/legacyHost';
-import { prepareSignInReturn, signInRedirectUri } from './lib/signInReturn';
+import { isSignInCallback, prepareSignInReturn, signInRedirectUri } from './lib/signInReturn';
+import {
+  captureSignUpRequest,
+  finishSignUpRequest,
+  restoreCarriedSignUpHandoff,
+  signUpRequested,
+} from './lib/signUpRequest';
 import { loadSkin, seedBrandDefaults } from './lib/skins';
 import { DEPLOYMENT_BRAND } from './lib/deploymentBrand';
 import { applyBrandIcons } from './lib/navBranding';
@@ -90,10 +96,15 @@ import { whenI18nReady } from './lib/i18n';
 // launched the app is kept until the router exists (lib/mobilePush.ts).
 if (mobileShell) startMobilePush();
 
+// A website sign-up finished in a new tab (email verification) gets its
+// attribution back before anything reads it.
+restoreCarriedSignUpHandoff(isSignInCallback(window.location.hash));
 // Before the redirect below drops the query string: a console link's
 // ?from=console&mode=…&sample=…, or a website link's ?from=site&usecase=…, has
 // to outlive the Keycloak round trip.
 captureConsoleHandoff();
+// A website sign-up button's ?signup=1.
+captureSignUpRequest();
 // Same for a link into Settings (?settings=appearance&section=branding).
 captureSettingsDeepLink();
 // And a brand-new account's landing (?welcome=1&from=desktop, ENG-4288).
@@ -119,7 +130,21 @@ const page = isCustomMcpFinishPage() ? <CustomMcpFinishPage />
 const cleanRedirectUri = signInRedirectUri();
 // In a browser, log in on load. In the mobile app, sign in from the app's own
 // screen through the system browser sheet (MobileShellRoot, lib/mobileAuth.ts).
-const initOptions = keycloakInitOptions(cleanRedirectUri, mobileShellAdapter);
+// A website sign-up first checks for a session without a prompt: Keycloak's
+// sign-up page would end one (lib/signUpRequest.ts).
+const signingUp = !legacyTenant && !codeFixture && !mobileShell && signUpRequested();
+const initOptions = signingUp
+  ? { ...keycloakInitOptions(cleanRedirectUri, null), onLoad: 'check-sso' as const }
+  : keycloakInitOptions(cleanRedirectUri, mobileShellAdapter);
+
+function onSignUpEvent(event: string) {
+  if (event === 'onReady' || event === 'onInitError') finishSignUpRequest(keycloak, cleanRedirectUri);
+}
+
+// Holds the app back while the sign-up redirect leaves.
+function SignUpGate({ children }: { children: ReactNode }) {
+  return keycloak.authenticated ? <>{children}</> : <WelcomeLoading />;
+}
 
 if (!legacyTenant && !codeFixture) requireWebOrganizationCacheIdentity();
 
@@ -157,8 +182,9 @@ void whenI18nReady().then(() => {
           initOptions={initOptions}
           LoadingComponent={<WelcomeLoading />}
           onTokens={bindOrganizationCacheTokens}
+          onEvent={signingUp ? onSignUpEvent : undefined}
         >
-          {page}
+          {signingUp ? <SignUpGate>{page}</SignUpGate> : page}
         </ReactKeycloakProvider>
       )}
     </StrictMode>
