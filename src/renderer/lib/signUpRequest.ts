@@ -46,9 +46,15 @@ export function captureSignUpRequest(loc: Loc = window.location, storage: Store 
   const query = params.toString();
   try {
     window.history.replaceState(window.history.state, '', `${loc.pathname}${query ? `?${query}` : ''}${loc.hash}`);
-  } catch {}
+  } catch {
+    // The address bar keeps `signup`; the request is still held once.
+  }
   if (!requested) return;
-  try { storage?.setItem(REQUEST_KEY, JSON.stringify({ at: now })); } catch {}
+  try {
+    storage?.setItem(REQUEST_KEY, JSON.stringify({ at: now }));
+  } catch {
+    // Without storage the visitor signs in as on any visit.
+  }
 }
 
 /** Whether a sign-up request from this tab is still waiting. */
@@ -59,7 +65,11 @@ export function signUpRequested(storage: Store = sessionStore(), now = Date.now(
 }
 
 function clearSignUpRequest(storage: Store): void {
-  try { storage?.removeItem(REQUEST_KEY); } catch {}
+  try {
+    storage?.removeItem(REQUEST_KEY);
+  } catch {
+    // The request expires on its own.
+  }
 }
 
 type SignUpClient = { authenticated?: boolean; register: (options?: { redirectUri?: string }) => unknown };
@@ -82,7 +92,9 @@ export function finishSignUpRequest(
     if (handoff && JSON.parse(handoff)?.entrySource === 'site') {
       carry?.setItem(CARRIED_HANDOFF_KEY, JSON.stringify({ handoff, at: now }));
     }
-  } catch {}
+  } catch {
+    // A new tab then opens Home without the website's attribution.
+  }
   void client.register({ redirectUri });
 }
 
@@ -110,5 +122,7 @@ export function restoreCarriedSignUpHandoff(
     const handoff = JSON.parse(JSON.parse(raw).handoff);
     // Restamped, so the handoff's own round-trip limit starts now.
     storage?.setItem(HANDOFF_KEY, JSON.stringify({ ...handoff, at: now }));
-  } catch {}
+  } catch {
+    // Unreadable or blocked: Home opens without the attribution.
+  }
 }
