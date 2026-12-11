@@ -1002,7 +1002,26 @@
     "modelId": "ID modello",
     "invalidModel": "Inizia con una lettera. Usa solo lettere, cifre, punti, trattini, trattini bassi, due punti o parentesi quadre. Il limite è di 256 caratteri.",
     "cancel": "Annulla",
-    "save": "Salva"
+    "save": "Salva",
+    "copies": {
+      "title": "Le tue copie",
+      "updateAvailable": "Aggiornamento disponibile",
+      "updateAvailableLine": "La tua copia completa. La versione integrata è cambiata da quando l’hai copiata.",
+      "review": "Esamina l’aggiornamento",
+      "keepMine": "Mantieni la mia",
+      "sourceChangedLine": "La versione integrata è cambiata. La tua la segue, quindi la modifica si applica già.",
+      "gotIt": "Ho capito",
+      "thinUpToDate": "Segue la versione integrata, con le tue modifiche.",
+      "copyUpToDate": "La tua copia completa della versione integrata.",
+      "upToDate": "aggiornata",
+      "empty": "Ancora nessuna copia. Adatta una competenza integrata per crearne una.",
+      "reviewTitle": "Cosa è cambiato in {name}",
+      "reviewIntro": "Le modifiche della versione integrata da quando l’hai copiata. La tua copia resta com’è.",
+      "reviewNoDiff": "La versione che hai copiato non è conservata, quindi qui vedi la versione integrata com’è ora.",
+      "reviewLoading": "Caricamento dell’aggiornamento…",
+      "reviewError": "Impossibile caricare l’aggiornamento.",
+      "close": "Chiudi"
+    }
   },
   "permission": {
     "claudeLine": "Autorizzazioni: {mode}, dalle tue impostazioni di Claude Code.",

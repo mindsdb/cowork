@@ -10,6 +10,8 @@
     "loading": "Chargement de la compétence…",
     "notFound": "La bibliothèque de compétences n’a aucune compétence nommée {skill}.",
     "loadFailed": "Impossible de charger la bibliothèque de compétences.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "adaptNote": "Intégrée. Adaptez-la pour créer votre propre version sous le même nom.",
+    "adapt": "Adapter"
   }
 }

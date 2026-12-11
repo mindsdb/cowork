@@ -215,7 +215,9 @@
       "stoppedSharing": "{name}の共有を停止しました。",
       "updateFailed": "スキルを更新できませんでした。",
       "onForEveryone": "{name}を全員に対してオンにしました。",
-      "offForEveryone": "{name}を全員に対してオフにしました。"
+      "offForEveryone": "{name}を全員に対してオフにしました。",
+      "reset": "{name}を組み込み版に戻しました。",
+      "resetFailed": "スキルを元に戻せませんでした。"
     },
     "menu": {
       "disableEveryone": "全員に対して無効にする",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "共有先の全員に対して{name}をオフにしますか？",
       "message": "編集者が再びオンにするまで、Antonは誰のタスクでもこのスキルを使用しません。"
+    },
+    "adapt": {
+      "button": "カスタマイズ",
+      "title": "{name}をカスタマイズ",
+      "keepsName": "あなたの版は{name}という名前のままなので、これを読み込むすべてのエージェントがあなたの版を実行します。",
+      "thin": "組み込み版から始める（更新を受け取る）",
+      "thinHint": "あなたの版は組み込み版に従い、変更点だけを記載するので、今後の修正も引き続き反映されます。",
+      "copy": "完全なコピー",
+      "copyHint": "あなたの版が全文を保持します。組み込み版が変わると「更新あり」が表示され、どうするかを決められます。",
+      "continue": "続ける",
+      "editorThinHint": "1行目の下に変更点を書いてください。ステップはIDで指定します（例: `code`）。",
+      "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。"
+    },
+    "reset": {
+      "action": "組み込み版に戻す",
+      "title": "{name}を組み込み版に戻しますか？",
+      "message": "{name}への変更は破棄され、組み込み版のテキストに戻ります。",
+      "confirm": "戻す"
     }
   },
   "connections": {

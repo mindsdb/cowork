@@ -1002,7 +1002,26 @@
     "modelId": "模型 ID",
     "invalidModel": "请以字母开头，只使用英文字母、数字、点、连字符、下划线、冒号或方括号。最多 256 个字符。",
     "cancel": "取消",
-    "save": "保存"
+    "save": "保存",
+    "copies": {
+      "title": "你的副本",
+      "updateAvailable": "有可用更新",
+      "updateAvailableLine": "你的完整副本。自你复制以来，内置版本已更改。",
+      "review": "查看更新",
+      "keepMine": "保留我的版本",
+      "sourceChangedLine": "内置版本已更改。你的版本跟随它，因此更改已经生效。",
+      "gotIt": "知道了",
+      "thinUpToDate": "跟随内置版本，并包含你的更改。",
+      "copyUpToDate": "你的内置版本完整副本。",
+      "upToDate": "已是最新",
+      "empty": "还没有副本。自定义一个内置技能即可创建。",
+      "reviewTitle": "{name} 有哪些更改",
+      "reviewIntro": "自你复制以来内置版本的更改。你的副本保持不变。",
+      "reviewNoDiff": "你复制的版本未保留，因此这里显示内置版本的当前内容。",
+      "reviewLoading": "正在加载更新…",
+      "reviewError": "无法加载更新。",
+      "close": "关闭"
+    }
   },
   "permission": {
     "claudeLine": "权限：{mode}，来自你的 Claude Code 设置。",

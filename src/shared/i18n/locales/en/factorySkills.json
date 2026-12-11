@@ -10,6 +10,8 @@
     "loading": "Loading the skill…",
     "notFound": "The Skills library has no skill named {skill}.",
     "loadFailed": "Couldn't load the Skills library.",
-    "retry": "Retry"
+    "retry": "Retry",
+    "adaptNote": "Built-in. Adapt it to make your own version under the same name.",
+    "adapt": "Adapt"
   }
 }

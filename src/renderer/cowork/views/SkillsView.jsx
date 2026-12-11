@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
@@ -15,8 +15,10 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '../components/ui/Mod
 import OverflowMenu from '../components/OverflowMenu';
 import { fetchProjects, uploadSkillFile } from '../api';
 import {
-  useSkills, saveSkillAndSync, deleteSkillAndSync, setSkillSharingAndSync, setSkillEnabledForMeAndSync,
+  useSkills, saveSkillAndSync, deleteSkillAndSync, resetSkillAndSync, setSkillSharingAndSync, setSkillEnabledForMeAndSync,
 } from '../lib/skillsStore';
+import { builtinSkillName } from '../lib/skillAdaptContract';
+import { AdaptSkillDialog, ResetSkillDialog } from '../components/SkillAdaptDialogs';
 import { LoadStatus, RetryAlert } from '../components/LoadStatus';
 import { useSkillSharing } from './useSkillSharing';
 import SkillShareMenu from '../components/SkillShareMenu';
@@ -55,13 +57,19 @@ import {
   sharingValue,
 } from '../lib/skillSharing';
 import i18n, { useTranslation } from '../../lib/i18n';
-import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
+import { requestSkillsLibrarySkill, useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { productName } from '../../lib/deploymentBrand';
 
 const tr = (key, vars) => i18n.t(key, { ns: 'library', ...vars });
 
 function sharedByEmail(skill) {
   return isOwnSkill(skill) ? null : skillOwnerEmail(skill);
+}
+
+/* A Factory built-in the caller can adapt, which offers Adapt where Edit
+   would be. */
+function canAdaptSkill(skill) {
+  return skill?.canAdapt === true;
 }
 
 function SkillMenu({ items, ...props }) {
@@ -447,8 +455,20 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const { skills, reload, canShare }  = useSkills();
   const [projects, setProjects]       = useState([]);
   const [selected, setSelected]       = useState(null);
-  useRequestedSkill(setSelected);
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
+  // The built-in whose Adapt dialog is open, and once it continues, the form
+  // the editor adapts it in ('thin' | 'copy').
+  const [adapting, setAdapting]       = useState(null);
+  const [adaptForm, setAdaptForm]     = useState(null);
+  // The adapted skill awaiting the "Reset to the built-in" confirmation.
+  const [resetting, setResetting]     = useState(null);
+  /* A request from Factory opens the skill, and its Adapt dialog when the
+     request asks and the skill can be adapted. */
+  const openRequested = useCallback((skill, request) => {
+    setSelected(skill);
+    if (request.adapt && canAdaptSkill(skill)) setAdapting(skill);
+  }, []);
+  useRequestedSkill(openRequested);
   const [uploadOpen, setUploadOpen]   = useState(false);
   const toastManager = useToastManager();
   const [search, setSearch]           = useState('');
@@ -492,10 +512,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
     reload();
   }, []);
 
+  /* Re-points the skill open now, not the one this render saw: a request that
+     opens another skill in the same render (the user's version an adapt just
+     made) has already moved the selection. */
   useEffect(() => {
-    if (!selected || !Array.isArray(skills)) return;
-    const fresh = skills.find((skill) => skill.label === selected.label);
-    if (fresh) setSelected((current) => (current === fresh ? current : fresh));
+    if (!Array.isArray(skills)) return;
+    setSelected((current) => {
+      if (!current) return current;
+      return skills.find((skill) => skill.label === current.label) ?? current;
+    });
   }, [skills]);
 
   /* The open skill always mirrors the shared catalogue. Mutation endpoints
@@ -505,9 +530,12 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
      re-points `selected` at the reloaded entry; a save response only names
      the skill for the toast. */
   const onSkillSaved = (saved, {
-    shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false,
+    shared = false, stoppedSharing = false, sharedWithAudience = false, updatedSharing = false, adapted = false,
   } = {}) => {
     const label = saved?.label;
+    // The user's own version may be named apart from the built-in it came
+    // from; open it from the list the adapt's reload verified.
+    if (adapted && label) requestSkillsLibrarySkill(label);
     if (sharedWithAudience) showToast(t('skills.toast.createdShared', { name: label }), 'success');
     else if (updatedSharing) showToast(t('skills.toast.savedUpdatedSharing', { name: label }), 'success');
     else if (shared) showToast(t('skills.toast.savedSharedEveryone', { name: label }), 'success');
@@ -530,6 +558,17 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
 
   const remove = (skill) => {
     if (canUseSharedResource(skill, 'canDelete')) setRemoving(skill);
+  };
+
+  /* Runs after the dialog closes. The reload inside the reset re-points the
+     open skill at the restored built-in through the effect above. */
+  const confirmReset = async (skill) => {
+    try {
+      await resetSkillAndSync(skill.label);
+      showToast(t('skills.toast.reset', { name: builtinSkillName(skill.label) }), 'success');
+    } catch (err) {
+      showToast(err.message || t('skills.toast.resetFailed'));
+    }
   };
 
   // Runs after the dialog closes, so the page stays usable while it settles.
@@ -699,29 +738,42 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
       ? [{ id: 'disable-everyone', label: t('skills.menu.disableEveryone'), icon: Ico.powerOff(14), onClick: () => setDisablingForEveryone(skill) }]
       : [{ id: 'enable-everyone', label: t('skills.menu.enableEveryone'), icon: Ico.power(14), onClick: () => setEnabledForEveryone(skill, true) }];
   };
+  /* The last item of an editor's menu: Uninstall, or for the caller's own
+     version of a built-in, Reset to the built-in, which asks first. */
+  const dropMenuItem = (skill) => (skill.adaptation ? {
+    id: 'reset', label: t('skills.reset.action'), icon: Ico.undo(14), danger: true,
+    disabled: !canUseSharedResource(skill, 'canDelete'),
+    onClick: () => { if (canUseSharedResource(skill, 'canDelete')) setResetting(skill); },
+  } : {
+    id: 'uninstall', label: t('skills.menu.uninstall'), icon: Ico.trash(14), danger: true,
+    disabled: !canUseSharedResource(skill, 'canDelete'),
+    hint: !canUseSharedResource(skill, 'canDelete') ? lockedActionHint(skill) : undefined,
+    title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noUninstallPermission') : undefined,
+    onClick: () => remove(skill),
+  });
   /* The skill's menu: Try in chat, on or off for everyone where the caller
-     edits a skill others see, then Edit and Uninstall where they apply. */
+     edits a skill others see, Adapt on a built-in the caller can adapt, then
+     Edit and Uninstall (or Reset) where they apply. */
   const skillMenuItems = (skill) => [
     ...(skill.factoryOnly === true ? [] : [{
       id: 'try', label: t('skills.menu.tryInChat'), icon: Ico.chats(14),
       onClick: () => onTryInChat?.(`/${skill.label}`, skill.projects?.[0]),
     }]),
     ...everyoneMenuItems(skill),
-    ...(hidesOwnerActions(skill) ? [] : [{
-      id: 'edit', label: t('skills.menu.edit'), icon: Ico.edit(14),
-      disabled: !canUseSharedResource(skill, 'canEdit'),
-      hint: !canUseSharedResource(skill, 'canEdit') ? lockedActionHint(skill) : undefined,
-      title: !canUseSharedResource(skill, 'canEdit') ? t('skills.menu.noEditPermission') : undefined,
-      onClick: () => startEdit(skill),
-    },
-    { divider: true },
-    {
-      id: 'uninstall', label: t('skills.menu.uninstall'), icon: Ico.trash(14), danger: true,
-      disabled: !canUseSharedResource(skill, 'canDelete'),
-      hint: !canUseSharedResource(skill, 'canDelete') ? lockedActionHint(skill) : undefined,
-      title: !canUseSharedResource(skill, 'canDelete') ? t('skills.menu.noUninstallPermission') : undefined,
-      onClick: () => remove(skill),
-    }]),
+    ...(canAdaptSkill(skill) ? [{
+      id: 'adapt', label: t('skills.adapt.button'), icon: Ico.copy(14), onClick: () => setAdapting(skill),
+    }] : []),
+    ...(hidesOwnerActions(skill) ? [] : [
+      ...(canAdaptSkill(skill) ? [] : [{
+        id: 'edit', label: t('skills.menu.edit'), icon: Ico.edit(14),
+        disabled: !canUseSharedResource(skill, 'canEdit'),
+        hint: !canUseSharedResource(skill, 'canEdit') ? lockedActionHint(skill) : undefined,
+        title: !canUseSharedResource(skill, 'canEdit') ? t('skills.menu.noEditPermission') : undefined,
+        onClick: () => startEdit(skill),
+      }]),
+      { divider: true },
+      dropMenuItem(skill),
+    ]),
   ];
   /* "Share" or "Shared", with who in the tooltip. */
   const shareMenu = (skill, trigger, tooltip = shareState(skill).hint) => (
@@ -760,7 +812,21 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const startEdit = (skill) => {
     if (canUseSharedResource(skill, 'canEdit')) setModalSkill(skill);
   };
-  const closeModal = () => setModalSkill(null);
+  /* The Adapt dialog's Continue: the editor opens on the built-in in the
+     chosen form. */
+  const startAdapt = (form) => {
+    const skill = adapting;
+    setAdapting(null);
+    if (!skill) return;
+    setAdaptForm(form);
+    setModalSkill(skill);
+  };
+  const closeModal = () => {
+    setModalSkill(null);
+    setAdaptForm(null);
+  };
+  const editsSelected = selected && !hidesOwnerActions(selected) && !canAdaptSkill(selected)
+    && canUseSharedResource(selected, 'canEdit');
 
   // ── List ──────────────────────────────────────────────────────────────────
   const filtered = (skills ?? []).filter((s) => {
@@ -825,7 +891,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
             teamsState={orgSharingOn ? teamsState : null}
             enabled={isEnabled(selected)}
             disabledForEveryone={isDisabledForEveryone(selected)}
-            canEdit={!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit')}
+            canEdit={editsSelected}
             onEdit={() => startEdit(selected)}
             actions={(
               <>
@@ -834,7 +900,13 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                     <ShareStateLabel state={shareState(selected)} />
                   </Button>
                 ))}
-                {!hidesOwnerActions(selected) && canUseSharedResource(selected, 'canEdit') && (
+                {canAdaptSkill(selected) && (
+                  <Button variant="default" onClick={() => setAdapting(selected)} aria-label={t('skills.adapt.title', { name: builtinSkillName(selected.label) })}>
+                    {Ico.copy(14)}
+                    {t('skills.adapt.button')}
+                  </Button>
+                )}
+                {editsSelected && (
                   <Button variant="default" onClick={() => startEdit(selected)} aria-label={t('skills.editNamed', { name: selected.label })} title={t('skills.menu.edit')}>
                     {Ico.edit(14)}
                     {t('skills.menu.edit')}
@@ -847,13 +919,13 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
             notes={(
               <div className="flex flex-col gap-2 empty:hidden">
                 {!orgSharingOn && <SharedResourceAttribution resource={selected} />}
-                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && (
+                {orgSharingOn && !canEditSkill(selected) && !selected.isBuiltin && !canAdaptSkill(selected) && (
                   <p className="m-0 text-[12px] text-ink-3" role="note">
                     {selectedSharedBy ? t('skills.sharedByPrefix', { email: selectedSharedBy }) : ''}
                     {readOnlyOrgNote(selected)}
                   </p>
                 )}
-                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && (
+                {!orgSharingOn && !canUseSharedResource(selected, 'canEdit') && !canAdaptSkill(selected) && (
                   <p className="m-0 text-[12px] text-ink-3" role="note">
                     {readOnlyNote(selected)}
                   </p>
@@ -985,6 +1057,14 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
           if (skill) setEnabledForEveryone(skill, false);
         }}
       />
+      {adapting && (
+        <AdaptSkillDialog skill={adapting} onClose={() => setAdapting(null)} onContinue={startAdapt} />
+      )}
+      <ResetSkillDialog
+        skill={resetting}
+        onClose={() => setResetting(null)}
+        onConfirm={(skill) => { setResetting(null); confirmReset(skill); }}
+      />
       <SkillModal
         open={modalSkill !== null}
         onClose={closeModal}
@@ -992,6 +1072,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
         onError={showToast}
         onPartialSave={() => reload({ afterCurrent: true })}
         initial={modalSkill ?? null}
+        adapt={adaptForm}
         projects={projects}
         canShare={canShare}
         capabilities={sharingCapabilities}

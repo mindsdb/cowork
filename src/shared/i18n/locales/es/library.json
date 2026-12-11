@@ -215,7 +215,9 @@
       "stoppedSharing": "Se dejó de compartir {name}.",
       "updateFailed": "No se pudo actualizar la habilidad.",
       "onForEveryone": "Se activó {name} para todos.",
-      "offForEveryone": "Se desactivó {name} para todos."
+      "offForEveryone": "Se desactivó {name} para todos.",
+      "reset": "Se restableció {name} a la integrada.",
+      "resetFailed": "No se pudo restablecer la habilidad."
     },
     "menu": {
       "disableEveryone": "Desactivar para todos",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "¿Desactivar {name} para todos con quienes se comparte?",
       "message": "Anton no la usará en las tareas de nadie hasta que un editor la vuelva a activar."
+    },
+    "adapt": {
+      "button": "Adaptar",
+      "title": "Adaptar {name}",
+      "keepsName": "La tuya conserva el nombre {name}, así que todo agente que la cargue ejecuta la tuya.",
+      "thin": "Partir de la integrada (recibe sus actualizaciones)",
+      "thinHint": "La tuya sigue a la integrada y solo enumera tus cambios, así que las correcciones posteriores le siguen llegando.",
+      "copy": "Copia completa",
+      "copyHint": "La tuya contiene el texto completo. Cuando la integrada cambia, ves Actualización disponible y decides.",
+      "continue": "Continuar",
+      "editorThinHint": "Escribe tus cambios debajo de la primera línea. Nombra un paso por su id, como `code`.",
+      "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites."
+    },
+    "reset": {
+      "action": "Restablecer la integrada",
+      "title": "¿Restablecer {name} a la integrada?",
+      "message": "Tus cambios en {name} se descartan y vuelve el texto de la integrada.",
+      "confirm": "Restablecer"
     }
   },
   "connections": {

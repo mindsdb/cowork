@@ -34,3 +34,19 @@
 .work-picks-default-row p { margin: 3px 0 0; }
 .work-picks-switch { font-size: 12px; color: var(--ink-2); }
 .work-picks-error, .work-picks-default-row .work-picks-error { flex-basis: 100%; color: var(--danger); font-size: 12px; }
+.work-picks-copies { margin-top: 20px; padding: 2px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.work-picks-copies > h3 { margin: 14px 0 2px; color: var(--ink); font-size: 14px; font-weight: 600; }
+.work-picks-copy { display: grid; grid-template-columns: 1fr 340px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--surface-2); }
+.work-picks-copy h4 { display: flex; align-items: center; margin: 0; color: var(--ink); font-size: 13.5px; font-weight: 600; }
+.work-picks-copy p, .work-picks-copies-empty, .work-picks-copy-current { color: var(--ink-3); font-size: 12.5px; }
+.work-picks-copy p { margin: 2px 0 0; }
+.work-picks-copies-empty { margin: 0; padding: 13px 0; }
+.work-picks-copy-badge { display: inline-flex; align-items: center; height: 20px; margin-left: 8px; padding: 0 7px; border-radius: 5px; background: var(--warning-bg); color: var(--warning-text); font-size: 11px; font-weight: 500; }
+.work-picks-copy-controls { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.work-picks-copy-reset { display: block; margin: 4px 0 0; padding: 0; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
+.work-picks-copy-reset:disabled { cursor: default; opacity: 0.55; }
+.work-picks-review { display: grid; gap: 12px; color: var(--ink-2); font-size: 13px; }
+.work-picks-review p { margin: 0; }
+.work-picks-review .code-diff-patch { border: 1px solid var(--line); border-radius: 8px; }
+.work-picks-review .code-diff-line { font-size: 12px; }
+.work-picks-review-current { max-height: 320px; margin: 0; overflow: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--ink-2); font: 12px/1.5 var(--font-mono, monospace); white-space: pre-wrap; }

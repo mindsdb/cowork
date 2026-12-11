@@ -4529,14 +4529,15 @@ function AppCore() {
   /* Factory's Project settings sends its Connections and Skills buttons to
      Cowork's own Connect Apps and Data and Skills pages, closing Settings on
      the way as openFactoryProject does. A skill's read-only view names the
-     skill, and the Skills page opens on it. */
+     skill, and the Skills page opens on it, with its Adapt dialog when the
+     view's Adapt asked. */
   const openFactoryConnectors = () => {
     setSettingsOpen(false);
     navigate('customize');
   };
-  const openFactorySkills = (label) => {
+  const openFactorySkills = (label, options) => {
     setSettingsOpen(false);
-    requestSkillsLibrarySkill(label);
+    requestSkillsLibrarySkill(label, options);
     navigate('skills');
   };
 

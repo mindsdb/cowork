@@ -215,7 +215,9 @@
       "stoppedSharing": "{name} n’est plus partagée.",
       "updateFailed": "Impossible de mettre à jour la compétence.",
       "onForEveryone": "{name} a été activée pour tout le monde.",
-      "offForEveryone": "{name} a été désactivée pour tout le monde."
+      "offForEveryone": "{name} a été désactivée pour tout le monde.",
+      "reset": "{name} a été rétablie à la version intégrée.",
+      "resetFailed": "Impossible de rétablir la compétence."
     },
     "menu": {
       "disableEveryone": "Désactiver pour tous",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "Désactiver {name} pour toutes les personnes avec qui elle est partagée ?",
       "message": "Anton ne l’utilisera dans les tâches de personne jusqu’à ce qu’un éditeur la réactive."
+    },
+    "adapt": {
+      "button": "Adapter",
+      "title": "Adapter {name}",
+      "keepsName": "La vôtre garde le nom {name}, donc chaque agent qui la charge exécute la vôtre.",
+      "thin": "Partir de la version intégrée (reçoit ses mises à jour)",
+      "thinHint": "La vôtre suit la version intégrée et ne liste que vos modifications, donc les correctifs ultérieurs l’atteignent toujours.",
+      "copy": "Copie complète",
+      "copyHint": "La vôtre contient tout le texte. Quand la version intégrée change, vous voyez Mise à jour disponible et vous décidez.",
+      "continue": "Continuer",
+      "editorThinHint": "Écrivez vos modifications sous la première ligne. Désignez une étape par son id, par exemple `code`.",
+      "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin."
+    },
+    "reset": {
+      "action": "Rétablir la version intégrée",
+      "title": "Rétablir la version intégrée de {name} ?",
+      "message": "Vos modifications de {name} disparaissent, et le texte de la version intégrée revient.",
+      "confirm": "Rétablir"
     }
   },
   "connections": {

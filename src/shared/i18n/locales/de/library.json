@@ -215,7 +215,9 @@
       "stoppedSharing": "{name} wird nicht mehr geteilt.",
       "updateFailed": "Der Skill konnte nicht aktualisiert werden.",
       "onForEveryone": "{name} wurde für alle aktiviert.",
-      "offForEveryone": "{name} wurde für alle deaktiviert."
+      "offForEveryone": "{name} wurde für alle deaktiviert.",
+      "reset": "{name} wurde auf die integrierte Version zurückgesetzt.",
+      "resetFailed": "Der Skill konnte nicht zurückgesetzt werden."
     },
     "menu": {
       "disableEveryone": "Für alle deaktivieren",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "{name} für alle deaktivieren, mit denen er geteilt ist?",
       "message": "Anton nutzt ihn in keiner Aufgabe mehr, bis ein Bearbeiter ihn wieder aktiviert."
+    },
+    "adapt": {
+      "button": "Anpassen",
+      "title": "{name} anpassen",
+      "keepsName": "Ihre Version behält den Namen {name}, daher führt jeder Agent, der ihn lädt, Ihre Version aus.",
+      "thin": "Von der integrierten Version ausgehen (erhält deren Updates)",
+      "thinHint": "Ihre Version folgt der integrierten und listet nur Ihre Änderungen auf, sodass spätere Korrekturen sie weiterhin erreichen.",
+      "copy": "Vollständige Kopie",
+      "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich die integrierte Version ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+      "continue": "Weiter",
+      "editorThinHint": "Schreiben Sie Ihre Änderungen unter die erste Zeile. Nennen Sie einen Schritt bei seiner ID, zum Beispiel `code`.",
+      "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen."
+    },
+    "reset": {
+      "action": "Auf die integrierte Version zurücksetzen",
+      "title": "{name} auf die integrierte Version zurücksetzen?",
+      "message": "Ihre Änderungen an {name} gehen verloren, und der Text der integrierten Version kehrt zurück.",
+      "confirm": "Zurücksetzen"
     }
   },
   "connections": {

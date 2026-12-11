@@ -1002,7 +1002,26 @@
     "modelId": "Model ID",
     "invalidModel": "Start with a letter and use only letters, numbers, dots, hyphens, underscores, colons, or square brackets. Use up to 256 characters.",
     "cancel": "Cancel",
-    "save": "Save"
+    "save": "Save",
+    "copies": {
+      "title": "Your copies",
+      "updateAvailable": "Update available",
+      "updateAvailableLine": "Your full copy. The built-in changed since you copied it.",
+      "review": "Review the update",
+      "keepMine": "Keep mine",
+      "sourceChangedLine": "The built-in changed. Yours follows it, so the change already applies.",
+      "gotIt": "Got it",
+      "thinUpToDate": "Follows the built-in, with your changes.",
+      "copyUpToDate": "Your full copy of the built-in.",
+      "upToDate": "up to date",
+      "empty": "No copies yet. Adapt a built-in skill to make one.",
+      "reviewTitle": "What changed in {name}",
+      "reviewIntro": "The built-in’s changes since you copied it. Your copy stays as it is.",
+      "reviewNoDiff": "The version you copied isn’t kept, so this shows the built-in as it is now.",
+      "reviewLoading": "Loading the update…",
+      "reviewError": "Couldn’t load the update.",
+      "close": "Close"
+    }
   },
   "permission": {
     "claudeLine": "Permissions: {mode}, from your Claude Code settings.",

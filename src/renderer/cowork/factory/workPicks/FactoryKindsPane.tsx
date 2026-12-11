@@ -8,6 +8,7 @@ import Select from '../../components/ui/Select';
 import { HarnessMenu } from '../harness/HarnessMenu';
 import { pathHarness } from '../harness/harnessOptions';
 import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import { AdaptedSkillsCard } from './AdaptedSkillsCard';
 import { listKindPicks, removeKindPick, resetKindPick, saveKindPick, type KindPickFields, type KindPickRow } from './api';
 import { availablePicks, PickLoadState, storedPath, usePickRows, usePickWrite } from './pickSettings';
 import './work-picks.css';
@@ -125,6 +126,7 @@ function ScopedKindsPane({ projects, initialProjectId, onOpenSkills, ...catalog 
     <p className="work-picks-intro">{t('workPicks.intro')}</p>
     {projectId && <p className="work-picks-intro">{t('workPicks.projectPriority')}</p>}
     <KindTable key={projectId ?? ''} projectId={projectId} {...catalog} />
+    <AdaptedSkillsCard />
     <button type="button" className="work-picks-skills" onClick={onOpenSkills}>{t('workPicks.addSkill')}</button>
   </section>;
 }

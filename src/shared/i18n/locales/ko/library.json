@@ -215,7 +215,9 @@
       "stoppedSharing": "{name} 공유를 중지했습니다.",
       "updateFailed": "스킬을 업데이트하지 못했습니다.",
       "onForEveryone": "모든 사용자에게 {name}을(를) 켰습니다.",
-      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다."
+      "offForEveryone": "모든 사용자에게 {name}을(를) 껐습니다.",
+      "reset": "{name}을(를) 기본 제공 버전으로 재설정했습니다.",
+      "resetFailed": "스킬을 재설정하지 못했습니다."
     },
     "menu": {
       "disableEveryone": "모든 사용자에게 사용 안 함",
@@ -248,6 +250,24 @@
     "disableEveryone": {
       "title": "공유된 모든 사용자에게 {name}을(를) 끄시겠습니까?",
       "message": "편집자가 다시 켤 때까지 Anton은 누구의 작업에서도 이 스킬을 사용하지 않습니다."
+    },
+    "adapt": {
+      "button": "맞춤 설정",
+      "title": "{name} 맞춤 설정",
+      "keepsName": "내 버전은 {name} 이름을 그대로 사용하므로, 이를 불러오는 모든 에이전트가 내 버전을 실행합니다.",
+      "thin": "기본 제공 버전에서 시작(업데이트 받기)",
+      "thinHint": "내 버전은 기본 제공 버전을 따르고 내 변경 사항만 나열하므로, 이후 수정 사항도 계속 반영됩니다.",
+      "copy": "전체 복사본",
+      "copyHint": "내 버전에 전체 텍스트가 담깁니다. 기본 제공 버전이 바뀌면 업데이트 있음이 표시되고 직접 결정합니다.",
+      "continue": "계속",
+      "editorThinHint": "첫 줄 아래에 변경 사항을 작성하세요. 단계는 `code`처럼 ID로 지정하세요.",
+      "editorCopyHint": "기본 제공 버전의 전체 텍스트입니다. 필요한 부분을 변경하세요."
+    },
+    "reset": {
+      "action": "기본 제공 버전으로 재설정",
+      "title": "{name}을(를) 기본 제공 버전으로 재설정할까요?",
+      "message": "{name}에 대한 변경 사항이 삭제되고 기본 제공 버전의 텍스트로 돌아갑니다.",
+      "confirm": "재설정"
     }
   },
   "connections": {
