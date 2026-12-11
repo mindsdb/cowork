@@ -1553,6 +1553,20 @@ it('projects one outside edit onto each open project item and closes every proje
   await waitFor(() => expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull());
 });
 
+it("shows a repository's outside edit on a work item with a checkout of it in another project", async () => {
+  const checkout = { resource_id: 'res-1', repo: 'example-org/svc', base_branch: 'main', branch_created_at: null };
+  const row = ask('mem-repo', { kind: 'memory_change', project_id: 'p1', work_item_id: null, session_id: null, opened_seq: 35,
+    memory_change: { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
+      diff: '+a line', initial_snapshot: false } });
+  state = snapshot({ open_asks: [row], work_items: [workItem(1, { project_id: 'p2', repositories: [checkout] })] });
+  render(<Window />);
+  await openStream();
+  const main = within(screen.getByRole('main'));
+  await userEvent.click(main.getByRole('button', { name: 'Rules' }));
+  await userEvent.click(main.getByRole('button', { name: 'Work item 1' }));
+  expect(await main.findByRole('heading', { name: 'Facts about svc changed outside Cowork' })).toBeVisible();
+});
+
 describe("the side bar's work item in view", () => {
   const finding = (id: string, workItemId: string, updated: string): PageSummary => ({
     page_id: id, project_id: 'p1', project_name: 'Engineering', kind: 'findings', title: `Finding ${id}`, path: `findings/${id}.md`,

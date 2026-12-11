@@ -504,11 +504,26 @@ it('reads a repository fact on a rule card and an outside edit of a repository, 
   const parsed = parseInboxSnapshot(store);
   expect(parsed.open_asks.map(row => row.ask_id)).toEqual(['rule-1', 'mem-1']);
   expect(parsed.recent_rule_saves).toHaveLength(1);
-  expect(buildEntries(parsed)[0].hasOutsideEdit).toBe(true);
+  expect(parsed.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
   expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-2', { kind: 'rule_proposal',
     rules: [{ ...fact, evidence_seq: 'fifty-six' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
   expect(() => parseInboxSnapshot({ ...store, open_asks: [ask('rule-3', { kind: 'rule_proposal',
     rules: [{ ...fact, scope: 'team' } as unknown as RuleItem] })] })).toThrow(MalformedBody);
+});
+
+it("shows a repository's outside edit on every open work item with a checkout of it, in any project", () => {
+  const checkout = (repo: string) => ({ resource_id: 'res-' + repo, repo, base_branch: 'main', branch_created_at: null });
+  const change = ask('mem-1', { kind: 'memory_change', project_id: 'p1', memory_change: {
+    slot: 'lessons', scope: 'repository', repo: 'github.com/example-org/svc', external_version_id: '3', diff: '+a line',
+    initial_snapshot: false,
+  } });
+  const entries = buildEntries(parseInboxSnapshot({ epoch: 1, as_of_seq: 90, open_asks: [change], work_items: [
+    workItem(1, { repositories: [checkout('example-org/svc')] }),
+    workItem(2, { project_id: 'p2', repositories: [checkout('example-org/svc')] }),
+    workItem(3, { repositories: [checkout('example-org/billing')] }),
+    workItem(4, { project_id: 'p3', repositories: [checkout('other-org/example-org/svc')] }),
+  ] }));
+  expect(entries.map(row => row.hasOutsideEdit)).toEqual([true, true, false, false]);
 });
 
 describe("the asks only a Claude Code agent's Terminal shows", () => {
