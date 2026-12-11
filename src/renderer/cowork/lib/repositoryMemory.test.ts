@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../api';
 import { MalformedBody } from '../factory/health/parseHelpers';
-import { fetchRepositoryMemory, parseRepositoryMemory, removeRepositoryFact, type RepositoryMemory } from './repositoryMemory';
+import { fetchRepositoryMemory, parseRepositoryMemory, removeProjectLesson, removeRepositoryFact, type LearnedMemory } from './repositoryMemory';
 
 vi.mock('../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
 afterEach(() => { vi.resetAllMocks(); });
@@ -19,11 +19,19 @@ const body = { repositories: [
   ], unreadable: false },
   { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [], unreadable: false },
   { key: 'github.com/mindsdb/docs', name: 'docs', version: null, facts: [], unreadable: true },
-] } satisfies { repositories: RepositoryMemory[] };
+], projects: [
+  { project_id: '6f1c2e3a-0000-4000-8000-000000000001', version: 7, lessons: [
+    { id: 'c'.repeat(64), text: 'The retry tests need the fake clock.', source: { ...source, command: null, saved_by: 'automatically' } },
+  ] },
+] } satisfies LearnedMemory;
 
 describe("the sidecar's repository facts", () => {
   it('reads every repository and fact as the route sends them', () => {
-    expect(parseRepositoryMemory(body)).toEqual(body.repositories);
+    expect(parseRepositoryMemory(body)).toEqual(body);
+  });
+
+  it('reads no project lessons from a sidecar that sends none', () => {
+    expect(parseRepositoryMemory({ repositories: body.repositories })).toEqual({ repositories: body.repositories, projects: [] });
   });
 
   it.each([
@@ -34,6 +42,9 @@ describe("the sidecar's repository facts", () => {
     ['a fact with no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: '', source }] }] }],
     ['a saver the contract never names', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, saved_by: 'agent' } }] }] }],
     ['a time that is no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, at: 7 } }] }] }],
+    ['a project with no id', { ...body, projects: [{ ...body.projects[0], project_id: '' }] }],
+    ['a project lesson with no text', { ...body, projects: [{ ...body.projects[0], lessons: [{ id: 'a', text: '', source }] }] }],
+    ['projects that are no list', { ...body, projects: {} }],
     ['a command that is no text', { repositories: [{ ...body.repositories[0], facts: [{ id: 'a', text: 'x', source: { ...source, command: 7 } }] }] }],
   ])('refuses %s', (_name, value) => {
     expect(() => parseRepositoryMemory(value)).toThrow(MalformedBody);
@@ -41,10 +52,10 @@ describe("the sidecar's repository facts", () => {
 
   it('reads the route, and no repositories from a sidecar without it', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify(body)));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: body.repositories });
+    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', ...body });
     expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories', expect.anything());
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"Not Found"}', { status: 404 }));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: [] });
+    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: [], projects: [] });
   });
 
   it('reads the sidecar\'s 401 signed_in_account_required as nobody signed in, which is no failure', async () => {
@@ -76,5 +87,14 @@ describe("the sidecar's repository facts", () => {
     });
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"gone"}', { status: 404 }));
     await expect(removeRepositoryFact('github.com/mindsdb/cowork-server', 'a'.repeat(64))).rejects.toThrow('404');
+  });
+
+  it("removes one Autopilot lesson by its project's id, never naming a repository", async () => {
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({ version: 8 })));
+    expect(await removeProjectLesson(body.projects[0].project_id, 'c'.repeat(64))).toBe(8);
+    expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories/remove', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ project_id: body.projects[0].project_id, fact_id: 'c'.repeat(64) }),
+    });
   });
 });

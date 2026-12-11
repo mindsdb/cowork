@@ -358,12 +358,15 @@
       "unreadable": "{product} ne peut pas lire le fichier de faits de ce dépôt.",
       "remove": "Retirer",
       "removeFailed": "Impossible de retirer ce fait. Réessayez.",
+      "removeLessonFailed": "Impossible de retirer cette leçon. Réessayez.",
       "outside": "Ajouté en dehors de {product}",
       "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts.",
       "facts": "Faits",
       "origin": "{agent} sur {workItem}",
       "fromCommand": "d’après {command}",
-      "removeLabel": "Retirer le fait : {text}"
+      "removeLabel": "Retirer le fait : {text}",
+      "savedAutomatically": "Enregistré automatiquement",
+      "autopilotLessons": "Leçons enregistrées automatiquement"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

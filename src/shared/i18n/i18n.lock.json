@@ -198049,6 +198049,40 @@
       "text": "701525d634b3"
     }
   },
+  "library:memory.repository.autopilotLessons": {
+    "de": {
+      "from": "78db55a7f29f",
+      "text": "66258bddda1b"
+    },
+    "es": {
+      "from": "78db55a7f29f",
+      "text": "dd2c72efc0ab"
+    },
+    "fr": {
+      "from": "78db55a7f29f",
+      "text": "ee0f50477e08"
+    },
+    "it": {
+      "from": "78db55a7f29f",
+      "text": "f9161cc1c4aa"
+    },
+    "ja": {
+      "from": "78db55a7f29f",
+      "text": "794d3fb17d43"
+    },
+    "ko": {
+      "from": "78db55a7f29f",
+      "text": "e4b129a022c2"
+    },
+    "pt-BR": {
+      "from": "78db55a7f29f",
+      "text": "ca8a854b6e35"
+    },
+    "zh-CN": {
+      "from": "78db55a7f29f",
+      "text": "7e6f66d9dd7b"
+    }
+  },
   "library:memory.repository.facts": {
     "de": {
       "from": "3683709dabc0",
@@ -198353,6 +198387,74 @@
     "zh-CN": {
       "from": "a45ea545c3bc",
       "text": "280749a00105"
+    }
+  },
+  "library:memory.repository.removeLessonFailed": {
+    "de": {
+      "from": "bdeb96429f6f",
+      "text": "13bac2daedb7"
+    },
+    "es": {
+      "from": "bdeb96429f6f",
+      "text": "aa04c128b9e0"
+    },
+    "fr": {
+      "from": "bdeb96429f6f",
+      "text": "388c57763cec"
+    },
+    "it": {
+      "from": "bdeb96429f6f",
+      "text": "1734161e4ce7"
+    },
+    "ja": {
+      "from": "bdeb96429f6f",
+      "text": "f558ee0ee77f"
+    },
+    "ko": {
+      "from": "bdeb96429f6f",
+      "text": "37bb3d4fe604"
+    },
+    "pt-BR": {
+      "from": "bdeb96429f6f",
+      "text": "9d42d6905c25"
+    },
+    "zh-CN": {
+      "from": "bdeb96429f6f",
+      "text": "0d562f537322"
+    }
+  },
+  "library:memory.repository.savedAutomatically": {
+    "de": {
+      "from": "ecbe0fb84d97",
+      "text": "b0f5fe758b1e"
+    },
+    "es": {
+      "from": "ecbe0fb84d97",
+      "text": "844824baeba6"
+    },
+    "fr": {
+      "from": "ecbe0fb84d97",
+      "text": "3ce4a915d49a"
+    },
+    "it": {
+      "from": "ecbe0fb84d97",
+      "text": "66a02a7be722"
+    },
+    "ja": {
+      "from": "ecbe0fb84d97",
+      "text": "a2f15c7ce3f8"
+    },
+    "ko": {
+      "from": "ecbe0fb84d97",
+      "text": "f08ecad10619"
+    },
+    "pt-BR": {
+      "from": "ecbe0fb84d97",
+      "text": "bfde85ea50c5"
+    },
+    "zh-CN": {
+      "from": "ecbe0fb84d97",
+      "text": "e5932f664409"
     }
   },
   "library:memory.repository.unreadable": {
