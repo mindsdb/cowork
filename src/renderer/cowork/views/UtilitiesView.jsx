@@ -6,11 +6,12 @@ import { isOpenSlotChange } from '../factory/inbox/inboxModel';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
 import { fetchRepositoryMemory, removeProjectLesson, removeRepositoryFact } from '../lib/repositoryMemory';
 import { dayAndTime } from '../lib/formatTime';
+import { lessonLines, normalizedLesson } from '../lib/lessonLines';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import { CodeChip, InlineCode } from '../components/InlineCode';
-import './repository-facts.css';
+import './memory-lines.css';
 import { Alert, Button, Card, Field, EmptyState, Select, Input, Textarea } from '../components/ui';
 import { PageHeader as CollectionPageHeader } from '../components/collection';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
@@ -626,22 +627,24 @@ function MemoryView({
                   </>
                 )}
               </div>
-              <div className={memoryViewerClass}>
-                <MarkdownContent
-                  text={displayed.content || displayed.preview || ''}
-                  id={`mem-${displayed.path || displayed.category || 'doc'}`}
-                  complete
-                  dense
-                />
-              </div>
-              {displayed.scope === 'Project' && displayed.category === 'lessons' && (
-                <AutopilotLessons
+              {displayed.scope === 'Project' && displayed.category === 'lessons' ? (
+                <ProjectLessonsFile
+                  markdown={displayed.content || displayed.preview || ''}
                   project={projectLessons.find(row => row.project_id === displayed.projectId)}
                   onRemoved={() => {
                     setRepositoryReads(n => n + 1);
                     void refresh({ forceFresh: true }).catch(() => {});
                   }}
                 />
+              ) : (
+                <div className={memoryViewerClass}>
+                  <MarkdownContent
+                    text={displayed.content || displayed.preview || ''}
+                    id={`mem-${displayed.path || displayed.category || 'doc'}`}
+                    complete
+                    dense
+                  />
+                </div>
               )}
             </>
           ) : totalFiles === 0 && listedRepositories.length === 0 ? (
@@ -761,6 +764,27 @@ function RepositorySectionList({ repository, name, selected, onSelect }) {
   );
 }
 
+/* A Project's lessons file as its lines, as the R12-Lessons board draws it: a
+   lesson whose source the sidecar keeps carries it on a row under it, with
+   "Saved automatically" when Autopilot saved it, and Remove. Headings, notes
+   and lessons with no recorded source stay as the file holds them. */
+function ProjectLessonsFile({ markdown, project, onRemoved }) {
+  const sources = new Map((project?.lessons ?? []).map(lesson => [normalizedLesson(lesson.text), lesson]));
+  const lines = lessonLines(markdown).filter(({ line }) => line.trim());
+  return (
+    <ul className="memory-lines" aria-label={labelCategory('lessons')}>
+      {lines.map(({ line, lesson: text }, index) => {
+        if (text === null) return <li key={index} className="memory-line memory-line--plain">{line}</li>;
+        const lesson = sources.get(normalizedLesson(text));
+        return (
+          <LearnedItem key={index} text={text} source={lesson?.source ?? null} lesson
+            remove={lesson ? () => removeProjectLesson(project.project_id, lesson.id) : null} onRemoved={onRemoved} />
+        );
+      })}
+    </ul>
+  );
+}
+
 /* One repository's facts in the main panel, read only: each can be removed,
    never edited here. An outside edit of its facts file opens its Keep or
    Revert card above them. After a Remove, or one that finds the fact gone
@@ -775,7 +799,7 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
   const removed = (button) => {
     const item = button.closest('li');
     const neighbor = item?.nextElementSibling ?? item?.previousElementSibling;
-    if (neighbor) neighbor.querySelector('.repository-fact__remove')?.focus();
+    if (neighbor) neighbor.querySelector('.memory-line__remove')?.focus();
     else if (button.isConnected) focusEmpty.current = true;
     onRead();
   };
@@ -796,20 +820,20 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
         </div>
       ))}
       {repository.unreadable ? (
-        <div className="repository-facts">
-          <div role="status" className="repository-facts__empty">
+        <div className="memory-lines">
+          <div role="status" className="memory-lines__empty">
             {t('memory.repository.unreadable', { product: PRODUCT_NAME })}
           </div>
         </div>
       ) : !repository.facts ? null : repository.facts.length === 0 ? (
-        <div className="repository-facts">
-          <div ref={focusWhenEmptied} tabIndex={-1} className="repository-facts__empty">{t('memory.repository.noFacts')}</div>
+        <div className="memory-lines">
+          <div ref={focusWhenEmptied} tabIndex={-1} className="memory-lines__empty">{t('memory.repository.noFacts')}</div>
         </div>
       ) : (
-        <ul className="repository-facts" aria-label={t('memory.scope.repository', { name })}>
+        <ul className="memory-lines" aria-label={t('memory.scope.repository', { name })}>
           {repository.facts.map(fact => (
-            <LearnedItem key={fact.id} fact={fact} remove={() => removeRepositoryFact(repository.key, fact.id)}
-              onRemoved={removed} />
+            <LearnedItem key={fact.id} text={fact.text} source={fact.source}
+              remove={() => removeRepositoryFact(repository.key, fact.id)} onRemoved={removed} />
           ))}
         </ul>
       )}
@@ -817,46 +841,18 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
   );
 }
 
-/* The lessons of the selected Project file that an agent saved on its own
-   under Autopilot, each with where it came from and Remove, as the R12-Lessons
-   board draws them. The file above still shows every lesson. */
-function AutopilotLessons({ project, onRemoved }) {
-  const { t } = useTranslation('library');
-  if (!project?.lessons.length) return null;
-  return (
-    <section className="mt-4 flex flex-col gap-[6px]" aria-label={t('memory.repository.autopilotLessons')}>
-      <div className="text-[12px] font-[600] text-ink-3">{t('memory.repository.autopilotLessons')}</div>
-      <ul className="m-0 p-0 list-none flex flex-col gap-[8px]">
-        {project.lessons.map((lesson) => (
-          <LearnedItem key={lesson.id} fact={lesson} lesson
-            remove={() => removeProjectLesson(project.project_id, lesson.id)} onRemoved={onRemoved} />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/* A repository fact, or a project lesson Autopilot saved, as one line of its
-   file, with its source under it on one row: "<agent> on <work item> · <time>
-   · from <command> Remove", as the R12-Memories board draws it. A lesson cites
-   no command, so it has no command. A removed one's Remove stays held until
-   the next read drops it, so a second click can't send the removal again. It
-   is held with aria-disabled rather than disabled, since a disabled button
-   loses keyboard focus and doesn't get it back. */
-function LearnedItem({ fact, lesson = false, remove: removeOne, onRemoved }) {
+/* A repository fact or a project lesson, as one line of its file, with its
+   source under it on one row as the R12 boards draw it: "Saved automatically"
+   when Autopilot saved it, then "<agent> on <work item> · <time> · from
+   <command>", then Remove. A line with no recorded source has no row. A
+   removed one's Remove stays held until the next read drops it, so a second
+   click can't send the removal again. It is held with aria-disabled rather
+   than disabled, since a disabled button loses keyboard focus and doesn't get
+   it back. */
+function LearnedItem({ text, source, lesson = false, remove: removeOne, onRemoved }) {
   const { t } = useTranslation('library');
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { source } = fact;
-  const workItem = source.work_item_title ?? (source.work_item_id && shortWorkItemId(source.work_item_id));
-  // Only the lead, the agent and work item or "Added outside Cowork", truncates, so the time and the command stay
-  // in view; the title keeps the whole text.
-  const lead = source.saved_by === 'outside' ? t('memory.repository.outside', { product: PRODUCT_NAME })
-    : source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
-      : source.agent ?? workItem ?? null;
-  const at = (source.at && dayAndTime(source.at)) || null;
-  const command = !lesson && source.saved_by !== 'outside' ? source.command : null;
-  const sourceText = [lead, at, command && t('memory.repository.fromCommand', { command })].filter(Boolean).join(' · ');
 
   const remove = async (event) => {
     if (pending) return;
@@ -879,36 +875,62 @@ function LearnedItem({ fact, lesson = false, remove: removeOne, onRemoved }) {
   };
 
   return (
-    <li className="repository-fact">
-      <span className="repository-fact__text"><InlineCode text={fact.text} /></span>
-      <div className="repository-fact__meta">
-        {source.saved_by === 'automatically' && (
-          <span className="inline-flex h-[18px] flex-none items-center rounded-[5px] px-[6px] text-[11px] text-accent bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]">
-            {t('memory.repository.savedAutomatically')}
-          </span>
-        )}
-        <span className="repository-fact__source" title={sourceText}>
-          {lead && <span className="repository-fact__lead">{lead}</span>}
-          {(at || command) && (
-            <span className="repository-fact__rest">
-              {lead && ' · '}{at}{at && command && ' · '}
-              {command && withTextSlot(t('memory.repository.fromCommand', { command: TEXT_SLOT }),
-                <CodeChip>{command}</CodeChip>)}
-            </span>
+    <li className="memory-line">
+      <span className="memory-line__text"><InlineCode text={text} /></span>
+      {source && (
+        <div className="memory-line__meta">
+          {source.saved_by === 'automatically' && (
+            <span className="memory-line__tag">{t('memory.repository.savedAutomatically')}</span>
           )}
-        </span>
-        <button
-          type="button"
-          className="repository-fact__remove"
-          aria-label={t('memory.repository.removeLabel', { text: fact.text })}
-          aria-disabled={pending || undefined}
-          onClick={remove}
-        >{t('memory.repository.remove')}</button>
-      </div>
-      {failed && <span role="alert" className="repository-fact__error">
+          <span className="memory-line__source" title={learnedSourceText(t, source)}><LearnedSource source={source} /></span>
+          <button
+            type="button"
+            className="memory-line__remove"
+            aria-label={lesson ? t('memory.repository.removeLessonLabel') : t('memory.repository.removeLabel', { text })}
+            aria-disabled={pending || undefined}
+            onClick={remove}
+          >{t('memory.repository.remove')}</button>
+        </div>
+      )}
+      {failed && <span role="alert" className="memory-line__error">
         {t(lesson ? 'memory.repository.removeLessonFailed' : 'memory.repository.removeFailed')}
       </span>}
     </li>
+  );
+}
+
+/* Where a line came from, without its command: "<agent> on <work item> ·
+   <time>", or "Added outside Cowork" for a line written into the file by
+   hand. A work item with no title shows its short ID. */
+function learnedOrigin(t, source) {
+  const at = source.at && dayAndTime(source.at);
+  if (source.saved_by === 'outside') {
+    return [t('memory.repository.outside', { product: PRODUCT_NAME }), at].filter(Boolean).join(' · ');
+  }
+  const workItem = source.work_item_title ?? (source.work_item_id && shortWorkItemId(source.work_item_id));
+  const by = source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
+    : source.agent ?? workItem;
+  return [by, at].filter(Boolean).join(' · ');
+}
+
+/* The whole source as text, the row's title. */
+function learnedSourceText(t, source) {
+  const command = source.saved_by !== 'outside' ? source.command : null;
+  return [learnedOrigin(t, source), command && t('memory.repository.fromCommand', { command })].filter(Boolean).join(' · ');
+}
+
+/* "<agent> on <work item> · <time> · from <command>", with the command as a
+   chip where the locale's message puts it. */
+function LearnedSource({ source }) {
+  const { t } = useTranslation('library');
+  const origin = learnedOrigin(t, source);
+  const command = source.saved_by !== 'outside' ? source.command : null;
+  return (
+    <>
+      {origin}
+      {command && <>{origin && ' · '}{withTextSlot(t('memory.repository.fromCommand', { command: TEXT_SLOT }),
+        <CodeChip>{command}</CodeChip>)}</>}
+    </>
   );
 }
 

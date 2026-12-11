@@ -366,7 +366,7 @@
       "fromCommand": "{command} から",
       "removeLabel": "事実を削除：{text}",
       "savedAutomatically": "自動で保存",
-      "autopilotLessons": "自動で保存された教訓"
+      "removeLessonLabel": "この教訓を削除"
     },
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",

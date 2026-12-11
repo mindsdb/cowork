@@ -366,7 +366,7 @@
       "fromCommand": "da {command}",
       "removeLabel": "Rimuovi fatto: {text}",
       "savedAutomatically": "Salvato automaticamente",
-      "autopilotLessons": "Lezioni salvate automaticamente"
+      "removeLessonLabel": "Rimuovi questa lezione"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",

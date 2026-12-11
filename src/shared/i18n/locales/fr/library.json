@@ -366,7 +366,7 @@
       "fromCommand": "d’après {command}",
       "removeLabel": "Retirer le fait : {text}",
       "savedAutomatically": "Enregistré automatiquement",
-      "autopilotLessons": "Leçons enregistrées automatiquement"
+      "removeLessonLabel": "Retirer cette leçon"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",
