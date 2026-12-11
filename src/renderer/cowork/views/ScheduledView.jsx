@@ -243,7 +243,7 @@ export default function ScheduledView({
       {unseenAutoPauses.length > 0 && (
         <Alert
           variant="danger"
-          className="mx-8 mb-3"
+          className="mx-8 max-sm:mx-3.5 mb-3"
           title={unseenAutoPauses.length === 1
             ? t('scheduledView.autoPausedOne', { title: unseenAutoPauses[0].title || untitled })
             : t('scheduledView.autoPausedMany', { count: unseenAutoPauses.length })}
@@ -269,7 +269,7 @@ export default function ScheduledView({
           title: t('scheduledView.emptyTitle'),
           description: t('scheduledView.emptyDescription', { agent: agentLabel }),
           action: { label: t('scheduledView.emptyAction'), onClick: openCreate },
-          className: 'mx-8 mb-8',
+          className: 'mx-8 max-sm:mx-3.5 mb-8',
           // Shorter while the ideas sit under it, as on the empty Artifacts page.
           style: starterItems.length ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
@@ -280,7 +280,7 @@ export default function ScheduledView({
           ['attention', t('scheduledView.needsAttention'), visible.filter(needsAttention)],
           ['rest', attentionCount ? t('scheduledView.everythingElse') : null, visible.filter((t) => !needsAttention(t))],
         ].filter(([, , rows]) => rows.length > 0).map(([key, title, rows]) => (
-          <ListGroup key={key} className="mx-8 mb-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
+          <ListGroup key={key} className="mx-8 max-sm:mx-3.5 mb-8" title={title ? <h2>{title}</h2> : undefined} meta={title ? rows.length : undefined}>
             {rows.map((task) => (
               <ScheduleRow
                 key={task.id}

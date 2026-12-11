@@ -85,6 +85,17 @@ describe('MobileShell — call button and recent chats', () => {
   });
 });
 
+describe('MobileShell — artifact navigation', () => {
+  it.each([{ artifacts: [] }, { artifacts: [{ id: 'one' }] }])('opens the library directly with $artifacts', ({ artifacts }) => {
+    const onNavigate = vi.fn();
+    render(<MobileShell {...baseProps} artifacts={artifacts} onNavigate={onNavigate}>content</MobileShell>);
+    fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^artifacts/i }));
+    expect(onNavigate).toHaveBeenCalledWith('artifacts');
+    expect(screen.getByRole('button', { name: /open menu/i })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
 describe('MobileShell — account footer', () => {
   it('shows who is signed in and asks before logging out', async () => {
     render(<MobileShell {...baseProps} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>);

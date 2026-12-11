@@ -26,6 +26,7 @@ import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
+import { ChatHeaderPlacement } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -485,7 +486,7 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
     >
       {children}
       {state !== 'thinking' && (
-        <div className="flex items-center gap-2">
+        <div className="answer-turn-footer flex items-center gap-2">
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -3594,6 +3595,13 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
+  const mobileNavigation = connectFormNavigation
+    ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
+    : [
+        project?.name && { id: 'project', label: t('chatView.header.openProject', { project: projectLabel(project) }), onClick: () => onOpenProject?.(project) },
+        { id: 'projects', label: t('chatView.header.allProjects'), onClick: onOpenProjectsList },
+      ].filter(Boolean);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
@@ -3675,12 +3683,12 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {!pane && (<div
+        {!pane && (<ChatHeaderPlacement><div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
           // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3690,7 +3698,8 @@ export default function ChatView({
               inject as the first assistant message — that's stable
               across the lifetime of the task whether or not the
               form is currently mounted in the rail. */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="chat-route-heading flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {!isMobile && <div className="chat-route-ancestors contents">
             {(() => {
               // The "Apps" crumb only makes sense while the form
               // panel is on screen — the user is mid-flow connecting
@@ -3699,11 +3708,10 @@ export default function ChatView({
               // pinned to a project, so the breadcrumb pivots to the
               // standard `Projects > <project>` shape and the Apps
               // context falls away.
-              const hasConnectIntro = Array.isArray(task?.messages)
-                && task.messages.some((m) => m && m._kind === 'connect_intro');
-              if (hasConnectIntro && formActive) {
+              if (connectFormNavigation) {
                 return (
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.apps')}
                     onClick={() => onNavigateToConnectors?.()}
                     title={t('chatView.header.connectAppsAndData')}
@@ -3713,6 +3721,7 @@ export default function ChatView({
               return (
                 <>
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.projects')}
                     onClick={() => onOpenProjectsList?.()}
                     title={t('chatView.header.allProjects')}
@@ -3721,6 +3730,7 @@ export default function ChatView({
                     <>
                       <CrumbSep />
                       <CrumbButton
+                        className="max-sm:min-h-11"
                         label={projectLabel(project)}
                         onClick={() => onOpenProject?.(project)}
                         title={t('chatView.header.openProject', { project: projectLabel(project) })}
@@ -3731,10 +3741,11 @@ export default function ChatView({
                 </>
               );
             })()}
-            <CrumbSep />
+            </div>}
+            {!isMobile && <CrumbSep />}
             <div
               {...titleHoverProps}
-              className="flex items-center gap-1 min-w-0 flex-1"
+              className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
                 <input
@@ -3811,10 +3822,10 @@ export default function ChatView({
                     // inline — resting/hover background+color moved to className
                     // so hover: can win (see the rail-toggle button above for why).
                     style={{
-                      opacity: titleControlsShown ? 1 : 0,
-                      pointerEvents: titleControlsShown ? 'auto' : 'none',
+                      opacity: isMobile || titleControlsShown ? 1 : 0,
+                      pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -3828,13 +3839,14 @@ export default function ChatView({
               title now (above) so it stays visually attached to the
               task it acts on. */}
           <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </div></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
             here — the focused three-action set matches the project
             detail header's pattern. */}
         <TaskMenu
+          navigationItems={isMobile ? mobileNavigation : undefined}
           task={task}
           projects={projects}
           agentLabel={agentLabel}
@@ -3879,7 +3891,7 @@ export default function ChatView({
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from './Icons';
+import { MobileChatHeaderTarget } from './MobileChatHeader';
 import { Badge } from './ui';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
@@ -66,7 +67,6 @@ export const RECENT_CHATS = 4;
 const SECTIONS = [
   { key: 'projects',  label: 'sidebar.nav.projects',  route: 'projects' },
   { key: 'scheduled', label: 'sidebar.nav.scheduled', route: 'scheduled' },
-  { key: 'artifacts', label: 'sidebar.nav.artifacts', route: 'artifacts' },
 ];
 
 function titleForRoute(t, route, { selectedProject, currentTask } = {}) {
@@ -183,6 +183,7 @@ export default function MobileShell({
   children,
 }) {
   const { t } = useTranslation('shell');
+  const [chatHeader, setChatHeader] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   // The drawer's Chat row lists the newest chats; See all opens the rest in place.
   const [allChats, setAllChats] = useState(false);
@@ -222,7 +223,7 @@ export default function MobileShell({
   const projectsList = useMemo(() => projects || [], [projects]);
   const tasksList = useMemo(() => tasks || [], [tasks]);
   const schedulesList = useMemo(() => scheduled || [], [scheduled]);
-  const artifactsList = useMemo(() => artifacts || [], [artifacts]);
+  const artifactCount = artifacts?.length ?? 0;
 
   // Lock body scroll while the drawer is open so swipe-to-scroll
   // doesn't bleed through to the content underneath.
@@ -297,7 +298,7 @@ export default function MobileShell({
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
   // Also hidden while typing (see `typing`).
-  const showFab = !typing && !['task', 'settings', 'artifacts'].includes(route);
+  const showFab = !typing && !['home', 'task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
@@ -317,6 +318,7 @@ export default function MobileShell({
           <span />
           <span />
         </button>
+        {route === 'task' && <div className="mobile-chat-header" ref={setChatHeader} />}
         <div className="mshell__title" title={title}>{title}</div>
         {/* Top-bar "+" removed — the FAB is now the universal create
             entry, so two affordances would just duplicate each other. */}
@@ -350,7 +352,9 @@ export default function MobileShell({
         )}
       </header>
 
-      <div className="mshell__body">{children}</div>
+      <MobileChatHeaderTarget.Provider value={chatHeader}>
+        <div className="mshell__body">{children}</div>
+      </MobileChatHeaderTarget.Provider>
 
       {fabCall && (
         <button
@@ -552,17 +556,6 @@ export default function MobileShell({
                   ))}
                 </>
               );
-            } else if (section.key === 'artifacts') {
-              count = artifactsList.length;
-              content = artifactsList.length === 0 ? (
-                <div className="mshell-empty">{t('mobile.noArtifacts')}</div>
-              ) : (
-                <ListRow
-                  primary={t('mobile.viewAllArtifacts')}
-                  secondary={t('mobile.total', { count: artifactsList.length })}
-                  onClick={() => handleNavigate('artifacts')}
-                />
-              );
             } else if (section.key === 'tasks') {
               // Show only recently-touched tasks in the drawer so the
               // accordion stays scannable; full list is one tap away.
@@ -598,9 +591,24 @@ export default function MobileShell({
                 onToggle={() => handleSectionTap(section)}
               >
                 {content}
+                {section.key === 'projects' && onNewProject && (
+                  <ListRow primary={t('mobile.newProject')} onClick={() => { closeDrawer(); onNewProject(); }} />
+                )}
               </AccordionRow>
             );
           })}
+
+          <div className="mshell-accordion">
+            <button
+              type="button"
+              className="mshell-accordion__head"
+              onClick={() => handleNavigate('artifacts')}
+            >
+              <span className="mshell-accordion__label">{t('sidebar.nav.artifacts')}</span>
+              {artifactCount > 0 && <span className="mshell-accordion__count">{artifactCount}</span>}
+              <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
+            </button>
+          </div>
 
           {/* Connect + Settings are top-level nav too, so render them with
               the same accordion-row markup as the sections above — matching

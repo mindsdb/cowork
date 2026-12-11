@@ -1065,6 +1065,7 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
+      data-home-page
       className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
@@ -1087,7 +1088,7 @@ export default function HomeView({
           </button>
         </div>
       )}
-      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+      <div className="home-upgrade-actions absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
         <HomeUpgradeButton />
         {onOpenGallery && (
           <Button variant="default" size="sm" onClick={onOpenGallery}>
@@ -1300,7 +1301,7 @@ export default function HomeView({
               (taller) sample list or when active tasks appear. The content
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
-          <div className="w-full h-0 overflow-visible flex flex-col items-center">
+          <div className="w-full h-0 max-sm:h-auto overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
             {/* Compare: what it does, in a word, and anything about either
@@ -1380,6 +1381,7 @@ export default function HomeView({
                 ))
                 : (
                   <TaskModePills
+                    collapsible={isMobile}
                     onPick={(mode) => {
                       setTaskMode(mode);
                       if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
@@ -1391,6 +1393,7 @@ export default function HomeView({
                 the Code workspace, where a listed task would count as shown to
                 someone who never saw it. */}
             <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
+
           </div>
         </div>
       )}

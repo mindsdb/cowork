@@ -106,7 +106,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -1296,7 +1297,7 @@ export default function ArtifactsView({
           shrink-0: this is a flex child of the scroll column, so without it
           the spacer collapses whenever the body overflows (and by a different
           amount in grid vs list, since their heights differ). */}
-      <div className="h-5 shrink-0" />
+      <div className="h-5 shrink-0 max-sm:h-2" />
 
       {liveApps && generalProjectId && (
         <SharedLiveAppsSection
@@ -1307,7 +1308,7 @@ export default function ArtifactsView({
             showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 mb-6"
+          className="mx-8 max-sm:mx-3.5 mb-6"
         />
       )}
 
@@ -1330,7 +1331,7 @@ export default function ArtifactsView({
       )}
 
       {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 mb-3" />
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1350,7 +1351,7 @@ export default function ArtifactsView({
         clearLabel={filters.length > 0 ? t('artifactsView.filter.clear') : undefined}
         // Each skeleton takes its loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? 'px-8 pb-[60px]' : LIST_CLASS}
+        skeletonClassName={effectiveView === 'grid' ? GRID_INSETS : LIST_CLASS}
         skeletonGridClassName="artifacts-grid"
         empty={{
           icon: Ico.fileStack(20),
@@ -1363,7 +1364,7 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 mb-6',
+          className: 'mx-8 max-sm:mx-3.5 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
           style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
@@ -1371,7 +1372,7 @@ export default function ArtifactsView({
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="px-8 pb-[60px] flex flex-col gap-6">
+            <div className={`${GRID_INSETS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
@@ -1385,7 +1386,7 @@ export default function ArtifactsView({
               ))}
             </div>
           ) : (
-            <div className="artifacts-grid px-8 pb-[60px]">
+            <div className={`artifacts-grid ${GRID_INSETS}`}>
               {/* Grid layout (display + responsive columns + gap) lives in CSS
                   (.artifacts-grid in globals.css): 2 cols, 3 when wide, 1 on
                   mobile — pure CSS media queries, no JS resize listener. */}

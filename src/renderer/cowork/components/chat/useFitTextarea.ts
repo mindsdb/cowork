@@ -6,7 +6,8 @@ export const COMPOSER_MAX_HEIGHT = 220;
 export function fitTextarea(ta: HTMLTextAreaElement | null) {
   if (!ta) return;
   ta.style.height = 'auto';
-  ta.style.height = Math.min(COMPOSER_MAX_HEIGHT, ta.scrollHeight) + 'px';
+  const measured = ta.scrollHeight;
+  if (measured > 0) ta.style.height = Math.min(COMPOSER_MAX_HEIGHT, measured) + 'px';
 }
 
 /* Fits the textarea to its text whenever the text changes. `rows` still sets
