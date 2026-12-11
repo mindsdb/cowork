@@ -741,6 +741,12 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
   return null;
 }
 
+/** The read the next `usageTransitions` call compares against. A failed read keeps the
+ *  last known one; no read yet (account or org switch) or signing out clears it. */
+export function usageBaseline(held, read) {
+  return !read || read.reachable || read.noAccount ? read ?? null : held;
+}
+
 /**
  * What changed between two usage reads that a running task should hear about.
  * Returns alert descriptors for ChatView's `usage_notice` messages.

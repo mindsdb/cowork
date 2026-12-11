@@ -3,6 +3,7 @@ import {
   deriveComposerWarning,
   deriveUsageWarning,
   usageTransitions,
+  usageBaseline,
   usageActionUrl,
   balanceDismissStep,
   freeDismissStep,
@@ -432,6 +433,30 @@ describe('deriveComposerWarning', () => {
       const w = deriveComposerWarning(u, { model: 'claude-sonnet-4' });
       expect(`${w?.title} ${w?.body}`).not.toMatch(/out of tokens/i);
     }
+  });
+});
+
+// ENG-2952: the hook now goes dark mid-session, which must not swallow a change.
+describe('usageBaseline', () => {
+  const read = (percent) => ({ reachable: true, freeTokens: { percentRemaining: percent } });
+  const DARK = { reachable: false };
+  const NO_ACCOUNT = { reachable: false, noAccount: true };
+
+  it('moves to each good read', () => {
+    expect(usageBaseline(read(40), read(30))).toEqual(read(30));
+  });
+
+  it('keeps the last good read through an outage', () => {
+    expect(usageBaseline(read(40), DARK)).toEqual(read(40));
+  });
+
+  it('forgets the account on sign-out, so the next account is not compared with it', () => {
+    expect(usageBaseline(read(40), NO_ACCOUNT)).toBe(NO_ACCOUNT);
+  });
+
+  it('starts empty before any read, and empties again on an account or org switch', () => {
+    expect(usageBaseline(null, null)).toBeNull();
+    expect(usageBaseline(read(40), null)).toBeNull();
   });
 });
 
