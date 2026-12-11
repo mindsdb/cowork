@@ -17,7 +17,7 @@ import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
-import { AppHeader } from '../components/appHeader';
+import { AppHeader, useAppHeaderSlots } from '../components/appHeader';
 import { overlayAppRegion } from '../lib/appRegion';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
@@ -2753,6 +2753,10 @@ export default function ChatView({
     onSend?.(text, attachments, { docContext, ...(output ? { output } : {}) })
   );
   const railOverlayOpen = !pane && railFloats && railNarrowOpen;
+  // With a titlebar the floating panel hangs below it, as the docked one
+  // does, so the titlebar's toggle opens and closes both. Without one (phone)
+  // the panel covers the top and carries its own close row.
+  const hasTitlebar = !!useAppHeaderSlots().header;
   /* The floating rail drawer counts as an overlay, so the desktop browser
      pane's native view steps aside rather than draw over it. */
   useNativeOverlay(railOverlayOpen);
@@ -3765,21 +3769,17 @@ export default function ChatView({
               title (above) so it stays attached to the task it acts on.
               Hidden on phones, where the panel opens from its own
               surfaces (.chat-rail-toggle in globals.css), and while the
-              shared browser holds the right-hand column. The titlebar
-              stacks above the floating panel, so while that panel is open
-              its own top row carries these and the header drops them. */}
-          {!railOverlayOpen && (
-            <div className="flex items-center gap-1 flex-shrink-0">
-              <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
-              {!railHidden && (
-                <RailToggle
-                  open={effectiveRailOpen}
-                  onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
-                  className="chat-rail-toggle"
-                />
-              )}
-            </div>
-          )}
+              shared browser holds the right-hand column. */}
+          <div className="flex items-center gap-1 flex-shrink-0">
+            <TopShortcuts onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null} />
+            {!railHidden && (
+              <RailToggle
+                open={effectiveRailOpen || railOverlayOpen}
+                onToggle={() => railFloats ? setRailNarrowOpen((open) => !open) : setRailOpen((open) => !open)}
+                className="chat-rail-toggle"
+              />
+            )}
+          </div>
         </AppHeader>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
@@ -4894,8 +4894,8 @@ export default function ChatView({
            track. A floating rail takes no track, so it still opens. */
         // `hidden` goes last: cn() merges Tailwind classes, so a later `flex`
         // would otherwise override it.
-        className={cn('chat-rail-aside', railFloats
-          ? 'flex flex-col pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] gap-2.5 pt-3.5 px-3.5 fixed top-[9px] bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
+        className={cn('chat-rail-aside', railFloats && (hasTitlebar ? 'top-[calc(var(--titlebar-h)+9px)]' : 'top-[9px]'), railFloats
+          ? 'flex flex-col pb-[22px] overflow-x-hidden overflow-y-auto [-webkit-app-region:no-drag] gap-2.5 pt-3.5 px-3.5 fixed bottom-[9px] right-[9px] w-[min(85vw,320px)] z-[51] bg-surface border border-solid border-line rounded-[14px] shadow-sh-2 transition-transform duration-layout ease-out'
           : cn(RAIL_DOCKED_CLASS, 'transition-opacity duration-layout ease-[ease]'), railHidden && 'hidden')}
         style={railFloats ? {
           transform: railOverlayOpen ? 'translateX(0)' : 'translateX(calc(100% + 18px))',
@@ -4906,10 +4906,9 @@ export default function ChatView({
           ...(docSide.doc ? { display: 'none' } : null),
         }}
       >
-        {/* Overlay-only close row: the floating overlay covers the
-            titlebar's panel toggle, and on phone the rail hosts the
-            data-vault form fullscreen. Docked, the titlebar toggle closes it. */}
-        {railFloats && (
+        {/* Close row only where no titlebar holds the panel toggle: on a
+            phone, where the rail also hosts the data-vault form fullscreen. */}
+        {railFloats && !hasTitlebar && (
         <div className="chat-rail-close-row flex items-center justify-end flex-shrink-0">
           {!pane && (
             <TopShortcuts
