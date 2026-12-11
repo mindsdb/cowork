@@ -1097,6 +1097,8 @@ describe('a step that fails after the yes', () => {
   it.each([
     ['agent_writes_code', 'agent_writes_code'],
     ['checkout_failed', 'worktree_failed'],
+    ['worktrees_folder_project_unavailable', 'worktrees_folder_project_unavailable'],
+    ['worktrees_folder_default_unavailable', 'worktrees_folder_default_unavailable'],
   ] as const)('revokes the tokens when the worktrees fail with %s', async (error, reason) => {
     const h = harness({ prepared: { ok: false, status: 409, error, git: null, detail: null } });
     expect(failedWith(await createFactoryLauncher(h.deps).launch('ask_1'))).toEqual({ code: 'launch_failed', reason });
@@ -3391,6 +3393,14 @@ describe('Factory engine launch', () => {
     expect(h.hosts).toHaveLength(0);
     expect(launcher.agents()).toEqual([]);
   });
+
+  it.each(['worktrees_folder_project_unavailable', 'worktrees_folder_default_unavailable'] as const)(
+    'names the setting that refused the engine start for %s', async error => {
+      const h = harness({ prepared: { ok: false, status: 409, error, git: null, detail: null } });
+      expect(await createFactoryLauncher(h.deps).launch('ask_1', undefined, options)).toMatchObject({ refusal: { code: 'launch_failed', reason: error } });
+      expect(h.client.goCheck).not.toHaveBeenCalled();
+    },
+  );
 
   it('requires a separate Start anyway click to accept a failed setup', async () => {
     const h = harness({ prepared: { ...PREPARED, answer: { ...PREPARED.answer,

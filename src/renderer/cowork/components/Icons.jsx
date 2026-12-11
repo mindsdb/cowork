@@ -93,6 +93,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  FlaskConical,
   FileStack,
   SquareCheckBig,
   Sun,
@@ -157,6 +158,8 @@ const Ico = {
   phone:    ico(Smartphone),
   clock:    ico(Clock),
   sparkle:  ico(Sparkles),
+  // The sample repository's Try it card on Factory's Welcome view.
+  flask:    ico(FlaskConical),
   // Live Artifacts as a place (nav, search type, its page); sparkle stays the
   // agent's own actions.
   fileStack: ico(FileStack),

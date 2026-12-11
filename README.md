@@ -37,6 +37,8 @@ After a restart, reopen an interrupted local task and send a follow-up to contin
 
 In the Factory, each hosted Claude agent gets a session plugin with the skills for its kind of work and its role. You can see the loaded skills with `/skills` in the agent’s Terminal. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
+To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
+
 Build, Debug, and Review share a worktree for each repository on the work item's branch. The next-agent ask shows the files that carry over, the current holder, and the new agent’s development ports. Start becomes available when the holder finishes its turn. To write again from the stopped agent, choose **Resume agent** when its successor is idle. [Factory worktrees](FACTORY-DEV.md#agent-worktrees)
 
 In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the twelve kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
@@ -458,6 +460,8 @@ In Factory, the side bar is the navigation. Open Inbox, Agents, Library, or Star
 Start work puts its draft in a sign-off card in the Inbox. The draft waits until you choose Sign off or Send back. Sign off offers the next agent. Send back takes a note and offers a new Start work attempt with that note.
 
 Welcome and Start work show the Start box in the same centered column, under a heading and a lead line (`src/renderer/cowork/factory/workspace/FactoryStartColumn.tsx`). In a narrow pane the column shrinks with the pane. When the box is narrower than its picks, the project and kind picks keep the first line, the agent's picks move to the next, and Start sits at the right of the last line (`src/renderer/cowork/factory/start/start-box.css`). Start work, from the side bar or with ⌘N, puts the caret in the box's text.
+
+On the desktop, both boxes carry a "Try it on a sample" card (`src/renderer/cowork/factory/start/TrySample.tsx`). Its "Try it" clones the public `mindsdb/factory-sample` repository into `~/factory-sample` and makes a `factory-sample` Project from the clone's row (`src/renderer/cowork/factory/start/sampleProject.ts`). It then fills the box with a Small fix on that Project. A Project named for the sample that holds that repository is reused. When its checkout's folder is named `factory-sample`, the card clones again into that folder's parent: the sidecar answers a checkout still there as it is, and puts a removed one back in the same place. A failed clone makes no Project, and the card shows the sidecar's reason. Start stays the user's click. An account with no saved Factory window opens on Factory after sign-in.
 
 For Codex · MindsHub, the Start box, next-agent card, and Settings offer Max and Ultra when the selected model advertises them. The engine uses the selected effort on the first turn. An approved proposal keeps its saved effort. If the model stops offering that level, the card explains why Start is unavailable.
 

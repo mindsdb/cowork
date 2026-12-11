@@ -19,6 +19,8 @@ interface Loaded {
   /* The panes the last quit saved: none when nothing was saved. */
   restoredPanes: number;
   mode?: WorkspaceMode;
+  /** The account has no saved Factory window yet. */
+  fresh: boolean;
   initialContents: string;
 }
 
@@ -67,7 +69,7 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
         const contents = saved ?? savedWorkspace(initialWorkspace());
         const { mode, ...panes } = contents;
         if (saved) live.current.replaceLayout(includeEarlyOpens(restoredLayout(panes), live.current.layout));
-        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, initialContents: JSON.stringify(savedWorkspace(contents)) });
+        setLoaded({ attempt, scope, mode, restoredPanes: saved?.panes.length ?? 0, fresh: !saved, initialContents: JSON.stringify(savedWorkspace(contents)) });
       }).catch(() => { if (!cancelled) setReadFailure(attempt); });
     }
     return () => { cancelled = true; };
@@ -107,6 +109,9 @@ export function useWorkspaceRestore({ enabled, scopeKey, layout, persistable = l
   return {
     loading,
     mode: ready ? loaded.mode : undefined,
+    /* True once the read finds no saved Factory window for the account: a
+       fresh home, which opens on Factory. */
+    fresh: Boolean(ready && loaded.fresh),
     ready: Boolean(ready),
     /* Null while the saved layout loads, so the restore toast waits for the
        panes it should count. */
