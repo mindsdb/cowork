@@ -151,9 +151,10 @@ describe('parseDeckCopyPrompt', () => {
 
 describe('currentEarlierCopy', () => {
   const deck = { slug: 'retro', mtime: 1000 };
-  it('gives the copy only when it was written at or after the deck last changed', () => {
+  it('gives the copy only when it was written after the deck last changed', () => {
     expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 1200 }], 'retro', 'retro-pptx')).toMatchObject({ slug: 'retro-pptx' });
-    expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 1000 }], 'retro', 'retro-pptx')).toMatchObject({ slug: 'retro-pptx' });
+    // The same second can't tell which came first.
+    expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 1000 }], 'retro', 'retro-pptx')).toBeNull();
     expect(currentEarlierCopy([deck, { slug: 'retro-pptx', mtime: 900 }], 'retro', 'retro-pptx')).toBeNull();
   });
 
