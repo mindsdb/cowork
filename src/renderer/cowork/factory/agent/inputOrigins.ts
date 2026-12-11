@@ -116,10 +116,20 @@ export function observeComposer(field: HTMLTextAreaElement, draft: PromptDraft):
   };
 }
 
+/* What xterm sends on its own, never from a key: focus in and out, mouse
+   reports, and its answers to the program's queries (device attributes,
+   cursor position, device status, mode and window reports, OSC and DCS
+   replies). None of them edits the line. A program that turns on focus
+   reporting gets one each time the terminal gains or loses focus, so treating
+   it as an unsupported edit would drop the typed marks of the next line. */
+// eslint-disable-next-line no-control-regex -- terminal reports are escape sequences
+const TERMINAL_REPORT = /^(?:\x1b\[[IO]|\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[?>]?[\d;]*c|\x1b\[\d+;\d+R|\x1b\[\d+n|\x1b\[\??[\d;]+\$y|\x1b\[[\d;]+t|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)$/;
+
 /** xterm's onKey precedes onData for a browser keyboard event. Programmatic
  * sends and terminal replies only have onData. A paste must match the whole
- * clipboard dispatch. History and unsupported edits invalidate the line
- * until the next keyboard Enter. */
+ * clipboard dispatch. A terminal report (TERMINAL_REPORT) leaves the line as
+ * it was. History and unsupported edits invalidate the line until the next
+ * keyboard Enter. */
 export class TerminalDraft {
   private readonly graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   private draft = new PromptDraft();
@@ -153,6 +163,9 @@ export class TerminalDraft {
   }
 
   write(data: string): { prompt: string; spans: WindowSpan[] } | null {
+    // A report arrives between a key's dispatch and its data only by chance,
+    // so it keeps the pending dispatch as well as the line.
+    if (this.key !== data && this.composed !== data && TERMINAL_REPORT.test(data)) return null;
     const keyboard = this.key === data;
     const pasted = this.pasted?.replace(/\r\n|\n/g, '\r') ?? null;
     const composed = this.composed === data;
