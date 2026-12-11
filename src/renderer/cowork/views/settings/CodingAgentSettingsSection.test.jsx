@@ -98,3 +98,27 @@ describe('CodingAgentSettingsSection model picker', () => {
     expect(onModelMenuOpenChange.mock.calls[0][0]).toBe(true);
   });
 });
+
+describe('CodingAgentSettingsSection: router models', () => {
+  it('leaves MindsHub Auto out of the coding agent picker', async () => {
+    const user = userEvent.setup();
+    render(
+      <CodingAgentSettingsSection
+        settings={{
+          ...settings,
+          recommendedModels: { 'minds-cloud': ['auto', 'gpt-codex'] },
+          modelLabels: { ...settings.modelLabels, auto: 'Auto' },
+          modelProviders: { auto: 'mindshub' },
+        }}
+        setSetting={vi.fn()}
+        available
+        enabled
+        onEnabledChange={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('combobox', { name: 'Coding agent model' }));
+    await screen.findByRole('option', { name: /GPT 5\.3 Codex/ });
+    expect(screen.queryByRole('option', { name: /^Auto/ })).toBeNull();
+  });
+});

@@ -183,7 +183,7 @@ import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked, isRouterModel } from './lib/modelCatalog';
 import { offeredModelId, offeredModels } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
@@ -2216,6 +2216,11 @@ function AppCore() {
     recommendedModelOptions(settings.recommendedModels, 'minds-cloud', settings.modelLabels)
       .map((o) => ({ id: o.id, name: o.label }))
   ), [settings.recommendedModels, settings.modelLabels]);
+  // Code runs one fixed model, so it never offers a router model (MindsHub's `auto`).
+  const codeModels = useMemo(() => {
+    const meta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+    return mindsModels.filter((m) => !isRouterModel(m.id, meta));
+  }, [mindsModels, settings.routerModels, settings.modelProviders]);
   const models = useMemo(() => {
     const providerType = providerValueToType(settings.planningProvider) || 'minds-cloud';
     if (providerType === 'minds-cloud') return mindsModels;
@@ -8450,7 +8455,7 @@ function AppCore() {
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
               onOpenUsage={() => openSettings('usage')}
-              models={mindsModels}
+              models={codeModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
               skillScopeKey={codeSkillScopeKey}

@@ -7,6 +7,7 @@ import { codingApi } from '../../code/api';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
 import { getTerminalShellPreference, setTerminalShellPreference } from '../../code/terminalPreferences';
 import { buildModelPickerOptions, withModelPickerFallback } from '../../lib/modelPickerOptions';
+import { isRouterModel } from '../../lib/modelCatalog';
 import { displayModelLabel, recommendedModelOptions } from '../../lib/settingsTransform';
 import { Section, SettingsGroup, SettingsSectionPanel } from './settingsLayout';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -36,7 +37,9 @@ export default function CodingAgentSettingsSection({
       settings.recommendedModels,
       'minds-cloud',
       settings.modelLabels,
-    ).map((option) => ({ id: option.id, name: option.label }));
+    ).map((option) => ({ id: option.id, name: option.label }))
+      // Code runs one fixed model, so no router model (MindsHub's `auto`).
+      .filter((option) => !isRouterModel(option.id, { routerModels: settings.routerModels, modelProviders: settings.modelProviders }));
     return buildModelPickerOptions(withModelPickerFallback(
       sources,
       modelId,
@@ -48,7 +51,7 @@ export default function CodingAgentSettingsSection({
       modelDisabledReasons: settings.modelDisabledReasons,
       modelCoveredByTier: settings.modelCoveredByTier,
     });
-  }, [modelId, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
+  }, [modelId, settings.routerModels, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelFamilies, settings.modelLabels, settings.modelProviders, settings.recommendedModels]);
 
   useEffect(() => {
     if (host.isWeb || !enabled) return undefined;

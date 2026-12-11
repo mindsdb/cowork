@@ -3,7 +3,7 @@ import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
-import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
+import { isModelLocked, isModelRestricted, isModelZdrRestricted, isModelBudgetReached, isModelNotInTier, isRouterModel, withoutRouterModels, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
 import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, jevOffForZdr, zdrUnknown, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
 import { trackBillingOpened } from '../../lib/analytics';
@@ -1898,7 +1898,12 @@ export default function SettingsView({
                   const fallbackPair = recommendedPair[curType] || ['', '', ''];
                   const fallbackModel = fallbackPair[roleIdx] || fallbackPair[1] || '';
                   const provider = visibleProviders.find((p) => p.type === curType);
-                  const modelList = recommendedModels[curType] || [];
+                  // Only the planning role takes a router model (MindsHub's `auto`).
+                  const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+                  const roleModels = (type) => (role === 'planning'
+                    ? (recommendedModels[type] || [])
+                    : withoutRouterModels(recommendedModels[type] || [], routerMeta));
+                  const modelList = roleModels(curType);
                   // minds-cloud has no free-text mode (unlike a BYOK provider,
                   // where an unlisted id is just a user-typed custom model) —
                   // same condition resolveModelPickerValue uses for its
@@ -2015,8 +2020,8 @@ export default function SettingsView({
                                 const pair = recommendedPair[type] || ['', '', ''];
                                 const candidates = [
                                   pair[roleIdx] || pair[1],
-                                  ...(recommendedModels[type] || []),
-                                ].filter(Boolean);
+                                  ...roleModels(type),
+                                ].filter((m) => m && (role === 'planning' || !isRouterModel(m, routerMeta)));
                                 const newModel =
                                   candidates.find((m) => !isModelLocked(modelEnabled, m))
                                   || candidates[0] || '';
@@ -2049,6 +2054,7 @@ export default function SettingsView({
                               settings.modelLabels || {},
                               {
                                 modelProviders: settings.modelProviders,
+                                routerModels: settings.routerModels,
                                 modelFamilies: settings.modelFamilies,
                                 modelDisabledReasons: settings.modelDisabledReasons,
                                 modelCoveredByTier: settings.modelCoveredByTier,
