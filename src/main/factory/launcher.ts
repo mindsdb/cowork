@@ -27,7 +27,7 @@ import {
 } from '../../shared/factory-worktree';
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import type { ClaudeProcess } from './agent-list';
-import { typeStopPrompt, type StopTerminal } from './agent-stop';
+import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
 import type { LaunchPreflight } from './launch-checks';
@@ -2680,7 +2680,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         /* Types through this tab's typing terminal, as a tray send does. */
         typePrompt(text, prompt) {
           const typing = current() ? launcher.typingTerminal(sessionId) : null;
-          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(false);
+          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(STOP_PROMPT_NOT_TYPED);
         },
         writeKey(key) {
           if (!current()) return false;

@@ -67,6 +67,7 @@ export const LINE_CODES = [
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
   'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
+  'stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_waits_outside',
   'stopped_wrote_note', 'stopped_no_note',
   'background_tasks', 'recurring_crons', 'wait_ended', 'limit_reached', 'idle', 'stopped', 'interrupted',
   'failed', 'failed_exit', 'trust_not_accepted', 'managed_settings_rejected', 'done', 'task_deleted', 'archived',

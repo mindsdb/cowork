@@ -151,7 +151,8 @@ import {
   STORE_CODING_FOLDER,
   TELEMETRY_CHOICES,
   STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_READY_PATH, STOP_OBSERVATION_PATH, STOP_SESSION_ID_MAX_CHARS,
-  STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, WRAP_UP_TEXT,
+  STOP_HARNESSES, STOP_HOWS, STOP_OBSERVATION_OUTCOMES, STOP_OBSERVATION_REASONS, WRAP_UP_TEXT,
+  type StopAllRequest, type StopObservation, type StopRequest,
   AGENT_VIEW_PATH, AGENT_VIEW_SESSIONS_MAX, AGENT_VIEW_STATUSES, AGENT_VIEW_WAITING_FOR_MAX_CHARS,
   factoryRedirectsPath,
   keptUpdatePage,
@@ -867,6 +868,30 @@ describe('the factory launch contract with the sidecar', () => {
     expect([...STOP_OBSERVATION_OUTCOMES].sort()).toEqual(observations.sort());
     expect(Object.keys(english.stop.lines).sort()).toEqual(lines.sort());
     expect(Object.keys(english.stop.actions).sort()).toEqual(actions.sort());
+  }, 30_000);
+
+  /* The sidecar's stop bodies forbid unknown fields, so a field renamed on
+     one side turns every Stop into a 422. Each body carries every field
+     desktop main can send. */
+  it.skipIf(!sidecar)('accepts the desktop stop bodies and receipt in the paired sidecar, and matches its receipt reasons', () => {
+    const stop = { session_id: 'build-1', how: 'now', force: true, interrupt_pending: true } satisfies Required<StopRequest>;
+    const stopAll = { how: 'wrap_up' } satisfies Required<StopAllRequest>;
+    const receipt = {
+      session_id: 'build-1', attempt_id: 'attempt-1', outcome: 'unconfirmed', at: '2026-12-11T09:30:05.000Z', watching: false,
+      reason: 'draft',
+    } satisfies Required<StopObservation>;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory.events import StopReceiptReason',
+      'from cowork.factory.stop_commands import StopAllRequest, StopObservation, StopRequest',
+      'stop, stop_all, receipt = json.loads(sys.stdin.read())',
+      'for model, fields in [(StopRequest, stop), (StopAllRequest, stop_all), (StopObservation, receipt)]:',
+      '    model.model_validate_json(json.dumps(fields))',
+      '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
+      'print(json.dumps(list(get_args(StopReceiptReason))))',
+    ].join('\n')], { input: JSON.stringify([stop, stopAll, receipt]), encoding: 'utf8', timeout: 25_000 });
+    expect([...STOP_OBSERVATION_REASONS].sort()).toEqual((JSON.parse(output) as string[]).sort());
   }, 30_000);
 
   it.skipIf(!sidecar)('accepts the desktop Start and proposal payloads in the paired sidecar', () => {

@@ -69,7 +69,8 @@ import {
  *    made no send, and neither did a `page_check_failed` refusal, which the
  *    window gets as its own failure, since sending again meets the same
  *    check.
- * 2. For `to_type`, waits for an earlier send to the same terminal. When the
+ * 2. For `to_type`, waits for an earlier send, or a stop's wrap-up
+ *    (agent-stop.ts), to the same terminal (TypingTurns). When the
  *    sidecar restarted since it answered, it types nothing and reports
  *    `queued` with `not_delivered`. So it does when it starts more than
  *    SENDING_WAIT_MAX_MS after its post, since the sidecar returns the
@@ -305,8 +306,10 @@ import {
  * otherwise `next_step` for a working writer. A `not_delivered` delivery the sidecar answers with
  * not_found returns the notes, since that sidecar never had the send. Any
  * other refusal (TrayRefusal), no answer, an answer it can't read, or a
- * sidecar that restarted after answering gives `unavailable`. Sends to one
- * terminal type one at a time.
+ * sidecar that restarted after answering gives `unavailable`. Sends and a
+ * stop's wrap-up type into one terminal one at a time (TypingTurns), and a
+ * wrap-up whose typing stopped takes its words back out with the presses in
+ * step 5 (clearCoworkWordsNow, clearAfterRefusedEnter).
  */
 
 export interface TraySenderDeps {
@@ -321,6 +324,9 @@ export interface TraySenderDeps {
   /* Claude Code's agent list's fresh read of the writer, or null when no
      poll listed it in time (agent-list.ts's read with fresh). */
   readonly readAgent: (sessionId: string) => Promise<ClaudeAgentRead | null>;
+  /* Each terminal's typings in turn, which a stop's wrap-up takes too
+     (createTypingTurns). */
+  readonly typingTurns: TypingTurns;
   readonly clock: TypingClock;
   /* The wall clock for a written delivery's entered_at; the system's when
      absent. */
@@ -342,8 +348,6 @@ const REASON_HEADER = 'X-Cowork-Reason';
 const SEND_REFUSALS = ['stale_passage', 'no_writer', 'harness_not_supported'] as const satisfies readonly TrayReason[];
 const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const PAGE_CHECK_FAILED: TraySendOutcome = { kind: 'failed', failure: 'page_check_failed' };
-/* How often the check before Enter reads the screen again while it shows
-   no typed words yet, and how long Enter waits for them in all. */
 /* How often a send looks again for an Enter the window holds while it
    attests the line, and how long it waits in all for it: past the window's
    1.5 s attest and the counter's SUBMIT_HELD_MS. */
@@ -585,6 +589,147 @@ function mayClearBox(editorMode: EditorMode, start: string): boolean {
   return editorMode === 'normal' && start === '';
 }
 
+/* The tab's screen, read once more when the first read timed out, as
+   under load. Another reason lasts, so it isn't read again. A warning
+   names a screen that couldn't be read, with its reason. */
+async function readScreen(terminal: Pick<TypingTerminal, 'screen'>): Promise<ScreenRead> {
+  const first = await terminal.screen();
+  const read = first.kind === 'unread' && first.reason === 'timeout' ? await terminal.screen() : first;
+  if (read.kind === 'unread') diagnostic(LOGGER, 'WARNING', `factory_tray_screen_unread_${read.reason}`);
+  return read;
+}
+
+/* What a screen read says for typing; one with no screen blocks with its
+   reason (unreadBlocker). */
+function verdictOf(read: ScreenRead, editorMode: EditorMode): ScreenVerdict {
+  return read.kind === 'read' ? readScreenVerdict(read.screen, editorMode) : { kind: 'blocked', blocker: unreadBlocker(read.reason) };
+}
+
+/* The parts of a typing terminal that taking Cowork's words back out of its
+   box reads and writes. */
+export type PressOutTerminal = Pick<TypingTerminal, 'screen' | 'write' | 'typedSince' | 'inputMark'>;
+
+/* The screen once its input box changed from `before`'s, read every
+   TYPED_BOX_POLL_MS for up to CLEAR_REDRAW_WAIT_MS; the last read when
+   it didn't change. */
+async function redrawnScreen(terminal: PressOutTerminal, clock: TypingClock, before: ScreenSnapshot | null): Promise<ScreenSnapshot | null> {
+  const shownBefore = before ? readInputArea(before)?.drawn : undefined;
+  let screen = before;
+  for (let waited = 0; waited < CLEAR_REDRAW_WAIT_MS; waited += TYPED_BOX_POLL_MS) {
+    await clock.sleep(TYPED_BOX_POLL_MS);
+    screen = screenOf(await readScreen(terminal));
+    if ((screen ? readInputArea(screen)?.drawn : undefined) !== shownBefore) return screen;
+  }
+  return screen;
+}
+
+/* Presses Ctrl+U while the box holds only a start of what Cowork wrote
+   (readBoxWords), reading it again after each press, and answers whether
+   it ended empty. A key of the user's since `mark`, a write the pty
+   refused, or anything else in the box stops it. */
+async function pressOutCoworkWords(
+  terminal: PressOutTerminal, clock: TypingClock, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
+): Promise<boolean> {
+  let screen = first;
+  /* Each line takes a press for its words and one for its line break. */
+  const pressesMax = 2 * written.map((part) => part.text).join('').split('\n').length;
+  for (let presses = 0; presses <= pressesMax; presses += 1) {
+    const words = readBoxWords(screen, written);
+    if (words === 'empty') return true;
+    if (words === 'other' || terminal.typedSince(mark) || presses === pressesMax) return false;
+    const receipt = await terminal.write(CLEAR_LINE);
+    if (receipt === false || receipt === 'unknown') return false;
+    screen = await redrawnScreen(terminal, clock, screen);
+  }
+  return false;
+}
+
+/* Takes Cowork's words back out of the box at once, and answers whether
+   the box ended empty: after Responsive mode's interrupting Enter stopped a
+   tray send's typing, after its Enter held past its bound for a tool that
+   may ask (typeInto), and after a stop's wrap-up typing stopped with some of
+   its text written (agent-stop.ts's typeStopPrompt). `mark` is the typing's,
+   so a key of the user's since the typing began takes no press. */
+export async function clearCoworkWordsNow(
+  terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
+): Promise<boolean> {
+  if (!mayClearBox(editorMode, start)) return false;
+  return pressOutCoworkWords(terminal, clock, mark, screenOf(await readScreen(terminal)), written);
+}
+
+/* Takes Cowork's words back out of the box after the pty host refused
+   Cowork's Enter (enter_refused), for a tray send and a stop's wrap-up
+   alike, and answers whether the box ended empty with the verdict of the
+   screen right after the refusal, which names what refused it. A dialog
+   hides the box until the user answers it, so the screen is read every
+   TYPED_BOX_POLL_MS while one shows, until `until`. The user's keys while
+   it showed went to the dialog, so the presses then count the keys from the
+   read that showed the box again, after one more read, by which a key that
+   came just before it drew. A box no dialog hid takes the presses at once,
+   with no key of the user's since the typing began. */
+export async function clearAfterRefusedEnter(
+  terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
+  until: number,
+): Promise<{ readonly cleared: boolean; readonly verdict: ScreenVerdict }> {
+  let read = await readScreen(terminal);
+  const verdict = verdictOf(read, editorMode);
+  const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen);
+  if (!mayClearBox(editorMode, start)) return { cleared: false, verdict };
+  if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written), verdict };
+  let shownFrom = mark;
+  while (hidden(read) && clock.now() < until) {
+    await clock.sleep(TYPED_BOX_POLL_MS);
+    shownFrom = terminal.inputMark();
+    read = await readScreen(terminal);
+  }
+  if (hidden(read)) return { cleared: false, verdict };
+  await clock.sleep(TYPED_BOX_POLL_MS);
+  return { cleared: await pressOutCoworkWords(terminal, clock, shownFrom, screenOf(await readScreen(terminal)), written), verdict };
+}
+
+/* A typing's place in its terminal's turn (TypingTurns). */
+export interface TurnSlot {
+  /* An Enter went in, or may have, from a typing this one waited behind,
+     which was still typing or reporting when this one asked for its turn. */
+  afterEnter: boolean;
+  /* This typing's own Enter went in, or may have. */
+  entered: boolean;
+}
+
+/* Each terminal's typings, one at a time: a tray send and a stop's wrap-up
+   (agent-stop.ts) never type into one terminal at once, and each learns
+   whether an Enter went in from a typing it waited behind. Desktop main
+   keeps one, which the tray sender and the agent stops share
+   (launch-wiring.ts). */
+export interface TypingTurns {
+  /* Runs `type` once the typings before it into the session's terminal are
+     done, with `slot.afterEnter` set from them. */
+  take<T>(sessionId: string, slot: TurnSlot, type: () => Promise<T>): Promise<T>;
+}
+
+export function createTypingTurns(): TypingTurns {
+  /* The typing into each terminal now, so the next waits, which settles to
+     whether an Enter went in from it or a typing it waited behind. */
+  const typing = new Map<string, Promise<boolean>>();
+  return {
+    async take<T>(sessionId: string, slot: TurnSlot, type: () => Promise<T>): Promise<T> {
+      const before = typing.get(sessionId);
+      const mine = (async () => {
+        slot.afterEnter = (await before) ?? false;
+        return type();
+      })();
+      const enteredBy = () => slot.afterEnter || slot.entered;
+      const settled = mine.then(enteredBy, enteredBy);
+      typing.set(sessionId, settled);
+      try {
+        return await mine;
+      } finally {
+        if (typing.get(sessionId) === settled) typing.delete(sessionId);
+      }
+    },
+  };
+}
+
 /* The window's answer for a send the screen check held, with its detail and
    the blocker when one blocked it. */
 function withScreenDetail(outcome: TraySendOutcome, verdict: ScreenVerdict | null): TraySendOutcome {
@@ -694,26 +839,18 @@ function takenBack(at: Date, evidence: TrayTakeBackEvidence | null): TrayDeliver
   return { result: 'taken_back', reason: null, at: at.toISOString(), entered_at: null, evidence };
 }
 
-/* A send's place in its terminal's queue of sends (typeInTurn). */
-interface TypingSlot {
+/* A send's place in its terminal's turn of typings (typeInTurn). Its
+   afterEnter says an Enter from a typing it waited behind may have started
+   a turn the sidecar's answer doesn't know of, so this send's writer_state
+   may say idle of a writer that works on that Enter's prompt. */
+interface TypingSlot extends TurnSlot {
   /* The monotonic clock's reading as the send was posted, at or before the
      sidecar's sending clock started for it. */
   readonly postedAt: number;
-  /* An Enter went in, or may have, from a send this one waited behind,
-     which was still typing or reporting when the sidecar answered this one,
-     so this one's writer_state may say idle of a writer that works on that
-     Enter's prompt. */
-  afterEnter: boolean;
-  /* This send's own Enter went in, or may have. */
-  entered: boolean;
 }
 
 export function createTraySender(deps: TraySenderDeps): TraySender {
   const timeoutMs = deps.callTimeoutMs ?? CALL_TIMEOUT_MS;
-  /* The send that types into each terminal now, so a second waits, and
-     whether an Enter went in from it or a send it waited behind once it is
-     done. */
-  const typing = new Map<string, Promise<boolean>>();
 
   function post(path: string, body: unknown) {
     return callSidecar(deps, { method: 'POST', path, body, headers: { [FACTORY_SIGNED_IN_HEADER]: '1' }, timeoutMs });
@@ -972,22 +1109,6 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     return failed;
   }
 
-  /* The tab's screen, read once more when the first read timed out, as
-     under load. Another reason lasts, so it isn't read again. A warning
-     names a screen that couldn't be read, with its reason. */
-  async function readScreen(terminal: TypingTerminal): Promise<ScreenRead> {
-    const first = await terminal.screen();
-    const read = first.kind === 'unread' && first.reason === 'timeout' ? await terminal.screen() : first;
-    if (read.kind === 'unread') diagnostic(LOGGER, 'WARNING', `factory_tray_screen_unread_${read.reason}`);
-    return read;
-  }
-
-  /* What a screen read says for typing; one with no screen blocks with its
-     reason (unreadBlocker). */
-  function verdictOf(read: ScreenRead, editorMode: EditorMode): ScreenVerdict {
-    return read.kind === 'read' ? readScreenVerdict(read.screen, editorMode) : { kind: 'blocked', blocker: unreadBlocker(read.reason) };
-  }
-
   /* Waits while the window may hold an Enter of the user's in the tab, until
      `until` at the latest. */
   async function untilHeldSubmitLands(terminal: TypingTerminal, until = deps.clock.now() + HELD_SUBMIT_WAIT_MS): Promise<void> {
@@ -1163,11 +1284,11 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     const interrupting = result.kind === 'stopped' && result.cause === 'screen'
       && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'interrupting_enter';
     const cleared = result.kind === 'stopped' && result.wrote && (interrupting || result.cause === 'enter_held')
-      && await clearAtInterruptingEnter(terminal, editorMode, mark, start, result.written);
+      && await clearCoworkWordsNow(terminal, deps.clock, editorMode, mark, start, result.written);
     /* The pty host refused the Enter, so the user's next Enter would submit
        the words: they come back out once no dialog hides the box. */
     const refusedAt = result.kind === 'stopped' && result.cause === 'enter_refused' && checksScreen
-      ? await clearAfterRefusedEnter(terminal, editorMode, mark, start, result.written, holdEnterUntil) : null;
+      ? await clearAfterRefusedEnter(terminal, deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
     if (refusedAt) stopped.verdict = refusedAt.verdict;
     /* A writer whose input factory-m0 held while Cowork typed took none of
        the message, so the hold is why it holds. */
@@ -1244,83 +1365,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     /* Cowork's own stop key counts as a key since the typing's mark. */
     const mark = terminal.inputMark();
     const screen = await putBackScreen(terminal);
-    return screen !== null && pressOutCoworkWords(terminal, mark, screen, written);
-  }
-
-  /* Takes Cowork's words back out of the box after Responsive mode's
-     interrupting Enter stopped the typing, or after the Enter held past its
-     bound for a tool that may ask (typeInto), and answers whether the box
-     ended empty. `mark` is the typing's, so a key of the user's
-     since the typing began takes no press. */
-  async function clearAtInterruptingEnter(
-    terminal: TypingTerminal, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
-  ): Promise<boolean> {
-    if (!mayClearBox(editorMode, start)) return false;
-    return pressOutCoworkWords(terminal, mark, screenOf(await readScreen(terminal)), written);
-  }
-
-  /* Takes Cowork's words back out of the box after the pty host refused
-     Cowork's Enter (enter_refused), and answers whether the box ended empty
-     with the verdict of the screen right after the refusal, which names
-     what refused it. A dialog hides the box until the user answers it, so
-     the screen is read every TYPED_BOX_POLL_MS while one shows, until
-     `until`. The user's keys while it showed went to the dialog, so the
-     presses then count the keys from the read that showed the box again,
-     after one more read, by which a key that came just before it drew. A box no dialog hid
-     takes the presses at once, with no key of the user's since the typing
-     began. */
-  async function clearAfterRefusedEnter(
-    terminal: TypingTerminal, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[], until: number,
-  ): Promise<{ readonly cleared: boolean; readonly verdict: ScreenVerdict }> {
-    let read = await readScreen(terminal);
-    const verdict = verdictOf(read, editorMode);
-    const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen);
-    if (!mayClearBox(editorMode, start)) return { cleared: false, verdict };
-    if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, mark, screenOf(read), written), verdict };
-    let shownFrom = mark;
-    while (hidden(read) && deps.clock.now() < until) {
-      await deps.clock.sleep(TYPED_BOX_POLL_MS);
-      shownFrom = terminal.inputMark();
-      read = await readScreen(terminal);
-    }
-    if (hidden(read)) return { cleared: false, verdict };
-    await deps.clock.sleep(TYPED_BOX_POLL_MS);
-    return { cleared: await pressOutCoworkWords(terminal, shownFrom, screenOf(await readScreen(terminal)), written), verdict };
-  }
-
-  /* Presses Ctrl+U while the box holds only a start of what Cowork wrote
-     (readBoxWords), reading it again after each press, and answers whether
-     it ended empty. A key of the user's since `mark`, a write the pty
-     refused, or anything else in the box stops it. */
-  async function pressOutCoworkWords(
-    terminal: TypingTerminal, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
-  ): Promise<boolean> {
-    let screen = first;
-    /* Each line takes a press for its words and one for its line break. */
-    const pressesMax = 2 * written.map((part) => part.text).join('').split('\n').length;
-    for (let presses = 0; presses <= pressesMax; presses += 1) {
-      const words = readBoxWords(screen, written);
-      if (words === 'empty') return true;
-      if (words === 'other' || terminal.typedSince(mark) || presses === pressesMax) return false;
-      const receipt = await terminal.write(CLEAR_LINE);
-      if (receipt === false || receipt === 'unknown') return false;
-      screen = await redrawnScreen(terminal, screen);
-    }
-    return false;
-  }
-
-  /* The screen once its input box changed from `before`'s, read every
-     TYPED_BOX_POLL_MS for up to CLEAR_REDRAW_WAIT_MS; the last read when
-     it didn't change. */
-  async function redrawnScreen(terminal: TypingTerminal, before: ScreenSnapshot | null): Promise<ScreenSnapshot | null> {
-    const shownBefore = before ? readInputArea(before)?.drawn : undefined;
-    let screen = before;
-    for (let waited = 0; waited < CLEAR_REDRAW_WAIT_MS; waited += TYPED_BOX_POLL_MS) {
-      await deps.clock.sleep(TYPED_BOX_POLL_MS);
-      screen = screenOf(await readScreen(terminal));
-      if ((screen ? readInputArea(screen)?.drawn : undefined) !== shownBefore) return screen;
-    }
-    return screen;
+    return screen !== null && pressOutCoworkWords(terminal, deps.clock, mark, screen, written);
   }
 
   /* Posts the same `written` again every WRITTEN_REPEAT_MS while the screen
@@ -1339,26 +1384,14 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
     })().catch(() => diagnostic(LOGGER, 'WARNING', 'factory_tray_written_repeat_failed'));
   }
 
-  /* Types the send once the sends before it to the same terminal are done
-     (typing), and tells the next whether an Enter went in from this send or
-     one it waited behind. */
-  async function typeInTurn(
+  /* Types the send once the typings before it into the same terminal, a
+     send's or a stop's wrap-up, are done (TypingTurns), and tells the next
+     whether an Enter went in from this send or one it waited behind. */
+  function typeInTurn(
     answer: TraySendAnswer, target: SidecarTarget, pageId: string, sendAnyway: boolean, postedAt: number,
   ): Promise<TraySendOutcome> {
-    const before = typing.get(answer.session_id);
     const slot: TypingSlot = { postedAt, afterEnter: false, entered: false };
-    const mine = (async () => {
-      slot.afterEnter = (await before) ?? false;
-      return typeInto(answer, target, pageId, sendAnyway, slot);
-    })();
-    const enteredBy = () => slot.afterEnter || slot.entered;
-    const settled = mine.then(enteredBy, enteredBy);
-    typing.set(answer.session_id, settled);
-    try {
-      return await mine;
-    } finally {
-      if (typing.get(answer.session_id) === settled) typing.delete(answer.session_id);
-    }
+    return deps.typingTurns.take(answer.session_id, slot, () => typeInto(answer, target, pageId, sendAnyway, slot));
   }
 
   return async (request) => {

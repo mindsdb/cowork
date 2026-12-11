@@ -761,6 +761,9 @@
       "stop_wrap_up_waits_ask": "Der Abschluss wartet auf diese Anfrage",
       "stop_wrap_up_waits_limit": "Der Abschluss wartet, bis das Nutzungslimit endet",
       "stop_wrap_up_unfinished": "Abschluss nicht beendet",
+      "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
+      "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
+      "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
       "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
       "stopped_no_note": "Gestoppt, keine Notiz"
     },

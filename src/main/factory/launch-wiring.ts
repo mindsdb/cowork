@@ -77,7 +77,7 @@ import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choi
 import { lastPermissionMode } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTraySender, readTraySendRequest, type TraySender } from './tray-send';
+import { createTraySender, createTypingTurns, readTraySendRequest, type TraySender } from './tray-send';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
 
@@ -1075,10 +1075,13 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   }
   const currentLauncher = launcher;
   restore ??= createAppFactoryRestore(currentLauncher, launchClient, mainWindow);
+  /* Tray sends and the stops' wrap-ups type into a terminal one at a time. */
+  const typingTurns = createTypingTurns();
   const wired = wireAgentList(launcher, {
     run: runClaudeAgents,
     connect: () => connectFactorySidecar(mainWindow),
     fetch: (url, init) => fetch(url, init),
+    typingTurns,
   });
   agentList = wired.list;
   agentStops = wired.stops;
@@ -1088,6 +1091,7 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     sidecar: launchSidecarTarget,
     terminal: (sessionId) => currentLauncher.typingTerminal(sessionId),
     readAgent: (sessionId) => wired.list.read(sessionId, true),
+    typingTurns,
     clock: TYPING_CLOCK,
   }), mainWindow);
 }

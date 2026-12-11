@@ -761,6 +761,9 @@
       "stop_wrap_up_waits_ask": "La clôture attend cette demande",
       "stop_wrap_up_waits_limit": "La clôture attend la fin de la limite d’utilisation",
       "stop_wrap_up_unfinished": "Clôture inachevée",
+      "stop_wrap_up_waits_draft": "La clôture attend votre texte non envoyé dans son terminal",
+      "stop_wrap_up_typed_not_sent": "Clôture saisie, non envoyée. Appuyez sur Entrée dans son terminal ou utilisez Arrêter maintenant.",
+      "stop_wrap_up_waits_outside": "Rédige sa note et s’arrête à la fin de son attente",
       "stopped_wrote_note": "Arrêté à {time} · a écrit sa note",
       "stopped_no_note": "Arrêté, sans note"
     },

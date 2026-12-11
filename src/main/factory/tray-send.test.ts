@@ -35,7 +35,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import { createRedirectCounter, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTraySender, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
+  agentListHold, createTraySender, createTypingTurns, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
 } from './tray-send';
 
 /* The input box's text for Cowork's writes since its last Enter, as Claude
@@ -322,6 +322,7 @@ function sidecar(options: SidecarOptions = {}) {
       agentReads.push(sessionId);
       return options.agent ? options.agent() : null;
     },
+    typingTurns: createTypingTurns(),
     clock: options.clock ?? CLOCK,
     wallClock: () => new Date(ENTERED),
     ...(options.openSendsPollMs !== undefined && { openSendsPollMs: options.openSendsPollMs }),

@@ -115,6 +115,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'stopping_now': case 'stop_no_row': case 'stop_dialog': case 'stop_force_offered': case 'stop_unconfirmed':
     case 'stop_pending_ask': case 'stop_pending_limit': case 'stopped_then_sent': case 'stop_codex_unconfirmed':
     case 'stopping_wrap_up': case 'stop_wrap_up_waits_ask': case 'stop_wrap_up_waits_limit': case 'stopped_no_note':
+    case 'stop_wrap_up_waits_draft': case 'stop_wrap_up_typed_not_sent': case 'stop_wrap_up_waits_outside':
       return t('stop.lines.' + agent.line_code, { ns: 'factory' });
     case 'stop_wrap_up_unfinished':
       return args.cause
@@ -139,18 +140,35 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
    `_ELIGIBLE` in cowork-server's cowork/factory/stop_commands.py lists them,
    and the lines of a stop still under way, Stop's wrap-up included, which
    takes no second one. A stop that waits on a tool, and a wrap-up that is
-   writing its note or waits on an ask, shows its own Stop now beside its
-   line instead. A coordinator takes them as any agent does. */
+   writing its note, waits on an ask or on the user's unsent text, or typed
+   its text and waits for Enter, shows its own Stop now beside its line
+   instead. A coordinator takes them as any agent does. */
 const STOP_STATES: ReadonlySet<SessionState> = new Set(['working', 'needs_you', 'limit_reached', 'waiting_outside', 'idle']);
 const STOP_UNDER_WAY_LINES: ReadonlySet<LineCode> = new Set([
   'stopping_now', 'stop_force_offered', 'stop_pending_ask', 'stop_pending_limit', 'stop_codex_unconfirmed',
-  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit',
+  'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
+  'stop_wrap_up_typed_not_sent',
+]);
+/* The lines of a row that already took Stop, whose menu offers no second
+   one: every stop under way, and a wrap-up that waits for the agent's wait
+   outside Cowork to end or left work outside before its note, whose menu
+   still offers Stop now. */
+const STOP_TAKEN_LINES: ReadonlySet<LineCode> = new Set([
+  ...STOP_UNDER_WAY_LINES, 'stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside',
 ]);
 
-/* Whether the row's menu offers Stop and Stop now. */
-export function offersStop(agent: InboxAgent): boolean {
+/* Whether the row's menu offers Stop now. */
+export function offersStopNow(agent: InboxAgent): boolean {
   return agent.state !== null && STOP_STATES.has(agent.state)
     && !(agent.line_code !== null && STOP_UNDER_WAY_LINES.has(agent.line_code));
+}
+
+/* Whether the row's menu offers Stop. An Anton agent can't write its note
+   yet, so its row offers Stop now alone, and the sidecar's Stop route
+   (STOP_NOW_PATH) refuses its wrap-up. */
+export function offersStop(agent: InboxAgent): boolean {
+  return offersStopNow(agent) && agent.harness !== 'anton'
+    && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
 }
 
 /* The lines that send the user to a prompt in the agent's terminal. */

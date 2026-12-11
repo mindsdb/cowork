@@ -761,6 +761,9 @@
       "stop_wrap_up_waits_ask": "La chiusura attende questa richiesta",
       "stop_wrap_up_waits_limit": "La chiusura attende la fine del limite di utilizzo",
       "stop_wrap_up_unfinished": "Chiusura non completata",
+      "stop_wrap_up_waits_draft": "La chiusura attende il tuo testo non inviato nel suo terminale",
+      "stop_wrap_up_typed_not_sent": "Chiusura digitata, non inviata. Premi Invio nel suo terminale o usa Interrompi ora.",
+      "stop_wrap_up_waits_outside": "Scrive la sua nota e si interrompe al termine della sua attesa",
       "stopped_wrote_note": "Interrotto alle {time} · ha scritto la sua nota",
       "stopped_no_note": "Interrotto, nessuna nota"
     },

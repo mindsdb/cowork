@@ -801,6 +801,9 @@
       "stop_wrap_up_waits_ask": "마무리가 이 요청을 기다리는 중",
       "stop_wrap_up_waits_limit": "마무리가 사용 한도가 끝나기를 기다리는 중",
       "stop_wrap_up_unfinished": "마무리가 끝나지 않음",
+      "stop_wrap_up_waits_draft": "마무리가 터미널에 있는 보내지 않은 텍스트를 기다리는 중",
+      "stop_wrap_up_typed_not_sent": "마무리를 입력했지만 보내지 않았습니다. 에이전트의 터미널에서 Enter 키를 누르거나 지금 중지를 사용하세요.",
+      "stop_wrap_up_waits_outside": "대기가 끝나면 메모를 작성하고 중지합니다",
       "stopped_wrote_note": "{time}에 중지됨 · 메모를 작성함",
       "stopped_no_note": "중지됨, 메모 없음"
     },

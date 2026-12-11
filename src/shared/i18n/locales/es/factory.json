@@ -761,6 +761,9 @@
       "stop_wrap_up_waits_ask": "El cierre espera esta solicitud",
       "stop_wrap_up_waits_limit": "El cierre espera a que termine el límite de uso",
       "stop_wrap_up_unfinished": "Cierre sin terminar",
+      "stop_wrap_up_waits_draft": "El cierre espera tu texto sin enviar en su terminal",
+      "stop_wrap_up_typed_not_sent": "Cierre escrito, sin enviar. Pulsa Enter en su terminal o usa Detener ahora.",
+      "stop_wrap_up_waits_outside": "Escribe su nota y se detiene cuando termine su espera",
       "stopped_wrote_note": "Se detuvo a las {time} · escribió su nota",
       "stopped_no_note": "Detenido, sin nota"
     },

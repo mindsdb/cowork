@@ -45,6 +45,19 @@ describe("Stop all's dialog", () => {
     expect(launch.stopAllNow).not.toHaveBeenCalled();
   });
 
+  it('closes on Escape and stops nothing', async () => {
+    await shown();
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(launch.stopAll).not.toHaveBeenCalled();
+    expect(launch.stopAllNow).not.toHaveBeenCalled();
+  });
+
+  it('gives Stop all, its main button, the first focus', async () => {
+    const dialog = await shown();
+    await vi.waitFor(() => expect(dialog.getByRole('button', { name: 'Stop all' })).toHaveFocus());
+  });
+
   it('stops every agent right away on Stop now, once, and closes', async () => {
     const dialog = await shown();
     await userEvent.click(dialog.getByRole('button', { name: 'Stop now' }));

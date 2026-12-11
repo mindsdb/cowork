@@ -8,26 +8,29 @@ import {
   type TrayPrompt, type TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptContext, type StopPromptTerminal,
-  type StopTerminal,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptContext,
+  type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
 import { createRedirectCounter, type SendContext } from './redirects';
-import { createTraySender } from './tray-send';
+import { createTraySender, createTypingTurns, type TurnSlot } from './tray-send';
 
 const id = 'build-1';
-const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
+const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', force: false,
   turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null,
   asked_since_prompt: false, recent_prompts: [] as TrayPrompt[] };
 /* A stop prompt's context with no dialog answered in the tab and no recent prompt. */
 const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [] };
 const wrapUp = { ...cmd, how: 'wrap_up' };
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
+const ENTERED: StopPromptResult = { kind: 'entered', writtenAt: TYPED_AT };
+const DRAFT: StopPromptResult = { kind: 'not_typed', draft: true };
+const TYPED_NOT_SENT: StopPromptResult = { kind: 'typed_not_sent' };
 
 function harness(commands = [cmd]) {
   const writeKey = vi.fn<StopTerminal['writeKey']>(() => true);
-  const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ({ writtenAt: TYPED_AT }));
+  const typePrompt = vi.fn<StopTerminal['typePrompt']>(async () => ENTERED);
   const terminal: StopTerminal = { harness: 'claude_code', writeKey, typePrompt };
   const calls: { path: string; body: Record<string, unknown>; init?: RequestInit }[] = [];
   let pending = false;
@@ -50,6 +53,7 @@ function harness(commands = [cmd]) {
     return Response.json(reply);
   });
   const claudeRow = vi.fn<(sessionId: string, fresh?: boolean) => ClaudeAgentRead | null>(() => row);
+  const typingTurns = createTypingTurns();
   const stops = createAgentStops({
     connect: () => {
       if (!connected) return null;
@@ -57,10 +61,10 @@ function harness(commands = [cmd]) {
       return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
         current: () => current && bound === document };
     },
-    fetch, claudeRow, terminal: () => terminal,
+    fetch, claudeRow, terminal: () => terminal, typingTurns,
   });
   return {
-    stops, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel,
+    stops, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -536,6 +540,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     await h.stops.ready();
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['unconfirmed']);
+    expect(h.calls.at(-1)?.body).not.toHaveProperty('reason');
   });
 
   it('types nothing when a turn starts between the grant and the final read', async () => {
@@ -550,7 +555,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
   it('types once and never again after a lost receipt, reporting no delivery', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
-    h.typePrompt.mockResolvedValue('unknown');
+    h.typePrompt.mockResolvedValue({ kind: 'entered', writtenAt: null });
     await h.stops.ready();
     h.commands.push(wrapUp);
     await h.stops.ready();
@@ -559,16 +564,112 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.outcomes()).toEqual(['authorized']);
   });
 
-  it('reports a typing that wrote nothing as unconfirmed', async () => {
+  it('reports a typing that wrote nothing as unconfirmed, with no reason', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
-    h.typePrompt.mockResolvedValue(false);
+    h.typePrompt.mockResolvedValue(STOP_PROMPT_NOT_TYPED);
     await h.stops.ready();
     expect(h.typePrompt).toHaveBeenCalledOnce();
     expect(h.outcomes()).toEqual(['authorized', 'unconfirmed']);
+    expect(h.calls.at(-1)?.body).toEqual({ session_id: id, attempt_id: 'attempt-1', outcome: 'unconfirmed', at: expect.any(String) });
   });
 
-  it.each(['codex_engine', 'anton'])('types nothing for a %s agent, whose text the sidecar queues itself', async engine => {
+  /* The sidecar hands a refused attempt over again once it may type. */
+  it('types an attempt the sidecar hands over again after a typing that wrote nothing', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValueOnce(STOP_PROMPT_NOT_TYPED);
+    await h.stops.ready();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    /* The first typing wrote nothing, so the text went in once. */
+    expect(h.typePrompt).toHaveBeenCalledTimes(2);
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed', 'authorized', 'dispatched']);
+  });
+
+  it("reports the user's draft in the box as the reason a typing wrote nothing", async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValueOnce(DRAFT);
+    await h.stops.ready();
+    expect(h.calls.at(-1)?.body).toEqual({
+      session_id: id, attempt_id: 'attempt-1', outcome: 'unconfirmed', at: expect.any(String), reason: 'draft',
+    });
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    expect(h.outcomes()).toEqual(['authorized', 'unconfirmed', 'authorized', 'dispatched']);
+  });
+
+  it('reports a typing that left its text in the box unsent as typed_not_sent, and never types that attempt again', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValueOnce(TYPED_NOT_SENT);
+    await h.stops.ready();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized', 'typed_not_sent']);
+    expect(h.calls.find(c => c.body.outcome === 'typed_not_sent')?.body)
+      .toEqual({ session_id: id, attempt_id: 'attempt-1', outcome: 'typed_not_sent', at: expect.any(String) });
+  });
+
+  it('forgets the attempts it typed once the store it typed them for closes', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    h.typePrompt.mockResolvedValueOnce(TYPED_NOT_SENT);
+    await h.stops.ready();
+    h.stops.clear();
+    h.commands.push(wrapUp);
+    await h.stops.ready();
+    expect(h.typePrompt).toHaveBeenCalledTimes(2);
+  });
+
+  /* A tray send to the same terminal types in the same turn (tray-send.ts's TypingTurns). */
+  it('waits for a typing that holds the terminal, then types', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    let release!: () => void;
+    const send = h.typingTurns.take(id, { afterEnter: false, entered: false }, () => new Promise<void>(done => { release = done; }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
+    release();
+    await Promise.all([send, ready]);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
+  });
+
+  it('types nothing after a typing it waited behind pressed Enter, and a typing after it waits for its report', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    let release!: () => void;
+    const sendSlot: TurnSlot = { afterEnter: false, entered: false };
+    const send = h.typingTurns.take(id, sendSlot, () => new Promise<void>(done => { release = done; }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(0);
+    sendSlot.entered = true;
+    release();
+    await Promise.all([send, ready]);
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+
+    h.commands.push(wrapUp);
+    const later: TurnSlot = { afterEnter: false, entered: false };
+    let next: Promise<unknown[]> | undefined;
+    h.typePrompt.mockImplementationOnce(async () => {
+      next = h.typingTurns.take(id, later, async () => h.outcomes());
+      return ENTERED;
+    });
+    await h.stops.ready();
+    expect(await next).toEqual(['unconfirmed', 'authorized', 'dispatched']);
+    expect(later.afterEnter).toBe(true);
+  });
+
+  it.each(['codex_engine', 'anton'])('types nothing for a %s wrap-up, which the sidecar never hands desktop main', async engine => {
     const h = harness([{ ...wrapUp, harness: engine, engine_turn_id: 'turn-1' }]);
     await h.stops.ready();
     expect(h.typePrompt).not.toHaveBeenCalled();
@@ -594,6 +695,17 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.outcomes()).toEqual(['unconfirmed']);
   });
 
+  it("refuses a Stop reply that holds a Stop now command, and a Stop now reply that holds a wrap-up", async () => {
+    const h = harness([cmd]);
+    await expect(h.stops.stop(id)).resolves.toBe(false);
+    h.read('idle');
+    h.commands.push(wrapUp);
+    await expect(h.stops.stopNow(id, false)).resolves.toBe(false);
+    expect(h.writeKey).not.toHaveBeenCalled();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual([]);
+  });
+
   it("refuses a wrap-up reply with a forced command, another session's command, or a forced wrap-up", async () => {
     const h = harness([{ ...cmd, force: true }]);
     await expect(h.stops.stop(id)).resolves.toBe(false);
@@ -606,6 +718,9 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     const unknownHow = { ...wrapUp, how: 'later' };
     h.commands.push(unknownHow);
     await expect(h.stops.ready()).resolves.toBe(false);
+    const { how: _how, ...noHow } = wrapUp;
+    h.commands.push(noHow as typeof wrapUp);
+    await expect(h.stops.ready()).resolves.toBe(false);
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.writeKey).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual([]);
@@ -613,15 +728,34 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
 });
 
 describe('typeStopPrompt', () => {
+  const CTRL_U = '\x15';
+
+  interface PromptTerminalOptions {
+    /* The box's text before the typing. */
+    readonly draft?: string;
+    /* Whether the pty takes Enter, refuses it, or takes it with no receipt, and whether it takes Ctrl+U. */
+    readonly enter?: boolean | 'unknown';
+    readonly clearLine?: boolean;
+    /* A key of the user's comes with Cowork's first write, and leaves the
+       box as it reads or empties it. */
+    readonly keyAfterWrite?: 'keeps' | 'clears';
+  }
+
   /* A terminal whose screen shows the box's words: the user's draft, then
-     what Cowork writes, which Enter clears. */
-  function promptTerminal(draft = '') {
+     what Cowork writes, which Enter clears and Ctrl+U deletes. */
+  function promptTerminal({ draft = '', enter = true, clearLine = true, keyAfterWrite }: PromptTerminalOptions = {}) {
     let input = draft;
     let clock = 0;
+    let keyed = false;
     const screen = vi.fn<StopPromptTerminal['screen']>(async () => ({ kind: 'read', screen: inputScreen(input, 80) }));
     const write = vi.fn<StopPromptTerminal['write']>(async (data) => {
-      input = data === '\r' ? '' : input + data;
-      return { writtenAt: TYPED_AT };
+      if ((data === '\r' && !enter) || (data === CTRL_U && !clearLine)) return false;
+      input = data === '\r' || data === CTRL_U ? '' : input + data;
+      if (keyAfterWrite && !keyed) {
+        keyed = true;
+        if (keyAfterWrite === 'clears') input = '';
+      }
+      return data === '\r' && enter === 'unknown' ? 'unknown' : { writtenAt: TYPED_AT };
     });
     const terminal: StopPromptTerminal = {
       running: () => true,
@@ -631,7 +765,7 @@ describe('typeStopPrompt', () => {
       screen,
       promptInput: () => ({ kind: 'clear' }),
       inputMark: () => 0,
-      typedSince: () => false,
+      typedSince: () => keyed,
       toolPending: () => false,
       write,
     };
@@ -640,35 +774,73 @@ describe('typeStopPrompt', () => {
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
     const t = promptTerminal();
-    const receipt = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT);
+    const typed = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
-    expect(receipt).toEqual({ writtenAt: new Date().toISOString() });
+    expect(typed).toEqual({ kind: 'entered', writtenAt: new Date().toISOString() });
   });
 
-  it("types nothing over the user's draft in a Claude Code box", async () => {
-    const t = promptTerminal('half a thought');
-    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
+  it("types nothing over the user's draft in a Claude Code box, and says the draft held it", async () => {
+    const t = promptTerminal({ draft: 'half a thought' });
+    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
     expect(t.write).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['input factory-m0 holds', { inputHold: async () => 'writer_paused' as const }],
-    ["an Enter of the user's the window may hold", { submitHeld: () => true }],
-    ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }],
-    ['a terminal that stopped running', { running: () => false }],
-  ] as const)('types nothing for %s', async (_name, change) => {
+    ['input factory-m0 holds', { inputHold: async () => 'writer_paused' as const }, STOP_PROMPT_NOT_TYPED],
+    ["an Enter of the user's the window may hold", { submitHeld: () => true }, STOP_PROMPT_NOT_TYPED],
+    ['a terminal that stopped running', { running: () => false }, STOP_PROMPT_NOT_TYPED],
+    ['a screen it cannot read', { screen: async () => ({ kind: 'unread', reason: 'timeout' }) as const }, STOP_PROMPT_NOT_TYPED],
+    ['a prompt the user typed into', { promptInput: () => ({ kind: 'draft' as const }) }, DRAFT],
+    ['a prompt that is not clear', { promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) }, DRAFT],
+  ] as const)('types nothing for %s', async (_name, change, expected) => {
     const t = promptTerminal();
-    await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
+    await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(expected);
     expect(t.write).not.toHaveBeenCalled();
   });
 
-  it("answers unknown when Enter's receipt never came, and false when no write went in", async () => {
-    const lost = promptTerminal();
-    lost.write.mockImplementation(async (data) => (data === '\r' ? 'unknown' : { writtenAt: TYPED_AT }));
-    await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock, NO_PROMPT)).resolves.toBe('unknown');
+  it("answers no Enter time when Enter's receipt never came, and that it typed nothing when no write went in", async () => {
+    const lost = promptTerminal({ enter: 'unknown' });
+    await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock, NO_PROMPT))
+      .resolves.toEqual({ kind: 'entered', writtenAt: null });
     const refused = promptTerminal();
     refused.write.mockResolvedValue(false);
-    await expect(typeStopPrompt(refused.terminal, 'claude_code', WRAP_UP_TEXT, refused.clock, NO_PROMPT)).resolves.toBe(false);
+    await expect(typeStopPrompt(refused.terminal, 'claude_code', WRAP_UP_TEXT, refused.clock, NO_PROMPT))
+      .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+  });
+
+  it('presses its words back out after the pty host refused Enter, and answers that it typed nothing', async () => {
+    const t = promptTerminal({ enter: false });
+    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+  });
+
+  it('presses its words back out after Enter held past its bound for a tool that may ask', async () => {
+    const t = promptTerminal();
+    const terminal = { ...t.terminal, toolPending: () => true };
+    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], [CTRL_U]]);
+  });
+
+  it('answers typed_not_sent when the presses leave its words in the box', async () => {
+    const t = promptTerminal({ enter: false, clearLine: false });
+    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+  });
+
+  it("presses nothing after a key of the user's: typed_not_sent while the box holds the words, the user's draft once it reads empty", async () => {
+    const kept = promptTerminal({ keyAfterWrite: 'keeps' });
+    await expect(typeStopPrompt(kept.terminal, 'claude_code', WRAP_UP_TEXT, kept.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
+    expect(kept.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    const cleared = promptTerminal({ keyAfterWrite: 'clears' });
+    await expect(typeStopPrompt(cleared.terminal, 'claude_code', WRAP_UP_TEXT, cleared.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    expect(cleared.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+  });
+
+  it("says the user's draft held the typing when their key came before its first write", async () => {
+    const t = promptTerminal();
+    const terminal = { ...t.terminal, typedSince: () => true };
+    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    expect(t.write).not.toHaveBeenCalled();
   });
 
   it("types after the digit that answered a dialog in the tab, which the command says came since the prompt", async () => {
@@ -681,18 +853,26 @@ describe('typeStopPrompt', () => {
     void counter.input(SESSION, '2', { typedByCowork: false });
     const t = promptTerminal();
     const terminal = { ...t.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
-    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
-    const receipt = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, { ...NO_PROMPT, askedSincePrompt: true });
+    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+    const typed = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, { ...NO_PROMPT, askedSincePrompt: true });
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
-    expect(receipt).toEqual({ writtenAt: expect.any(String) });
+    expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
   });
 
   it('types into a Codex tab without reading its screen', async () => {
     const t = promptTerminal();
-    const receipt = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT);
+    const typed = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
     expect(t.screen).not.toHaveBeenCalled();
-    expect(receipt).toEqual({ writtenAt: expect.any(String) });
+    expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+  });
+
+  /* Its screen isn't Claude Code's, so Cowork can't read its box to press its words out. */
+  it('answers typed_not_sent for a Codex tab that refused Enter, with no press', async () => {
+    const t = promptTerminal({ enter: false });
+    await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    expect(t.screen).not.toHaveBeenCalled();
   });
 });
 
@@ -766,6 +946,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       sidecar: () => ({ origin: 'http://127.0.0.1:26866', headers: {}, generation: 'gen-1' }),
       terminal: () => terminal,
       readAgent: async () => null,
+      typingTurns: createTypingTurns(),
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },
       wallClock: () => ENTERED_AT,
     });

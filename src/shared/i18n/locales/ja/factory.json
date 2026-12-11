@@ -801,6 +801,9 @@
       "stop_wrap_up_waits_ask": "締めくくりはこのリクエストを待っています",
       "stop_wrap_up_waits_limit": "締めくくりは使用上限の解除を待っています",
       "stop_wrap_up_unfinished": "締めくくりが完了していません",
+      "stop_wrap_up_waits_draft": "締めくくりはターミナル内の未送信のテキストを待っています",
+      "stop_wrap_up_typed_not_sent": "締めくくりを入力しましたが、送信されていません。エージェントのターミナルでEnterキーを押すか、「今すぐ停止」を使ってください。",
+      "stop_wrap_up_waits_outside": "待機が終わるとメモを書いて停止します",
       "stopped_wrote_note": "{time}に停止 · メモを書きました",
       "stopped_no_note": "停止済み、メモなし"
     },

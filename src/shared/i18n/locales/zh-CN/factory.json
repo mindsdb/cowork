@@ -761,6 +761,9 @@
       "stop_wrap_up_waits_ask": "收尾正在等待此请求",
       "stop_wrap_up_waits_limit": "收尾正在等待使用限额结束",
       "stop_wrap_up_unfinished": "收尾未完成",
+      "stop_wrap_up_waits_draft": "收尾正在等待其终端中你未发送的文本",
+      "stop_wrap_up_typed_not_sent": "收尾已输入但未发送。请在智能体的终端中按 Enter 键，或使用“立即停止”。",
+      "stop_wrap_up_waits_outside": "等待结束后写备注并停止",
       "stopped_wrote_note": "已于 {time} 停止 · 已写备注",
       "stopped_no_note": "已停止，无备注"
     },

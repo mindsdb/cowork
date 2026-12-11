@@ -3,8 +3,8 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import { TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
-  agentTitle, costCell, harnessLabel, lineTone, pickLine, recordsLine, stateLine, timeInState, toolsLine, watchLine,
-  workItemLabel,
+  agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState,
+  toolsLine, watchLine, workItemLabel,
 } from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
@@ -367,14 +367,52 @@ describe("the lines of Stop's wrap-up", () => {
     expect(line(working('stopping_wrap_up', 'stopping'))).toBe('Stopping… writing its note');
     expect(line(working('stop_wrap_up_waits_ask', 'needs_you'))).toBe('Wrap-up waits for this ask');
     expect(line(working('stop_wrap_up_waits_limit', 'limit_reached'))).toBe('Wrap-up waits for the usage limit to end');
+    expect(line(working('stop_wrap_up_waits_draft', 'idle'))).toBe('Wrap-up waits for your unsent text in its terminal');
+    expect(line(working('stop_wrap_up_typed_not_sent', 'idle')))
+      .toBe('Wrap-up typed, not sent. Press Enter in its terminal, or use Stop now.');
+  });
+
+  it('says an agent stopped while it waits outside Cowork writes its note once its wait ends', () => {
+    const waiting = agent('w1', 'wi_1', { state: 'waiting_outside', group: 'idle', line_code: 'stop_wrap_up_waits_outside' });
+    expect(line(waiting)).toBe('Writes its note and stops when its wait ends');
   });
 
   it('colors a wrap-up under way as a stop under way, and how it ended as a plain line', () => {
-    for (const code of ['stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit'] as const) {
+    for (const code of [
+      'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_draft',
+      'stop_wrap_up_typed_not_sent',
+    ] as const) {
       expect(lineTone(code)).toBe('progress');
     }
-    for (const code of ['stop_wrap_up_unfinished', 'stopped_wrote_note', 'stopped_no_note'] as const) {
+    for (const code of ['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside', 'stopped_wrote_note', 'stopped_no_note'] as const) {
       expect(lineTone(code)).toBe('plain');
     }
   });
+});
+
+describe('the Stop and Stop now a row offers', () => {
+  const row = (fields: Partial<InboxAgent>) => agent('w1', 'wi_1', fields);
+
+  it('offers both to a running Claude Code agent, and neither to one that stopped', () => {
+    expect([offersStop(row({})), offersStopNow(row({}))]).toEqual([true, true]);
+    const ended = row({ state: 'stopped', group: 'stopped', line_code: 'stopped' });
+    expect([offersStop(ended), offersStopNow(ended)]).toEqual([false, false]);
+  });
+
+  it('offers an Anton agent Stop now and no Stop, since it writes no note', () => {
+    const anton = row({ harness: 'anton' });
+    expect([offersStop(anton), offersStopNow(anton)]).toEqual([false, true]);
+  });
+
+  it.each(['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside'] as const)(
+    'offers no second Stop to a row whose wrap-up waits outside Cowork (%s), and keeps Stop now', (line_code) => {
+      const waiting = row({ state: 'waiting_outside', group: 'idle', line_code });
+      expect([offersStop(waiting), offersStopNow(waiting)]).toEqual([false, true]);
+    });
+
+  it.each(['stop_wrap_up_waits_draft', 'stop_wrap_up_typed_not_sent'] as const)(
+    "offers neither in the menu of a row whose wrap-up shows its own Stop now (%s)", (line_code) => {
+      const waiting = row({ state: 'idle', group: 'idle', line_code, action_code: 'stop_now' });
+      expect([offersStop(waiting), offersStopNow(waiting)]).toEqual([false, false]);
+    });
 });

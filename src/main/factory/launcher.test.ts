@@ -45,6 +45,7 @@ import { createRedirectCounter } from './redirects';
 import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
+import { createTypingTurns } from './tray-send';
 import type { WorktreesResult } from './worktrees';
 import type { SideloadDelivery } from './worktree-sideload';
 import {
@@ -3404,7 +3405,7 @@ describe('hosted launch reconciliation', () => {
     const oldTerminal = launcher.stopTerminal(SESSION);
     expect((await launcher.launch('second')).ok).toBe(true);
     await expect(oldTerminal!.typePrompt('Write your resume card, then stop.', { askedSincePrompt: false, recentPrompts: [] }))
-      .resolves.toBe(false);
+      .resolves.toEqual({ kind: 'not_typed', draft: false });
     expect(h.hosts.map(host => host.written)).toEqual([[], []]);
   });
 
@@ -3817,7 +3818,7 @@ describe('the running Claude Code processes the agent list follows', () => {
 describe('Stop now on a Claude Code tab through the agent list', () => {
   const HARNESS_SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
   const command = (force: boolean) => ({
-    session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', turn_index: 3,
+    session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', turn_index: 3,
     harness_session_id: HARNESS_SESSION, engine_turn_id: null, force, asked_since_prompt: false, recent_prompts: [],
   });
 
@@ -3846,7 +3847,7 @@ describe('Stop now on a Claude Code tab through the agent list', () => {
     const run = vi.fn(async (): Promise<AgentListRun> => ({ ok: true, stdout: JSON.stringify([{
       pid: 4242, cwd: WORKTREE, kind: 'interactive', sessionId: HARNESS_SESSION, name: 'start-work-12', ...row,
     }]) }));
-    const { list, stops } = wireAgentList(launcher, { run, connect, fetch, homeDir: '/Users/me' });
+    const { list, stops } = wireAgentList(launcher, { run, connect, fetch, homeDir: '/Users/me', typingTurns: createTypingTurns() });
     await launcher.launch('ask_1');
     await vi.advanceTimersByTimeAsync(5_000);
     return { host: h.hosts[0], stops, outcomes };

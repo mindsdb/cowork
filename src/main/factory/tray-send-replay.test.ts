@@ -37,7 +37,7 @@ import {
   createRedirectCounter, mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey,
 } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
-import { createTraySender } from './tray-send';
+import { createTraySender, createTypingTurns } from './tray-send';
 
 /*
  * The both-ways replay of a tray send. Each case scripts what the user sent the
@@ -1252,6 +1252,7 @@ async function play(replay: ReplayCase, after?: AfterTheSend): Promise<Played> {
     sidecar: () => ({ origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' }),
     terminal: () => terminal,
     readAgent: async () => null,
+    typingTurns: createTypingTurns(),
     clock,
     wallClock: () => new Date(clock.now()),
   });
