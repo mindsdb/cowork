@@ -129,22 +129,22 @@
       "autoTopUpFailedBodyMobile": "No pudimos cobrar a tu tarjeta.",
       "autoTopUpFailedBodyMember": "No pudimos cobrar a tu tarjeta. Pide a un administrador de tu organización que agregue fondos o actualice el método de pago.",
       "connectProviderBodyMobile": "Conecta tu propio proveedor en Configuración.",
-      "windowUsedUpTitle": "Cupo del plan agotado",
-      "windowPausedUntil": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
-      "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
-      "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
-      "windowPausedUntilMember": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}. Pide a un administrador de tu organización que agregue fondos.",
-      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
-      "windowPausedMember": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve. Pide a un administrador de tu organización que agregue fondos.",
-      "windowUsedUpBalanceOffTitle": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}",
+      "windowUsedUpTitle": "Límite del plan agotado",
+      "windowPausedUntil": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
+      "windowPaused": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}} y tu saldo está vacío. En pausa hasta que haya más disponible. Agrega fondos para seguir.",
+      "windowPausedUntilMobile": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta las {time}.",
+      "windowPausedUntilMember": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta las {time}. Pide a un administrador de tu organización que agregue fondos.",
+      "windowPausedMobile": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta que haya más disponible.",
+      "windowPausedMember": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}. En pausa hasta que haya más disponible. Pide a un administrador de tu organización que agregue fondos.",
+      "windowUsedUpBalanceOffTitle": "Usaste tu límite {window, select, 7d {semanal} 5h {de sesión} other {del plan}}",
       "windowPausedUntilBalanceOff": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
       "windowPausedUntilBalanceOffMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
-      "windowPausedBalanceOff": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
-      "windowPausedBalanceOffMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo.",
+      "windowPausedBalanceOff": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOffMember": "En pausa hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo.",
       "windowPausedUntilBalanceOffFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
       "windowPausedUntilBalanceOffFundsMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
-      "windowPausedBalanceOffFunds": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
-      "windowPausedBalanceOffFundsMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+      "windowPausedBalanceOffFunds": "En pausa hasta que haya más disponible. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOffFundsMember": "En pausa hasta que haya más disponible. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
       "turnOnBalanceUse": "Activar uso del saldo",
       "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
       "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
@@ -154,12 +154,12 @@
       "freeLowRefills": "Cupo gratuito: queda {percent} · más disponible a las {time}",
       "freeUsed": "Cupo gratuito agotado · ahora se usa tu saldo",
       "freeUsedUntil": "Cupo gratuito agotado · se usa tu saldo hasta las {time}",
-      "windowLow": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
-      "windowLowResets": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} · más disponible a las {time}",
-      "windowUsed": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
-      "windowUsedUntil": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · en pausa hasta las {time}",
-      "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API",
-      "windowOnWalletIfOn": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · tu saldo paga a tarifas de API si el uso del saldo está activado en Facturación"
+      "windowLow": "Queda {percent} de tu límite {window, select, 7d {semanal} other {de sesión}}",
+      "windowLowResets": "Queda {percent} de tu límite {window, select, 7d {semanal} other {de sesión}} · más disponible a las {time}",
+      "windowUsed": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}}",
+      "windowUsedUntil": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · en pausa hasta las {time}",
+      "windowOnWallet": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · ahora se usa tu saldo a tarifas de API",
+      "windowOnWalletIfOn": "{window, select, 7d {Límite semanal agotado} other {Límite de sesión agotado}} · tu saldo paga a tarifas de API si el uso del saldo está activado en Facturación"
     },
     "reconnect": {
       "couldNotReconnect": "No se pudo reconectar. Prueba cerrar sesión y volver a iniciarla.",
@@ -570,6 +570,7 @@
       "pillLabel": "Crear diapositivas",
       "chipLabel": "Diapositivas",
       "placeholder": "Describe el tema de tu presentación",
+      "summary": "Una presentación terminada que puedes presentar, compartir con un enlace o imprimir en PDF.",
       "samples": {
         "0": "Crear un panel de ventas trimestrales",
         "1": "Analizar competidores y posicionamiento",
@@ -577,6 +578,32 @@
         "3": "Investigar la oportunidad de mercado para un lanzamiento",
         "4": "Redactar la actualización de esta semana a partir de la anterior",
         "5": "Convertir un informe en una presentación"
+      },
+      "starts": {
+        "make": {
+          "label": "Crear una presentación nueva",
+          "description": "A partir de una idea o unas notas",
+          "heading": "Hagamos tu presentación",
+          "placeholder": "¿De qué trata tu presentación? Pega tus notas o adjunta un documento"
+        },
+        "improve": {
+          "label": "Mejorar mi presentación",
+          "description": "Rediseñarla, acortarla o añadir notas del orador",
+          "heading": "Mejoremos tu presentación",
+          "placeholder": "¿Qué debería cambiar? Por ejemplo: un diseño más limpio, reducirla a 10 diapositivas, añadir notas del orador",
+          "attachTitle": "Adjunta tu presentación",
+          "attachHint": "PowerPoint o PDF",
+          "fallback": "¿No tienes la presentación a mano? Elige {start}.",
+          "phoneFallback": "¿La presentación no está en este teléfono? Descríbela"
+        },
+        "document": {
+          "label": "Convertir un documento en diapositivas",
+          "description": "A partir de un informe, documento o artículo",
+          "heading": "Convirtamos tu documento en diapositivas",
+          "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
+          "attachTitle": "Adjunta tu documento",
+          "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
       }
     },
     "website": {
@@ -681,7 +708,8 @@
     "own-work": {
       "chipLabel": "Tu trabajo",
       "placeholder": "Pega texto o un enlace, o adjunta un archivo"
-    }
+    },
+    "chooseFile": "Elegir archivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",

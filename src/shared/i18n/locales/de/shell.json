@@ -543,9 +543,13 @@
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
     "makeSomethingNew": "Etwas Neues erstellen",
-    "showingMode": "Anwendungsfall: {mode}",
-    "clearMode": "Alle Anwendungsfälle zeigen, nicht nur {mode}",
-    "modeIntro": "Ideen für den Einstieg mit {mode}."
+    "howToStart": "Wie möchten Sie beginnen?",
+    "seeFinished": "Ein fertiges Beispiel ansehen",
+    "fromPrompt": "Oder mit einem Prompt beginnen",
+    "useCases": "Anwendungsfälle",
+    "backToUseCases": "Zurück zu den Anwendungsfällen",
+    "useCaseStarts": "{count, plural, one {# Möglichkeit zu beginnen} other {# Möglichkeiten zu beginnen}}",
+    "useCaseExamples": "{count, plural, one {# fertiges Beispiel} other {# fertige Beispiele}}"
   },
   "usageGauge": {
     "window": {
@@ -577,7 +581,9 @@
       "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
       "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
       "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
-      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
+      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}",
+      "planLimitSpent": "Ihr Planlimit ist vorerst aufgebraucht",
+      "planLimitSpentAt": "Ihr Planlimit: mehr verfügbar um {time}"
     },
     "pausedUntil": "Aufgaben pausieren bis {time}.",
     "paused": "Aufgaben sind vorerst pausiert.",

@@ -543,9 +543,13 @@
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
-    "showingMode": "ユースケース: {mode}",
-    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
-    "modeIntro": "{mode}を始めるためのアイデアです。"
+    "howToStart": "どのように始めますか？",
+    "seeFinished": "完成例を見る",
+    "fromPrompt": "またはプロンプトから始める",
+    "useCases": "ユースケース",
+    "backToUseCases": "ユースケースに戻る",
+    "useCaseStarts": "{count, plural, other {#通りの始め方}}",
+    "useCaseExamples": "{count, plural, other {完成例 #件}}"
   },
   "usageGauge": {
     "window": {
@@ -577,7 +581,9 @@
       "outsidePlan": "このモデルはプランに含まれていません",
       "outsideFree": "このモデルは無料枠に含まれていません",
       "limitSpent": "現在、利用枠を使い切っています",
-      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+      "limitSpentAt": "利用枠: {time}にさらに利用可能",
+      "planLimitSpent": "現在、プランの上限に達しています",
+      "planLimitSpentAt": "プランの上限: {time}にさらに利用可能"
     },
     "pausedUntil": "{time}までタスクは一時停止します。",
     "paused": "現在、タスクは一時停止しています。",

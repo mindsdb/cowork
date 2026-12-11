@@ -1455,14 +1455,21 @@
       "body": "Adicione créditos para continuar agora ou aguarde a renovação da cota e continue nesta tarefa.",
       "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde a renovação da cota e continue nesta tarefa."
     },
+    "windowExhausted": {
+      "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
+      "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyUntil": "Adicione créditos para continuar agora ou aguarde até {time} e continue nesta tarefa.",
+      "bodyMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até haver mais disponível e continue nesta tarefa.",
+      "bodyUntilMember": "Peça a um administrador da sua organização para adicionar fundos ou aguarde até {time} e continue nesta tarefa."
+    },
     "windowBalanceOff": {
-      "title": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}",
-      "body": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
-      "bodyMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "title": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
+      "body": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "bodyMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "bodyUntil": "Pausado até {time}. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
       "bodyUntilMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
-      "bodyFunds": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
-      "bodyFundsMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+      "bodyFunds": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "bodyFundsMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "bodyUntilFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
       "bodyUntilFundsMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
     },

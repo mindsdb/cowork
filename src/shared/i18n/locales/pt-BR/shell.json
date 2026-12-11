@@ -543,9 +543,13 @@
     "tryItNote": "Executa agora com dados de exemplo, como uma nova tarefa.",
     "ownFile": "Usar meu próprio arquivo",
     "makeSomethingNew": "Crie algo novo",
-    "showingMode": "Caso de uso: {mode}",
-    "clearMode": "Mostrar todos os casos de uso, não só {mode}",
-    "modeIntro": "Ideias para você começar com {mode}."
+    "howToStart": "Como você quer começar?",
+    "seeFinished": "Veja um pronto",
+    "fromPrompt": "Ou comece com um prompt",
+    "useCases": "Casos de uso",
+    "backToUseCases": "Voltar aos casos de uso",
+    "useCaseStarts": "{count, plural, one {# jeito de começar} other {# jeitos de começar}}",
+    "useCaseExamples": "{count, plural, one {# exemplo pronto} other {# exemplos prontos}}"
   },
   "usageGauge": {
     "window": {
@@ -577,7 +581,9 @@
       "outsidePlan": "Este modelo não está no seu plano",
       "outsideFree": "Este modelo não está na cota gratuita",
       "limitSpent": "Sua cota está esgotada por enquanto",
-      "limitSpentAt": "Sua cota: mais disponível às {time}"
+      "limitSpentAt": "Sua cota: mais disponível às {time}",
+      "planLimitSpent": "O limite do seu plano está esgotado por enquanto",
+      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}"
     },
     "pausedUntil": "As tarefas ficam pausadas até às {time}.",
     "paused": "As tarefas estão pausadas por enquanto.",

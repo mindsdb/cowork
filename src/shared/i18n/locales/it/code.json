@@ -1455,14 +1455,21 @@
       "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività.",
       "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che la quota si rinnovi, poi continua in questa attività."
     },
+    "windowExhausted": {
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "Aggiungi crediti per continuare subito oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntil": "Aggiungi crediti per continuare subito oppure attendi fino alle {time}, poi continua in questa attività.",
+      "bodyMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi che ci sia altro disponibile, poi continua in questa attività.",
+      "bodyUntilMember": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi oppure attendi fino alle {time}, poi continua in questa attività."
+    },
     "windowBalanceOff": {
-      "title": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
-      "body": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
-      "bodyMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "title": "Hai usato il limite {window, select, 7d {settimanale} 5h {di sessione} other {del piano}}",
+      "body": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
       "bodyUntilMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
-      "bodyFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
-      "bodyFundsMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "bodyFunds": "In pausa finché non c'è altro disponibile. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyFundsMember": "In pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
       "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
       "bodyUntilFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },

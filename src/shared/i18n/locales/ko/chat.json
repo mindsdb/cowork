@@ -129,22 +129,22 @@
       "autoTopUpFailedBodyMobile": "카드 결제를 처리하지 못했습니다.",
       "autoTopUpFailedBodyMember": "카드 결제를 처리하지 못했습니다. 조직 관리자에게 잔액 충전 또는 결제 수단 업데이트를 요청하세요.",
       "connectProviderBodyMobile": "설정에서 직접 공급자를 연결하세요.",
-      "windowUsedUpTitle": "플랜 제공량 모두 사용",
-      "windowPausedUntil": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPaused": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. 초기화될 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. {time}까지 일시 중지됩니다.",
-      "windowPausedUntilMember": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. {time}까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
-      "windowPausedMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다.",
-      "windowPausedMember": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
-      "windowUsedUpBalanceOffTitle": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다",
+      "windowUsedUpTitle": "플랜 한도 모두 사용",
+      "windowPausedUntil": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPaused": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. 더 사용할 수 있을 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. {time}까지 일시 중지됩니다.",
+      "windowPausedUntilMember": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. {time}까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+      "windowPausedMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. 더 사용할 수 있을 때까지 일시 중지됩니다.",
+      "windowPausedMember": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. 더 사용할 수 있을 때까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
+      "windowUsedUpBalanceOffTitle": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다",
       "windowPausedUntilBalanceOff": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
       "windowPausedUntilBalanceOffMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
-      "windowPausedBalanceOff": "초기화될 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
-      "windowPausedBalanceOffMember": "초기화될 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "windowPausedBalanceOff": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
       "windowPausedUntilBalanceOffFunds": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
       "windowPausedUntilBalanceOffFundsMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
-      "windowPausedBalanceOffFunds": "초기화될 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
-      "windowPausedBalanceOffFundsMember": "초기화될 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
+      "windowPausedBalanceOffFunds": "더 사용할 수 있을 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffFundsMember": "더 사용할 수 있을 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "turnOnBalanceUse": "잔액 사용 켜기",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
       "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
@@ -154,12 +154,12 @@
       "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "freeUsed": "무료 제공량 모두 사용 · 이제 잔액에서 차감됨",
       "freeUsedUntil": "무료 제공량 모두 사용 · {time}까지 잔액에서 차감됨",
-      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
-      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음 · {time}에 더 사용 가능",
-      "windowUsed": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
-      "windowUsedUntil": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · {time}까지 일시 중지",
-      "windowOnWallet": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 잔액에서 API 요금으로 차감 중",
-      "windowOnWalletIfOn": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 결제에서 잔액 사용이 켜져 있으면 잔액에서 API 요금으로 차감"
+      "windowLow": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음",
+      "windowLowResets": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음 · {time}에 더 사용 가능",
+      "windowUsed": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}}",
+      "windowUsedUntil": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · {time}까지 일시 중지",
+      "windowOnWallet": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · 잔액에서 API 요금으로 차감 중",
+      "windowOnWalletIfOn": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · 결제에서 잔액 사용이 켜져 있으면 잔액에서 API 요금으로 차감"
     },
     "reconnect": {
       "couldNotReconnect": "다시 연결할 수 없습니다. 로그아웃한 후 다시 로그인해 보세요.",
@@ -570,6 +570,7 @@
       "pillLabel": "슬라이드 만들기",
       "chipLabel": "슬라이드",
       "placeholder": "프레젠테이션 주제를 설명하세요",
+      "summary": "바로 발표하고, 링크로 공유하거나 PDF로 인쇄할 수 있는 완성된 프레젠테이션.",
       "samples": {
         "0": "분기별 영업 실적 대시보드 만들기",
         "1": "경쟁 환경과 포지셔닝 분석하기",
@@ -577,6 +578,32 @@
         "3": "제품 출시를 위한 시장 기회 조사하기",
         "4": "지난주 업데이트를 바탕으로 이번 주 업데이트 초안 작성하기",
         "5": "보고서를 프레젠테이션으로 만들기"
+      },
+      "starts": {
+        "make": {
+          "label": "새 프레젠테이션 만들기",
+          "description": "아이디어나 간단한 메모에서",
+          "heading": "프레젠테이션을 만들어 봐요",
+          "placeholder": "어떤 프레젠테이션인가요? 메모를 붙여넣거나 문서를 첨부하세요"
+        },
+        "improve": {
+          "label": "내 프레젠테이션 개선하기",
+          "description": "디자인 변경, 분량 줄이기, 발표자 노트 추가",
+          "heading": "프레젠테이션을 개선해 봐요",
+          "placeholder": "무엇을 바꿀까요? 예: 더 깔끔한 디자인, 10장으로 줄이기, 발표자 노트 추가",
+          "attachTitle": "프레젠테이션 첨부",
+          "attachHint": "PowerPoint 또는 PDF",
+          "fallback": "지금 프레젠테이션이 없나요? 대신 {start}를 선택하세요.",
+          "phoneFallback": "프레젠테이션이 이 휴대폰에 없나요? 대신 설명해 주세요"
+        },
+        "document": {
+          "label": "문서를 슬라이드로 만들기",
+          "description": "보고서, 문서, 기사에서",
+          "heading": "문서를 슬라이드로 바꿔 봐요",
+          "placeholder": "문서를 여기에 붙여넣거나 첨부하고, 누구를 위한 발표인지 알려 주세요",
+          "attachTitle": "문서 첨부",
+          "attachHint": "Word, PDF, 텍스트 또는 입력란에 붙여넣기"
+        }
       }
     },
     "website": {
@@ -681,7 +708,8 @@
     "own-work": {
       "chipLabel": "내 작업",
       "placeholder": "텍스트나 링크를 붙여 넣거나 파일을 첨부하세요"
-    }
+    },
+    "chooseFile": "파일 선택"
   },
   "taskRows": {
     "openProject": "{project} 열기",

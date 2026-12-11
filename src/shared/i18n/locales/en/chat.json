@@ -129,22 +129,22 @@
       "autoTopUpFailedBodyMobile": "We couldn't charge your card.",
       "autoTopUpFailedBodyMember": "We couldn't charge your card. Ask an admin of your organization to add funds or update the payment method.",
       "connectProviderBodyMobile": "Connect your own provider in Settings.",
-      "windowUsedUpTitle": "Plan allowance used up",
-      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until {time}. Add funds to keep going.",
-      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until it resets. Add funds to keep going.",
-      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}.",
-      "windowPausedUntilMember": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}. Ask an admin of your organization to add funds.",
-      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets.",
-      "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets. Ask an admin of your organization to add funds.",
-      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
+      "windowUsedUpTitle": "Plan limit used up",
+      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until {time}. Add funds to keep going.",
+      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until more is available. Add funds to keep going.",
+      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}.",
+      "windowPausedUntilMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}. Ask an admin of your organization to add funds.",
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available.",
+      "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available. Ask an admin of your organization to add funds.",
+      "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
       "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
       "windowPausedUntilBalanceOffMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
-      "windowPausedBalanceOff": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
-      "windowPausedBalanceOffMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
+      "windowPausedBalanceOff": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOffMember": "Paused until more is available. Ask an owner of your organization to turn on balance use.",
       "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
       "windowPausedUntilBalanceOffFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
-      "windowPausedBalanceOffFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
-      "windowPausedBalanceOffFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
+      "windowPausedBalanceOffFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
       "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
       "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
@@ -154,12 +154,12 @@
       "freeLowRefills": "Free allowance {percent} left · more available at {time}",
       "freeUsed": "Free allowance used up · now using your balance",
       "freeUsedUntil": "Free allowance used up · now using your balance until {time}",
-      "windowLow": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
-      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left · more available at {time}",
-      "windowUsed": "{window, select, 7d {Weekly} other {5-hour}} allowance used up",
-      "windowUsedUntil": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · now using your wallet at API rates",
-      "windowOnWalletIfOn": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · your wallet pays at API rates if balance use is on in Billing"
+      "windowLow": "{percent} of your {window, select, 7d {weekly} other {session}} limit left",
+      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
+      "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
+      "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your balance at API rates",
+      "windowOnWalletIfOn": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · your balance pays at API rates if balance use is on in Billing"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",
@@ -570,6 +570,7 @@
       "pillLabel": "Create slides",
       "chipLabel": "Slides",
       "placeholder": "Describe your presentation topic",
+      "summary": "A finished presentation you can present, share by link or print to PDF.",
       "samples": {
         "0": "Build quarterly sales performance dashboard",
         "1": "Analyze competitor landscape and positioning",
@@ -577,6 +578,32 @@
         "3": "Research market opportunity for product launch",
         "4": "Draft this week's update from last week's",
         "5": "Turn a report into a presentation"
+      },
+      "starts": {
+        "make": {
+          "label": "Make a new deck",
+          "description": "From an idea or a few notes",
+          "heading": "Let's make your presentation",
+          "placeholder": "What's your presentation about? Paste notes or attach a document"
+        },
+        "improve": {
+          "label": "Improve my deck",
+          "description": "Redesign, shorten or add speaker notes",
+          "heading": "Let's improve your deck",
+          "placeholder": "What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes",
+          "attachTitle": "Attach your deck",
+          "attachHint": "PowerPoint or PDF",
+          "fallback": "No deck to hand? Pick {start} instead.",
+          "phoneFallback": "Deck not on this phone? Describe it instead"
+        },
+        "document": {
+          "label": "Turn a document into slides",
+          "description": "From a report, doc or article",
+          "heading": "Let's turn your document into slides",
+          "placeholder": "Paste your document here or attach it, and say who the talk is for",
+          "attachTitle": "Attach your document",
+          "attachHint": "Word, PDF or text, or paste it into the box"
+        }
       }
     },
     "website": {
@@ -681,7 +708,8 @@
     "own-work": {
       "chipLabel": "Your work",
       "placeholder": "Paste text or a link, or attach a file"
-    }
+    },
+    "chooseFile": "Choose file"
   },
   "taskRows": {
     "openProject": "Open {project}",

@@ -129,22 +129,22 @@
       "autoTopUpFailedBodyMobile": "Não conseguimos cobrar seu cartão.",
       "autoTopUpFailedBodyMember": "Não conseguimos cobrar seu cartão. Peça a um administrador da sua organização para adicionar fundos ou atualizar a forma de pagamento.",
       "connectProviderBodyMobile": "Conecte seu próprio provedor em Configurações.",
-      "windowUsedUpTitle": "Cota do plano esgotada",
-      "windowPausedUntil": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}} e seu saldo está vazio. Pausado até {time}. Adicione fundos para continuar.",
-      "windowPaused": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}} e seu saldo está vazio. Pausado até a renovação. Adicione fundos para continuar.",
-      "windowPausedUntilMobile": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até {time}.",
-      "windowPausedUntilMember": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até {time}. Peça a um administrador da sua organização para adicionar fundos.",
-      "windowPausedMobile": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até a renovação.",
-      "windowPausedMember": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até a renovação. Peça a um administrador da sua organização para adicionar fundos.",
-      "windowUsedUpBalanceOffTitle": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}",
+      "windowUsedUpTitle": "Limite do plano esgotado",
+      "windowPausedUntil": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}} e seu saldo está vazio. Pausado até {time}. Adicione fundos para continuar.",
+      "windowPaused": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}} e seu saldo está vazio. Pausado até haver mais disponível. Adicione fundos para continuar.",
+      "windowPausedUntilMobile": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}. Pausado até {time}.",
+      "windowPausedUntilMember": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}. Pausado até {time}. Peça a um administrador da sua organização para adicionar fundos.",
+      "windowPausedMobile": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}. Pausado até haver mais disponível.",
+      "windowPausedMember": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}. Pausado até haver mais disponível. Peça a um administrador da sua organização para adicionar fundos.",
+      "windowUsedUpBalanceOffTitle": "Você usou seu limite {window, select, 7d {semanal} 5h {da sessão} other {do plano}}",
       "windowPausedUntilBalanceOff": "Pausado até {time}. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
       "windowPausedUntilBalanceOffMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
-      "windowPausedBalanceOff": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
-      "windowPausedBalanceOffMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "windowPausedBalanceOff": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "windowPausedBalanceOffMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "windowPausedUntilBalanceOffFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
       "windowPausedUntilBalanceOffFundsMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
-      "windowPausedBalanceOffFunds": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
-      "windowPausedBalanceOffFundsMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+      "windowPausedBalanceOffFunds": "Pausado até haver mais disponível. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "windowPausedBalanceOffFundsMember": "Pausado até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "turnOnBalanceUse": "Ativar uso do saldo",
       "planOffer": "{tier, select, pro {Ou assine o Pro, que inclui este modelo, para ter uma cota maior em vez de pagar conforme o uso.} other {Ou assine o Plus para ter uma cota maior em vez de pagar conforme o uso.}}",
       "planNowActive": "Agora você está no {tier, select, pro {Pro} other {Plus}}. Envie a tarefa de novo para continuar."
@@ -154,12 +154,12 @@
       "freeLowRefills": "Cota gratuita: resta {percent} · mais disponível às {time}",
       "freeUsed": "Cota gratuita esgotada · usando seu saldo agora",
       "freeUsedUntil": "Cota gratuita esgotada · usando seu saldo até {time}",
-      "windowLow": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
-      "windowLowResets": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} · mais disponível às {time}",
-      "windowUsed": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
-      "windowUsedUntil": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · pausado até {time}",
-      "windowOnWallet": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · usando seu saldo a preços de API",
-      "windowOnWalletIfOn": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · seu saldo paga a preços de API se o uso do saldo estiver ativado em Cobrança"
+      "windowLow": "Resta {percent} do seu limite {window, select, 7d {semanal} other {da sessão}}",
+      "windowLowResets": "Resta {percent} do seu limite {window, select, 7d {semanal} other {da sessão}} · mais disponível às {time}",
+      "windowUsed": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}}",
+      "windowUsedUntil": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}} · pausado até {time}",
+      "windowOnWallet": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}} · usando seu saldo a preços de API",
+      "windowOnWalletIfOn": "{window, select, 7d {Limite semanal esgotado} other {Limite da sessão esgotado}} · seu saldo paga a preços de API se o uso do saldo estiver ativado em Cobrança"
     },
     "reconnect": {
       "couldNotReconnect": "Não foi possível reconectar. Tente sair e entrar novamente.",
@@ -570,6 +570,7 @@
       "pillLabel": "Criar slides",
       "chipLabel": "Slides",
       "placeholder": "Descreva o tema da sua apresentação",
+      "summary": "Uma apresentação pronta para apresentar, compartilhar por link ou imprimir em PDF.",
       "samples": {
         "0": "Criar um painel de vendas trimestrais",
         "1": "Analisar concorrentes e posicionamento",
@@ -577,6 +578,32 @@
         "3": "Pesquisar a oportunidade de mercado para um lançamento",
         "4": "Redigir a atualização desta semana a partir da anterior",
         "5": "Transformar um relatório em uma apresentação"
+      },
+      "starts": {
+        "make": {
+          "label": "Criar uma nova apresentação",
+          "description": "A partir de uma ideia ou de algumas anotações",
+          "heading": "Vamos criar sua apresentação",
+          "placeholder": "Sobre o que é sua apresentação? Cole suas anotações ou anexe um documento"
+        },
+        "improve": {
+          "label": "Melhorar minha apresentação",
+          "description": "Redesenhar, encurtar ou adicionar notas do apresentador",
+          "heading": "Vamos melhorar sua apresentação",
+          "placeholder": "O que deve mudar? Por exemplo: um design mais limpo, reduzir para 10 slides, adicionar notas do apresentador",
+          "attachTitle": "Anexe sua apresentação",
+          "attachHint": "PowerPoint ou PDF",
+          "fallback": "Não tem a apresentação em mãos? Escolha {start}.",
+          "phoneFallback": "A apresentação não está neste celular? Descreva-a"
+        },
+        "document": {
+          "label": "Transformar um documento em slides",
+          "description": "A partir de um relatório, documento ou artigo",
+          "heading": "Vamos transformar seu documento em slides",
+          "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
+          "attachTitle": "Anexe seu documento",
+          "attachHint": "Word, PDF ou texto, ou cole na caixa"
+        }
       }
     },
     "website": {
@@ -681,7 +708,8 @@
     "own-work": {
       "chipLabel": "Seu trabalho",
       "placeholder": "Cole um texto ou link, ou anexe um arquivo"
-    }
+    },
+    "chooseFile": "Escolher arquivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",

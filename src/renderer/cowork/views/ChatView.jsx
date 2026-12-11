@@ -2681,7 +2681,7 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
-  // A doc to open beside this chat as it shows, then `onDocDocked`.
+  // `{ artifact, tabId? }`: a doc to open beside this chat as it shows, then `onDocDocked`.
   dockDoc = null,
   onDocDocked,
   agentLabel,
@@ -2792,11 +2792,11 @@ export default function ChatView({
   const docSide = useDocBesideChat({
     taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
   });
-  // A doc the app brought this chat up for ("Edit with agent" on a doc from
-  // the library) opens beside it, once.
+  // A doc the app brought this chat up for ("Edit with agent" or Open chat on
+  // a doc from the library) opens beside it, once.
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc);
+    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
   }, [dockDoc, docSide.open, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.

@@ -543,9 +543,13 @@
     "tryItNote": "Runs it now on sample data, as a new task.",
     "ownFile": "Use my own file",
     "makeSomethingNew": "Make something new",
-    "showingMode": "Use case: {mode}",
-    "clearMode": "Show every use case, not only {mode}",
-    "modeIntro": "Ideas to get you started with {mode}."
+    "howToStart": "How do you want to start?",
+    "seeFinished": "See one finished",
+    "fromPrompt": "Or start from a prompt",
+    "useCases": "Use cases",
+    "backToUseCases": "Back to use cases",
+    "useCaseStarts": "{count, plural, one {# way to start} other {# ways to start}}",
+    "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}"
   },
   "usageGauge": {
     "window": {
@@ -577,7 +581,9 @@
       "outsidePlan": "This model isn't in your plan",
       "outsideFree": "This model isn't in the free allowance",
       "limitSpent": "Your allowance is used up for now",
-      "limitSpentAt": "Your allowance: more available at {time}"
+      "limitSpentAt": "Your allowance: more available at {time}",
+      "planLimitSpent": "Your plan limit is used up for now",
+      "planLimitSpentAt": "Your plan limit: more available at {time}"
     },
     "pausedUntil": "Tasks pause until {time}.",
     "paused": "Tasks are paused for now.",

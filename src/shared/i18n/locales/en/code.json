@@ -1455,14 +1455,21 @@
       "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task.",
       "bodyMember": "Ask an admin of your organization to add funds, or wait for the allowance to reset, then continue in this task."
     },
+    "windowExhausted": {
+      "title": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "body": "Add credits to continue now, or wait until more is available, then continue in this task.",
+      "bodyUntil": "Add credits to continue now, or wait until {time}, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or wait until more is available, then continue in this task.",
+      "bodyUntilMember": "Ask an admin of your organization to add funds, or wait until {time}, then continue in this task."
+    },
     "windowBalanceOff": {
-      "title": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
-      "body": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
-      "bodyMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
+      "title": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit",
+      "body": "Paused until more is available. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyMember": "Paused until more is available. Ask an owner of your organization to turn on balance use.",
       "bodyUntil": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
       "bodyUntilMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
-      "bodyFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
-      "bodyFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
+      "bodyFunds": "Paused until more is available. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyFundsMember": "Paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
       "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
       "bodyUntilFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds."
     },

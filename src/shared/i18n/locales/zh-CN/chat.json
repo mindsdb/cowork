@@ -129,22 +129,22 @@
       "autoTopUpFailedBodyMobile": "无法从你的银行卡扣款。",
       "autoTopUpFailedBodyMember": "无法从你的银行卡扣款。请让你所在组织的管理员充值或更新付款方式。",
       "connectProviderBodyMobile": "在“设置”中连接你自己的提供商。",
-      "windowUsedUpTitle": "套餐额度已用完",
-      "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
-      "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
-      "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedUntilMember": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。请让你所在组织的管理员充值。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
-      "windowPausedMember": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。请让你所在组织的管理员充值。",
-      "windowUsedUpBalanceOffTitle": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
+      "windowUsedUpTitle": "套餐限额已用完",
+      "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额，且余额已用完。已暂停至 {time}。充值即可继续。",
+      "windowPaused": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额，且余额已用完。已暂停，直到有更多可用。充值即可继续。",
+      "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停至 {time}。",
+      "windowPausedUntilMember": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停至 {time}。请让你所在组织的管理员充值。",
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停，直到有更多可用。",
+      "windowPausedMember": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停，直到有更多可用。请让你所在组织的管理员充值。",
+      "windowUsedUpBalanceOffTitle": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额",
       "windowPausedUntilBalanceOff": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
       "windowPausedUntilBalanceOffMember": "已暂停至 {time}。请让你组织的所有者开启余额使用。",
-      "windowPausedBalanceOff": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
-      "windowPausedBalanceOffMember": "已暂停至额度重置。请让你组织的所有者开启余额使用。",
+      "windowPausedBalanceOff": "已暂停，直到有更多可用。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedBalanceOffMember": "已暂停，直到有更多可用。请让你组织的所有者开启余额使用。",
       "windowPausedUntilBalanceOffFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
       "windowPausedUntilBalanceOffFundsMember": "已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
-      "windowPausedBalanceOffFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
-      "windowPausedBalanceOffFundsMember": "已暂停至额度重置。请让你组织的所有者开启余额使用并充值。",
+      "windowPausedBalanceOffFunds": "已暂停，直到有更多可用。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedBalanceOffFundsMember": "已暂停，直到有更多可用。请让你组织的所有者开启余额使用并充值。",
       "turnOnBalanceUse": "开启余额使用",
       "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
       "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
@@ -154,12 +154,12 @@
       "freeLowRefills": "免费额度剩余 {percent} · {time} 有更多可用",
       "freeUsed": "免费额度已用完 · 正在使用你的余额",
       "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
-      "windowLow": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
-      "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
-      "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
-      "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
-      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额",
-      "windowOnWalletIfOn": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 如已在账单中开启余额使用，将按 API 价格从余额支付"
+      "windowLow": "{window, select, 7d {每周} other {短时}}限额剩余 {percent}",
+      "windowLowResets": "{window, select, 7d {每周} other {短时}}限额剩余 {percent} · {time} 有更多可用",
+      "windowUsed": "{window, select, 7d {每周限额已用完} other {短时限额已用完}}",
+      "windowUsedUntil": "{window, select, 7d {每周限额已用完} other {短时限额已用完}} · 暂停至 {time}",
+      "windowOnWallet": "{window, select, 7d {每周限额已用完} other {短时限额已用完}} · 正在按 API 价格使用你的余额",
+      "windowOnWalletIfOn": "{window, select, 7d {每周限额已用完} other {短时限额已用完}} · 如已在账单中开启余额使用，将按 API 价格从余额支付"
     },
     "reconnect": {
       "couldNotReconnect": "无法重新连接。请尝试退出登录后重新登录。",
@@ -570,6 +570,7 @@
       "pillLabel": "制作幻灯片",
       "chipLabel": "幻灯片",
       "placeholder": "描述你的演示主题",
+      "summary": "一份完成的演示文稿，可直接演示、通过链接分享或打印为 PDF。",
       "samples": {
         "0": "制作季度销售业绩仪表板",
         "1": "分析竞争格局与市场定位",
@@ -577,6 +578,32 @@
         "3": "调研新产品上市的市场机会",
         "4": "根据上周的更新起草本周更新",
         "5": "把报告做成演示文稿"
+      },
+      "starts": {
+        "make": {
+          "label": "新建演示文稿",
+          "description": "从一个想法或几条笔记开始",
+          "heading": "来制作你的演示文稿",
+          "placeholder": "你的演示是关于什么的？粘贴笔记或附加文档"
+        },
+        "improve": {
+          "label": "改进我的演示文稿",
+          "description": "重新设计、精简或添加演讲者备注",
+          "heading": "来改进你的演示文稿",
+          "placeholder": "需要改什么？例如：更简洁的设计、压缩到 10 页、添加演讲者备注",
+          "attachTitle": "附加你的演示文稿",
+          "attachHint": "PowerPoint 或 PDF",
+          "fallback": "手头没有演示文稿？改选“{start}”。",
+          "phoneFallback": "演示文稿不在这部手机上？改为描述它"
+        },
+        "document": {
+          "label": "把文档做成幻灯片",
+          "description": "从报告、文档或文章开始",
+          "heading": "把你的文档变成幻灯片",
+          "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
+          "attachTitle": "附加你的文档",
+          "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"
+        }
       }
     },
     "website": {
@@ -681,7 +708,8 @@
     "own-work": {
       "chipLabel": "你的工作",
       "placeholder": "粘贴文本或链接，或附加文件"
-    }
+    },
+    "chooseFile": "选择文件"
   },
   "taskRows": {
     "openProject": "打开 {project}",
