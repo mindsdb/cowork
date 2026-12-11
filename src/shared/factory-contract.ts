@@ -212,6 +212,13 @@ export type GoRefusal = (typeof GO_REFUSALS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    Why a launch ended after the go check's yes. */
+export const WORKTREES_FOLDER_UNAVAILABLE = ['worktrees_folder_project_unavailable', 'worktrees_folder_default_unavailable'] as const;
+export type WorktreesFolderUnavailable = (typeof WORKTREES_FOLDER_UNAVAILABLE)[number];
+
+export function isWorktreesFolderUnavailable(value: string): value is WorktreesFolderUnavailable {
+  return isOneOf(WORKTREES_FOLDER_UNAVAILABLE, value);
+}
+
 export const LAUNCH_FAILED_REASONS = [
   /* The go check timed out or its answer couldn't be read, so desktop main
      can't tell whether the yes was written; a launch it wrote is ended. */
@@ -224,6 +231,7 @@ export const LAUNCH_FAILED_REASONS = [
   /* A Build or Debug go whose branch step didn't run for that work item and agent. */
   'branch_missing',
   'worktree_failed',
+  ...WORKTREES_FOLDER_UNAVAILABLE,
   /* A Project's port name would replace a variable the agent needs. */
   'port_name_reserved',
   'tokens_failed',

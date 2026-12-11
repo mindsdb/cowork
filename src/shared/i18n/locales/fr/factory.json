@@ -198,6 +198,17 @@
     "editInSkills": "Modifier dans Compétences",
     "forThisProject": "pour ce projet"
   },
+  "trySample": {
+    "title": "Essayer sur un exemple",
+    "body": "Clone le dépôt public mindsdb/factory-sample dans {folder}, crée un projet d’exemple dessus et remplit la zone Start avec une petite correction. Rien ne démarre avant que vous cliquiez sur Start.",
+    "cloning": "Clonage de mindsdb/factory-sample dans {folder}…",
+    "ready": "L’exemple se trouve dans {folder}, et la zone Start contient une petite correction sur son projet. Cliquez sur Start quand vous êtes prêt.",
+    "failed": "Impossible de préparer l’exemple. Aucun projet n’a été créé.",
+    "button": "Essayer",
+    "cloningButton": "Clonage",
+    "retry": "Réessayer",
+    "task": "Corrigez slugify dans sample.py pour que python3 -m unittest réussisse."
+  },
   "start": {
     "couldNotStartTitle": "Cowork n’a pas pu démarrer ce build",
     "serviceDidNotStart": "Le service de Cowork n’a pas démarré : {exitMessage}",
@@ -393,6 +404,26 @@
       "open": "En attente de votre avis",
       "answered": "Répondu"
     }
+  },
+  "worktreesFolder": {
+    "label": "Dossier des arbres de travail",
+    "description": "Les agents créent leurs arbres de travail ici pour chaque projet qui n’a pas son propre dossier.",
+    "newOnly": "Les nouveaux arbres de travail sont placés dans le sous-dossier _cowork-factory. Les arbres existants restent à leur emplacement.",
+    "cowork": "Dossier de données de Cowork",
+    "change": "Changer de dossier…",
+    "resetGlobal": "Utiliser le dossier de données de Cowork",
+    "resetProject": "Utiliser le dossier par défaut",
+    "inherited": "Dossier : {folder} (par défaut)",
+    "own": "Dossier : {folder}",
+    "private": "Choisissez un dossier en dehors des dossiers de données de Cowork.",
+    "git": "Choisissez un dossier en dehors d’une copie de travail Git. Un arbre de travail y apparaîtrait comme de nouveaux fichiers dans cette copie.",
+    "unwritable": "Cowork ne peut pas écrire dans ce dossier. Choisissez un dossier qui vous appartient.",
+    "overlap": "Choisissez un dossier pour les arbres de travail distinct des dossiers supplémentaires du projet.",
+    "readFailed": "Impossible de lire le dossier des arbres de travail.",
+    "saveFailed": "Impossible d’enregistrer le dossier des arbres de travail. Réessayez.",
+    "pickFailed": "Impossible d’ouvrir le sélecteur de dossiers.",
+    "worktrees_folder_project_unavailable": "Le dossier des arbres de travail de ce projet est introuvable ou ne peut pas accueillir d’arbres de travail. Choisissez-en un autre dans les paramètres du projet.",
+    "worktrees_folder_default_unavailable": "Votre dossier d’arbres de travail est introuvable ou ne peut pas accueillir d’arbres de travail. Choisissez-en un autre dans Paramètres › Factory › Travail."
   },
   "projectSettings": {
     "worktrees": "Arbres de travail",
