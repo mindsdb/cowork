@@ -176,14 +176,16 @@ export function offeredModelId(
 
 /* The chat model the server falls back to: the first one the availability
    map marks enabled, in the map's order (the gateway's ranking). Only chat
-   models count; the map also carries image models. */
+   models count; the map also carries image models. Router models never
+   serve as a fallback, so they're skipped. */
 function firstRunnableModel(
   list: ModelPickerSource[],
-  modelEnabled: Record<string, boolean> = {},
+  modelMeta: ModelPickerMeta = {},
 ): ModelPickerSource | null {
   const byId = new Map(list.map((model) => [model.id, model]));
-  for (const [id, enabled] of Object.entries(modelEnabled || {})) {
-    if (enabled === true && byId.has(id)) return byId.get(id) as ModelPickerSource;
+  const routerMeta = { routerModels: modelMeta.routerModels, modelProviders: modelMeta.modelProviders };
+  for (const [id, enabled] of Object.entries(modelMeta.modelEnabled || {})) {
+    if (enabled === true && byId.has(id) && !isRouterModel(id, routerMeta)) return byId.get(id) as ModelPickerSource;
   }
   return null;
 }
@@ -248,7 +250,7 @@ export function modelRouterStatus(
     // The server doesn't refuse a Model Router send on a model that can't run:
     // it answers with the first model in the availability map that can
     // (cowork-server `_resolved_model`, wallet_aware), so name that one.
-    const running = firstRunnableModel(list, modelMeta.modelEnabled);
+    const running = firstRunnableModel(list, modelMeta);
     if (running) {
       const reason = lock.restricted ? 'restricted'
         : (unbillable || lock.unserved) ? 'unavailable'

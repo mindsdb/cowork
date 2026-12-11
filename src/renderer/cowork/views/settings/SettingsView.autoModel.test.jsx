@@ -86,4 +86,40 @@ describe('SettingsView: the Auto router model', () => {
     await screen.findByRole('option', { name: /GPT-5\.6 Sol/ });
     expect(screen.queryByRole('option', { name: /^Auto/ })).toBeNull();
   });
+
+  it('leaves Auto out of the routing and summarization picker', async () => {
+    const user = userEvent.setup();
+    render(<Harness initialSettings={settingsWith({ modelMode: 'custom' })} />);
+    await user.click(screen.getByTitle(/Pick the model used for router/));
+    await screen.findByRole('option', { name: /GPT-5\.6 Sol/ });
+    expect(screen.queryByRole('option', { name: /^Auto/ })).toBeNull();
+  });
+
+  it('never shows Auto as the planning default when nothing is picked', () => {
+    render(<Harness initialSettings={settingsWith({
+      modelMode: 'custom',
+      planningModel: '',
+      recommendedModels: { 'minds-cloud': ['auto', 'gpt-5.6-sol', 'air'] },
+    })} />);
+    expect(screen.getByTitle(/Pick the model used for planning/)).toHaveTextContent('GPT-5.6 Sol');
+  });
+
+  it('never seeds Auto when the planning row switches provider', async () => {
+    const user = userEvent.setup();
+    render(<Harness initialSettings={settingsWith({
+      modelMode: 'custom',
+      providers: [
+        { type: 'minds-cloud', apiKey: '***', mindsUrl: 'https://mdb.ai' },
+        { type: 'openai', apiKey: '***' },
+      ],
+      providerTypeLabels: { 'minds-cloud': 'MindsHub', openai: 'OpenAI' },
+      recommendedModels: { 'minds-cloud': ['auto', 'gpt-5.6-sol', 'air'], openai: ['gpt-5'] },
+      planningProvider: 'openai',
+      planningModel: 'gpt-5',
+      providerStatus: { 'minds-cloud': 'ok', openai: 'ok' },
+    })} />);
+    await user.click(screen.getByTitle(/Choose which provider powers the planning role/));
+    await user.click(await screen.findByRole('option', { name: 'MindsHub' }));
+    expect(screen.getByTitle(/Pick the model used for planning/)).toHaveTextContent('GPT-5.6 Sol');
+  });
 });

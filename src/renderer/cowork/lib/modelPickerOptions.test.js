@@ -223,6 +223,21 @@ describe('modelRouterDetail', () => {
     expect(modelRouterStatus(models, { ...meta, modelEnabled: { [astra.id]: true } })?.warning).toBe(false);
   });
 
+  it('never names a router model as the one that answers', () => {
+    const auto = { id: 'auto', name: 'Auto' };
+    const enabled = { [auto.id]: true, [astra.id]: false, [air.id]: true };
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, routerModels: [auto.id],
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    // An older server sends no routerModels: auto on mindshub still counts.
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: enabled, modelProviders: { [auto.id]: 'mindshub' },
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    expect(modelRouterDetail([auto, ...models], {
+      planningModel: astra.id, modelEnabled: { [auto.id]: true, [astra.id]: false }, routerModels: [auto.id],
+    })).toBe('GPT-6 Astra · Needs credits');
+  });
+
   it('never names an image model as the one that answers', () => {
     expect(modelRouterDetail(models, {
       planningModel: astra.id, modelEnabled: { 'gpt-image-2': true, [astra.id]: false },

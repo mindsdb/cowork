@@ -1926,7 +1926,9 @@ export default function SettingsView({
                    * providers have no such flag at all). */
                   const modelEnabled = settings.modelEnabled || {};
                   const isLocked = (m) => isModelLocked(modelEnabled, m);
-                  const firstEnabledModel = modelList.find((m) => !isLocked(m)) || modelList[0] || '';
+                  // The derived default is never a router: the server never falls back to one.
+                  const fixedModels = withoutRouterModels(modelList, routerMeta);
+                  const firstEnabledModel = fixedModels.find((m) => !isLocked(m)) || fixedModels[0] || '';
                   const st = deriveProviderStatus(curType, {
                     providerStatus: settings.providerStatus || {},
                     providerStatusDetails: settings.providerStatusDetails || {},
@@ -2021,7 +2023,7 @@ export default function SettingsView({
                                 const candidates = [
                                   pair[roleIdx] || pair[1],
                                   ...roleModels(type),
-                                ].filter((m) => m && (role === 'planning' || !isRouterModel(m, routerMeta)));
+                                ].filter((m) => m && !isRouterModel(m, routerMeta));
                                 const newModel =
                                   candidates.find((m) => !isModelLocked(modelEnabled, m))
                                   || candidates[0] || '';
