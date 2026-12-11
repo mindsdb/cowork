@@ -198,6 +198,17 @@
     "editInSkills": "Editar em Habilidades",
     "forThisProject": "para este projeto"
   },
+  "trySample": {
+    "title": "Experimente com um exemplo",
+    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche a caixa Start com uma pequena correção. Nada começa até você clicar em Start.",
+    "cloning": "Clonando mindsdb/factory-sample em {folder}…",
+    "ready": "O exemplo está em {folder}, e a caixa Start tem uma pequena correção no projeto dele. Clique em Start quando estiver pronto.",
+    "failed": "Não foi possível preparar o exemplo. Nenhum projeto foi criado.",
+    "button": "Experimentar",
+    "cloningButton": "Clonando",
+    "retry": "Tentar de novo",
+    "task": "Corrija slugify em sample.py para que python3 -m unittest passe."
+  },
   "start": {
     "couldNotStartTitle": "O Cowork não conseguiu iniciar este build",
     "serviceDidNotStart": "O serviço do Cowork não iniciou: {exitMessage}",

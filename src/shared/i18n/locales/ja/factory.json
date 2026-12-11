@@ -238,6 +238,17 @@
       "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。"
     }
   },
+  "trySample": {
+    "title": "サンプルで試す",
+    "body": "公開リポジトリ mindsdb/factory-sample を {folder} にクローンし、そのサンプルプロジェクトを作成して、Start ボックスに小さな修正を入力します。Start をクリックするまで何も始まりません。",
+    "cloning": "mindsdb/factory-sample を {folder} にクローンしています…",
+    "ready": "サンプルは {folder} にあり、Start ボックスにはそのプロジェクトでの小さな修正が入っています。準備ができたら Start をクリックしてください。",
+    "failed": "サンプルを準備できませんでした。プロジェクトは作成されていません。",
+    "button": "試す",
+    "cloningButton": "クローン中",
+    "retry": "再試行",
+    "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。"
+  },
   "start": {
     "couldNotStartTitle": "Coworkはこのビルドを起動できませんでした",
     "serviceDidNotStart": "Coworkのサービスが起動しませんでした：{exitMessage}",

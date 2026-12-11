@@ -238,6 +238,17 @@
       "updatePageNotInText": "페이지 주소가 더 이상 텍스트에 없어 에이전트가 페이지 없이 시작됩니다. 다시 시작하세요."
     }
   },
+  "trySample": {
+    "title": "샘플로 체험하기",
+    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 Start 상자에 작은 수정 작업을 채웁니다. Start를 클릭하기 전에는 아무것도 시작되지 않습니다.",
+    "cloning": "mindsdb/factory-sample을 {folder}에 클론하는 중…",
+    "ready": "샘플이 {folder}에 있고, Start 상자에 해당 프로젝트의 작은 수정 작업이 들어 있습니다. 준비되면 Start를 클릭하세요.",
+    "failed": "샘플을 준비하지 못했습니다. 프로젝트는 만들어지지 않았습니다.",
+    "button": "체험하기",
+    "cloningButton": "클론하는 중",
+    "retry": "다시 시도",
+    "task": "python3 -m unittest가 통과하도록 sample.py의 slugify를 수정하세요."
+  },
   "start": {
     "couldNotStartTitle": "Cowork에서 이 빌드를 시작하지 못했습니다",
     "serviceDidNotStart": "Cowork 서비스가 시작되지 않았습니다: {exitMessage}",

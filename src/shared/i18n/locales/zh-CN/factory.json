@@ -198,6 +198,17 @@
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目"
   },
+  "trySample": {
+    "title": "用示例试一试",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。在你点击 Start 之前不会开始任何工作。",
+    "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
+    "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "failed": "无法准备示例。未创建任何项目。",
+    "button": "试一试",
+    "cloningButton": "正在克隆",
+    "retry": "重试",
+    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。"
+  },
   "start": {
     "couldNotStartTitle": "Cowork 无法启动此构建",
     "serviceDidNotStart": "Cowork 的服务未能启动：{exitMessage}",
