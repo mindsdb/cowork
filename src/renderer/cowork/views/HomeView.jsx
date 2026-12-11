@@ -1065,7 +1065,10 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
+      // The side gutters are the conversation screen's (ChatView's
+      // chat-floating-composer: 40px, 14px on a phone), so the box keeps its
+      // width when the first message opens the conversation (ENG-5256).
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 max-sm:px-3.5 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move

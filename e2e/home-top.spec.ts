@@ -71,3 +71,27 @@ for (const lang of ['en', 'pt-BR', 'fr', 'de', 'es', 'ja']) {
     }
   });
 }
+
+// ENG-5256: the box on Home is as wide as the box on the conversation screen,
+// so it does not change width when the first message opens the conversation.
+// The conversation's dock sits 40px in from each side, 14px on a phone
+// (ChatView's chat-floating-composer); Home's gutters are the same.
+test('the box on Home keeps the conversation screen\'s gutters at every width', async ({ page }) => {
+  await page.goto('/?plan=free&welcome=0&lang=en');
+  const box = page.locator('.composer-wrap');
+  await expect(box).toBeVisible();
+
+  for (const width of [320, 360, 390, 430, 639]) {
+    await page.setViewportSize({ width, height: 800 });
+    const rect = (await box.boundingBox())!;
+    expect(rect.x, `left gutter at ${width}px`).toBeCloseTo(14, 0);
+    expect(rect.width, `width at ${width}px`).toBeCloseTo(width - 28, 0);
+  }
+  // Wider than a phone: the 640px measure under 40px gutters, as before.
+  for (const width of [700, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    const rect = (await box.boundingBox())!;
+    expect(rect.width, `width at ${width}px`).toBeCloseTo(Math.min(640, width - 80), 0);
+    expect(rect.x, `left gutter at ${width}px`).toBeGreaterThanOrEqual(40);
+  }
+});
