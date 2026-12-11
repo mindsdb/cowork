@@ -330,7 +330,11 @@
       "remove": "제거",
       "removeFailed": "이 사실을 제거하지 못했습니다. 다시 시도하세요.",
       "outside": "{product} 외부에서 추가됨",
-      "loadFailed": "에이전트가 저장소에 대해 학습한 내용을 불러오지 못했습니다."
+      "loadFailed": "에이전트가 저장소에 대해 학습한 내용을 불러오지 못했습니다.",
+      "facts": "사실",
+      "origin": "{workItem}의 {agent}",
+      "from": "출처",
+      "removeLabel": "이 사실 제거"
     },
     "readOnly": {
       "deployment": "읽기 전용입니다. 운영자가 모든 사용자에게 이 규칙을 설정하며, 모든 답변이 이 규칙을 따릅니다.",

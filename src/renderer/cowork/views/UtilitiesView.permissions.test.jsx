@@ -41,6 +41,7 @@ vi.mock('../../platform/host', () => ({ host: { isWeb: true } }));
 
 import UtilitiesView from './UtilitiesView';
 import { groupMemoryItems } from '../lib/memoryTransform';
+import { dayAndTime } from '../lib/formatTime';
 
 const entry = {
   path: 'Project:project-1:rules',
@@ -583,8 +584,14 @@ describe('UtilitiesView repository facts', () => {
   };
   const empty = { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [] };
   const factItem = (text) => screen.getByText(text).closest('li');
+  const section = (name) => screen.getByText(`Repository · ${name}`).closest('.section-label').parentElement;
+  // A repository's facts open in the main panel from its one Facts entry.
+  const openFacts = async (name) => {
+    await screen.findByText(`Repository · ${name}`);
+    fireEvent.click(within(section(name)).getByRole('button', { name: 'Facts' }));
+  };
 
-  it('lists one section per repository after the project sections, with each fact and where it came from', async () => {
+  it('lists one section per repository after the project sections, and opens its facts with where each came from', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [
       { scope: 'Global', projectName: null, projectId: null, files: [{ ...entry, scope: 'Global', projectId: null, path: 'Global:global:profile', category: 'profile' }] },
       ...memoryWith(entry).sections,
@@ -594,21 +601,41 @@ describe('UtilitiesView repository facts', () => {
     expect(await screen.findByText('Repository · cowork-server')).toBeTruthy();
     const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
     expect(headings).toEqual(['Global', 'Project · billing', 'Repository · cowork-server', 'Repository · anton']);
+    // The count sits in the section header; the facts stay out of the left column.
+    expect(within(section('cowork-server')).getByText('3')).toBeTruthy();
+    expect(within(section('anton')).getByText('0')).toBeTruthy();
+    expect(screen.queryByText('Run the tests with uv run pytest -x.')).toBeNull();
 
-    const first = within(factItem('Run the tests with uv run pytest -x.'));
-    expect(first.getByText('build-12 · Fix the export · 12m ago')).toBeTruthy();
-    expect(first.getByText('uv run pytest -x', { selector: 'code' }).parentElement.textContent)
-      .toBe('From a command it ran: uv run pytest -x');
-    const second = within(factItem('Migrations live in alembic/.'));
-    expect(second.getByText('build-12 · wi_12 · 12m ago')).toBeTruthy();
-    expect(second.getByText('Command not recorded')).toBeTruthy();
-    const outside = within(factItem('Release from the staging branch.'));
-    expect(outside.getByText('Added outside Cowork')).toBeTruthy();
-    expect(outside.queryByText(/build-12/)).toBeNull();
-    expect(outside.queryByText(/From a command/)).toBeNull();
-    expect(screen.getByText('No facts yet.')).toBeTruthy();
+    await openFacts('cowork-server');
+    expect(within(section('cowork-server')).getByRole('button', { name: 'Facts' })).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelectorAll('.recent-item.active')).toHaveLength(1);
+    const at = dayAndTime(source.at);
+    const first = factItem('Run the tests with uv run pytest -x.');
+    expect(first.closest('ul')).toHaveClass('repository-facts');
+    expect(first.querySelector('.repository-fact__meta > span').textContent)
+      .toBe(`build-12 on Fix the export · ${at} · from uv run pytest -x`);
+    expect(within(first).getByText('uv run pytest -x', { selector: 'code' })).toHaveClass('inline-code-chip');
+    const second = factItem('Migrations live in alembic/.');
+    expect(second.querySelector('.repository-fact__meta > span').textContent).toBe(`build-12 on wi_12 · ${at}`);
+    const outside = factItem('Release from the staging branch.');
+    expect(outside.querySelector('.repository-fact__meta > span').textContent).toBe('Added outside Cowork');
+    expect(screen.getAllByRole('button', { name: 'Remove this fact' })).toHaveLength(3);
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /Rules/ })).toBeTruthy();
+
+    await openFacts('anton');
+    expect(screen.getByText('No facts yet.')).toBeTruthy();
+    expect(screen.queryByText('Run the tests with uv run pytest -x.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Rules/ }));
+    expect(screen.queryByText('No facts yet.')).toBeNull();
+  });
+
+  it('draws the code spans in a fact as chips', async () => {
+    api.fetchRepositoryMemory.mockResolvedValue([{ ...server, facts: [
+      { ...server.facts[0], text: 'Lint with `ruff check .` before a push.' }] }]);
+    render(<UtilitiesView kind="memory" />);
+    await openFacts('cowork-server');
+    expect(screen.getByText('ruff check .', { selector: 'code.inline-code-chip' })).toBeTruthy();
+    expect(screen.queryByText(/`/)).toBeNull();
   });
 
   it('removes a fact with one call, holds the button while it runs, and reads the list again', async () => {
@@ -616,10 +643,10 @@ describe('UtilitiesView repository facts', () => {
     api.removeRepositoryFact.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     api.fetchRepositoryMemory.mockResolvedValue([server]);
     render(<UtilitiesView kind="memory" />);
-    await screen.findByText('Repository · cowork-server');
+    await openFacts('cowork-server');
     const reads = api.fetchRepositoryMemory.mock.calls.length;
     api.fetchRepositoryMemory.mockResolvedValue([{ ...server, facts: server.facts.slice(1) }]);
-    const remove = within(factItem('Run the tests with uv run pytest -x.')).getByRole('button', { name: 'Remove' });
+    const remove = within(factItem('Run the tests with uv run pytest -x.')).getByRole('button', { name: 'Remove this fact' });
     fireEvent.click(remove);
     expect(remove).toBeDisabled();
     fireEvent.click(remove);
@@ -635,15 +662,15 @@ describe('UtilitiesView repository facts', () => {
     api.removeRepositoryFact.mockRejectedValue(new Error('409'));
     api.fetchRepositoryMemory.mockResolvedValue([server]);
     render(<UtilitiesView kind="memory" />);
-    await screen.findByText('Repository · cowork-server');
+    await openFacts('cowork-server');
     const item = within(factItem('Run the tests with uv run pytest -x.'));
-    fireEvent.click(item.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(item.getByRole('button', { name: 'Remove this fact' }));
     expect(await item.findByRole('alert')).toHaveTextContent('Could not remove this fact. Try again.');
-    expect(item.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    expect(item.getByRole('button', { name: 'Remove this fact' })).toBeEnabled();
     expect(screen.getByText('Run the tests with uv run pytest -x.')).toBeTruthy();
   });
 
-  it('answers an outside edit of a repository in its own section, listed or not, and adds no Global slot', async () => {
+  it('opens a repository edited outside Cowork with its card above the facts, listed or not, and adds no Global slot', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [] });
     api.fetchRepositoryMemory.mockResolvedValue([server]);
     const change = (repo, ask_id) => ({ ask_id, kind: 'memory_change', project_id: 'project-1', state: 'open',
@@ -652,12 +679,17 @@ describe('UtilitiesView repository facts', () => {
     const inbox = { asks: [change(server.key, 'outside-server'), change('github.com/mindsdb/anton', 'outside-anton')],
       answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
     render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
-    expect(await screen.findByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' })).toBeVisible();
-    expect(screen.getByRole('heading', { name: 'Facts about anton changed outside Cowork' })).toBeVisible();
+    const card = await screen.findByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' });
+    expect(card).toBeVisible();
+    expect(card.compareDocumentPosition(screen.getByText('Run the tests with uv run pytest -x.')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Facts about anton changed outside Cowork' })).toBeNull();
     const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
     expect(headings).toEqual(['Repository · cowork-server', 'Repository · anton']);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Revert' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Revert' }));
     expect(inbox.answer).toHaveBeenCalledWith('outside-server', { decision: 'revert', external_version_id: '5' });
+    await openFacts('anton');
+    expect(screen.getByRole('heading', { name: 'Facts about anton changed outside Cowork' })).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' })).toBeNull();
   });
 
   const storeAt = ({ fileRead = 1, saved = [] } = {}) => ({
@@ -674,6 +706,7 @@ describe('UtilitiesView repository facts', () => {
     api.fetchMemory.mockResolvedValue(memoryWith({ ...entry, content: 'A lesson Autopilot saved.' }));
     api.fetchRepositoryMemory.mockResolvedValue([server]);
     rerender(<UtilitiesView kind="memory" factoryInbox={storeAt({ fileRead: 2 })} />);
+    await openFacts('cowork-server');
     expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Rules/ }));
     expect(await screen.findByText('A lesson Autopilot saved.')).toBeTruthy();
@@ -689,6 +722,7 @@ describe('UtilitiesView repository facts', () => {
     // A card's Save sends no factory-state-changed; the card joins the recent saves.
     api.fetchRepositoryMemory.mockResolvedValue([server]);
     rerender(<UtilitiesView kind="memory" factoryInbox={storeAt({ saved: ['rule-1'] })} />);
+    await openFacts('cowork-server');
     expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
     expect(api.fetchMemory.mock.calls.length).toBe(listings + 1);
     // Undo takes the card out of the recent saves.

@@ -330,7 +330,11 @@
       "remove": "Rimuovi",
       "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
       "outside": "Aggiunto fuori da {product}",
-      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository."
+      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository.",
+      "facts": "Fatti",
+      "origin": "{agent} su {workItem}",
+      "from": "da",
+      "removeLabel": "Rimuovi questo fatto"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",
