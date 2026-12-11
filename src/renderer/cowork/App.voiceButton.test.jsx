@@ -96,7 +96,7 @@ vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
 import App from './App';
-import { fetchRecommendedModels, fetchSettings } from './api';
+import { fetchHealth, fetchRecommendedModels, fetchSettings } from './api';
 import { noteZdrRefusal, setVoiceZdrOff } from './lib/voice/zdrVoice';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { browserStep } from './lib/browserSession';
@@ -162,6 +162,7 @@ beforeEach(() => {
 afterEach(() => {
   setVoiceZdrOff(false);
   fetchSettings.mockResolvedValue({ configReady: true, browserEnabled: true });
+  fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true });
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   window.happyDOM.settings.disableIframePageLoading = iframeLoading;
 });
@@ -285,6 +286,76 @@ describe("the voice call's button through App", () => {
     await waitFor(() => expect(screen.getByText('The call ended because zero data retention is on.')).toBeInTheDocument());
     expect(track.stop).toHaveBeenCalled();
     expect(peer.channel.sent).toContainEqual({ type: 'session.close' });
+  });
+
+  it('brings voice back when the 65 s read fails and a retry says ZDR is off', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    fetchRecommendedModels.mockReset().mockResolvedValue({ routing: { mode: 'jev', zdr: false, zdrState: 'off' } });
+    await openHomeComposer(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
+    await waitFor(() => expect(callButton()).not.toBeNull());
+
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted' }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(callButton()).toBeNull();
+
+    fetchRecommendedModels.mockResolvedValueOnce(null);
+    await act(async () => { await vi.advanceTimersByTimeAsync(65_000); });
+    expect(callButton()).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    await waitFor(() => expect(callButton()).not.toBeNull());
+  });
+
+  it('brings voice back when the app data refresh says ZDR is off after a read confirmed it on', async () => {
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    fetchRecommendedModels.mockReset().mockResolvedValue({ routing: { mode: 'off', zdr: true, zdrState: 'on' } });
+    const user = userEvent.setup();
+    const composer = await openHomeComposer(user);
+    await waitFor(() => expect(callButton()).not.toBeNull());
+
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted' }); });
+    await waitFor(() => expect(fetchRecommendedModels).toHaveBeenCalled());
+    await waitFor(() => expect(callButton()).toBeNull());
+
+    // ZDR off: the server drops, comes back, and the app data refresh reads settings again.
+    fetchSettings.mockResolvedValue({ configReady: true, browserEnabled: true, routing: { mode: 'jev', zdr: false, zdrState: 'off' } });
+    const asked = fetchSettings.mock.calls.length;
+    fetchHealth.mockResolvedValueOnce({ status: 'offline' });
+    await user.type(composer, 'First{Enter}');
+    await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+    await user.type(document.querySelector('textarea'), 'Second{Enter}');
+    await waitFor(() => expect(fetchSettings.mock.calls.length).toBeGreaterThan(asked));
+    // Home's empty composer, away from the running task's Stop.
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => expect(callButton()).not.toBeNull());
+  });
+
+  async function liveCall() {
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    fetchRecommendedModels.mockReset().mockResolvedValue(null);
+    await openHomeComposer(userEvent.setup());
+    await waitFor(() => expect(callButton()).not.toBeNull());
+    await act(async () => { callButton().click(); });
+    await waitFor(() => expect(peer?.remote).toEqual({ type: 'answer', sdp: 'answer-sdp' }));
+    act(() => peer.channel.emit({ type: 'session.started' }));
+  }
+
+  it("ends a live call on a turn's ZDR refusal, saying ZDR is on", async () => {
+    await liveCall();
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted', message: "no 'sonnet' under ZDR" }); });
+    await waitFor(() => expect(screen.getByText('The call ended because zero data retention is on.')).toBeInTheDocument());
+    expect(track.stop).toHaveBeenCalled();
+  });
+
+  it("ends a live call on a voice refusal with the server's own sentence", async () => {
+    await liveCall();
+    const neutral = "Voice calls aren't available right now.";
+    await act(async () => { noteZdrRefusal({ code: 'zdr_restricted', message: neutral, voice: true }); });
+    await waitFor(() => expect(screen.getByText(neutral)).toBeInTheDocument());
+    expect(screen.queryByText('The call ended because zero data retention is on.')).toBeNull();
   });
 
   it('keeps no call button in the sidebar', async () => {

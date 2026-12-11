@@ -37,22 +37,40 @@ export function zdrRefusalNotice(failure, fallback) {
   return (failure?.voice && failure.message) || fallback;
 }
 
-/* After a refusal, voice stays hidden for this account and org (`scope`) until a settings read that
-   started once the server's cache expired says ZDR is off. */
+/* After a refusal, voice stays hidden for this account and org (`scope`) until a read reports ZDR on
+   (settings then hide it) or a read that started once the server's cache expired says it's off.
+   A refusal before the account is known holds for the first account that loads. */
+const unbound = (scope) => !scope || scope === 'signed-out';
+
 export function latchZdr(scope, now) {
-  return { scope, refusedAt: now };
+  return { scope: unbound(scope) ? null : scope, refusedAt: now };
+}
+
+/** Ties a latch made before the account was known to the first account that loads. */
+export function bindZdrLatch(latch, scope) {
+  return latch && latch.scope === null && !unbound(scope) ? { ...latch, scope } : latch;
 }
 
 export function zdrLatchHolds(latch, scope) {
-  return Boolean(latch) && latch.scope === scope;
+  return Boolean(latch) && (latch.scope === null || latch.scope === scope);
 }
 
-/** The latch after a settings read that started at `readStartedAt` and reported `routing`. */
-export function releaseZdrLatch(latch, routing, readStartedAt) {
+/** The latch after a settings read for `scope` that started at `readStartedAt` and reported `routing`.
+    No `zdr` (nothing runs on MindsHub) counts as off. */
+export function releaseZdrLatch(latch, routing, readStartedAt, scope) {
   if (!latch || !routing || typeof routing !== 'object') return latch;
-  const fresh = readStartedAt >= latch.refusedAt + ZDR_CACHE_MS;
-  const off = routing.zdr === false && (routing.zdrState === undefined || routing.zdrState === 'off');
-  return fresh && off ? null : latch;
+  if (!zdrLatchHolds(latch, scope)) return latch;
+  if (zdrKnownOn(routing)) return null;
+  if (jevOffForZdr(routing)) return latch;
+  return readStartedAt >= latch.refusedAt + ZDR_CACHE_MS ? null : latch;
+}
+
+// A re-check that couldn't read settings tries again, a few times, a little later each time.
+export const ZDR_RECHECK_TRIES = 4;
+export const ZDR_RECHECK_RETRY_MS = 30_000;
+/** How long until the next re-check after `failed` failed ones, or null to stop. */
+export function nextZdrRecheck(failed) {
+  return failed < ZDR_RECHECK_TRIES ? ZDR_RECHECK_RETRY_MS * failed : null;
 }
 
 /** Runs `fn` at once, then ignores calls for `gapMs`, so a burst runs it once. */

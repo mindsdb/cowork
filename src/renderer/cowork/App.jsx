@@ -211,7 +211,7 @@ import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
 import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
-import { ZDR_RECHECK_MS, latchZdr, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
+import { ZDR_RECHECK_MS, bindZdrLatch, latchZdr, nextZdrRecheck, onZdrRefusal, oncePerGap, releaseZdrLatch, setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice } from './lib/voice/zdrVoice';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn, sendUntilTurnEnd } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
@@ -891,6 +891,12 @@ function AppCore() {
   // (lib/voice/zdrVoice.js); the scope is set where the account is known, below.
   const [zdrLatch, setZdrLatch] = useState(null);
   const zdrScopeRef = useRef(null);
+  const zdrLatchRef = useRef(null);
+  useEffect(() => { zdrLatchRef.current = zdrLatch; }, [zdrLatch]);
+  // Every settings read that carries `routing` (app data refresh, saves, availability) can lift it.
+  const noteZdrRead = useCallback((routing, startedAt) => {
+    setZdrLatch((latch) => releaseZdrLatch(latch, routing, startedAt, zdrScopeRef.current));
+  }, []);
   // ZDR known on ends a live call, with a line saying why (ENG-5272). An unreadable ZDR state only
   // hides voice: the server refuses the next voice step if ZDR is on.
   const { cutOff: cutOffCall } = voiceCall;
@@ -2271,7 +2277,7 @@ function AppCore() {
       },
       // keepOrder: a menu may be open on this list. Skipping a no-op keeps App from re-rendering per poll.
       apply: ({ data, startedAt }) => {
-        setZdrLatch((latch) => releaseZdrLatch(latch, data.routing, startedAt));
+        noteZdrRead(data.routing, startedAt);
         setSettings((prev) => {
           const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
           return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
@@ -2291,7 +2297,26 @@ function AppCore() {
       readVoiceStatus();
     };
     const refetch = oncePerGap(reread);
+    // Once the server's ZDR cache has expired; a read that fails tries again while voice is held off.
     let recheck = null;
+    const scheduleRecheck = (delay, failed) => {
+      clearTimeout(recheck);
+      recheck = setTimeout(async () => {
+        readVoiceStatus();
+        const startedAt = Date.now();
+        const data = await fetchRecommendedModels({ refresh: true, scope: REFRESH_SCOPE.minds });
+        if (data) {
+          noteZdrRead(data.routing, startedAt);
+          setSettings((prev) => {
+            const merged = mergeRecommendedModels(prev, data, { keepOrder: true });
+            return merged && !mergeChangesNothing(prev, merged) ? { ...prev, ...merged } : prev;
+          });
+          return;
+        }
+        const next = nextZdrRecheck(failed + 1);
+        if (next !== null && zdrLatchRef.current) scheduleRecheck(next, failed + 1);
+      }, delay);
+    };
     const unsubscribe = onZdrRefusal((failure) => {
       setZdrLatch(latchZdr(zdrScopeRef.current, Date.now()));
       setVoiceZdrOff(true);
@@ -2300,14 +2325,13 @@ function AppCore() {
         endCallForZdr(zdrRefusalNotice(failure, i18n.t('voiceCall.endedZdr', { ns: 'chat' })));
       }
       refetch();
-      clearTimeout(recheck);
-      recheck = setTimeout(reread, ZDR_RECHECK_MS);
+      scheduleRecheck(ZDR_RECHECK_MS, 0);
     });
     return () => {
       unsubscribe();
       clearTimeout(recheck);
     };
-  }, [refreshMindsModels, readVoiceStatus, endCallForZdr]);
+  }, [refreshMindsModels, readVoiceStatus, endCallForZdr, noteZdrRead]);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2826,14 +2850,16 @@ function AppCore() {
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
+    const settingsAskedAt = Date.now();
     fetchSettings().then((data) => {
       if (data && typeof data === 'object') {
+        noteZdrRead(data.routing, settingsAskedAt);
         setSettings((prev) => ({ ...prev, ...data }));
         setSettingsLoaded(true);
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript, noteZdrRead]);
 
   useEffect(() => {
     refreshData();
@@ -2926,16 +2952,18 @@ function AppCore() {
   }, []);
 
   const saveSettings = useCallback(async (patch) => {
+    const savedAt = Date.now();
     const result = await updateSettings(patch);
     // Only acknowledged writes or a successful canonical read enter App state.
     // Drafts and failed-read fallback values never become committed settings.
+    noteZdrRead(result.settings?.routing, savedAt);
     setSettings((prev) => ({ ...prev, ...(result.settings || result.committedPatch) }));
     fetchHealth().then((h) => {
       setHealth(h);
       setServerOnline(h.status === 'ok');
     });
     return result;
-  }, []);
+  }, [noteZdrRead]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -4055,7 +4083,10 @@ function AppCore() {
   }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
   // Voice for this account and org: served, settings don't report ZDR, and no ZDR refusal holds it off.
-  useEffect(() => { zdrScopeRef.current = codeSkillScopeKey; }, [codeSkillScopeKey]);
+  useEffect(() => {
+    zdrScopeRef.current = codeSkillScopeKey;
+    setZdrLatch((latch) => bindZdrLatch(latch, codeSkillScopeKey));
+  }, [codeSkillScopeKey]);
   const zdrLatched = zdrLatchHolds(zdrLatch, codeSkillScopeKey);
   const voiceOn = voiceServed(voiceAvailable, settings.routing) && !zdrLatched;
   voicePrefsSeenRef.current = { voiceCall, voiceAvailable: voiceOn };

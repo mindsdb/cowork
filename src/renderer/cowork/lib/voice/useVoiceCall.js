@@ -494,7 +494,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
         }
       };
       peer.addEventListener('track', (e) => {
-        if (mine.abandoned) return;
+        if (mine.abandoned || mine.cutOff) return;
         const voice = new MediaStream([e.track]);
         audio.srcObject = voice;
         audio.play().catch(() => {});

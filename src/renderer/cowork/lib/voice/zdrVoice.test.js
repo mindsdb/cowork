@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ZDR_CACHE_MS, isVoiceZdrOff, isZdrRefusal, latchZdr, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, releaseZdrLatch,
+  ZDR_CACHE_MS, ZDR_RECHECK_RETRY_MS, ZDR_RECHECK_TRIES, bindZdrLatch, isVoiceZdrOff, isZdrRefusal, latchZdr, nextZdrRecheck, noteZdrRefusal, onVoiceZdrOff, onZdrRefusal, oncePerGap, releaseZdrLatch,
   setVoiceZdrOff, voiceServed, zdrEndsCall, zdrKnownOn, zdrLatchHolds, zdrRefusalNotice,
 } from './zdrVoice';
 
@@ -90,6 +90,7 @@ describe('zdrRefusalNotice', () => {
 describe('the ZDR latch', () => {
   const latch = latchZdr('u1:org1', 1000);
   const off = { mode: 'jev', zdr: false, zdrState: 'off' };
+  const later = 1000 + ZDR_CACHE_MS;
 
   it('holds for the account and org that was refused, not after a switch', () => {
     expect(zdrLatchHolds(latch, 'u1:org1')).toBe(true);
@@ -98,23 +99,46 @@ describe('the ZDR latch', () => {
     expect(zdrLatchHolds(null, 'u1:org1')).toBe(false);
   });
 
+  it('made before the account loads, holds for the first account that does', () => {
+    const early = latchZdr('signed-out', 1000);
+    expect(latchZdr(null, 1000).scope).toBeNull();
+    expect(zdrLatchHolds(early, 'signed-out')).toBe(true);
+    expect(bindZdrLatch(early, 'signed-out')).toBe(early);
+    const bound = bindZdrLatch(early, 'u1:org1');
+    expect(bound).toEqual({ scope: 'u1:org1', refusedAt: 1000 });
+    expect(zdrLatchHolds(bound, 'u1:org2')).toBe(false);
+    expect(bindZdrLatch(latch, 'u2:org9')).toBe(latch);
+  });
+
   it('keeps holding through a stale read that says off', () => {
-    expect(releaseZdrLatch(latch, off, 1500)).toBe(latch);
-    expect(releaseZdrLatch(latch, off, 1000 + ZDR_CACHE_MS - 1)).toBe(latch);
+    expect(releaseZdrLatch(latch, off, 1500, 'u1:org1')).toBe(latch);
+    expect(releaseZdrLatch(latch, off, later - 1, 'u1:org1')).toBe(latch);
   });
 
-  it('lets go once a read started after the cache expired says off', () => {
-    expect(releaseZdrLatch(latch, off, 1000 + ZDR_CACHE_MS)).toBeNull();
-    expect(releaseZdrLatch(latch, { mode: 'jev', zdr: false }, 1000 + ZDR_CACHE_MS)).toBeNull();
+  it('lets go once a read started after the cache expired says off, or names no ZDR', () => {
+    expect(releaseZdrLatch(latch, off, later, 'u1:org1')).toBeNull();
+    expect(releaseZdrLatch(latch, { mode: 'jev', zdr: false }, later, 'u1:org1')).toBeNull();
+    expect(releaseZdrLatch(latch, { mode: 'jev' }, later, 'u1:org1')).toBeNull();
   });
 
-  it('keeps holding while a fresh read says on, unreadable, or nothing', () => {
-    const later = 1000 + ZDR_CACHE_MS;
-    expect(releaseZdrLatch(latch, { zdr: true, zdrState: 'on' }, later)).toBe(latch);
-    expect(releaseZdrLatch(latch, { zdr: true, zdrState: 'unknown' }, later)).toBe(latch);
-    expect(releaseZdrLatch(latch, { mode: 'jev' }, later)).toBe(latch);
-    expect(releaseZdrLatch(latch, null, later)).toBe(latch);
-    expect(releaseZdrLatch(null, off, later)).toBeNull();
+  it('lets go as soon as any read knows ZDR is on: settings hide voice from there', () => {
+    expect(releaseZdrLatch(latch, { zdr: true, zdrState: 'on' }, 1500, 'u1:org1')).toBeNull();
+    expect(releaseZdrLatch(latch, { zdr: true }, 1500, 'u1:org1')).toBeNull();
+  });
+
+  it('keeps holding on an unreadable state, no routing, or another account', () => {
+    expect(releaseZdrLatch(latch, { zdr: true, zdrState: 'unknown' }, later, 'u1:org1')).toBe(latch);
+    expect(releaseZdrLatch(latch, null, later, 'u1:org1')).toBe(latch);
+    expect(releaseZdrLatch(latch, off, later, 'u2:org2')).toBe(latch);
+    expect(releaseZdrLatch(null, off, later, 'u1:org1')).toBeNull();
+  });
+});
+
+describe('nextZdrRecheck', () => {
+  it('tries again a little later each time, a few times', () => {
+    expect(nextZdrRecheck(1)).toBe(ZDR_RECHECK_RETRY_MS);
+    expect(nextZdrRecheck(2)).toBe(2 * ZDR_RECHECK_RETRY_MS);
+    expect(nextZdrRecheck(ZDR_RECHECK_TRIES)).toBeNull();
   });
 });
 
