@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import i18n, { changeLocale } from '../../lib/i18n';
 import {
   deriveComposerWarning,
   deriveUsageWarning,
@@ -109,6 +110,32 @@ describe('formatting', () => {
     it('says nothing when there is nothing usable to quote', () => {
       expect(formatResetTime('nope', NOW)).toBeNull();
       expect(formatResetTime(null, NOW)).toBeNull();
+    });
+
+    // Spanish and Italian put the hour's article right before the value
+    // ("hasta las {time}"), so another day's date goes after the time.
+    describe('in other languages', () => {
+      const sentence = (key, time) => i18n.t(`messages.usage.${key}`, { ns: 'projects', time });
+      afterEach(async () => { await changeLocale('en'); });
+
+      it('puts the time first in Spanish, so "a las" reads before an hour', async () => {
+        await changeLocale('es');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Más disponible a las 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Más disponible a las 14:15 del 15 sept.');
+      });
+
+      it('puts the time first in Italian, so "alle" reads before an hour', async () => {
+        await changeLocale('it');
+        expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15 del 15 set.');
+      });
+
+      it('keeps the date first in the other languages', async () => {
+        await changeLocale('de');
+        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('15. Sept., 14:15');
+        await changeLocale('fr');
+        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('15 sept., 14:15');
+      });
     });
 
     // At TZ=UTC a same-UTC-day test and a same-local-day test agree. West of
