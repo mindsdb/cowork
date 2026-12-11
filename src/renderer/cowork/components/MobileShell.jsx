@@ -70,7 +70,7 @@ const SECTIONS = [
 ];
 
 function titleForRoute(t, route, { selectedProject, currentTask } = {}) {
-  if (route === 'home') return selectedProject?.name ? t('mobile.titles.newTaskIn', { project: projectLabel(selectedProject) }) : t('sidebar.newTask');
+  if (route === 'home') return selectedProject?.name ? projectLabel(selectedProject) : t('sidebar.newTask');
   if (route === 'task') return currentTask?.title || t('mobile.titles.conversation');
   if (route === 'projects') return projectLabel(selectedProject) || t('sidebar.nav.projects');
   if (route === 'scheduled' || route === 'schedule-detail') return t('mobile.titles.scheduled');
@@ -146,6 +146,7 @@ export default function MobileShell({
   route,
   currentTask,
   selectedProject,
+  renderHomeProjectPicker,
   tasks,
   projects,
   scheduled,
@@ -162,13 +163,6 @@ export default function MobileShell({
   navLogo = null,        // Settings → Appearance → Sidebar logo override
   navLogoWide = false,   // the org's wordmark logo, not a square icon
   navTitleHidden = false, // the org chose logo only: no title, not even the product name
-  // Top-bar theme toggle, opposite the hamburger — the desktop
-  // floating-toggle-row has no room on mobile, and the coding-mode toggle
-  // that sits beside it there is dropped entirely rather than given a
-  // second spot here.
-  theme = 'dark',
-  showThemeToggle = true,
-  onToggleTheme,
   // The voice call icon beside the browser's ({label, onClick, live,
   // disabled}, as the composer's voiceCall); null hides it.
   callShortcut = null,
@@ -298,7 +292,8 @@ export default function MobileShell({
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
   // Also hidden while typing (see `typing`).
-  const showFab = !typing && !['home', 'task', 'settings', 'artifacts'].includes(route);
+  const projectComposer = route === 'projects' && Boolean(selectedProject);
+  const showFab = !typing && !projectComposer && !['home', 'task', 'settings', 'artifacts'].includes(route);
   // With credits for voice, the round button is the call's (ENG-4923): New
   // task stays in the drawer, and the top bar drops its own call button.
   const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
@@ -323,33 +318,20 @@ export default function MobileShell({
         {/* Top-bar "+" removed — the FAB is now the universal create
             entry, so two affordances would just duplicate each other. */}
         {onShowBrowser && (
-          <button type="button" className="mshell__theme-toggle mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
+          <button type="button" className="mshell__header-action mshell__browser" aria-label={t('shortcuts.showBrowser')} onClick={onShowBrowser}>
             {Ico.globe(16)}
           </button>
         )}
         {callShortcut && !fabCall && (
           <button
             type="button"
-            className={`mshell__theme-toggle mshell__call${route === 'home' ? ' mshell__call--home' : ''}${callShortcut.live ? ' is-live' : ''}`}
+            className={`mshell__header-action mshell__call${callShortcut.live ? ' is-live' : ''}`}
             aria-label={callShortcut.label}
             aria-disabled={callShortcut.disabled || undefined}
             onClick={callShortcut.disabled ? undefined : callShortcut.onClick}
           >
-            {Ico.voice(16)}
-            {route === 'home' && <span>{callShortcut.label}</span>}
+            {Ico.voice(20)}
           </button>
-        )}
-        {showThemeToggle ? (
-          <button
-            type="button"
-            className="mshell__theme-toggle"
-            aria-label={theme === 'dark' ? t('mobile.switchToLight') : t('mobile.switchToDark')}
-            onClick={onToggleTheme}
-          >
-            {theme === 'dark' ? Ico.sun(16) : Ico.moon(16)}
-          </button>
-        ) : (
-          <span className="mshell__top-spacer" aria-hidden="true" />
         )}
       </header>
 
@@ -451,6 +433,7 @@ export default function MobileShell({
         </div>
 
         <nav className="mshell__drawer-body">
+          {drawerOpen && renderHomeProjectPicker && <div className="px-3 py-2">{renderHomeProjectPicker(closeDrawer)}</div>}
           {/* Wrapped in mshell-accordion so the row divider is a full-width,
               square border-bottom (matching the section rows) — a border on
               the rounded row button itself curved oddly at the corners. */}

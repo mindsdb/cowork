@@ -105,7 +105,7 @@ describe('the round button (ENG-4923)', () => {
   it('keeps Voice in the Home header and creation inside the drawer', () => {
     const onNewProject = vi.fn();
     render(<MobileShell {...baseProps} callShortcut={call} callPays onNewProject={onNewProject}>content</MobileShell>);
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Call Anton' })).toHaveTextContent('Call Anton');
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Call Anton' })).not.toHaveTextContent('Call Anton');
     expect(document.querySelector('.mshell__fab')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
@@ -121,6 +121,22 @@ describe('the round button (ENG-4923)', () => {
     fireEvent.click(buttons[0]);
     expect(call.onClick).toHaveBeenCalledOnce();
     expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
+  });
+
+  it('keeps Voice in the project detail header before, during, and after editing', () => {
+    render(
+      <MobileShell {...baseProps} route="projects" selectedProject={{ name: 'General' }} callShortcut={call} callPays>
+        <textarea aria-label="Message" />
+      </MobileShell>,
+    );
+    const header = within(screen.getByRole('banner'));
+    const field = screen.getByRole('textbox');
+    const voice = header.getByRole('button', { name: call.label });
+    act(() => field.focus());
+    expect(header.getByRole('button', { name: call.label })).toBe(voice);
+    act(() => field.blur());
+    expect(header.getByRole('button', { name: call.label })).toBe(voice);
+    expect(document.querySelector('.mshell__fab')).toBeNull();
   });
 
   // ENG-5288: with the keyboard up, the button sat on the composer's Send.

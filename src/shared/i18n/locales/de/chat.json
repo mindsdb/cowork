@@ -704,6 +704,8 @@
       "placeholder": "Wählen Sie ein Beispiel oder beschreiben Sie Ihre eigene Aufgabe"
     },
     "samplePrompts": "Beispiel-Prompts",
+    "startNew": "Etwas Neues starten",
+    "allActions": "Alle Aktionen",
     "pillsAriaLabel": "Aufgabentypen",
     "own-work": {
       "chipLabel": "Ihre Arbeit",

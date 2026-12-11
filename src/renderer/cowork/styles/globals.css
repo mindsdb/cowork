@@ -2904,11 +2904,12 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 
 .mshell__top {
   flex: 0 0 auto;
-  height: 52px;
+  height: 56px;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 0 8px;
+  padding-inline-end: 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--border-subtle);
   position: relative;
@@ -2926,13 +2927,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   padding: 0 4px;
 }
 
-/* Mirrors the hamburger's 40px footprint on the right side when the theme
-   control is unavailable. */
-.mshell__top-spacer { display: inline-block; width: 40px; height: 40px; }
-
-/* Theme toggle — same 40px footprint as the hamburger it mirrors, opposite
-   corner of the top bar. */
-.mshell__theme-toggle {
+.mshell__header-action {
   width: 40px;
   height: 40px;
   border-radius: var(--r-lg);
@@ -2947,20 +2942,14 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-hover) ease;
 }
-.mshell__theme-toggle:active { background: var(--surface-2); }
-/* The voice call button beside it: accent while a call runs. */
-.mshell__call--home {
-  width: auto;
-  max-width: 45%;
+.mshell__header-action:active { background: var(--surface-2); }
+.mshell__call {
+  flex: 0 0 44px;
+  width: 44px;
   height: 44px;
-  padding-inline: 12px;
-  gap: 6px;
-  border-radius: var(--r-pill, 999px);
+  border-radius: 50%;
   background: var(--accent-bg);
-  font: 500 0.875rem/1.25rem var(--font-body);
 }
-.mshell__call--home svg { flex: none; }
-.mshell__call--home span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mshell__call.is-live { color: var(--accent); }
 .mshell__call[aria-disabled="true"] { opacity: 0.45; }
 
@@ -3638,22 +3627,33 @@ body[data-theme="dark"] .mshell__drawer-title {
   .mshell [data-home-page] .composer-input-shell,
   .mshell .chat-floating-composer .composer-input-shell { --composer-font-size: 16px; }
   .mshell [data-home-page] .composer-textarea { min-height: 44px; }
-  .mshell [data-home-page] .task-mode-pills {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
-    overflow-x: auto;
-    margin-top: 8px;
-    padding-block: 3px;
-    scroll-snap-type: x proximity;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
+  .mshell [data-mobile-compose] { padding-top: 12px; overflow: hidden; }
+  .mshell [data-mobile-grid] .home-greeting-row { display: none; }
+  .mshell [data-mobile-compose] .home-greeting-row { flex: none; min-height: 0; }
+  .mshell [data-mobile-compose] .home-compose-area { flex: 1; min-height: 0; }
+  .mshell [data-mobile-compose] .home-suggestions {
+    order: -1;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 4px 12px;
   }
-  .mshell [data-home-page] .task-mode-pills button {
-    flex: none;
-    min-height: 44px;
-    white-space: nowrap;
-    scroll-snap-align: start;
+  .mobile-home-actions { width: 100%; margin-block: auto; }
+  .mobile-home-actions h1 { font: 550 1.65rem/1.2 var(--font-body); letter-spacing: -.035em; margin: 12px 0 18px; }
+  .mobile-home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .mobile-home-grid button, .mobile-home-action-list button, .mobile-home-all {
+    display: flex; gap: 8px; color: var(--ink); font: 500 .875rem/1.3 var(--font-body);
+    background: transparent; border: 0; cursor: pointer; text-align: start;
   }
+  .mobile-home-grid button {
+    min-height: 78px; padding: 12px; align-items: flex-start; justify-content: space-between;
+    flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  }
+  .mobile-home-all, .mobile-home-action-list button { min-height: 44px; align-items: center; }
+  .mobile-home-all { padding: 0; color: var(--ink-2); }
+  .mobile-home-action-list button { width: 100%; padding: 10px 4px; gap: 12px; }
+  .mobile-home-action-list button + button { border-top: 1px solid var(--line); }
+  .mshell [data-home-page] .meta-row:empty { display: none; }
   .mobile-chat-header:empty { display: none; }
   .mobile-chat-header:not(:empty) { flex: 1; min-width: 0; }
   .mobile-chat-header:not(:empty) + .mshell__title { display: none; }
