@@ -69,7 +69,11 @@ vi.mock('../../lib/artifactCheck', async (importOriginal) => ({
   ...(await importOriginal()),
   answerArtifactCheck,
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/artifactWorkspaceApi', () => workspaceApi);
 vi.mock('../../../platform/host', () => ({

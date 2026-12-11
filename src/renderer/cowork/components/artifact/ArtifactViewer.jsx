@@ -36,7 +36,9 @@ import {
   createDraftLink,
   loadArtifactDraftText,
   loadArtifactRevisions,
+  renameArtifact,
 } from '../../lib/artifactWorkspaceApi';
+import { noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
 import { threadImageFiles } from '../../lib/commentImages';
 import { isOpenThread } from '../../lib/commentsReducer';
 import { commentFixMessage } from '../../lib/commentFixRequest';
@@ -303,6 +305,39 @@ export function ArtifactViewer({
   artifactRef.current = artifact;
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  // A name shown before the lists catch up — a rename here or one made
+  // elsewhere — for this artifact and the title its props had then. A new
+  // title in props (the lists caught up) or another artifact drops it.
+  const [renamed, setRenamed] = useState(null); // { id, base, title }
+  const [renameNotice, setRenameNotice] = useState(null); // { id, kind, ... }
+  const viewerId = artifactIdentity(artifact);
+  const shownTitle = renamed && renamed.id === viewerId && renamed.base === (artifact?.title ?? null)
+    ? renamed.title : null;
+  // Kept across a new title in props, so a Retry stays offered.
+  const notice = renameNotice?.id === viewerId ? renameNotice : null;
+  useEffect(() => onArtifactRenamed(({ id, title: name }) => {
+    if (id && id === artifactIdentity(artifactRef.current)) {
+      setRenamed({ id, base: artifactRef.current?.title ?? null, title: name });
+    }
+  }), []);
+  const handleRename = useCallback(async (name, { retry = false } = {}) => {
+    const current = artifactRef.current;
+    const id = artifactIdentity(current);
+    const base = current?.title ?? null;
+    setRenamed({ id, base, title: name });
+    setRenameNotice(null);
+    try {
+      const result = await renameArtifact(current, name);
+      setRenamed({ id, base, title: result.name });
+      noteArtifactRenamed(id, result.name);
+      if (result.linkTitle === 'failed') setRenameNotice({ id, kind: 'linkFailed', name: result.name });
+      else if (result.linkTitle === 'unsupported') setRenameNotice({ id, kind: 'linkUnsupported' });
+    } catch (err) {
+      // A failed retry leaves the saved name: only the link is behind.
+      if (!retry) setRenamed(null);
+      setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
+    }
+  }, []);
   const reportChange = useCallback((updated) => {
     if (!openRef.current || !isSameArtifact(updated, artifactRef.current)) return;
     onChangeRef.current?.(updated);
@@ -1536,7 +1571,7 @@ export function ArtifactViewer({
 
   if (!open || !artifact) return null;
 
-  const title = artifact.title || artifact.path?.split('/').pop();
+  const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
   const isPublished = !!pub.publishedUrl;
 
   // Open the local file only when the file is actually on this machine
@@ -1941,6 +1976,7 @@ export function ArtifactViewer({
         address={addressModel}
         layout={headerLayout}
         onClose={requestClose}
+        onRename={workspace.capabilities?.canRename && !workspace.comparison ? handleRename : null}
       />
 
       {workspace.currentRevision && (
@@ -1968,6 +2004,20 @@ export function ArtifactViewer({
       )}
       {tabError && (
         <div className="artifact-workspace-notice" role="alert">{tabError}</div>
+      )}
+      {notice && (
+        <div className="artifact-workspace-notice" role="alert">
+          {notice.kind === 'error' && t('viewer.renameFailed', { message: notice.message })}
+          {notice.kind === 'linkUnsupported' && t('viewer.renameLinkUnsupported')}
+          {notice.kind === 'linkFailed' && (
+            <>
+              {t('viewer.renameLinkFailed')}{' '}
+              <button type="button" className="underline" onClick={() => handleRename(notice.name, { retry: true })}>
+                {t('viewer.renameRetry')}
+              </button>
+            </>
+          )}
+        </div>
       )}
       {changedElsewhere && (
         <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>

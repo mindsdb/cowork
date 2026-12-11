@@ -465,7 +465,9 @@
     "reloadPreview": "Reload preview",
     "close": "Close",
     "unsharedChangesHint": "The shared link shows an earlier version. Use Update in Share to publish the changes.",
-    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet"
+    "reviewUnsharedHint": "Review and publish the changes the shared link doesn't show yet",
+    "renameArtifact": "Rename artifact: {title}",
+    "artifactName": "Artifact name"
   },
   "body": {
     "previewWatermark": "Preview",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
     "openLiveApp": "Open the live app",
     "publishedRevisionNote": "Published. The live page now shows revision {number}.",
-    "publishedNote": "Published. The live page is up to date."
+    "publishedNote": "Published. The live page is up to date.",
+    "renameLinkFailed": "Name saved, but the shared link title couldn't be updated.",
+    "renameLinkUnsupported": "Name saved. This publisher keeps the page's own title on the shared link.",
+    "renameRetry": "Retry",
+    "renameFailed": "Couldn't rename the artifact: {message}"
   },
   "artifactsView": {
     "sort": {

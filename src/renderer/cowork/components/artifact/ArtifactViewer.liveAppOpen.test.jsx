@@ -43,6 +43,8 @@ vi.mock('../../api', () => ({
 }));
 vi.mock('../../lib/artifactsStore', () => ({
   deleteArtifactAndSync: vi.fn(async () => undefined),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
 }));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 const createDraftLink = vi.hoisted(() => vi.fn());

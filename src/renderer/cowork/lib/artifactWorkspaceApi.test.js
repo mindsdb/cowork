@@ -15,6 +15,7 @@ import {
   loadArtifactDraftDocument,
   loadArtifactStats,
   loadArtifactStatsViewer,
+  renameArtifact,
   requestArtifactExport,
   setArtifactAccess,
   setArtifactTracking,
@@ -599,5 +600,25 @@ describe('undoQuickEdit', () => {
       status: 409, detail: { reason: 'files_changed', paths: ['app.js'] },
     });
     expect(JSON.parse(authFetch.mock.calls[0][1].body)).toEqual({ expectedRevisionId: null });
+  });
+});
+
+describe('renameArtifact', () => {
+  afterEach(() => { authFetch.mockReset(); });
+
+  it('renames through PATCH on the workspace route', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ name: 'New', linkTitle: 'updated' }), { status: 200 }));
+    const result = await renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, 'New');
+    expect(result).toEqual({ name: 'New', linkTitle: 'updated' });
+    const [url, init] = authFetch.mock.calls.at(-1);
+    expect(url).toMatch(/\/artifacts\/workspace\/p1\/aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa$/);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ name: 'New' });
+  });
+
+  it('turns a 422 detail into the error text', async () => {
+    authFetch.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "The name can't be empty." }), { status: 422 }));
+    await expect(renameArtifact({ id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa', projectId: 'p1' }, ' '))
+      .rejects.toThrow("The name can't be empty.");
   });
 });

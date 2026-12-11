@@ -465,7 +465,9 @@
     "reloadPreview": "Ricarica anteprima",
     "close": "Chiudi",
     "unsharedChangesHint": "Il link condiviso mostra una versione precedente. Usa Aggiorna in Condividi per pubblicare le modifiche.",
-    "reviewUnsharedHint": "Rivedi e pubblica le modifiche che il link condiviso non mostra ancora"
+    "reviewUnsharedHint": "Rivedi e pubblica le modifiche che il link condiviso non mostra ancora",
+    "renameArtifact": "Rinomina artefatto: {title}",
+    "artifactName": "Nome dell'artefatto"
   },
   "body": {
     "previewWatermark": "Anteprima",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "Questa anteprima mostra l’app con i dati con cui è stata creata.",
     "openLiveApp": "Apri l’app in tempo reale",
     "publishedRevisionNote": "Pubblicato. La pagina online ora mostra la revisione {number}.",
-    "publishedNote": "Pubblicato. La pagina online è aggiornata."
+    "publishedNote": "Pubblicato. La pagina online è aggiornata.",
+    "renameLinkFailed": "Nome salvato, ma non è stato possibile aggiornare il titolo del link condiviso.",
+    "renameLinkUnsupported": "Nome salvato. Questo servizio di pubblicazione mantiene il titolo originale della pagina sul link condiviso.",
+    "renameRetry": "Riprova",
+    "renameFailed": "Impossibile rinominare l'artefatto: {message}"
   },
   "artifactsView": {
     "sort": {

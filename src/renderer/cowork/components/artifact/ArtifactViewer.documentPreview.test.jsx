@@ -46,7 +46,11 @@ vi.mock('../../api', () => ({
   unpublishArtifact: vi.fn(),
   artifactServeUrl: () => '',
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', () => ({
+  deleteArtifactAndSync: vi.fn(),
+  noteArtifactRenamed: vi.fn(),
+  onArtifactRenamed: () => () => {},
+}));
 vi.mock('../../lib/artifactDownload', () => ({ downloadArtifactFile: vi.fn(async () => true) }));
 vi.mock('../../lib/authenticatedResource', () => ({ fetchAuthenticatedResponse: vi.fn() }));
 vi.mock('../../lib/artifactWorkspaceApi', () => ({

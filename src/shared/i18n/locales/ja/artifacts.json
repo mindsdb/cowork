@@ -465,7 +465,9 @@
     "reloadPreview": "プレビューを再読み込み",
     "close": "閉じる",
     "unsharedChangesHint": "共有リンクには以前のバージョンが表示されています。変更を公開するには、［共有］の［更新］を使ってください。",
-    "reviewUnsharedHint": "共有リンクにまだ反映されていない変更を確認して公開します"
+    "reviewUnsharedHint": "共有リンクにまだ反映されていない変更を確認して公開します",
+    "renameArtifact": "アーティファクトの名前を変更: {title}",
+    "artifactName": "アーティファクト名"
   },
   "body": {
     "previewWatermark": "プレビュー",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "このプレビューは、作成時のデータでアプリを表示しています。",
     "openLiveApp": "ライブのアプリを開く",
     "publishedRevisionNote": "公開しました。公開ページはリビジョン {number} になりました。",
-    "publishedNote": "公開しました。公開ページは最新です。"
+    "publishedNote": "公開しました。公開ページは最新です。",
+    "renameLinkFailed": "名前を保存しましたが、共有リンクのタイトルを更新できませんでした。",
+    "renameLinkUnsupported": "名前を保存しました。この公開先では、共有リンクにページ自体のタイトルが使われます。",
+    "renameRetry": "再試行",
+    "renameFailed": "アーティファクトの名前を変更できませんでした: {message}"
   },
   "artifactsView": {
     "sort": {

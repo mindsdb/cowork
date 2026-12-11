@@ -465,7 +465,9 @@
     "reloadPreview": "Recargar vista previa",
     "close": "Cerrar",
     "unsharedChangesHint": "El enlace compartido muestra una versión anterior. Usa Actualizar en Compartir para publicar los cambios.",
-    "reviewUnsharedHint": "Revisa y publica los cambios que el enlace compartido aún no muestra"
+    "reviewUnsharedHint": "Revisa y publica los cambios que el enlace compartido aún no muestra",
+    "renameArtifact": "Cambiar el nombre del artefacto: {title}",
+    "artifactName": "Nombre del artefacto"
   },
   "body": {
     "previewWatermark": "Vista previa",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "Esta vista previa muestra la app con los datos con los que se creó.",
     "openLiveApp": "Abrir la app en vivo",
     "publishedRevisionNote": "Publicado. La página en vivo ya muestra la revisión {number}.",
-    "publishedNote": "Publicado. La página en vivo está al día."
+    "publishedNote": "Publicado. La página en vivo está al día.",
+    "renameLinkFailed": "Nombre guardado, pero no se pudo actualizar el título del enlace compartido.",
+    "renameLinkUnsupported": "Nombre guardado. Este publicador mantiene el título propio de la página en el enlace compartido.",
+    "renameRetry": "Reintentar",
+    "renameFailed": "No se pudo cambiar el nombre del artefacto: {message}"
   },
   "artifactsView": {
     "sort": {

@@ -20,6 +20,7 @@ import { reportCopyWarningAnswered, reportDownloaded, reportLinkCopied, shareSna
 import { copyNeedsWarning } from './publish/sharePanel';
 import { COPY_WARNING_CHOICE } from './publish/OwnerOnlyCopyWarning';
 import { useTranslation } from '../../../lib/i18n';
+import EditableHeaderTitle from '../EditableHeaderTitle';
 
 export function ArtifactViewerHeader({
   title,
@@ -36,6 +37,7 @@ export function ArtifactViewerHeader({
   // onToggle(name) }`. Absent on surfaces without it.
   layout = null,
   onClose,
+  onRename = null,
 }) {
   const { t } = useTranslation('artifacts');
   const orgMode = useOrgMode();
@@ -117,16 +119,33 @@ export function ArtifactViewerHeader({
     }}>
       {/* Left — artifact title. */}
       <div className="artifact-viewer-title-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
-        <div
-          id="artifact-viewer-title"
-          className="s-h3"
-          title={title}
-          style={{
-            color: 'var(--ink)',
-            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-            minWidth: 0, paddingRight: 12,
-          }}
-        >{title}</div>
+        {onRename ? (
+          <>
+            {/* The dialog's name stays the artifact's name, not "Rename …". */}
+            <span id="artifact-viewer-title" className="sr-only">{title}</span>
+            <EditableHeaderTitle
+              title={title}
+              onRename={onRename}
+              renameLabel={t('header.renameArtifact', { title })}
+              fieldLabel={t('header.artifactName')}
+              maxLength={200}
+              className="s-h3 artifact-viewer-title"
+              editableClassName="artifact-viewer-title--editable"
+              inputClassName="artifact-viewer-title-input"
+            />
+          </>
+        ) : (
+          <div
+            id="artifact-viewer-title"
+            className="s-h3"
+            title={title}
+            style={{
+              color: 'var(--ink)',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+              minWidth: 0, paddingRight: 12,
+            }}
+          >{title}</div>
+        )}
         {/* The owner's name, "Another member" or "Unknown owner" (ENG-2979,
             ENG-4455). Renders nothing for
             the viewer's own artifact. A direct flex child of this zone
