@@ -70,7 +70,6 @@
     "openInSplit": "분할 보기로 열기"
   },
   "workItems": "작업 항목",
-  "capture": "할 일 기록 (C)",
   "groups": {
     "needsYou": "응답 필요",
     "inProgress": "진행 중",
@@ -103,8 +102,7 @@
     "todo": "할 일",
     "done": "완료",
     "dropped": "폐기됨",
-    "combined": "통합됨",
-    "inProgressWaitingFor": "진행 중 · 터미널에서 {time} 대기 중"
+    "combined": "통합됨"
   },
   "time": {
     "minutes": "{count}분",

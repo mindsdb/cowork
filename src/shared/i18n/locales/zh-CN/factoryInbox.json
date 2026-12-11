@@ -70,7 +70,6 @@
     "openInSplit": "在拆分视图中打开"
   },
   "workItems": "工作项",
-  "capture": "记录待办事项 (C)",
   "groups": {
     "needsYou": "需要你处理",
     "inProgress": "进行中",
@@ -103,8 +102,7 @@
     "todo": "待办事项",
     "done": "已完成",
     "dropped": "已放弃",
-    "combined": "已并入",
-    "inProgressWaitingFor": "进行中 · 已在终端中等待 {time}"
+    "combined": "已并入"
   },
   "time": {
     "minutes": "{count} 分钟",

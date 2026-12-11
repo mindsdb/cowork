@@ -70,7 +70,6 @@
     "openInSplit": "Abrir en vista dividida"
   },
   "workItems": "Elementos de trabajo",
-  "capture": "Capturar un pendiente (C)",
   "groups": {
     "needsYou": "Te necesitan",
     "inProgress": "En curso",
@@ -103,8 +102,7 @@
     "todo": "Pendiente",
     "done": "Hecho",
     "dropped": "Descartado",
-    "combined": "Combinado",
-    "inProgressWaitingFor": "En curso · esperando en su terminal {time}"
+    "combined": "Combinado"
   },
   "time": {
     "minutes": "{count} min",
