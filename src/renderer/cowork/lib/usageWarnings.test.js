@@ -112,8 +112,9 @@ describe('formatting', () => {
       expect(formatResetTime(null, NOW)).toBeNull();
     });
 
-    // Spanish and Italian put the hour's article right before the value
-    // ("hasta las {time}"), so another day's date goes after the time.
+    // Spanish, Italian, Portuguese, French and German put the hour's article or
+    // "at" right before the value ("hasta las {time}"), so another day's date
+    // goes after the time.
     describe('in other languages', () => {
       const sentence = (key, time) => i18n.t(`messages.usage.${key}`, { ns: 'projects', time });
       afterEach(async () => { await changeLocale('en'); });
@@ -121,20 +122,27 @@ describe('formatting', () => {
       it('puts the time first in Spanish, so "a las" reads before an hour', async () => {
         await changeLocale('es');
         expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Más disponible a las 14:15.');
-        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Más disponible a las 14:15 del 15 sept.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Más disponible a las 14:15 del 15 de septiembre.');
       });
 
       it('puts the time first in Italian, so "alle" reads before an hour', async () => {
         await changeLocale('it');
         expect(sentence('resetsAt', formatResetTime('2026-09-14T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15.');
-        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15 del 15 set.');
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe('Altro disponibile alle 14:15 del 15 settembre.');
       });
 
-      it('keeps the date first in the other languages', async () => {
-        await changeLocale('de');
-        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('15. Sept., 14:15');
-        await changeLocale('fr');
-        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('15 sept., 14:15');
+      it.each([
+        ['pt-BR', 'Mais disponível às 14:15 do dia 15 de setembro.'],
+        ['fr', 'Plus disponible à 14:15 le 15 septembre.'],
+        ['de', 'Mehr verfügbar um 14:15 am 15. September.'],
+      ])('puts the time first in %s too, whose "at" also carries the hour', async (locale, expected) => {
+        await changeLocale(locale);
+        expect(sentence('resetsAt', formatResetTime('2026-09-15T14:15:00Z', NOW))).toBe(expected);
+      });
+
+      it('keeps the date first where the particle follows the time', async () => {
+        await changeLocale('ja');
+        expect(formatResetTime('2026-09-15T14:15:00Z', NOW)).toBe('9月15日, 14:15');
       });
     });
 

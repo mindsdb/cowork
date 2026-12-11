@@ -189,9 +189,13 @@ export function formatResetTime(iso, now = new Date()) {
     && d.getMonth() === now.getMonth()
     && d.getDate() === now.getDate();
   if (sameLocalDay) return time;
-  // The order is translated: Spanish and Italian messages put the hour's article
-  // right before the value ("hasta las {time}"), so the time has to come first.
-  return tr('resetDateTime', { date: d.toLocaleDateString(dateLocale(), { month: 'short', day: 'numeric' }), time });
+  // The order is translated: where messages put the hour's article or "at" right
+  // before the value ("hasta las {time}", "às {time}"), the time comes first. A
+  // date that then ends the phrase spells the month out, since an abbreviation's
+  // period ("dez.") would run into the sentence's own.
+  const dateLast = tr('resetDateTime', { date: '\u0001', time: '' }).endsWith('\u0001');
+  const date = d.toLocaleDateString(dateLocale(), { month: dateLast ? 'long' : 'short', day: 'numeric' });
+  return tr('resetDateTime', { date, time });
 }
 
 // `available`: a free pick can run on the free tokens right now. -1 is auth's
