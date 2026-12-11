@@ -329,8 +329,11 @@
       "noFacts": "Aucun fait pour l’instant.",
       "remove": "Retirer",
       "removeFailed": "Impossible de retirer ce fait. Réessayez.",
+      "removeLessonFailed": "Impossible de retirer cette leçon. Réessayez.",
       "outside": "Ajouté en dehors de {product}",
-      "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts."
+      "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts.",
+      "savedAutomatically": "Enregistré automatiquement",
+      "autopilotLessons": "Leçons enregistrées automatiquement"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

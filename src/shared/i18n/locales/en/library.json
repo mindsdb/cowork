@@ -329,8 +329,11 @@
       "noFacts": "No facts yet.",
       "remove": "Remove",
       "removeFailed": "Could not remove this fact. Try again.",
+      "removeLessonFailed": "Could not remove this lesson. Try again.",
       "outside": "Added outside {product}",
-      "loadFailed": "Could not load what agents learned about your repositories."
+      "loadFailed": "Could not load what agents learned about your repositories.",
+      "savedAutomatically": "Saved automatically",
+      "autopilotLessons": "Lessons saved automatically"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",

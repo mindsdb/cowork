@@ -785,18 +785,26 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* Memories reads the whole repository list at once, so one fact it refuses
      hides every repository. A line written into a facts file outside Cowork
-     has no record behind it, and the sidecar sends it with no time. */
-  it.skipIf(!sidecar)("parses the paired sidecar's repository facts, a line added outside Cowork among them", () => {
+     has no record behind it, and the sidecar sends it with no time. A
+     project's lessons Autopilot saved ride the same answer. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts and Autopilot lessons, a line added outside Cowork among them", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'from cowork.factory.repository_facts import RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'from cowork.factory.repository_facts import ProjectLessons, RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
       'saved = RepositoryFactSource(agent="build-1", work_item_id="wi_1", work_item_title="Fix the parser", session_id="s-1",',
       '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
       'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
       '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
       'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
-      '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[])]).model_dump_json())',
+      '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[])],',
+      '    projects=[ProjectLessons(project_id="6f1c2e3a-0000-4000-8000-000000000001", version=4, lessons=[RepositoryFact(',
+      '        id="c" * 64, text="The retry tests need the fake clock.",',
+      '        source=saved.model_copy(update={"command": None, "saved_by": "automatically"}))])]).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [svc, billing] = parseRepositoryMemory(JSON.parse(output));
+    const { repositories: [svc, billing], projects } = parseRepositoryMemory(JSON.parse(output));
+    expect(projects).toEqual([{ project_id: '6f1c2e3a-0000-4000-8000-000000000001', version: 4, lessons: [{
+      id: 'c'.repeat(64), text: 'The retry tests need the fake clock.', source: { agent: 'build-1', work_item_id: 'wi_1',
+        work_item_title: 'Fix the parser', session_id: 's-1', at: '2026-12-11T00:00:00Z', command: null, saved_by: 'automatically' },
+    }] }]);
     expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
     expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
       at: null, command: null, saved_by: 'outside' });

@@ -329,8 +329,11 @@
       "noFacts": "Ancora nessun fatto.",
       "remove": "Rimuovi",
       "removeFailed": "Impossibile rimuovere questo fatto. Riprova.",
+      "removeLessonFailed": "Impossibile rimuovere questa lezione. Riprova.",
       "outside": "Aggiunto fuori da {product}",
-      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository."
+      "loadFailed": "Impossibile caricare ciò che gli agenti hanno imparato sui tuoi repository.",
+      "savedAutomatically": "Salvato automaticamente",
+      "autopilotLessons": "Lezioni salvate automaticamente"
     },
     "readOnly": {
       "deployment": "Sola lettura. Il tuo operatore imposta queste regole per tutti e ogni risposta le rispetta.",

@@ -9,7 +9,11 @@ const api = vi.hoisted(() => ({
   deleteMemory: vi.fn(),
   fetchRepositoryMemory: vi.fn(),
   removeRepositoryFact: vi.fn(),
+  removeProjectLesson: vi.fn(),
 }));
+
+/* The repository read's whole answer: each repository's facts, and each project's lessons Autopilot saved. */
+const learned = (repositories, projects = []) => ({ repositories, projects });
 
 vi.mock('../api', () => ({
   deleteDatasource: vi.fn(),
@@ -34,6 +38,7 @@ vi.mock('../api', () => ({
 vi.mock('../lib/repositoryMemory', () => ({
   fetchRepositoryMemory: (...args) => api.fetchRepositoryMemory(...args),
   removeRepositoryFact: (...args) => api.removeRepositoryFact(...args),
+  removeProjectLesson: (...args) => api.removeProjectLesson(...args),
 }));
 vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }));
@@ -82,8 +87,9 @@ beforeEach(() => {
   api.deleteMemory.mockResolvedValue({ status: 'deleted' });
   api.fetchMemoryCapabilities.mockResolvedValue({ canReset: false });
   api.resetMemory.mockResolvedValue({ removed: true });
-  api.fetchRepositoryMemory.mockResolvedValue([]);
+  api.fetchRepositoryMemory.mockResolvedValue(learned([]));
   api.removeRepositoryFact.mockResolvedValue(4);
+  api.removeProjectLesson.mockResolvedValue(5);
 });
 
 afterEach(() => {
@@ -589,7 +595,7 @@ describe('UtilitiesView repository facts', () => {
       { scope: 'Global', projectName: null, projectId: null, files: [{ ...entry, scope: 'Global', projectId: null, path: 'Global:global:profile', category: 'profile' }] },
       ...memoryWith(entry).sections,
     ] });
-    api.fetchRepositoryMemory.mockResolvedValue([server, empty]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server, empty]));
     render(<UtilitiesView kind="memory" />);
     expect(await screen.findByText('Repository · cowork-server')).toBeTruthy();
     const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
@@ -614,11 +620,11 @@ describe('UtilitiesView repository facts', () => {
   it('removes a fact with one call, holds the button while it runs, and reads the list again', async () => {
     let finish;
     api.removeRepositoryFact.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
     render(<UtilitiesView kind="memory" />);
     await screen.findByText('Repository · cowork-server');
     const reads = api.fetchRepositoryMemory.mock.calls.length;
-    api.fetchRepositoryMemory.mockResolvedValue([{ ...server, facts: server.facts.slice(1) }]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([{ ...server, facts: server.facts.slice(1) }]));
     const remove = within(factItem('Run the tests with uv run pytest -x.')).getByRole('button', { name: 'Remove' });
     fireEvent.click(remove);
     expect(remove).toBeDisabled();
@@ -633,7 +639,7 @@ describe('UtilitiesView repository facts', () => {
 
   it('shows a failed removal beside the fact and lets the person try again', async () => {
     api.removeRepositoryFact.mockRejectedValue(new Error('409'));
-    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
     render(<UtilitiesView kind="memory" />);
     await screen.findByText('Repository · cowork-server');
     const item = within(factItem('Run the tests with uv run pytest -x.'));
@@ -645,7 +651,7 @@ describe('UtilitiesView repository facts', () => {
 
   it('answers an outside edit of a repository in its own section, listed or not, and adds no Global slot', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [] });
-    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
     const change = (repo, ask_id) => ({ ask_id, kind: 'memory_change', project_id: 'project-1', state: 'open',
       storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
       memory_change: { scope: 'repository', repo, slot: 'lessons', external_version_id: '5', initial_snapshot: false, diff: '' } });
@@ -662,17 +668,58 @@ describe('UtilitiesView repository facts', () => {
 
   it('reads the repository facts again when the Factory store reports a change on disk', async () => {
     api.fetchMemory.mockResolvedValue({ sections: [] });
-    api.fetchRepositoryMemory.mockResolvedValue([empty]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([empty]));
     const inbox = (fileRead) => ({ asks: [], answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, fileRead, retry: vi.fn() } });
     const { rerender } = render(<UtilitiesView kind="memory" factoryInbox={inbox(1)} />);
     expect(await screen.findByText('Repository · anton')).toBeTruthy();
-    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
     rerender(<UtilitiesView kind="memory" factoryInbox={inbox(2)} />);
     expect(await screen.findByText('Run the tests with uv run pytest -x.')).toBeTruthy();
   });
 
+  it('marks a fact an agent saved on its own under Autopilot', async () => {
+    api.fetchRepositoryMemory.mockResolvedValue(learned([server]));
+    render(<UtilitiesView kind="memory" />);
+    await screen.findByText('Repository · cowork-server');
+    expect(within(factItem('Migrations live in alembic/.')).getByText('Saved automatically')).toBeTruthy();
+    expect(within(factItem('Run the tests with uv run pytest -x.')).queryByText('Saved automatically')).toBeNull();
+  });
+
+  it("lists a project's Autopilot lessons under its Lessons, each with its source and Remove, and removes one by its project", async () => {
+    const lessons = { ...otherMemberEntry, content: '- The retry tests need the fake clock.\n- Keep it small.' };
+    api.fetchMemory.mockResolvedValue(memoryWith(entry, lessons));
+    const lesson = { id: 'd'.repeat(64), text: 'The retry tests need the fake clock.',
+      source: { ...source, command: null, saved_by: 'automatically' } };
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-1', version: 7, lessons: [lesson] }]));
+    render(<UtilitiesView kind="memory" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    const list = await screen.findByRole('region', { name: 'Lessons saved automatically' });
+    const item = within(within(list).getByText('The retry tests need the fake clock.').closest('li'));
+    expect(item.getByText('Saved automatically')).toBeTruthy();
+    expect(item.getByText('build-12 · Fix the export · 12m ago')).toBeTruthy();
+    expect(item.queryByText(/From a command|Command not recorded/)).toBeNull();
+    const reads = api.fetchRepositoryMemory.mock.calls.length;
+    const listings = api.fetchMemory.mock.calls.length;
+    api.fetchRepositoryMemory.mockResolvedValue(learned([]));
+    fireEvent.click(item.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Lessons saved automatically' })).toBeNull());
+    expect(api.removeProjectLesson).toHaveBeenCalledWith('project-1', 'd'.repeat(64));
+    expect(api.removeRepositoryFact).not.toHaveBeenCalled();
+    expect(api.fetchRepositoryMemory.mock.calls.length).toBeGreaterThan(reads);
+    expect(api.fetchMemory.mock.calls.length).toBeGreaterThan(listings);
+  });
+
+  it("shows no Autopilot lessons under another project's Lessons or under Rules", async () => {
+    const lesson = { id: 'd'.repeat(64), text: 'Only in project two.', source: { ...source, command: null, saved_by: 'automatically' } };
+    api.fetchRepositoryMemory.mockResolvedValue(learned([], [{ project_id: 'project-2', version: 1, lessons: [lesson] }]));
+    render(<UtilitiesView kind="memory" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Lessons/ }));
+    await screen.findByText('Lessons from a teammate.');
+    expect(screen.queryByText('Only in project two.')).toBeNull();
+  });
+
   it('says when the repository facts could not be read, and reads them again on Retry', async () => {
-    api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue([server]);
+    api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue(learned([server]));
     render(<UtilitiesView kind="memory" />);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Could not load what agents learned about your repositories.');

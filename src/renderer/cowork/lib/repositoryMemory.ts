@@ -1,6 +1,7 @@
 /*
- * What agents learned about each repository, as the sidecar serves it to the
- * Memories page, and the one change the page makes to it: removing a fact.
+ * What agents learned about each repository, and the project lessons they
+ * saved on their own under Autopilot, as the sidecar serves them to the
+ * Memories page, and the one change the page makes to them: removing one.
  * cowork-server serves both routes under its Factory router. A server without
  * them answers the read with a 404, which means it keeps no repository facts.
  */
@@ -46,6 +47,19 @@ export interface RepositoryMemory {
   facts: RepositoryFact[];
 }
 
+/** One project's lessons that Autopilot saved and its lessons.md still holds, each in a fact's shape. */
+export interface ProjectLessons {
+  project_id: string;
+  version: number | null;
+  lessons: RepositoryFact[];
+}
+
+/** The read route's whole body. */
+export interface LearnedMemory {
+  repositories: RepositoryMemory[];
+  projects: ProjectLessons[];
+}
+
 function textOrNull(value: unknown): string | null {
   if (value === null) return null;
   if (typeof value !== 'string') throw new MalformedBody();
@@ -75,34 +89,55 @@ function parseFact(value: unknown): RepositoryFact {
   };
 }
 
-/** The read route's body, or MalformedBody when it doesn't match the contract. */
-export function parseRepositoryMemory(body: unknown): RepositoryMemory[] {
-  return list(record(body).repositories).map(value => {
-    const repository = record(value);
-    const { version } = repository;
-    if (version !== null && !Number.isInteger(version)) throw new MalformedBody();
-    return {
-      key: text(repository.key),
-      name: text(repository.name),
-      version: version as number | null,
-      facts: list(repository.facts).map(parseFact),
-    };
-  });
+function versionOrNull(value: unknown): number | null {
+  if (value !== null && !Number.isInteger(value)) throw new MalformedBody();
+  return value as number | null;
 }
 
-/** Every repository the sidecar keeps facts for; none from a sidecar without the route. */
-export async function fetchRepositoryMemory(signal: AbortSignal): Promise<RepositoryMemory[]> {
+/** The read route's body, or MalformedBody when it doesn't match the contract. */
+export function parseRepositoryMemory(body: unknown): LearnedMemory {
+  const fields = record(body);
+  return {
+    repositories: list(fields.repositories).map(value => {
+      const repository = record(value);
+      return {
+        key: text(repository.key),
+        name: text(repository.name),
+        version: versionOrNull(repository.version),
+        facts: list(repository.facts).map(parseFact),
+      };
+    }),
+    /* A sidecar from before Autopilot saved lessons on its own sends no projects. */
+    projects: fields.projects === undefined ? [] : list(fields.projects).map(value => {
+      const project = record(value);
+      return { project_id: text(project.project_id), version: versionOrNull(project.version), lessons: list(project.lessons).map(parseFact) };
+    }),
+  };
+}
+
+/** Every repository the sidecar keeps facts for, and every project lesson Autopilot saved; none from a sidecar without the route. */
+export async function fetchRepositoryMemory(signal: AbortSignal): Promise<LearnedMemory> {
   const result = await readFactoryRoute(REPOSITORY_MEMORY_PATH, signal);
-  if (result.kind === 'missing') return [];
+  if (result.kind === 'missing') return { repositories: [], projects: [] };
   return parseRepositoryMemory(result.body);
 }
 
 /** Removes one fact from a repository's lessons and returns the file's new version. */
-export async function removeRepositoryFact(key: string, factId: string): Promise<number> {
+export function removeRepositoryFact(key: string, factId: string): Promise<number> {
+  return removeLearned({ key }, factId);
+}
+
+/** Removes one lesson Autopilot saved from a project's lessons and returns the file's new version. */
+export function removeProjectLesson(projectId: string, factId: string): Promise<number> {
+  return removeLearned({ project_id: projectId }, factId);
+}
+
+/* The remove route names its file by a repository's key or a project's id, never both. */
+async function removeLearned(tier: { key: string } | { project_id: string }, factId: string): Promise<number> {
   const response = await authFetch(BASE + REPOSITORY_FACT_REMOVE_PATH, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ key, fact_id: factId }),
+    body: JSON.stringify({ ...tier, fact_id: factId }),
   });
   if (!response.ok) throw new Error(String(response.status));
   const { version } = record(await response.json());

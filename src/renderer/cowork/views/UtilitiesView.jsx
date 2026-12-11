@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { MemoryChangeCard } from '../factory/asks/MemoryChangeCard';
 import { askProjectionKey, isOpenMemoryChange } from '../factory/asks/types';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
-import { fetchRepositoryMemory, removeRepositoryFact } from '../lib/repositoryMemory';
+import { fetchRepositoryMemory, removeProjectLesson, removeRepositoryFact } from '../lib/repositoryMemory';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
@@ -261,6 +261,7 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
   const [repositories, setRepositories] = useState([]);
+  const [projectLessons, setProjectLessons] = useState([]);
   const [repositoriesFailed, setRepositoriesFailed] = useState(false);
   const [repositoryReads, setRepositoryReads] = useState(0);
 
@@ -272,9 +273,10 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
   useEffect(() => {
     const controller = new AbortController();
     fetchRepositoryMemory(controller.signal)
-      .then((list) => {
+      .then((learned) => {
         if (controller.signal.aborted) return;
-        setRepositories(list);
+        setRepositories(learned.repositories);
+        setProjectLessons(learned.projects);
         setRepositoriesFailed(false);
       })
       .catch(() => { if (!controller.signal.aborted) setRepositoriesFailed(true); });
@@ -563,6 +565,15 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
                   dense
                 />
               </div>
+              {displayed.scope === 'Project' && displayed.category === 'lessons' && (
+                <AutopilotLessons
+                  project={projectLessons.find(row => row.project_id === displayed.projectId)}
+                  onRemoved={() => {
+                    setRepositoryReads(n => n + 1);
+                    void refresh({ forceFresh: true }).catch(() => {});
+                  }}
+                />
+              )}
             </>
           ) : totalFiles === 0 ? (
             /* Nothing remembered yet (ENG-5106): what goes here and how it
@@ -660,7 +671,7 @@ function RepositoryFactList({ repository, changes, factoryInbox, onRemoved }) {
       ) : (
         <ul className="m-0 p-0 list-none flex flex-col gap-2">
           {repository.facts.map((fact) => (
-            <RepositoryFactItem key={fact.id} repositoryKey={repository.key} fact={fact} onRemoved={onRemoved} />
+            <LearnedItem key={fact.id} fact={fact} remove={() => removeRepositoryFact(repository.key, fact.id)} onRemoved={onRemoved} />
           ))}
         </ul>
       )}
@@ -668,9 +679,30 @@ function RepositoryFactList({ repository, changes, factoryInbox, onRemoved }) {
   );
 }
 
-/* A removed fact stays disabled until the next read drops it, so a second
-   click can't send the removal again. */
-function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
+/* The lessons of the selected Project file that an agent saved on its own
+   under Autopilot, each with where it came from and Remove, as the R12-Lessons
+   board draws them. The file above still shows every lesson. */
+function AutopilotLessons({ project, onRemoved }) {
+  const { t } = useTranslation('library');
+  if (!project?.lessons.length) return null;
+  return (
+    <section className="mt-4 flex flex-col gap-[6px]" aria-label={t('memory.repository.autopilotLessons')}>
+      <div className="text-[12px] font-[600] text-ink-3">{t('memory.repository.autopilotLessons')}</div>
+      <ul className="m-0 p-0 list-none flex flex-col gap-[8px]">
+        {project.lessons.map((lesson) => (
+          <LearnedItem key={lesson.id} fact={lesson} lesson
+            remove={() => removeProjectLesson(project.project_id, lesson.id)} onRemoved={onRemoved} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* A repository fact, or a project lesson Autopilot saved: its text, where it
+   came from, and Remove. A removed one stays disabled until the next read
+   drops it, so a second click can't send the removal again. A lesson cites
+   no command, so it has no command line. */
+function LearnedItem({ fact, lesson = false, remove: removeOne, onRemoved }) {
   const { t } = useTranslation('library');
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -682,7 +714,7 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
     setPending(true);
     setFailed(false);
     try {
-      await removeRepositoryFact(repositoryKey, fact.id);
+      await removeOne();
     } catch {
       setPending(false);
       setFailed(true);
@@ -698,18 +730,31 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
         <span className="text-[12px] text-ink-3">{t('memory.repository.outside', { product: PRODUCT_NAME })}</span>
       ) : (
         <>
-          {origin && <span className="text-[12px] text-ink-3">{origin}</span>}
-          <span className="text-[12px] text-ink-3">
-            {source.command
-              ? <>{t('rules.fromCommand', { ns: 'factoryInbox' })} <code>{source.command}</code></>
-              : t('rules.commandNotRecorded', { ns: 'factoryInbox' })}
-          </span>
+          {(origin || source.saved_by === 'automatically') && (
+            <span className="flex flex-wrap items-center gap-x-[12px] gap-y-[2px] text-[12px] text-ink-3">
+              {source.saved_by === 'automatically' && (
+                <span className="inline-flex h-[18px] items-center rounded-[5px] px-[6px] text-[11px] text-accent bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]">
+                  {t('memory.repository.savedAutomatically')}
+                </span>
+              )}
+              {origin && <span>{origin}</span>}
+            </span>
+          )}
+          {!lesson && (
+            <span className="text-[12px] text-ink-3">
+              {source.command
+                ? <>{t('rules.fromCommand', { ns: 'factoryInbox' })} <code>{source.command}</code></>
+                : t('rules.commandNotRecorded', { ns: 'factoryInbox' })}
+            </span>
+          )}
         </>
       )}
       <div>
         <Button size="sm" variant="subtle" disabled={pending} onClick={remove}>{t('memory.repository.remove')}</Button>
       </div>
-      {failed && <span role="alert" className="text-[12px] text-danger">{t('memory.repository.removeFailed')}</span>}
+      {failed && <span role="alert" className="text-[12px] text-danger">
+        {t(lesson ? 'memory.repository.removeLessonFailed' : 'memory.repository.removeFailed')}
+      </span>}
     </li>
   );
 }
