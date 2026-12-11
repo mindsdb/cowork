@@ -41,7 +41,7 @@ import {
   type TakeBackScreen,
 } from './claude-screen';
 import type { TypingTerminal } from './launcher';
-import type { EditorMode, TakeBackKey } from './redirects';
+import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import {
   pastedText, typedKeys, typeMessage, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
@@ -443,7 +443,8 @@ const PROMPT_DIGEST = /^[0-9a-f]{64}$/;
    whether Claude Code queued it, and the aware time its queue drained or
    null, with no drain on a prompt it didn't queue, and there are no more
    than TRAY_RECENT_PROMPTS. */
-function readRecentPrompts(value: unknown): TrayPrompt[] | null {
+/* The recent prompts of a tray send's answer or a stop command, when each has the contract's type. */
+export function readRecentPrompts(value: unknown): TrayPrompt[] | null {
   if (!Array.isArray(value) || value.length > TRAY_RECENT_PROMPTS) return null;
   const prompts: TrayPrompt[] = [];
   for (const prompt of value) {
@@ -465,6 +466,14 @@ function readParts(value: unknown): TrayPart[] | null {
     parts.push({ kind: part.kind, text: part.text });
   }
   return parts;
+}
+
+/* The prompt reader's view of the sidecar's recent prompts (redirects.ts's RecentPrompt). */
+export function recentPromptsOf(prompts: readonly TrayPrompt[]): RecentPrompt[] {
+  return prompts.map((prompt) => ({
+    at: new Date(prompt.at), digest: prompt.digest, queued: prompt.queued,
+    drainedAt: prompt.drained_at === null ? null : new Date(prompt.drained_at),
+  }));
 }
 
 /* The send's answer, only when every field has the contract's type; a held
@@ -1116,10 +1125,7 @@ export function createTraySender(deps: TraySenderDeps): TraySender {
       askedSincePrompt: answer.asked_since_prompt,
       editorMode,
       screenIdleClear: screen?.kind === 'clear' && idle,
-      recentPrompts: answer.recent_prompts.map((prompt) => ({
-        at: new Date(prompt.at), digest: prompt.digest, queued: prompt.queued,
-        drainedAt: prompt.drained_at === null ? null : new Date(prompt.drained_at),
-      })),
+      recentPrompts: recentPromptsOf(answer.recent_prompts),
     });
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);

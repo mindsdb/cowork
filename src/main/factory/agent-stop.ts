@@ -1,11 +1,12 @@
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
-  WRAP_UP_TEXT, type StopHarness, type StopHow, type StopObservationOutcome,
+  WRAP_UP_TEXT, type StopHarness, type StopHow, type StopObservationOutcome, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
 import type { SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
-import type { EditorMode } from './redirects';
+import type { EditorMode, SendContext } from './redirects';
+import { readRecentPrompts, recentPromptsOf } from './tray-send';
 import {
   typeMessage, type ScreenAnswer, type TerminalWriteReceipt, type TypingClock, type TypingHarness, type TypingStep, type WrittenPart,
 } from './terminal-typing';
@@ -20,6 +21,10 @@ interface StopCommand {
   harness_session_id: string | null;
   engine_turn_id: string | null;
   force: boolean;
+  /* A Claude Code wrap-up's prompt context, as a tray send's answer carries it: a dialog answered in the tab since
+     the latest prompt, and the writer's recent prompts, so neither reads as the user's draft in the box. */
+  asked_since_prompt: boolean;
+  recent_prompts: TrayPrompt[];
 }
 
 interface StopWatch extends StopCommand {
@@ -45,12 +50,15 @@ export interface ClaudeAgentRead {
 
 export type StopKeyReceipt = TerminalWriteReceipt;
 
+/* What the prompt reader knows beyond the keys, from the stop command, as for a tray send. */
+export type StopPromptContext = Pick<SendContext, 'askedSincePrompt' | 'recentPrompts'>;
+
 export interface StopTerminal {
   harness: 'claude_code' | 'codex_tab';
   /** Rechecks that the original PTY is still the current tab before writing. */
   writeKey(key: 'escape' | 'interrupt'): boolean | Promise<StopKeyReceipt>;
   /** Types `text` as the user's input, then Enter (typeStopPrompt). The receipt is Enter's. */
-  typePrompt(text: string): Promise<StopKeyReceipt>;
+  typePrompt(text: string, prompt: StopPromptContext): Promise<StopKeyReceipt>;
 }
 
 export interface StopConnection extends SidecarTarget {
@@ -87,7 +95,8 @@ function command(v: unknown): v is StopCommand {
     && (v.turn_index === null || (typeof v.turn_index === 'number' && Number.isSafeInteger(v.turn_index) && v.turn_index >= 0))
     && optionalId(v.harness_session_id) && optionalId(v.engine_turn_id)
     && typeof v.force === 'boolean' && (!v.force || v.harness === 'claude_code')
-    && (v.how === undefined || STOP_HOWS.some(how => how === v.how)) && !(v.how === 'wrap_up' && v.force);
+    && (v.how === undefined || STOP_HOWS.some(how => how === v.how)) && !(v.how === 'wrap_up' && v.force)
+    && typeof v.asked_since_prompt === 'boolean' && readRecentPrompts(v.recent_prompts) !== null;
 }
 
 function watch(v: unknown): v is StopWatch {
@@ -167,7 +176,7 @@ function promptScreenStep(terminal: StopPromptTerminal, editorMode: EditorMode, 
  * receipt never came, so the caller never types the prompt again.
  */
 export async function typeStopPrompt(
-  terminal: StopPromptTerminal, harness: TypingHarness, text: string, clock: TypingClock,
+  terminal: StopPromptTerminal, harness: TypingHarness, text: string, clock: TypingClock, prompt: StopPromptContext,
 ): Promise<StopKeyReceipt> {
   if (!terminal.running() || terminal.submitHeld() || await terminal.inputHold()) return false;
   const editorMode = await terminal.editorMode();
@@ -177,7 +186,7 @@ export async function typeStopPrompt(
   const claude = harness === 'claude_code';
   const clear = claude && readScreenVerdict(screenOf(await terminal.screen()), editorMode).kind === 'clear';
   if (claude && !clear) return false;
-  const input = terminal.promptInput({ askedSincePrompt: false, editorMode, screenIdleClear: clear, recentPrompts: [] });
+  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: clear });
   if (input.kind !== 'clear') return false;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
@@ -389,7 +398,9 @@ export function createAgentStops(deps: StopDependencies) {
     if (!await authorize(connection, cmd)) return;
     if (claude && !await idleClaude(connection, cmd)) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }
-    const delivery = await terminal.typePrompt(WRAP_UP_TEXT);
+    const delivery = await terminal.typePrompt(WRAP_UP_TEXT, {
+      askedSincePrompt: cmd.asked_since_prompt, recentPrompts: recentPromptsOf(cmd.recent_prompts),
+    });
     if (delivery === false) { await report(connection, cmd, 'unconfirmed'); return; }
     /* Some of the text may be in the prompt, or Enter may have gone in. */
     if (delivery === 'unknown') return;

@@ -811,11 +811,14 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([StopCommand.model_json_schema()["properties"]["harness"]["enum"],',
       '  StopObservation.model_json_schema()["properties"]["outcome"]["enum"],',
       '  [key for key in get_args(LineCode) if key.startswith("stop")],',
-      '  [key for key in get_args(ActionCode) if "stop" in key]]))',
+      '  [key for key in get_args(ActionCode) if "stop" in key], sorted(StopCommand.model_fields)]))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source],
       { encoding: 'utf8', timeout: 25_000 });
-    const [harnesses, observations, lines, actions] = JSON.parse(output) as string[][];
+    const [harnesses, observations, lines, actions, commandFields] = JSON.parse(output) as string[][];
+    /* agent-stop.ts's StopCommand reads each field; a wrap-up types with the prompt context a tray send carries. */
+    expect(commandFields).toEqual(['asked_since_prompt', 'attempt_id', 'engine_turn_id', 'force', 'harness', 'harness_session_id',
+      'how', 'recent_prompts', 'session_id', 'turn_index']);
     expect([...STOP_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...STOP_OBSERVATION_OUTCOMES].sort()).toEqual(observations.sort());
     expect(Object.keys(english.stop.lines).sort()).toEqual(lines.sort());

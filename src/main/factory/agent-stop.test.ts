@@ -5,19 +5,23 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
-  type TraySendAnswer,
+  type TrayPrompt, type TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptTerminal, type StopTerminal,
+  createAgentStops, typeStopPrompt, type ClaudeAgentRead, type StopKeyReceipt, type StopPromptContext, type StopPromptTerminal,
+  type StopTerminal,
 } from './agent-stop';
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
-import { createRedirectCounter } from './redirects';
+import { createRedirectCounter, type SendContext } from './redirects';
 import { createTraySender } from './tray-send';
 
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', force: false,
-  turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null };
+  turn_index: 1, harness_session_id: 'conversation' as string | null, engine_turn_id: null as string | null,
+  asked_since_prompt: false, recent_prompts: [] as TrayPrompt[] };
+/* A stop prompt's context with no dialog answered in the tab and no recent prompt. */
+const NO_PROMPT: StopPromptContext = { askedSincePrompt: false, recentPrompts: [] };
 const wrapUp = { ...cmd, how: 'wrap_up' };
 const TYPED_AT = '2026-12-05T00:00:12.345Z';
 
@@ -469,11 +473,31 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.calls[1].init).toMatchObject({ headers: { 'Content-Type': 'application/json' } });
   });
 
+  it("hands the command's prompt context to the typing, so a dialog answered in the tab or a sent prompt reads as no draft", async () => {
+    const prompt = { at: '2026-12-05T00:00:01Z', digest: 'a'.repeat(64), queued: false, drained_at: null };
+    const h = harness([{ ...wrapUp, asked_since_prompt: true, recent_prompts: [prompt] }]);
+    h.read('idle');
+    await expect(h.stops.ready()).resolves.toBe(true);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, {
+      askedSincePrompt: true, recentPrompts: [{ at: new Date(prompt.at), digest: prompt.digest, queued: false, drainedAt: null }],
+    }]]);
+  });
+
+  it.each([
+    ['no asked_since_prompt', { asked_since_prompt: undefined }],
+    ['a recent prompt with no digest', { recent_prompts: [{ at: '2026-12-05T00:00:01Z', queued: false, drained_at: null }] }],
+  ])('takes no command with %s', async (_name, change) => {
+    const h = harness([{ ...wrapUp, ...change } as unknown as typeof wrapUp]);
+    h.read('idle');
+    await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+  });
+
   it('types the text into an idle Claude Code agent from a ready poll, reports its delivery and watches nothing', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
     await expect(h.stops.ready()).resolves.toBe(true);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
     expect(h.calls.at(-1)?.body).toEqual({ session_id: id, attempt_id: 'attempt-1', outcome: 'dispatched', at: TYPED_AT });
     expect(h.claudeRow.mock.calls).toEqual([[id, true], [id, true]]);
@@ -558,7 +582,7 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     h.terminal.harness = 'codex_tab';
     await h.stops.ready();
     await vi.advanceTimersByTimeAsync(15_000);
-    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(h.typePrompt.mock.calls).toEqual([[WRAP_UP_TEXT, NO_PROMPT]]);
     expect(h.claudeRow).not.toHaveBeenCalled();
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
@@ -616,14 +640,14 @@ describe('typeStopPrompt', () => {
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
     const t = promptTerminal();
-    const receipt = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock);
+    const receipt = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
     expect(receipt).toEqual({ writtenAt: new Date().toISOString() });
   });
 
   it("types nothing over the user's draft in a Claude Code box", async () => {
     const t = promptTerminal('half a thought');
-    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock)).resolves.toBe(false);
+    await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
     expect(t.write).not.toHaveBeenCalled();
   });
 
@@ -634,22 +658,38 @@ describe('typeStopPrompt', () => {
     ['a terminal that stopped running', { running: () => false }],
   ] as const)('types nothing for %s', async (_name, change) => {
     const t = promptTerminal();
-    await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock)).resolves.toBe(false);
+    await expect(typeStopPrompt({ ...t.terminal, ...change }, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
     expect(t.write).not.toHaveBeenCalled();
   });
 
   it("answers unknown when Enter's receipt never came, and false when no write went in", async () => {
     const lost = promptTerminal();
     lost.write.mockImplementation(async (data) => (data === '\r' ? 'unknown' : { writtenAt: TYPED_AT }));
-    await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock)).resolves.toBe('unknown');
+    await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock, NO_PROMPT)).resolves.toBe('unknown');
     const refused = promptTerminal();
     refused.write.mockResolvedValue(false);
-    await expect(typeStopPrompt(refused.terminal, 'claude_code', WRAP_UP_TEXT, refused.clock)).resolves.toBe(false);
+    await expect(typeStopPrompt(refused.terminal, 'claude_code', WRAP_UP_TEXT, refused.clock, NO_PROMPT)).resolves.toBe(false);
+  });
+
+  it("types after the digit that answered a dialog in the tab, which the command says came since the prompt", async () => {
+    const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(TYPED_AT), timeoutMs: 1_000,
+    });
+    /* The user pressed 2 in Claude Code's permission dialog, which took the key and left the box empty. */
+    void counter.input(SESSION, '2', { typedByCowork: false });
+    const t = promptTerminal();
+    const terminal = { ...t.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
+    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toBe(false);
+    const receipt = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, { ...NO_PROMPT, askedSincePrompt: true });
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    expect(receipt).toEqual({ writtenAt: expect.any(String) });
   });
 
   it('types into a Codex tab without reading its screen', async () => {
     const t = promptTerminal();
-    const receipt = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock);
+    const receipt = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
     expect(t.screen).not.toHaveBeenCalled();
     expect(receipt).toEqual({ writtenAt: expect.any(String) });

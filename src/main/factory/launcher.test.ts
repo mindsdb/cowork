@@ -3125,7 +3125,8 @@ describe('hosted launch reconciliation', () => {
     expect((await launcher.launch('first')).ok).toBe(true);
     const oldTerminal = launcher.stopTerminal(SESSION);
     expect((await launcher.launch('second')).ok).toBe(true);
-    await expect(oldTerminal!.typePrompt('Write your resume card, then stop.')).resolves.toBe(false);
+    await expect(oldTerminal!.typePrompt('Write your resume card, then stop.', { askedSincePrompt: false, recentPrompts: [] }))
+      .resolves.toBe(false);
     expect(h.hosts.map(host => host.written)).toEqual([[], []]);
   });
 
@@ -3539,7 +3540,7 @@ describe('Stop now on a Claude Code tab through the agent list', () => {
   const HARNESS_SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';
   const command = (force: boolean) => ({
     session_id: SESSION, attempt_id: 'attempt-1', harness: 'claude_code', turn_index: 3,
-    harness_session_id: HARNESS_SESSION, engine_turn_id: null, force,
+    harness_session_id: HARNESS_SESSION, engine_turn_id: null, force, asked_since_prompt: false, recent_prompts: [],
   });
 
   /* The launcher, the agent list and the stops, wired by wireAgentList as

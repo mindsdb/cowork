@@ -2561,9 +2561,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return {
         harness,
         /* Types through this tab's typing terminal, as a tray send does. */
-        typePrompt(text) {
+        typePrompt(text, prompt) {
           const typing = current() ? launcher.typingTerminal(sessionId) : null;
-          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK) : Promise.resolve(false);
+          return typing ? typeStopPrompt(typing, harness, text, TYPING_CLOCK, prompt) : Promise.resolve(false);
         },
         writeKey(key) {
           if (!current()) return false;
