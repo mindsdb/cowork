@@ -313,6 +313,8 @@
     "save": "選択項目を保存",
     "drop": "すべて破棄",
     "saved": "ルールを保存しました。",
+    "savedFacts": "{count, plural, other {#}} 件の事実を保存しました。",
+    "savedWithFacts": "{rules, plural, other {#}} 件のルールと {facts, plural, other {#}} 件の事実を保存しました。",
     "undo": "元に戻す",
     "undoFailed": "保存を取り消せませんでした。",
     "sourceFailed": "引用元のターンを読み込めませんでした。",

@@ -313,6 +313,8 @@
     "save": "Auswahl speichern",
     "drop": "Alle verwerfen",
     "saved": "Regel gespeichert.",
+    "savedFacts": "{count, plural, one {Fakt gespeichert.} other {# Fakten gespeichert.}}",
+    "savedWithFacts": "{rules, plural, one {# Regel} other {# Regeln}} und {facts, plural, one {# Fakt} other {# Fakten}} gespeichert.",
     "undo": "Rückgängig",
     "undoFailed": "Das Speichern konnte nicht rückgängig gemacht werden.",
     "sourceFailed": "Der zitierte Beitrag konnte nicht geladen werden.",

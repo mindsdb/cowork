@@ -313,6 +313,8 @@
     "save": "Salvar seleção",
     "drop": "Descartar tudo",
     "saved": "Regra salva.",
+    "savedFacts": "{count, plural, one {Fato salvo.} other {# fatos salvos.}}",
+    "savedWithFacts": "{rules, plural, one {# regra} other {# regras}} e {facts, plural, one {# fato} other {# fatos}} salvos.",
     "undo": "Desfazer",
     "undoFailed": "Não foi possível desfazer o salvamento.",
     "sourceFailed": "Não foi possível carregar o turno citado.",

@@ -313,6 +313,8 @@
     "save": "Enregistrer la sélection",
     "drop": "Tout rejeter",
     "saved": "Règle enregistrée.",
+    "savedFacts": "{count, plural, one {Fait enregistré.} other {# faits enregistrés.}}",
+    "savedWithFacts": "{rules, plural, one {# règle} other {# règles}} et {facts, plural, one {# fait} other {# faits}} enregistrés.",
     "undo": "Annuler",
     "undoFailed": "Impossible d’annuler cet enregistrement.",
     "sourceFailed": "Impossible de charger le tour cité.",
