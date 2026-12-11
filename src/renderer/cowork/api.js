@@ -20,6 +20,7 @@ import { host } from '../platform/host';
 import { withoutNotionPageNotes, stripNotionPageNoteFromTitle } from './lib/notionPageNote';
 import { currentServerLocale } from '../lib/i18n';
 import { transformSettingsRows, diffSettingsForWrite, mergeRecommendedModels, committedSettingsPatch, CLIENT_TO_SERVER } from './lib/settingsTransform';
+import { isZdrRefusal, noteZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { cacheSettings } from './lib/settingsCache';
 import { approvalsOffAtOf } from './lib/browserPrefs';
@@ -852,10 +853,14 @@ function _streamResponse(text, { conversationId, projectName, projectId, project
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   let cid = conversationId || null;
   // Same idle timer as tailInFlight — a fresh turn stuck behind a dead
   // proxy connection had none before this.
@@ -1090,10 +1095,14 @@ export function tailInFlight(conversationId, {
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   // Bumped per real producer frame; cleared in the finally so a cleanly
   // finished tail leaves no dangling timer.
   let idleTimer = null;
@@ -3548,7 +3557,7 @@ function localTimeZone() {
 /* `mode` 'dictation' is the composer's mic (ENG-4630): a session that only
    listens, for its live transcript. */
 export async function startVoiceSession(sdp, voice, mode) {
-  return req('/voice/session', {
+  return zdrNoted(req('/voice/session', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
@@ -3559,14 +3568,24 @@ export async function startVoiceSession(sdp, voice, mode) {
       ...(localTimeZone() ? { timezone: localTimeZone() } : {}),
       ...(mode && mode !== 'call' ? { mode } : {}),
     }),
-  });
+  }));
+}
+
+// A ZDR refusal tells the app, which refetches settings so voice hides at once (ENG-5272).
+async function zdrNoted(request) {
+  try {
+    return await request;
+  } catch (err) {
+    if (isZdrRefusal(err)) noteZdrRefusal({ code: err.code, message: err.message, voice: true });
+    throw err;
+  }
 }
 
 /* One step of the voice call's operator: the call's history and what is on
    screen in, the model's next turn ({content, tool_calls: [{id, name,
    arguments}]}) out. The app runs the calls (lib/voice/operator.js). */
 export async function voiceOperate(messages, snapshot, widgets) {
-  return req('/voice/operate', {
+  return zdrNoted(req('/voice/operate', {
     method: 'POST',
     timeoutMs: 40_000,
     headers: await hubHeaders(),
@@ -3574,7 +3593,7 @@ export async function voiceOperate(messages, snapshot, widgets) {
     // `widgets`: the inline artifacts and widgets live on screen (ENG-4684,
     // lib/voice/screenWidgets.js), when the caller reads them.
     body: JSON.stringify({ messages, snapshot, widgets, timezone: localTimeZone() || undefined }),
-  });
+  }));
 }
 
 /* The person typed an address in a task's browser pane: the server opens the

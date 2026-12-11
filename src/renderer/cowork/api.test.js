@@ -24,6 +24,7 @@ const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn()
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
 import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
+import { onZdrRefusal } from './lib/voice/zdrVoice';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
 import { changeLocale } from '../lib/i18n';
@@ -1151,6 +1152,19 @@ describe('streamNewSession: a refusal before the stream', () => {
     expect(event.retry_at).toBe(at.toISOString());
     expect(event.retry_after).toBeGreaterThanOrEqual(Math.ceil((at.getTime() - after) / 1000));
     expect(event.retry_after).toBeLessThanOrEqual(Math.ceil((at.getTime() - before) / 1000));
+  });
+
+  it('tells the app once about a turn refused for ZDR, and not about other refusals (ENG-5272)', async () => {
+    const heard = vi.fn();
+    const stop = onZdrRefusal(heard);
+    vi.stubGlobal('fetch', refuse(403, { detail: { code: 'zdr_restricted', message: 'Not under zero data retention.' } }));
+    const { event } = await failure();
+    vi.stubGlobal('fetch', refuse(409, { detail: SECOND, code: 'turn_in_progress' }));
+    await failure();
+    stop();
+    expect(event.code).toBe('zdr_restricted');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard).toHaveBeenCalledWith(expect.objectContaining({ code: 'zdr_restricted' }));
   });
 
   it("keeps a second question's 409 and its sentence, with no wait to count down", async () => {
@@ -2427,6 +2441,19 @@ describe('SharePoint routes', () => {
 });
 
 describe('voiceOperate', () => {
+  it("tells the app about a ZDR refusal with the server's own sentence, marked as voice", async () => {
+    const heard = vi.fn();
+    const stop = onZdrRefusal(heard);
+    const neutral = "Voice calls aren't available right now.";
+    globalThis.fetch = vi.fn(async () => new Response(
+      JSON.stringify({ detail: { code: 'zdr_restricted', message: neutral } }),
+      { status: 403, headers: { 'Content-Type': 'application/json' } },
+    ));
+    await expect(voiceOperate([], 'Projects: general')).rejects.toMatchObject({ code: 'zdr_restricted' });
+    stop();
+    expect(heard).toHaveBeenCalledWith({ code: 'zdr_restricted', message: neutral, voice: true });
+  });
+
   it("sends the browser's time zone so dates count from the person's today", async () => {
     globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
