@@ -25,7 +25,6 @@ function props() {
   };
 }
 
-
 describe('the header name', () => {
   it('stays text without onRename and names the dialog', () => {
     render(<ArtifactViewerHeader {...props()} />);

@@ -1041,8 +1041,8 @@ function AppCore() {
       reloadArtifacts();
     }
   }), [artifactsLoader, reloadArtifacts]);
-  // A doc renamed in its editor, from any surface, retitles its card in the
-  // library and the sidebar.
+  // An artifact renamed from any surface, or a store load, retitles its card
+  // in the library and the sidebar.
   useEffect(() => onArtifactRenamed(({ id, title }) => {
     if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));

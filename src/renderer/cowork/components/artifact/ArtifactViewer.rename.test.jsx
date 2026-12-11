@@ -56,9 +56,10 @@ vi.mock('../../../platform/host', () => ({
     openPath: vi.fn(),
   },
 }));
+const publishState = vi.hoisted(() => ({ url: 'https://view.example/artifact' }));
 vi.mock('./publish/usePublish', () => ({
   usePublish: () => ({
-    publishedUrl: 'https://view.example/artifact',
+    publishedUrl: publishState.url,
     accessMode: 'public',
     accessLoaded: true,
     artifactKey: 'artifact/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -82,6 +83,7 @@ vi.mock('./ArtifactViewerHeader', () => ({
     <div>
       <span data-testid="title">{title}</span>
       {onRename && <button onClick={() => onRename('New name')}>Rename</button>}
+      {onRename && <button onClick={() => onRename('Second')}>Rename again</button>}
     </div>
   ),
 }));
@@ -112,6 +114,7 @@ describe('renaming from the viewer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     store.listeners.clear();
+    publishState.url = 'https://view.example/artifact';
     workspaceMock.capabilities = { role: 'owner', canEdit: true, canRename: true };
     workspaceMock.comparison = null;
   });
@@ -176,5 +179,53 @@ describe('renaming from the viewer', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(renameArtifact).toHaveBeenCalledTimes(2));
     expect(screen.getByTestId('title')).toHaveTextContent('New name');
+  });
+
+  it('retries with the name shown now, not the one that failed', async () => {
+    renameArtifact.mockResolvedValueOnce({ name: 'New name', linkTitle: 'failed' })
+      .mockResolvedValueOnce({ name: 'Agent name', linkTitle: 'updated' });
+    const { rerender } = render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    await screen.findByRole('button', { name: 'Retry' });
+    rerender(<ArtifactViewer open artifact={{ ...artifact, title: 'Agent name' }} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(renameArtifact).toHaveBeenCalledTimes(2));
+    expect(renameArtifact.mock.calls[1][1]).toBe('Agent name');
+  });
+
+  it('says a link title is unsupported only for a published artifact', async () => {
+    renameArtifact.mockResolvedValue({ name: 'New name', linkTitle: 'unsupported' });
+    const { unmount } = render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    expect(await screen.findByRole('status')).toBeTruthy();
+    unmount();
+    publishState.url = '';
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    await waitFor(() => expect(renameArtifact).toHaveBeenCalledTimes(2));
+    expect(screen.queryByText(/link/i)).toBeNull();
+  });
+
+  it('drops a notice when the viewer closes', async () => {
+    renameArtifact.mockRejectedValue(new Error('Nope'));
+    const { rerender } = render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    await screen.findByRole('alert');
+    rerender(<ArtifactViewer open={false} artifact={artifact} onClose={vi.fn()} />);
+    rerender(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the latest rename when responses arrive out of order', async () => {
+    let resolveFirst;
+    renameArtifact.mockImplementationOnce(() => new Promise((r) => { resolveFirst = r; }))
+      .mockResolvedValueOnce({ name: 'Second', linkTitle: 'updated' });
+    render(<ArtifactViewer open artifact={artifact} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByText('Rename'));
+    fireEvent.click(screen.getByText('Rename again'));
+    await waitFor(() => expect(store.noteArtifactRenamed).toHaveBeenCalledTimes(1));
+    await act(async () => { resolveFirst({ name: 'First', linkTitle: 'updated' }); });
+    expect(store.noteArtifactRenamed).toHaveBeenCalledTimes(1);
+    expect(store.noteArtifactRenamed).toHaveBeenCalledWith(artifact.id, 'Second');
   });
 });

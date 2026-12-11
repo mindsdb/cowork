@@ -379,7 +379,6 @@ describe('artifactCardBySlug', () => {
   });
 });
 
-
 describe('artifactCardById', () => {
   it('finds a loaded card by id', async () => {
     vi.mocked(fetchArtifactsStrict).mockResolvedValue([

@@ -315,6 +315,14 @@ export function ArtifactViewer({
     ? renamed.title : null;
   // Kept across a new title in props, so a Retry stays offered.
   const notice = renameNotice?.id === viewerId ? renameNotice : null;
+  // Closing drops the notice, so a reopened viewer never shows an old error.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
+    if (!open) setRenameNotice(null);
+  }
+  // Only the latest rename request may apply its response.
+  const renameSeqRef = useRef(0);
   useEffect(() => onArtifactRenamed(({ id, title: name }) => {
     if (id && id === artifactIdentity(artifactRef.current)) {
       setRenamed({ id, base: artifactRef.current?.title ?? null, title: name });
@@ -324,18 +332,22 @@ export function ArtifactViewer({
     const current = artifactRef.current;
     const id = artifactIdentity(current);
     const base = current?.title ?? null;
+    const seq = ++renameSeqRef.current;
     setRenamed({ id, base, title: name });
     setRenameNotice(null);
     try {
       const result = await renameArtifact(current, name);
+      if (seq !== renameSeqRef.current) return;
       setRenamed({ id, base, title: result.name });
       noteArtifactRenamed(id, result.name);
-      if (result.linkTitle === 'failed') setRenameNotice({ id, kind: 'linkFailed', name: result.name });
+      if (!openRef.current) return;
+      if (result.linkTitle === 'failed') setRenameNotice({ id, kind: 'linkFailed' });
       else if (result.linkTitle === 'unsupported') setRenameNotice({ id, kind: 'linkUnsupported' });
     } catch (err) {
+      if (seq !== renameSeqRef.current) return;
       // A failed retry leaves the saved name: only the link is behind.
       if (!retry) setRenamed(null);
-      setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
+      if (openRef.current) setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
     }
   }, []);
   const reportChange = useCallback((updated) => {
@@ -2005,14 +2017,14 @@ export function ArtifactViewer({
       {tabError && (
         <div className="artifact-workspace-notice" role="alert">{tabError}</div>
       )}
-      {notice && (
-        <div className="artifact-workspace-notice" role="alert">
+      {notice && (notice.kind !== 'linkUnsupported' || isPublished) && (
+        <div className="artifact-workspace-notice" role={notice.kind === 'linkUnsupported' ? 'status' : 'alert'}>
           {notice.kind === 'error' && t('viewer.renameFailed', { message: notice.message })}
           {notice.kind === 'linkUnsupported' && t('viewer.renameLinkUnsupported')}
           {notice.kind === 'linkFailed' && (
             <>
               {t('viewer.renameLinkFailed')}{' '}
-              <button type="button" className="underline" onClick={() => handleRename(notice.name, { retry: true })}>
+              <button type="button" className="underline" onClick={() => handleRename(title, { retry: true })}>
                 {t('viewer.renameRetry')}
               </button>
             </>

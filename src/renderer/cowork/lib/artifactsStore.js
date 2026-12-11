@@ -212,8 +212,8 @@ export function onArtifactDeleted(listener) {
   return () => _deleteListeners.delete(listener);
 }
 
-/** A doc's title as its editor has it now, from whichever surface opened it:
- *  every list showing the doc's card takes it, since none refetches on a
+/** An artifact's name as it is now, from whichever surface renamed it or a
+ *  store load: every list showing its card takes it, since none refetches on a
  *  rename. */
 export function noteArtifactRenamed(id, title) {
   _renamedAtGen.set(id, _loadGen);

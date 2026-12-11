@@ -122,7 +122,7 @@ export function ArtifactViewerHeader({
         {onRename ? (
           <>
             {/* The dialog's name stays the artifact's name, not "Rename …". */}
-            <span id="artifact-viewer-title" className="sr-only">{title}</span>
+            <span id="artifact-viewer-title" className="sr-only" aria-hidden="true">{title}</span>
             <EditableHeaderTitle
               title={title}
               onRename={onRename}
