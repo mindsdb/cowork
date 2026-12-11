@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { SkillScopeContext } from '../../code/useSkillLibrary';
 import { FOLDER_SLOT, FolderSettingRow, slotted, type FolderSetting } from '../FolderSettingRow';
+import { isOneOf, WORKTREES_FOLDER_REFUSALS, type WorktreesFolderRefusal } from '../../../../shared/factory-contract';
 import { folderChanges, readWorktreesFolder, writeWorktreesFolder, type FolderSetting as StoredFolder } from './worktreesFolder';
 
 interface Props {
@@ -9,7 +10,8 @@ interface Props {
   disabled?: boolean;
 }
 
-const refusals: Readonly<Record<string, string>> = {
+/* A line for each of WORKTREES_FOLDER_REFUSALS, so a code added there fails typecheck here until it has one. */
+const refusals: Readonly<Record<WorktreesFolderRefusal, string>> = {
   worktrees_folder_private: 'worktreesFolder.private',
   worktrees_folder_git: 'worktreesFolder.git',
   worktrees_folder_unwritable: 'worktreesFolder.unwritable',
@@ -48,7 +50,7 @@ function FolderRow({ projectId, disabled }: Props) {
   const write = useCallback(async (folder: string | null, signal: AbortSignal) =>
     asSetting(await writeWorktreesFolder(projectId, folder, signal)), [projectId]);
   const refusal = (error: unknown) =>
-    error instanceof Error && Object.hasOwn(refusals, error.message) ? t(refusals[error.message]) : null;
+    error instanceof Error && isOneOf(WORKTREES_FOLDER_REFUSALS, error.message) ? t(refusals[error.message]) : null;
   const shared = {
     readFailed: t('worktreesFolder.readFailed'),
     retry: t('startBox.retry'),

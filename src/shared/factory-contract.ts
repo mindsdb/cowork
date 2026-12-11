@@ -218,6 +218,26 @@ export function isWorktreesFolderUnavailable(value: string): value is WorktreesF
   return isOneOf(WORKTREES_FOLDER_UNAVAILABLE, value);
 }
 
+/* Mirrored as WorktreesFolderRefusal in cowork-server's cowork/factory/contract.py.
+   Why the sidecar refused to save a picked worktrees folder, as Settings or
+   Project settings asked. Each is a 422 whose detail is `{ code, message }`. */
+export const WORKTREES_FOLDER_REFUSALS = [
+  /* The picked folder is in Cowork's data folders, or in a _cowork-factory folder. */
+  'worktrees_folder_private',
+  /* The picked folder, or its _cowork-factory folder, is in a Git checkout. */
+  'worktrees_folder_git',
+  /* The picked folder isn't an absolute path, isn't the user's or isn't
+     writable, or its _cowork-factory folder is a link or isn't a writable
+     folder of theirs. */
+  'worktrees_folder_unwritable',
+  /* Its _cowork-factory folder overlaps a Project's extra folder, or an extra
+     folder can't be checked. */
+  'worktrees_folder_overlap',
+  /* Its _cowork-factory folder overlaps a Project's Library folder. */
+  'worktrees_folder_library',
+] as const;
+export type WorktreesFolderRefusal = (typeof WORKTREES_FOLDER_REFUSALS)[number];
+
 export const LAUNCH_FAILED_REASONS = [
   /* The go check timed out or its answer couldn't be read, so desktop main
      can't tell whether the yes was written; a launch it wrote is ended. */

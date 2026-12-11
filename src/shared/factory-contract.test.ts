@@ -209,6 +209,7 @@ import {
   LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
   type LibraryFolderRefusal, type LibraryFolderRefused,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
+  WORKTREES_FOLDER_REFUSALS,
 } from './factory-contract';
 import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
@@ -2328,6 +2329,31 @@ describe('the Library folder contract with the sidecar', () => {
     expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
     expect(contract.save).toEqual(save);
     expect(contract.refused.map(parseRefusal)).toEqual(refusals);
+  }, 30_000);
+});
+
+/* Why the sidecar refuses a picked worktrees folder, which cowork-server
+   holds as WorktreesFolderRefusal in cowork/factory/contract.py and raises in
+   cowork/factory/worktree_roots.py and worktree_folder_settings.py. A code on
+   one side only turns that refusal into the generic failure line in Settings
+   and Project settings. */
+describe('the worktrees folder contract with the sidecar', () => {
+  it('pins the pick refusal codes', () => {
+    expect(WORKTREES_FOLDER_REFUSALS).toEqual([
+      'worktrees_folder_private', 'worktrees_folder_git', 'worktrees_folder_unwritable', 'worktrees_folder_overlap',
+      'worktrees_folder_library',
+    ]);
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's worktrees folder pick refusals", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'print(json.dumps(list(get_args(contract.WorktreesFolderRefusal))))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...WORKTREES_FOLDER_REFUSALS]);
   }, 30_000);
 });
 
