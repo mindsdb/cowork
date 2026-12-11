@@ -194,9 +194,10 @@ function copyRequestDeck(text) {
 }
 
 /**
- * The earlier copy as the server lists it now, when it was written at or
- * after the deck's last change; else null (the deck changed since, or either
- * is missing or has no time). Both times are the server's file times.
+ * The earlier copy as the server lists it now, when it was written after the
+ * deck's last change; else null (the deck changed since or in the same second,
+ * or either is missing or has no time). Both are the server's file times, in
+ * whole seconds.
  *
  * @param {Array<{ slug?: string, mtime?: unknown }> | null | undefined} artifacts
  * @param {string} deckSlug
@@ -208,7 +209,7 @@ export function currentEarlierCopy(artifacts, deckSlug, copySlug) {
   const copy = list.find((item) => item?.slug === copySlug);
   const deckAt = Number(deck?.mtime);
   const copyAt = Number(copy?.mtime);
-  if (!Number.isFinite(deckAt) || !Number.isFinite(copyAt) || deckAt <= 0 || copyAt < deckAt) return null;
+  if (!Number.isFinite(deckAt) || !Number.isFinite(copyAt) || deckAt <= 0 || copyAt <= deckAt) return null;
   return copy;
 }
 

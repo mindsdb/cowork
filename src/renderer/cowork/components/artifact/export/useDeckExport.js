@@ -36,7 +36,7 @@ const NOTICE_MS = 6_000;
 const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
- * @typedef {{ deckId: string, format: string, prompt: string, before: number, chatId?: string, sawTurn?: boolean }} DeckCopy
+ * @typedef {{ deckId: string, deckSlug?: string, projectId?: string, format: string, prompt: string, before: number, chatId?: string, sawTurn?: boolean }} DeckCopy
  * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, slidesUrl?: string, retry?: string, connectDrive?: boolean }} DeckNotice
  */
 
@@ -109,7 +109,12 @@ export function useDeckExport({
       }
     }
     const prompt = deckCopyPrompt(artifact, format);
-    setCopy({ deckId, format, prompt, before: countInChat(prompt) });
+    // A check still running on an earlier copy no longer has a message to give.
+    setChecking(null);
+    setCopy({
+      deckId, deckSlug: String(artifact?.slug || ''), projectId: artifact?.projectId || undefined,
+      format, prompt, before: countInChat(prompt),
+    });
     const update = (change) => setCopy((current) => (current?.prompt === prompt ? { ...current, ...change } : current));
     let started;
     try {
@@ -210,8 +215,9 @@ export function useDeckExport({
     if (!checking) return undefined;
     let live = true;
     const { done, outcome } = checking;
-    fetchArtifacts({ projectId: artifact?.projectId || undefined })
-      .then((list) => currentEarlierCopy(list, artifact?.slug || '', outcome.earlier?.slug || ''))
+    // Against the deck the copy was asked for, which the viewer may no longer show.
+    fetchArtifacts({ projectId: done.projectId })
+      .then((list) => currentEarlierCopy(list, done.deckSlug || '', outcome.earlier?.slug || ''))
       .catch(() => null)
       .then((current) => {
         if (!live) return;
@@ -219,7 +225,7 @@ export function useDeckExport({
         setNotice(finished(done, current ? { ...outcome, status: 'ready', card: current } : outcome));
       });
     return () => { live = false; };
-  }, [checking, artifact?.projectId, artifact?.slug]);
+  }, [checking]);
 
   useEffect(() => {
     if (!listsSlides) return undefined;
