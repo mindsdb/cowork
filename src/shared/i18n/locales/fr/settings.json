@@ -383,8 +383,9 @@
       "copilotHint": "{agent} propose des mises à jour de la mémoire que vous validez.",
       "off": "Désactivé",
       "offHint": "Désactiver les mises à jour de la mémoire à long terme.",
-      "factoryAutopilotHint": "Autopilot vous soumet les règles et les leçons proposées.",
-      "factoryCopilotHint": "Copilot vous demande d’examiner chaque modification proposée de la mémoire."
+      "factoryAutopilotHint": "Les leçons et les faits du dépôt s’enregistrent d’eux-mêmes, chacun avec sa source. Les règles vous attendent.",
+      "factoryCopilotHint": "Chaque leçon, fait du dépôt et règle vous attend sur une carte.",
+      "factoryOffHint": "Les agents lisent ce qui est enregistré et n’enregistrent rien de nouveau."
     },
     "episodic": {
       "title": "Mémoire épisodique",

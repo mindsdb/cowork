@@ -79,3 +79,12 @@ it('offers all modes once the Factory sidecar can review rules and preserves the
   fireEvent.click(copilot);
   expect(copilot).toHaveAttribute('aria-pressed', 'true');
 });
+
+it('says what each mode does for Factory agents once the Factory sidecar answers', () => {
+  version.result = { kind: 'version', version: '3', rule_cards: true };
+  renderAgentSection({ configReady: true, memoryMode: 'autopilot' });
+  expect(memoryModeOption('Lessons and repository facts save on their own, each with its source. Rules wait for you.'))
+    .toHaveAttribute('aria-pressed', 'true');
+  expect(memoryModeOption('Every lesson, repository fact and rule waits on a card for you.')).toBeEnabled();
+  expect(memoryModeOption('Agents read what is saved and save nothing new.')).toBeEnabled();
+});

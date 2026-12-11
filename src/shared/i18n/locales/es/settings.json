@@ -383,8 +383,9 @@
       "copilotHint": "{agent} sugiere actualizaciones de memoria para que las confirmes.",
       "off": "Desactivado",
       "offHint": "Desactiva las actualizaciones de la memoria a largo plazo.",
-      "factoryAutopilotHint": "Autopilot deja las reglas y lecciones propuestas pendientes de revisión.",
-      "factoryCopilotHint": "Copilot te pide que revises cada cambio propuesto en la memoria."
+      "factoryAutopilotHint": "Las lecciones y los hechos del repositorio se guardan solos, cada uno con su origen. Las reglas te esperan.",
+      "factoryCopilotHint": "Cada lección, hecho del repositorio y regla te espera en una tarjeta.",
+      "factoryOffHint": "Los agentes leen lo guardado y no guardan nada nuevo."
     },
     "episodic": {
       "title": "Memoria episódica",

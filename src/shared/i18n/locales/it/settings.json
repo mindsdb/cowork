@@ -383,8 +383,9 @@
       "copilotHint": "{agent} propone aggiornamenti della memoria che confermi tu.",
       "off": "Disattivata",
       "offHint": "Disattiva gli aggiornamenti della memoria a lungo termine.",
-      "factoryAutopilotHint": "Autopilot attende la tua conferma per le regole e le lezioni proposte.",
-      "factoryCopilotHint": "Copilot ti chiede di esaminare ogni modifica proposta alla memoria."
+      "factoryAutopilotHint": "Lezioni e fatti del repository si salvano da soli, ciascuno con la sua fonte. Le regole attendono te.",
+      "factoryCopilotHint": "Ogni lezione, fatto del repository e regola ti aspetta su una scheda.",
+      "factoryOffHint": "Gli agenti leggono ciò che è salvato e non salvano nulla di nuovo."
     },
     "episodic": {
       "title": "Memoria episodica",

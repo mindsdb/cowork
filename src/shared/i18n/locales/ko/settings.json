@@ -383,8 +383,9 @@
       "copilotHint": "{agent}이(가) 메모리 업데이트를 제안하면 사용자가 확인합니다.",
       "off": "끄기",
       "offHint": "장기 메모리 업데이트를 사용하지 않습니다.",
-      "factoryAutopilotHint": "오토파일럿은 제안된 규칙과 교훈을 검토 대기 상태로 둡니다.",
-      "factoryCopilotHint": "코파일럿은 제안된 메모리 변경을 하나씩 검토하도록 요청합니다."
+      "factoryAutopilotHint": "교훈과 저장소 사실은 각각 출처와 함께 자동으로 저장됩니다. 규칙은 검토를 기다립니다.",
+      "factoryCopilotHint": "모든 교훈, 저장소 사실, 규칙이 카드에서 검토를 기다립니다.",
+      "factoryOffHint": "에이전트는 저장된 내용을 읽고 새로 저장하지 않습니다."
     },
     "episodic": {
       "title": "에피소드 메모리",

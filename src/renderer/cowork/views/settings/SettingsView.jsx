@@ -2295,7 +2295,7 @@ export default function SettingsView({
               options={[
                 { value: 'autopilot', disabled: !canEnableMemory, label: t('memory.mode.autopilot'), title: t(factoryAvailable ? 'memory.mode.factoryAutopilotHint' : 'memory.mode.autopilotHint', { agent: agentLabel || 'Anton' }) },
                 { value: 'copilot', disabled: !canEnableMemory, label: t('memory.mode.copilot'), title: t(factoryAvailable ? 'memory.mode.factoryCopilotHint' : 'memory.mode.copilotHint', { agent: agentLabel || 'Anton' }) },
-                { value: 'off', label: t('memory.mode.off'), title: t('memory.mode.offHint') },
+                { value: 'off', label: t('memory.mode.off'), title: t(factoryAvailable ? 'memory.mode.factoryOffHint' : 'memory.mode.offHint') },
               ]}
             />
           </Section>

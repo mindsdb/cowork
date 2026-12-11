@@ -383,8 +383,9 @@
       "copilotHint": "{agent} 提出记忆更新建议，由你确认。",
       "off": "关闭",
       "offHint": "停用长期记忆更新。",
-      "factoryAutopilotHint": "自动驾驶模式会等待你审核所提议的规则和经验。",
-      "factoryCopilotHint": "副驾驶模式会请你审核每一项提议的记忆更改。"
+      "factoryAutopilotHint": "经验和仓库事实会自动保存，并各自注明来源。规则会等你审核。",
+      "factoryCopilotHint": "每条经验、仓库事实和规则都会在卡片上等你审核。",
+      "factoryOffHint": "代理会读取已保存的内容，不会保存新内容。"
     },
     "episodic": {
       "title": "情景记忆",
