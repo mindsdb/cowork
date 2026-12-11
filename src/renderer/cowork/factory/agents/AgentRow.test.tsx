@@ -466,6 +466,7 @@ describe("an Agents row's Stop and its wrap-up lines", () => {
     const row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
     expect(within(row).getByText('Wrap-up waits for this ask')).toBeVisible();
     expect(within(row).getByRole('button', { name: 'Stop now' })).toBeVisible();
+    expect(within(row).getByRole('button', { name: 'Stop now' })).not.toHaveClass('subtle');
   });
 
   it('says when an agent that wrote its note stopped, and when one stopped without a note', () => {

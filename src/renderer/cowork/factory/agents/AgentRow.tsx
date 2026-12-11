@@ -178,7 +178,8 @@ export function AgentRow({
     {line && <div className="flex min-w-0 items-center gap-2">
       <span className={cn(LINE, TONE_INK[lineTone(agent.line_code)])}>{line}</span>
       {lineAction && <ItemActions>
-        <Button size="xs" variant="subtle" disabled={stopState === 'sending'}
+        {/* The boards draw Stop now and Force stop beside the line as outlined buttons. */}
+        <Button size="xs" disabled={stopState === 'sending'}
           onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>
       </ItemActions>}
     </div>}
