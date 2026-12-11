@@ -1,0 +1,30 @@
+/* The real workspace in a pane of a set width, open on an agent of a work item,
+   so the bar shows Back, Forward, the search field, the breadcrumb and Split. */
+import React, { useEffect } from 'react';
+import { FactoryWorkspace } from '../../src/renderer/cowork/factory/workspace/FactoryWorkspace';
+import { useWorkspacePanes } from '../../src/renderer/cowork/factory/workspace/useWorkspacePanes';
+import type { ViewDescription } from '../../src/renderer/cowork/factory/workspace/types';
+import type { WorkspaceRoute } from '../../src/renderer/cowork/factory/workspace/workspaceModel';
+
+const ITEM = { id: '12', title: 'Fix the flaky login test' };
+
+const describeRoute = (route: WorkspaceRoute): ViewDescription | undefined => route.kind === 'agent'
+  ? { title: 'Review', tone: 'accent', workItem: ITEM }
+  : undefined;
+
+export function Bar({ width, query, split }: { width: number; query: string; split: boolean }) {
+  const panes = useWorkspacePanes('fixture');
+  useEffect(() => {
+    panes.open({ kind: 'agent', id: 'a', title: 'Review' });
+    if (split) panes.open({ kind: 'agent', id: 'b', title: 'Review' }, { otherPane: true });
+    document.body.setAttribute('data-ready', '1');
+    // Opens once, on the first draw.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div data-testid="pane" style={{ width, height: 240, display: 'flex', flexDirection: 'column' }}>
+      <FactoryWorkspace panes={panes} describeRoute={describeRoute} searchQuery={query} onOpenSearch={() => {}}
+        renderRoute={() => null} />
+    </div>
+  );
+}
