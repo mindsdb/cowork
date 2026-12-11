@@ -324,6 +324,7 @@
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
       "planRevised": "Plan revised",
+      "conversationChanged": "Conversation changed",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
@@ -433,7 +434,29 @@
     "kindsDiffer": "{count, plural, one {# kind differs from your own.} other {# kinds differ from your own.}}",
     "kindsLoading": "Loading kinds of work…",
     "kindsFailed": "Couldn’t load this project’s kinds of work.",
-    "editKinds": "Edit for this project"
+    "editKinds": "Edit for this project",
+    "extraFolders": {
+      "title": "Extra folders",
+      "lead": "Every agent in this project can read and write these folders.",
+      "none": "No extra folders. Agents get only their worktrees.",
+      "loading": "Loading extra folders…",
+      "loadFailed": "Couldn’t load this project’s extra folders.",
+      "add": "Add extra folder",
+      "remove": "Remove",
+      "removeFolder": "Remove {folder}",
+      "warning": "Claude Code agents also read their CLAUDE.md and rules, and load their skills, commands, subagents and the plugins their .claude/settings.json enables.",
+      "full": "A project lists at most {count} extra folders.",
+      "refusals": {
+        "folder_not_absolute": "{folder} isn’t a full path to a folder. Pick the folder again.",
+        "folder_missing": "{folder} isn’t there, or Cowork can’t open it. Pick a folder on this Mac.",
+        "not_a_folder": "{folder} is a file. Pick a folder.",
+        "inside_private_storage": "{folder} is Cowork’s data folder, or a folder inside it. Pick a folder of your own.",
+        "contains_private_storage": "{folder} holds Cowork’s data folder, so agents could change Cowork’s own data. Pick a smaller folder.",
+        "user_config_folder": "{folder} holds your agent settings or keys, so agents could change what every session loads. Pick another folder.",
+        "overlaps_project_folder": "{folder} is, holds or sits inside a project’s folder or Cowork’s worktrees folder. Agents work there in their own worktrees. Pick another folder.",
+        "unsupported_characters": "{folder} has a character Cowork can’t hand to its agents: * ? [ ] or \". Rename the folder, or pick another."
+      }
+    }
   },
   "health": {
     "title": "Health",
@@ -561,7 +584,11 @@
     "resume": "Resume",
     "resumeFailed": "Couldn’t resume this agent.",
     "trustHooks": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.",
+    "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Start again resumes its conversation.",
     "trustHooksNotListed": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Codex opened with no start line.",
+    "trustHooksNotListedResume": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Start again resumes its conversation.",
+    "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Codex opened with no start line.",
+    "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Start again resumes its conversation.",
     "startAgain": "Start again",
     "startAgainFailed": "Couldn’t start this agent again.",
     "startAgainUntrusted": "Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.",
@@ -581,7 +608,8 @@
       "auto": "auto mode",
       "dontAsk": "don't ask mode",
       "bypassPermissions": "bypass permissions"
-    }
+    },
+    "resumeExtraFolder": "Couldn’t resume: {folder} is missing or can’t be used. Put it back or take it off the list in Project settings."
   },
   "quitDialog": {
     "title": "Quit Cowork?",
@@ -606,7 +634,7 @@
       "codex_below_minimum": "Update Codex to record this tab in full",
       "codex_folder_untrusted": "Codex doesn’t trust this repository",
       "codexFolderUntrustedBody": "Codex loads no rules in a folder it doesn’t trust, so Cowork’s asks before git push and gh’s writes would never reach you. Trust the repository in Codex, then retry.",
-      "codex_folder_trust_unknown": "Codex will ask whether to trust this repository as the tab opens. Pick “Trust and continue”, or Cowork’s asks before git push and gh’s writes won’t reach you.",
+      "codex_folder_trust_unknown": "Codex will ask whether to trust this folder as the tab opens. Pick “Trust and continue”: Codex loads Cowork’s asks before git push and gh’s writes only in a folder it trusts.",
       "codex_project_config_untrusted": "{file} adds {name}, and Codex doesn’t trust this repository yet",
       "codexProjectConfigUntrustedBody": "Codex loads that server only in a repository it trusts, and Cowork can’t make it ask first before then. Open the repository in Codex, pick “Trust and continue”, then retry.",
       "codex_project_server_url_private": "{file} adds {name} at a URL that may hold a secret",
@@ -658,7 +686,10 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
-      "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle."
+      "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle.",
+      "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start.",
+      "extraFolderTitle": "An extra folder isn’t available: {folder}",
+      "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings."
     },
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",
@@ -676,8 +707,10 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
-      "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Start again to see the warning"
-    }
+      "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Start again to see the warning",
+      "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
+    },
+    "projectSettings": "Project settings"
   },
   "workspace": {
     "splitRight": "Split to the right",

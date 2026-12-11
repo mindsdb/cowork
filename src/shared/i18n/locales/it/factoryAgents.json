@@ -64,7 +64,8 @@
     "recordsDeleted": "record eliminati"
   },
   "line": {
-    "codexMayRetry": "La richiesta al modello non è riuscita. Codex potrebbe riprovare.",
+    "codexMayRetry": "Richiesta al modello non riuscita, Codex potrebbe riprovare",
+    "endedByUser": "Terminato",
     "starting": "Avvio…",
     "waitingOnTrust": "Rispondi alla richiesta di attendibilità nel suo terminale",
     "waitingOnApproval": "Approva le impostazioni gestite della tua organizzazione nel suo terminale",
@@ -88,7 +89,7 @@
     "recordsDeleted": "Record eliminati · i suoi risultati e le PR restano"
   },
   "watch": {
-    "trustCodexHooks": "autorizza gli hook di Cowork in /hooks per vedere l’attività",
+    "trustCodexHooks": "Codex non considera ancora attendibili gli hook di Cowork; considerali attendibili in /hooks",
     "asksInTerminal": "Le richieste compaiono nel suo terminale",
     "chatAndCost": "vista della chat e costo non disponibili",
     "chat": "vista della chat non disponibile",

@@ -477,9 +477,9 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
-For **Codex · your sign-in**, Agents shows **Waiting on trust** while the first launch waits for you. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry points you back to its terminal. The first hook restores full coverage. Stop or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session.
+For **Codex · your sign-in**, Agents shows **Waiting on trust** while a launch waits for you at a trust prompt. Trust Cowork’s hooks in `/hooks` and choose **Start again** to send the task. An active tab that reports only telemetry says that Codex doesn’t trust Cowork’s hooks yet, and points you to `/hooks` in its terminal. A hook from the tab restores full coverage. A finished turn or Esc moves the tab to Idle. A request that Codex may retry stays Working, and **End agent** records that you ended the session, so its row reads **Ended**.
 
-When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. Restoring a known conversation keeps the model you selected in Codex.
+When a hosted Codex Build, Debug or Review asks for plan approval, choose **Approve plan** in the Cowork window. With **Ask in the Inbox for this agent** selected, a restored tab can write to the workspace after you approve its current plan. A revised plan needs its own approval. When the tab moves to another conversation, as after `/new`, Cowork withdraws the earlier conversation’s plan, and its Inbox card reads **Conversation changed**. Restoring a known conversation keeps the model and reasoning effort you selected in Codex.
 
 When Claude Code reports that managed settings block Cowork’s hooks and Cowork receives no hooks from that agent, its Agents row points to its terminal. Use **Open Terminal** on the row or the work item’s Inbox ask to answer there. Cowork can still show costs from Claude Code’s telemetry. When hooks arrive, the agent returns to full watch.
 
@@ -1130,22 +1130,24 @@ Each Get Plus or Upgrade control opens the console's plan confirmation through `
 The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
 by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
 limit closest to running out; in the wide sidebar it is a bar above the account
-row. Each shows a share left and, once a limit is at 20% or less, when more is
-available. The limits refresh continuously (usage stops counting 5 hours or 7 days
-after it happens), so the time is when room starts to come back, never a full
-refill. While the balance pays for the next task (a model the allowance does not
-cover, a used-up limit the balance carries on past, or an account with no
-allowance), the ring carries a "$" badge, or shows a coin alone when there are no
-limits to draw. Colour means the next task is likely to stop, as the banners do:
-amber at 20% or less and red at 10% or less only when nothing would take over.
-Either gauge opens a panel with what pays, the limits, the balance, the plan offer
-for a personal organization's owner, and Manage usage, which opens Settings >
-Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
-`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
-auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
-figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
-Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
-with `?theme=dark` for the dark pass.
+row. Factory's side bar draws neither, since the gauge reads the Cowork chat's
+usage, not what Factory's agents spend. Each shows a share left and, once a limit
+is at 20% or less, when more is available. The limits refresh continuously (usage
+stops counting 5 hours or 7 days after it happens), so the time is when room
+starts to come back, never a full refill. While the balance pays for the next task
+(a model the allowance does not cover, a used-up limit the balance carries on
+past, or an account with no allowance), the ring carries a "$" badge, or shows a
+coin alone when there are no limits to draw. Colour means the next task is likely
+to stop, as the banners do: amber at 20% or less and red at 10% or less only when
+nothing would take over. Either gauge opens a panel with what pays, the limits,
+the balance, the plan offer for a personal organization's owner, and Manage usage,
+which opens Settings > Usage. The pick the gauge reads is App's
+`currentTaskModel`, passed through `HubUsageContext` as `model` and
+`coveredByTier`. Free's two windows come from auth's `plan.windows`; an older auth
+sends none and the gauge shows Free's one figure. `usage_panel_opened` and
+`usage_panel_action` count opens and actions. Open `/usage-gauge-fixture.html`
+under `npm run dev:renderer` for every state, with `?theme=dark` for the dark
+pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the

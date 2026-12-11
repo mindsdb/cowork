@@ -64,7 +64,8 @@
     "recordsDeleted": "기록 삭제됨"
   },
   "line": {
-    "codexMayRetry": "모델 요청에 실패했습니다. Codex가 다시 시도할 수 있습니다.",
+    "codexMayRetry": "모델 요청에 실패했지만 Codex가 다시 시도할 수 있습니다",
+    "endedByUser": "종료됨",
     "starting": "시작하는 중…",
     "waitingOnTrust": "터미널에서 신뢰 확인에 응답하세요",
     "waitingOnApproval": "터미널에서 내 조직의 관리 설정을 승인하세요",
@@ -88,7 +89,7 @@
     "recordsDeleted": "기록 삭제됨 · 발견한 내용과 PR은 남습니다"
   },
   "watch": {
-    "trustCodexHooks": "활동을 보려면 /hooks에서 Cowork의 훅을 신뢰하세요",
+    "trustCodexHooks": "Codex가 아직 Cowork의 후크를 신뢰하지 않으므로 /hooks에서 신뢰하세요",
     "asksInTerminal": "요청이 터미널에 표시됩니다",
     "chatAndCost": "채팅 보기와 비용을 사용할 수 없음",
     "chat": "채팅 보기를 사용할 수 없음",

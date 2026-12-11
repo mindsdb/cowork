@@ -1,5 +1,6 @@
 /* Runs in the checkout's Electron with ELECTRON_RUN_AS_NODE=1. Keep this entry
- * point independent of Electron and desktop main: every Claude hook starts it. */
+ * point independent of Electron and desktop main: every Claude and Codex hook
+ * starts it. */
 import { createHash } from 'node:crypto';
 import { constants, closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { type IncomingMessage, request } from 'node:http';
@@ -49,15 +50,21 @@ export function factoryHookSocket(factory: string): string {
   return path;
 }
 
-async function readBounded(stream: Readable): Promise<Buffer> {
+/* Reads `stream` up to MAX_HOOK_BYTES and throws past it. With `drain`, it
+   first reads the rest to the end and keeps none of it: Codex writes a hook's
+   whole input to its stdin, and a reader that stops early leaves that write
+   to fail on a closed pipe, which Codex 0.175.0 reports as "failed to write
+   hook stdin". The caller's stdin timer still ends the read. */
+async function readBounded(stream: Readable, drain = false): Promise<Buffer> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const piece of stream) {
     const chunk = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
     size += chunk.length;
-    if (size > MAX_HOOK_BYTES) throw new Error('Hook exceeds size limit');
-    chunks.push(chunk);
+    if (size <= MAX_HOOK_BYTES) chunks.push(chunk);
+    else if (!drain) throw new Error('Hook exceeds size limit');
   }
+  if (size > MAX_HOOK_BYTES) throw new Error('Hook exceeds size limit');
   return Buffer.concat(chunks, size);
 }
 
@@ -241,8 +248,13 @@ export async function runClaudeHook(
   /* The wall time of `startedAt`, which is on performance.now()'s clock. */
   const startedWallMs = Date.now() - (performance.now() - startedAt);
   const startedWall = new Date(startedWallMs).toISOString();
-  // Until stdin identifies the event, respect the shortest possible deadline.
-  const stdinTimer = setTimeout(() => input.destroy(), Math.max(0, deadlineMs('SessionEnd') - (performance.now() - startedAt)));
+  /* Until stdin identifies the event, respect the shortest possible
+     deadline. The timer counts from this call, as runCodexHook's does: it
+     bounds a read that stalls, and the cold form's `startedAt` is the
+     process's start, so from there an Electron that took 1.2 s to start
+     would destroy stdin before its first read. The post's budget still
+     counts from `startedAt`. */
+  const stdinTimer = setTimeout(() => input.destroy(), deadlineMs('SessionEnd'));
   try {
     const body = await readBounded(input);
     clearTimeout(stdinTimer);
@@ -281,39 +293,82 @@ export async function runClaudeHook(
   }
 }
 
+/* The one answer a Codex hook prints: a SessionStart's additionalContext. */
+interface CodexSessionStartOutput {
+  readonly hookSpecificOutput: { readonly hookEventName: 'SessionStart'; readonly additionalContext: string };
+}
+
+/* The sidecar's answer to a SessionStart as the output Codex reads, or null
+   for an answer that isn't JSON or names no SessionStart additionalContext.
+   Nothing else the answer carries reaches Codex. */
+function codexSessionStartOutput(answer: string): CodexSessionStartOutput | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(answer);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value) || !isRecord(value.hookSpecificOutput)) return null;
+  const { hookEventName, additionalContext } = value.hookSpecificOutput;
+  if (hookEventName !== 'SessionStart' || typeof additionalContext !== 'string') return null;
+  return { hookSpecificOutput: { hookEventName, additionalContext } };
+}
+
+/* The form of a Codex hook's credential the hook's run takes. Desktop main
+   mints each as 43 base64url characters (session-files.ts's
+   mintCapabilityTokens). cowork-hook's shim and the relay's native client
+   check the same form (hook-shim.ts, scripts/factory-hook-relay-client.m's
+   read_credential), and the relay checks it on each Codex frame. */
+export const CODEX_HOOK_CREDENTIAL = /^[A-Za-z0-9_-]{1,128}$/;
+
+/* The Codex hook's credential, which cowork-hook's shim pipes to fd 3, or ''
+   when fd 3 can't be read. It closes fd 3 either way. */
+function codexHookCredential(): string {
+  const credential = Buffer.alloc(129);
+  try {
+    return credential.toString('utf8', 0, readSync(3, credential));
+  } catch {
+    return '';
+  } finally {
+    try {
+      closeSync(3);
+    } catch {
+      // fd 3 was never open.
+    }
+  }
+}
+
 /* Observational Codex hooks share Claude's private listener. Codex may
    put stdout directly into model context, so only SessionStart can deliver
-   an explicit additionalContext response. An unavailable sidecar is quiet. */
-async function runCodexHook(factory: string, input: Readable): Promise<string | undefined> {
-  const startedAt = performance.now();
-  const startedWall = new Date().toISOString();
+   an explicit additionalContext response. An unavailable sidecar is quiet.
+   `startedAt` is on performance.now()'s clock: by default the process's
+   own start, as the Claude hook's cold form counts, so the time Electron
+   takes to start counts against Codex's timeout too. Desktop main's relay
+   runs it with the native client's start (hook-relay.ts). The post's
+   budget counts from `startedAt`. The stdin timer counts from this call,
+   since it bounds a read that stalls, and a read that hasn't started can't
+   stall: from `startedAt`, an Electron that took the timer's 1.2 s to start
+   would drop its input unread, though the post's 2.5 s still had room. */
+export async function runCodexHook(factory: string, token: string, input: Readable, startedAt = 0): Promise<string | undefined> {
+  const elapsed = () => performance.now() - startedAt;
+  const startedWall = new Date(Date.now() - elapsed()).toISOString();
+  // Until stdin identifies the event, respect the shortest possible deadline.
   const timer = setTimeout(() => input.destroy(), deadlineMs('SessionEnd'));
   try {
-    const credential = Buffer.alloc(129);
-    let size: number;
-    try {
-      size = readSync(3, credential);
-    } finally {
-      closeSync(3);
-    }
-    const token = credential.toString('utf8', 0, size);
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(token) || !isAbsolute(factory)) return;
-    const body = await readBounded(input);
-    const event: unknown = JSON.parse(body.toString('utf8'));
-    if (!isRecord(event) || typeof event.hook_event_name !== 'string') return;
-    const remaining = Math.floor(Math.min(2_500, deadlineMs(event.hook_event_name)) - (performance.now() - startedAt));
+    const body = await readBounded(input, true);
+    clearTimeout(timer);
+    if (!CODEX_HOOK_CREDENTIAL.test(token) || !isAbsolute(factory)) return;
+    const event: HookInput | null = JSON.parse(body.toString('utf8'));
+    if (typeof event?.hook_event_name !== 'string') return;
+    const remaining = Math.floor(Math.min(2_500, deadlineMs(event.hook_event_name)) - elapsed());
     if (remaining <= 0) return;
     const response = await postHook(factoryHookSocket(factory), token, postedBody(body, event, startedWall), AbortSignal.timeout(remaining));
     if (event.hook_event_name !== 'SessionStart' || response.statusCode !== 200) {
       response.destroy();
       return;
     }
-    const value: unknown = JSON.parse((await readBounded(response)).toString('utf8'));
-    if (!isRecord(value) || !isRecord(value.hookSpecificOutput)) return;
-    const output = value.hookSpecificOutput;
-    if (output.hookEventName === 'SessionStart' && typeof output.additionalContext === 'string') {
-      return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: output.additionalContext } });
-    }
+    const output = codexSessionStartOutput((await readBounded(response)).toString('utf8'));
+    return output === null ? undefined : JSON.stringify(output);
   } catch {
     // Hook trust, CLI progress and the user's terminal do not depend on Cowork being available.
   } finally {
@@ -339,7 +394,7 @@ export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_IN
   const timer = setTimeout(() => input.destroy(), waitMs);
   let body: string;
   try {
-    body = (await readBounded(input)).toString('utf8');
+    body = (await readBounded(input, true)).toString('utf8');
   } catch {
     return JSON.stringify(UNCHECKED_DENY);
   } finally {
@@ -351,6 +406,10 @@ export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_IN
 
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   const [harness, folder] = process.argv.slice(2);
+  // A relay connection can fail before stdin is read. Include the time the
+  // native client already spent connecting when it execs this fallback.
+  const launchTime = Number(process.env.COWORK_HOOK_START_MS);
+  const startedAt = launchTime > 0 ? Math.min(0, performance.now() - (Date.now() - launchTime)) : 0;
   if (harness === CODEX_SHELL_HOOK_ARG && folder === undefined) {
     process.stdout.on('error', () => { /* Codex stopped waiting. */ });
     void runCodexShellHook(process.stdin).then((answer) => {
@@ -358,15 +417,11 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
     });
   } else if (harness === 'codex' && folder) {
     process.stdout.on('error', () => { /* Codex disconnected. */ });
-    void runCodexHook(folder, process.stdin).then(body => {
+    void runCodexHook(folder, codexHookCredential(), process.stdin, startedAt).then(body => {
       if (body !== undefined) process.stdout.write(body);
     });
   } else if (harness === 'claude' && folder) {
     process.stdout.on('error', () => { /* The waiting harness disconnected. */ });
-    // A relay connection can fail before stdin is read. Include the time the
-    // native launcher already spent connecting when it execs this fallback.
-    const launchTime = Number(process.env.COWORK_HOOK_START_MS);
-    const startedAt = launchTime > 0 ? Math.min(0, performance.now() - (Date.now() - launchTime)) : 0;
     void runClaudeHook(folder, process.stdin, startedAt).then(body => {
       if (body !== undefined) process.stdout.write(body);
     });

@@ -396,6 +396,10 @@ describe('shared ask outcomes and controls', () => {
     /* The sidecar withdraws a writer's open Plan ask when the writer reports a revised plan. */
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Plan revised' }]));
     expect(screen.getByText(/· Plan revised$/)).toBeVisible();
+    /* The sidecar withdraws a Codex tab writer's open Plan ask when the tab moves to another conversation. */
+    view.rerender(list([{ ...refused, harness: 'codex_tab', state: 'withdrawn', withdrawal_reason: 'Conversation changed' }]));
+    expect(screen.getByText(/· Conversation changed$/)).toBeVisible();
+    expect(screen.queryByText(/· Withdrawn$/)).toBeNull();
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Unknown reason' }]));
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
   });

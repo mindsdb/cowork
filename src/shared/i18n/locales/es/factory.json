@@ -324,6 +324,7 @@
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
       "planRevised": "Se revisó el plan",
+      "conversationChanged": "La conversación cambió",
       "notStarted": "No iniciado",
       "workItemChanged": "No iniciado: el elemento de trabajo cambió",
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",
@@ -433,7 +434,29 @@
     "kindsDiffer": "{count, plural, one {# tipo difiere de tu configuración.} other {# tipos difieren de tu configuración.}}",
     "kindsLoading": "Cargando tipos de trabajo…",
     "kindsFailed": "No se pudieron cargar los tipos de trabajo de este proyecto.",
-    "editKinds": "Editar para este proyecto"
+    "editKinds": "Editar para este proyecto",
+    "extraFolders": {
+      "title": "Carpetas adicionales",
+      "lead": "Todos los agentes de este proyecto pueden leer y escribir en estas carpetas.",
+      "none": "No hay carpetas adicionales. Los agentes solo tienen sus árboles de trabajo.",
+      "loading": "Cargando las carpetas adicionales…",
+      "loadFailed": "No se pudieron cargar las carpetas adicionales de este proyecto.",
+      "add": "Agregar carpeta adicional",
+      "remove": "Quitar",
+      "removeFolder": "Quitar {folder}",
+      "warning": "Los agentes de Claude Code también leen su CLAUDE.md y sus reglas, y cargan sus skills, comandos, subagentes y los plugins que habilita su .claude/settings.json.",
+      "full": "Un proyecto admite como máximo {count} carpetas adicionales.",
+      "refusals": {
+        "folder_not_absolute": "{folder} no es una ruta completa a una carpeta. Vuelve a elegir la carpeta.",
+        "folder_missing": "{folder} no existe o Cowork no puede abrirla. Elige una carpeta de esta Mac.",
+        "not_a_folder": "{folder} es un archivo. Elige una carpeta.",
+        "inside_private_storage": "{folder} es la carpeta de datos de Cowork o una carpeta dentro de ella. Elige una carpeta propia.",
+        "contains_private_storage": "{folder} contiene la carpeta de datos de Cowork, así que los agentes podrían cambiar los datos de Cowork. Elige una carpeta más pequeña.",
+        "user_config_folder": "{folder} contiene la configuración o las claves de tus agentes, así que los agentes podrían cambiar lo que carga cada sesión. Elige otra carpeta.",
+        "overlaps_project_folder": "{folder} es, contiene o está dentro de la carpeta de un proyecto o de la carpeta de árboles de trabajo de Cowork. Los agentes trabajan ahí en sus propios árboles de trabajo. Elige otra carpeta.",
+        "unsupported_characters": "{folder} tiene un carácter que Cowork no puede pasar a sus agentes: * ? [ ] o \". Cambia el nombre de la carpeta o elige otra."
+      }
+    }
   },
   "health": {
     "title": "Estado",
@@ -561,7 +584,11 @@
     "resume": "Reanudar",
     "resumeFailed": "No se pudo reanudar este agente.",
     "trustHooks": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Codex se abrió sin línea de inicio.",
+    "trustHooksResume": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Volver a iniciar reanuda su conversación.",
     "trustHooksNotListed": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y vuelve a iniciarlo. Codex se abrió sin línea de inicio.",
+    "trustHooksNotListedResume": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y vuelve a iniciarlo. Volver a iniciar reanuda su conversación.",
+    "trustHooksNoWriteAsks": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Codex se abrió sin línea de inicio.",
+    "trustHooksNoWriteAsksResume": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Volver a iniciar reanuda su conversación.",
     "startAgain": "Volver a iniciar",
     "startAgainFailed": "No se pudo volver a iniciar este agente.",
     "startAgainUntrusted": "Codex aún no confía en los hooks de Cowork. Confía en ellos en Codex y vuelve a iniciarlo.",
@@ -581,7 +608,8 @@
       "auto": "modo automático",
       "dontAsk": "modo sin preguntar",
       "bypassPermissions": "omitir permisos"
-    }
+    },
+    "resumeExtraFolder": "No se pudo reanudar: {folder} falta o no se puede usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
   },
   "quitDialog": {
     "title": "¿Salir de Cowork?",
@@ -606,7 +634,7 @@
       "codex_below_minimum": "Actualiza Codex para registrar esta pestaña por completo",
       "codex_folder_untrusted": "Codex no confía en este repositorio",
       "codexFolderUntrustedBody": "Codex no carga ninguna regla en una carpeta en la que no confía, así que las solicitudes de Cowork antes de git push y de las escrituras de gh nunca te llegarían. Confía en el repositorio en Codex y vuelve a intentarlo.",
-      "codex_folder_trust_unknown": "Codex te preguntará si confías en este repositorio al abrirse la pestaña. Elige «Trust and continue» o las solicitudes de Cowork antes de git push y de las escrituras de gh no te llegarán.",
+      "codex_folder_trust_unknown": "Codex te preguntará si confías en esta carpeta al abrirse la pestaña. Elige «Trust and continue»: Codex carga las solicitudes de Cowork antes de git push y de las escrituras de gh solo en una carpeta en la que confía.",
       "codex_project_config_untrusted": "{file} añade {name}, y Codex aún no confía en este repositorio",
       "codexProjectConfigUntrustedBody": "Codex solo carga ese servidor en un repositorio en el que confía, y hasta entonces Cowork no puede hacer que pregunte primero. Abre el repositorio en Codex, elige «Trust and continue» y vuelve a intentarlo.",
       "codex_project_server_url_private": "{file} añade {name} en una URL que puede contener un secreto",
@@ -658,7 +686,10 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
-      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo."
+      "worktree_busy": "Otro agente está trabajando en la carpeta de esta rama. Inicia cuando esté inactivo.",
+      "extra_folder_unavailable": "Una de las carpetas adicionales de este proyecto falta, se movió o no se puede leer, así que {agent} no se inició.",
+      "extraFolderTitle": "Una carpeta adicional no está disponible: {folder}",
+      "extraFolderBody": "{agent} no puede iniciarse mientras esta carpeta falte o no se pueda usar. Vuelve a ponerla o quítala de la lista en la configuración del proyecto."
     },
     "failed": {
       "config_unreadable": "Cowork no pudo leer los permisos del agente",
@@ -676,8 +707,10 @@
       "branch_missing": "Cowork no creó la rama del elemento de trabajo antes de este inicio",
       "port_name_reserved": "un nombre de puerto del proyecto reemplazaría una variable que el agente necesita",
       "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara",
-      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia"
-    }
+      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia",
+      "extra_folder_unavailable": "una de las carpetas adicionales del proyecto falta, se movió o no se puede leer"
+    },
+    "projectSettings": "Configuración del proyecto"
   },
   "workspace": {
     "splitRight": "Dividir a la derecha",

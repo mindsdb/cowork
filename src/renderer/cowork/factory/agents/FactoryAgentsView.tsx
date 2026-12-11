@@ -62,7 +62,10 @@ export interface FactoryAgentsViewProps {
 const ALL = '__all__';
 
 /* Health can report a disconnect before the next stream read. Keep the cached
-   state and its timestamp, but the running Codex process has no watch now. */
+   state and its timestamp, but the running Codex process has no watch now.
+   The codes and the action mirror what cowork-server's SessionRow.watch_codes
+   and SessionRow.watch_action_code (cowork/factory/session_state.py) give a
+   hosted row at watch level `none`, so change them together. */
 function disconnectedWatch(agent: InboxAgent): InboxAgent {
   if (agent.harness !== 'codex_tab' || agent.group === 'ended' || agent.group === 'stopped') return agent;
   return { ...agent, watch_level: 'none', watch_cause: null, watch_action_code: 'open_terminal',

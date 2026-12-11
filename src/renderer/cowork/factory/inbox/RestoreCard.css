@@ -96,3 +96,18 @@
 .factory-restore__check {
   color: var(--ok);
 }
+
+/* An agent that one of its Project's extra folders kept from coming back:
+   the line names the folder in the warning color, in the room the row has
+   after the agent's name, and Retry and Project settings follow it. */
+.factory-restore__name,
+.factory-restore__row > button {
+  flex-shrink: 0;
+}
+
+.factory-restore__missing {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--warning-text);
+  font-size: 12.5px;
+}

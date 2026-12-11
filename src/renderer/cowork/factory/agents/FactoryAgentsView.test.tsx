@@ -255,6 +255,39 @@ describe('the Agents list', () => {
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
+  it("shows a Codex tab's trust prompt, its telemetry-only coverage and its failed exit, each with Open Terminal", async () => {
+    /* As cowork-server's SessionRow gives a Codex tab below full watch. */
+    const codex: Partial<InboxAgent> = {
+      harness: 'codex_tab', watch_level: 'none', watch_codes: ['asks_in_terminal', 'chat_unavailable', 'cost_unavailable'],
+      watch_action_code: 'open_terminal',
+    };
+    state.sessions = [
+      agent('trust', 'wi_1', {
+        ...codex, group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust', action_code: 'open_terminal',
+      }),
+      agent('telemetry', 'wi_1', { ...codex, watch_level: 'telemetry', watch_cause: 'no_hooks' }),
+      agent('exited', 'wi_1', {
+        ...codex, group: 'stopped', state: 'failed', line_code: 'failed_exit',
+        line_args: { exit_code: 1, background_tasks: 0, recurring_crons: 0, reason: null, until: null },
+      }),
+    ];
+    render(<Window />);
+    await screen.findByRole('region', { name: 'Needs you' });
+
+    expect(group('Needs you')).toContainElement(row('trust'));
+    expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
+    expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
+    expect(group('Working')).toContainElement(row('telemetry'));
+    expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
+      + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
+    expect(group('Stopped')).toContainElement(row('exited'));
+    expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
+    expect(row('exited')).not.toHaveTextContent('/hooks');
+    for (const id of ['trust', 'telemetry', 'exited']) {
+      expect(within(row(id)).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    }
+  });
+
   it("names this Mac's memory pressure from desktop main's reading", async () => {
     launch.memory = { level: 'warning', swap: '512.00M' };
     await loaded();

@@ -64,7 +64,8 @@
     "recordsDeleted": "registros eliminados"
   },
   "line": {
-    "codexMayRetry": "La solicitud al modelo falló. Puede que Codex vuelva a intentarlo.",
+    "codexMayRetry": "Falló la solicitud al modelo, puede que Codex vuelva a intentarlo",
+    "endedByUser": "Finalizado",
     "starting": "Iniciando…",
     "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
     "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
@@ -88,7 +89,7 @@
     "recordsDeleted": "Registros eliminados · sus hallazgos y PR se quedan"
   },
   "watch": {
-    "trustCodexHooks": "confía en los hooks de Cowork en /hooks para ver la actividad",
+    "trustCodexHooks": "Codex aún no confía en los hooks de Cowork; confía en ellos en /hooks",
     "asksInTerminal": "Las solicitudes aparecen en su terminal",
     "chatAndCost": "vista de chat y costo no disponibles",
     "chat": "vista de chat no disponible",

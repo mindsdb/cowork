@@ -21,9 +21,14 @@
  * (codexSessionArg in codex-args.ts). A Codex trust step passes neither, and
  * it runs no start line, so a leftover one is left alone. A restore opens no
  * page, so it never takes over the view. A relaunch that fails logs its
- * reason and launches nothing: the agent stays down until a Resume. A stop
- * that lands during the pass (a sign-out, or an account or organization
- * switch) ends it before its next relaunch.
+ * reason and launches nothing: the agent stays down until a Resume. One that
+ * a Project's extra folder stopped, by the sidecar's refusal or the
+ * launcher's own check, is the exception: the agent stays restorable, so the
+ * next start or the notice's Retry tries it again, and the launcher tells the
+ * window which folder is missing (factory:extra-folder-unavailable) and keeps
+ * that notice for a window that opens later. A stop that lands during the
+ * pass (a sign-out, or an account or organization switch) ends it before its
+ * next relaunch.
  *
  * A list read that no sidecar answered, that a 5xx refused, or whose body
  * couldn't be read leaves the pass to run again: at the next started hook,

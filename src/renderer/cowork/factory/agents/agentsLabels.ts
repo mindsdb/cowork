@@ -94,7 +94,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
   switch (agent.line_code) {
     case 'starting': return t('line.starting');
     case 'model_request_failed': return t('line.codexMayRetry');
-    case 'ended_by_user': return t('groups.ended');
+    case 'ended_by_user': return t('line.endedByUser');
     case 'waiting_on_trust': return t('line.waitingOnTrust');
     case 'waiting_on_approval': return t('line.waitingOnApproval');
     case 'waiting_outside': {
@@ -176,7 +176,9 @@ function shownWatchCodes(agent: InboxAgent): ReadonlySet<WatchCode> {
    and watch_cause: "Asks show in its terminal: managed settings block
    Cowork's hooks · chat view unavailable". With no cause, the asks
    clause names none. An ended agent asks nothing, so its row leaves the asks
-   clause out. */
+   clause out. A Codex tab's `no_hooks` means Codex hasn't trusted Cowork's
+   hooks, since the sidecar sets that cause on a Codex tab only at watch level
+   `telemetry`, so its clause says to trust them in /hooks. */
 export function watchLine(t: Translate, agent: InboxAgent): string | null {
   const codes = shownWatchCodes(agent);
   const chat = codes.has('chat_unavailable');
@@ -187,11 +189,10 @@ export function watchLine(t: Translate, agent: InboxAgent): string | null {
   else if (cost) unavailable = t('cost.unavailable');
   let asks: string | null = null;
   if (codes.has('asks_in_terminal') && agent.group !== 'ended') {
-    const cause = agent.harness === 'codex_tab' && agent.watch_cause === 'no_hooks' && agent.watch_level === 'telemetry'
-      ? t('watch.trustCodexHooks') : agent.watch_cause && t('watch.causes.' + agent.watch_cause);
-    asks = cause
-      ? t('watch.asksInTerminalCause', { cause })
-      : t('watch.asksInTerminal');
+    let cause: string | null = null;
+    if (agent.harness === 'codex_tab' && agent.watch_cause === 'no_hooks') cause = t('watch.trustCodexHooks');
+    else if (agent.watch_cause) cause = t('watch.causes.' + agent.watch_cause);
+    asks = cause ? t('watch.asksInTerminalCause', { cause }) : t('watch.asksInTerminal');
   }
   const parts = [asks, unavailable].filter(Boolean);
   return parts.length ? parts.join(' · ') : null;

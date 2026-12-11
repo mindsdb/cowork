@@ -9,6 +9,13 @@ function shellLiteral(value: string): string {
   return "'" + value.replaceAll("'", "'\\''") + "'";
 }
 
+/* Reads what is left of Codex's input to its end and keeps none of it, so
+   Codex's write of the input never meets a closed pipe, which Codex 0.175.0
+   reports as "failed to write hook stdin". It runs in an empty environment,
+   as every other child of the helpers does, so it never holds Codex's
+   COWORK_HOOK_TOKEN or any other Cowork token. */
+const DRAIN_STDIN = '/usr/bin/env -i /bin/cat >/dev/null';
+
 /* The helper bin folder: this user's, and writable by no one else. */
 function helperBin(accountHome: string): string {
   const bin = join(accountHome, 'bin');
@@ -65,33 +72,50 @@ export function installHookShim(
 
   // An empty environment keeps Node debug and bootstrap options from tracing
   // the HTTP header or running other code in the process that handles it.
-  const args = shellLiteral(electron) + ' ' + shellLiteral(helper) + ' "$@"';
+  const run = shellLiteral(electron) + ' ' + shellLiteral(helper);
+  const args = run + ' "$@"';
   const lines = ['#!/bin/sh'];
-  /* The token stays out of process arguments. The pipe carries only the
-     hook credential to fd 3 of the clean helper. fd 4 preserves Codex's
-     JSON stdin across the pipe and is closed before starting Electron. */
+  /* While the relay runs: the test that its socket and native client are
+     there, and the client's command, which runs the helper cold when the
+     relay can't take the hook. */
+  const warm = relay && {
+    up: '[ -S ' + shellLiteral(relay.socketPath) + ' ] && [ -x ' + shellLiteral(relay.client) + ' ]',
+    client: shellLiteral(relay.client) + ' ' + shellLiteral(relay.socketPath) + ' ' + run,
+  };
+  /* The token stays out of process arguments and the environment. The pipe
+     carries only the hook credential to fd 3 of the relay's native client,
+     or of the clean helper. fd 4 preserves Codex's JSON stdin across the
+     pipe and is closed before either starts. While the relay runs, the
+     client hands the hook to desktop main, so no hook starts an Electron of
+     its own. Without a credential of the token's form, or with no relay and
+     Electron or the helper gone, the shim reads Codex's input to its end
+     and exits 0 with no output. After the client or the helper returns, it
+     reads what is left of the input, since either may return before the
+     input's end: a client built before the Codex hook, or a helper that
+     failed or whose stdin timer ran out first. */
+  const quiet = '{ ' + DRAIN_STDIN + '; exit 0; }';
+  const codexRun = (command: string) => '{ printf %s "$COWORK_HOOK_TOKEN" | /usr/bin/env -i ' + command + ' codex '
+    + shellLiteral(join(accountHome, 'factory')) + ' 3<&0 0<&4 4<&-; } 4<&0';
   lines.push('if [ "$#" -eq 1 ] && [ "$1" = codex ]; then',
-    '  case "$COWORK_HOOK_TOKEN" in \'\'|*[!A-Za-z0-9_-]*) exit 0 ;; esac',
-    '  [ "${#COWORK_HOOK_TOKEN}" -le 128 ] || exit 0',
-    '  { printf %s "$COWORK_HOOK_TOKEN" | /usr/bin/env -i ELECTRON_RUN_AS_NODE=1 '
-      + shellLiteral(electron) + ' ' + shellLiteral(helper) + ' codex ' + shellLiteral(join(accountHome, 'factory'))
-      + ' 3<&0 0<&4 4<&-; } 4<&0',
-    '  exit 0', 'fi');
-  if (relay) {
-    const client = shellLiteral(relay.client);
-    const socket = shellLiteral(relay.socketPath);
-    lines.push('if [ -S ' + socket + ' ] && [ -x ' + client + ' ]; then',
-      '  exec /usr/bin/env -i ' + client + ' ' + socket + ' ' + args, 'fi');
-  }
+    '  case "$COWORK_HOOK_TOKEN" in \'\'|*[!A-Za-z0-9_-]*) ' + quiet + ' ;; esac',
+    '  [ "${#COWORK_HOOK_TOKEN}" -le 128 ] || ' + quiet);
+  if (warm) lines.push('  if ' + warm.up + '; then', '    ' + codexRun(warm.client), '    ' + quiet, '  fi');
+  lines.push('  [ -x ' + shellLiteral(electron) + ' ] && [ -f ' + shellLiteral(helper) + ' ] || ' + quiet,
+    '  ' + codexRun('ELECTRON_RUN_AS_NODE=1 ' + run),
+    '  ' + quiet, 'fi');
+  if (warm) lines.push('if ' + warm.up + '; then', '  exec /usr/bin/env -i ' + warm.client + ' "$@"', 'fi');
   lines.push('exec /usr/bin/env -i ELECTRON_RUN_AS_NODE=1 ' + args, '');
   replaceHelper(bin, 'cowork-hook', lines.join('\n'));
 }
 
 /* A Codex tab's shell check (codex-shell-check.ts), which Codex runs before
    each command of its shell tool. It runs the helper as cowork-hook's cold
-   form does, past the relay, whose client answers only Claude's hooks.
+   form does, past the relay, which runs only cowork-hook's hooks.
    Codex runs the command when a hook fails, so when Electron or the helper
-   is gone, or the helper fails, the script prints the check's own deny. */
+   is gone, or the helper fails, the script prints the check's own deny.
+   It first reads what is left of Codex's input to its end, because Codex's
+   write of a large input would otherwise meet a closed pipe and fail the
+   hook, and the deny with it. */
 function codexShellHelperScript(electron: string, helper: string): string {
   const run = '/usr/bin/env -i ELECTRON_RUN_AS_NODE=1 ' + shellLiteral(electron) + ' ' + shellLiteral(helper) + ' ' + CODEX_SHELL_HOOK_ARG;
   return [
@@ -100,6 +124,7 @@ function codexShellHelperScript(electron: string, helper: string): string {
     '  printf \'%s\' "$answer"',
     '  exit 0',
     'fi',
+    DRAIN_STDIN,
     'printf \'%s\' ' + shellLiteral(JSON.stringify(UNCHECKED_DENY)),
     '',
   ].join('\n');

@@ -70,7 +70,6 @@
     "openInSplit": "Apri nella vista divisa"
   },
   "workItems": "Elementi di lavoro",
-  "capture": "Registra un elemento da fare (C)",
   "groups": {
     "needsYou": "Hanno bisogno di te",
     "inProgress": "In corso",
@@ -103,8 +102,7 @@
     "todo": "Da fare",
     "done": "Completato",
     "dropped": "Scartato",
-    "combined": "Combinato",
-    "inProgressWaitingFor": "In corso · in attesa nel suo terminale da {time}"
+    "combined": "Combinato"
   },
   "time": {
     "minutes": "{count} min",
@@ -137,7 +135,11 @@
     "header": "Cowork si è chiuso in modo imprevisto. Ora della chiusura: {time}. {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
     "dismiss": "Ignora",
     "back": "Tornato",
-    "backIdle": "Tornato, inattivo"
+    "backIdle": "Tornato, inattivo",
+    "extraFolder": "Non è potuto tornare: {folder} manca o non è utilizzabile. Rimettila al suo posto o toglila dall’elenco, poi scegli Riprova.",
+    "retry": "Riprova",
+    "projectSettings": "Impostazioni del progetto",
+    "notBack": "{count, plural, one {Un agente non è potuto tornare} other {# agenti non sono potuti tornare}}"
   },
   "page": {
     "details": "Dettagli",

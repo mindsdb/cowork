@@ -11,12 +11,14 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 vi.mock('../main/server-process', () => ({ getServerOrigin: () => null, activeStoreRoot: () => null }));
 import { prepareBody, type PrepareRequest } from '../main/factory/worktrees';
-import type { LaunchAnswer } from './factory-launch';
+import { sidecarTakesCodexHome } from '../main/factory/launch-client';
+import { START_AGAIN_INTENTS, type LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS,
+  CODEX_HOME_MAX_CHARS,
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
@@ -80,6 +82,15 @@ import {
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
   ERROR_CODE_HEADER,
+  ERROR_FOLDER_HEADER,
+  EXTRA_FOLDER_MAX_CHARS,
+  EXTRA_FOLDER_REFUSAL_CODES,
+  EXTRA_FOLDERS_MAX,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  type ExtraFolderRefusalDetail,
+  type ExtraFolders,
+  type ExtraFoldersWrite,
+  type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
   ENGINE_PERMISSION_MODES,
@@ -177,8 +188,8 @@ import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agents
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import type { CloseCheck, CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, type InboxAgent,
-  type LineArgs, type SessionCost, type TodayTotals,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
+  stoppedStartAgain, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import { parseFactorySearchResponse } from '../renderer/cowork/factory/search/searchResponse';
@@ -559,7 +570,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
-      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable',
+      'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
     ]);
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
@@ -610,7 +621,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
       cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 },
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'],
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -677,34 +688,130 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The go check's body on a Codex tab's trust step, and the spawn row a
      Codex tab sends with no conversation id yet or the Codex one a restore
-     resumed. The sidecar refuses a Claude Code spawn with no v4 id in
-     record_spawned, past the model. */
+     resumed, each with the Codex home its process runs with, and one that
+     runs the trust step. A Claude Code row leaves the home and trust_step
+     out, and so does a Codex row past its trust step or whose home the
+     sidecar would refuse. The sidecar's verdict on each home, under its
+     macOS and Linux rule and its Windows one, is desktop main's
+     (sidecarTakesCodexHome), except that desktop main also leaves off some
+     Windows homes the sidecar takes, never the other way round. The sidecar
+     refuses a Claude Code spawn with no v4 id in record_spawned, past the
+     model. */
   it.skipIf(!sidecar)("matches the paired sidecar's Codex go check and spawn bodies, harnesses and conversation id", () => {
     const go = {
       ask_id: 'ask_1', session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', telemetry: 'cowork', harness_version: '0.174.0',
       harness: 'codex_tab', trust_step: true,
     } satisfies GoCheckRequest;
-    const spawned = {
+    const homeless = {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
     } satisfies HostedTabSpawned;
+    const spawned = { ...homeless, codex_home: '/Users/me/.codex', trust_step: false } satisfies HostedTabSpawned;
     const resumed = { ...spawned, harness_session_id: '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31' } satisfies HostedTabSpawned;
+    const trustStep = { ...spawned, trust_step: true } satisfies HostedTabSpawned;
+    const longest = { ...spawned, codex_home: '/' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 1) } satisfies HostedTabSpawned;
+    const posixHomes = [
+      '/Users/me/.codex', '//codex', longest.codex_home, longest.codex_home + 'a', '', 'codex', '~/.codex', '/Users/me/\0/.codex',
+      'C:\\Users\\me\\.codex',
+    ];
+    /* The sidecar's own Windows cases come first, and both sides must agree on each. */
+    const windowsCases = ['C:\\Users\\me\\.codex', 'D:/codex', '\\\\server\\share\\codex', '\\codex-home', '/codex-home', 'C:codex', 'codex'];
+    const windowsEdges = [
+      'C:\\', 'c:/codex', '\\\\server\\share', '//server/share/codex', '\\\\server\\\\share', '\\\\server', '\\\\server\\', '\\\\\\codex',
+      '\\\\?\\C:\\codex', '\\\\?\\C:', '\\\\?\\UNC\\server', '\\\\?\\UNC\\server\\share\\codex', '\\\\.\\pipe', '\\\\.\\pipe\\codex',
+      '\\\\?.\\codex', '?:\\codex', 'C:\\Users\\me\\\0codex', 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 3), 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 2),
+    ];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
+      'from pathlib import PurePosixPath, PureWindowsPath',
       'from typing import get_args',
-      'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, GoCheckRequest, HostedHarness, HostedTabSpawned',
+      'from pydantic import TypeAdapter, ValidationError',
+      'from cowork.factory import contract',
+      'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, CODEX_HOME_MAX_CHARS, GoCheckRequest, HostedHarness, HostedTabSpawned',
       'from cowork.factory.go_records import CODEX_START_LINE_SHELL',
-      'go, spawns = json.load(sys.stdin)',
+      'go, spawns, homeless, posix_homes, windows_homes = json.load(sys.stdin)',
       'assert GoCheckRequest.model_validate(go).model_dump(include=set(go)) == go',
       'for body in spawns:',
       '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
       '    assert set(body) == set(HostedTabSpawned.model_fields)',
-      'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL]))',
-    ].join('\n')], { input: JSON.stringify([go, [spawned, resumed]]), encoding: 'utf8', timeout: 25_000 });
-    const [harnesses, pattern, shell] = JSON.parse(output);
+      'bare = HostedTabSpawned.model_validate(homeless)',
+      'assert (bare.codex_home, bare.trust_step) == (None, False)',
+      'try:',
+      '    HostedTabSpawned.model_validate({**homeless, "trust_step": "true"})',
+      'except ValidationError:',
+      '    pass',
+      'else:',
+      '    raise AssertionError("took a trust_step that is no boolean")',
+      'def takes(flavor, homes):',
+      '    contract.PurePath = flavor',
+      '    verdicts = []',
+      '    for home in homes:',
+      '        try:',
+      '            HostedTabSpawned.model_validate({**homeless, "codex_home": home})',
+      '        except ValidationError:',
+      '            verdicts.append(False)',
+      '        else:',
+      '            verdicts.append(True)',
+      '    return verdicts',
+      'verdicts = [takes(PurePosixPath, posix_homes), takes(PureWindowsPath, windows_homes)]',
+      'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL, CODEX_HOME_MAX_CHARS, verdicts]))',
+    ].join('\n')], {
+      input: JSON.stringify([go, [spawned, resumed, trustStep, longest], homeless, posixHomes, [...windowsCases, ...windowsEdges]]),
+      encoding: 'utf8', timeout: 25_000,
+    });
+    const [harnesses, pattern, shell, homeMax, [posixTakes, windowsTakes]] = JSON.parse(output);
     expect(harnesses).toEqual([...HOSTED_HARNESSES]);
     expect(pattern).toBe(CODEX_CONVERSATION_ID_PATTERN.source);
     expect(shell).toBe(CODEX_START_LINE_SHELL);
+    expect(homeMax).toBe(CODEX_HOME_MAX_CHARS);
+    for (const platform of ['darwin', 'linux'] as const) {
+      expect(posixHomes.map((home) => sidecarTakesCodexHome(home, platform))).toEqual(posixTakes);
+    }
+    const windowsSends = [...windowsCases, ...windowsEdges].map((home) => sidecarTakesCodexHome(home, 'win32'));
+    expect(windowsSends.slice(0, windowsCases.length)).toEqual(windowsTakes.slice(0, windowsCases.length));
+    expect(windowsCases.filter((_home, i) => windowsTakes[i])).toEqual(['C:\\Users\\me\\.codex', 'D:/codex', '\\\\server\\share\\codex']);
+    expect([...windowsCases, ...windowsEdges].filter((_home, i) => windowsSends[i] && !windowsTakes[i])).toEqual([]);
+    /* Of the edges, desktop main sends a drive's root and a UNC share in each spelling. It leaves off a server with no
+       share, which Python 3.13 takes and 3.12 refuses, the device namespace, a drive that is no letter, a NUL, and a
+       home past the bound. */
+    expect(windowsEdges.filter((_home, i) => windowsSends[windowsCases.length + i])).toEqual([
+      'C:\\', 'c:/codex', '\\\\server\\share', '//server/share/codex', '\\\\server\\\\share', 'C:\\' + 'a'.repeat(CODEX_HOME_MAX_CHARS - 3),
+    ]);
+  }, 30_000);
+
+  it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
+    expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
+    expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
+    expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
+      'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+      'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+    ]);
+    expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
+    for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');
+    expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* Save's bodies, each validated by the sidecar model that takes it, with
+     the route, the bounds, the refusal codes in Save's order and the folder
+     header read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's extra folders route, bounds, refusals and models", () => {
+    const listed = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', folders: ['/Users/me/notes', '/Users/me/prompts'] } satisfies ExtraFolders;
+    const write = { folders: ['/Users/me/notes'] } satisfies ExtraFoldersWrite;
+    const refused = { code: 'folder_missing', folder: 'notes' } satisfies ExtraFolderRefusalDetail;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract',
+      'listed, write, refused = json.load(sys.stdin)',
+      'for model, body in [(contract.ExtraFolders, listed), (contract.ExtraFoldersWrite, write), (contract.ExtraFolderRefusalDetail, refused)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps([contract.FACTORY_PROJECT_EXTRA_FOLDERS_PATH, contract.EXTRA_FOLDERS_MAX, contract.EXTRA_FOLDER_MAX_CHARS,',
+      '    [code.value for code in contract.ExtraFolderRefusalCode], contract.ERROR_FOLDER_HEADER]))',
+    ].join('\n')], { input: JSON.stringify([listed, write, refused]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
+    ]);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
@@ -972,6 +1079,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      extra_folders: ['/Users/me/notes'],
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -1275,6 +1383,7 @@ describe('the factory launch contract with the sidecar', () => {
   it('pins the launch bounds', () => {
     expect(MODEL_ID_PATTERN.source).toBe('^[A-Za-z][A-Za-z0-9._:[\\]-]{0,255}$');
     expect(ASK_ID_MAX_CHARS).toBe(256);
+    expect(CODEX_HOME_MAX_CHARS).toBe(4096);
     expect(PLUGIN_SKILLS_MAX).toBe(32);
     expect([GO_CHECK_BUDGET_SECONDS, GO_CHECK_TIMEOUT_SECONDS]).toEqual([10, 15]);
     expect(CLAUDE_CODE_INBOX_ANSWERS_VERSION).toBe('2.1.337');
@@ -1580,15 +1689,20 @@ describe('the Agents list contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from typing import get_args',
-      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode',
-      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)]))',
+      'from cowork.factory.contract import SessionState',
+      'from cowork.factory.session_state import AgentHarness, LineCode, StateGroup, WatchCause, WatchCode, state_group',
+      'prompts = [s for s in get_args(SessionState) if s != "needs_you" and state_group(state=s) == "needs_you"]',
+      'print(json.dumps([list(get_args(t)) for t in (StateGroup, AgentHarness, WatchCause, WatchCode, LineCode)] + [prompts]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [groups, harnesses, causes, codes, lines] = JSON.parse(output) as string[][];
+    const [groups, harnesses, causes, codes, lines, prompts] = JSON.parse(output) as string[][];
     expect([...AGENT_GROUPS].sort()).toEqual(groups.sort());
     expect([...AGENT_HARNESSES].sort()).toEqual(harnesses.sort());
     expect([...WATCH_CAUSES].sort()).toEqual(causes.sort());
     expect([...WATCH_CODES].sort()).toEqual(codes.sort());
     expect([...LINE_CODES].sort()).toEqual(lines.sort());
+    /* A prompt the sidecar adds to its needs-you group would put a row under
+       Needs you with no line until the side bar learns to name it. */
+    expect([...TERMINAL_PROMPTS].sort()).toEqual(prompts.sort());
   }, 30_000);
 
   /* The window reads records_deleted off each row (inboxModel.ts). A field
@@ -1625,6 +1739,35 @@ describe('the Agents list contract with the sidecar', () => {
     expect(owedRequired).toBe(true);
     expect(launchSeq).toMatchObject({ anyOf: [{ type: 'integer' }, { type: 'null' }], default: null });
     expect(rows).toBe('#/$defs/SnapshotSessionRow');
+  }, 30_000);
+
+  /* Start again with no tab of the agent reads the row's action, state and
+     group (stoppedStartAgain() in inboxModel.ts) and sends one of the
+     relaunch intents. A trust step desktop main opened in place of a resume
+     leaves the row Stopped with action `resume` and trust_step, and owes no
+     start line (SnapshotSessionRow.owes_start_line in cowork-server's
+     cowork/factory/schemas.py). A renamed action, a Stopped or Failed state
+     in another group, or an intent the sidecar dropped would offer no Start
+     again, or one the relaunch refuses with 422. */
+  it.skipIf(!sidecar)("reads the action, the groups and the intents of the paired sidecar's Start again with no tab", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.contract import RelaunchIntent',
+      'from cowork.factory.session_state import ActionCode, state_group',
+      'print(json.dumps([list(get_args(ActionCode)), [state_group(state=s) for s in ("stopped", "failed")], list(get_args(RelaunchIntent))]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [actions, groups, intents] = JSON.parse(output) as [string[], string[], string[]];
+    expect(actions).toContain('resume');
+    expect(groups).toEqual(['stopped', 'stopped']);
+    expect(intents).toEqual(expect.arrayContaining([...START_AGAIN_INTENTS]));
+    const row = { harness: 'codex_tab', state: 'stopped', group: 'stopped', action_code: 'resume', trust_step: true, launch_seq: 41 } as const;
+    const [inPlace, owed] = parseInboxSnapshot(snapshot({
+      sessions: [agent('s1', null, { ...row, owes_start_line: false }), agent('s2', null, { ...row, owes_start_line: true })],
+    })).sessions;
+    expect([stoppedStartAgain(inPlace), stoppedStartAgain(owed)]).toEqual([
+      { launchSeq: 41, intent: 'resume' }, { launchSeq: 41, intent: 'start_again' },
+    ]);
   }, 30_000);
 
   /* A usage limit's reset time rides on line_args.until. A field the window
