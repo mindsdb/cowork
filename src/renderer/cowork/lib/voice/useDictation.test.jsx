@@ -7,7 +7,7 @@ vi.mock('../../api', () => ({ startVoiceSession: vi.fn() }));
 
 import { startVoiceSession } from '../../api';
 import { FINISH_WAIT_MS, UTTERANCE_GAP_MS, joinDictated, useDictation } from './useDictation';
-import { noteVoiceZdrOff } from './zdrVoice';
+import { setVoiceZdrOff } from './zdrVoice';
 
 class FakeChannel {
   constructor() {
@@ -55,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setVoiceZdrOff(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -136,20 +137,23 @@ describe('useDictation', () => {
     expect(peer.closed).toBe(true);
   });
 
-  it('leaves one still starting to the server when ZDR is reported', async () => {
-    startVoiceSession.mockImplementation(() => new Promise(() => {}));
-    const { result } = renderHook(() => useDictation({ onText: vi.fn() }));
-    act(() => { void result.current.start(); });
-    act(() => noteVoiceZdrOff());
-    expect(result.current.phase).toBe('starting');
-  });
-
   it('stops as soon as ZDR is known on, as a click on the mic would', async () => {
     const { result } = await started();
     act(() => peer.channel.emit({ type: 'session.started' }));
 
-    act(() => noteVoiceZdrOff());
+    act(() => setVoiceZdrOff(true));
     expect(track.enabled).toBe(false);
+    expect(peer.channel.sent).toEqual([{ type: 'session.close' }]);
+    expect(result.current.phase).toBe('finishing');
+  });
+
+  it('one still starting when ZDR comes on stops once its session starts', async () => {
+    const { result } = await started();
+    peer.channel.readyState = 'connecting';
+    act(() => setVoiceZdrOff(true));
+    expect(result.current.phase).toBe('starting');
+    peer.channel.readyState = 'open';
+    act(() => peer.channel.emit({ type: 'session.started' }));
     expect(peer.channel.sent).toEqual([{ type: 'session.close' }]);
     expect(result.current.phase).toBe('finishing');
   });

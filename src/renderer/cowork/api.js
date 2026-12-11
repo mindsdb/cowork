@@ -853,10 +853,14 @@ function _streamResponse(text, { conversationId, projectName, projectId, project
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   let cid = conversationId || null;
   // Same idle timer as tailInFlight — a fresh turn stuck behind a dead
   // proxy connection had none before this.
@@ -1091,10 +1095,14 @@ export function tailInFlight(conversationId, {
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
   /** @param {string} message @param {StreamFailure} event */
-  const reportError = (message, event) => onError?.(message, {
-    ...event,
-    ...(userMessageId ? { user_message_id: userMessageId } : {}),
-  });
+  const reportError = (message, event) => {
+    // Every turn refused for ZDR, from any caller, tells the app once (ENG-5272).
+    if (isZdrRefusal(event)) noteZdrRefusal(event);
+    return onError?.(message, {
+      ...event,
+      ...(userMessageId ? { user_message_id: userMessageId } : {}),
+    });
+  };
   // Bumped per real producer frame; cleared in the finally so a cleanly
   // finished tail leaves no dangling timer.
   let idleTimer = null;
@@ -3568,7 +3576,7 @@ async function zdrNoted(request) {
   try {
     return await request;
   } catch (err) {
-    if (isZdrRefusal(err)) noteZdrRefusal();
+    if (isZdrRefusal(err)) noteZdrRefusal({ code: err.code, message: err.message, voice: true });
     throw err;
   }
 }
