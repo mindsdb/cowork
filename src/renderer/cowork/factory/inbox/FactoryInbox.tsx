@@ -25,7 +25,7 @@ import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
 import { InboxLoadLine } from './InboxLoadState';
-import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, terminalPrompts } from './inboxModel';
+import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
 import { matchesChips, showsProjectQuestions } from './workItemFilters';
 
@@ -142,7 +142,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
             agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
             agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')} />)}
         {entry?.hasOutsideEdit && asks.filter(isOpenSlotChange)
-          .filter(ask => ask.project_id === entry.item.project_id && ask.storeEpoch === load.snapshot?.epoch)
+          .filter(ask => outsideEditBelongsTo(ask, entry.item) && ask.storeEpoch === load.snapshot?.epoch)
           .map(ask => <MemoryChangeCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])}
             ask={ask} onAnswer={answer} refresh={load.retry} />)}
       </div>

@@ -771,6 +771,22 @@ export function workItemAgents(item: Pick<InboxWorkItem, 'session_ids'>, agentsB
   ];
 }
 
+type OpenMemoryChange = FactoryAsk & { memory_change: MemoryChange };
+
+/**
+ * Whether an open outside-edit card shows on a work item. A repository's
+ * facts belong to every work item with a checkout of that repository, since
+ * one repository can sit in several projects; the sidecar names it by host
+ * and path (`github.com/mindsdb/cowork`) and a work item by path alone
+ * (`mindsdb/cowork`). Any other slot shows on its own project's work items.
+ */
+export function outsideEditBelongsTo(change: OpenMemoryChange, item: Pick<WorkItem, 'project_id' | 'repositories'>): boolean {
+  const { scope, repo } = change.memory_change;
+  if (scope !== 'repository') return change.project_id === item.project_id;
+  const path = repo?.slice(repo.indexOf('/') + 1);
+  return Boolean(path) && item.repositories.some(row => row.repo === path);
+}
+
 /**
  * One entry per work item, never one per agent. An ask counts toward the
  * work item it names, or else toward its agent's work item; an ask whose
@@ -791,13 +807,13 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
     if (agents) agents.push(agent);
     else agentsByItem.set(agent.work_item_id, [agent]);
   }
-  const outsideEdits = new Set<string>();
+  const outsideEdits: OpenMemoryChange[] = [];
   const ruleCounts = new Map<string, number>();
   const itemProjects = new Map(snapshot.work_items.map(item => [item.id, item.project_id]));
   const asksByItem = new Map<string, FactoryAsk[]>();
   for (const open of snapshot.open_asks) {
     if (open.state !== 'open') continue;
-    if (isOpenSlotChange(open)) outsideEdits.add(open.project_id);
+    if (isOpenSlotChange(open)) outsideEdits.push(open);
     const itemId = askWorkItemId(open, open.session_id ? agentsById.get(open.session_id) : undefined);
     if (!itemId) continue;
     if (open.kind === 'rule_proposal' && open.project_id === itemProjects.get(itemId)) {
@@ -825,7 +841,7 @@ export function buildEntries(snapshot: InboxSnapshot): InboxEntry[] {
       ? longestWaiting(waiting.filter(a => a.line_code !== null && TERMINAL_PROMPTS.has(a.line_code))) ?? null : null;
     return {
       item, standing, asks, agents, since: sinceOf(standing, item, agents, wait), wait, prompt,
-      hasOutsideEdit: outsideEdits.has(item.project_id) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
+      hasOutsideEdit: outsideEdits.some(change => outsideEditBelongsTo(change, item)) && SIDE_BAR_GROUPS.includes(standing as SideBarGroup),
       progress: progressOf(item, asks, agents), ruleCount: ruleCounts.get(item.id) ?? 0,
     };
   });
