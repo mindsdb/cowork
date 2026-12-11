@@ -52,6 +52,7 @@ import { FactoryWorkPane } from '../../factory/work/FactoryWorkPane';
 import { NotificationSettings } from '../../factory/notifications/NotificationSettings';
 import { FactoryRecordsSettings } from '../../factory/records/FactoryRecordsPane';
 import { FactoryHealthPane } from '../../factory/health/FactoryHealthPane';
+import { FactoryStandardsPane } from '../../factory/standards/FactoryStandardsPane';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { useCodeModeAccess } from '../../code/codeModeAccess';
 import { useSettingsDraft } from './useSettingsDraft';
@@ -2287,7 +2288,7 @@ export default function SettingsView({
         </div>
 
         <SettingsGroup title={t('memory.title')}>
-          <Section title={t('memory.mode.title')} subtitle={t('memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
+          <Section title={t('memory.mode.title')} subtitle={t(factoryAvailable ? 'memory.mode.factorySubtitle' : 'memory.mode.subtitle', { agent: agentLabel || 'Anton' })}>
             <ToggleGroup
               value={settings.memoryMode ?? 'off'}
               onValueChange={(v) => setSetting('memoryMode', v)}
@@ -2661,6 +2662,17 @@ export default function SettingsView({
   const renderFactoryHealthSection = () => (
     <SettingsSectionPanel>
       <FactoryHealthPane connected={serverOnline} />
+    </SettingsSectionPanel>
+  );
+
+  /* Factory → Standards and learning: the user's standards, Memory mode (the
+     Agent section's setting, saved as soon as it changes here), and Claude
+     Code's memory folder. */
+  const renderFactoryStandardsSection = () => (
+    <SettingsSectionPanel>
+      <FactoryStandardsPane key={factoryAccountKey} memoryMode={settings.memoryMode ?? 'off'}
+        canEnableMemory={canEnableMemory} onMemoryModeChange={(mode) => autoSaveSetting('memoryMode', mode)}
+        memoryStatus={<AutoSaveTag settingKey="memoryMode" />} />
     </SettingsSectionPanel>
   );
 
@@ -3162,6 +3174,7 @@ export default function SettingsView({
       factoryKinds: renderFactoryKindsSection,
       factoryProjects: renderFactoryProjectsSection,
       factoryHealth: renderFactoryHealthSection,
+      factoryStandards: renderFactoryStandardsSection,
       factoryNotifications: renderNotificationSection,
       factoryTerminal: renderFactoryTerminalSection,
       factoryRecords: renderFactoryRecordsSection,
@@ -3259,6 +3272,7 @@ export default function SettingsView({
       {effectiveSection === 'factoryKinds' && renderFactoryKindsSection()}
       {effectiveSection === 'factoryProjects' && renderFactoryProjectsSection()}
       {effectiveSection === 'factoryHealth' && renderFactoryHealthSection()}
+      {effectiveSection === 'factoryStandards' && renderFactoryStandardsSection()}
       {effectiveSection === 'factoryNotifications' && renderNotificationSection()}
       {effectiveSection === 'factoryTerminal' && renderFactoryTerminalSection()}
       {effectiveSection === 'factoryRecords' && renderFactoryRecordsSection()}

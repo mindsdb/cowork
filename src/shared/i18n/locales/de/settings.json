@@ -27,6 +27,7 @@
       "factoryWork": "Arbeit",
       "factoryProjects": "Projekte",
       "factoryHealth": "Zustand",
+      "factoryStandards": "Standards und Lernen",
       "factoryKinds": "Arbeitsarten"
     }
   },
@@ -376,6 +377,7 @@
     "mode": {
       "title": "Gedächtnismodus",
       "subtitle": "Wie {agent} sein Langzeitgedächtnis aktualisiert.",
+      "factorySubtitle": "Wie {agent} und Factory-Agenten das Langzeitgedächtnis aktualisieren.",
       "ariaLabel": "Gedächtnismodus",
       "autopilot": "Autopilot",
       "autopilotHint": "{agent} aktualisiert das Langzeitgedächtnis automatisch.",

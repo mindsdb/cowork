@@ -450,8 +450,14 @@ export interface GoCheckPick {
      older sidecar's answer, which means false. */
   readonly ask_first?: boolean;
   readonly start_line: string;
-  /* memory.md's text, composed by the sidecar. */
+  /* memory.md's text, composed by the sidecar: the user's memory, then the
+     standards the agent takes. */
   readonly memory_md: string;
+  /* The memory folder Claude Code takes for the launch's project: the
+     project's own, else the user's default, else null. Absolute. A Claude
+     Code launch writes it as autoMemoryDirectory in settings.json; a Codex
+     tab never reads it. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   /* Whether the user's last managed_settings_resolved shows
      disableSideloadFlags, so the launch leaves out --plugin-dir and
@@ -635,6 +641,8 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  /* As GoCheckPick's, read again at the relaunch. */
+  readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
@@ -1427,6 +1435,71 @@ export const FACTORY_WORK_ITEMS_PATH = '/api/v1/factory/work-items';
 export const FACTORY_KIND_OF_WORK_PATH = '/api/v1/factory/kind-of-work';
 export const FACTORY_START_PREFILL_PATH = FACTORY_KIND_OF_WORK_PATH + '/prefill';
 export const FACTORY_DEFAULT_PICKS_PATH = '/api/v1/factory/default-picks';
+/* Mirrored in cowork-server's cowork/factory/standards_contract.py: the
+   user's standards, and Claude Code's memory folder, as Settings reads and
+   writes them. Each write needs the window proof and the signed-in assertion
+   (server-token-listener.ts). */
+export const FACTORY_STANDARDS_PATH = '/api/v1/factory/standards';
+export const FACTORY_STANDARD_PATH = `${FACTORY_STANDARDS_PATH}/{kind}` as const;
+export const FACTORY_MEMORY_FOLDER_PATH = '/api/v1/factory/memory-folder';
+/* StandardSlot in cowork-server's cowork/harnesses/memory/registry.py, in
+   the order the list answers. */
+export const STANDARD_KINDS = ['coding', 'writing', 'review'] as const;
+export type StandardKind = typeof STANDARD_KINDS[number];
+/* The source a version records for text typed or cleared in Cowork, in place
+   of an imported file's name. */
+export const STANDARD_EDITED = 'edited';
+/* The longest file name a save records as its source. */
+export const STANDARD_SOURCE_MAX_CHARS = 255;
+
+/* FACTORY_STANDARD_PATH for one kind. */
+export function factoryStandardPath(kind: StandardKind): `${typeof FACTORY_STANDARDS_PATH}/${StandardKind}` {
+  return `${FACTORY_STANDARDS_PATH}/${kind}`;
+}
+
+/* One standard as agents get it: the newest version within the sidecar's
+   bound. */
+export interface Standard {
+  readonly kind: StandardKind;
+  /* Empty when the user has none, or cleared it. */
+  readonly text: string;
+  /* text's UTF-8 bytes. */
+  readonly bytes: number;
+  /* The imported file's name, STANDARD_EDITED for text typed in Cowork, or
+     null for an edit made outside Cowork before any version. */
+  readonly source_name: string | null;
+  /* The version text comes from; null before the first. */
+  readonly version: number | null;
+  readonly updated_at: string | null;
+  /* The file in Cowork's home is over the bound, as only an edit outside
+     Cowork can make it; agents then get text, the newest version within it. */
+  readonly over_cap_on_disk: boolean;
+}
+
+/* The body of a PUT to FACTORY_STANDARD_PATH. */
+export interface StandardWrite {
+  readonly text: string;
+  /* The imported file's name; null when the user typed the text. */
+  readonly source_name: string | null;
+}
+
+/* Claude Code's memory folder: the user's default, the project's own, and
+   the one a launch in the project takes. Cowork stores only the path. */
+export interface MemoryFolders {
+  readonly default: string | null;
+  /* null when no project was asked for, or the project uses the default. */
+  readonly project: string | null;
+  /* project, else default. */
+  readonly effective: string | null;
+}
+
+/* The body of a PUT to FACTORY_MEMORY_FOLDER_PATH. */
+export interface MemoryFolderWrite {
+  /* An absolute path. */
+  readonly path: string;
+  /* The project whose own folder this sets; null sets the default. */
+  readonly project_id: string | null;
+}
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes
    MindsHub model ids; `codex_tab` is the user's own Codex's line. */

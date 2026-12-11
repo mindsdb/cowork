@@ -83,8 +83,9 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   const [listingError, setListingError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [listedRevision, setListedRevision] = useState(null);
+  // A standard is no memory slot, so its outside edit stays out of the Memories listing.
   const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenMemoryChange)
-    .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
+    .filter(ask => ask.memory_change.scope !== 'standards' && ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
   const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
   const revision = JSON.stringify([hasFactoryMemory ? factoryInbox.load.snapshot?.epoch : null,
     changes.map(ask => [ask.ask_id, ask.memory_change.external_version_id]).sort()]);

@@ -96,7 +96,10 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
     }
   }
 
-  const title = t('memoryChange.title.' + change.slot);
+  /* A standard is named as one, never as a memory slot. */
+  const standard = change.scope === 'standards';
+  const title = t((standard ? 'memoryChange.standardTitle.' : 'memoryChange.title.') + change.slot);
+  const slot = t((standard ? 'memoryChange.standard.' : 'memoryChange.slot.') + change.slot);
   const retryRevert = change.revert_pending === true || error === 'revertFailed';
   return <article className="factory-rule-card" aria-label={title}>
     <DecisionTray label={title} focusOnMount={false} actions={{
@@ -117,7 +120,7 @@ export function MemoryChangeCard({ ask, onAnswer, refresh }: MemoryChangeCardPro
         <h3 className="m-0 text-sm font-semibold text-ink">{title}</h3>
         <p className="m-0 text-sm text-ink-2">{t('memoryChange.message.' + change.scope, {
           writer: change.suspected_writer || t('memoryChange.writer'),
-          attribution: change.suspected_writer ? 'suspected' : 'unknown', time, slot: t('memoryChange.slot.' + change.slot),
+          attribution: change.suspected_writer ? 'suspected' : 'unknown', time, slot,
         })}</p>
         {change.initial_snapshot && <p className="m-0 text-xs text-ink-3">{t('memoryChange.initialSnapshot')}</p>}
         {change.removed && <p className="m-0 text-xs text-ink-3">{t('memoryChange.removed')}</p>}

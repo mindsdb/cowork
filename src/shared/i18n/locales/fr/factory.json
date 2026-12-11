@@ -433,7 +433,18 @@
     "kindsDiffer": "{count, plural, one {# type diffère de vos réglages pour tous les projets.} other {# types diffèrent de vos réglages pour tous les projets.}}",
     "kindsLoading": "Chargement des types de travail…",
     "kindsFailed": "Impossible de charger les types de travail de ce projet.",
-    "editKinds": "Modifier pour ce projet"
+    "editKinds": "Modifier pour ce projet",
+    "memoryFolder": "Dossier de mémoire de Claude Code",
+    "memoryFolderDetail": "Les agents Claude Code de ce projet chargent et enregistrent ici leur mémoire automatique.",
+    "memoryFolderDefault": "Dossier : {path} (par défaut)",
+    "memoryFolderOwn": "Dossier : {path}",
+    "memoryFolderNone": "Dossier : celui de chaque dépôt (par défaut)",
+    "memoryFolderChange": "Changer de dossier…",
+    "memoryFolderUseDefault": "Utiliser le dossier par défaut",
+    "memoryFolderLoading": "Chargement du dossier de mémoire…",
+    "memoryFolderFailed": "Impossible de charger le dossier de mémoire.",
+    "memoryFolderChangeFailed": "Impossible de changer le dossier. Réessayez.",
+    "memoryFolderDialogTitle": "Choisir le dossier de mémoire de ce projet"
   },
   "health": {
     "title": "État",
@@ -993,6 +1004,68 @@
       "notServedAgain": "Une organisation dont vous ne faites plus partie contient encore des enregistrements sur ce Mac. Cowork les supprimera à son prochain démarrage.",
       "unnamed": "Des enregistrements que Cowork ne peut rattacher à aucune organisation sont encore sur ce Mac.",
       "unnamedUnmarked": "Des enregistrements que Cowork ne peut rattacher à aucune organisation sont encore sur ce Mac. Supprimez de nouveau tous les enregistrements pour les supprimer."
+    }
+  },
+  "standards": {
+    "title": "Normes et apprentissage",
+    "yours": "Vos normes",
+    "coding": {
+      "title": "Normes de code",
+      "text": "Build, Review, Debug et PR review la chargent à chaque démarrage."
+    },
+    "writing": {
+      "title": "Registre d’écriture",
+      "text": "Chaque agent le charge à chaque démarrage."
+    },
+    "review": {
+      "title": "Règles de revue",
+      "text": "Review et PR review les chargent à chaque démarrage."
+    },
+    "none": "Aucune. Les agents suivent seulement leurs skills.",
+    "meta": "{source} · {bytes, number} octets",
+    "source": {
+      "edited": "Modifié dans Cowork",
+      "outside": "Modifié hors de Cowork"
+    },
+    "edit": "Modifier",
+    "reimport": "Réimporter",
+    "import": "Importer un fichier",
+    "clear": {
+      "button": "Effacer",
+      "title": "Effacer {name} ?",
+      "body": "Les agents cessent de la charger à leur prochain démarrage. Ses versions précédentes restent dans son historique.",
+      "confirm": "Effacer"
+    },
+    "tooLarge": "Ce fichier fait {bytes, number} octets. Les agents chargent au plus {limit, number}. Raccourcissez-le, ou répartissez-le entre Normes de code et Règles de revue.",
+    "pending": "Cowork publie encore une modification précédente. Réessayez dans un instant.",
+    "failed": "Échec de l’enregistrement. Réessayez.",
+    "overCap": "Le fichier sur le disque dépasse la taille que chargent les agents : ils chargent sa version la plus récente qui tient.",
+    "loading": "Chargement…",
+    "readFailed": "Impossible de charger vos normes.",
+    "retry": "Réessayer",
+    "learn": {
+      "title": "Ce que les agents apprennent",
+      "save": "Enregistrer ce que les agents apprennent",
+      "claudeCode": "Claude Code tient aussi sa propre mémoire automatique. Désactivez-la avec /memory dans Claude Code."
+    },
+    "folder": {
+      "title": "Dossier de mémoire de Claude Code",
+      "text": "Les agents Claude Code chargent et enregistrent ici leur mémoire automatique, dans chaque projet qui n’indique pas le sien.",
+      "none": "Celui de chaque dépôt",
+      "choose": "Choisir",
+      "clear": "Effacer",
+      "dialogTitle": "Choisir le dossier de mémoire de Claude Code",
+      "readFailed": "Impossible de charger le dossier."
+    },
+    "dialog": {
+      "editTitle": "Modifier {name}",
+      "reimportTitle": "Réimporter {name}",
+      "reimportLead": "{file} remplace ce que les agents chargent maintenant. Rien ne change avant l’enregistrement.",
+      "editorLabel": "{name}",
+      "now": "Ce que les agents chargent maintenant",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…"
     }
   },
   "workPicks": {

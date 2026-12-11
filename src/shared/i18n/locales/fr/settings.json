@@ -27,6 +27,7 @@
       "factoryWork": "Travail",
       "factoryProjects": "Projets",
       "factoryHealth": "État",
+      "factoryStandards": "Normes et apprentissage",
       "factoryKinds": "Types de travail"
     }
   },
@@ -376,6 +377,7 @@
     "mode": {
       "title": "Mode de mémoire",
       "subtitle": "La façon dont {agent} met à jour sa mémoire à long terme.",
+      "factorySubtitle": "Comment {agent} et les agents Factory mettent à jour la mémoire à long terme.",
       "ariaLabel": "Mode de mémoire",
       "autopilot": "Automatique",
       "autopilotHint": "{agent} met à jour la mémoire à long terme automatiquement.",

@@ -119,6 +119,7 @@ describe('writeSessionFolder', () => {
         askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: 47_831, token: tokens.telemetry },
         ultracodeInSettings: false,
+        autoMemoryDirectory: null,
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -271,6 +272,7 @@ describe('rewriteSessionFolder', () => {
         askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: port, token: tokens.telemetry },
         ultracodeInSettings: false,
+        autoMemoryDirectory: null,
       }),
       mcpConfig: buildMcpConfig(home, folder),
       pluginManifest: buildPluginManifest(),
@@ -419,7 +421,7 @@ describe('rewriteSessionFolder', () => {
       session_id: SESSION_ID, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12',
       harness: 'claude_code', harness_session_id: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55', cwd: '/w', worktree: null, extra_dirs: [], model: null,
       effort: 'high', ultracode: true, resume_effort: 'high', resume_model: null, permission_pick: null, permission_mode: null,
-      conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+      conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
       start_line: null, trust_step: false, ask_first: false, pick_hint: null,
     } as const;
     for (const [resumeEffort, carried] of [['high', true], [null, false]] as const) {
@@ -432,6 +434,7 @@ describe('rewriteSessionFolder', () => {
       const settings = buildSessionSettings({
         accountHome: home, sessionFolder: paths().folder, claudeVersion: '2.1.335', askRules: buildAskRules([]),
         telemetry: { choice: 'cowork', sidecarPort: 51_002, token: tokens.telemetry }, ultracodeInSettings: args.ultracode === 'settings',
+        autoMemoryDirectory: null,
       });
       expect(await rewriteSessionFolder(paths(), contents(tokens, 51_002, { settings }))).toEqual({ ok: true });
       expect(JSON.parse(await readFile(paths().settings, 'utf8')).ultracode === true).toBe(carried);

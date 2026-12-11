@@ -344,11 +344,22 @@
       "lessons": "lecciones",
       "profile": "perfil"
     },
+    "standardTitle": {
+      "coding": "Tus estándares de código cambiaron fuera de Cowork",
+      "writing": "Tu registro de escritura cambió fuera de Cowork",
+      "review": "Tus reglas de revisión cambiaron fuera de Cowork"
+    },
+    "standard": {
+      "coding": "estándares de código",
+      "writing": "registro de escritura",
+      "review": "reglas de revisión"
+    },
     "writer": "Un programa de este Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo de {slot} de este proyecto {time}. Conserva el cambio o vuelve a la última versión.",
       "global": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo global de {slot} {time}. Conserva el cambio o vuelve a la última versión.",
-      "managed": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo administrado de {slot} {time}. Conserva el cambio para registrarlo en Cowork."
+      "managed": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} el archivo administrado de {slot} {time}. Conserva el cambio para registrarlo en Cowork.",
+      "standards": "{writer} {attribution, select, suspected {podría haber modificado} other {modificó}} tu archivo de {slot} {time}. Conserva el cambio o vuelve a la última versión."
     },
     "see": "Ver el cambio",
     "hide": "Ocultar el cambio",

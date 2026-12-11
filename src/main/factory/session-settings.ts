@@ -47,6 +47,11 @@
  *   over.
  * - `"ultracode": true` when Ultracode is on at a level other than xhigh
  *   (launch-args.ts, ultracodeCarrier).
+ * - `autoMemoryDirectory`: the memory folder the sidecar names for the
+ *   launch's project (GoCheckPick.auto_memory_directory), only when one is
+ *   in effect. Without it, Claude Code keeps its own memory folder. Claude
+ *   Code reads the key from --settings, and Cowork never reads or writes
+ *   inside the folder.
  *
  * It never sets statusLine (one passed with --settings replaces the user's
  * own), model, any authentication variable, or autoContinueAtUsageLimit.
@@ -120,6 +125,7 @@ export interface SessionSettings {
   };
   readonly env: Readonly<Record<string, string>>;
   readonly ultracode?: true;
+  readonly autoMemoryDirectory?: string;
 }
 
 export type SessionTelemetry =
@@ -138,6 +144,9 @@ export interface SessionSettingsInput {
   readonly telemetry: SessionTelemetry;
   /* True when ultracodeCarrier() in launch-args.ts says 'settings'. */
   readonly ultracodeInSettings: boolean;
+  /* The absolute memory folder in effect for the launch's project, or null
+     for none. */
+  readonly autoMemoryDirectory: string | null;
 }
 
 /* POSIX single quotes, so a path with a space or quote stays one word when
@@ -202,5 +211,6 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
     permissions: { allow: [COWORK_ALLOW_RULE], ask: [...input.askRules] },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),
+    ...(input.autoMemoryDirectory !== null ? { autoMemoryDirectory: input.autoMemoryDirectory } : {}),
   };
 }

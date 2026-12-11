@@ -473,7 +473,18 @@
     "kindsLoading": "작업 유형을 불러오는 중…",
     "kindsFailed": "이 프로젝트의 작업 유형을 불러올 수 없습니다.",
     "editKinds": "이 프로젝트의 설정 편집",
-    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다."
+    "notFound": "이 프로젝트는 더 이상 존재하지 않습니다.",
+    "memoryFolder": "Claude Code 메모리 폴더",
+    "memoryFolderDetail": "이 프로젝트의 Claude Code 에이전트는 여기에 자동 메모리를 불러오고 저장합니다.",
+    "memoryFolderDefault": "폴더: {path} (기본값)",
+    "memoryFolderOwn": "폴더: {path}",
+    "memoryFolderNone": "폴더: 각 저장소의 자체 폴더 (기본값)",
+    "memoryFolderChange": "폴더 변경…",
+    "memoryFolderUseDefault": "기본값 사용",
+    "memoryFolderLoading": "메모리 폴더를 불러오는 중…",
+    "memoryFolderFailed": "메모리 폴더를 불러오지 못했습니다.",
+    "memoryFolderChangeFailed": "폴더를 변경하지 못했습니다. 다시 시도하세요.",
+    "memoryFolderDialogTitle": "이 프로젝트의 메모리 폴더 선택"
   },
   "health": {
     "title": "상태",
@@ -1033,6 +1044,68 @@
       "notServedAgain": "더 이상 속하지 않은 조직의 기록이 아직 이 Mac에 남아 있습니다. Cowork가 다음에 시작할 때 삭제됩니다.",
       "unnamed": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 Mac에 남아 있습니다.",
       "unnamedUnmarked": "Cowork가 어느 조직과도 연결할 수 없는 기록이 아직 이 Mac에 남아 있습니다. 삭제하려면 모든 기록을 다시 삭제하세요."
+    }
+  },
+  "standards": {
+    "title": "표준과 학습",
+    "yours": "내 표준",
+    "coding": {
+      "title": "코딩 표준",
+      "text": "Build, Review, Debug, PR review가 매번 시작할 때 불러옵니다."
+    },
+    "writing": {
+      "title": "글쓰기 스타일",
+      "text": "모든 에이전트가 매번 시작할 때 불러옵니다."
+    },
+    "review": {
+      "title": "리뷰 규칙",
+      "text": "Review와 PR review가 매번 시작할 때 불러옵니다."
+    },
+    "none": "없음. 에이전트는 자신의 스킬만 따릅니다.",
+    "meta": "{source} · {bytes, number}바이트",
+    "source": {
+      "edited": "Cowork에서 편집함",
+      "outside": "Cowork 밖에서 편집함"
+    },
+    "edit": "편집",
+    "reimport": "다시 가져오기",
+    "import": "파일 가져오기",
+    "clear": {
+      "button": "지우기",
+      "title": "{name}을(를) 지울까요?",
+      "body": "에이전트는 다음 시작부터 불러오지 않습니다. 이전 버전은 기록에 남습니다.",
+      "confirm": "지우기"
+    },
+    "tooLarge": "이 파일은 {bytes, number}바이트입니다. 에이전트는 최대 {limit, number}바이트까지 불러옵니다. 줄이거나 코딩 표준과 리뷰 규칙으로 나누세요.",
+    "pending": "Cowork가 아직 이전 변경을 게시하는 중입니다. 잠시 후 다시 시도하세요.",
+    "failed": "저장하지 못했습니다. 다시 시도하세요.",
+    "overCap": "디스크의 파일이 에이전트가 불러오는 크기를 넘어서, 크기에 맞는 최신 버전을 불러옵니다.",
+    "loading": "불러오는 중…",
+    "readFailed": "표준을 불러오지 못했습니다.",
+    "retry": "다시 시도",
+    "learn": {
+      "title": "에이전트가 배우는 것",
+      "save": "에이전트가 배운 것 저장",
+      "claudeCode": "Claude Code도 자체 자동 메모리를 유지합니다. Claude Code에서 /memory로 끌 수 있습니다."
+    },
+    "folder": {
+      "title": "Claude Code 메모리 폴더",
+      "text": "Claude Code 에이전트는 자체 폴더를 지정하지 않은 모든 프로젝트에서 여기에 자동 메모리를 불러오고 저장합니다.",
+      "none": "각 저장소의 자체 폴더",
+      "choose": "선택",
+      "clear": "지우기",
+      "dialogTitle": "Claude Code 메모리 폴더 선택",
+      "readFailed": "폴더를 불러오지 못했습니다."
+    },
+    "dialog": {
+      "editTitle": "{name} 편집",
+      "reimportTitle": "{name} 다시 가져오기",
+      "reimportLead": "{file}이(가) 에이전트가 지금 불러오는 내용을 대체합니다. 저장하기 전에는 아무것도 바뀌지 않습니다.",
+      "editorLabel": "{name}",
+      "now": "에이전트가 지금 불러오는 내용",
+      "cancel": "취소",
+      "save": "저장",
+      "saving": "저장 중…"
     }
   },
   "permission": {

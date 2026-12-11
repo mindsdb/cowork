@@ -46,7 +46,7 @@ function answer(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAn
     session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 42, name: 'build-12b', flow_agent: 'build',
     work_item_id: 'wi_12', harness: 'claude_code', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
-    permission_mode: null, conversation_empty: false, memory_md: '', plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
+    permission_mode: null, conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
     start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
 }

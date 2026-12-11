@@ -344,11 +344,22 @@
       "lessons": "lessons",
       "profile": "profile"
     },
+    "standardTitle": {
+      "coding": "Your coding standards changed outside Cowork",
+      "writing": "Your writing register changed outside Cowork",
+      "review": "Your review rules changed outside Cowork"
+    },
+    "standard": {
+      "coding": "coding standards",
+      "writing": "writing register",
+      "review": "review rules"
+    },
     "writer": "A program on this Mac",
     "message": {
       "project": "{writer} {attribution, select, suspected {may have edited} other {edited}} this project’s {slot} {time}. Keep the change, or go back to your last version.",
       "global": "{writer} {attribution, select, suspected {may have edited} other {edited}} your global {slot} {time}. Keep the change, or go back to your last version.",
-      "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork."
+      "managed": "{writer} {attribution, select, suspected {may have edited} other {edited}} the managed {slot} {time}. Keep the change to record it in Cowork.",
+      "standards": "{writer} {attribution, select, suspected {may have edited} other {edited}} your {slot} {time}. Keep the change, or go back to your last version."
     },
     "see": "See the change",
     "hide": "Hide the change",

@@ -38,6 +38,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     permission_mode: null,
     start_line: 'Start work on work item 12 (small fix).',
     memory_md: '',
+    auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }],
     sideload_locked: false,
     ...overrides,
@@ -197,6 +198,9 @@ describe('parseGoCheckAnswer', () => {
     ['permission_mode', { permission_mode: 'yolo' }],
     ['start_line', { start_line: 7 }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: 7 }],
+    ['relative auto_memory_directory', { auto_memory_directory: 'memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['ultracode', { ultracode: 'yes' }],
     ['plugin_skills', { plugin_skills: null }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
@@ -219,6 +223,12 @@ describe('parseGoCheckAnswer', () => {
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent }), SESSION)?.work_item_id).toBe('wi_12');
       expect(parseGoCheckAnswer(yes({ flow_agent: flowAgent, work_item_id: null }), SESSION)).toBeNull();
     }
+  });
+
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseGoCheckAnswer(yes({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseGoCheckAnswer(yes(), SESSION)?.auto_memory_directory).toBeNull();
   });
 
   it('keeps only the contract fields', () => {
@@ -462,7 +472,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: 'wi_12', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
-    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n',
+    permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, pick_hint: null, ...overrides,
   };
@@ -624,6 +634,12 @@ describe('parseRelaunchAnswer', () => {
     expect(parseRelaunchAnswer(coordinator, SESSION)).toEqual(coordinator);
   });
 
+  it('takes the memory folder in effect, or null for none', () => {
+    const folder = '/Users/me/notes/claude-memory';
+    expect(parseRelaunchAnswer(relaunched({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);
+    expect(parseRelaunchAnswer(relaunched(), SESSION)?.auto_memory_directory).toBeNull();
+  });
+
   it('keeps only the contract fields', () => {
     expect(parseRelaunchAnswer({ ...relaunched(), extra: 'x' }, SESSION)).toEqual(relaunched());
   });
@@ -653,6 +669,9 @@ describe('parseRelaunchAnswer', () => {
     ['conversation_empty', { conversation_empty: 0 }],
     ['missing conversation_empty', { conversation_empty: undefined }],
     ['memory_md', { memory_md: null }],
+    ['auto_memory_directory', { auto_memory_directory: false }],
+    ['relative auto_memory_directory', { auto_memory_directory: '~/memory' }],
+    ['missing auto_memory_directory', { auto_memory_directory: undefined }],
     ['plugin skill name', { plugin_skills: [{ name: '../escape', markdown: '' }] }],
     ['missing sideload_locked', { sideload_locked: undefined }],
     ['tab_open', { tab_open: null }],

@@ -27,7 +27,8 @@
       "factoryWork": "作業",
       "factoryKinds": "作業の種類",
       "factoryProjects": "プロジェクト",
-      "factoryHealth": "ヘルス"
+      "factoryHealth": "ヘルス",
+      "factoryStandards": "標準と学習"
     }
   },
   "header": {
@@ -376,6 +377,7 @@
     "mode": {
       "title": "メモリモード",
       "subtitle": "{agent}が長期メモリを更新する方法です。",
+      "factorySubtitle": "{agent}と Factory のエージェントが長期メモリを更新する方法です。",
       "ariaLabel": "メモリモード",
       "autopilot": "自動",
       "autopilotHint": "{agent}が長期メモリを自動的に更新します。",

@@ -26,6 +26,7 @@ function input(overrides: Partial<SessionSettingsInput> = {}): SessionSettingsIn
     askRules: buildAskRules(['linear']),
     telemetry: { choice: 'cowork', sidecarPort: 47_831, token: TOKEN },
     ultracodeInSettings: false,
+    autoMemoryDirectory: null,
     ...overrides,
   };
 }
@@ -153,6 +154,12 @@ describe('buildSessionSettings', () => {
   it('turns Ultracode on in settings only when asked to', () => {
     expect(buildSessionSettings(input({ ultracodeInSettings: true })).ultracode).toBe(true);
     expect(buildSessionSettings(input())).not.toHaveProperty('ultracode');
+  });
+
+  it('names the memory folder only when one is in effect', () => {
+    const folder = '/Users/tester/notes/claude-memory';
+    expect(buildSessionSettings(input({ autoMemoryDirectory: folder })).autoMemoryDirectory).toBe(folder);
+    expect(buildSessionSettings(input())).not.toHaveProperty('autoMemoryDirectory');
   });
 
   it('throws on a port or token desktop main made wrong', () => {

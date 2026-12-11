@@ -433,7 +433,18 @@
     "kindsDiffer": "{count, plural, one {# kind differs from your own.} other {# kinds differ from your own.}}",
     "kindsLoading": "Loading kinds of work…",
     "kindsFailed": "Couldn’t load this project’s kinds of work.",
-    "editKinds": "Edit for this project"
+    "editKinds": "Edit for this project",
+    "memoryFolder": "Claude Code memory folder",
+    "memoryFolderDetail": "Claude Code agents in this project load and save auto memory here.",
+    "memoryFolderDefault": "Folder: {path} (the default)",
+    "memoryFolderOwn": "Folder: {path}",
+    "memoryFolderNone": "Folder: each repository’s own (the default)",
+    "memoryFolderChange": "Change folder…",
+    "memoryFolderUseDefault": "Use the default",
+    "memoryFolderLoading": "Loading the memory folder…",
+    "memoryFolderFailed": "Couldn’t load the memory folder.",
+    "memoryFolderChangeFailed": "Couldn’t change the folder. Try again.",
+    "memoryFolderDialogTitle": "Choose this project’s memory folder"
   },
   "health": {
     "title": "Health",
@@ -993,6 +1004,68 @@
       "notServedAgain": "An organization you’re no longer in still holds records on this Mac. Cowork deletes them the next time it starts.",
       "unnamed": "Records Cowork can’t tie to an organization are still on this Mac.",
       "unnamedUnmarked": "Records Cowork can’t tie to an organization are still on this Mac. Delete all records again to delete them."
+    }
+  },
+  "standards": {
+    "title": "Standards and learning",
+    "yours": "Your standards",
+    "coding": {
+      "title": "Coding standards",
+      "text": "Build, Review, Debug and PR review load it at every start."
+    },
+    "writing": {
+      "title": "Writing register",
+      "text": "Every agent loads it at every start."
+    },
+    "review": {
+      "title": "Review rules",
+      "text": "Review and PR review load it at every start."
+    },
+    "none": "None. Agents follow their skills only.",
+    "meta": "{source} · {bytes, number} bytes",
+    "source": {
+      "edited": "Edited in Cowork",
+      "outside": "Edited outside Cowork"
+    },
+    "edit": "Edit",
+    "reimport": "Re-import",
+    "import": "Import a file",
+    "clear": {
+      "button": "Clear",
+      "title": "Clear {name}?",
+      "body": "Agents stop loading it at their next start. Its earlier versions stay in its history.",
+      "confirm": "Clear"
+    },
+    "tooLarge": "This file is {bytes, number} bytes. Agents load at most {limit, number}. Shorten it, or split it across Coding standards and Review rules.",
+    "pending": "Cowork is still publishing an earlier change. Try again in a moment.",
+    "failed": "Couldn’t save. Try again.",
+    "overCap": "The file on disk is over the size agents load, so they load its newest version that fits.",
+    "loading": "Loading…",
+    "readFailed": "Couldn’t load your standards.",
+    "retry": "Retry",
+    "learn": {
+      "title": "What agents learn",
+      "save": "Save what agents learn",
+      "claudeCode": "Claude Code also keeps its own auto memory. Turn that off with /memory in Claude Code."
+    },
+    "folder": {
+      "title": "Claude Code memory folder",
+      "text": "Claude Code agents load and save auto memory here, in every Project that doesn’t name its own.",
+      "none": "Each repository’s own",
+      "choose": "Choose",
+      "clear": "Clear",
+      "dialogTitle": "Choose Claude Code’s memory folder",
+      "readFailed": "Couldn’t load the folder."
+    },
+    "dialog": {
+      "editTitle": "Edit {name}",
+      "reimportTitle": "Re-import {name}",
+      "reimportLead": "{file} replaces what agents load now. Nothing changes until you save.",
+      "editorLabel": "{name}",
+      "now": "What agents load now",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…"
     }
   },
   "workPicks": {

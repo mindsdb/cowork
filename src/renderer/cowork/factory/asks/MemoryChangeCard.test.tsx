@@ -32,6 +32,23 @@ it('shows Keep alone for a managed slot', () => {
   expect(view.onAnswer).toHaveBeenCalledWith(row.ask_id, { decision: 'keep', external_version_id: '2' });
 });
 
+it.each([
+  ['coding', 'Your coding standards changed outside Cowork', /Build may have edited your coding standards/],
+  ['writing', 'Your writing register changed outside Cowork', /Build may have edited your writing register/],
+  ['review', 'Your review rules changed outside Cowork', /Build may have edited your review rules/],
+] as const)('names a %s standard as a standard, and Keep and Revert still answer', async (slot, heading, message) => {
+  const view = props();
+  const change: MemoryChange = { ...body, slot, scope: 'standards' };
+  render(<MemoryChangeCard {...view} ask={{ ...row, memory_change: change }} />);
+  expect(screen.getByRole('heading')).toHaveTextContent(heading);
+  expect(screen.getByText(message)).toBeVisible();
+  fireEvent.click(button('Revert'));
+  expect(view.onAnswer).toHaveBeenLastCalledWith(row.ask_id, { decision: 'revert', external_version_id: '2' });
+  await waitFor(() => expect(button('Keep')).toBeEnabled());
+  fireEvent.click(button('Keep'));
+  expect(view.onAnswer).toHaveBeenLastCalledWith(row.ask_id, { decision: 'keep', external_version_id: '2' });
+});
+
 it('preserves the expanded diff and discards a late read of a superseded edit', async () => {
   let finishFirst!: (value: Response) => void;
   vi.mocked(authFetch).mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))

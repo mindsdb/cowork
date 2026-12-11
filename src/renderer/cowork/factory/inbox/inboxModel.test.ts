@@ -328,6 +328,15 @@ it('joins an existing outside edit when a project gains its first open item', ()
     memory_change: { ...open.memory_change, external_version_id: '' } }] })).toThrow(MalformedBody);
 });
 
+it('takes an outside edit of a standard, and only a standard in the standards scope', () => {
+  const change = { slot: 'coding', scope: 'standards', external_version_id: '4', diff: '+line', initial_snapshot: false };
+  const store = (memory_change: object) => ({ epoch: 1, as_of_seq: 38, open_asks: [{ ...ask('std1', { kind: 'memory_change' }), memory_change }] });
+  expect(parseInboxSnapshot(store(change)).open_asks[0].memory_change).toEqual(change);
+  for (const bad of [{ ...change, slot: 'rules' }, { ...change, scope: 'global' }, { ...change, slot: 'style' }]) {
+    expect(() => parseInboxSnapshot(store(bad))).toThrow(MalformedBody);
+  }
+});
+
 describe("the asks only a Claude Code agent's Terminal shows", () => {
   const build = agent('b1', 'wi_2');
   const scope = { projectId: 'p1', workItemId: 'wi_2', epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };

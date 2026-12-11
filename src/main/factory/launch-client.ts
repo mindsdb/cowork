@@ -202,6 +202,12 @@ function isAbsolutePath(value: unknown): value is string {
   return typeof value === 'string' && isAbsolute(value) && !value.includes('\0');
 }
 
+/* Claude Code's memory folder for the launch: absolute, as its
+   autoMemoryDirectory setting takes it, or null when none is in effect. */
+function memoryFolderOrNull(value: unknown): value is string | null {
+  return value === null || isAbsolutePath(value);
+}
+
 /* The agent and its work item: null for the coordinator, which works for its
    whole Cowork project, and a string for every other agent. null for any
    other pairing, which the go check's answer never carries. */
@@ -230,6 +236,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.mode !== 'manual' && b.mode !== 'auto') return null;
   if (b.permission_mode !== null && !isOneOf(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
   if (typeof b.start_line !== 'string' || typeof b.memory_md !== 'string') return null;
+  if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
@@ -248,6 +255,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     permission_mode: b.permission_mode,
     start_line: b.start_line,
     memory_md: b.memory_md,
+    auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
     sideload_locked: b.sideload_locked,
   };
@@ -318,6 +326,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!Array.isArray(b.extra_dirs) || !b.extra_dirs.every(isAbsolutePath)) return null;
   if (!stringOrNull(b.model) || typeof b.conversation_empty !== 'boolean') return null;
   if (typeof b.memory_md !== 'string' || typeof b.tab_open !== 'boolean' || !validPorts(b.ports)) return null;
+  if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
   const startLine = b.start_line ?? null;
@@ -328,7 +337,7 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], model: b.model, conversation_empty: b.conversation_empty, memory_md: b.memory_md,
-    plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
+    auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked, tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
   if (b.harness === 'claude_code') {

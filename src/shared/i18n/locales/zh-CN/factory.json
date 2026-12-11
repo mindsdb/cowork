@@ -433,7 +433,18 @@
     "kindsDiffer": "有 {count, plural, other {#}} 种工作类型的设置与你为所有项目设置的不同。",
     "kindsLoading": "正在加载工作类型…",
     "kindsFailed": "无法加载此项目的工作类型。",
-    "editKinds": "编辑此项目的设置"
+    "editKinds": "编辑此项目的设置",
+    "memoryFolder": "Claude Code 记忆文件夹",
+    "memoryFolderDetail": "此项目中的 Claude Code 智能体在这里加载和保存自动记忆。",
+    "memoryFolderDefault": "文件夹：{path}（默认）",
+    "memoryFolderOwn": "文件夹：{path}",
+    "memoryFolderNone": "文件夹：各仓库自己的（默认）",
+    "memoryFolderChange": "更改文件夹…",
+    "memoryFolderUseDefault": "使用默认",
+    "memoryFolderLoading": "正在加载记忆文件夹…",
+    "memoryFolderFailed": "无法加载记忆文件夹。",
+    "memoryFolderChangeFailed": "无法更改文件夹。请重试。",
+    "memoryFolderDialogTitle": "选择此项目的记忆文件夹"
   },
   "health": {
     "title": "运行状况",
@@ -993,6 +1004,68 @@
       "notServedAgain": "你已不再属于的某个组织仍在这台 Mac 上保存着记录。Cowork 下次启动时会删除它们。",
       "unnamed": "这台 Mac 上仍有 Cowork 无法关联到任何组织的记录。",
       "unnamedUnmarked": "这台 Mac 上仍有 Cowork 无法关联到任何组织的记录。请再次删除所有记录来删除它们。"
+    }
+  },
+  "standards": {
+    "title": "规范与学习",
+    "yours": "你的规范",
+    "coding": {
+      "title": "编码规范",
+      "text": "Build、Review、Debug 和 PR review 每次启动时都会加载。"
+    },
+    "writing": {
+      "title": "写作风格",
+      "text": "每个智能体每次启动时都会加载。"
+    },
+    "review": {
+      "title": "审查规则",
+      "text": "Review 和 PR review 每次启动时都会加载。"
+    },
+    "none": "无。智能体只遵循自己的技能。",
+    "meta": "{source} · {bytes, number} 字节",
+    "source": {
+      "edited": "在 Cowork 中编辑",
+      "outside": "在 Cowork 之外编辑"
+    },
+    "edit": "编辑",
+    "reimport": "重新导入",
+    "import": "导入文件",
+    "clear": {
+      "button": "清除",
+      "title": "清除{name}？",
+      "body": "智能体从下次启动起不再加载它。它的早期版本保留在历史记录中。",
+      "confirm": "清除"
+    },
+    "tooLarge": "此文件有 {bytes, number} 字节。智能体最多加载 {limit, number} 字节。请缩短它，或将它拆分到编码规范和审查规则中。",
+    "pending": "Cowork 仍在发布之前的更改。请稍后重试。",
+    "failed": "无法保存。请重试。",
+    "overCap": "磁盘上的文件超过了智能体加载的大小，因此它们加载能容纳的最新版本。",
+    "loading": "正在加载…",
+    "readFailed": "无法加载你的规范。",
+    "retry": "重试",
+    "learn": {
+      "title": "智能体学到的内容",
+      "save": "保存智能体学到的内容",
+      "claudeCode": "Claude Code 还会保留自己的自动记忆。在 Claude Code 中使用 /memory 可将其关闭。"
+    },
+    "folder": {
+      "title": "Claude Code 记忆文件夹",
+      "text": "在每个未指定自己文件夹的项目中，Claude Code 智能体都在这里加载和保存自动记忆。",
+      "none": "各仓库自己的",
+      "choose": "选择",
+      "clear": "清除",
+      "dialogTitle": "选择 Claude Code 的记忆文件夹",
+      "readFailed": "无法加载文件夹。"
+    },
+    "dialog": {
+      "editTitle": "编辑{name}",
+      "reimportTitle": "重新导入{name}",
+      "reimportLead": "{file} 将替换智能体当前加载的内容。保存之前不会有任何更改。",
+      "editorLabel": "{name}",
+      "now": "智能体当前加载的内容",
+      "cancel": "取消",
+      "save": "保存",
+      "saving": "正在保存…"
     }
   },
   "workPicks": {

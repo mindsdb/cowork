@@ -3,7 +3,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
-import { RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange } from '../renderer/cowork/factory/asks/types';
+import {
+  RULE_KINDS, type AskAnswer, type AskOption, type AskQuestion, type RuleItem, type MemoryChange, type MemoryChangeScope,
+} from '../renderer/cowork/factory/asks/types';
 import english from './i18n/locales/en/factory.json';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import { promptDigest, submittedText } from './claude-submit-text';
@@ -35,6 +37,17 @@ import {
   FACTORY_KIND_OF_WORK_PATH,
   FACTORY_START_PREFILL_PATH,
   FACTORY_DEFAULT_PICKS_PATH,
+  FACTORY_MEMORY_FOLDER_PATH,
+  FACTORY_STANDARD_PATH,
+  FACTORY_STANDARDS_PATH,
+  STANDARD_EDITED,
+  STANDARD_KINDS,
+  STANDARD_SOURCE_MAX_CHARS,
+  factoryStandardPath,
+  type MemoryFolders,
+  type MemoryFolderWrite,
+  type Standard,
+  type StandardWrite,
   DEFAULT_FAMILY,
   DEFAULT_PICK_FAMILIES,
   harnessOffers,
@@ -608,7 +621,7 @@ describe('the factory launch contract with the sidecar', () => {
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: 'wi_12',
-      cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n',
+      cwd: '/Users/me/wt/wi_12', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false, tab_open: true,
       ports: { PORT: 41000 },
     } as const;
@@ -915,6 +928,45 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toBe(ASK_ID_MAX_CHARS);
   }, 30_000);
 
+  it('pins the standards and memory folder routes', () => {
+    expect(FACTORY_STANDARDS_PATH).toBe('/api/v1/factory/standards');
+    expect(FACTORY_STANDARD_PATH).toBe('/api/v1/factory/standards/{kind}');
+    expect(FACTORY_MEMORY_FOLDER_PATH).toBe('/api/v1/factory/memory-folder');
+    expect(STANDARD_KINDS).toEqual(['coding', 'writing', 'review']);
+    for (const kind of STANDARD_KINDS) expect(factoryStandardPath(kind)).toBe(FACTORY_STANDARD_PATH.replace('{kind}', kind));
+  });
+
+  /* Settings' standards and memory folder: each body as the sidecar's own
+     model takes it, naming every field, and the routes, kinds and bounds
+     under the same names. */
+  it.skipIf(!sidecar)("matches the paired sidecar's standards and memory folder contract", () => {
+    const standard = {
+      kind: 'coding', text: '# Coding\n', bytes: 9, source_name: 'coding.md', version: 3, updated_at: '2026-12-09T12:00:00Z',
+      over_cap_on_disk: false,
+    } satisfies Standard;
+    const blank = {
+      kind: 'review', text: '', bytes: 0, source_name: null, version: null, updated_at: null, over_cap_on_disk: true,
+    } satisfies Standard;
+    const save = { text: '# Coding\n', source_name: 'coding.md' } satisfies StandardWrite;
+    const typed = { text: 'Typed', source_name: null } satisfies StandardWrite;
+    const folders = { default: '/Users/me/memory', project: null, effective: '/Users/me/memory' } satisfies MemoryFolders;
+    const folder = { path: '/Users/me/project-memory', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20' } satisfies MemoryFolderWrite;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import standards_contract as c',
+      'from cowork.harnesses.memory.registry import StandardSlot',
+      'bodies = json.load(sys.stdin)',
+      'for model, body in zip([c.Standard, c.Standard, c.StandardWrite, c.StandardWrite, c.MemoryFolders, c.MemoryFolderWrite], bodies):',
+      '    assert model.model_validate(body).model_dump(mode="json") == body, (model.__name__, body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
+      'print(json.dumps([c.FACTORY_STANDARDS_PATH, c.FACTORY_STANDARD_PATH, c.FACTORY_MEMORY_FOLDER_PATH, [s.value for s in StandardSlot],',
+      '    c.STANDARD_EDITED, c.STANDARD_SOURCE_MAX_CHARS]))',
+    ].join('\n')], { input: JSON.stringify([standard, blank, save, typed, folders, folder]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([
+      FACTORY_STANDARDS_PATH, FACTORY_STANDARD_PATH, FACTORY_MEMORY_FOLDER_PATH, [...STANDARD_KINDS], STANDARD_EDITED, STANDARD_SOURCE_MAX_CHARS,
+    ]);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches the routes, families, and rows used by the Factory settings editors', () => {
     const kind: KindPickRow = {
       id: 'row', owner_user_id: 'owner', project_id: null, work_kind: 'refactor',
@@ -970,7 +1022,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
-      memory_md: '', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
+      memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings' }], sideload_locked: false,
     } satisfies GoCheckAnswer;
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
@@ -1250,6 +1302,32 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify([change, answers]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([change, { external_version_id: '2', diff: '+outside' }, answers,
       '/asks/{ask_id}/memory-change/diff', ['GET']]);
+  }, 30_000);
+
+  /* A standard's outside edit names its kind in the standards scope, and the
+     sidecar refuses a standard in a memory tier and a memory slot in the
+     standards scope, as the Inbox's parser does. */
+  it.skipIf(!sidecar)('matches the paired sidecar’s outside-edit scopes', () => {
+    const change = { scope: 'standards', slot: 'coding', external_version_id: '4', diff: '+line', initial_snapshot: false,
+      suspected_writer: null, changed_at: null,
+    } satisfies MemoryChange;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from typing import get_args',
+      'from pydantic import ValidationError',
+      'from cowork.factory.ask_records import MemoryChange, MemoryChangeScope',
+      'change = json.load(sys.stdin)',
+      'MemoryChange.model_validate(change)',
+      'for bad in [{**change, "slot": "rules"}, {**change, "scope": "global"}]:',
+      '    try:',
+      '        MemoryChange.model_validate(bad)',
+      '    except ValidationError:',
+      '        continue',
+      '    raise AssertionError(("took a mixed scope", bad))',
+      'print(json.dumps(get_args(MemoryChangeScope)))',
+    ].join('\n')], { input: JSON.stringify(change), encoding: 'utf8', timeout: 25_000 });
+    const scopes: MemoryChangeScope[] = ['global', 'project', 'managed', 'standards'];
+    expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {

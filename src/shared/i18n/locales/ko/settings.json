@@ -27,7 +27,8 @@
       "factoryWork": "작업",
       "factoryKinds": "작업 유형",
       "factoryProjects": "프로젝트",
-      "factoryHealth": "상태"
+      "factoryHealth": "상태",
+      "factoryStandards": "표준과 학습"
     }
   },
   "header": {
@@ -376,6 +377,7 @@
     "mode": {
       "title": "메모리 모드",
       "subtitle": "{agent}이(가) 장기 메모리를 업데이트하는 방식입니다.",
+      "factorySubtitle": "{agent}와 Factory 에이전트가 장기 메모리를 업데이트하는 방식입니다.",
       "ariaLabel": "메모리 모드",
       "autopilot": "자동",
       "autopilotHint": "{agent}이(가) 장기 메모리를 자동으로 업데이트합니다.",
