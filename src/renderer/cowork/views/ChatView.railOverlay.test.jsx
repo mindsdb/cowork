@@ -1,6 +1,7 @@
-// In a narrow window the task panel floats over the chat, and the titlebar
-// stacks above it. The panel's own top row carries the close control then,
-// so the titlebar must not show a second one beside it.
+// In a narrow window the task panel floats over the chat. It hangs below the
+// titlebar, as the docked panel does, so the titlebar's toggle both opens and
+// closes it and the panel needs no close button of its own (which the
+// titlebar, stacked above it, would cover).
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -36,11 +37,12 @@ describe('floating task panel', () => {
     const titlebar = screen.getByTestId('app-titlebar');
     await user.click(await screen.findByRole('button', { name: 'Expand panel' }));
 
-    const closes = screen.getAllByRole('button', { name: 'Collapse panel' });
-    expect(closes).toHaveLength(1);
-    expect(titlebar).not.toContainElement(closes[0]);
+    const close = screen.getByRole('button', { name: 'Collapse panel' });
+    expect(screen.getAllByRole('button', { name: 'Collapse panel' })).toHaveLength(1);
+    expect(titlebar).toContainElement(close);
+    expect(document.querySelector('.chat-rail-aside').className).toContain('top-[calc(var(--titlebar-h)+9px)]');
 
-    await user.click(closes[0]);
+    await user.click(close);
     expect(titlebar).toContainElement(screen.getByRole('button', { name: 'Expand panel' }));
   });
 });
