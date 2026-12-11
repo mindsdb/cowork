@@ -2085,6 +2085,26 @@ describe('fetchHubUsage', () => {
     expect(calls[0]).toMatch(/\/api\/v1\/hub\/usage\/$/);
     expect(calls[1]).toMatch(/\/api\/v1\/hub\/usage\/\?refresh=true$/);
   });
+
+  // ENG-2952: a read that never answers must fail, or the hook holds its last figure forever.
+  it('gives up on a stalled read and reports it unreachable', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal;
+      vi.stubGlobal('fetch', vi.fn((url, opts) => {
+        signal = opts.signal;
+        return new Promise((_resolve, reject) => {
+          opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+      }));
+      const pending = fetchHubUsage();
+      await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+      expect(await pending).toEqual({ reachable: false });
+      expect(signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 // /artifacts/status is desktop-only (require_local_tenancy on the server), and
