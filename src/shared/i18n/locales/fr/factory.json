@@ -733,7 +733,8 @@
       "stopped": "Arrêté {value}",
       "due": "Échéance {value}",
       "dueToday": "Échéance aujourd’hui",
-      "done": "Terminé {value}"
+      "done": "Terminé {value}",
+      "failed": "Échec {value}"
     },
     "group": {
       "count": "{shown} / {total}"

@@ -773,7 +773,8 @@
       "stopped": "중지됨 {value}",
       "due": "마감 {value}",
       "dueToday": "오늘 마감",
-      "done": "완료 {value}"
+      "done": "완료 {value}",
+      "failed": "실패 {value}"
     },
     "group": {
       "count": "{shown} / {total}"

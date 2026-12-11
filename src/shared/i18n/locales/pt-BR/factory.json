@@ -733,7 +733,8 @@
       "stopped": "Parado {value}",
       "due": "Vence {value}",
       "dueToday": "Vence hoje",
-      "done": "Concluído {value}"
+      "done": "Concluído {value}",
+      "failed": "Falhou {value}"
     },
     "group": {
       "count": "{shown} / {total}"

@@ -733,7 +733,8 @@
       "stopped": "已停止 {value}",
       "due": "截止 {value}",
       "dueToday": "今天截止",
-      "done": "完成 {value}"
+      "done": "完成 {value}",
+      "failed": "失败 {value}"
     },
     "group": {
       "count": "{shown} / {total}"

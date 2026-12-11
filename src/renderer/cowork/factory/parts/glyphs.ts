@@ -3,13 +3,14 @@
  * Cowork's lucide-react (1.31) redrew each of these, so its icon differs from
  * the board's by more than half a unit: a new sparkle, wrench handle, flask,
  * page and note corner, gear, checklist line spacing, speech bubble tail,
- * paperclip, moon and calendar, a 10-unit circle where the board's General
- * circle is 8, and no square at the board's stop size. Each glyph here keeps
- * the board's exact paths (PARTS-Linear-v3's gen.py), so a chip matches the
- * board. Icon draws them like any Lucide glyph. Where Lucide's icon draws the
- * board's shape, a part imports it instead: bug, git-pull-request,
- * arrow-right-left, lightbulb, hourglass, loader-circle, check, shield and
- * chevron-down.
+ * paperclip, moon and calendar, layers whose lower two end in rounded corners
+ * 0.65 units higher, a 10-unit circle where the board's General circle is 8,
+ * and no square at the board's stop size. Each glyph here keeps the board's
+ * exact paths (PARTS-Linear-v4's gen.py), so a chip matches the board. Icon
+ * draws them like any Lucide glyph. Where Lucide's icon draws the board's
+ * shape, a part imports it instead: bug, git-pull-request, arrow-right-left,
+ * lightbulb, chevrons-up, lock, hourglass, loader-circle, check, circle-x,
+ * shield and chevron-down.
  */
 import { createLucideIcon } from 'lucide-react';
 
@@ -58,6 +59,16 @@ export const GearGlyph = createLucideIcon('factory-gear', [
 /* General: a plain circle of radius 8. */
 export const CircleGlyph = createLucideIcon('factory-circle', [
   ['circle', { cx: '12', cy: '12', r: '8', key: 'circle' }],
+]);
+
+/* Architecture: three stacked layers, the lower two open with pointed ends. */
+export const LayersGlyph = createLucideIcon('factory-layers', [
+  ['path', {
+    d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z',
+    key: 'top',
+  }],
+  ['path', { d: 'm22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65', key: 'bottom' }],
+  ['path', { d: 'm22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65', key: 'middle' }],
 ]);
 
 /* Plan: two checks beside three lines at y 6, 12 and 18. */

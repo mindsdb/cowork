@@ -10,6 +10,7 @@ const TIMES: readonly [PartTimeKind, string, string][] = [
   ['due', 'Fri', 'Due Fri'],
   ['dueToday', 'Today', 'Due today'],
   ['done', '9:52 AM', 'Done 9:52 AM'],
+  ['failed', '8:14 AM', 'Failed 8:14 AM'],
 ];
 
 describe('PartTime', () => {
@@ -20,6 +21,12 @@ describe('PartTime', () => {
     const icon = container.querySelector('svg');
     expect(icon).toHaveClass('factory-time__icon');
     expect(icon).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('draws a failed time with a circle and an x in the muted ink, as every time', () => {
+    const { container } = render(<PartTime kind="failed" value="8:14 AM" />);
+    expect(container.firstElementChild?.className).toBe('factory-time');
+    expect(container.querySelector('svg')).toHaveClass('lucide-circle-x');
   });
 
   it('draws a due date of today in amber', () => {

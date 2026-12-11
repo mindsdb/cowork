@@ -733,7 +733,8 @@
       "stopped": "Detenido {value}",
       "due": "Vence {value}",
       "dueToday": "Vence hoy",
-      "done": "Terminado {value}"
+      "done": "Terminado {value}",
+      "failed": "Fallido {value}"
     },
     "group": {
       "count": "{shown} / {total}"

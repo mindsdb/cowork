@@ -125,12 +125,47 @@ body[data-theme="dark"] .factory-workspace__bar[data-active="true"] {
   background: transparent;
 }
 
-/* The search field keeps its full width. Its 4px margin, the bar's 2px gap
-   and the breadcrumb's 4px padding make the design's 10px before the
-   breadcrumb; the history group's 6px margin sits before the field. */
+/* The search field shrinks with the breadcrumb, from 220px to 120px. Its 4px
+   margin, the bar's 2px gap and the breadcrumb's 4px padding make the
+   design's 10px before the breadcrumb; the history group's 6px margin sits
+   before the field. */
 .factory-workspace__bar > .factory-search-field {
-  flex: none;
+  flex: 0 1 220px;
+  width: auto;
+  min-width: 120px;
   margin-right: 4px;
+}
+
+/* In a pane under 300px, the field is its 28px magnifier alone, and its tip
+   names the search and its keys. The query reads the bar's content box, so
+   281px is a 300px pane less the bar's 19px of padding. The last pane's bar
+   holds the mode switch while the side bar is collapsed: the switch and its
+   2px gap take 151px with all four modes, so that bar swaps under 451px
+   (432px of content), where the breadcrumb keeps the room a plain 300px
+   pane leaves it and the bar's end stays in view. */
+@container factory-bar (width < 281px) {
+  .factory-workspace__bar > .factory-search-field {
+    flex: none;
+    width: 28px;
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .factory-workspace__bar > .factory-search-field :is(.factory-search-field__text, .factory-search-field__kbd) {
+    display: none;
+  }
+}
+@container factory-bar (width < 432px) {
+  .factory-workspace__bar:has(.factory-workspace__switch) > .factory-search-field {
+    flex: none;
+    width: 28px;
+    min-width: 0;
+    padding: 0;
+    justify-content: center;
+  }
+  .factory-workspace__bar:has(.factory-workspace__switch) > .factory-search-field :is(.factory-search-field__text, .factory-search-field__kbd) {
+    display: none;
+  }
 }
 
 /* Where the pane is: the work item or list as a link, then the view's name. */

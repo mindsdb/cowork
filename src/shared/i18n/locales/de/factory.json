@@ -733,7 +733,8 @@
       "stopped": "Gestoppt {value}",
       "due": "Fällig {value}",
       "dueToday": "Heute fällig",
-      "done": "Fertig {value}"
+      "done": "Fertig {value}",
+      "failed": "Fehlgeschlagen {value}"
     },
     "group": {
       "count": "{shown} / {total}"

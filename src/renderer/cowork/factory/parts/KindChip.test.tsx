@@ -3,9 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { WORK_KINDS, type WorkKind } from '../../../../shared/factory-contract';
 import { groups, type LibraryGroup } from '../library/pages';
 import { LibraryKindChip, WorkKindChip } from './KindChip';
-
-const PENDING_ICONS: readonly WorkKind[] = ['dependency_update', 'security', 'architecture'];
-const ICONED_KINDS = WORK_KINDS.filter(kind => !PENDING_ICONS.includes(kind));
+import { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
 
 const WORK_KIND_NAMES: Record<WorkKind, string> = {
   feature: 'Feature', small_fix: 'Small fix', debug: 'Debug', pr_review: 'PR review', refactor: 'Refactor',
@@ -26,21 +24,17 @@ function expectPlainChipWithIcon(container: HTMLElement) {
 }
 
 describe('WorkKindChip', () => {
-  it('has nine kinds of work with an icon', () => {
-    expect(ICONED_KINDS).toHaveLength(9);
-  });
-
-  it.each(ICONED_KINDS)('draws %s with its icon and its name', kind => {
+  it.each(WORK_KINDS)('draws %s with its icon and its name', kind => {
     const { container } = render(<WorkKindChip kind={kind} />);
     expectPlainChipWithIcon(container);
     expect(screen.getByText(WORK_KIND_NAMES[kind])).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByText(`Kind: ${WORK_KIND_NAMES[kind]}`)).toHaveClass('sr-only');
   });
 
-  it.each(PENDING_ICONS)('draws %s with its name and no icon', kind => {
-    const { container } = render(<WorkKindChip kind={kind} />);
-    expect(container.querySelector('svg')).toBeNull();
-    expect(screen.getByText(`Kind: ${WORK_KIND_NAMES[kind]}`)).toBeInTheDocument();
+  it('gives each of the twelve kinds of work and the five Library kinds its own icon', () => {
+    const icons = [...WORK_KINDS.map(kind => WORK_KIND_ICONS[kind]), ...groups.map(group => LIBRARY_KIND_ICONS[group])];
+    expect(icons).toHaveLength(17);
+    expect(new Set(icons).size).toBe(17);
   });
 });
 

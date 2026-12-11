@@ -127635,6 +127635,40 @@
       "text": "106e2c9d79fd"
     }
   },
+  "factory:parts.time.failed": {
+    "de": {
+      "from": "4ecb733ac224",
+      "text": "1a350cc2f056"
+    },
+    "es": {
+      "from": "4ecb733ac224",
+      "text": "b4ca029eb4f2"
+    },
+    "fr": {
+      "from": "4ecb733ac224",
+      "text": "0308c6aa042a"
+    },
+    "it": {
+      "from": "4ecb733ac224",
+      "text": "e7b215c4cdc4"
+    },
+    "ja": {
+      "from": "4ecb733ac224",
+      "text": "49cd27343a3c"
+    },
+    "ko": {
+      "from": "4ecb733ac224",
+      "text": "448bc43cb47e"
+    },
+    "pt-BR": {
+      "from": "4ecb733ac224",
+      "text": "ff5ab3518a2b"
+    },
+    "zh-CN": {
+      "from": "4ecb733ac224",
+      "text": "e3e7ae5c03d3"
+    }
+  },
   "factory:parts.time.idle": {
     "de": {
       "from": "f41bf412ff22",

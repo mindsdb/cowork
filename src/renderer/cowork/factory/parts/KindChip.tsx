@@ -12,11 +12,11 @@ import { Chip, ChipIcon } from './Chip';
 import { LIBRARY_KIND_ICONS, WORK_KIND_ICONS } from './kindIcons';
 import './parts.css';
 
-function KindChip({ icon, name }: { icon: LucideIcon | null; name: string }) {
+function KindChip({ icon, name }: { icon: LucideIcon; name: string }) {
   const { t } = useTranslation('factory');
   return (
     <Chip>
-      {icon && <ChipIcon icon={icon} />}
+      <ChipIcon icon={icon} />
       <span aria-hidden="true">{name}</span>
       <span className="sr-only">{t('parts.kind.label', { name })}</span>
     </Chip>

@@ -773,7 +773,8 @@
       "stopped": "停止 {value}",
       "due": "期限 {value}",
       "dueToday": "今日が期限",
-      "done": "完了 {value}"
+      "done": "完了 {value}",
+      "failed": "失敗 {value}"
     },
     "group": {
       "count": "{shown} / {total}"
