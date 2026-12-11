@@ -345,6 +345,7 @@
       "lessons": "Vos leçons ont changé en dehors de Cowork",
       "profile": "Votre profil a changé en dehors de Cowork"
     },
+    "repositoryTitle": "Les faits sur {name} ont changé en dehors de Cowork",
     "slot": {
       "rules": "règles",
       "lessons": "leçons",
@@ -354,7 +355,8 @@
     "message": {
       "project": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier « {slot} » de ce projet {time}. Conservez la modification ou restaurez votre dernière version.",
       "global": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} votre fichier global « {slot} » {time}. Conservez la modification ou restaurez votre dernière version.",
-      "managed": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier géré « {slot} » {time}. Conservez la modification pour l’enregistrer dans Cowork."
+      "managed": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} le fichier géré « {slot} » {time}. Conservez la modification pour l’enregistrer dans Cowork.",
+      "repository": "{writer} {attribution, select, suspected {a peut-être modifié} other {a modifié}} ce que les agents ont appris sur ce dépôt {time}. Conservez la modification ou restaurez votre dernière version."
     },
     "see": "Voir la modification",
     "hide": "Masquer la modification",

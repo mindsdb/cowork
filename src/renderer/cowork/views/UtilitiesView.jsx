@@ -203,6 +203,7 @@ function memoryReadOnlyCopy(memory) {
 
 function matchesChangedSlot(ask, file) {
   const { scope, slot } = ask.memory_change;
+  if (scope === 'repository') return false;
   return scope === scopeToApi(file.scope) && slot === file.category &&
     (scope !== 'project' || ask.project_id === file.projectId);
 }
@@ -213,6 +214,8 @@ function includePendingSlots(sections, changes) {
   const result = sections.map(section => ({ ...section, files: [...(section.files || [])] }));
   for (const ask of changes) {
     const { slot, scope } = ask.memory_change;
+    // A repository's facts have their own section, which shows its outside edits.
+    if (scope === 'repository') continue;
     const projectId = scope === 'project' ? ask.project_id : null;
     const scopeLabel = scopeToLabel(scope);
     let section = result.find(row => row.scope === scopeLabel && (row.projectId ?? null) === projectId);
@@ -463,10 +466,12 @@ function MemoryView({ data, changes, listingCurrent, selected, onSelect, project
                 : Boolean(section.projectName && section.projectName === project?.name)}
             />
           ))}
-          {repositories.map((repository) => (
+          {withChangedRepositories(repositories, changes).map((repository) => (
             <RepositoryFactList
               key={repository.key}
               repository={repository}
+              changes={changes.filter(ask => ask.memory_change.repo === repository.key)}
+              factoryInbox={factoryInbox}
               onRemoved={() => setRepositoryReads(n => n + 1)}
             />
           ))}
@@ -623,8 +628,18 @@ function MemorySectionList({ heading, files, selected, onSelect, isActive }) {
   );
 }
 
-/* One repository's facts, read only: each can be removed, never edited here. */
-function RepositoryFactList({ repository, onRemoved }) {
+/* A repository edited outside Cowork stays reachable here until its card is
+   answered, even when the listing no longer holds its facts file. */
+function withChangedRepositories(repositories, changes) {
+  const listed = new Set(repositories.map(repository => repository.key));
+  const unlisted = [...new Set(changes.filter(ask => ask.memory_change.scope === 'repository')
+    .map(ask => ask.memory_change.repo).filter(repo => repo && !listed.has(repo)))];
+  return [...repositories, ...unlisted.map(key => ({ key, name: key.split('/').pop(), version: null, facts: [] }))];
+}
+
+/* One repository's facts, read only: each can be removed, never edited here.
+   An outside edit of its facts file opens its Keep or Revert card above them. */
+function RepositoryFactList({ repository, changes, factoryInbox, onRemoved }) {
   const { t } = useTranslation('library');
   return (
     <div className="flex flex-col gap-px">
@@ -632,6 +647,11 @@ function RepositoryFactList({ repository, onRemoved }) {
         <span>{t('memory.scope.repository', { name: repository.name })}</span>
         <span className="ml-auto text-ink-4 tabular-nums">{repository.facts.length}</span>
       </div>
+      {changes.map(ask => (
+        <div key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} className="mb-2">
+          <MemoryChangeCard ask={ask} onAnswer={factoryInbox.answer} refresh={factoryInbox.load.retry} />
+        </div>
+      ))}
       {repository.facts.length === 0 ? (
         <div className="px-[6px] py-[2px] text-ink-4 text-[12px]">{t('memory.repository.noFacts')}</div>
       ) : (

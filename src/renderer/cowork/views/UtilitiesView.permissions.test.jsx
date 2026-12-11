@@ -642,6 +642,23 @@ describe('UtilitiesView repository facts', () => {
     expect(screen.getByText('Run the tests with uv run pytest -x.')).toBeTruthy();
   });
 
+  it('answers an outside edit of a repository in its own section, listed or not, and adds no Global slot', async () => {
+    api.fetchMemory.mockResolvedValue({ sections: [] });
+    api.fetchRepositoryMemory.mockResolvedValue([server]);
+    const change = (repo, ask_id) => ({ ask_id, kind: 'memory_change', project_id: 'project-1', state: 'open',
+      storeEpoch: 1, opened_at: new Date().toISOString(), answerable_in: ['inbox'],
+      memory_change: { scope: 'repository', repo, slot: 'lessons', external_version_id: '5', initial_snapshot: false, diff: '' } });
+    const inbox = { asks: [change(server.key, 'outside-server'), change('github.com/mindsdb/anton', 'outside-anton')],
+      answer: vi.fn(), load: { snapshot: { epoch: 1, work_items: [] }, retry: vi.fn() } };
+    render(<UtilitiesView kind="memory" factoryInbox={inbox} />);
+    expect(await screen.findByRole('heading', { name: 'Facts about cowork-server changed outside Cowork' })).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Facts about anton changed outside Cowork' })).toBeVisible();
+    const headings = Array.from(document.querySelectorAll('.section-label > span:first-child'), node => node.textContent);
+    expect(headings).toEqual(['Repository · cowork-server', 'Repository · anton']);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Revert' })[0]);
+    expect(inbox.answer).toHaveBeenCalledWith('outside-server', { decision: 'revert', external_version_id: '5' });
+  });
+
   it('says when the repository facts could not be read, and reads them again on Retry', async () => {
     api.fetchRepositoryMemory.mockRejectedValueOnce(new Error('500')).mockResolvedValue([server]);
     render(<UtilitiesView kind="memory" />);

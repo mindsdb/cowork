@@ -345,6 +345,7 @@
       "lessons": "Cowork 외부에서 학습 내용이 변경되었습니다",
       "profile": "Cowork 외부에서 프로필이 변경되었습니다"
     },
+    "repositoryTitle": "Cowork 외부에서 {name}에 관한 사실이 변경되었습니다",
     "slot": {
       "rules": "규칙",
       "lessons": "학습 내용",
@@ -354,7 +355,8 @@
     "message": {
       "project": "{time}, {writer}에서 이 프로젝트의 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",
       "global": "{time}, {writer}에서 전역 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다.",
-      "managed": "{time}, {writer}에서 관리 대상 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하면 Cowork에 기록됩니다."
+      "managed": "{time}, {writer}에서 관리 대상 {slot} 항목을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하면 Cowork에 기록됩니다.",
+      "repository": "{time}, {writer}에서 에이전트가 이 저장소에 대해 학습한 내용을 {attribution, select, suspected {수정한 것으로 추정됩니다} other {수정했습니다}}. 변경 사항을 유지하거나 이전 버전으로 되돌릴 수 있습니다."
     },
     "see": "변경 사항 보기",
     "hide": "변경 사항 숨기기",

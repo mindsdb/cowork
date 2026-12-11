@@ -345,6 +345,7 @@
       "lessons": "你的经验在 Cowork 外部被更改",
       "profile": "你的个人资料在 Cowork 外部被更改"
     },
+    "repositoryTitle": "关于 {name} 的事实在 Cowork 外部被更改",
     "slot": {
       "rules": "规则",
       "lessons": "经验",
@@ -354,7 +355,8 @@
     "message": {
       "project": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}此项目的{slot}。你可以保留更改，也可以恢复到上一版本。",
       "global": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}你的全局{slot}。你可以保留更改，也可以恢复到上一版本。",
-      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。"
+      "managed": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}受管理的{slot}。保留更改即可将其记录在 Cowork 中。",
+      "repository": "{time}，{writer}{attribution, select, suspected {可能修改了} other {修改了}}智能体对此仓库学到的内容。你可以保留更改，也可以恢复到上一版本。"
     },
     "see": "查看更改",
     "hide": "隐藏更改",
