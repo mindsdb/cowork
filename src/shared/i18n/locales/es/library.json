@@ -333,11 +333,11 @@
       "outside": "Agregado fuera de {product}",
       "loadFailed": "No se pudo cargar lo que los agentes aprendieron sobre tus repositorios.",
       "savedAutomatically": "Guardado automáticamente",
-      "autopilotLessons": "Lecciones guardadas automáticamente",
       "facts": "Hechos",
       "origin": "{agent} en {workItem}",
       "from": "de",
-      "removeLabel": "Quitar este hecho"
+      "removeLabel": "Quitar este hecho",
+      "removeLessonLabel": "Quitar esta lección"
     },
     "readOnly": {
       "deployment": "Solo lectura. Tu operador define estas reglas para todos y cada respuesta las sigue.",

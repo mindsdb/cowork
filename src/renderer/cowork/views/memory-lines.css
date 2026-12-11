@@ -1,0 +1,35 @@
+/* A memory file drawn as its lines on the Memories page, as the R12 boards
+   draw a repository's facts and a Project's lessons: .ed2 for the box, .ls for
+   a line, .lsm for its source row, .utag for "Saved automatically" and .lk3
+   for Remove, on the theme's tokens. */
+.memory-lines {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 0; padding: 16px 18px; list-style: none;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface);
+  font: 13px/1.65 ui-monospace, Menlo, monospace; color: var(--ink-2);
+  user-select: text;
+}
+.memory-line {
+  display: flex; flex-direction: column; gap: 3px;
+  padding: 6px 0; border-bottom: 1px solid var(--surface-2);
+  overflow-wrap: anywhere;
+}
+/* The file's list marker, as the board writes each line: "- Tests run with…". */
+.memory-line__text::before { content: '- '; }
+.memory-line__meta {
+  display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px;
+  font: 11.5px/1.5 Inter, sans-serif; color: var(--ink-3);
+}
+.memory-line__tag {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px;
+  background: var(--accent-bg); color: var(--accent); font-size: 11px;
+}
+.memory-line__remove {
+  align-self: flex-start; padding: 0; border: 0; background: none; cursor: pointer;
+  font: 12px Inter, sans-serif; color: var(--accent);
+}
+body[data-theme="dark"] .memory-line__tag,
+body[data-theme="dark"] .memory-line__remove { color: #67E8F9; }
+.memory-line__remove:disabled { opacity: .5; cursor: default; }
+.memory-lines__empty { padding: 6px 0; font: 12px Inter, sans-serif; color: var(--ink-4); }
+.memory-line__error { font: 12px Inter, sans-serif; color: var(--danger); }

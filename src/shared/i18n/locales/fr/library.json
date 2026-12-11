@@ -333,11 +333,11 @@
       "outside": "Ajouté en dehors de {product}",
       "loadFailed": "Impossible de charger ce que les agents ont appris sur vos dépôts.",
       "savedAutomatically": "Enregistré automatiquement",
-      "autopilotLessons": "Leçons enregistrées automatiquement",
       "facts": "Faits",
       "origin": "{agent} sur {workItem}",
       "from": "depuis",
-      "removeLabel": "Retirer ce fait"
+      "removeLabel": "Retirer ce fait",
+      "removeLessonLabel": "Retirer cette leçon"
     },
     "readOnly": {
       "deployment": "Lecture seule. Votre opérateur définit ces règles pour tout le monde, et chaque réponse les respecte.",

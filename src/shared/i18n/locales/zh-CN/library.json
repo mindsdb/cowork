@@ -333,11 +333,11 @@
       "outside": "在 {product} 之外添加",
       "loadFailed": "无法加载智能体对你的仓库所学到的内容。",
       "savedAutomatically": "已自动保存",
-      "autopilotLessons": "已自动保存的经验",
       "facts": "事实",
       "origin": "{workItem} 中的 {agent}",
       "from": "来源",
-      "removeLabel": "移除此事实"
+      "removeLabel": "移除此事实",
+      "removeLessonLabel": "移除此经验"
     },
     "readOnly": {
       "deployment": "只读。这些规则由你的运营方为所有人设定，每个回答都会遵循。",

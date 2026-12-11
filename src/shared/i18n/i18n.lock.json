@@ -181729,40 +181729,6 @@
       "text": "701525d634b3"
     }
   },
-  "library:memory.repository.autopilotLessons": {
-    "de": {
-      "from": "78db55a7f29f",
-      "text": "66258bddda1b"
-    },
-    "es": {
-      "from": "78db55a7f29f",
-      "text": "dd2c72efc0ab"
-    },
-    "fr": {
-      "from": "78db55a7f29f",
-      "text": "ee0f50477e08"
-    },
-    "it": {
-      "from": "78db55a7f29f",
-      "text": "f9161cc1c4aa"
-    },
-    "ja": {
-      "from": "78db55a7f29f",
-      "text": "794d3fb17d43"
-    },
-    "ko": {
-      "from": "78db55a7f29f",
-      "text": "e4b129a022c2"
-    },
-    "pt-BR": {
-      "from": "78db55a7f29f",
-      "text": "ca8a854b6e35"
-    },
-    "zh-CN": {
-      "from": "78db55a7f29f",
-      "text": "7e6f66d9dd7b"
-    }
-  },
   "library:memory.repository.facts": {
     "de": {
       "from": "3683709dabc0",
@@ -182101,6 +182067,40 @@
     "zh-CN": {
       "from": "bdeb96429f6f",
       "text": "0d562f537322"
+    }
+  },
+  "library:memory.repository.removeLessonLabel": {
+    "de": {
+      "from": "9e441e4c202b",
+      "text": "5032e1c290ca"
+    },
+    "es": {
+      "from": "9e441e4c202b",
+      "text": "496a458aaa34"
+    },
+    "fr": {
+      "from": "9e441e4c202b",
+      "text": "591692911d79"
+    },
+    "it": {
+      "from": "9e441e4c202b",
+      "text": "3aaa89a2a5f3"
+    },
+    "ja": {
+      "from": "9e441e4c202b",
+      "text": "57369e2ad45c"
+    },
+    "ko": {
+      "from": "9e441e4c202b",
+      "text": "86d267da7ba2"
+    },
+    "pt-BR": {
+      "from": "9e441e4c202b",
+      "text": "90d94117b99a"
+    },
+    "zh-CN": {
+      "from": "9e441e4c202b",
+      "text": "339740c21771"
     }
   },
   "library:memory.repository.savedAutomatically": {
