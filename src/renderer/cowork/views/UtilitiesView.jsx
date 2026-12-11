@@ -672,7 +672,7 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const { source } = fact;
-  const origin = [source.agent, source.work_item_title ?? source.work_item_id, relativeAge(source.at)]
+  const origin = [source.agent, source.work_item_title ?? source.work_item_id, source.at && relativeAge(source.at)]
     .filter(Boolean).join(' · ');
 
   const remove = async () => {

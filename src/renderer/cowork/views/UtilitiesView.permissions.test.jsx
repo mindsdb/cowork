@@ -577,7 +577,8 @@ describe('UtilitiesView repository facts', () => {
     key: 'github.com/mindsdb/cowork-server', name: 'cowork-server', version: 3, facts: [
       { id: 'a'.repeat(64), text: 'Run the tests with uv run pytest -x.', source },
       { id: 'b'.repeat(64), text: 'Migrations live in alembic/.', source: { ...source, work_item_title: null, command: null, saved_by: 'automatically' } },
-      { id: 'c'.repeat(64), text: 'Release from the staging branch.', source: { ...source, saved_by: 'outside' } },
+      { id: 'c'.repeat(64), text: 'Release from the staging branch.', source: {
+        agent: null, work_item_id: null, work_item_title: null, session_id: null, at: null, command: null, saved_by: 'outside' } },
     ],
   };
   const empty = { key: 'github.com/mindsdb/anton', name: 'anton', version: null, facts: [] };

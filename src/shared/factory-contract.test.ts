@@ -15,6 +15,7 @@ import type { LaunchAnswer } from './factory-launch';
 import { startLineForHarness } from './factory-start-line';
 import { parseAskAgentFolder, parseAskPermission, parseAskProposal } from '../renderer/cowork/factory/asks/types';
 import { MalformedBody } from '../renderer/cowork/factory/health/parseHelpers';
+import { parseRepositoryMemory } from '../renderer/cowork/lib/repositoryMemory';
 import {
   ASK_ID_MAX_CHARS,
   COWORK_MCP_SERVER,
@@ -780,6 +781,26 @@ describe('the factory launch contract with the sidecar', () => {
     expect(snapshot.open_asks[0].rules?.[0]).toMatchObject({ scope: 'repository', repo_name: 'svc', command: 'make test', evidence_seq: 56 });
     expect(snapshot.open_asks[1].memory_change).toMatchObject({ scope: 'repository', repo: 'github.com/example-org/svc' });
     expect(snapshot.recent_rule_saves).toHaveLength(1);
+  }, 30_000);
+
+  /* Memories reads the whole repository list at once, so one fact it refuses
+     hides every repository. A line written into a facts file outside Cowork
+     has no record behind it, and the sidecar sends it with no time. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts, a line added outside Cowork among them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'from cowork.factory.repository_facts import RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'saved = RepositoryFactSource(agent="build-1", work_item_id="wi_1", work_item_title="Fix the parser", session_id="s-1",',
+      '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
+      'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
+      '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
+      'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
+      '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[])]).model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [svc, billing] = parseRepositoryMemory(JSON.parse(output));
+    expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
+    expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
+      at: null, command: null, saved_by: 'outside' });
+    expect(billing).toEqual({ key: 'github.com/example-org/billing', name: 'billing', version: null, facts: [] });
   }, 30_000);
 
   it.skipIf(!sidecar)('matches the paired sidecar stop routes and session-id bound', () => {
