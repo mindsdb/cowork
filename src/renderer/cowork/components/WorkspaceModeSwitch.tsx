@@ -54,11 +54,14 @@ export function WorkspaceModeSwitch({
           }] : []),
           { value: 'code', label: null, icon: Ico.code(16), 'aria-label': t('workspaceMode.code'), tooltip: hints.code },
         ] : [
-          { value: 'cowork', label: 'Cowork', icon: Ico.mindsdb(14), tooltip: hints.cowork },
+          // Each label in its own span, so a narrow row can hide it and keep
+          // the icon (the sidebar's head row); the aria-label names it then.
+          { value: 'cowork', label: <span className="workspace-mode-switch__label">Cowork</span>, icon: Ico.mindsdb(14), 'aria-label': 'Cowork', tooltip: hints.cowork },
           {
             value: 'code',
-            label: codeTag ? <>{t('workspaceMode.code')}{codeTag}</> : t('workspaceMode.code'),
+            label: <span className="workspace-mode-switch__label">{t('workspaceMode.code')}{codeTag}</span>,
             icon: Ico.code(14),
+            'aria-label': t('workspaceMode.code'),
             tooltip: hints.code,
           },
         ]}

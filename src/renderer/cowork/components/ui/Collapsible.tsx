@@ -41,7 +41,7 @@
 // on the panel) via Tailwind variants — no JS style mutation, no extra CSS.
 
 import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Icon } from './Icon';
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ReactNode } from 'react';
@@ -78,16 +78,20 @@ const metaVariants = cva('flex-none tabular-nums text-ink-4', {
 });
 
 // Lucide directly (like Menu/Select) so the primitive stays free of the product icon set.
-// Inside the trigger it turns with the trigger's `data-panel-open`; beside
-// an aside, outside it, with the root's `data-open`.
-function Chevron({ besideAside = false }: { besideAside?: boolean }) {
+// `down` flips to point up when open; `right` is the disclosure-triangle
+// style, turning to point down at its content. Inside the trigger it turns
+// with the trigger's `data-panel-open`; beside an aside, outside it, with
+// the root's `data-open`.
+function Chevron({ direction, besideAside = false }: { direction: 'down' | 'right'; besideAside?: boolean }) {
   return (
     <Icon
-      of={ChevronDown}
+      of={direction === 'right' ? ChevronRight : ChevronDown}
       size={12}
       className={cn(
         'flex-none text-ink-4 transition-transform duration-layout',
-        besideAside ? 'group-data-[open]/collapsible:rotate-180' : 'group-data-[panel-open]:rotate-180',
+        direction === 'right'
+          ? (besideAside ? 'group-data-[open]/collapsible:rotate-90' : 'group-data-[panel-open]:rotate-90')
+          : (besideAside ? 'group-data-[open]/collapsible:rotate-180' : 'group-data-[panel-open]:rotate-180'),
       )}
     />
   );
@@ -112,6 +116,12 @@ export interface CollapsibleProps extends VariantProps<typeof triggerVariants> {
   fill?: boolean;
   // Beside the title, outside the toggle (a link next to a section heading).
   aside?: ReactNode;
+  // Which way the closed chevron points: down (flips up when open) or right
+  // (turns down when open).
+  chevron?: 'down' | 'right';
+  // Keep the body mounted (hidden) while closed, so content that loads its
+  // own data is already there when the panel reopens.
+  keepMounted?: boolean;
   // Layout-only escape hatches (appended via cn) — never a style treatment.
   className?: string; // Root
   triggerClassName?: string; // header button
@@ -130,6 +140,8 @@ export function Collapsible({
   hideChevron = false,
   fill = false,
   aside = null,
+  chevron = 'down',
+  keepMounted = false,
   className,
   triggerClassName,
   panelClassName,
@@ -152,7 +164,7 @@ export function Collapsible({
           <span className="relative z-10 inline-flex shrink-0">{aside}</span>
           <span className="flex-1" />
           {meta != null && meta !== '' && <span className={cn('pointer-events-none relative', metaVariants({ variant }))}>{meta}</span>}
-          {!hideChevron && <span className="pointer-events-none relative inline-flex"><Chevron besideAside /></span>}
+          {!hideChevron && <span className="pointer-events-none relative inline-flex"><Chevron direction={chevron} besideAside /></span>}
         </div>
       ) : (
         <BaseCollapsible.Trigger
@@ -160,7 +172,7 @@ export function Collapsible({
         >
           <span className="min-w-0 flex-1">{title}</span>
           {meta != null && meta !== '' && <span className={metaVariants({ variant })}>{meta}</span>}
-          {!hideChevron && <Chevron />}
+          {!hideChevron && <Chevron direction={chevron} />}
         </BaseCollapsible.Trigger>
       )}
       {/* Base UI publishes the measured height as `--collapsible-panel-height`
@@ -169,6 +181,7 @@ export function Collapsible({
           Note: `overflow-hidden` is a permanent clip box — an adopter nesting a
           non-portaled popover/tooltip inside the panel should portal it out. */}
       <BaseCollapsible.Panel
+        keepMounted={keepMounted}
         className={fill ? 'flex min-h-0 flex-1 flex-col' : cn(
           'h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out',
           'data-[starting-style]:h-0 data-[ending-style]:h-0',
