@@ -190,6 +190,8 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
           <Checkbox size="sm" checked={row.selected} aria-label={row.text.trim() || t('rules.text')} disabled={disabled}
             onCheckedChange={selected => patch(i, { selected })} />
           <div className="factory-rule-item__body">
+            {/* A fact has no rule kind: its repository heads the row, as the R12-Rules board draws it. */}
+            {fact && <span className="factory-rule-item__fact-scope">{scopeLabel(rule)}</span>}
             <div className="factory-rule-item__line">
               {row.editing ? <>
                 {!fact && rule.rule_kind && <select aria-label={t('rules.kind')} value={row.kind ?? ''} disabled={disabled}
@@ -198,7 +200,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
                 </select>}
                 <input aria-label={t('rules.text')} value={row.text} disabled={disabled} aria-invalid={tooLong}
                   onChange={event => patch(i, { text: event.target.value })} />
-              </> : <><span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span><span>{changes?.newParts ?? row.text}</span></>}
+              </> : <>{!fact && <span className="factory-rule-item__kind">{rule.replaces_kind && rule.replaces_kind !== row.kind ? <ins>{label}</ins> : label}</span>}<span>{changes?.newParts ?? row.text}</span></>}
               <button type="button" className="factory-rule-item__edit" disabled={disabled}
                 onClick={() => patch(i, { editing: !row.editing })}>{t(row.editing ? 'rules.done' : 'rules.edit')}</button>
             </div>
@@ -206,15 +208,15 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
             {fact ? <p className="factory-rule-item__command">{rule.command
               ? <>{t('rules.fromCommand')} <code>{rule.command}</code></> : t('rules.commandNotRecorded')}</p>
               : rule.quote && <blockquote>{rule.quote}</blockquote>}
-            <div className="factory-rule-item__meta">
+            {(!fact || changes) && <div className="factory-rule-item__meta">
               {rule.learned_by_anton ? <span>{t('rules.anton')}</span> : rule.quote_turn_id && <button type="button" onClick={() => setSourceIndex(i)}>
                 {t('rules.turnTitle', { agent })}{time && <> · {time}</>}
               </button>}
-              <span className="factory-rule-item__scope">{scopeLabel(rule)}</span>
-              <span>{t('rules.reach')}</span>
+              {!fact && <span className="factory-rule-item__scope">{scopeLabel(rule)}</span>}
+              {!fact && <span>{t('rules.reach')}</span>}
               {changes && <span className="factory-rule-item__replaces">{t('rules.replaces', { text: '' })}
                 {rule.replaces_kind && <>{rule.replaces_kind !== row.kind ? <del>{t('rules.' + rule.replaces_kind)}</del> : t('rules.' + rule.replaces_kind)}{' '}</>}{changes.oldParts}</span>}
-            </div>
+            </div>}
           </div>
         </div>;
       })}
