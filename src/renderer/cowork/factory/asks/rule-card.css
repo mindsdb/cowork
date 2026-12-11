@@ -45,5 +45,8 @@
 .factory-rule-card .code-decision-tray__actions:last-child { position: static; margin: 0; padding: 0; background: transparent; }
 /* A narrow column, such as a Memories section, wraps the row of buttons, never a button's label. */
 .factory-rule-card .code-decision-tray__actions .btn { white-space: nowrap; }
-.factory-rule-card .factory-rule-item__command { margin: 7px 0 0; color: var(--ink-2); }
-.factory-rule-item__command code { overflow-wrap: anywhere; }
+/* R12-Rules' fact row: "From a command it ran:" then the command in its chip. */
+.factory-rule-card .factory-rule-item__command {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 7px 0 0; font-size: 12px; color: var(--ink-3);
+}
+.factory-rule-item__command .inline-code-chip { white-space: normal; overflow-wrap: anywhere; }

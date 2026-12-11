@@ -333,7 +333,11 @@
       "outside": "Adicionado fora do {product}",
       "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios.",
       "savedAutomatically": "Salvo automaticamente",
-      "autopilotLessons": "Lições salvas automaticamente"
+      "autopilotLessons": "Lições salvas automaticamente",
+      "facts": "Fatos",
+      "origin": "{agent} em {workItem}",
+      "from": "de",
+      "removeLabel": "Remover este fato"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { relativeAge, relativeTime } from './formatTime';
+import { dayAndTime, relativeAge, relativeTime } from './formatTime';
 
 // Both helpers diff against Date.now() — pin the clock so results don't
 // depend on when the suite runs. TZ=UTC comes from tests/setup-env.ts.
@@ -65,5 +65,20 @@ describe('relativeTime', () => {
   it('falls back to a short date past 30 days (shape, not locale-exact)', () => {
     expect(relativeTime(secondsAgo(45 * 86400))).toMatch(/\w+ \d{1,2}/);
     expect(relativeTime(secondsAhead(45 * 86400))).toMatch(/\w+ \d{1,2}/);
+  });
+});
+
+describe('dayAndTime', () => {
+  it('returns null for missing or unparseable input', () => {
+    expect(dayAndTime(null)).toBeNull();
+    expect(dayAndTime('not a date')).toBeNull();
+  });
+
+  it('writes a time today as "today, <time>"', () => {
+    expect(dayAndTime('2026-07-03T10:48:00Z')).toBe('today, 10:48 AM');
+  });
+
+  it('writes an earlier day with its date and time', () => {
+    expect(dayAndTime('2026-06-08T11:02:00Z')).toBe('Jun 8, 11:02 AM');
   });
 });

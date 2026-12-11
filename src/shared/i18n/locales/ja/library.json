@@ -333,7 +333,11 @@
       "outside": "{product}の外部で追加",
       "loadFailed": "エージェントがリポジトリについて学んだ内容を読み込めませんでした。",
       "savedAutomatically": "自動で保存",
-      "autopilotLessons": "自動で保存された教訓"
+      "autopilotLessons": "自動で保存された教訓",
+      "facts": "事実",
+      "origin": "{workItem} の {agent}",
+      "from": "実行元",
+      "removeLabel": "この事実を削除"
     },
     "readOnly": {
       "deployment": "読み取り専用です。これらのルールは運用担当者が全員に対して設定しており、すべての回答に適用されます。",

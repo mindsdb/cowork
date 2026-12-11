@@ -333,7 +333,11 @@
       "outside": "Außerhalb von {product} hinzugefügt",
       "loadFailed": "Was Agenten über Ihre Repositorys gelernt haben, konnte nicht geladen werden.",
       "savedAutomatically": "Automatisch gespeichert",
-      "autopilotLessons": "Automatisch gespeicherte Lektionen"
+      "autopilotLessons": "Automatisch gespeicherte Lektionen",
+      "facts": "Fakten",
+      "origin": "{agent} bei {workItem}",
+      "from": "aus",
+      "removeLabel": "Diesen Fakt entfernen"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",

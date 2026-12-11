@@ -333,7 +333,11 @@
       "outside": "Added outside {product}",
       "loadFailed": "Could not load what agents learned about your repositories.",
       "savedAutomatically": "Saved automatically",
-      "autopilotLessons": "Lessons saved automatically"
+      "autopilotLessons": "Lessons saved automatically",
+      "facts": "Facts",
+      "origin": "{agent} on {workItem}",
+      "from": "from",
+      "removeLabel": "Remove this fact"
     },
     "readOnly": {
       "deployment": "Read only. Your operator sets these rules for everyone, and every answer follows them.",
