@@ -718,7 +718,8 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     const unknownHow = { ...wrapUp, how: 'later' };
     h.commands.push(unknownHow);
     await expect(h.stops.ready()).resolves.toBe(false);
-    const { how: _how, ...noHow } = wrapUp;
+    const noHow: Partial<typeof wrapUp> = { ...wrapUp };
+    delete noHow.how;
     h.commands.push(noHow as typeof wrapUp);
     await expect(h.stops.ready()).resolves.toBe(false);
     expect(h.typePrompt).not.toHaveBeenCalled();
