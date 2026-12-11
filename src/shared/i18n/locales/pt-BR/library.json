@@ -358,12 +358,15 @@
       "unreadable": "O {product} não consegue ler o arquivo de fatos deste repositório.",
       "remove": "Remover",
       "removeFailed": "Não foi possível remover este fato. Tente novamente.",
+      "removeLessonFailed": "Não foi possível remover esta lição. Tente novamente.",
       "outside": "Adicionado fora do {product}",
       "loadFailed": "Não foi possível carregar o que os agentes aprenderam sobre seus repositórios.",
       "facts": "Fatos",
       "origin": "{agent} em {workItem}",
       "fromCommand": "de {command}",
-      "removeLabel": "Remover fato: {text}"
+      "removeLabel": "Remover fato: {text}",
+      "savedAutomatically": "Salvo automaticamente",
+      "autopilotLessons": "Lições salvas automaticamente"
     },
     "readOnly": {
       "deployment": "Somente leitura. Seu operador define estas regras para todos, e todas as respostas as seguem.",

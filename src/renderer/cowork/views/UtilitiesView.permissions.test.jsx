@@ -12,7 +12,11 @@ const api = vi.hoisted(() => ({
   fetchRepositoryMemory: vi.fn(),
   removeRepositoryFact: vi.fn(),
   authFetch: vi.fn(),
+  removeProjectLesson: vi.fn(),
 }));
+
+/* The repository read's whole answer: each repository's facts, and each project's lessons Autopilot saved. */
+const learned = (repositories, projects = []) => ({ kind: 'read', repositories, projects });
 
 vi.mock('../api', () => ({
   // The sidecar's facts read, for the tests that run the real fetchRepositoryMemory.
@@ -40,6 +44,7 @@ vi.mock('../api', () => ({
 vi.mock('../lib/repositoryMemory', () => ({
   fetchRepositoryMemory: (...args) => api.fetchRepositoryMemory(...args),
   removeRepositoryFact: (...args) => api.removeRepositoryFact(...args),
+  removeProjectLesson: (...args) => api.removeProjectLesson(...args),
 }));
 vi.mock('../lib/analytics', () => ({ trackArtifactPublished: vi.fn() }));
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn() }));
@@ -73,7 +78,7 @@ const otherMemberEntry = {
 };
 
 // The facts read's answer with these repositories.
-const readFacts = (...repositories) => ({ kind: 'read', repositories });
+const readFacts = (...repositories) => learned(repositories);
 
 function memoryWith(...files) {
   return {
@@ -95,6 +100,7 @@ beforeEach(() => {
   api.resetMemory.mockResolvedValue({ removed: true });
   api.fetchRepositoryMemory.mockResolvedValue(readFacts());
   api.removeRepositoryFact.mockResolvedValue(4);
+  api.removeProjectLesson.mockResolvedValue(5);
 });
 
 afterEach(() => {
@@ -663,7 +669,7 @@ describe('UtilitiesView repository facts', () => {
       .toHaveAttribute('title', `build-12 on Fix the export · ${at} · from uv run pytest -x`);
     expect(within(first).getByText('uv run pytest -x', { selector: 'code' })).toHaveClass('inline-code-chip');
     const second = factItem('Migrations live in alembic/.');
-    expect(second.querySelector('.repository-fact__meta > span').textContent).toBe(`build-12 on 00000012 · ${at}`);
+    expect(second.querySelector('.repository-fact__source').textContent).toBe(`build-12 on 00000012 · ${at}`);
     const outside = factItem('Release from the staging branch.');
     const added = `Added outside Cowork · ${dayAndTime(server.facts[2].source.at)}`;
     expect(outside.querySelector('.repository-fact__meta > span').textContent).toBe(added);

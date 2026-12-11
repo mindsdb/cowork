@@ -4,7 +4,7 @@ import { repositoryName } from '../factory/asks/repositoryName';
 import { askProjectionKey } from '../factory/asks/types';
 import { isOpenSlotChange } from '../factory/inbox/inboxModel';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
-import { fetchRepositoryMemory, removeRepositoryFact } from '../lib/repositoryMemory';
+import { fetchRepositoryMemory, removeProjectLesson, removeRepositoryFact } from '../lib/repositoryMemory';
 import { dayAndTime } from '../lib/formatTime';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
 import { projectLabel, projectLabelByName } from '../lib/projectLabel';
@@ -280,6 +280,7 @@ function MemoryView({
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
   const [repositories, setRepositories] = useState([]);
+  const [projectLessons, setProjectLessons] = useState([]);
   const [repositoriesFailed, setRepositoriesFailed] = useState(false);
   // The repositories changed outside Cowork whose facts the latest settled
   // read covered: those whose change was open when it started. Null while the
@@ -321,6 +322,7 @@ function MemoryView({
         // With nobody signed in to the sidecar, the facts are unread, which
         // is no failure: the page draws no repository from the read and no alert.
         setRepositories(read.kind === 'read' ? read.repositories : []);
+        setProjectLessons(read.kind === 'read' ? read.projects : []);
         setFactsReadFor(read.kind === 'read' ? covered : null);
         setRepositoriesFailed(false);
       })
@@ -632,6 +634,15 @@ function MemoryView({
                   dense
                 />
               </div>
+              {displayed.scope === 'Project' && displayed.category === 'lessons' && (
+                <AutopilotLessons
+                  project={projectLessons.find(row => row.project_id === displayed.projectId)}
+                  onRemoved={() => {
+                    setRepositoryReads(n => n + 1);
+                    void refresh({ forceFresh: true }).catch(() => {});
+                  }}
+                />
+              )}
             </>
           ) : totalFiles === 0 && listedRepositories.length === 0 ? (
             /* Nothing remembered yet (ENG-5106): what goes here and how it
@@ -797,7 +808,8 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
       ) : (
         <ul className="repository-facts" aria-label={t('memory.scope.repository', { name })}>
           {repository.facts.map(fact => (
-            <RepositoryFactItem key={fact.id} repositoryKey={repository.key} fact={fact} onRemoved={removed} />
+            <LearnedItem key={fact.id} fact={fact} remove={() => removeRepositoryFact(repository.key, fact.id)}
+              onRemoved={removed} />
           ))}
         </ul>
       )}
@@ -805,13 +817,33 @@ function RepositoryFactsPanel({ repository, name, repositoryKeys, changes, facto
   );
 }
 
-/* A fact as one line of its file, with its source under it on one row:
-   "<agent> on <work item> · <time> · from <command> Remove", as the
-   R12-Memories board draws it. A removed fact's Remove stays held until the
-   next read drops it, so a second click can't send the removal again. It is
-   held with aria-disabled rather than disabled, since a disabled button loses
-   keyboard focus and doesn't get it back. */
-function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
+/* The lessons of the selected Project file that an agent saved on its own
+   under Autopilot, each with where it came from and Remove, as the R12-Lessons
+   board draws them. The file above still shows every lesson. */
+function AutopilotLessons({ project, onRemoved }) {
+  const { t } = useTranslation('library');
+  if (!project?.lessons.length) return null;
+  return (
+    <section className="mt-4 flex flex-col gap-[6px]" aria-label={t('memory.repository.autopilotLessons')}>
+      <div className="text-[12px] font-[600] text-ink-3">{t('memory.repository.autopilotLessons')}</div>
+      <ul className="m-0 p-0 list-none flex flex-col gap-[8px]">
+        {project.lessons.map((lesson) => (
+          <LearnedItem key={lesson.id} fact={lesson} lesson
+            remove={() => removeProjectLesson(project.project_id, lesson.id)} onRemoved={onRemoved} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/* A repository fact, or a project lesson Autopilot saved, as one line of its
+   file, with its source under it on one row: "<agent> on <work item> · <time>
+   · from <command> Remove", as the R12-Memories board draws it. A lesson cites
+   no command, so it has no command. A removed one's Remove stays held until
+   the next read drops it, so a second click can't send the removal again. It
+   is held with aria-disabled rather than disabled, since a disabled button
+   loses keyboard focus and doesn't get it back. */
+function LearnedItem({ fact, lesson = false, remove: removeOne, onRemoved }) {
   const { t } = useTranslation('library');
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -823,7 +855,7 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
     : source.agent && workItem ? t('memory.repository.origin', { agent: source.agent, workItem })
       : source.agent ?? workItem ?? null;
   const at = (source.at && dayAndTime(source.at)) || null;
-  const command = source.saved_by !== 'outside' ? source.command : null;
+  const command = !lesson && source.saved_by !== 'outside' ? source.command : null;
   const sourceText = [lead, at, command && t('memory.repository.fromCommand', { command })].filter(Boolean).join(' · ');
 
   const remove = async (event) => {
@@ -832,7 +864,7 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
     setPending(true);
     setFailed(false);
     try {
-      await removeRepositoryFact(repositoryKey, fact.id);
+      await removeOne();
     } catch (error) {
       // A 404 says the fact, or its whole repository, is gone already, after a
       // change to the file this page never heard about: the same end as a
@@ -850,6 +882,11 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
     <li className="repository-fact">
       <span className="repository-fact__text"><InlineCode text={fact.text} /></span>
       <div className="repository-fact__meta">
+        {source.saved_by === 'automatically' && (
+          <span className="inline-flex h-[18px] flex-none items-center rounded-[5px] px-[6px] text-[11px] text-accent bg-[color-mix(in_srgb,var(--accent)_10%,transparent)]">
+            {t('memory.repository.savedAutomatically')}
+          </span>
+        )}
         <span className="repository-fact__source" title={sourceText}>
           {lead && <span className="repository-fact__lead">{lead}</span>}
           {(at || command) && (
@@ -868,7 +905,9 @@ function RepositoryFactItem({ repositoryKey, fact, onRemoved }) {
           onClick={remove}
         >{t('memory.repository.remove')}</button>
       </div>
-      {failed && <span role="alert" className="repository-fact__error">{t('memory.repository.removeFailed')}</span>}
+      {failed && <span role="alert" className="repository-fact__error">
+        {t(lesson ? 'memory.repository.removeLessonFailed' : 'memory.repository.removeFailed')}
+      </span>}
     </li>
   );
 }

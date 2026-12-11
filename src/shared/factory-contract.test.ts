@@ -1178,19 +1178,28 @@ describe('the factory launch contract with the sidecar', () => {
      has no record behind it. The sidecar sends the time of the first version
      in the newest unbroken run of versions that reached the file and hold the
      line, and no time while the newest such version lacks it, as for the line
-     here. */
-  it.skipIf(!sidecar)("parses the paired sidecar's repository facts, a line added outside Cowork among them", () => {
+     here. A project's lessons that Cowork saved ride the same answer, each
+     with its source, whether saved on a card or by Autopilot. */
+  it.skipIf(!sidecar)("parses the paired sidecar's repository facts and saved project lessons, a line added outside Cowork among them", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
-      'from cowork.factory.repository_facts import RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
+      'from cowork.factory.repository_facts import ProjectLessons, RepositoryFact, RepositoryFactList, RepositoryFacts, RepositoryFactSource',
       'saved = RepositoryFactSource(agent="build-1", work_item_id="00000001-0000-4000-8000-000000000001", work_item_title="Fix the parser", session_id="s-1",',
       '    at="2026-12-11T00:00:00Z", command="make test", saved_by="card")',
       'facts = [RepositoryFact(id="a" * 64, text="Run the tests with make test.", source=saved),',
       '    RepositoryFact(id="b" * 64, text="A line added in a shell.", source=RepositoryFactSource(saved_by="outside"))]',
       'print(RepositoryFactList(repositories=[RepositoryFacts(key="github.com/example-org/svc", name="svc", version=2,',
       '    facts=facts), RepositoryFacts(key="github.com/example-org/billing", name="billing", version=None, facts=[]),',
-      '    RepositoryFacts(key="github.com/example-org/docs", name="docs", version=None, facts=[], unreadable=True)]).model_dump_json())',
+      '    RepositoryFacts(key="github.com/example-org/docs", name="docs", version=None, facts=[], unreadable=True)],',
+      '    projects=[ProjectLessons(project_id="6f1c2e3a-0000-4000-8000-000000000001", version=4, lessons=[RepositoryFact(',
+      '        id="c" * 64, text="The retry tests need the fake clock.",',
+      '        source=saved.model_copy(update={"command": None, "saved_by": "automatically"}))])]).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    const [svc, billing, docs] = parseRepositoryMemory(JSON.parse(output));
+    const { repositories: [svc, billing, docs], projects } = parseRepositoryMemory(JSON.parse(output));
+    expect(projects).toEqual([{ project_id: '6f1c2e3a-0000-4000-8000-000000000001', version: 4, lessons: [{
+      id: 'c'.repeat(64), text: 'The retry tests need the fake clock.', source: { agent: 'build-1',
+        work_item_id: '00000001-0000-4000-8000-000000000001', work_item_title: 'Fix the parser', session_id: 's-1',
+        at: '2026-12-11T00:00:00Z', command: null, saved_by: 'automatically' },
+    }] }]);
     expect(svc.facts.map(fact => fact.source.saved_by)).toEqual(['card', 'outside']);
     expect(svc.facts[1].source).toEqual({ agent: null, work_item_id: null, work_item_title: null, session_id: null,
       at: null, command: null, saved_by: 'outside' });

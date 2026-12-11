@@ -358,12 +358,15 @@
       "unreadable": "{product} kann die Faktendatei dieses Repositorys nicht lesen.",
       "remove": "Entfernen",
       "removeFailed": "Der Fakt konnte nicht entfernt werden. Versuchen Sie es erneut.",
+      "removeLessonFailed": "Die Lektion konnte nicht entfernt werden. Versuchen Sie es erneut.",
       "outside": "Außerhalb von {product} hinzugefügt",
       "loadFailed": "Was Agenten über Ihre Repositorys gelernt haben, konnte nicht geladen werden.",
       "facts": "Fakten",
       "origin": "{agent} bei {workItem}",
       "fromCommand": "aus {command}",
-      "removeLabel": "Fakt entfernen: {text}"
+      "removeLabel": "Fakt entfernen: {text}",
+      "savedAutomatically": "Automatisch gespeichert",
+      "autopilotLessons": "Automatisch gespeicherte Lektionen"
     },
     "readOnly": {
       "deployment": "Schreibgeschützt. Ihr Betreiber legt diese Regeln für alle fest, und jede Antwort hält sich daran.",
