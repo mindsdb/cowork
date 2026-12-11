@@ -711,6 +711,18 @@ describe('an agent whose process exited', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
     expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
+
+  it('names the extra folder that kept a Resume from starting the agent', async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'extra_folder_unavailable', folder: '/Volumes/Team/notes' });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Couldn’t resume: /Volumes/Team/notes is missing or can’t be used. Put it back or take it off the list in Project settings.');
+
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'extra_folder_unavailable', folder: null });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+  });
 });
 
 describe('a restored agent tab', () => {
@@ -1034,6 +1046,15 @@ describe("the Terminal's lines", () => {
     expect(screen.getByRole('status', { name: line })).toBeVisible();
     expect(band()).toBeNull();
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+  });
+
+  it('promise no ask before a push or GitHub write in a folder Cowork wrote no rules into', async () => {
+    await shown({ ...CODEX, trustStep: true, noWriteAsks: true });
+    const line = 'Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, '
+      + 'then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. '
+      + 'Codex opened with no start line.';
+    expect(screen.getByRole('status', { name: line })).toBeVisible();
+    expect(band()).toBeNull();
   });
 
   it('drop the trust step once the agent was ended', async () => {

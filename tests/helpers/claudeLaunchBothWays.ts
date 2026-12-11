@@ -81,7 +81,7 @@ function goAnswer(shape: ClaudeLaunchShape): GoCheckAnswer {
     work_item_id: 'wi_12', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high',
     ultracode: false, mode: 'manual', permission_mode: shape === 'ask_first' ? 'default' : null, start_line: 'Start work item 12.',
     memory_md: '# Rules\n', plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], sideload_locked: false,
-    ...(shape === 'ask_first' && { ask_first: true }),
+    extra_folders: [], ...(shape === 'ask_first' && { ask_first: true }),
   };
 }
 
@@ -92,7 +92,7 @@ function relaunchAnswer(worktree: string, otherWorktree: string): ClaudeRelaunch
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '# Rules\n',
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n' }], tab_open: true, ports: {}, sideload_locked: false,
-    start_line: null, trust_step: false, ask_first: false, pick_hint: null,
+    start_line: null, trust_step: false, ask_first: false, pick_hint: null, extra_folders: [],
   };
 }
 
@@ -166,6 +166,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     restoreWorktrees: async () => { throw new Error('every folder is in place'); },
     folderExists: async () => true,
+    realpath: (path) => realpath(path),
     transcriptPermissionMode: async () => ({ kind: 'none' }),
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
     newUuid: () => `3b2f6a9e-1c44-4d5e-9e8a-${String(++uuid).padStart(12, '0')}`,

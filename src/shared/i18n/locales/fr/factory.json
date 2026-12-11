@@ -433,7 +433,29 @@
     "kindsDiffer": "{count, plural, one {# type diffère de vos réglages pour tous les projets.} other {# types diffèrent de vos réglages pour tous les projets.}}",
     "kindsLoading": "Chargement des types de travail…",
     "kindsFailed": "Impossible de charger les types de travail de ce projet.",
-    "editKinds": "Modifier pour ce projet"
+    "editKinds": "Modifier pour ce projet",
+    "extraFolders": {
+      "title": "Dossiers supplémentaires",
+      "lead": "Chaque agent de ce projet peut lire et écrire dans ces dossiers.",
+      "none": "Aucun dossier supplémentaire. Les agents n’ont que leurs arbres de travail.",
+      "loading": "Chargement des dossiers supplémentaires…",
+      "loadFailed": "Impossible de charger les dossiers supplémentaires de ce projet.",
+      "add": "Ajouter un dossier supplémentaire",
+      "remove": "Retirer",
+      "removeFolder": "Retirer {folder}",
+      "warning": "Les agents Claude Code lisent aussi leur CLAUDE.md et leurs règles, et chargent leurs skills, commandes, sous-agents et les plugins qu’active leur .claude/settings.json.",
+      "full": "Un projet compte au plus {count} dossiers supplémentaires.",
+      "refusals": {
+        "folder_not_absolute": "{folder} n’est pas le chemin complet d’un dossier. Choisissez de nouveau le dossier.",
+        "folder_missing": "{folder} n’existe pas, ou Cowork ne peut pas l’ouvrir. Choisissez un dossier sur ce Mac.",
+        "not_a_folder": "{folder} est un fichier. Choisissez un dossier.",
+        "inside_private_storage": "{folder} est le dossier de données de Cowork, ou un dossier qu’il contient. Choisissez un dossier à vous.",
+        "contains_private_storage": "{folder} contient le dossier de données de Cowork, donc les agents pourraient modifier les données de Cowork. Choisissez un dossier plus petit.",
+        "user_config_folder": "{folder} contient les réglages ou les clés de vos agents, donc les agents pourraient changer ce que chaque session charge. Choisissez un autre dossier.",
+        "overlaps_project_folder": "{folder} est, contient ou se trouve dans le dossier d’un projet ou le dossier des arbres de travail de Cowork. Les agents y travaillent dans leurs propres arbres de travail. Choisissez un autre dossier.",
+        "unsupported_characters": "{folder} contient un caractère que Cowork ne peut pas transmettre à ses agents : * ? [ ] ou \". Renommez le dossier, ou choisissez-en un autre."
+      }
+    }
   },
   "health": {
     "title": "État",
@@ -562,6 +584,7 @@
     "resumeFailed": "Impossible de reprendre cet agent.",
     "trustHooks": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
     "trustHooksNotListed": "Les hooks de Codex sont désactivés ou non chargés : Codex n’affiche aucun des hooks de Cowork, il ne peut donc pas vous demander avant un git push ou une écriture sur GitHub. Activez les hooks dans le config.toml de Codex, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
+    "trustHooksNoWriteAsks": "Codex n’exécute les hooks de Cowork qu’une fois qu’il les approuve. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Cowork n’a créé aucun worktree pour cet agent, donc Codex ne vous demandera rien ici avant un git push ou une écriture sur GitHub. Codex s’est ouvert sans ligne de départ.",
     "startAgain": "Redémarrer",
     "startAgainFailed": "Impossible de redémarrer cet agent.",
     "startAgainUntrusted": "Codex n’approuve pas encore les hooks de Cowork. Approuvez-les dans Codex, puis redémarrez-le.",
@@ -581,7 +604,8 @@
       "auto": "mode auto",
       "dontAsk": "mode sans demande",
       "bypassPermissions": "contourner les autorisations"
-    }
+    },
+    "resumeExtraFolder": "Reprise impossible : {folder} manque ou ne peut pas être utilisé. Remettez-le, ou retirez-le de la liste dans les paramètres du projet."
   },
   "quitDialog": {
     "title": "Quitter Cowork ?",
@@ -606,7 +630,7 @@
       "codex_below_minimum": "Mettez à jour Codex pour enregistrer cet onglet en entier",
       "codex_folder_untrusted": "Codex n’approuve pas ce dépôt",
       "codexFolderUntrustedBody": "Codex ne charge aucune règle dans un dossier qu’il n’approuve pas, donc les demandes de Cowork avant git push et les écritures de gh ne vous parviendraient jamais. Approuvez le dépôt dans Codex, puis réessayez.",
-      "codex_folder_trust_unknown": "Codex vous demandera si vous approuvez ce dépôt à l’ouverture de l’onglet. Choisissez « Trust and continue », sinon les demandes de Cowork avant git push et les écritures de gh ne vous parviendront pas.",
+      "codex_folder_trust_unknown": "Codex vous demandera si vous approuvez ce dossier à l’ouverture de l’onglet. Choisissez « Trust and continue » : Codex ne charge les demandes de Cowork avant git push et les écritures de gh que dans un dossier qu’il approuve.",
       "codex_project_config_untrusted": "{file} ajoute {name}, et Codex n’approuve pas encore ce dépôt",
       "codexProjectConfigUntrustedBody": "Codex ne charge ce serveur que dans un dépôt qu’il approuve, et d’ici là Cowork ne peut pas le faire demander d’abord. Ouvrez le dépôt dans Codex, choisissez « Trust and continue », puis réessayez.",
       "codex_project_server_url_private": "{file} ajoute {name} à une URL qui peut contenir un secret",
@@ -658,7 +682,10 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
-      "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif."
+      "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif.",
+      "extra_folder_unavailable": "L’un des dossiers supplémentaires de ce projet est introuvable, a été déplacé ou est illisible, donc {agent} n’a pas démarré.",
+      "extraFolderTitle": "Un dossier supplémentaire n’est pas disponible : {folder}",
+      "extraFolderBody": "{agent} ne peut pas démarrer tant que ce dossier manque ou ne peut pas être utilisé. Remettez-le, ou retirez-le de la liste dans les paramètres du projet."
     },
     "failed": {
       "config_unreadable": "Cowork n’a pas pu lire les paramètres d’autorisation de l’agent",
@@ -676,8 +703,10 @@
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
       "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
-      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement"
-    }
+      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement",
+      "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
+    },
+    "projectSettings": "Paramètres du projet"
   },
   "workspace": {
     "splitRight": "Scinder à droite",

@@ -17,7 +17,7 @@
 
 import { execFile } from 'child_process';
 import { randomUUID } from 'crypto';
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'fs';
+import { mkdirSync, readFileSync, realpath, renameSync, unlinkSync, writeFileSync } from 'fs';
 import { rm, stat } from 'fs/promises';
 import { homedir } from 'os';
 import * as path from 'path';
@@ -33,8 +33,8 @@ import {
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import {
-  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, type CodexCheckout, type EndAgentResult, type LaunchOptions, type LaunchResult, type QuitAskAgent,
-  type QuitAskAgents, type RestoreCard, type ResumeResult,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable, type LaunchOptions, type LaunchResult,
+  type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult,
 } from '../../shared/factory-launch';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
@@ -428,6 +428,7 @@ export function emitTo(mainWindow: () => BrowserWindow | null): (event: Launcher
       if (event.type === 'opened') window.webContents.send(IPC.FACTORY_AGENT_OPENED, event.agent);
       else if (event.type === 'relaunched') window.webContents.send(IPC.FACTORY_AGENT_RELAUNCHED, event.sessionId);
       else if (event.type === 'data') window.webContents.send(IPC.FACTORY_TERMINAL_DATA, event.sessionId, event.chunk);
+      else if (event.type === 'extra_folder_unavailable') window.webContents.send(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, event.notice);
       else window.webContents.send(IPC.FACTORY_TERMINAL_EXIT, event.sessionId, event.exitCode, event.resumable);
     } catch (error) {
       diagnostic('main.factory.launch', 'WARNING', 'factory_launch_emit_failed', 'Could not send a hosted agent event to the window', error);
@@ -640,6 +641,21 @@ function appLaunchClient(): LaunchClient {
   return createLaunchClient({ fetch: (input, init) => fetch(input, init), sidecar: launchSidecarTarget });
 }
 
+/* `folder` with every link resolved by the JavaScript realpath, which keeps
+   each other component as spelled, as Python's Path.resolve() does on the
+   sidecar. The native one (fs.promises.realpath) answers the disk's own
+   spelling, so an extra folder the sidecar stored as the user typed it on a
+   case-insensitive disk would read as moved. It rejects as lstat does, as
+   with ENOENT, EACCES or EIO. */
+export function spelledRealpath(folder: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    realpath(folder, (error, resolved) => {
+      if (error) reject(error);
+      else resolve(resolved);
+    });
+  });
+}
+
 /* Whether a directory is at `folder`. Only a path that is not there
    (ENOENT, or ENOTDIR for a file in the way above it) answers false, as a
    file at the path does. Any other failure, such as EACCES or EIO, rejects:
@@ -714,6 +730,7 @@ export function createAppFactoryLauncher(
     removeFolder: (folder) => rm(folder, { recursive: true, force: true }),
     restoreWorktrees: (sessionId, maySend, signal) => restoreFactoryWorktrees(sessionId, maySend, signal),
     folderExists,
+    realpath: spelledRealpath,
     transcriptPermissionMode: (harnessSessionId, env) => lastPermissionMode({
       harnessSessionId, configDir: claudeConfigLocations(env, homedir()).configDir,
     }),
@@ -811,6 +828,7 @@ export function registerFactoryLaunchHandlers(
   stops?: AgentStops,
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
+  restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -971,6 +989,19 @@ export function registerFactoryLaunchHandlers(
     if (!trusted(event) || scope === null) return;
     cards.dismiss(scope);
     pushRestoreCard(mainWindow(), null, canAccess);
+  });
+  /* The relaunches one of the Project's extra folders stopped, which a
+     window that opens after the restore pass reads here. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): ExtraFolderUnavailable[] => (
+    trusted(event) ? launcher.extraFoldersUnavailable() : []
+  ));
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, (event, sessionId: unknown): void => {
+    if (trusted(event) && typeof sessionId === 'string') launcher.dismissExtraFolderUnavailable(sessionId);
+  });
+  /* The notice's Retry, once the user put the folder back or took it off
+     the list: the restore pass runs again and never rejects. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
+    if (trusted(event)) await restoreAgain();
   });
 }
 

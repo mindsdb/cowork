@@ -32,6 +32,7 @@ function input(overrides: Partial<CodexLaunchInput> = {}): CodexLaunchInput {
     apps: [{ id: 'gmail', tools: ['send_email'], links: ['work'] }],
     telemetry: { choice: 'cowork', sidecarPort: 47311, token: TOKEN },
     extraDirs: ['/Users/me/.cowork/worktrees/wt_2'],
+    extraFolders: [],
     askFirst: [],
     model: 'gpt-6-astra',
     effort: 'high',
@@ -49,6 +50,24 @@ function launchArgs(overrides: Partial<CodexLaunchInput> = {}): readonly string[
 /* The `-c` values, each as `key=value`. */
 function overrides(args: readonly string[]): string[] {
   return args.flatMap((arg, i) => (args[i - 1] === '-c' ? [arg] : []));
+}
+
+/* The overrides as Codex 0.175.0 applies them, in order: each key split on
+   every dot, its TOML value set there, so a later table replaces what
+   earlier overrides set under it. `path` reads one value of the result. */
+function effective(args: readonly string[], path: readonly string[]): unknown {
+  const root: Record<string, unknown> = {};
+  for (const arg of overrides(args)) {
+    const at = arg.indexOf('=');
+    const parts = arg.slice(0, at).split('.');
+    let table = root;
+    for (const part of parts.slice(0, -1)) {
+      const next = table[part];
+      table = (typeof next === 'object' && next !== null && !Array.isArray(next) ? next : (table[part] = {})) as Record<string, unknown>;
+    }
+    table[parts.at(-1)!] = (parseToml(`v = ${arg.slice(at + 1)}`) as { v: unknown }).v;
+  }
+  return path.reduce<unknown>((table, part) => (table as Record<string, unknown> | undefined)?.[part], root);
 }
 
 function value(args: readonly string[], key: string): unknown {
@@ -72,6 +91,20 @@ describe('a Codex launch', () => {
     expect(args.slice(-5)).toEqual(['--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--no-daemon', '--', 'Start work item 12.']);
   });
 
+  it("passes the Project's extra folders with --add-dir after the worktrees, on a launch and a resume", () => {
+    const extraFolders = ['/Users/me/factory-notes', '/Users/me/factory prompts'];
+    const added = [
+      '--add-dir', '/Users/me/.cowork/worktrees/wt_2', '--add-dir', '/Users/me/factory-notes', '--add-dir', '/Users/me/factory prompts',
+      '--no-daemon',
+    ];
+    expect(launchArgs({ extraFolders }).slice(-9)).toEqual([...added, '--', 'Start work item 12.']);
+    const resumed = buildCodexResumeArgs({ ...input({ extraFolders }), harnessSessionId: null, resumeEffort: null });
+    expect(resumed.ok && resumed.args.slice(-7)).toEqual(added);
+    for (const folder of ['factory-notes', '/Users/me/no\0tes']) {
+      expect(() => buildCodexArgs(input({ extraFolders: [folder] }))).toThrow('Each --add-dir must be an absolute path');
+    }
+  });
+
   it('gives the cowork server the session folder, a 600-second timeout and approves all but its writes', () => {
     const args = launchArgs();
     expect(value(args, 'mcp_servers.cowork.command')).toBe(`${HOME}/bin/cowork-mcp`);
@@ -88,8 +121,8 @@ describe('a Codex launch', () => {
   it('makes every tool of each Linear and GitHub server ask, and each tool its table names', () => {
     const args = launchArgs();
     expect(value(args, 'mcp_servers.linear.default_tools_approval_mode')).toBe('prompt');
-    expect(value(args, 'mcp_servers.linear.tools.create_comment.approval_mode')).toBe('prompt');
-    expect(value(args, 'mcp_servers.linear.tools.get_issue.approval_mode')).toBe('prompt');
+    expect(value(args, 'mcp_servers.linear.tools')).toEqual({ create_comment: { approval_mode: 'prompt' }, get_issue: { approval_mode: 'prompt' } });
+    expect(overrides(args).filter((arg) => arg.startsWith('mcp_servers.github.'))).toEqual(['mcp_servers.github.default_tools_approval_mode="prompt"']);
     expect(value(args, 'mcp_servers.github.default_tools_approval_mode')).toBe('prompt');
   });
 
@@ -100,8 +133,9 @@ describe('a Codex launch', () => {
       'apps._default.approvals_reviewer="user"',
       'apps.gmail.approvals_reviewer="user"',
       'apps.gmail.links.work.approvals_reviewer="user"',
-      'apps.gmail.tools.send_email.approvals_reviewer="user"',
     ]);
+    // A tool's pin sits beside its mode in its app's tools table, which replaces any earlier override of that table.
+    expect(effective(args, ['apps', 'gmail', 'tools'])).toEqual({ send_email: { approval_mode: 'prompt', approvals_reviewer: 'user' } });
     expect(overrides(launchArgs({ apps: [] })).filter((arg) => arg.includes('approvals_reviewer='))).toEqual([
       'approvals_reviewer="user"', 'apps._default.approvals_reviewer="user"',
     ]);
@@ -192,17 +226,33 @@ describe('a Codex launch', () => {
       { name: 'org/github-mcp', tools: [], scope: { kind: 'config' } },
     ] });
     expect(value(args, 'mcp_servers.@linear/mcp.default_tools_approval_mode')).toBe('prompt');
-    expect(value(args, 'mcp_servers.@linear/mcp.tools.save_issue.approval_mode')).toBe('prompt');
+    expect(effective(args, ['mcp_servers', '@linear/mcp', 'tools', 'save_issue', 'approval_mode'])).toBe('prompt');
     expect(value(args, 'mcp_servers.github:work.default_tools_approval_mode')).toBe('prompt');
     expect(value(args, 'mcp_servers.org/github-mcp.default_tools_approval_mode')).toBe('prompt');
   });
 
-  it('throws on a server, tool, plugin or app name Codex would split on a dot', () => {
+  it('throws on a server, plugin, app or link name Codex would split on a dot', () => {
     expect(() => buildCodexArgs(input({ askServers: [{ name: 'my.linear', tools: [], scope: { kind: 'config' } }] }))).toThrow();
-    expect(() => buildCodexArgs(input({ askServers: [{ name: 'linear', tools: ['issues.list'], scope: { kind: 'config' } }] }))).toThrow();
     expect(() => buildCodexArgs(input({ askServers: [{ name: 'linear', tools: [], scope: { kind: 'plugin', plugin: 'v1.2@acme' } }] }))).toThrow();
     expect(() => buildCodexArgs(input({ apps: [{ id: 'mail.app', tools: [], links: [] }] }))).toThrow();
     expect(() => buildCodexArgs(input({ apps: [{ id: 'gmail', tools: [], links: ['acme.work'] }] }))).toThrow();
+  });
+
+  it('makes a dotted tool name ask as written, a quoted key of its table’s value, for a server, a plugin’s server and an app', () => {
+    const args = launchArgs({
+      askServers: [
+        { name: 'linear', tools: ['issues.list', 'save_issue'], scope: { kind: 'config' } },
+        { name: 'github', tools: ['repos.create'], scope: { kind: 'plugin', plugin: 'tracker@acme' } },
+      ],
+      apps: [{ id: 'connector_lin', tools: ['linear.save_issue'], links: [] }],
+    });
+    expect(overrides(args)).toContain('mcp_servers.linear.tools={"issues.list"={approval_mode="prompt"}, "save_issue"={approval_mode="prompt"}}');
+    expect(effective(args, ['mcp_servers', 'linear', 'tools', 'issues.list', 'approval_mode'])).toBe('prompt');
+    expect(effective(args, ['plugins', 'tracker@acme', 'mcp_servers', 'github', 'tools', 'repos.create', 'approval_mode'])).toBe('prompt');
+    expect(effective(args, ['apps', 'connector_lin', 'tools', 'linear.save_issue'])).toEqual({ approval_mode: 'prompt', approvals_reviewer: 'user' });
+    // No override key splits the tool's name.
+    const keys = overrides(args).map((arg) => arg.slice(0, arg.indexOf('=')));
+    expect(keys.filter((key) => ['issues.list', 'repos.create', 'linear.save_issue'].some((tool) => key.includes(tool)))).toEqual([]);
   });
 
   it('passes the transport of a server only a trusted project file defines, as the file writes it, just before its prompts', () => {
@@ -217,7 +267,7 @@ describe('a Codex launch', () => {
     expect(all.slice(linear, linear + 3)).toEqual([
       'mcp_servers.linear.command="./scripts/linear \\"mcp\\""',
       'mcp_servers.linear.default_tools_approval_mode="prompt"',
-      'mcp_servers.linear.tools.save_issue.approval_mode="prompt"',
+      'mcp_servers.linear.tools={"save_issue"={approval_mode="prompt"}}',
     ]);
     expect(value(args, 'mcp_servers.linear.command')).toBe('./scripts/linear "mcp"');
     expect(value(args, 'mcp_servers.github.url')).toBe('https://api.githubcopilot.com/mcp/');
@@ -243,7 +293,7 @@ describe('a Codex launch', () => {
   it('makes a plugin’s Linear or GitHub server ask under its plugin’s table', () => {
     const args = launchArgs({ askServers: [{ name: 'linear', tools: ['save_issue'], scope: { kind: 'plugin', plugin: 'tracker@acme' } }] });
     expect(value(args, 'plugins.tracker@acme.mcp_servers.linear.default_tools_approval_mode')).toBe('prompt');
-    expect(value(args, 'plugins.tracker@acme.mcp_servers.linear.tools.save_issue.approval_mode')).toBe('prompt');
+    expect(effective(args, ['plugins', 'tracker@acme', 'mcp_servers', 'linear', 'tools', 'save_issue', 'approval_mode'])).toBe('prompt');
     expect(value(args, 'mcp_servers.linear.default_tools_approval_mode')).toBeUndefined();
   });
 
@@ -251,7 +301,7 @@ describe('a Codex launch', () => {
     const args = launchArgs();
     expect(value(args, 'apps._default.default_tools_approval_mode')).toBe('prompt');
     expect(value(args, 'apps.gmail.default_tools_approval_mode')).toBe('prompt');
-    expect(value(args, 'apps.gmail.tools.send_email.approval_mode')).toBe('prompt');
+    expect(effective(args, ['apps', 'gmail', 'tools', 'send_email', 'approval_mode'])).toBe('prompt');
     expect(value(args, 'apps.gmail.links.work.default_tools_approval_mode')).toBe('prompt');
     expect(overrides(args).some((arg) => arg.startsWith('features.apps'))).toBe(false);
     expect(value(launchArgs({ apps: [] }), 'apps._default.default_tools_approval_mode')).toBe('prompt');
@@ -294,7 +344,7 @@ describe('ask first', () => {
 
 describe('a Codex resume', () => {
   const ID = '019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31';
-  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], askFirst: [] };
+  const session = { accountHome: HOME, sessionFolder: FOLDER, askServers: [], apps: [], telemetry: { choice: 'user_exporter' as const }, extraDirs: [], extraFolders: [], askFirst: [] };
 
   it('runs codex resume <id> with the other overrides, no -m and no start line', () => {
     const result = buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null });
@@ -325,11 +375,11 @@ describe('a Codex resume', () => {
       for (const key of [
         'approvals_reviewer', 'apps._default.approvals_reviewer', 'apps.connector_lin.approvals_reviewer',
         'apps.connector_lin.links.ws1.approvals_reviewer', 'apps.connector_lin.tools.create_issue.approvals_reviewer',
-      ]) expect(value(result.args, key)).toBe('user');
+      ]) expect(effective(result.args, key.split('.'))).toBe('user');
       for (const key of [
         'apps._default.default_tools_approval_mode', 'apps.connector_lin.default_tools_approval_mode',
         'apps.connector_lin.links.ws1.default_tools_approval_mode', 'apps.connector_lin.tools.create_issue.approval_mode',
-      ]) expect(value(result.args, key)).toBe('prompt');
+      ]) expect(effective(result.args, key.split('.'))).toBe('prompt');
     }
   });
 
@@ -354,38 +404,60 @@ describe('the trust step', () => {
     accountHome: HOME, askServers: [{ name: 'linear', tools: ['get_issue'], scope: { kind: 'config' as const } }], apps: [], askFirst: ASK_FIRST,
   };
 
-  it('passes the ask-first flags, the Linear, GitHub and app prompts, the hook definitions and --no-daemon', () => {
+  it('passes the ask-first flags, the Linear, GitHub and app prompts, the hooks server, the hook definitions and --no-daemon', () => {
     const args = codexTrustArgs(trust);
     expect(args.slice(0, 4)).toEqual(ASK_FIRST);
     expect(args.at(-1)).toBe('--no-daemon');
     expect(args).not.toContain('--');
     expect(overrides(args).filter((arg) => !arg.startsWith('hooks.'))).toEqual([
-      'mcp_servers.linear.default_tools_approval_mode="prompt"', 'mcp_servers.linear.tools.get_issue.approval_mode="prompt"',
+      'mcp_servers.linear.default_tools_approval_mode="prompt"', 'mcp_servers.linear.tools={"get_issue"={approval_mode="prompt"}}',
       'apps._default.default_tools_approval_mode="prompt"',
+      'mcp_servers.cowork_hooks.enabled=true',
+      `mcp_servers.cowork_hooks.command="${HOME}/bin/cowork-mcp"`,
+      'mcp_servers.cowork_hooks.args=["hooks"]',
+      'mcp_servers.cowork_hooks.omit_tools_from=["direct","deferred","code_mode"]',
     ]);
     expect(overrides(args).filter((arg) => arg.startsWith('hooks.'))).toHaveLength(CODEX_HOOK_EVENTS.length + 1);
   });
 
   it('passes a project-only server’s transport before its prompts', () => {
     const args = codexTrustArgs({ ...trust, askServers: [{ ...trust.askServers[0], transport: { key: 'url', value: 'https://mcp.linear.app/mcp' } }] });
-    expect(overrides(args).filter((arg) => arg.startsWith('mcp_servers.'))).toEqual([
+    expect(overrides(args).filter((arg) => arg.startsWith('mcp_servers.linear.'))).toEqual([
       'mcp_servers.linear.url="https://mcp.linear.app/mcp"',
-      'mcp_servers.linear.default_tools_approval_mode="prompt"', 'mcp_servers.linear.tools.get_issue.approval_mode="prompt"',
+      'mcp_servers.linear.default_tools_approval_mode="prompt"', 'mcp_servers.linear.tools={"get_issue"={approval_mode="prompt"}}',
     ]);
   });
 
-  it('passes no Cowork server, token or reviewer pin, the session’s or an app’s', () => {
+  it('passes no Cowork tools server, session folder, token or reviewer pin, the session’s or an app’s', () => {
     const args = codexTrustArgs({ ...trust, apps: [{ id: 'gmail', tools: ['send_email'], links: ['work'] }] });
     const keys = overrides(args).map((arg) => arg.slice(0, arg.indexOf('=')));
-    expect(keys.filter((key) => key.startsWith('mcp_servers.cowork') || key.startsWith('shell_environment_policy.')
+    expect(keys.filter((key) => key.startsWith('mcp_servers.cowork.') || key.startsWith('shell_environment_policy.')
       || key.startsWith('otel.') || key.endsWith('approvals_reviewer'))).toEqual([]);
+    expect(args.join('\n')).not.toContain(FOLDER);
+    expect(effective(args, ['apps', 'gmail', 'tools'])).toEqual({ send_email: { approval_mode: 'prompt' } });
     expect(value(args, 'apps.gmail.links.work.default_tools_approval_mode')).toBe('prompt');
+  });
+
+  it('defines the cowork_hooks server its PermissionRequest hook calls, as a launch does', () => {
+    const args = codexTrustArgs(trust);
+    const launch = launchArgs();
+    for (const key of ['enabled', 'command', 'args', 'omit_tools_from']) {
+      expect(value(args, `mcp_servers.cowork_hooks.${key}`)).toEqual(value(launch, `mcp_servers.cowork_hooks.${key}`));
+    }
+    const hook = value(args, 'hooks.PermissionRequest') as { hooks: { server: string }[] }[];
+    expect(hook[0].hooks[0].server).toBe('cowork_hooks');
   });
 
   it('keeps the hook definitions, and so the trust Codex keeps for them, whatever overrides come before them', () => {
     const hooks = [...codexHookDefinitions(HOME), '--no-daemon'];
+    const server = [
+      '-c', 'mcp_servers.cowork_hooks.enabled=true',
+      '-c', `mcp_servers.cowork_hooks.command="${HOME}/bin/cowork-mcp"`,
+      '-c', 'mcp_servers.cowork_hooks.args=["hooks"]',
+      '-c', 'mcp_servers.cowork_hooks.omit_tools_from=["direct","deferred","code_mode"]',
+    ];
     expect(codexTrustArgs({ accountHome: HOME, askServers: [], apps: [], askFirst: [] }))
-      .toEqual(['-c', 'apps._default.default_tools_approval_mode="prompt"', ...hooks]);
+      .toEqual(['-c', 'apps._default.default_tools_approval_mode="prompt"', ...server, ...hooks]);
     expect(codexTrustArgs(trust).slice(-hooks.length)).toEqual(hooks);
   });
 });
