@@ -149,7 +149,7 @@
     "title": "作業項目のタイトル"
   },
   "fields": {
-    "number": "番号",
+    "id": "ID",
     "kind": "種類",
     "workItem": "作業項目",
     "todo": "ToDo",

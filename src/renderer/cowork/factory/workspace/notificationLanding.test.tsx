@@ -8,7 +8,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import type { FactoryAsk } from '../asks/types';
 import { FactoryInboxMain } from '../inbox/FactoryInbox';
-import { agent, ask, minutesAgo, NOW, snapshot, workItem } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot } from '../inbox/inboxModel';
 import { FactoryWorkspace } from './FactoryWorkspace';
 import { inboxViewFor } from './FactoryViewContent';
@@ -103,13 +103,13 @@ const AGENT_PAGE = new Set(['permission', 'terminal question', 'ask_user questio
 function clicked(harness: Harness, kind: string, fields: Partial<FactoryAsk> = {}): FactoryAsk {
   /* A Codex · MindsHub agent's own broker sends its approvals and its questions. */
   const engine = harness === 'codex_engine' && ['permission', 'terminal question', 'window question'].includes(kind);
-  return ask('clicked', { session_id: 'b1', work_item_id: 'wi_2', opened_seq: 39, opened_at: minutesAgo(2),
+  return ask('clicked', { session_id: 'b1', work_item_id: workItemUuid(2), opened_seq: 39, opened_at: minutesAgo(2),
     ...(harness !== 'unknown' && { harness }), ...(engine && { source: 'engine' as const }), ...KINDS[kind], ...fields });
 }
 
 /* The agent's earlier hand-off, still open: both pages show it, so the
    clicked card has to come first on its own merit. */
-const earlier = ask('earlier', { kind: 'sign_off', session_id: 'b1', work_item_id: 'wi_2', opened_seq: 30, opened_at: minutesAgo(10),
+const earlier = ask('earlier', { kind: 'sign_off', session_id: 'b1', work_item_id: workItemUuid(2), opened_seq: 30, opened_at: minutesAgo(10),
   summary: 'Check the lexer.', handoff });
 
 interface Landing {
@@ -126,7 +126,7 @@ afterAll(() => {
 });
 
 function agentRow(harness: Harness): InboxAgent {
-  return agent('b1', 'wi_2', harness === 'unknown' ? { harness: undefined as never } : { harness });
+  return agent('b1', workItemUuid(2), harness === 'unknown' ? { harness: undefined as never } : { harness });
 }
 
 function cards(): string[] {
@@ -135,7 +135,7 @@ function cards(): string[] {
     .map(card => card.getAttribute('data-factory-ask')!);
 }
 
-const TARGET = { kind: 'agent', workItemId: 'wi_2', sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 } as const;
+const TARGET = { kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'clicked', openedSeq: 39, storeEpoch: 1 } as const;
 
 interface Case {
   asks: FactoryAsk[];
@@ -184,7 +184,7 @@ describe('an agent ask notification', () => {
        ask. Every other ask opens its work item's page. Either page shows the
        clicked card first. */
     const onAgent = harness === 'claude_code' && AGENT_PAGE.has(kind);
-    expect(landing.route).toBe(onAgent ? 'agent:b1' : 'workItem:wi_2');
+    expect(landing.route).toBe(onAgent ? 'agent:b1' : 'workItem:' + workItemUuid(2));
     /* Welcome, then the agent and the Inbox when the case opens them, then
        the click's own step. */
     expect(landing.steps).toBe(ownView ? 4 : 2);
@@ -211,7 +211,7 @@ describe('an agent ask notification', () => {
   it.each(HARNESSES)("opens the work item's page for a %s agent's click before the first snapshot", async harness => {
     const landing = await land(`${harness} · permission before the first snapshot · no agent step`,
       { asks: [earlier, clicked(harness, 'permission')], harness, early: true });
-    expect(landing.route).toBe('workItem:wi_2');
+    expect(landing.route).toBe('workItem:' + workItemUuid(2));
     expect(landing.cards).toEqual(['clicked', 'earlier']);
   });
 
@@ -224,7 +224,7 @@ describe('an agent ask notification', () => {
 
   it.each(HARNESSES)("opens a %s agent's click on an ask that already closed where the agent works", async harness => {
     const landing = await land(`${harness} · permission already closed · no agent step`, { asks: [earlier], harness });
-    expect(landing.route).toBe(harness === 'claude_code' ? 'agent:b1' : 'workItem:wi_2');
+    expect(landing.route).toBe(harness === 'claude_code' ? 'agent:b1' : 'workItem:' + workItemUuid(2));
     expect(landing.cards).toEqual(['earlier']);
   });
 });

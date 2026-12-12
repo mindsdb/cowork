@@ -159,6 +159,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_tray_*.py tests/factory/test_send_records.py \
 	  tests/factory/test_branch_names.py tests/factory/test_branch_prefix.py \
 	  tests/factory/test_work_item_branch.py tests/factory/test_work_item_patch.py \
+	  tests/factory/test_work_item_uuid_migration.py tests/factory/test_work_item_id_columns.py \
 	  tests/factory/test_anton_events.py tests/factory/test_anton_asks_http.py tests/factory/test_ask_broker.py \
 	  tests/factory/test_agents_preferences.py tests/factory/test_factory_event_stream_http.py \
 	  tests/test_answer_broker.py tests/test_answer_broker_extend.py tests/test_cowork_elicitor.py \

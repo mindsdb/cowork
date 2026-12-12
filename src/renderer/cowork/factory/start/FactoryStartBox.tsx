@@ -168,8 +168,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
-          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0
-          && Number.isSafeInteger(receipt.number) && receipt.number > 0 ? receipt : null,
+          && typeof receipt.proposal_ask_id === 'string' && receipt.proposal_ask_id.length > 0 ? receipt : null,
       };
     }
   } catch { /* A saved draft can hold any JSON. */ }

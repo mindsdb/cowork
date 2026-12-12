@@ -36,7 +36,7 @@ const shown: ShownChecks = {
 };
 
 const open: FactoryAsk = {
-  ask_id: 'ask/1', session_id: 's1', agent_name: 'Build', project_id: 'p1', work_item_id: '12',
+  ask_id: 'ask/1', session_id: 's1', agent_name: 'Build', project_id: 'p1', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
   kind: 'permission', state: 'open', opened_at: '2026-12-02T11:00:00Z', sent_at: null, expires_at: null,
   refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
   grant: { type: 'command', command: 'git status', paths: [], hosts: [], remember: null }, secret: false, questions: [],
@@ -540,6 +540,24 @@ it('retains a replayed opening that closes before the snapshot can contain it', 
   });
 });
 
+/* A replayed opening's body is history: it can name an ID the store has
+   since rewritten. The event's own row carries the current ID. */
+it("names a replayed opening's work item by the event's current ID, not the ID its body recorded", async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([])));
+  const view = renderHook(() => useFactoryAsks('one'));
+  await openStream();
+  vi.useFakeTimers();
+  fetch.mockImplementation(async () => json(snapshot([], 14)));
+  await act(async () => { Stream.instances[0].onerror?.(); await vi.advanceTimersByTimeAsync(1000); });
+  const replay = Stream.instances[1];
+  await act(async () => {
+    replay.onopen?.();
+    replay.frame('ask.opened', { ...open, work_item_id: 'wi_3' }, 13, { work_item_id: open.work_item_id });
+  });
+  await act(async () => { replay.frame('ask.answered', { ask_id: open.ask_id, answered_in: 'tab' }, 14); });
+  expect(view.result.current.asks).toEqual([expect.objectContaining({ ask_id: open.ask_id, work_item_id: open.work_item_id })]);
+});
+
 it('aborts a stalled snapshot and retries without changing stores', async () => {
   vi.useFakeTimers();
   let stalled!: AbortSignal;
@@ -563,7 +581,7 @@ it('aborts a stalled snapshot and retries without changing stores', async () => 
 it("shows a proposal it can read, and fails the read on one out of the contract's shape", async () => {
   const proposal = {
     flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
-    start_line: 'Build work item 12.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
+    start_line: 'Build work item 00000012.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
   } as const;
   const next = { ...open, ask_id: 'proposal-1', opened_seq: 12, kind: 'next_agent' as const, proposal };
   let current: unknown = snapshot([next]);
@@ -762,7 +780,7 @@ it.each(['start', 'rerun', 'not_now', 'sign_off'] as const)('records a decision-
 it.each([false, true])('launches the exact later opening and edited line once (lost response %s)', async lost => {
   const row = { ...open, kind: 'next_agent' as const, opened_seq: 12, handoff: { kind: 'next' as const, flow_agent: 'start_work' as const, report_written: true } };
   const body = { decision: 'start' as const, opened_seq: 12, pick: { model: null, effort: null, ultracode: false },
-    memory_level: null, start_line: 'Answer wi_12, with my edit.' };
+    memory_level: null, start_line: 'Answer 00000012-0000-4000-8000-000000000012, with my edit.' };
   const actual = { work_item_id: row.work_item_id, ask_id: row.ask_id, opened_seq: 12, original_opening: false, state: 'approved',
     pick: body.pick, work_kind: 'general', flow_agent: 'answer', start_line: body.start_line, session_id: null };
   let saved = { ...actual, start_line: 'Another window’s edit' };
@@ -809,7 +827,7 @@ it('keeps the writing hand-off available when Code cannot provide its worktree',
   await openStream();
   await act(async () => {
     await expect(view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12,
-      pick: { model: null, effort: null, ultracode: false }, memory_level: null, start_line: 'Build wi_12' })).rejects.toThrow('The worktree for this agent is unavailable');
+      pick: { model: null, effort: null, ultracode: false }, memory_level: null, start_line: 'Build 00000012-0000-4000-8000-000000000012' })).rejects.toThrow('The worktree for this agent is unavailable');
   });
   expect(view.result.current.asks[0]).toMatchObject({ state: 'open' });
   expect(fetch.mock.calls.some(([url]) => String(url).includes('/launch-opening'))).toBe(false);
@@ -840,7 +858,7 @@ it('asks for another Start when the go no longer matches what the card showed', 
   await act(async () => {
     await expect(view.result.current.answer(row.ask_id, { decision: 'start', opened_seq: 12,
       pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false, engine_permission_mode: 'full_access' }, memory_level: null,
-      start_line: 'Build wi_12' })).rejects.toThrow('The launch request changed. Check the picks and click Start to try again.');
+      start_line: 'Build 00000012-0000-4000-8000-000000000012' })).rejects.toThrow('The launch request changed. Check the picks and click Start to try again.');
   });
   expect(view.result.current.asks[0]).toMatchObject({ state: 'open' });
   expect(hostedLaunch).not.toHaveBeenCalled();

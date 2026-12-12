@@ -308,10 +308,12 @@ it('requires a title for pasted text, sends it as a thread, and shows a failed c
   });
 });
 
-it("lists only the selected project's work items and sends the chosen one", async () => {
+it("lists only the selected project's work items by title, or short ID when untitled, and sends the chosen one", async () => {
+  const fixLogin = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
   const state = server([
-    { id: 'wi_12', number: 12, title: 'Fix login', project_id: 'auth' },
-    { id: 'wi_3', number: 3, title: 'Billing export', project_id: 'billing' },
+    { id: fixLogin, title: 'Fix login', project_id: 'auth' },
+    { id: '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a', title: '', project_id: 'auth' },
+    { id: 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c', title: 'Billing export', project_id: 'billing' },
   ]);
   render(<AddToLibrary project={project} serverOnline />);
   const { user, dialog } = await openPaste();
@@ -320,16 +322,18 @@ it("lists only the selected project's work items and sends the chosen one", asyn
   await user.click(within(dialog).getByLabelText('Text'));
   await user.paste('Quoted text');
   await user.click(within(dialog).getByRole('combobox', { name: 'Work item (optional)' }));
-  const item = await screen.findByRole('option', { name: '#12 Fix login' });
-  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['No work item', '#12 Fix login']);
+  const item = await screen.findByRole('option', { name: 'Fix login' });
+  expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['No work item', 'Fix login', '8b2d4e6f']);
   await user.click(item);
   await user.click(addButton(dialog));
   await waitFor(() => expect(state.created).toHaveLength(1));
-  expect(state.created[0].work_item_id).toBe('wi_12');
+  expect(state.created[0].work_item_id).toBe(fixLogin);
 });
 
 it('refreshes a rejected work item and preserves the pasted content on retry', async () => {
-  const state = server([{ id: 'wi_1', title: 'Old item', project_id: project.id }]);
+  const oldItem = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  const newItem = '8b2d4e6f-1a3c-4e5d-8f7a-9b0c1d2e3f4a';
+  const state = server([{ id: oldItem, title: 'Old item', project_id: project.id }]);
   state.createStatus = 404;
   state.createBody = { detail: 'work_item_not_found' };
   render(<AddToLibrary project={project} serverOnline />);
@@ -338,7 +342,7 @@ it('refreshes a rejected work item and preserves the pasted content on retry', a
   await user.type(within(dialog).getByLabelText('Text'), 'Keep this text');
   await user.click(within(dialog).getByRole('combobox', { name: 'Work item (optional)' }));
   await user.click(await screen.findByRole('option', { name: 'Old item' }));
-  state.workItems = [{ id: 'wi_2', title: 'New item', project_id: project.id }];
+  state.workItems = [{ id: newItem, title: 'New item', project_id: project.id }];
   await user.click(addButton(dialog));
   expect(await within(dialog).findByText('That work item is no longer available. Choose another or add the page without one.')).toBeVisible();
   expect(within(dialog).getByLabelText('Text')).toHaveValue('Keep this text');
@@ -347,7 +351,7 @@ it('refreshes a rejected work item and preserves the pasted content on retry', a
   state.createStatus = 201;
   await user.click(addButton(dialog));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(state.created.map(item => item.work_item_id)).toEqual(['wi_1', 'wi_2']);
+  expect(state.created.map(item => item.work_item_id)).toEqual([oldItem, newItem]);
 });
 
 it('lists no work items from a snapshot without them, and saves the page with none', async () => {

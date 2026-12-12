@@ -331,7 +331,7 @@ class StartedHost implements PtyHost {
   onGone(): void {}
 }
 
-const BUILD_BRANCH = { workItemId: 'wi_12', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' } as const;
+const BUILD_BRANCH = { workItemId: '00000012-0000-4000-8000-000000000012', flowAgent: 'build', name: 'jdoe/wi-12-fix-the-flaky-login-test' } as const;
 
 /* Launches `agent` on a cell's folders through createFactoryLauncher, with
    the go's `permissionMode` (`default` for Ask in the Inbox, else null) and
@@ -341,7 +341,7 @@ export async function launchCell(layout: CellLayout, agent: ClaudeAgent, permiss
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
   const answer = (sessionId: string) => ({
-    session_id: sessionId, launch_seq: 41, name: `${agent}-12`, flow_agent: agent, work_item_id: 'wi_12', harness: 'claude_code',
+    session_id: sessionId, launch_seq: 41, name: `${agent}-12`, flow_agent: agent, work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual',
     permission_mode: permissionMode, start_line: 'Start work item 12.', memory_md: '', plugin_skills: [], sideload_locked: false, extra_folders: [],
   }) as GoCheckAnswer;
@@ -436,7 +436,7 @@ export function codexTabLaunches(): boolean {
   if (!offered.includes('codex_tab')) return false;
   const sessionId = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
   const go = {
-    session_id: sessionId, launch_seq: 41, name: 'answer-12', flow_agent: 'answer', work_item_id: 'wi_12', harness: 'codex_tab',
+    session_id: sessionId, launch_seq: 41, name: 'answer-12', flow_agent: 'answer', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'codex_tab',
     launch_mode: null, model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
     start_line: 'Answer.', memory_md: '', plugin_skills: [], sideload_locked: false,
   };
@@ -687,7 +687,7 @@ export async function sideloadCell(cell: SideloadCell, parent: string): Promise<
   const spawned: { cwd: string; tools: string | undefined }[] = [];
   let uuid = 0;
   const ok = async () => ({ ok: true as const });
-  const workItemId = cell.agent === 'coordinator' ? null : 'wi_12';
+  const workItemId = cell.agent === 'coordinator' ? null : '00000012-0000-4000-8000-000000000012';
   const answer = (sessionId: string) => ({
     session_id: sessionId, launch_seq: 41, name: `${cell.agent}-12`, flow_agent: cell.agent, work_item_id: workItemId, harness: 'claude_code',
     launch_mode: 'own_login', model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, mode: 'manual', permission_mode: null,

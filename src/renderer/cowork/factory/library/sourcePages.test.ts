@@ -27,8 +27,9 @@ it('reads text by name and encoding, and keeps every other file as a project fil
 
 it('reads a snapshot without work items as none, and refuses a malformed part', () => {
   expect(parseWorkItemChoices({ epoch: 1, as_of_seq: 0 })).toEqual([]);
-  expect(parseWorkItemChoices({ work_items: [{ id: 'wi_1', title: 'T', project_id: 'p' }] }))
-    .toEqual([{ id: 'wi_1', title: 'T', project_id: 'p', number: null }]);
+  const id = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+  expect(parseWorkItemChoices({ work_items: [{ id, title: 'T', project_id: 'p' }] }))
+    .toEqual([{ id, title: 'T', project_id: 'p' }]);
   expect(() => parseWorkItemChoices({ work_items: {} })).toThrow(MalformedBody);
   expect(() => parseWorkItemChoices({ work_items: [{ title: 'No id', project_id: 'p' }] })).toThrow(MalformedBody);
 });

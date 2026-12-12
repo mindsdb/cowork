@@ -42,7 +42,7 @@ function clockTest(): PageVersionDetail[] {
 
 const summary: PageSummary = {
   page_id: 'p1', project_id: 'auth', project_name: 'Auth', kind: 'findings', title: 'Clock test',
-  path: 'findings/2026-12-04-clock-test-p1.md', work_item_id: null, work_item_title: null, work_item_number: null,
+  path: 'findings/2026-12-04-clock-test-p1.md', work_item_id: null, work_item_title: null,
   writer_session_id: 'build-12a', writer_flow_agent: 'build', read_at: null, asked: null, head_version: 4,
   updated_at: '2026-12-04T22:41:00Z', trashed_at: null, purge_at: null, file_missing: false,
 };

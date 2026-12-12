@@ -142,13 +142,14 @@ vi.mock('../useFactoryVersion', async (importOriginal) => ({
 vi.mock('../library/FactoryLibrary', async () => {
   const { useState } = await import('react');
   const { useWorkItemOpener } = await import('../inbox/workItemOpener');
+  const { workItemUuid } = await import('../inbox/inboxFixtures');
   return {
     FactoryLibraryWindow: function FactoryLibraryWindowMock({ initialProjectId }) {
       const [project] = useState(initialProjectId ?? 'none');
       const openWorkItem = useWorkItemOpener();
       return <>
         <output>Library project: {project}</output>
-        <button type="button" disabled={!openWorkItem} onClick={() => openWorkItem('wi_2')}>B runs</button>
+        <button type="button" disabled={!openWorkItem} onClick={() => openWorkItem(workItemUuid(2))}>B runs</button>
       </>;
     },
   };
@@ -191,7 +192,7 @@ import App from '../../App';
 import { notifyOrganizationChanged } from '../../lib/organizationChanges';
 import { initialWorkspace, workspaceReducer } from './workspaceModel';
 import { __resetDraftsForTests } from '../../lib/draftStore';
-import { agent, ask, fourGroups, minutesAgo, snapshot, workItem } from '../inbox/inboxFixtures';
+import { agent, ask, fourGroups, minutesAgo, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 
 const general = { id: 'general-id', name: 'general', path: '/projects/general' };
 // The side bar's switch comes first; New task also draws an icon-only one.
@@ -663,7 +664,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
 
   it('opens Work items and a work item inside Factory, and Inbox returns to Open', async () => {
     spies.inboxState = fourGroups();
-    spies.inboxState.work_items.push({ ...spies.inboxState.work_items[1], id: 'wi_9', number: 9, title: 'E done', state: 'done', closed_reason: 'done', session_ids: [] });
+    spies.inboxState.work_items.push({ ...spies.inboxState.work_items[1], id: workItemUuid(9), title: 'E done', state: 'done', closed_reason: 'done', session_ids: [] });
     render(<App />);
     fireEvent.click(await factorySwitch());
 
@@ -722,7 +723,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       expect(pane.queryByLabelText('Due')).toBeNull();
       await user.keyboard('{Enter}');
       const renamed = await pane.findByRole('heading', { name: 'Updated import' });
-      expect(patches).toEqual([['wi_2', { title: 'Updated import' }]]);
+      expect(patches).toEqual([[workItemUuid(2), { title: 'Updated import' }]]);
       expect(await sidebar.findByText('Updated import')).toBeVisible();
       expect(breadcrumb()).toHaveTextContent(/^Updated import$/);
       expect(sidebar.getByText('A asks')).toBeVisible();
@@ -887,7 +888,7 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
 // ENG-4519's Start box, taken over from Cowork's side bar into Factory.
 describe('Start work in Factory', { timeout: 30_000 }, () => {
   const launched = {
-    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: workItemUuid(2),
     cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
@@ -976,7 +977,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     const { onStarted, projects } = spies.startBox.mock.lastCall[0];
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
     spies.hostedAgents = [launched];
-    act(() => onStarted('wi_2', launched));
+    act(() => onStarted(workItemUuid(2), launched));
     /* The new agent opens on its Terminal, after its work item, so Back from it shows the work item's page. */
     expect(await screen.findByText('Terminal session-2')).toBeVisible();
     expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
@@ -998,7 +999,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     await user.click(inboxRow());
     await user.click(startWork());
 
-    act(() => previousVisit.onStarted('wi_2', launched));
+    act(() => previousVisit.onStarted(workItemUuid(2), launched));
 
     expect(breadcrumb()).toHaveTextContent(/^Start work$/);
     expect(screen.queryByText('Terminal session-2')).toBeNull();
@@ -1009,14 +1010,14 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
 // to Factory's panel and side bar, not to Cowork's routes.
 describe('Factory\'s keys', { timeout: 30_000 }, () => {
   const launched = {
-    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: workItemUuid(2),
     cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
   const withProposal = () => {
     const state = fourGroups();
     state.open_asks = [ask('first-review', {
-      kind: 'next_agent', work_item_id: 'wi_2', opened_seq: 7, summary: 'Review the change?',
+      kind: 'next_agent', work_item_id: workItemUuid(2), opened_seq: 7, summary: 'Review the change?',
       proposal: {
         flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: 'opus', effort: 'high', ultracode: false,
         start_line: 'Review the change.', proposed_by_session_id: null, proposed_by_name: null,
@@ -1087,7 +1088,7 @@ describe('Factory\'s keys', { timeout: 30_000 }, () => {
     await screen.findByRole('heading', { name: /Start in/ });
     if (origin === 'a hosted agent') {
       spies.hostedAgents = [launched];
-      act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
+      act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
       const terminal = await screen.findByRole('tab', { name: 'Terminal' });
       act(() => terminal.focus());
     }
@@ -1215,7 +1216,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 
   it('opens each list by shortcut and shares the working-agent count with the side bar', async () => {
     const state = fourGroups();
-    state.sessions = [agent('working', 'wi_2'), agent('idle', 'wi_1', { state: 'idle', group: 'idle' })];
+    state.sessions = [agent('working', workItemUuid(2)), agent('idle', workItemUuid(1), { state: 'idle', group: 'idle' })];
     spies.inboxState = state;
     const user = userEvent.setup();
     render(<App />);
@@ -1295,7 +1296,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
 // ENG-4849's notification clicks open their target in Factory's Inbox, from any workspace.
 describe('a notification click', { timeout: 30_000 }, () => {
   const launched = {
-    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: 'wi_2',
+    sessionId: 'session-2', name: 'Start B', flowAgent: 'start_work', workItemId: workItemUuid(2),
     cliVersion: null, model: null, effort: null, ultracode: false, permissionMode: null,
     cwd: '/project', commit: null, running: true, exitCode: null,
   };
@@ -1311,7 +1312,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     await firstTask();
     await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
 
-    act(() => spies.openNotification({ kind: 'work-item', workItemId: 'wi_2' }));
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2) }));
 
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: /^Factory/ })[0]).toHaveAttribute('aria-pressed', 'true');
@@ -1332,28 +1333,28 @@ describe('a notification click', { timeout: 30_000 }, () => {
 
   it('reveals the item behind its open Terminal and shows one first-agent proposal', async () => {
     spies.inboxState = withAsks(
-      ask('proposal', { kind: 'next_agent', opened_seq: 38, work_item_id: 'wi_2', summary: 'Review this change',
+      ask('proposal', { kind: 'next_agent', opened_seq: 38, work_item_id: workItemUuid(2), summary: 'Review this change',
         proposal: { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
           start_line: 'Review this change.', proposed_by_session_id: null, proposed_by_name: null } }),
-      ask('permission', { opened_seq: 39, work_item_id: 'wi_2', session_id: 'b1', summary: 'Run this check?' }),
+      ask('permission', { opened_seq: 39, work_item_id: workItemUuid(2), session_id: 'b1', summary: 'Run this check?' }),
     );
     render(<App />);
     fireEvent.click(await factorySwitch());
     fireEvent.click(within(factoryNav()).getByRole('button', { name: /^Start work/ }));
     await screen.findByRole('heading', { name: /Start in/ });
     spies.hostedAgents = [launched];
-    act(() => spies.startBox.mock.lastCall[0].onStarted('wi_2', launched));
+    act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
     const terminal = await screen.findByRole('tab', { name: 'Terminal' });
     expect(terminal).toHaveAttribute('aria-selected', 'true');
 
-    act(() => spies.openNotification({ kind: 'work-item', workItemId: 'wi_2', askId: 'proposal', openedSeq: 38 }));
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2), askId: 'proposal', openedSeq: 38 }));
 
     expect(screen.queryByRole('tab', { name: 'Terminal' })).toBeNull();
     expect(await screen.findByRole('heading', { name: 'B runs' })).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'Review this change' })).toBeVisible();
     expect(screen.getAllByRole('button', { name: 'Start' })).toHaveLength(1);
     /* A Claude Code agent's ask opens that agent on its Terminal as one step, with the card above. */
-    act(() => spies.openNotification({ kind: 'agent', workItemId: 'wi_2', sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
+    act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
     expect(await screen.findByRole('heading', { name: 'Run this check?' })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
@@ -1410,7 +1411,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
       await screen.findByRole('dialog', { name: 'Settings' });
       // The row and its clipping ancestors sit inside the window while the modal covers them.
       bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 240, 300));
-      spies.inboxState = withAsks(ask('covered', { work_item_id: 'wi_2', opened_seq: 39 }));
+      spies.inboxState = withAsks(ask('covered', { work_item_id: workItemUuid(2), opened_seq: 39 }));
       await act(async () => { window.dispatchEvent(new Event('focus')); });
       expect(await screen.findByText('1 new')).toBeInTheDocument();
       await user.keyboard('{Escape}');

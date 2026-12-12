@@ -13,7 +13,7 @@ vi.mock('../../api', async importOriginal => ({
   ...await importOriginal(), authFetch: vi.fn(), BASE: 'http://localhost/api/v1',
 }));
 
-const item = { type: 'work_item', id: 'wi12', number: 12, item_type: 'work_item', title: 'Fix the login flake', state: 'in_progress',
+const item = { type: 'work_item', id: 'wi12', item_type: 'work_item', title: 'Fix the login flake', state: 'in_progress',
   work_kind: 'small_fix', flow_step: 'review', agent_step: 'fix_plan', needs_you: true, running: false,
   created_at: '2026-12-01T12:00:00Z', updated_at: '2026-12-06T12:00:00Z', snoozed_until: null };
 const agent = { type: 'agent', id: 'a12', title: 'start-12', work_item_title: item.title, harness: 'claude_code',

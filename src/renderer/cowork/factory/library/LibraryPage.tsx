@@ -12,7 +12,7 @@ import { KEEPS_CLICK_FOCUS } from '../../lib/clickFocus';
 import { copyText } from '../../lib/clipboard';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { PageHeader } from '../../components/collection';
-import { isDeletable, pageGroup, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
+import { isDeletable, pageGroup, pageWorkItemLabel, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
@@ -551,7 +551,7 @@ export function LibraryPage({
     }
     return t('versions.raced', { first: version.concurrent_with, second: version.version });
   }
-  const item = summary.work_item_title || summary.work_item_id;
+  const item = pageWorkItemLabel(summary);
   const openWorkItem = useWorkItemOpener();
   const itemId = summary.work_item_id;
   const group = pageGroup(summary.kind);

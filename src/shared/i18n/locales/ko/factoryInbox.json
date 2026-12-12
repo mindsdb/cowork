@@ -149,7 +149,7 @@
     "title": "작업 항목 제목"
   },
   "fields": {
-    "number": "번호",
+    "id": "ID",
     "kind": "유형",
     "workItem": "작업 항목",
     "todo": "할 일",

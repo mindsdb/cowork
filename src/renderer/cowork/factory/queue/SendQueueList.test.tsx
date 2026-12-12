@@ -72,7 +72,7 @@ const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is ope
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
    otherwise. */
-const ROW = agent(SESSION, 'wi_1');
+const ROW = agent(SESSION, '00000001-0000-4000-8000-000000000001');
 
 async function showList(store: SendQueueStore, copies = 1, session: InboxAgent | null = ROW) {
   const view = render(<SendQueueStoreProvider value={store}>
@@ -112,7 +112,7 @@ describe('a hosted tab’s queue', () => {
   it('names the agent as its tab and Agents row do, and by its handle only while the Inbox doesn’t list it', async () => {
     const handle = text(OLDER, 'also log the wait on each retry', 'needs_you', { agentName: 'build-1' });
     const snapshot: SendQueueSnapshot = { queues: [{ sessionId: SESSION, agentName: 'build-1', items: [handle] }], returned: [] };
-    const listed = await showList(fakeQueue(snapshot).store, 1, agent(SESSION, 'wi_1', { name: 'build-1' }));
+    const listed = await showList(fakeQueue(snapshot).store, 1, agent(SESSION, '00000001-0000-4000-8000-000000000001', { name: 'build-1' }));
     const queue = screen.getByRole('region', { name: 'Queued for Build:' });
     expect(within(queue).getByText('Waits for your answer in Build.')).toBeVisible();
     expect(within(queue).queryByText(/build-1/)).toBeNull();
@@ -187,14 +187,14 @@ describe('a hosted tab’s queue', () => {
      the user acts, so a no_input_state line says why, in the cause words
      the agent's Agents row shows. */
   it.each([
-    ['a watch cause', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'no_hooks' }),
+    ['a watch cause', agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_level: 'agent_list', watch_cause: 'no_hooks' }),
       'Waits until Cowork can tell when Build takes input: Cowork’s hooks don’t reach it. Restart Build once that’s fixed, or Send now.'],
-    ['managed settings', agent(SESSION, 'wi_1', { watch_level: 'none', watch_cause: 'managed_hooks_only' }),
+    ['managed settings', agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_level: 'none', watch_cause: 'managed_hooks_only' }),
       'Waits until Cowork can tell when Build takes input: managed settings block Cowork’s hooks. Restart Build once that’s fixed, or Send now.'],
-    ['a sidecar restart', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
+    ['a sidecar restart', agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }),
       'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
-    ['no cause below full', agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: null }), 'Waits until Build can take text.'],
-    ['a cause the agent left at full watch', agent(SESSION, 'wi_1', { watch_cause: 'no_hooks' }), 'Waits until Build can take text.'],
+    ['no cause below full', agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_level: 'agent_list', watch_cause: null }), 'Waits until Build can take text.'],
+    ['a cause the agent left at full watch', agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_cause: 'no_hooks' }), 'Waits until Build can take text.'],
     ['an agent the snapshot doesn’t list', null, 'Waits until Build can take text.'],
   ] as const)('says why a no_input_state item waits, with %s', async (_label, session, line) => {
     const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'no_input_state')));
@@ -206,7 +206,7 @@ describe('a hosted tab’s queue', () => {
 
   it('keeps every other reason’s own line below full watch', async () => {
     const { store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'needs_you'), text(NEWER, 'and the backoff', 'stopped')));
-    await showList(store, 1, agent(SESSION, 'wi_1', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }));
+    await showList(store, 1, agent(SESSION, '00000001-0000-4000-8000-000000000001', { watch_level: 'agent_list', watch_cause: 'sidecar_restarted' }));
     expect(within(rowOf(OLDER)).getByText('Waits for your answer in Build.')).toBeInTheDocument();
     expect(within(rowOf(NEWER)).getByText('Waits until Build resumes.')).toBeInTheDocument();
   });

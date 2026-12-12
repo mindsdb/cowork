@@ -5,7 +5,7 @@ import { patchWorkItem, WorkItemPatchError, type WorkItem, type WorkItemPatch } 
 vi.mock('../api', () => ({ BASE: 'http://127.0.0.1:26866/api/v1', authFetch: vi.fn() }));
 
 const item: WorkItem = {
-  id: 'wi_12', number: 12, item_type: 'work_item', title: 'Check login', state: 'draft',
+  id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', item_type: 'work_item', title: 'Check login', state: 'draft',
   flow_step: 'start_work', agent_step: null, project_id: 'alpha', sources: [], origin: null,
   repositories: [{ resource_id: 'res_web', repo: 'acme/web', base_branch: 'staging', branch_created_at: null }],
   work_kind: 'small_fix', owner_user_id: 'user-a', session_ids: [], parts_requested: null,
@@ -22,7 +22,7 @@ describe('patchWorkItem', () => {
     const patch: WorkItemPatch = { priority: 2, repositories: [{ resource_id: 'res_web', base_branch: 'staging' }] };
     const result = await patchWorkItem(item.id, patch);
     expect(result).toEqual(item);
-    expect(authFetch).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:26866/api/v1/factory/work-items/wi_12', {
+    expect(authFetch).toHaveBeenCalledExactlyOnceWith('http://127.0.0.1:26866/api/v1/factory/work-items/3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
     });
   });

@@ -23,7 +23,7 @@ function row(overrides: Partial<RestorableTab> = {}): RestorableTab {
     launch_seq: 7,
     name: 'build-12',
     flow_agent: 'build',
-    work_item_id: 'wi_12',
+    work_item_id: '00000012-0000-4000-8000-000000000012',
     work_item_title: 'Fix the sync job',
     project_label: null,
     state: 'working',

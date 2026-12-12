@@ -109,7 +109,7 @@ function findingsPage(): FixturePage {
   return {
     summary: {
       ...LISTED, page_id: 'page-clock', kind: 'findings', title: 'Clock test', path: 'findings/clock-test.md',
-      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null, work_item_number: null,
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
     },
     versions: [
       { actor: BUILD, body: first, minutesAgo: 3 * DAY },
@@ -127,7 +127,7 @@ function notePage(): FixturePage {
     summary: {
       ...LISTED, page_id: 'page-note', kind: 'note', title: 'Retry the flaky upload test', path: 'notes/wi-12.md',
       writer_session_id: null, writer_flow_agent: null,
-      work_item_id: 'wi-12', work_item_title: 'Retry the flaky upload test', work_item_number: 12,
+      work_item_id: 'wi-12', work_item_title: 'Retry the flaky upload test',
     },
     versions: [
       { actor: YOU, body: first, minutesAgo: 2 * DAY },
@@ -149,7 +149,7 @@ function lineEndingsPage(): FixturePage {
   return {
     summary: {
       ...LISTED, page_id: 'page-line-endings', kind: 'findings', title: 'Line endings', path: 'findings/line-endings.md',
-      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null, work_item_number: null,
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
     },
     versions: [{ actor: OUTSIDE, body, minutesAgo: 5 * HOUR }],
   };
@@ -169,7 +169,7 @@ function loginPage(): FixturePage {
     summary: {
       ...LISTED, page_id: 'page-login', kind: 'findings', title: title.slice(2), path: 'findings/login-flake.md',
       writer_session_id: 'build-12a', writer_flow_agent: 'build',
-      work_item_id: 'wi-11', work_item_title: 'Fix the flaky login test', work_item_number: 11,
+      work_item_id: 'wi-11', work_item_title: 'Fix the flaky login test',
       /* Read, as on the reader boards, so Mark unread shows enabled. */
       read_at: new Date(Date.now() - HOUR * 60_000).toISOString(),
     },
@@ -194,7 +194,7 @@ function planPage(): FixturePage {
     summary: {
       ...LISTED, page_id: 'page-plan', kind: 'plan', title: 'Retry the sync job on network errors', path: 'plans/retry-sync.md',
       writer_session_id: 'build-14b', writer_flow_agent: 'build',
-      work_item_id: 'wi-14', work_item_title: 'Add retry to the sync job', work_item_number: 14,
+      work_item_id: 'wi-14', work_item_title: 'Add retry to the sync job',
     },
     versions: [{
       actor: { kind: 'session', id: 'build-14b' }, minutesAgo: 2 * HOUR,
@@ -210,7 +210,7 @@ function imagePage(): FixturePage {
   return {
     summary: {
       ...LISTED, page_id: 'page-ci-screens', kind: 'findings', title: 'Screens from the CI run', path: 'findings/ci-screens.md',
-      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null, work_item_number: null,
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
     },
     versions: [{
       actor: BUILD, minutesAgo: HOUR,

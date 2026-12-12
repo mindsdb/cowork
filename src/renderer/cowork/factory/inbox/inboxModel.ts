@@ -109,7 +109,7 @@ export interface InboxAgent {
   session_id: string;
   project_id: string;
   work_item_id: string | null;
-  /* The launch's handle, such as build-12. */
+  /* The launch's handle, such as build-3f9a1c2e. */
   name: string;
   harness: AgentHarness | null;
   flow_agent: string;
@@ -296,7 +296,6 @@ function workItem(value: unknown): InboxWorkItem {
   text(row.item_type);
   stringFields(row, ['title', 'project_id', 'mode']);
   if (row.origin != null) optionalText(record(row.origin).url);
-  count(row.number);
   count(row.priority);
   stamp(row.created_at);
   stamp(row.updated_at);
@@ -318,7 +317,7 @@ function workItem(value: unknown): InboxWorkItem {
     count(fields.number);
   }
   /* A sidecar from before `changed_seq` still lists its items; they then order
-     by number alone. */
+     by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
   return { ...(row as unknown as WorkItem), changed_seq: changed };
 }
@@ -736,7 +735,16 @@ function priorityRank(priority: number): number {
   return priority === 0 ? 5 : priority;
 }
 
-/* "Priority, then due": priority, then due date with none last, then number. */
+/* Oldest created first, then by ID, so items created in the same
+   millisecond keep one order whatever order the snapshot lists them in. */
+function compareCreated(a: InboxEntry, b: InboxEntry): number {
+  const byTime = time(a.item.created_at) - time(b.item.created_at);
+  if (byTime) return byTime;
+  return a.item.id < b.item.id ? -1 : a.item.id > b.item.id ? 1 : 0;
+}
+
+/* "Priority, then due": priority, then due date with none last, then oldest
+   created first. */
 export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
   const byPriority = priorityRank(a.item.priority) - priorityRank(b.item.priority);
   if (byPriority) return byPriority;
@@ -746,12 +754,12 @@ export function comparePriorityThenDue(a: InboxEntry, b: InboxEntry): number {
     if (bDue === null) return -1;
     return aDue < bDue ? -1 : 1;
   }
-  return a.item.number - b.item.number;
+  return compareCreated(a, b);
 }
 
-/* Most recently changed first. */
+/* Most recently changed first, then newest created first. */
 function compareChanged(a: InboxEntry, b: InboxEntry): number {
-  return b.item.changed_seq - a.item.changed_seq || b.item.number - a.item.number;
+  return b.item.changed_seq - a.item.changed_seq || compareCreated(b, a);
 }
 
 /* The order an entry's first wait began in among waits that began at the
@@ -762,11 +770,11 @@ function waitSeq(entry: InboxEntry): number {
 }
 
 /* Longest wait first, by `since`: the start of the entry's first wait, an
-   ask and a wait in a terminal alike. Then by waitSeq and the item's number,
-   so the order holds whatever order the entries come in. */
+   ask and a wait in a terminal alike. Then by waitSeq, then oldest created
+   first, so the order holds whatever order the entries come in. */
 function compareLongestWait(a: InboxEntry, b: InboxEntry): number {
   const seqA = waitSeq(a), seqB = waitSeq(b);
-  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || a.item.number - b.item.number;
+  return time(a.since) - time(b.since) || (seqA === seqB ? 0 : seqA < seqB ? -1 : 1) || compareCreated(a, b);
 }
 
 const GROUP_ORDER: Record<SideBarGroup, (a: InboxEntry, b: InboxEntry) => number> = {

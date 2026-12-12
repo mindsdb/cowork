@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
-import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem } from './inboxFixtures';
+import { agent, ask, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { sideBarTime, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, countUpdates, parseInboxSnapshot, sideBarGroups, terminalPrompts, workItemsTabs, type InboxEntry,
@@ -25,7 +25,7 @@ describe('the side bar groups', () => {
   it('moves a work item to In progress once its ask is answered', () => {
     const answered = fourGroups();
     answered.open_asks = [];
-    answered.sessions[0] = agent('a1', 'wi_1');
+    answered.sessions[0] = agent('a1', workItemUuid(1));
     const groups = sideBarGroups(buildEntries(answered));
     expect(groups.needs_you).toEqual([]);
     expect(titles(groups.in_progress)).toContain('A asks');
@@ -46,8 +46,8 @@ describe('the side bar groups', () => {
       expect(titles(groups.idle).sort()).toEqual(['A asks', 'B runs', 'C stopped']);
       expect(titles(groups.todos)).toEqual(['D to-do']);
       const shown = Object.values(groups).flat().map(entry => entry.item.id);
-      expect(shown.sort()).toEqual(['wi_1', 'wi_2', 'wi_3', 'wi_4']);
-      expect(workItemsTabs(entries).open.map(entry => entry.item.id).sort()).toEqual(['wi_1', 'wi_2', 'wi_3', 'wi_4']);
+      expect(shown.sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
+      expect(workItemsTabs(entries).open.map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     }
   });
 
@@ -55,8 +55,8 @@ describe('the side bar groups', () => {
     'keeps an entry whose only open card is a %s card out of Needs you', kind => {
       const cards = fourGroups();
       /* A's ask was answered, so its agent works again. */
-      cards.sessions[0] = agent('a1', 'wi_1');
-      cards.open_asks = [ask('card', { kind: kind as never, work_item_id: 'wi_2' })];
+      cards.sessions[0] = agent('a1', workItemUuid(1));
+      cards.open_asks = [ask('card', { kind: kind as never, work_item_id: workItemUuid(2) })];
       const groups = sideBarGroups(buildEntries(cards));
       expect(titles(groups.needs_you)).toEqual([]);
       expect(titles(groups.in_progress)).toEqual(['B runs', 'A asks']);
@@ -67,7 +67,7 @@ describe('the side bar groups', () => {
     closing.open_asks.push(ask('close-b', { kind: 'session_close', session_id: 'b1', summary: 'End Build?' }));
     const entries = buildEntries(closing);
     expect(titles(sideBarGroups(entries).needs_you)).toEqual(['A asks', 'B runs']);
-    expect(entries.find(entry => entry.item.id === 'wi_2')?.asks.map(open => open.ask_id)).toEqual(['close-b']);
+    expect(entries.find(entry => entry.item.id === workItemUuid(2))?.asks.map(open => open.ask_id)).toEqual(['close-b']);
     /* The request holds no agent: the sidecar keeps b1 Working, and the Agents
        list reads its row's group. */
     const list = agentsList(closing.sessions, { work_item_id: null, harness: null });
@@ -78,7 +78,7 @@ describe('the side bar groups', () => {
   it("adds no entry for a Code mode task's ask, in a project or on a bare folder", () => {
     const code = snapshot({
       work_items: [workItem(1, { title: 'alpha work', project_id: 'alpha', session_ids: ['w1'] })],
-      sessions: [agent('w1', 'wi_1'), agent('code-task', null, { harness: 'codex_engine' })],
+      sessions: [agent('w1', workItemUuid(1)), agent('code-task', null, { harness: 'codex_engine' })],
       open_asks: [ask('code-ask', { session_id: 'code-task', project_id: 'alpha' }), ask('folder-ask', { session_id: 'folder-task' })],
     });
     const entries = buildEntries(code);
@@ -89,7 +89,7 @@ describe('the side bar groups', () => {
 
   it('lists a work item whose agent waits at the trust prompt under Needs you, above a newer ask, each with its own time', () => {
     const needsYou = sideBarGroups(buildEntries(trustAndPermission())).needs_you;
-    expect(needsYou.map(entry => entry.item.number)).toEqual([13, 14]);
+    expect(needsYou.map(entry => entry.item.id)).toEqual([workItemUuid(13), workItemUuid(14)]);
     expect(needsYou.map(entry => [entry.since, waitAgent(entry), entry.prompt?.session_id ?? null])).toEqual([
       [minutesAgo(5), 'trust-13', 'trust-13'], [minutesAgo(2), null, null],
     ]);
@@ -100,17 +100,17 @@ describe('the side bar groups', () => {
   it('keeps a work item under Needs you while another of its agents works, and moves it on once the wait ends', () => {
     const both = trustAndPermission();
     both.work_items[0] = workItem(13, { session_ids: ['trust-13', 'build-13'] });
-    both.sessions.push(agent('build-13', 'wi_13', { state_since: minutesAgo(25) }));
+    both.sessions.push(agent('build-13', workItemUuid(13), { state_since: minutesAgo(25) }));
     const [waiting] = buildEntries(both);
     expect([waiting.standing, waiting.since, waiting.prompt?.session_id]).toEqual(['needs_you', minutesAgo(5), 'trust-13']);
     /* The user trusted the folder, and the agent works. */
-    both.sessions[0] = agent('trust-13', 'wi_13', { state_since: minutesAgo(0) });
+    both.sessions[0] = agent('trust-13', workItemUuid(13), { state_since: minutesAgo(0) });
     const [running] = buildEntries(both);
     expect([running.standing, running.wait, running.prompt]).toEqual(['in_progress', null, null]);
     expect(sideBarTime(inbox, running, NOW, 'en')).toBe('running 25 min');
     expect(stateLabel(inbox, running, NOW, 'en')).toBe('In progress · 25 min');
     /* A stopped agent waits on no one, even one the trust prompt stopped. */
-    both.sessions = both.sessions.map(row => row.work_item_id !== 'wi_13' ? row : agent(row.session_id, 'wi_13', {
+    both.sessions = both.sessions.map(row => row.work_item_id !== workItemUuid(13) ? row : agent(row.session_id, workItemUuid(13), {
       state: 'stopped', group: 'stopped', line_code: 'trust_not_accepted', state_since: minutesAgo(0),
     }));
     expect(buildEntries(both).map(entry => [entry.standing, entry.prompt])).toEqual([['idle', null], ['needs_you', null]]);
@@ -126,11 +126,11 @@ describe('the side bar groups', () => {
   it('takes the time and place of an entry with an open ask and an older terminal wait from the older wait, keeping the plain label', () => {
     const both = trustAndPermission();
     both.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
-    both.sessions.push(agent('trust-14', 'wi_14', {
+    both.sessions.push(agent('trust-14', workItemUuid(14), {
       state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(9),
     }));
     const needsYou = sideBarGroups(buildEntries(both)).needs_you;
-    expect(needsYou.map(entry => entry.item.number)).toEqual([14, 13]);
+    expect(needsYou.map(entry => entry.item.id)).toEqual([workItemUuid(14), workItemUuid(13)]);
     expect([needsYou[0].since, waitAgent(needsYou[0]), needsYou[0].prompt]).toEqual([minutesAgo(9), 'trust-14', null]);
     expect(sideBarTime(inbox, needsYou[0], NOW, 'en')).toBe('waiting 9 min');
   });
@@ -138,7 +138,7 @@ describe('the side bar groups', () => {
   it('takes the time of an entry with an open ask and a newer terminal wait from its oldest ask', () => {
     const both = trustAndPermission();
     both.work_items[1] = workItem(14, { session_ids: ['build-14', 'trust-14'] });
-    both.sessions.push(agent('trust-14', 'wi_14', {
+    both.sessions.push(agent('trust-14', workItemUuid(14), {
       state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(1),
     }));
     const [, entry] = buildEntries(both);
@@ -155,22 +155,22 @@ describe('the side bar groups', () => {
   it("names the trust prompt of a work item whose joined agent has waited longer on another work item's ask", () => {
     const mixed = snapshot({
       work_items: [workItem(12, { session_ids: [] }), workItem(13, { session_ids: ['build-13', 'review-12'] })],
-      sessions: [agent('build-13', 'wi_13', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
-        agent('review-12', 'wi_12', { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
+      sessions: [agent('build-13', workItemUuid(13), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('review-12', workItemUuid(12), { name: 'Review', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(5) })],
       open_asks: [ask('ask-12', { session_id: 'review-12', opened_at: minutesAgo(5) })],
     });
     const entries = buildEntries(mixed);
-    const thirteen = entries.find(entry => entry.item.number === 13)!;
+    const thirteen = entries.find(entry => entry.item.id === workItemUuid(13))!;
     expect([thirteen.standing, thirteen.asks.length, thirteen.since, waitAgent(thirteen), thirteen.prompt?.session_id])
       .toEqual(['needs_you', 0, minutesAgo(5), 'review-12', 'build-13']);
     /* Must stay: the ask counts toward 12, whose agent it is. */
-    expect(entries.find(entry => entry.item.number === 12)?.asks.map(open => open.ask_id)).toEqual(['ask-12']);
+    expect(entries.find(entry => entry.item.id === workItemUuid(12))?.asks.map(open => open.ask_id)).toEqual(['ask-12']);
   });
 
   it("counts a launched agent the work item's session_ids leaves out", () => {
     const launched = snapshot({
       work_items: [workItem(23, { session_ids: [] })],
-      sessions: [agent('trust-23', 'wi_23', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(4) })],
+      sessions: [agent('trust-23', workItemUuid(23), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(4) })],
     });
     const [entry] = buildEntries(launched);
     expect([entry.standing, entry.since, entry.prompt?.session_id]).toEqual(['needs_you', minutesAgo(4), 'trust-23']);
@@ -179,31 +179,31 @@ describe('the side bar groups', () => {
   it("puts the work item of an agent whose ask counts toward another work item under Needs you, waiting in its terminal", () => {
     const elsewhere = snapshot({
       work_items: [workItem(15, { session_ids: ['review-15'] }), workItem(16)],
-      sessions: [agent('review-15', 'wi_15', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(4) })],
-      open_asks: [ask('ask-16', { session_id: 'review-15', work_item_id: 'wi_16', opened_at: minutesAgo(3) })],
+      sessions: [agent('review-15', workItemUuid(15), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(4) })],
+      open_asks: [ask('ask-16', { session_id: 'review-15', work_item_id: workItemUuid(16), opened_at: minutesAgo(3) })],
     });
     const needsYou = sideBarGroups(buildEntries(elsewhere)).needs_you;
-    expect(needsYou.map(entry => [entry.item.number, entry.asks.length, waitAgent(entry), entry.prompt])).toEqual([
-      [15, 0, 'review-15', null], [16, 1, null, null],
+    expect(needsYou.map(entry => [entry.item.id, entry.asks.length, waitAgent(entry), entry.prompt])).toEqual([
+      [workItemUuid(15), 0, 'review-15', null], [workItemUuid(16), 1, null, null],
     ]);
     expect(needsYou.map(entry => sideBarTime(inbox, entry, NOW, 'en'))).toEqual(['waiting in its terminal 4 min', 'waiting 3 min']);
   });
 
-  it('lists a longer wait in a terminal above a newer ask on a lower-numbered work item', () => {
+  it('lists a longer wait in a terminal above a newer ask on an older work item', () => {
     const waits = snapshot({
       work_items: [workItem(19, { session_ids: ['b19'] }), workItem(20, { session_ids: ['t20'] })],
-      sessions: [agent('b19', 'wi_19', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) }),
-        agent('t20', 'wi_20', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(6) })],
+      sessions: [agent('b19', workItemUuid(19), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) }),
+        agent('t20', workItemUuid(20), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(6) })],
       open_asks: [ask('ask-19', { session_id: 'b19', opened_at: minutesAgo(2) })],
     });
-    expect(sideBarGroups(buildEntries(waits)).needs_you.map(entry => entry.item.number)).toEqual([20, 19]);
+    expect(sideBarGroups(buildEntries(waits)).needs_you.map(entry => entry.item.id)).toEqual([workItemUuid(20), workItemUuid(19)]);
   });
 
   it('times a work item with two agents at prompts in their terminals from the one that began waiting first', () => {
     const two = snapshot({
       work_items: [workItem(17, { session_ids: ['t-new', 't-old'] })],
-      sessions: [agent('t-new', 'wi_17', { state: 'waiting_on_approval', group: 'needs_you', line_code: 'waiting_on_approval', state_since: minutesAgo(3) }),
-        agent('t-old', 'wi_17', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(7) })],
+      sessions: [agent('t-new', workItemUuid(17), { state: 'waiting_on_approval', group: 'needs_you', line_code: 'waiting_on_approval', state_since: minutesAgo(3) }),
+        agent('t-old', workItemUuid(17), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(7) })],
     });
     const [entry] = buildEntries(two);
     expect([entry.since, waitAgent(entry), entry.prompt?.session_id]).toEqual([minutesAgo(7), 't-old', 't-old']);
@@ -212,28 +212,28 @@ describe('the side bar groups', () => {
   it('counts a held Needs you row as changed when another ask, opened at the same time, becomes its oldest', () => {
     const tied = (asks: [string, number][]) => snapshot({
       work_items: [workItem(18, { session_ids: ['b18'] })],
-      sessions: [agent('b18', 'wi_18', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
+      sessions: [agent('b18', workItemUuid(18), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: asks.map(([id, seq]) => ask(id, { session_id: 'b18', opened_at: minutesAgo(3), opened_seq: seq })),
     });
     /* The oldest ask was answered, and a third opened at the same time: the count and the time stay, the line's heading changes. */
     expect(countUpdates(buildEntries(tied([['first', 1], ['second', 2]])), buildEntries(tied([['second', 2], ['third', 3]])))).toBe(1);
   });
 
-  it('lists two asks opened at the same time in the order they opened, whatever their work item numbers', () => {
+  it('lists two asks opened at the same time in the order they opened, whatever order their work items were created in', () => {
     const tied = snapshot({
       work_items: [workItem(21, { session_ids: ['b21'] }), workItem(22, { session_ids: ['b22'] })],
-      sessions: [agent('b21', 'wi_21', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' }),
-        agent('b22', 'wi_22', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
+      sessions: [agent('b21', workItemUuid(21), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' }),
+        agent('b22', workItemUuid(22), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-21', { session_id: 'b21', opened_at: minutesAgo(3), opened_seq: 8 }),
         ask('ask-22', { session_id: 'b22', opened_at: minutesAgo(3), opened_seq: 7 })],
     });
-    expect(sideBarGroups(buildEntries(tied)).needs_you.map(entry => entry.item.number)).toEqual([22, 21]);
+    expect(sideBarGroups(buildEntries(tied)).needs_you.map(entry => entry.item.id)).toEqual([workItemUuid(22), workItemUuid(21)]);
   });
 
   it("keeps a work item In progress while its Codex tab's trust step shows, as the Agents list groups it working", () => {
     const entries = buildEntries(snapshot({
       work_items: [workItem(1, { session_ids: ['c1'] })],
-      sessions: [agent('c1', 'wi_1', { harness: 'codex_tab', state: 'starting', group: 'working', line_code: 'starting', trust_step: true })],
+      sessions: [agent('c1', workItemUuid(1), { harness: 'codex_tab', state: 'starting', group: 'working', line_code: 'starting', trust_step: true })],
     }));
     expect(entries[0]).toMatchObject({ standing: 'in_progress', wait: null, prompt: null });
   });
@@ -241,15 +241,15 @@ describe('the side bar groups', () => {
   it('lists waits that began at the same time in one order, whatever order the snapshot holds them in', () => {
     const together = snapshot({
       work_items: [workItem(1, { session_ids: ['b1'] }), workItem(2, { session_ids: ['t2'] }), workItem(3, { session_ids: ['b3'] })],
-      sessions: [agent('b1', 'wi_1', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) }),
-        agent('t2', 'wi_2', { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
-        agent('b3', 'wi_3', { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) })],
+      sessions: [agent('b1', workItemUuid(1), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) }),
+        agent('t2', workItemUuid(2), { state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3) }),
+        agent('b3', workItemUuid(3), { state: 'needs_you', group: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(3) })],
       open_asks: [ask('a1', { session_id: 'b1', opened_at: minutesAgo(3), opened_seq: 8 }),
         ask('a3', { session_id: 'b3', opened_at: minutesAgo(3), opened_seq: 7 })],
     });
-    const order = (s: typeof together) => sideBarGroups(buildEntries(s)).needs_you.map(entry => entry.item.number);
-    expect(order(together)).toEqual([3, 1, 2]);
-    expect(order({ ...together, work_items: [...together.work_items].reverse() })).toEqual([3, 1, 2]);
+    const order = (s: typeof together) => sideBarGroups(buildEntries(s)).needs_you.map(entry => entry.item.id);
+    expect(order(together)).toEqual([workItemUuid(3), workItemUuid(1), workItemUuid(2)]);
+    expect(order({ ...together, work_items: [...together.work_items].reverse() })).toEqual([workItemUuid(3), workItemUuid(1), workItemUuid(2)]);
   });
 
   it('puts an open to-do under To-dos whatever its state', () => {
@@ -260,7 +260,7 @@ describe('the side bar groups', () => {
   it('shows three agents on one work item as one entry that lists all three', () => {
     const three = snapshot({
       work_items: [workItem(1, { session_ids: ['s1', 's2', 's3'] })],
-      sessions: [agent('s1', 'wi_1'), agent('s2', 'wi_1', { state: 'idle', group: 'idle' }), agent('s3', 'wi_1', { state: 'stopped', group: 'stopped' })],
+      sessions: [agent('s1', workItemUuid(1)), agent('s2', workItemUuid(1), { state: 'idle', group: 'idle' }), agent('s3', workItemUuid(1), { state: 'stopped', group: 'stopped' })],
     });
     const entries = buildEntries(three);
     expect(entries).toHaveLength(1);
@@ -280,8 +280,8 @@ describe('the side bar groups', () => {
         workItem(8, { title: 'urgent, due soon', state: 'draft', priority: 1, due: '2026-12-05' }),
         workItem(9, { title: 'medium', state: 'draft', priority: 3 }),
       ],
-      sessions: [agent('r3', 'wi_3'), agent('r4', 'wi_4')],
-      open_asks: [ask('n', { work_item_id: 'wi_1', opened_at: minutesAgo(1) }), ask('o', { work_item_id: 'wi_2', opened_at: minutesAgo(5) })],
+      sessions: [agent('r3', workItemUuid(3)), agent('r4', workItemUuid(4))],
+      open_asks: [ask('n', { work_item_id: workItemUuid(1), opened_at: minutesAgo(1) }), ask('o', { work_item_id: workItemUuid(2), opened_at: minutesAgo(5) })],
     });
     const groups = sideBarGroups(buildEntries(many));
     expect(titles(groups.needs_you)).toEqual(['older ask', 'newer ask']);
@@ -296,12 +296,53 @@ describe('the side bar groups', () => {
     expect(titles(sideBarGroups(buildEntries(after)).todos)).toEqual(['D', 'C']);
   });
 
+  /* Where every other key ties, an item's creation time decides, then its
+     ID. Item 2 is created before item 1, so an order by ID alone fails each
+     case, and items 3 and 4 share a creation time. */
+  const tiedItems = (fields: Parameters<typeof workItem>[1] = {}) => [
+    workItem(2, { ...fields, title: 'older', created_at: minutesAgo(20) }),
+    workItem(1, { ...fields, title: 'newer', created_at: minutesAgo(10) }),
+    workItem(3, { ...fields, title: 'same time, lower ID', created_at: minutesAgo(30) }),
+    workItem(4, { ...fields, title: 'same time, higher ID', created_at: minutesAgo(30) }),
+  ];
+
+  it('lists To-dos and the Work items tabs that tie on priority and due date oldest created first, then by ID, whatever the snapshot order', () => {
+    const items = tiedItems({ state: 'draft', priority: 2, due: '2026-12-05' });
+    for (const workItems of [items, [...items].reverse()]) {
+      const entries = buildEntries(snapshot({ work_items: workItems }));
+      const oldestFirst = ['same time, lower ID', 'same time, higher ID', 'older', 'newer'];
+      expect(titles(sideBarGroups(entries).todos)).toEqual(oldestFirst);
+      expect(titles(workItemsTabs(entries).open)).toEqual(oldestFirst);
+    }
+  });
+
+  it('lists In progress and Idle items that tie on their latest change newest created first, then by ID, whatever the snapshot order', () => {
+    const items = tiedItems({ changed_seq: 7 });
+    const running = [1, 2, 3, 4].map(n => agent('r' + n, workItemUuid(n)));
+    for (const workItems of [items, [...items].reverse()]) {
+      const newestFirst = ['newer', 'older', 'same time, higher ID', 'same time, lower ID'];
+      expect(titles(sideBarGroups(buildEntries(snapshot({ work_items: workItems }))).idle)).toEqual(newestFirst);
+      expect(titles(sideBarGroups(buildEntries(snapshot({ work_items: workItems, sessions: running }))).in_progress)).toEqual(newestFirst);
+    }
+  });
+
+  it('lists Needs you waits that tie on their start and opening oldest created first, then by ID, whatever the snapshot order', () => {
+    const items = tiedItems();
+    const waiting = [1, 2, 3, 4].map(n => agent('t' + n, workItemUuid(n), {
+      state: 'waiting_on_trust', group: 'needs_you', line_code: 'waiting_on_trust', state_since: minutesAgo(3),
+    }));
+    for (const workItems of [items, [...items].reverse()]) {
+      expect(titles(sideBarGroups(buildEntries(snapshot({ work_items: workItems, sessions: waiting }))).needs_you))
+        .toEqual(['same time, lower ID', 'same time, higher ID', 'older', 'newer']);
+    }
+  });
+
   it('times each group from when the entry entered it', () => {
     const [asking, running, idle, todo] = buildEntries(fourGroups());
     expect(asking.since).toBe(minutesAgo(2));
     expect(running.since).toBe(minutesAgo(31));
     expect(idle.since).toBe(minutesAgo(90));
-    expect(todo.since).toBe(minutesAgo(600));
+    expect(todo.since).toBe(workItem(4).created_at);
   });
 
   it("keeps Idle since at the last agent's stop when the user edits the item", () => {
@@ -328,10 +369,16 @@ describe('the Work items tabs', () => {
 describe('the snapshot', () => {
   it('reads a sidecar without work_items as no work items, and a malformed part as an error', () => {
     expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: [], sessions: [] }).work_items).toEqual([]);
-    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [{ id: 'wi_1' }] })).toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [{ id: workItemUuid(1) }] })).toThrow(MalformedBody);
     expect(() => parseInboxSnapshot({ as_of_seq: 3 })).toThrow(MalformedBody);
     const unknownGroup = { epoch: 1, as_of_seq: 3, sessions: [{ ...agent('s1', null), group: 'sleeping' }] };
     expect(() => parseInboxSnapshot(unknownGroup)).toThrow(MalformedBody);
+  });
+
+  it('reads a work item that carries no number, by its ID alone', () => {
+    const item = workItem(1);
+    expect(item).not.toHaveProperty('number');
+    expect(parseInboxSnapshot({ epoch: 1, as_of_seq: 3, work_items: [item] }).work_items).toEqual([item]);
   });
 
   it("keeps each agent row's harness it knows, the user's own Codex included, and reads another as none", () => {
@@ -343,7 +390,7 @@ describe('the snapshot', () => {
   it("reads an ask's proposal, and a proposal out of the contract's shape as an error", () => {
     const proposal = {
       flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
-      start_line: 'Build work item 12.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
+      start_line: 'Build work item 00000012.', proposed_by_session_id: 'coord-1', proposed_by_name: 'coord-alpha',
     };
     const body = (fields: object) => ({ epoch: 1, as_of_seq: 3, open_asks: [ask('next', { kind: 'next_agent', proposal: { ...proposal, ...fields } as never })] });
     expect(parseInboxSnapshot(body({})).open_asks[0].proposal).toEqual(proposal);
@@ -437,8 +484,8 @@ describe('the snapshot', () => {
 
   it("reads an Anton agent's row with its harness, and the line for a deleted chat", () => {
     const rows = parseInboxSnapshot({ ...fourGroups(), sessions: [
-      agent('conv-1', 'wi_1', { harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted' }),
-      { ...agent('later', 'wi_2'), harness: 'a_newer_harness' },
+      agent('conv-1', workItemUuid(1), { harness: 'anton', state: 'done', group: 'ended', line_code: 'chat_deleted' }),
+      { ...agent('later', workItemUuid(2)), harness: 'a_newer_harness' },
     ] }).sessions;
     expect(rows.map(row => [row.harness, row.line_code])).toEqual([['anton', 'chat_deleted'], [null, 'working']]);
   });
@@ -456,8 +503,8 @@ describe('the snapshot', () => {
   it('counts the entries a held list would change, add or drop', () => {
     const held = buildEntries(fourGroups());
     const latest = fourGroups();
-    latest.open_asks.push(ask('new', { work_item_id: 'wi_2' }));
-    latest.work_items = latest.work_items.filter(item => item.id !== 'wi_4');
+    latest.open_asks.push(ask('new', { work_item_id: workItemUuid(2) }));
+    latest.work_items = latest.work_items.filter(item => item.id !== workItemUuid(4));
     latest.work_items.push(workItem(9));
     expect(countUpdates(held, buildEntries(latest))).toBe(3);
     expect(countUpdates(held, buildEntries(fourGroups()))).toBe(0);
@@ -489,10 +536,10 @@ it('joins an existing outside edit when a project gains its first open item', ()
 });
 
 describe("the asks only a Claude Code agent's Terminal shows", () => {
-  const build = agent('b1', 'wi_2');
-  const scope = { projectId: 'p1', workItemId: 'wi_2', epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
+  const build = agent('b1', workItemUuid(2));
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
-    ask(askId, { session_id: 'b1', work_item_id: 'wi_2', storeEpoch: 1, ...fields });
+    ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, ...fields });
   const ids = (asks: ReturnType<typeof ask>[]) => terminalPrompts(asks, scope).map(row => row.ask_id);
 
   it('takes a permission ask, and a question or plan review only its Terminal can answer', () => {
@@ -510,7 +557,7 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
     expect(ids([
       own('older-store', { storeEpoch: 0 }),
       own('other-project', { project_id: 'p2' }),
-      own('other-item', { work_item_id: 'wi_3' }),
+      own('other-item', { work_item_id: workItemUuid(3) }),
       own('engine', { harness: 'codex_engine' }),
       own('kept'),
     ])).toEqual(['kept']);
@@ -523,10 +570,10 @@ describe("the asks only a Claude Code agent's Terminal shows", () => {
 });
 
 describe("the asks an agent's page shows above its Terminal", () => {
-  const build = agent('b1', 'wi_2');
-  const scope = { projectId: 'p1', workItemId: 'wi_2', epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
+  const build = agent('b1', workItemUuid(2));
+  const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, sessionId: 'b1', agent: build, terminalOnly: true };
   const own = (askId: string, fields: Parameters<typeof ask>[1] = {}) =>
-    ask(askId, { session_id: 'b1', work_item_id: 'wi_2', storeEpoch: 1, opened_seq: 1, ...fields });
+    ask(askId, { session_id: 'b1', work_item_id: workItemUuid(2), storeEpoch: 1, opened_seq: 1, ...fields });
   const handoff = { kind: 'sign_off' as const, flow_agent: 'build' as const, report_written: true };
   const asks = [
     own('sign-off', { kind: 'sign_off', handoff }),

@@ -1,4 +1,4 @@
-import { ENGINE_RECORDS_DELETED, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
+import { ENGINE_RECORDS_DELETED, SESSION_ID_PATTERN, WORKTREES_FOLDER_UNAVAILABLE } from './factory-contract';
 
 /* Mirrored by cowork-server's Factory worktree routes. A preview belongs
    to one opening, including the port numbers it reserves for Start. */
@@ -14,8 +14,17 @@ export const PROPOSAL_PART_LABEL_MAX_CHARS = 200;
 export const WORKTREE_PORT_FIRST = 41000;
 export const WORKTREE_PORT_LAST = 49999;
 
-/* A work item's public id, as cowork.factory.work_item_contracts.work_item_row_id reads it. */
-export const WORK_ITEM_ID_PATTERN = /^wi_[1-9][0-9]{0,18}$/;
+/* A work item's ID: a canonical lowercase UUID version 4, the only spelling
+   cowork.factory.work_item_contracts.canonical_work_item_id takes. A session
+   id has the same shape, so both names hold one pattern. */
+export const WORK_ITEM_ID_PATTERN = SESSION_ID_PATTERN;
+
+/* The short ID people read in branch and launch names: the first 8 hex
+   characters of the work item's ID, as
+   cowork.factory.work_item_contracts.short_work_item_id cuts it. */
+export function shortWorkItemId(workItemId: string): string {
+  return workItemId.slice(0, 8);
+}
 
 /* The most changed files the preview lists per repository. Mirrors
    cowork.factory.branch_worktrees.UNCOMMITTED_LIMIT. */

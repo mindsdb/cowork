@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { patchWorkItem } from '../workItems';
-import { workItem } from './inboxFixtures';
+import { workItem, workItemUuid } from './inboxFixtures';
 import { WorkItemChips } from './WorkItemChips';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
@@ -34,10 +34,10 @@ describe("the work item page's chip row", () => {
     expect(items.map(item => item.textContent)).toEqual(['!Urgent1', 'High2', 'Medium3', 'Low4', '—No priority0']);
     expect(items.map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false']);
     await user.click(screen.getByRole('menuitemradio', { name: /^High/ }));
-    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith('wi_4', { priority: 2 });
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { priority: 2 });
     expect(await screen.findByRole('alert')).toHaveTextContent('Priority · Couldn’t update Fix login.');
     await user.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(patchWorkItem).toHaveBeenLastCalledWith('wi_4', { priority: 2 });
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { priority: 2 });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -51,7 +51,7 @@ describe("the work item page's chip row", () => {
     await user.keyboard('{Meta>}1{/Meta}');
     expect(patchWorkItem).not.toHaveBeenCalled();
     await user.keyboard('0');
-    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith('wi_4', { priority: 0 });
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { priority: 0 });
     expect(screen.queryByRole('menuitemradio')).toBeNull();
     await user.keyboard('2');
     expect(patchWorkItem).toHaveBeenCalledOnce();
@@ -65,12 +65,12 @@ describe("the work item page's chip row", () => {
     const field = screen.getByLabelText('Due');
     await user.type(field, '2026-12-18');
     await user.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith('wi_4', { due: '2026-12-18' });
+    expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(4), { due: '2026-12-18' });
     expect(screen.queryByLabelText('Due')).toBeNull();
     rerender(<WorkItemChips item={workItem(4, { due: '2026-12-18' })} />);
     await user.click(screen.getByRole('button', { name: 'Due Dec 18' }));
     expect(screen.getByLabelText('Due')).toHaveValue('2026-12-18');
     await user.click(screen.getByRole('button', { name: 'Clear due date' }));
-    expect(patchWorkItem).toHaveBeenLastCalledWith('wi_4', { due: null });
+    expect(patchWorkItem).toHaveBeenLastCalledWith(workItemUuid(4), { due: null });
   });
 });

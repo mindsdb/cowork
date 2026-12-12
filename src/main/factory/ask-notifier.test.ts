@@ -98,6 +98,17 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.setBadge).toHaveBeenLastCalledWith(0);
   });
 
+  it('titles an ask on a work item the snapshot does not list by its short ID, and lands on the full ID', () => {
+    const d = desktop();
+    const itemId = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
+    const unlisted = ask(11, { session_id: null, kind: 'next_agent', work_item_id: itemId });
+    d.notifier.onSnapshot(state(11, [unlisted]));
+    d.notifier.onEvent(opened(unlisted));
+    expect(d.banners[0].title).toBe('3f9a1c2e');
+    d.banners[0].click();
+    expect(d.open).toHaveBeenCalledWith({ kind: 'work-item', workItemId: itemId, storeEpoch: 1, openedSeq: 11, askId: unlisted.ask_id });
+  });
+
   /* The window opens a marked ask in the agent's Chat without waiting for its
      own first snapshot (useFactoryInbox's showNotification). */
   it.each([

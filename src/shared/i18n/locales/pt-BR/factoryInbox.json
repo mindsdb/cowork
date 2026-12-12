@@ -149,7 +149,7 @@
     "title": "Título do item de trabalho"
   },
   "fields": {
-    "number": "Número",
+    "id": "ID",
     "kind": "Tipo",
     "workItem": "Item de trabalho",
     "todo": "Afazer",
