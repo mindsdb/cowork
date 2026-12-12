@@ -297,6 +297,14 @@ export function factoryEditScope(): FactoryEditScope | null {
   return { owner, orgId, storeRoot: orgStoreRoot(dataRoot, orgId) };
 }
 
+/** The owner and store the running sidecar serves, whatever the account
+ *  record names now, or null while none runs. A drain at a store move
+ *  reaches the store its items belong to through it. */
+export function runningFactoryStore(): Pick<FactoryEditScope, 'owner' | 'storeRoot'> | null {
+  if (!isServerRunning() || !_runningFactoryOwner || !_runningOrgStoreRoot) return null;
+  return { owner: _runningFactoryOwner, storeRoot: _runningOrgStoreRoot };
+}
+
 export function canEditFactoryStore(scope: FactoryEditScope): boolean {
   if (scope.owner !== _runningFactoryOwner || scope.storeRoot !== _runningOrgStoreRoot) return false;
   const current = factoryEditScope();

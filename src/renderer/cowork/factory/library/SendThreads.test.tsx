@@ -18,7 +18,7 @@ const send: TraySendRow = {
   send_id: 's1', page_id: 'page', project_id: 'project', session_id: 'build', agent_name: 'Build',
   state: 'answered', reason: null, note_count: 2, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:02:00Z',
   read_at: null, answered_at: '2026-12-01T10:02:00Z', resolved_at: null, closed: false,
-  reply: 'We checked the fixture.', answered_version: 4, passages: [first, second],
+  reply: 'We checked the fixture.', answered_version: 4, notes: [], passages: [first, second],
 };
 const text = 'Please reset the clock.\n\nThis is the other flake.';
 const noPage = () => Promise.resolve(null);

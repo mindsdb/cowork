@@ -42,6 +42,7 @@ import {
 } from './launcher';
 import { claudeConfigLocations, diskConfigFiles, readClaudePermissionKeys, type ClaudePermissionKeys, type ConfigFiles } from './permission-keys';
 import { createRedirectCounter } from './redirects';
+import { createSendQueue, type SendQueue, type SendQueueSidecar } from './send-queue';
 import { writeSessionFolder } from './session-files';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import type { TranscriptMode } from './transcript-mode';
@@ -2795,6 +2796,149 @@ describe('a relaunch', () => {
     expect(await relaunching).toEqual({ ok: false, reason: 'spawn_failed' });
     expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null }, 42);
     expect(h.hosts).toEqual([]);
+  });
+});
+
+/* The send queue (send-queue.ts) keeps a resumable agent's items and
+   drains the others. */
+describe("the send queue's agentEnded hook", () => {
+  async function hooked() {
+    const agentEnded = vi.fn();
+    const h = harness({ overrides: { agentEnded } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    return { h, launcher, host: h.hosts[0], agentEnded };
+  }
+
+  it('says resumable for an exit Cowork did not ask for', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, true);
+  });
+
+  it('says not resumable for a clean exit 0', async () => {
+    const { h, host, agentEnded } = await hooked();
+    host.post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledExactlyOnceWith(SESSION, false);
+  });
+
+  it('says not resumable once the sidecar recorded End agent, and never resumable for the exit that follows', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: true });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(agentEnded).toHaveBeenCalledWith(SESSION, false);
+    expect(agentEnded).not.toHaveBeenCalledWith(SESSION, true);
+  });
+
+  it('says nothing when the sidecar does not record End agent', async () => {
+    const { h, launcher, agentEnded } = await hooked();
+    h.client.endSession.mockResolvedValue({ ok: false, reason: 'failed', status: 422 });
+    expect(await launcher.end(SESSION, [])).toEqual({ ok: false, reason: 'failed' });
+    expect(agentEnded).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for a quit or for a stop that keeps the rows', async () => {
+    const quit = await hooked();
+    quit.h.quitting = true;
+    await quit.launcher.stopAll();
+    expect(quit.agentEnded).not.toHaveBeenCalled();
+    const kept = await hooked();
+    await kept.launcher.stopAll({ keepRows: true });
+    expect(kept.agentEnded).not.toHaveBeenCalled();
+  });
+});
+
+/* The send queue as launch-wiring.ts wires it to the launcher: its terminals
+   and its agentEnded hook. Its sidecar answers each release `to_type` until
+   the exit reached the sidecar, and `tab_gone` after, as the sidecar does
+   once the exit closed the hosted tab. */
+describe('the send queue over the launcher', () => {
+  async function wired() {
+    let queue: SendQueue | null = null;
+    const h = harness({ overrides: { agentEnded: (sessionId, resumable) => { void queue?.agentEnded(sessionId, resumable); } } });
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('launch failed');
+    const target = { origin: 'http://127.0.0.1:47311', headers: {}, generation: 'gen-1' };
+    const released: string[] = [];
+    const typed: string[] = [];
+    let timers: Array<() => void> = [];
+    const sidecar: SendQueueSidecar = {
+      release: async (sendId) => {
+        released.push(sendId);
+        const gone = h.client.hostedTabExit.mock.calls.length > 0;
+        return { kind: 'answered', target, value: {
+          send_id: sendId, session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: gone ? 'held' : 'to_type',
+          reason: gone ? 'tab_gone' : null, writer_state: gone ? null : 'idle', parts: gone ? [] : [{ kind: 'typed', text: 'Notes' }],
+          inline: true, asked_since_prompt: false, recent_prompts: [],
+        } };
+      },
+      deliver: async () => ({ kind: 'answered', target, value: 'returned' }),
+      editNotes: async () => ({ kind: 'answered', target, value: 'queued' }),
+      writeRecord: async () => ({ kind: 'unavailable' }),
+      takeRecord: async () => ({ kind: 'unavailable' }),
+      queuedSends: async () => ({ kind: 'unavailable' }),
+    };
+    queue = createSendQueue({
+      sidecar,
+      storeSidecar: () => sidecar,
+      typing: {
+        screen: async () => ({ turn: null, dialog: false, clear: true, blocker: null, unread: null }),
+        typeTray: async ({ answer }) => {
+          typed.push(answer.send_id);
+          return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };
+        },
+        typeText: async () => ({ kind: 'not_typed' }),
+      },
+      terminal: (sessionId) => launcher.typingTerminal(sessionId),
+      resumable: (sessionId) => launcher.agents().some((agent) => agent.sessionId === sessionId && agent.resumable === true),
+      readAgent: async () => null,
+      clock: {
+        now: () => 0,
+        wall: () => new Date('2026-12-09T15:00:00Z'),
+        after: (_ms, run) => {
+          timers.push(run);
+          return () => { timers = timers.filter((pending) => pending !== run); };
+        },
+      },
+      scope: () => 'account:org',
+      newRecordId: () => `rec_${'1'.padStart(32, '0')}`,
+      newAttemptId: () => `ra_${'1'.padStart(32, '0')}`,
+      push: () => {},
+    });
+    const join = (sendId: string) => queue!.join({
+      sendId, sessionId: SESSION, agentName: 'build-7', pageId: 'pg_1', noteCount: 1, reason: 'no_input_state',
+    }, queue!.fence());
+    /* Runs the queue's next release check and lets it finish. */
+    async function poll(): Promise<void> {
+      const due = timers;
+      timers = [];
+      for (const run of due) run();
+      for (let i = 0; i < 20; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
+    }
+    return { h, launcher, queue, host: h.hosts[0], released, typed, join, poll };
+  }
+
+  it('types the head item at the next poll for a Cowork tab the user closed while its claude runs', async () => {
+    const { launcher, typed, join, poll } = await wired();
+    await launcher.setVisible(SESSION, false);
+    join('ts_1');
+    await poll();
+    expect(typed).toEqual(['ts_1']);
+    expect(launcher.typingTerminal(SESSION)?.running()).toBe(true);
+  });
+
+  it("checks nothing after claude's resumable exit, and keeps every item held as stopped", async () => {
+    const { h, queue, host, released, join, poll } = await wired();
+    join('ts_1');
+    join('ts_2');
+    host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    await vi.waitFor(() => expect(queue.waiting(SESSION)).toBe('stopped'));
+    for (let i = 0; i < 3; i += 1) await poll();
+    expect(released).toEqual([]);
+    expect(queue.snapshot().queues[0].items.map((item) => [item.id, item.reason])).toEqual([['ts_1', 'stopped'], ['ts_2', 'stopped']]);
   });
 });
 

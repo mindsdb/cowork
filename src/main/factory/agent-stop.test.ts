@@ -14,7 +14,7 @@ import {
 import type { ClaudeHookSeen } from './cowork-hook';
 import type { TypingTerminal } from './launcher';
 import { createRedirectCounter, type SendContext } from './redirects';
-import { createTraySender, createTypingTurns, type TurnSlot } from './tray-send';
+import { createTrayTyping, createTypingTurns, type TurnSlot } from './tray-send';
 
 const id = 'build-1';
 const cmd = { session_id: id, attempt_id: 'attempt-1', harness: 'claude_code', how: 'now', force: false,
@@ -643,6 +643,28 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(h.outcomes()).toEqual(['authorized', 'dispatched']);
   });
 
+  /* The send queue joins a held send only once the terminal's typing in flight is done (tray-send.ts's joinInTurn). */
+  it('holds the terminal as its current typing while a wrap-up types, until the wrap-up reports', async () => {
+    const h = harness([wrapUp]);
+    h.read('idle');
+    expect(h.typingTurns.current(id)).toBeUndefined();
+    let enter!: () => void;
+    h.typePrompt.mockImplementationOnce(() => new Promise(done => { enter = () => done(ENTERED); }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.typePrompt).toHaveBeenCalledOnce();
+    const current = h.typingTurns.current(id);
+    expect(current).toBeDefined();
+    let done = false;
+    void current!.then(() => { done = true; });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toBe(false);
+    enter();
+    await ready;
+    expect(await current).toBe(true);
+    expect(h.typingTurns.current(id)).toBeUndefined();
+  });
+
   it('types nothing after a typing it waited behind pressed Enter, and a typing after it waits for its report', async () => {
     const h = harness([wrapUp]);
     h.read('idle');
@@ -935,7 +957,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       recent_prompts: [],
     };
     const deliveries: TrayDelivery[] = [];
-    const send = createTraySender({
+    const send = createTrayTyping({
       fetch: vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (new URL(String(input)).pathname === FACTORY_TRAY_SEND_PATH) return Response.json(answer);
         /* The notes list, read for the writer's screen turn. */
@@ -950,7 +972,8 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       typingTurns: createTypingTurns(),
       clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } },
       wallClock: () => ENTERED_AT,
-    });
+      queue: { waiting: () => null, fence: () => ({ scope: null, switches: 0, ends: 0 }), join: () => {} },
+    }).send;
     expect(await send({ pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }], sendAnyway: false }))
       .toEqual({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'typed' });
     counter.claudeHook(SESSION, hookSeen('UserPromptSubmit'));

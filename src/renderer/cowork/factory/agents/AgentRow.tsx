@@ -14,6 +14,8 @@
  * that already took Stop offers no second one. A stop that waits on a tool, or a wrap-up writing its note,
  * shows Stop now beside its line, and one Esc didn't stop shows Force stop. The coordinator's row sits pinned above the groups, in
  * the warning tone while it needs the user, with the same records line.
+ * Under either row, "Queued for {agent}:" lists what waits to be typed into
+ * the agent's tab, oldest first, with each item's actions.
  */
 import { useId, type Ref } from 'react';
 import { useTranslation } from '../../../lib/i18n';
@@ -29,6 +31,7 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
 import { hoursAndMinutes, pickParts } from '../inbox/inboxLabels';
+import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
   agentTitle, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, stateLine, timeInState, toolsLine,
@@ -56,6 +59,9 @@ const TONE_INK: Record<LineTone, string> = {
 /* D-Delete draws "Records deleted · its findings and PRs stay" in the picks'
    ink, as a plain state line, whatever tone the state line above it takes. */
 const RECORDS_LINE = cn(LINE, 'text-ink-2');
+/* The agent's queue sits above the row's activator, so its buttons and
+   boxes take the pointer. */
+const QUEUE = 'relative z-10 mt-1';
 /* The row's columns: the picks, then one cell, right-aligned against the
    menu, with the time in state, the cost with Show cost on, and Open
    Terminal. The cell's floor fits a time, plus a cost with Show cost on, plus
@@ -195,6 +201,7 @@ export function AgentRow({
     {records && <div className={RECORDS_LINE}>{records}</div>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className={cn(LINE, 'text-ink-3')} />
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }
 
@@ -273,5 +280,6 @@ export function CoordinatorRow({ rowRef, agent, projectName, now, models, onOpen
     </>}>
     {watch && <div className={cn(LINE, 'text-ink-2')}>{watch}</div>}
     {records && <div className={RECORDS_LINE}>{records}</div>}
+    <SendQueueList sessionId={agent.session_id} session={agent} className={QUEUE} />
   </ListItem>;
 }

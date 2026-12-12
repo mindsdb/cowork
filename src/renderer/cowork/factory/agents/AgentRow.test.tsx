@@ -1,11 +1,13 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { QueuedText, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
 import { ListGroup } from '../../components/collection';
 import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, minutesAgo, NOW } from '../inbox/inboxFixtures';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
+import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { AgentRow, CoordinatorRow, type AgentRowProps } from './AgentRow';
 
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
@@ -656,5 +658,68 @@ describe("the coordinator's row", () => {
       else expect(card).toHaveClass('bg-surface', 'border-line');
       view.unmount();
     }
+  });
+});
+
+describe("an agent's queue under its row", () => {
+  const OLDER = 'rec_' + 'a'.repeat(32);
+  const NEWER = 'rec_' + 'b'.repeat(32);
+  const queued = (id: string, sessionId: string, text: string): QueuedText => ({
+    kind: 'text', id, sessionId, agentName: 'Build', box: 'dock', text, reason: 'no_input_state', queuedAt: '2026-12-09T10:00:00Z',
+  });
+  /* A window store whose snapshot holds `queue`. */
+  function storeWith(queue: SendQueueSnapshot) {
+    return createSendQueueStore({ type: vi.fn(), act: vi.fn(), snapshot: vi.fn(async () => queue), onChanged: () => () => {} });
+  }
+  const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
+
+  it('reads "Queued for {agent}:" under the row, oldest first, with buttons that take the pointer above the row', async () => {
+    const store = storeWith({
+      queues: [{ sessionId: 'n1', agentName: 'Build', items: [queued(OLDER, 'n1', 'also log the wait'), queued(NEWER, 'n1', 'and the backoff')] }],
+      returned: [],
+    });
+    const open = vi.fn();
+    render(<SendQueueStoreProvider value={store}>{rowOf(build, { onOpenAgent: open })}</SendQueueStoreProvider>);
+    await settle();
+    const list = screen.getByRole('region', { name: 'Queued for Build:' });
+    expect(list).toHaveClass('relative', 'z-10');
+    expect(list.closest('[data-session-id]')).toHaveAttribute('data-session-id', 'n1');
+    expect(within(list).getAllByRole('listitem').map(row => row.dataset.queuedId)).toEqual([OLDER, NEWER]);
+    await userEvent.click(within(list).getAllByRole('button', { name: 'Edit' })[0]);
+    expect(open).not.toHaveBeenCalled();
+    expect(within(list).getByRole('textbox', { name: 'Queued text for Build' })).toHaveValue('also log the wait');
+  });
+
+  /* Below full watch the item may wait until the user acts, so its line
+     names the row's watch cause in the row's own words. */
+  it.each([
+    ['a watch cause', { watch_level: 'agent_list', watch_cause: 'trust_declined' },
+      'Waits until Cowork can tell when Build takes input: its folder isn’t trusted. Restart Build once that’s fixed, or Send now.'],
+    ['a sidecar restart', { watch_level: 'none', watch_cause: 'sidecar_restarted' },
+      'Waits until Build is idle in its tab with no dialog: Cowork restarted while it ran.'],
+    ['full watch', { watch_level: 'full', watch_cause: null }, 'Waits until Build can take text.'],
+  ] as const)('says why a no_input_state item waits under a row at %s', async (_label, fields, line) => {
+    const store = storeWith({ queues: [{ sessionId: 'n1', agentName: 'Build', items: [queued(OLDER, 'n1', 'also log the wait')] }], returned: [] });
+    render(<SendQueueStoreProvider value={store}>{rowOf({ ...build, ...fields })}</SendQueueStoreProvider>);
+    await settle();
+    const list = screen.getByRole('region', { name: 'Queued for Build:' });
+    expect(within(list).getByText(line)).toBeVisible();
+  });
+
+  it("shows no queue under a row whose tab holds none, and the coordinator's own under its row", async () => {
+    const store = storeWith({
+      queues: [{ sessionId: 'coord', agentName: 'Coordinator', items: [queued(OLDER, 'coord', 'check the release notes')] }],
+      returned: [],
+    });
+    render(<SendQueueStoreProvider value={store}>
+      {rowOf(build)}
+      <ListGroup aria-label="The coordinator">
+        <CoordinatorRow agent={agent('coord', null, { name: 'coordinator', flow_agent: 'coordinator' })} now={NOW} models={undefined} />
+      </ListGroup>
+    </SendQueueStoreProvider>);
+    await settle();
+    const list = screen.getByRole('region', { name: 'Queued for Coordinator:' });
+    expect(list.closest('[data-session-id]')).toHaveAttribute('data-session-id', 'coord');
+    expect(screen.getAllByRole('region', { name: /^Queued for/ })).toEqual([list]);
   });
 });

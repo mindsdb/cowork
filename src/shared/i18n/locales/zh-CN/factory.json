@@ -815,20 +815,20 @@
       "idleNoItem": "写下此页面的代理。它处于空闲状态，所以你的笔记会进入它的输入。",
       "working": "在 {item} 上写下此页面的代理 · 工作中：会在下一步读取",
       "workingNoItem": "写下此页面的代理 · 工作中：会在下一步读取",
-      "needs_you": "在 {item} 上写下此页面的代理 · 正在等你回应：你的笔记留在托盘中",
-      "needs_youNoItem": "写下此页面的代理 · 正在等你回应：你的笔记留在托盘中",
-      "stopped": "在 {item} 上写下此页面的代理 · 已停止：你的笔记留在托盘中",
-      "stoppedNoItem": "写下此页面的代理 · 已停止：你的笔记留在托盘中",
-      "no_input_state": "在 {item} 上写下此页面的代理 · 现在无法接收输入：你的笔记留在托盘中",
-      "no_input_stateNoItem": "写下此页面的代理 · 现在无法接收输入：你的笔记留在托盘中",
-      "tab_gone": "在 {item} 上写下此页面的代理 · 终端已结束：你的笔记留在托盘中",
-      "tab_goneNoItem": "写下此页面的代理 · 终端已结束：你的笔记留在托盘中",
-      "paused": "在 {item} 上写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记留在托盘中",
-      "pausedNoItem": "写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记留在托盘中",
-      "restarted": "在 {item} 上写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则留在托盘中",
-      "restartedNoItem": "写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则留在托盘中",
-      "unwatched": "在 {item} 上写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记留在托盘中",
-      "unwatchedNoItem": "写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记留在托盘中",
+      "needs_you": "在 {item} 上写下此页面的代理 · 正在等你回应：你回应之前，你的笔记在它的队列中等待",
+      "needs_youNoItem": "写下此页面的代理 · 正在等你回应：你回应之前，你的笔记在它的队列中等待",
+      "stopped": "在 {item} 上写下此页面的代理 · 已停止，等待恢复：你的笔记在它的队列中等待",
+      "stoppedNoItem": "写下此页面的代理 · 已停止，等待恢复：你的笔记在它的队列中等待",
+      "no_input_state": "在 {item} 上写下此页面的代理 · 现在无法接收输入：你的笔记在它的队列中等待",
+      "no_input_stateNoItem": "写下此页面的代理 · 现在无法接收输入：你的笔记在它的队列中等待",
+      "tab_gone": "在 {item} 上写下此页面的代理 · 终端已不存在：你的笔记留在托盘中",
+      "tab_goneNoItem": "写下此页面的代理 · 终端已不存在：你的笔记留在托盘中",
+      "paused": "在 {item} 上写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记在它的队列中等待",
+      "pausedNoItem": "写下此页面的代理 · 已暂停，未持有其分支的文件夹：你的笔记在它的队列中等待",
+      "restarted": "在 {item} 上写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则在它的队列中等待",
+      "restartedNoItem": "写下此页面的代理 · 它运行期间 Cowork 重启了：只有它的标签页显示空闲时笔记才会输入，否则在它的队列中等待",
+      "unwatched": "在 {item} 上写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记在它的队列中等待",
+      "unwatchedNoItem": "写下此页面的代理 · Cowork 无法判断它何时能接收输入：你的笔记在它的队列中等待",
       "unknown": "在 {item} 上写下此页面的代理。",
       "unknownNoItem": "写下此页面的代理。",
       "none": "没有作者：此页面是你写的",
@@ -840,7 +840,7 @@
       "input_not_clear": "未发送：请在 {agent} 中关闭菜单或对话框，按 Ctrl+U 至少一次、直到输入为空，再按一次 Backspace 键，然后发一条消息。在 vim 中，先按 G 再按 A，全程保持插入模式。之后再发送你的笔记。",
       "stopped": "未发送：{agent} 已停止",
       "no_input_state": "未发送：{agent} 现在无法接收输入。它可能正在启动、停止、忙碌，或已达到用量上限。等它空闲后，再重新发送你的笔记。",
-      "tab_gone": "未发送：{agent} 的终端已结束",
+      "tab_gone": "未发送：{agent} 的终端已不存在",
       "not_delivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。如果它的标签页还开着，请先在那里查看，只有找不到这条消息时才重新发送你的笔记。",
       "taken_back": "{agent} 可能没有读到 Cowork 的消息：消息回到了输入中，或本轮运行在 {agent} 处理前停止了。你的笔记已回到托盘。",
       "stale_passage": "未发送：你标注某些段落后页面已更改。请检查标记的笔记，然后重新发送。",
@@ -851,7 +851,10 @@
       "writer_paused": "未发送：在 Cowork 确认 {agent} 持有其分支的文件夹之前，它不接收输入。如果它的标签页中显示“恢复代理”，请点击它；如果正在重新连接，请等待。然后重新发送你的笔记。",
       "taken_back_by_user": "你已从 {agent} 取回这些笔记。如果 {agent} 已经读过 Cowork 的消息，它可能会收到两次。",
       "stopped_by_hook": "你的某个钩子在 {agent} 回答前让它停了下来。{agent} 仍持有 Cowork 的消息，可能会按这些笔记行事。笔记已回到托盘，重新发送可能让 {agent} 收到两次。",
-      "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面的“已发送”标签中，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。"
+      "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面的“已发送”标签中，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
+      "removed_by_user": "已从队列中移除。你的笔记已回到托盘。",
+      "restarted": "发送前 Cowork 已重启。",
+      "switched_accounts": "发送前 Cowork 已切换账户。"
     },
     "screen": {
       "menuOrDialog": "未发送：Cowork 在 {agent} 的标签页中看到了菜单或对话框。请关闭它，反复按 Ctrl+U 直到输入为空，然后重新发送你的笔记。如果什么也没有显示，说明 Cowork 还读不懂这个标签页。",
@@ -895,7 +898,9 @@
         "read": "{agent} 正在处理你的笔记",
         "working": "{agent} 正在处理你的笔记 · {time}",
         "answered": "已回答",
-        "resolved": "已解决"
+        "resolved": "已解决",
+        "queued": "排队中",
+        "queuedWhy": "排队中：{reason}"
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
       "resolve": "标为已解决",
@@ -919,6 +924,67 @@
       "note": "笔记"
     }
   },
+  "sendQueue": {
+    "heading": "排队发送给 {agent}：",
+    "reasons": {
+      "needs_you": "等待你在 {agent} 中回应。",
+      "no_input_state": "等待 {agent} 可以接收文本。",
+      "stopped": "等待 {agent} 恢复。",
+      "writer_paused": "Factory 暂停 {agent} 期间等待。",
+      "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单：可选择“仍然发送”，或“复制为 Markdown”。",
+      "input_not_clear": "{agent} 的输入框中有菜单、命令或粘贴的内容。输入框清空后会输入，也可以“复制为 Markdown”。"
+    },
+    "watch": {
+      "hooks": "等待 Cowork 能判断 {agent} 何时接收输入：{cause}。解决后请重启 {agent}，或选择“立即发送”。",
+      "restarted": "等待 {agent} 在其标签页中空闲且没有打开的对话框：{cause}。"
+    },
+    "screen": {
+      "no_mirror": "等待 {agent} 重启：Cowork 无法读取它的标签页。请重启 {agent}，或“复制为 Markdown”。",
+      "mirror_dropped": "等待 {agent} 重启：Cowork 丢失了 {agent} 屏幕的副本。请重启 {agent}，或“复制为 Markdown”。",
+      "host_gone": "等待 {agent} 重启：运行它标签页的进程已停止。请重启 {agent}，或“复制为 Markdown”。",
+      "insert_unseen": "等待 {agent} 的输入下方出现 vim 的 -- INSERT --。请在那里先按 G 再按 A，或“复制为 Markdown”。如果它始终不出现，Cowork 就无法在那里输入。",
+      "mode": "{agent} 的输入处于 shell 模式时等待。请在那里按 Ctrl+U 直到输入为空，再按一次 Backspace 键，或“复制为 Markdown”。",
+      "unrecognized": "等待 Cowork 在 {agent} 的标签页中找到输入框。请回答或关闭显示在它位置上的内容，或“复制为 Markdown”。",
+      "dialog": "等待 {agent} 标签页中的对话框关闭。请在那里回答或关闭它，或“复制为 Markdown”。"
+    },
+    "sendNowOff": "权限或信任对话框打开期间，“立即发送”保持关闭。",
+    "sending": "正在发送…",
+    "actions": {
+      "sendNow": "立即发送",
+      "sendAnyway": "仍然发送",
+      "copyMarkdown": "复制为 Markdown",
+      "edit": "编辑",
+      "remove": "移除",
+      "save": "保存",
+      "cancel": "取消"
+    },
+    "returned": {
+      "removed_by_user": "已从队列中移除。你的文本已回到输入框。",
+      "restarted": "发送前 Cowork 已重启。",
+      "switched_accounts": "发送前 Cowork 已切换账户。",
+      "agent_ended": "发送前 {agent} 已结束。",
+      "not_delivered": "未发送：Cowork 输入时 {agent} 被停止了，这些文字中的一部分可能还留在它的输入中。请在那里按 Ctrl+U 直到输入为空，然后再次发送。"
+    },
+    "refusals": {
+      "command": "Cowork 不会输入命令。请在 {agent} 的终端中输入。",
+      "empty": "没有可发送的内容。",
+      "too_long": "内容太长，Cowork 无法输入到 {agent}。请缩短后再发送。",
+      "no_agent": "{agent} 没有在 Cowork 标签页中运行，所以 Cowork 无法在那里输入。",
+      "not_queued": "它已经离开队列。"
+    },
+    "failures": {
+      "not_main_frame": "Cowork 只接受来自它自己窗口的这项操作。",
+      "unavailable": "Cowork 无法连接 {agent} 的队列。请稍后再试。",
+      "not_delivered": "未发送：Cowork 输入时 {agent} 被停止了，这些文字中的一部分可能还留在它的输入中。请在那里按 Ctrl+U 直到输入为空，然后再次发送。"
+    },
+    "copied": "已复制为 Markdown。",
+    "copyFailed": "无法复制。请重试。",
+    "notesUnread": "无法读取这些笔记。请稍后再试。",
+    "lineLink": "第 {line} 行",
+    "textLabel": "排队发送给 {agent} 的文本",
+    "noteLabel": "笔记 {number} 的内容",
+    "itemNotes": "{count, plural, other {# 条笔记}}"
+  },
   "coordinator": {
     "openSession": "打开它的会话",
     "close": "关闭面板",
@@ -935,7 +1001,6 @@
     "startFailed": "无法启动协调者。请重试。",
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
-    "sendOff": "此版本中发送已关闭。要与协调者交流，请使用“打开它的会话”。",
     "noMessages": "还没有消息。",
     "started": "经你同意，已在 {title} 上启动 {agent}",
     "messages": "消息",
