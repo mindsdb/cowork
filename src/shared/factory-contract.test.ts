@@ -208,6 +208,7 @@ import {
   SESSION_EVENT_KINDS, SESSION_EVENTS_DEFAULT_LIMIT, SESSION_EVENTS_MAX_LIMIT, SESSION_EVENTS_PATH, TURN_OPENERS, PROMPT_SPAN_ORIGINS,
   type CompactedData, type ConversationStartedData, type PromptSpan, type SessionEvent, type SessionEventCutField,
   type SessionEventsPage, type ToolUsedData, type TurnEndedData, type TurnStartedData,
+  SESSION_PICKS_LOCKED, SESSION_PICKS_PATH, type SessionPicks, type SessionPicksWrite,
   SESSION_ID_PATTERN,
   SESSION_TOKENS_FILE,
   STORE_CODING_FOLDER,
@@ -3329,6 +3330,51 @@ describe("the Chat's session events contract with the sidecar", () => {
         { ...envelope, seq: 7, kind: 'turn.started', data: { turn_index: 2, opened_by: 'wrap_up', prompt: null, spans: [], command: 'compact' } },
       ],
     });
+  }, 30_000);
+});
+
+/* The fields of the Chat composer's picks, as the window's types declare
+   them. The `satisfies` clause refuses a name the type lacks, and the type
+   test below refuses a list that misses one of the type's names. */
+const SESSION_PICKS_WRITE_FIELDS = ['model', 'effort', 'ultracode'] as const satisfies readonly (keyof SessionPicksWrite)[];
+const SESSION_PICKS_FIELDS = ['model', 'effort', 'ultracode'] as const satisfies readonly (keyof SessionPicks)[];
+
+/* An agent's Chat composer PUTs its picks to cowork-server's
+   SESSION_PICKS_PATH as a SessionPicksWrite, which forbids a field it
+   doesn't name, and reads the SessionPicks it answers
+   (cowork/factory/schemas.py). A field renamed on either side reads as
+   a failed save, and a renamed lock detail reads as a failed save in place of
+   the locked line. */
+describe("the Chat composer's picks contract with the sidecar", () => {
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("lists every field of the window's picks types", () => {
+    expectTypeOf<(typeof SESSION_PICKS_WRITE_FIELDS)[number]>().toEqualTypeOf<keyof SessionPicksWrite>();
+    expectTypeOf<(typeof SESSION_PICKS_FIELDS)[number]>().toEqualTypeOf<keyof SessionPicks>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's picks route, its body and answer fields, its refusals and its lock detail", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'route = next(route for route in router.routes',
+      '             if FACTORY_PREFIX + route.path == contract.SESSION_PICKS_PATH and "PUT" in route.methods)',
+      'bodies = [param.field_info.annotation for param in route.dependant.body_params]',
+      'print(json.dumps([',
+      '    [contract.SESSION_PICKS_PATH, contract.SESSION_PICKS_LOCKED],',
+      '    [list(body.model_fields) for body in bodies], [body.model_config.get("extra") for body in bodies],',
+      '    list(route.response_model.model_fields), sorted(str(code) for code in route.responses),',
+      ']))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [constants, bodyFields, extras, answerFields, refusals] =
+      JSON.parse(output) as [string[], string[][], unknown[], string[], string[]];
+    expect(constants).toEqual([SESSION_PICKS_PATH, SESSION_PICKS_LOCKED]);
+    expect(bodyFields.map(fields => [...fields].sort())).toEqual([[...SESSION_PICKS_WRITE_FIELDS].sort()]);
+    expect(extras).toEqual(['forbid']);
+    expect([...answerFields].sort()).toEqual([...SESSION_PICKS_FIELDS].sort());
+    expect(refusals).toEqual(['401', '403', '404', '409']);
   }, 30_000);
 });
 

@@ -34,11 +34,12 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, ?case=chat the agent's
-   Chat from recorded session events, with a quiet stream and a Prompts rail
-   too long to fit, ?case=chat-states each panel of R14-AgentChat-States as a
-   Chat of its own, and ?theme=dark the dark pass, in the Normal look the
-   boards draw. The factory-parts browser suite serves the same fixture at
-   /agent.html (e2e/factory-parts/agent.tsx). */
+   Chat from recorded session events, with a quiet stream, a Prompts rail too
+   long to fit, and its composer with an unsent draft and one queued text,
+   ?case=chat-states each panel of R14-AgentChat-States as a Chat of its own,
+   and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   factory-parts browser suite serves the same fixture at /agent.html
+   (e2e/factory-parts/agent.tsx). */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';

@@ -222,6 +222,76 @@ describe('StartPicks', () => {
   });
 });
 
+describe('a running agent’s picks (harnessLocked)', () => {
+  const running = { ...composerProps, agent: 'Build', harnessLocked: true, models: hubModels, modelMeta: hubMeta };
+
+  it('shows the harness as the agent’s own pill, which opens no menu, then the model and the effort', async () => {
+    const { container } = render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
+    const pill = container.querySelector('.harness-menu-trigger')!;
+    expect(pill.tagName).toBe('SPAN');
+    expect(within(pill as HTMLElement).getByText('Agents')).toHaveClass('sr-only');
+    expect(pill).toHaveTextContent('Claude · your sign-in');
+    await userEvent.click(pill);
+    expect(screen.queryByRole('menu')).toBeNull();
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    const effort = screen.getByRole('button', { name: 'Effort' });
+    expect(pill.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(model.compareDocumentPosition(effort) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /* The sidecar refuses any other effort with 422, so a running Claude Code
+     agent's menu holds the levels a start offers its model, and no more. */
+  it('offers a running Claude Code agent only the efforts Claude Code takes', async () => {
+    render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it('names a Codex tab’s own sign-in, and offers it no Ultracode', async () => {
+    const { container } = render(<StartPicks {...running} pick={{ harness: 'codex_tab', model: null, effort: 'xhigh', ultracode: false }} />);
+    expect(container.querySelector('.harness-menu-trigger')).toHaveTextContent('Codex · your sign-in');
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+  });
+
+  /* A null model or effort keeps the agent's own, so a pick can't go back
+     to the default once it names one. */
+  it('offers “Default model” and “Default effort” only while the pick holds none', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(screen.queryByRole('option', { name: 'Default model' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.queryByRole('menuitemradio', { name: 'Default effort' })).toBeNull();
+    await user.keyboard('{Escape}');
+    rerender(<StartPicks {...running} pick={{ harness: 'claude_code', model: null, effort: null, ultracode: false }} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(screen.getByRole('option', { name: 'Default model' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toBeVisible();
+  });
+
+  it('turns Ultracode on in the effort menu, and the pill reads “Xhigh · Ultracode”', async () => {
+    const onChange = vi.fn();
+    const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, ultracode: true });
+    rerender(<StartPicks {...running} pick={{ ...pick, ultracode: true }} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh · Ultracode$/);
+  });
+
+  it('turns the model and effort off while disabled, as a Codex tab’s are', () => {
+    render(<StartPicks {...running} disabled pick={{ harness: 'codex_tab', model: 'gpt-5.5', effort: 'high', ultracode: false }} />);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
+  });
+});
+
 describe("the user's own Codex", () => {
   const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
 

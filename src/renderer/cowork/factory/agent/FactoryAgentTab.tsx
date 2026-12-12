@@ -36,6 +36,7 @@ import { useRelaunch, type Relaunch } from './useRelaunch';
 import { AgentMessages } from './AgentMessages';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import { HostedAgentChat } from './HostedAgentChat';
+import { HostedAgentComposer } from './HostedAgentComposer';
 
 type Section = 'chat' | 'terminal' | 'messages' | 'history';
 type Outcome = 'ready' | 'error' | 'missing';
@@ -293,6 +294,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
   const resumable = !mindsHubAccess && exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
+  /* The agent runs or can come back: End agent shows, and the Chat's
+     composer sends and keeps its unsent text. */
+  const live = (!ends || exitedAlone) && row?.group !== 'ended';
   const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state ? translateInbox('agentStates.' + row.state)
@@ -334,7 +338,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
-          offered={(!ends || exitedAlone) && row?.group !== 'ended'} onEnded={readAgain} />
+          offered={live} onEnded={readAgain} />
       </div>
     </header>
     {accessNotice}
@@ -371,7 +375,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : hostedChat ? <HostedAgentChat sessionId={sessionId} harness={hostedChat} agentName={title} watchLevel={row?.watch_level ?? null}
             watchCause={row?.watch_cause ?? null}
             terminalPrompt={terminalPromptLine(translateAgents, row?.line_code ?? null)} recordsDeleted={row ? row.records_deleted : null}
-            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal} />
+            store={load.snapshot ?? null} active={active && view === 'chat'} onOpenTerminal={openTerminal}
+            footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
+              picksHeld={flowAgent === 'coordinator' && !ends} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
             {antonCards.length > 0 && <div className="mx-4 mb-3">
               <FactoryAskCards asks={antonCards} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}

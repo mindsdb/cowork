@@ -754,6 +754,13 @@
         "inputCut": "Showing the start of this input. The rest is in the Terminal.",
         "promptCut": "Showing the first 8,192 characters of this prompt. The rest is in the Terminal.",
         "replyCut": "Showing the first 8,192 characters of this reply. The rest is in the Terminal."
+      },
+      "composer": {
+        "placeholder": "Message {agent}",
+        "nextResume": "{agent} takes this at its next resume.",
+        "picksFailed": "Couldn’t save {agent}’s picks. Try again.",
+        "picksLocked": "Cowork can’t change {agent}’s model or effort.",
+        "draftUnread": "Couldn’t load your unsent text for {agent}. Cowork won’t keep what you type here after a restart."
       }
     }
   },

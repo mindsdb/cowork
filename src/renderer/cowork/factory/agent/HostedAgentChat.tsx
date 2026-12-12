@@ -7,13 +7,14 @@
  *
  * The agent's asks show in the page's card strip above every section, never
  * here. A note under an item says what the Chat can't show, and its Open
- * Terminal link only selects the Terminal section: the Chat never types into
- * the agent's terminal. A prompt in the Terminal that opens no ask, such as
- * Claude Code's folder trust question, shows as the Agents row's own line
- * above the history, with the same link.
+ * Terminal link only selects the Terminal section. The Chat never types into
+ * the agent's terminal: its composer, at the foot (HostedAgentComposer.tsx),
+ * sends through desktop main's send queue. A prompt in the Terminal that opens
+ * no ask, such as Claude Code's folder trust question, shows as the Agents
+ * row's own line above the history, with the same link.
  *
  * Once the history loads, the Prompts rail (ChatOutline.tsx) sits to the
- * right of the transcript, with an entry per prompt.
+ * right of the transcript and its composer, with an entry per prompt.
  */
 import { useEffect, useMemo, type ReactNode } from 'react';
 import type { HostedHarness } from '../../../../shared/factory-contract';
@@ -62,6 +63,8 @@ export interface HostedAgentChatProps {
   active: boolean;
   /* Selects the page's Terminal section. */
   onOpenTerminal: () => void;
+  /* Drawn under the chat: the agent's composer. */
+  footer?: ReactNode;
 }
 
 /* Each note's words, by harness. A cut's note sends a Claude Code tab's
@@ -226,7 +229,7 @@ function Placeholders() {
 }
 
 export function HostedAgentChat({
-  sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal,
+  sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal, footer,
 }: HostedAgentChatProps) {
   const { t, i18n } = useTranslation('factory');
   const history = useSessionEvents(sessionId, { active, recordsDeleted, store });
@@ -289,6 +292,7 @@ export function HostedAgentChat({
         {staleAt !== null && <StaleBar>{t('agent.chatView.reconnecting', { time: clockTime(new Date(staleAt).toISOString(), i18n.language) })}</StaleBar>}
       </div>}
       {body}
+      {footer}
     </div>
     {railShown && <ChatOutline outline={outline} scrollRef={stick.scrollRef} release={pause} />}
   </section>;

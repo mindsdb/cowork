@@ -754,6 +754,13 @@
         "inputCut": "È mostrato l’inizio di questo input. Il resto è nel terminale.",
         "promptCut": "Sono mostrati i primi 8.192 caratteri di questo prompt. Il resto è nel terminale.",
         "replyCut": "Sono mostrati i primi 8.192 caratteri di questa risposta. Il resto è nel terminale."
+      },
+      "composer": {
+        "placeholder": "Messaggio per {agent}",
+        "nextResume": "{agent} lo applicherà alla prossima ripresa.",
+        "picksFailed": "Impossibile salvare le scelte di {agent}. Riprova.",
+        "picksLocked": "Cowork non può cambiare il modello o l’impegno di {agent}.",
+        "draftUnread": "Impossibile caricare il tuo testo non inviato per {agent}. Cowork non conserverà ciò che digiti qui dopo un riavvio."
       }
     }
   },

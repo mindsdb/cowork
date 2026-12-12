@@ -754,6 +754,13 @@
         "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal.",
         "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal.",
         "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal."
+      },
+      "composer": {
+        "placeholder": "Nachricht an {agent}",
+        "nextResume": "{agent} übernimmt dies beim nächsten Fortsetzen.",
+        "picksFailed": "Die Auswahl für {agent} konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "picksLocked": "Cowork kann Modell und Aufwand von {agent} nicht ändern.",
+        "draftUnread": "Ihr nicht gesendeter Text für {agent} konnte nicht geladen werden. Was Sie hier eingeben, behält Cowork nach einem Neustart nicht."
       }
     }
   },

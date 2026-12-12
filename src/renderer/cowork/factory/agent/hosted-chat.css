@@ -120,6 +120,24 @@
   color: var(--ink-3);
 }
 
+/* The composer at the Chat's foot, in the reading column, with the queue
+   bar and its lines under it (HostedAgentComposer.tsx). */
+.factory-hosted-chat__composer {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 8px 0 18px;
+}
+
+.factory-hosted-chat__foot {
+  margin: 0;
+  font-size: 12px;
+}
+
+.factory-hosted-chat__foot:empty {
+  display: none;
+}
+
 /* The degraded line and the reconnecting bar, above the history in the
    column's flow, never over it. 10px of the transcript's 24px top padding
    (code.css's .code-timeline__inner) moves under them, so the transcript's

@@ -1,0 +1,1 @@
+`PUT /api/v1/factory/sessions/{session_id}/picks` saves a running agent's model, effort and Ultracode picks from its Chat's composer, behind the window proof, and the agent's next resume passes them as `--model` and `--effort`.

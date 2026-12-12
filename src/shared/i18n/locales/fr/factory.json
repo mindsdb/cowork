@@ -754,6 +754,13 @@
         "inputCut": "Affichage du début de cette entrée. La suite est dans le terminal.",
         "promptCut": "Affichage des 8 192 premiers caractères de ce prompt. La suite est dans le terminal.",
         "replyCut": "Affichage des 8 192 premiers caractères de cette réponse. La suite est dans le terminal."
+      },
+      "composer": {
+        "placeholder": "Message à {agent}",
+        "nextResume": "{agent} appliquera ceci à sa prochaine reprise.",
+        "picksFailed": "Impossible d’enregistrer les choix de {agent}. Réessayez.",
+        "picksLocked": "Cowork ne peut pas modifier le modèle ni l’effort de {agent}.",
+        "draftUnread": "Impossible de charger votre texte non envoyé pour {agent}. Cowork ne conservera pas ce que vous tapez ici après un redémarrage."
       }
     }
   },

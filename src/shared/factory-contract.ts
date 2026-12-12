@@ -1018,6 +1018,43 @@ export const SESSION_EVENTS_DEFAULT_LIMIT = 200;
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export const SESSION_EVENTS_MAX_LIMIT = 500;
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   PUT a running hosted agent's model, effort and Ultracode from its Chat's
+   composer, as a SessionPicksWrite, behind the window proof and the
+   signed-in assertion, as the default-picks and kind-of-work PUTs go. The
+   agent takes them at its next resume. It answers the saved SessionPicks,
+   401 `signed_in_account_required` while the window is signed out, 403
+   from the window proof, 404 `session_not_found` for a session the
+   signed-in owner has no row of, and 409 SESSION_PICKS_LOCKED for an
+   agent whose picks the Chat can't change. */
+export const SESSION_PICKS_PATH = '/api/v1/factory/sessions/{session_id}/picks';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   for an agent whose picks the Chat can't change. That is a codex_tab,
+   codex_engine or anton session, whose picks keep their own paths; a Done
+   agent, whose row takes no event; a Claude Code agent with no hosted tab
+   row; and a Claude Code agent whose newest launch is open with no process
+   registered yet, a brief window during its spawn. The Chat shows each as
+   locked picks, not as a failed save. */
+export const SESSION_PICKS_LOCKED = 'picks_locked';
+
+/* Mirrored as SessionPicksWrite in cowork-server's
+   cowork/factory/schemas.py. A null model or effort leaves that pick as it
+   is. The sidecar refuses a field it doesn't name, a malformed body, and an
+   effort Claude Code doesn't take (ClaudeStartEffort), with 422. */
+export interface SessionPicksWrite {
+  readonly model: string | null;
+  readonly effort: ClaudeEffortLevel | null;
+  readonly ultracode: boolean;
+}
+
+/* Mirrored as SessionPicks in cowork-server's cowork/factory/schemas.py:
+   the picks the agent takes at its next resume. */
+export interface SessionPicks {
+  readonly model: string | null;
+  readonly effort: string | null;
+  readonly ultracode: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
    SESSION_EVENTS_PATH serves, and the only stream frames the Chat keeps. */
 export const SESSION_EVENT_KINDS = ['turn.started', 'turn.ended', 'tool.used', 'compacted', 'conversation.started'] as const;

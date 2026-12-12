@@ -57,6 +57,7 @@ import { isMobileShell, mobileShell } from '../lib/mobileShell';
 import { factoryLaunchHost } from './factory-launch';
 import { factoryTrayHost } from './factory-tray';
 import { factorySendQueueHost } from './factory-send-queue';
+import { factoryChatDraftsHost } from './factory-chat-drafts';
 import { factoryStartHost } from './factory-start';
 import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
@@ -861,6 +862,7 @@ export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factory
 export async function deliverFactoryMail(sessionId: string, mailBatchId: string) {
   return factorySendQueue.deliverMail?.(sessionId, mailBatchId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
+export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.factoryChatDrafts : undefined);
 
 /* Types the fixed Sign off line into the hosted tab of `sessionId`, for the
    person's Sign off on the answered sign-off `askId`. */
@@ -2765,6 +2767,7 @@ export const host = {
   factoryLaunch,
   factoryTray,
   factorySendQueue,
+  factoryChatDrafts,
   userTerminal,
   checkInstall,
   checkConfigured,

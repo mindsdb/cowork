@@ -66,15 +66,23 @@ vi.mock('./EngineAgentChat', () => ({
     <div data-testid="chat" data-active={String(active)}>{agent.name ?? agent.sessionId}</div>,
   EngineAgentRecordsDeleted: () => <div data-testid="records-deleted" />,
 }));
-/* The hosted Chat stands in as its props, with its terminal prompt line and a note's Open Terminal link. */
+/* The hosted Chat stands in as its props, with its terminal prompt line, a
+   note's Open Terminal link and its footer, the composer, which stands in as
+   its own props. */
 vi.mock('./HostedAgentChat', () => ({
-  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal }: HostedAgentChatProps) =>
+  HostedAgentChat: ({ sessionId, harness, agentName, watchLevel, watchCause, terminalPrompt, recordsDeleted, store, active, onOpenTerminal, footer }: HostedAgentChatProps) =>
     <div data-testid="hosted-chat" data-session={sessionId} data-harness={harness} data-agent={agentName} data-watch={String(watchLevel)}
       data-watch-cause={String(watchCause)}
       data-records-deleted={String(recordsDeleted)} data-store={store ? `${store.epoch}:${store.as_of_seq}` : 'null'} data-active={String(active)}>
       {terminalPrompt !== null && <p>{terminalPrompt}</p>}
       <button type="button" onClick={onOpenTerminal}>Open the Terminal from a Chat note</button>
+      {footer}
     </div>,
+}));
+vi.mock('./HostedAgentComposer', () => ({
+  HostedAgentComposer: ({ sessionId, harness, agentName, live, picksHeld, row, hosted }: HostedAgentComposerProps) =>
+    <div data-testid="composer" data-session={sessionId} data-harness={harness} data-agent={agentName} data-live={String(live)}
+      data-picks-held={String(picksHeld)} data-row={String(Boolean(row))} data-hosted={String(Boolean(hosted))} />,
 }));
 vi.mock('../factoryRead', () => ({ readFactoryRoute: vi.fn() }));
 import { readFactoryRoute } from '../factoryRead';
@@ -98,6 +106,7 @@ import { FactoryAgentTab } from './FactoryAgentTab';
 import { closeDetails, openDetails } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { HostedAgentChatProps } from './HostedAgentChat';
+import type { HostedAgentComposerProps } from './HostedAgentComposer';
 
 const AGENT: HostedAgentInfo = {
   sessionId: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
@@ -1077,6 +1086,33 @@ describe("a hosted Claude Code agent's page", () => {
   it('gives its Chat no terminal prompt line for any other state', () => {
     render(<FactoryAgentTab {...props} receipt={AGENT} />);
     expect(screen.getByTestId('hosted-chat').querySelector('p')).toBeNull();
+  });
+
+  /* The composer sends and keeps its text while the agent runs or can
+     resume, as End agent shows; the coordinator's picks stay as they are
+     while it runs, as its panel's do. */
+  it("puts the composer at its Chat's foot, live while the agent runs or can resume, with a running coordinator's picks held", async () => {
+    const composer = () => screen.getByTestId('composer');
+    const cases: [HostedAgentInfo, string, { live: string; picksHeld: string }][] = [
+      [AGENT, 'build', { live: 'true', picksHeld: 'false' }],
+      [{ ...AGENT, running: false, exitCode: 137, resumable: true }, 'build', { live: 'true', picksHeld: 'false' }],
+      [{ ...AGENT, running: false, exitCode: 0, resumable: false }, 'build', { live: 'false', picksHeld: 'false' }],
+      [{ ...AGENT, flowAgent: 'coordinator' }, 'coordinator', { live: 'true', picksHeld: 'true' }],
+      [{ ...AGENT, flowAgent: 'coordinator', running: false, exitCode: 137, resumable: true }, 'coordinator', { live: 'true', picksHeld: 'false' }],
+    ];
+    for (const [hosted, flow, expected] of cases) {
+      launch.agents.mockResolvedValue([hosted]);
+      const row = { ...agentRow, flow_agent: flow };
+      const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [row] }))} receipt={hosted} />);
+      await act(async () => {});
+      expect(within(screen.getByTestId('hosted-chat')).getByTestId('composer').dataset).toMatchObject({
+        session: AGENT.sessionId, harness: 'claude_code', row: 'true', hosted: 'true', ...expected,
+      });
+      view.unmount();
+    }
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, group: 'ended' }] }))}
+      receipt={AGENT} />);
+    expect(composer()).toHaveAttribute('data-live', 'false');
   });
 
   it("selects the Terminal from a Chat note's Open Terminal, and types nothing into it", async () => {

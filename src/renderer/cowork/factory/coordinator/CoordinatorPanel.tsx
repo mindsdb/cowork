@@ -23,7 +23,7 @@ import type {
 } from '../../../../shared/factory-contract';
 import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type CodexCheckout, type LaunchRefusal, type LaunchResult, type SetupAction } from '../../../../shared/factory-launch';
-import type { ReturnedText, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { ReturnedText, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { factoryLaunch } from '../../../platform/host';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import Composer from '../../components/Composer';
@@ -35,7 +35,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import type { InboxSnapshot } from '../inbox/inboxModel';
-import { FAILURE_LINES, REFUSAL_LINES, RETURN_LINES, type SendFailure } from '../queue/queueModel';
+import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
 import { returnedTo, useSendQueueStore } from '../queue/sendQueueStore';
@@ -61,16 +61,6 @@ export interface CoordinatorPanelProps extends StartCatalog {
   onOpenPage?: OpenLibraryTab;
 }
 
-/* The line under the panel's box: what the last send came to, or why text
-   came back into the box. Each line names the coordinator "Coordinator", as
-   the panel's queue, its tab and its Agents row do, never by its handle,
-   such as coord-general. */
-type FootLine =
-  | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
-  | { readonly kind: 'refused'; readonly refusal: SendRefusal }
-  | { readonly kind: 'failed'; readonly failure: SendFailure }
-  | { readonly kind: 'returned'; readonly cause: SendReturnCause };
-
 /* Whether text that came back to a coordinator's box belongs in this
    panel's: it went to this coordinator, or to another of this project's,
    as one that ended. Text for a coordinator the Inbox doesn't list, whose
@@ -84,13 +74,6 @@ function returnsHere(text: ReturnedText, sessionId: string | null, projectId: st
   const session = snapshot.sessions.find(candidate => candidate.session_id === text.sessionId);
   if (session) return session.project_id === projectId;
   return storeScope != null && text.scope === storeScope;
-}
-
-/* Whether the box's draft already holds `words` on lines of their own, as
-   when the box kept the text of a send a quit cut short and the restart
-   gives the same words back. */
-function draftHolds(draft: string, words: string): boolean {
-  return `\n${draft.trim()}\n`.includes(`\n${words.trim()}\n`);
 }
 
 /* The messages area's lines, oldest first. */
@@ -129,7 +112,10 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
   const queue = useSendQueueStore();
   /* Text that came back from the queue, appended to the box's draft. */
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
-  const [footLine, setFootLine] = useState<FootLine | null>(null);
+  /* The line under the panel's box. Each line names the coordinator
+     "Coordinator", as the panel's queue, its tab and its Agents row do,
+     never by its handle, such as coord-general. */
+  const [footLine, setFootLine] = useState<SendFootLine | null>(null);
   const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
   /* Whether the user's Claude Code takes Ultracode at any effort, as the
      start card's checks found; false until they answer. */
@@ -390,19 +376,10 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         </span>} />
       {/* Mounted throughout, so a screen reader hears the line when it comes. */}
       <p role="status" className={'m-0 text-xs empty:hidden ' + (footLine?.kind === 'typed' ? 'text-ink-3' : 'text-warning-text')}>
-        {footLine && footText(t, footLine, agent)}
+        {footLine && sendFootText(t, footLine, agent)}
       </p>
     </footer>
   </div>;
-}
-
-function footText(t: (key: string, vars?: Record<string, unknown>) => string, line: FootLine, agent: string): string {
-  switch (line.kind) {
-    case 'typed': return t('tray.sent.states.' + line.state, { agent });
-    case 'refused': return t(REFUSAL_LINES[line.refusal], { agent });
-    case 'failed': return t(FAILURE_LINES[line.failure], { agent });
-    case 'returned': return t(RETURN_LINES[line.cause], { agent });
-  }
 }
 
 /* The start card, or its lone Start after Not now, with what holds the start.

@@ -754,6 +754,13 @@
         "inputCut": "显示此输入的开头。其余内容在终端中。",
         "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中。",
         "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中。"
+      },
+      "composer": {
+        "placeholder": "给 {agent} 发消息",
+        "nextResume": "{agent} 会在下次恢复时采用这些设置。",
+        "picksFailed": "无法保存 {agent} 的选择。请重试。",
+        "picksLocked": "Cowork 无法更改 {agent} 的模型或推理强度。",
+        "draftUnread": "无法加载你给 {agent} 的未发送文本。重启后，Cowork 不会保留你在这里输入的内容。"
       }
     }
   },

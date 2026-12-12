@@ -160,8 +160,8 @@ export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['m
   return effort === pick.effort && ultracode === pick.ultracode ? pick : { ...pick, effort, ultracode };
 }
 
-export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, settings, disabled,
-  waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
+export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
+  settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
   /* Whether this shell runs terminal tabs, which both Claude Code and the
@@ -180,7 +180,15 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
    * and a model pill that shrinks and truncates last. The menus keep their
    * full entries. */
   compact?: boolean;
-} & ({ fixedHarness: true; agent?: never } | { fixedHarness?: false; agent: string })) {
+} & ({ fixedHarness: true; harnessLocked?: never; agent?: never } | {
+  fixedHarness?: false;
+  /** A running agent's picks, as its Chat's composer shows them: the
+   * harness shows as the agent's own pill and opens no menu. A null model
+   * or effort keeps the agent's own, so the menus offer "Default model"
+   * and "Default effort" only while the pick holds none. */
+  harnessLocked?: boolean;
+  agent: string;
+})) {
   const { t } = useTranslation('factory');
   const engine = pick.harness === 'codex_engine';
   const tab = pick.harness === 'codex_tab';
@@ -229,11 +237,12 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const listedCodexModels = codexModels ?? [];
   const tabOptions = [...listedCodexModels.map(({ id, name }) => ({ value: id, label: name, maker: 'openai' })),
     ...(pick.model && !listedCodexModels.some(({ id }) => id === pick.model) ? [{ value: pick.model, label: modelLabel(pick.model) }] : [])];
-  const context = settings ? 'settings' : fixedHarness ? 'running' : 'start';
+  const running = fixedHarness || harnessLocked;
+  const context = settings ? 'settings' : running ? 'running' : 'start';
   const levels = effortLevels(pick, modelMeta, context, codexModels);
   const allowUltra = supportsUltracode(pick, levels, flexibleUltracode);
   const effortValue = pick.effort ? effortLabel(pick.effort) : t('startBox.defaultEffort');
-  const ultraLabel = settings === 'kind' && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
+  const ultraLabel = (settings === 'kind' || harnessLocked) && pick.ultracode ? ' · ' + t('startBox.ultracode') : '';
   function changeEffort(effort: FactoryStartPick['effort']) {
     onChange(supportedStartPick({ ...pick, effort }, modelMeta, flexibleUltracode, context, codexModels));
   }
@@ -241,7 +250,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context, codexModels));
   }
   return <>
-    {!fixedHarness && <HarnessMenu agent={agent}
+    {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
+      <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
+      <span>{t('harnessMenu.' + harnessPath)}</span>
+    </span>}
+    {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent}
       availability={startHarnessAvailability(supported, engineSupported, codexTab)}
       value={harnessPath} disabled={disabled} compact={compact}
       onChange={path => {
@@ -252,7 +265,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
-      options={[...(!fixedHarness || settings ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
+      options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
         ...(engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
         ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
       onValueChange={value => {
@@ -269,8 +282,8 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
         aria-describedby={effortDescription}>
         <span>{pick.effort ? effortValue : t('startBox.effort')}{ultraLabel}</span><ChevronDown size={12} aria-hidden />
       </button>}
-      items={[{ id: DEFAULT, label: t('startBox.defaultEffort'), aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null },
-        onClick: () => changeEffort(null) },
+      items={[...(harnessLocked && pick.effort ? [] : [{ id: DEFAULT, label: t('startBox.defaultEffort'),
+        aria: { role: 'menuitemradio', 'aria-checked': pick.effort === null }, onClick: () => changeEffort(null) }]),
         ...levels.map(effort => ({ id: effort, label: effortLabel(effort),
           aria: { role: 'menuitemradio', 'aria-checked': effort === pick.effort }, onClick: () => changeEffort(effort) })),
         ...(allowUltra && settings !== 'defaults' ? [{ separator: true }, { id: 'ultracode', label: t('startBox.ultracode'), keepOpen: true,
