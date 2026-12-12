@@ -924,6 +924,7 @@
     "statsHint": "誰がどれだけ閲覧したか",
     "askChange": "編集",
     "askChangeHint": "変更を依頼",
+    "voiceHint": "音声で変更を依頼",
     "commentsOpen": "コメント（未解決 {count} 件）",
     "openChat": "チャットを開く",
     "openChatHint": "プレビューを閉じて、作成元のチャットに移動します",

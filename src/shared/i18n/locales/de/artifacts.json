@@ -924,6 +924,7 @@
     "statsHint": "Wer es angesehen hat und wie lange",
     "askChange": "Bearbeiten",
     "askChangeHint": "Um eine Änderung bitten",
+    "voiceHint": "Änderungen per Sprache anfragen",
     "commentsOpen": "Kommentare, {count} offen",
     "openChat": "Chat öffnen",
     "openChatHint": "Vorschau schließen und zum Chat wechseln, in dem dies erstellt wurde",

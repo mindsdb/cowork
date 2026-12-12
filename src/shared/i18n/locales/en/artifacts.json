@@ -924,6 +924,7 @@
     "statsHint": "Who viewed and for how long",
     "askChange": "Edit",
     "askChangeHint": "Ask for a change",
+    "voiceHint": "Ask for changes by voice",
     "commentsOpen": "Comments, {count} open",
     "openChat": "Open chat",
     "openChatHint": "Close the preview and go to the chat this was made in",

@@ -144,6 +144,7 @@ import { ArtifactViewer } from './ArtifactViewer';
 import { clearInlineStateCache, useInlineArtifactState } from './useInlineArtifactState';
 import { ChatTranscriptContext, ConversationTranscriptsContext, transcriptLookup } from '../../lib/chatTranscriptContext';
 import { ModelPickerContext } from '../../lib/modelPickerContext';
+import { artifactsOnScreen, changeArtifactOnScreen } from '../../lib/voice/screenArtifacts';
 
 const artifact = {
   id: 'aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa',
@@ -243,6 +244,34 @@ describe('ArtifactViewer quick edit bar', () => {
 
     expect(screen.getByTestId('preview-surface')).toHaveAttribute('hidden');
     expect(bar()).not.toBeNull();
+  });
+
+  // A change asked for on a voice call goes through this bar, as typed.
+  it('takes a change asked for by voice through the bar, and forgets the viewer once closed', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'route', route: 'edit', confidence: 0.94, ms: 80 },
+      applied,
+    ));
+    const { unmount } = renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+
+    let said;
+    await act(async () => { said = await changeArtifactOnScreen('Make the title blue'); });
+    expect(said).toMatch(/^Asked for the change to "/);
+    expect(await within(thread()).findByText('Made the title blue.')).toBeInTheDocument();
+    expect(workspaceApi.streamQuickEdit.mock.calls[0][1].message).toBe('Make the title blue');
+    unmount();
+    expect(artifactsOnScreen()).toEqual([]);
+  });
+
+  it('refuses a change by voice over unsaved edits', async () => {
+    workspaceMock.dirty = true;
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    await waitFor(() => expect(artifactsOnScreen()[0]?.changeable).toBe(true));
+    await expect(changeArtifactOnScreen('Make the title blue')).rejects.toThrow(/unsaved edits/);
+    expect(workspaceApi.streamQuickEdit).not.toHaveBeenCalled();
   });
 
   it('applies an edit: posts the request, reloads, and shows the summary with Undo', async () => {

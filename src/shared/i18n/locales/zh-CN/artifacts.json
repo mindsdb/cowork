@@ -924,6 +924,7 @@
     "statsHint": "谁看过以及看了多久",
     "askChange": "编辑",
     "askChangeHint": "请求修改",
+    "voiceHint": "用语音请求修改",
     "commentsOpen": "评论，{count} 条待处理",
     "openChat": "打开聊天",
     "openChatHint": "关闭预览并前往创建它的聊天",

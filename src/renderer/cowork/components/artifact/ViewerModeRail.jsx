@@ -6,7 +6,9 @@
 // preview. Each tab names itself, with a line on what it is for, on hover and
 // focus. Up and down arrows move between the tabs.
 //
-// Below the tabs, apart from them, sit the rail's actions (Open
+// Right under the tabs sit its tools (the voice call): buttons that open no
+// panel either, so they have no pressed state; one can show it is `live` (a
+// call is on). Below the tabs, apart from them, sit the rail's actions (Open
 // chat): plain buttons that do something once and open no panel, so they
 // have no pressed state. A disabled action stays focusable and hoverable
 // (`aria-disabled`, not `disabled`), so its tooltip can say why.
@@ -27,12 +29,16 @@ import { Tooltip } from '../ui';
  *     id: string, icon: import('react').ReactNode, label: string,
  *     description: string, disabled?: boolean, onSelect: () => void,
  *   }[],
+ *   tools?: {
+ *     id: string, icon: import('react').ReactNode, label: string,
+ *     description: string, disabled?: boolean, live?: boolean, onSelect?: () => void,
+ *   }[],
  * }} props
  */
-export function ViewerModeRail({ label, tabs, panelId, actions = [] }) {
+export function ViewerModeRail({ label, tabs, panelId, actions = [], tools = [] }) {
   const descriptionId = useId();
   const listRef = useRef(null);
-  if (!tabs.length && !actions.length) return null;
+  if (!tabs.length && !actions.length && !tools.length) return null;
 
   const onKeyDown = (event) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -66,12 +72,13 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [] }) {
             className={isAction ? 'artifact-mode-rail-tab artifact-mode-rail-action' : 'artifact-mode-rail-tab'}
             data-mode={isAction ? undefined : entry.id}
             data-action={isAction ? entry.id : undefined}
+            data-live={entry.live || undefined}
             aria-pressed={isAction ? undefined : entry.pressed}
             aria-disabled={entry.disabled || undefined}
             aria-label={entry.badge > 0 && entry.badgeLabel ? entry.badgeLabel : entry.label}
             aria-describedby={describedBy}
             aria-controls={entry.pressed && panelId ? panelId : undefined}
-            onClick={entry.disabled ? undefined : entry.onSelect}
+            onClick={entry.disabled || !entry.onSelect ? undefined : entry.onSelect}
           >
             {entry.icon}
           </button>
@@ -94,6 +101,7 @@ export function ViewerModeRail({ label, tabs, panelId, actions = [] }) {
       onKeyDown={onKeyDown}
     >
       {tabs.map((tab) => renderItem(tab, false))}
+      {tools.map((tool) => renderItem(tool, true))}
       {actions.length > 0 && (
         <span className="artifact-mode-rail-actions">
           {actions.map((action) => renderItem(action, true))}
