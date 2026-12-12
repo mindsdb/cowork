@@ -1,0 +1,163 @@
+/*
+ * The agent page and the work item page show each open ask or error as one
+ * row above the Terminal: its kind, what it asks in one line, its main
+ * buttons and Details. Details opens a popup with the whole card. The card's
+ * body stays mounted while the popup is closed, in a holder the page never
+ * shows, so its checks, picks and drafts live on and the row's buttons act
+ * on the same state the popup shows.
+ */
+import { createPortal } from 'react-dom';
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { ArrowRight, CircleAlert, FileText, ListChecks, MessageCircleQuestion, PenLine, Power, Shield } from 'lucide-react';
+import { useTranslation } from '../../../lib/i18n';
+import { ActionBar, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
+import Button from '../../components/ui/Button';
+import { Modal, ModalHeader } from '../../components/ui/Modal';
+import type { AskKind } from './types';
+
+/* The kind's icon in its row, as the boards draw them: a shield for a
+   permission, an arrow for the next agent, and the alert for an error. */
+const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
+  permission: Shield,
+  question: MessageCircleQuestion,
+  plan_review: ListChecks,
+  next_agent: ArrowRight,
+  sign_off: PenLine,
+  session_close: Power,
+};
+
+export type AskRowTone = 'ask' | 'error';
+
+export function AskRowIcon({ kind, tone, pageQuestion = false }: { kind?: AskKind; tone: AskRowTone; pageQuestion?: boolean }) {
+  const Glyph = tone === 'error' ? CircleAlert : pageQuestion ? FileText : (kind && KIND_ICONS[kind]) || MessageCircleQuestion;
+  return <Glyph aria-hidden size={15} className="factory-ask-row__icon" data-kind={tone === 'error' ? 'error' : kind} />;
+}
+
+export interface AskRowProps {
+  tone: AskRowTone;
+  icon: ReactNode;
+  /* The kind's label, such as "Permission" or "Start Build?". */
+  kind: string;
+  /* What it asks, in one line. */
+  text: ReactNode;
+  /* The whole line for hover, when the row cuts it. */
+  title?: string;
+  /* A short state beside the buttons, such as "Start is off". */
+  note?: ReactNode;
+  /* The row's main buttons. */
+  children?: ReactNode;
+  onDetails?: () => void;
+  rowRef?: RefObject<HTMLDivElement | null>;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /* The card's identity attributes, so a row and a card find the same ask. */
+  data?: Record<string, string | number | undefined>;
+  /* The live region that announces the ask, which belongs where it shows. */
+  live?: ReactNode;
+}
+
+export function AskRow({ tone, icon, kind, text, title, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+  const { t } = useTranslation('factory');
+  /* The row reads as its kind and its line, such as "Permission Run touch
+     probe.txt?", so rows of one kind stay apart. */
+  const id = useId();
+  return <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row"
+    onKeyDown={onKeyDown} {...data}>
+    {live}
+    {icon}
+    <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
+    <span id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+    {note}
+    {children}
+    {onDetails && <Button size="sm" className="factory-ask-row__details" onClick={onDetails}>{t('asks.rows.details')}</Button>}
+  </div>;
+}
+
+function RowButton({ action, primary = false }: { action: ActionSpec; primary?: boolean }) {
+  return <Button size="sm" variant={primary ? 'primary' : action.tone === 'danger' ? 'danger' : 'default'} disabled={action.disabled}
+    aria-busy={action.busy || undefined} aria-keyshortcuts={action.shortcut} onClick={action.onClick}>
+    {action.label}{action.shortcut === 'Meta+Enter' && <kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd>}
+  </Button>;
+}
+
+/** A row's main buttons from its card's action row: the secondary, such as
+ * Deny, then the primary, such as Allow once. */
+export function AskRowActions({ actions, primary, secondary }: { actions: ActionBarProps; primary: boolean; secondary: boolean }) {
+  return <>
+    {secondary && actions.secondary && <RowButton action={actions.secondary} />}
+    {primary && actions.primary && <RowButton action={actions.primary} primary={actions.primary.tone !== 'danger'} />}
+  </>;
+}
+
+/** The card's action row at the foot of Details, or nothing when the card has no buttons. */
+export function DetailsActions({ actions }: { actions: ActionBarProps }) {
+  if (!actions.primary && !actions.secondary && !actions.tertiary) return null;
+  return <ActionBar {...actions} menuSide="top" className="factory-ask-details__actions" />;
+}
+
+/** "Start is off", in red with its dot, as the boards draw it beside a row's Details. */
+export function StartOffNote() {
+  const { t } = useTranslation('factory');
+  return <span className="factory-ask-row__off"><i aria-hidden="true" />{t('asks.rows.startOff')}</span>;
+}
+
+/**
+ * The rows list: "N waiting on you", then the rows in the order the caller
+ * gives, errors first. Four rows show; a fifth makes the list scroll, with a
+ * scrollbar that always shows (ask-cards.css).
+ */
+export function AskRows({ count, children }: { count: number; children: ReactNode }) {
+  const { t } = useTranslation('factory');
+  if (count === 0) return null;
+  return <section className="factory-ask-rows" aria-label={t('asks.rows.waiting', { count })}>
+    <p className="factory-ask-rows__head"><b>{t('asks.rows.waiting', { count })}</b> <span>{t('asks.rows.order')}</span></p>
+    <div className="factory-ask-rows__list">{children}</div>
+  </section>;
+}
+
+/**
+ * A node that holds the card's body for as long as its row is mounted, so
+ * the popup can show it without mounting it again. Its children render
+ * through `createPortal`, and the node itself moves between the row's
+ * hidden holder and the open popup.
+ */
+export function useKeptContent(): HTMLDivElement {
+  const [node] = useState(() => {
+    const element = document.createElement('div');
+    element.className = 'factory-ask-details__content';
+    return element;
+  });
+  return node;
+}
+
+export interface AskDetailsProps {
+  open: boolean;
+  onClose: () => void;
+  title: ReactNode;
+  subtitle?: ReactNode;
+  /* The kept node from useKeptContent, and what renders into it. */
+  content: HTMLDivElement;
+  children: ReactNode;
+}
+
+/**
+ * Details: the card's whole body in a popup, with × in its header. Esc
+ * closes it too (Modal). While closed, the body waits in a hidden holder
+ * beside the row.
+ */
+export function AskDetails({ open, onClose, title, subtitle, content, children }: AskDetailsProps) {
+  const holder = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  /* Closing moves the body back before the popup unmounts, so nothing in it
+     unmounts with the popup. */
+  useLayoutEffect(() => {
+    if (!open && content.parentElement !== holder.current) holder.current?.appendChild(content);
+  }, [open, content]);
+  return <>
+    <div ref={holder} hidden className="factory-ask-details__holder" />
+    {createPortal(children, content)}
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight="min(690px, 86vh)">
+      <ModalHeader id={titleId} title={<h2 className="factory-ask-details__title">{title}</h2>} subtitle={subtitle} onClose={onClose} />
+      <div className="factory-ask-details" ref={slot => { if (slot && open && content.parentElement !== slot) slot.appendChild(content); }} />
+    </Modal>
+  </>;
+}

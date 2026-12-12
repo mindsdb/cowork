@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { LaunchRefusal, LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
@@ -8,6 +8,7 @@ import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
+import { AskRows } from './AskRow';
 import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isPageQuestion, type FactoryAsk } from './types';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
@@ -22,6 +23,15 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   agentRow?: (sessionId: string, projectId: string) => SessionCloseAgent | undefined;
   workItemTitle?: (workItemId: string, projectId: string) => string | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
+  /** `rows`: each open ask, and each kept Start that failed, as one row
+   * under "N waiting on you", errors first and then asks, newest first; the
+   * answered ones stay cards under them. The agent page and the work item
+   * page show asks so. */
+  layout?: 'cards' | 'rows';
+  /** Rows the caller adds to the list: its own errors, which come first, and
+   * the rest, which come after the asks. */
+  leadingRows?: ReactNode[];
+  trailingRows?: ReactNode[];
 }
 
 function repeatedGroup(ask: FactoryAsk) {
@@ -48,8 +58,18 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
 }
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
-export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, onOpenWorkItem, terminalBelow }: FactoryAskCardsProps) {
+export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, onOpenWorkItem, terminalBelow,
+  layout = 'cards', leadingRows = [], trailingRows = [] }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
+  const rows = layout === 'rows';
+  /* The rows that show an error, by their projection key. */
+  const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
+  const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
+    if (current.has(key) === error) return current;
+    const next = new Set(current);
+    if (error) next.add(key); else next.delete(key);
+    return next;
+  }), []);
   const reveal = useCallback((node: HTMLDivElement | null) => {
     node?.scrollIntoView?.({ block: 'nearest' });
   }, []);
@@ -81,7 +101,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     }
   }
 
-  return <div className="flex flex-col gap-2">{sorted.map(ask => {
+  function render(ask: FactoryAsk, asRow: boolean) {
     const group = repeatedGroup(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
     // A notification can reveal a queued card without replacing the first answerable card.
@@ -116,6 +136,17 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     }
     const failure = pending.get(key);
     const refusal = failure?.refusal;
+    /* A kept Start that failed after its ask closed: a card says so under
+       itself, and a row shows it as an error with the same note in Details. */
+    const keptFailure = Boolean(refusal || failure?.failed) && ask.state !== 'open';
+    const keptNote = keptFailure ? <>
+      {failure?.failed && !asRow && <p role="alert">{t('startBox.answerFailed')}</p>}
+      {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
+        <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
+          harness={ask.proposal?.harness} projectId={ask.project_id} />}
+      {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
+        onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
+    </> : null;
     // The same parent and key preserve input and focus when a rate spike regroups cards.
     return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask === revealedAsk ? reveal : undefined}
       className={representsGroup ? 'factory-asks__repeated' : undefined}>
@@ -125,20 +156,39 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</button>}
         <StopRepeatedAgent sessionId={sessionId} disconnected={ask.disconnected} />
       </div>}
-      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce}
+      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce} layout={asRow ? 'row' : 'card'}
         agent={sessionId ? agentRow?.(sessionId, ask.project_id) : undefined} />
         : <FactoryAskCard {...{ ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow }} onAnswer={retainStarts ? answer : onAnswer}
           route={coordinatorRoute(ask, asks)}
           onOutcome={retainStarts ? outcome : onOutcome}
-          recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}
-      {(refusal || failure?.failed) && ask.state !== 'open' && <>
-        {failure?.failed && <p role="alert">{t('startBox.answerFailed')}</p>}
-        {refusal && !['checks', 'setup_failed', 'row_pending', 'branch_refused'].includes(refusal.code) &&
-          <LaunchRefusalNote refusal={refusal} agent={t('writers.' + ask.proposal?.flow_agent, { ns: 'factoryLibrary' })}
-            harness={ask.proposal?.harness} projectId={ask.project_id} />}
-        {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
-          onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
-      </>}
+          recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)}
+          layout={asRow ? 'row' : 'card'} keptError={asRow && keptFailure ? t('startBox.answerFailed') : null}
+          keptNote={asRow && keptFailure ? keptNote : undefined} onErrorChange={asRow ? error => errorChange(key, error) : undefined} />}
+      {!asRow && keptFailure && keptNote}
     </div>;
-  })}</div>;
+  }
+
+  if (!rows) return <div className="flex flex-col gap-2">{sorted.map(ask => render(ask, false))}</div>;
+  /* An open ask is a row, and so is a kept Start until its agent starts or
+     its failure clears, and a saved go that waits for its Start or Retry;
+     any other closed ask stays a card, as before. */
+  const isRow = (ask: FactoryAsk) => ask.state === 'open' || pending.has(askProjectionKey(ask))
+    || Boolean(recoveries?.some(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq));
+  const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
+    if (a !== b && (a === revealedAsk || b === revealedAsk)) return a === revealedAsk ? -1 : 1;
+    if (a.opened_at === b.opened_at && hasOpeningSequence(a.opened_seq) && hasOpeningSequence(b.opened_seq)) return b.opened_seq - a.opened_seq;
+    return Date.parse(b.opened_at) - Date.parse(a.opened_at);
+  };
+  const failed = (ask: FactoryAsk) => {
+    const key = askProjectionKey(ask);
+    const kept = pending.get(key);
+    return errors.has(key) || Boolean(ask.state !== 'open' && (kept?.failed || kept?.refusal));
+  };
+  const rowAsks = sorted.filter(isRow).sort((a, b) => failed(a) === failed(b) ? newestFirst(a, b) : failed(a) ? -1 : 1);
+  const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
+  const cards = sorted.filter(ask => !isRow(ask)).map(ask => render(ask, false));
+  return <div className="flex flex-col gap-2">
+    <AskRows count={leadingRows.length + shown.length + trailingRows.length}>{leadingRows}{shown}{trailingRows}</AskRows>
+    {cards}
+  </div>;
 }

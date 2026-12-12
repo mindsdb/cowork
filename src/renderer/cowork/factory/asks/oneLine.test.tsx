@@ -1,0 +1,36 @@
+import { render } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { oneLine, oneLineParts, oneLineText } from './askHeading';
+
+describe("a row's one line", () => {
+  it('takes the TLDR line without its label, in any of its spellings', () => {
+    const handoff = '# Parser fix\n\nThe long story.\n\nTLDR; The parser now keeps `line breaks` in **every** summary.\n\nMore.';
+    expect(oneLineText(handoff)).toBe('The parser now keeps line breaks in every summary.');
+    expect(oneLineText('Intro\n**TLDR:** Ship it.')).toBe('Ship it.');
+    expect(oneLineText('Intro\n_TLDR_; Ship it.')).toBe('Ship it.');
+    expect(oneLineText('Intro\ntldr Ship it.')).toBe('Ship it.');
+  });
+
+  it('takes the first line that holds words when there is no TLDR line, without its heading, quote or list mark', () => {
+    expect(oneLineText('\n\n## Fix the parser\nbody')).toBe('Fix the parser');
+    expect(oneLineText('> Quoted ask\nbody')).toBe('Quoted ask');
+    expect(oneLineText('- First item\n- Second item')).toBe('First item');
+    expect(oneLineText('2. Second step')).toBe('Second step');
+    expect(oneLineText('')).toBe('');
+  });
+
+  it('keeps a link’s words and drops emphasis marks, but leaves snake_case and lone stars alone', () => {
+    expect(oneLineText('See [the PR](https://example.com/pr/1) and ![a shot](shot.png).')).toBe('See the PR and a shot.');
+    expect(oneLineText('Run fix_the_parser now, __really__ _now_, ~~later~~.')).toBe('Run fix_the_parser now, really now, later.');
+    expect(oneLineText('Keep 2 * 3 * 4 as is.')).toBe('Keep 2 * 3 * 4 as is.');
+  });
+
+  it('keeps each code span apart, unchanged, so the row draws it as code', () => {
+    expect(oneLineParts('Run `npm test -- **/*.ts` and **wait**')).toEqual([
+      { text: 'Run ', code: false }, { text: 'npm test -- **/*.ts', code: true }, { text: ' and wait', code: false },
+    ]);
+    const { container } = render(<p>{oneLine('Run `touch probe.txt` now')}</p>);
+    expect(container.querySelector('code')).toHaveTextContent(/^touch probe\.txt$/);
+    expect(container.textContent).toBe('Run touch probe.txt now');
+  });
+});

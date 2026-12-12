@@ -1,0 +1,185 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import { ask, minutesAgo } from '../inbox/inboxFixtures';
+import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
+import { FactoryAskCards } from './FactoryAskCards';
+import type { FactoryAsk } from './types';
+
+const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
+const openSettings = vi.hoisted(() => vi.fn());
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
+vi.mock('../../code/api', () => ({
+  codingApi: { project, models: async () => ({ items: [] }) },
+  projectResources: (read: { resources: unknown[] }) => read.resources,
+}));
+const host = vi.hoisted(() => ({
+  supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null,
+  preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(async () => []),
+  readPermission: vi.fn(async () => null), agents: async () => [], onOpened: () => () => {},
+}));
+vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
+
+beforeEach(() => {
+  project.mockReset().mockResolvedValue({ resources: [] });
+  openSettings.mockReset();
+});
+
+const command = (id: string, text: string, fields: Partial<FactoryAsk> = {}) => ask(id, {
+  harness: 'claude_code', session_id: 's1', summary: `Run ${text}?`,
+  grant: { type: 'command', command: text, paths: [], hosts: [], remember: null }, ...fields,
+});
+const HANDOFF = [
+  '## What changed',
+  '',
+  '- **Parser** keeps `line breaks`',
+  '- Tests pass',
+  '',
+  'TLDR; The parser keeps **line breaks** in `summary`.',
+].join('\n');
+const handoff = (fields: Partial<FactoryAsk> = {}) => ask('handoff', {
+  kind: 'next_agent', session_id: 's1', work_item_id: 'wi_1', opened_seq: 7, summary: HANDOFF,
+  handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+  proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: 'Answer work item 1.', proposed_by_session_id: null, proposed_by_name: null },
+  ...fields,
+});
+const rows = (asks: FactoryAsk[], onAnswer = vi.fn(async () => {}), revealedAsk?: FactoryAsk) =>
+  <FactoryAskCards layout="rows" asks={asks} onAnswer={onAnswer} revealedAsk={revealedAsk} />;
+const order = () => screen.getAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))
+  .map(group => group.querySelector('.factory-ask-row__text')!.textContent);
+
+describe('open asks as rows', () => {
+  it('counts what waits, lists errors first and then asks newest first, and keeps answered asks as cards below', async () => {
+    const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
+    const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
+    const answered = command('answered', 'touch done.txt', { state: 'answered', decision: 'allow_once' });
+    const onAnswer = vi.fn(async (id: string) => { if (id === 'older') throw new Error('offline'); });
+    render(rows([older, answered, newer], onAnswer));
+    const list = screen.getByRole('region', { name: '2 waiting on you' });
+    expect(within(list).getByText('· errors first, then asks, newest first')).toBeVisible();
+    expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
+    const card = screen.getByRole('article');
+    expect(card).toHaveTextContent('Run touch done.txt?');
+    expect(list.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The answer that failed to send makes its row an error, which comes first. */
+    await userEvent.click(within(askRow(/touch older\.txt/)).getByRole('button', { name: /Allow once/ }));
+    const error = await screen.findByRole('group', { name: 'Error Cowork could not send your answer.' });
+    expect(error).toHaveAttribute('data-tone', 'error');
+    expect(order()).toEqual(['Cowork could not send your answer.', 'Run touch newer.txt?']);
+    expect(screen.getByRole('region', { name: '2 waiting on you' })).toBeVisible();
+    /* Retry sends the same answer again. */
+    onAnswer.mockResolvedValue(undefined);
+    await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
+    expect(onAnswer).toHaveBeenCalledTimes(2);
+    expect(onAnswer).toHaveBeenLastCalledWith('older', { decision: 'allow_once', rule: null });
+    expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
+  });
+
+  it("puts the notification's ask first among the asks", () => {
+    const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
+    const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
+    render(rows([older, newer], undefined, older));
+    expect(order()).toEqual(['Run touch older.txt?', 'Run touch newer.txt?']);
+  });
+
+  it('shows nothing when no ask is open', () => {
+    render(rows([command('answered', 'touch done.txt', { state: 'answered', decision: 'deny' })]));
+    expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+    expect(screen.getByRole('article')).toBeVisible();
+  });
+
+  it("gives a permission's row Deny and Allow once ⌘↵, which ⌘↵ on the row presses", async () => {
+    const onAnswer = vi.fn(async () => {});
+    render(rows([command('own', 'touch probe.txt')], onAnswer));
+    const row = askRow(/touch probe\.txt/);
+    /* Off the agent page, a Claude Code permission's row offers its Terminal too. */
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Deny', 'Allow once⌘↵', 'Open Terminal', 'Details']);
+    expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAttribute('aria-keyshortcuts', 'Meta+Enter');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('own', { decision: 'allow_once', rule: null });
+  });
+});
+
+describe("a row's Details", () => {
+  it("draws the hand-off's TLDR line on the row, and the whole hand-off as Markdown in Details", async () => {
+    render(rows([handoff()]));
+    /* The accessible name adds a space after inline code that the text doesn't have. */
+    const row = askRow(/The parser keeps line breaks in summary ?\.$/);
+    expect(row.querySelector('.factory-ask-row__text code')).toHaveTextContent(/^summary$/);
+    expect(within(row).getByRole('button', { name: /^Start/ })).toBeVisible();
+    const details = await openDetails(/The parser keeps line breaks/);
+    expect(details.getByRole('heading', { name: 'Start Answer?' })).toBeVisible();
+    expect(details.getByRole('tab', { name: 'Hand-off' })).toHaveAttribute('aria-selected', 'true');
+    expect(details.getByRole('heading', { name: 'What changed' })).toBeVisible();
+    expect(details.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Parser keeps line breaks', 'Tests pass']);
+    expect(details.getByText('Parser').tagName).toBe('STRONG');
+    expect(details.getByText('line breaks', { selector: 'code' })).toBeVisible();
+    expect(screen.getByRole('dialog').textContent).not.toContain('**');
+  });
+
+  it('moves between its tabs by click and arrow keys, keeps its tab and picks when it closes, and closes with × and Esc', async () => {
+    const user = userEvent.setup();
+    render(rows([handoff()]));
+    const details = await openDetails();
+    const text = details.getByRole('tab', { name: 'Hand-off' });
+    const before = details.getByRole('tab', { name: 'Before Answer starts' });
+    text.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(before).toHaveAttribute('aria-selected', 'true');
+    expect(before).toHaveFocus();
+    expect(details.getByRole('textbox', { name: 'Start line' })).toBeVisible();
+    expect(details.queryByRole('heading', { name: 'What changed' })).toBeNull();
+    await user.keyboard('{ArrowLeft}');
+    expect(text).toHaveAttribute('aria-selected', 'true');
+    checksTab();
+    const line = details.getByRole('textbox', { name: 'Start line' });
+    await user.type(line, ' Then stop.');
+    await closeDetails();
+    expect(screen.queryByRole('textbox', { name: 'Start line' })).toBeNull();
+    const again = await openDetails();
+    expect(again.getByRole('tab', { name: 'Before Answer starts' })).toHaveAttribute('aria-selected', 'true');
+    expect(again.getByRole('textbox', { name: 'Start line' })).toHaveValue('Answer work item 1. Then stop.');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it("puts the hand-off's actions at its foot: who runs on the picks, Not now and Start", async () => {
+    const onAnswer = vi.fn(async () => {});
+    render(rows([handoff()], onAnswer));
+    const details = await openDetails();
+    const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
+    expect(within(foot).getByText('Answer runs on')).toBeVisible();
+    const notNow = within(foot).getByRole('button', { name: 'Not now' });
+    const start = within(foot).getByRole('button', { name: 'Start' });
+    expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
+    await waitFor(() => expect(notNow).toBeEnabled());
+    await userEvent.click(notNow);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7 });
+    expect(details.getByRole('tab', { name: 'Hand-off' })).toBeVisible();
+  });
+
+  it('says "Start is off" on the row while a check refuses, counts the refusal on the Before tab, and puts its fix at the foot', async () => {
+    project.mockResolvedValue({ resources: [{ id: 'remote', kind: 'repository', local_path: null }] });
+    const refused = handoff({ proposal: { ...handoff().proposal!, repositories: [{ resource_id: 'remote' }] } });
+    render(rows([refused]));
+    const row = askRow(/The parser keeps line breaks/);
+    expect(await within(row).findByText('Start is off')).toBeVisible();
+    expect(within(row).queryByRole('button', { name: /^Start/ })).toBeNull();
+    const details = await openDetails();
+    const before = details.getByRole('tab', { name: /^Before Answer starts/ });
+    expect(within(before).getByText('1 refused')).toBeVisible();
+    const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
+    expect(within(foot).getByRole('button', { name: 'Start' })).toBeDisabled();
+    await userEvent.click(within(foot).getByRole('button', { name: 'Project settings' }));
+    expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
+    checksTab();
+    /* The refusal shows once, in the Before tab, with its fix only at the foot. */
+    const card = details.getByRole('note');
+    expect(card).toHaveTextContent(/Clone this project's repository/);
+    expect(within(card).queryByRole('button', { name: 'Project settings' })).toBeNull();
+  });
+});

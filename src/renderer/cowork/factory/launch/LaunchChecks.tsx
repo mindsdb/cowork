@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { LaunchRefusal } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
@@ -119,6 +119,17 @@ export interface RefusalAction {
    it where the board draws two. Start stays off or on as its caller decides;
    the card only says why. A note that is there when the surface opens takes
    role "note", so a screen reader doesn't announce it. */
+/* The refusals a Details popup shows (HostedStartComposer's details layout):
+   each RefusalCard inside it counts itself for the tab's "1 refused", and
+   hands its fix to the popup's action row, where it sits beside Start in
+   place of the card's own button. */
+export interface RefusalRegistry {
+  set: (id: string, fix: RefusalAction | null) => void;
+  remove: (id: string) => void;
+}
+
+export const RefusalRegistryContext = createContext<RefusalRegistry | null>(null);
+
 export function RefusalCard({ title, body, action, secondary, role = 'alert' }: {
   title: string;
   body: ReactNode;
@@ -127,7 +138,18 @@ export function RefusalCard({ title, body, action, secondary, role = 'alert' }: 
   role?: 'alert' | 'note';
 }) {
   const { t } = useTranslation('factory');
-  const primary = action && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
+  const registry = useContext(RefusalRegistryContext);
+  const id = useId();
+  /* The fix runs the card's newest action, whichever render registered it. */
+  const latest = useRef(action);
+  useLayoutEffect(() => { latest.current = action; });
+  const fixLabel = action?.label;
+  useLayoutEffect(() => {
+    if (!registry) return;
+    registry.set(id, fixLabel === undefined ? null : { label: fixLabel, onClick: () => latest.current?.onClick() });
+    return () => registry.remove(id);
+  }, [registry, id, fixLabel]);
+  const primary = action && !registry && <Button type="button" variant="primary" size="sm" onClick={action.onClick}>{action.label}</Button>;
   return <div className="factory-launch-checks__card" data-level="refusal" role={role}>
     <p className="factory-launch-checks__kicker">{t('launch.refused')}</p>
     <p className="factory-launch-checks__title">{title}</p>
